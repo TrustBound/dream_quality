@@ -47,6 +47,45 @@ fn describe_error(error: config.ConfigError) -> String {
 
 pub fn tests() -> TestSuite {
   describe("internal/config", [
+    it("describes every config error with its path and message", fn() {
+      // Act
+      let described = #(
+        config.describe(config.Unreadable(path: "a.toml", detail: "d")),
+        config.describe(config.Unparseable(path: "b.toml", detail: "d")),
+        config.describe(config.UnknownKey(key: "nope")),
+        config.describe(config.UnknownRule(name: "Lint.Nope")),
+        config.describe(config.UnknownDepartment(name: "Nope")),
+        config.describe(config.InvalidSeverity(value: "loud")),
+        config.describe(config.WrongType(key: "paths", expected: "array")),
+        config.describe(config.UnknownPreset(name: "nope")),
+        config.describe(
+          config.MixedInheritFrom(paths: ["preset:dream", "local.toml"]),
+        ),
+        config.describe(config.NoPackage(path: "nowhere")),
+        config.describe(config.DifferentPackages(path: "other")),
+      )
+
+      // Assert
+      described
+      |> should
+      |> be_equal(#(
+        #("a.toml", "could not read a.toml: d"),
+        #("b.toml", "could not parse b.toml: d"),
+        #("", "unknown config key: nope"),
+        #("", "unknown rule in config: Lint.Nope"),
+        #("", "unknown department in config: Nope"),
+        #("", "invalid severity: loud"),
+        #("", "config key paths must be array"),
+        #("", "unknown preset: nope"),
+        #(
+          "",
+          "inherit_from mixes presets and local paths: preset:dream, local.toml",
+        ),
+        #("nowhere", "no gleam.toml found at or above nowhere"),
+        #("other", "other belongs to a different package"),
+      ))
+      |> or_fail_with("Expected each error's path and developer-facing message")
+    }),
     it("parses the full config from the plan", fn() {
       // Arrange
       let source =

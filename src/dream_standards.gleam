@@ -9,7 +9,6 @@ import dream_standards/internal/walker
 import dream_standards/severity.{type Severity}
 import glance.{type Module, type Span, Span}
 import gleam/int
-import gleam/io
 import gleam/list
 import gleam/result
 import gleam/string
@@ -76,6 +75,16 @@ pub type StandardsError {
   FileUnreadable(path: String, detail: String)
   /// Gleam source could not be parsed.
   SourceUnparseable(path: String, detail: String)
+}
+
+/// The path a tool error names, empty when it names none. The CLI reports
+/// diagnostics with the path when there is one.
+pub fn error_path(error: StandardsError) -> String {
+  case error {
+    ConfigInvalid(_) -> ""
+    FileUnreadable(path:, ..) -> path
+    SourceUnparseable(path:, ..) -> path
+  }
 }
 
 /// Maps a tool error to the shared Dream error, with the tool error as the
@@ -306,6 +315,16 @@ pub fn default_rules() -> List(Rule) {
 pub fn lint_file(
   path: String,
 ) -> Result(LintReport, DreamError(StandardsError)) {
+  lint_file_with(path, default_rules())
+}
+
+/// Reads one file, parses it, and runs the given rules over it with nolint
+/// suppressions applied. The CLI uses this to hand the rules the config
+/// chose; the default rule set is the library's own choice.
+pub fn lint_file_with(
+  path: String,
+  rules: List(Rule),
+) -> Result(LintReport, DreamError(StandardsError)) {
   use source <- result.try(read_file(path))
   use ast <- result.try(parse_file(path, source))
   let snapshot =
@@ -316,8 +335,7 @@ pub fn lint_file(
       source: source,
       ast: ast,
     )
-  let offenses =
-    apply_suppressions(source, path, run_rules(default_rules(), snapshot))
+  let offenses = apply_suppressions(source, path, run_rules(rules, snapshot))
   Ok(LintReport(source: source, offenses: offenses))
 }
 
@@ -489,8 +507,9 @@ fn parse_file(
   }
 }
 
-pub fn main() -> Result(Nil, DreamError(StandardsError)) {
-  use report <- result.try(lint_file("nested.gleam"))
-  io.println(format_offense_report(report.source, report.offenses))
-  Ok(Nil)
-}
+/// The process entrypoint, in Erlang: it reads the plain arguments, calls
+/// the CLI, prints the output, and halts with the exit code the run
+/// decided. Keeping it here means `gleam run -m dream_standards` is the
+/// tool, and the halt is the only place the exit code leaves the system.
+@external(erlang, "dream_standards_main", "main")
+pub fn main() -> Nil

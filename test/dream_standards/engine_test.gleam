@@ -12,6 +12,28 @@ import gleam/list
 
 pub fn tests() -> TestSuite {
   describe("engine", [
+    it("names the path each tool error carries", fn() {
+      // Act
+      let paths = #(
+        dream_standards.error_path(dream_standards.ConfigInvalid(problem: "x")),
+        dream_standards.error_path(dream_standards.FileUnreadable(
+          path: "a.gleam",
+          detail: "d",
+        )),
+        dream_standards.error_path(dream_standards.SourceUnparseable(
+          path: "b.gleam",
+          detail: "d",
+        )),
+      )
+
+      // Assert
+      paths
+      |> should
+      |> be_equal(#("", "a.gleam", "b.gleam"))
+      |> or_fail_with(
+        "Expected the empty path for the config error and the file paths for the rest",
+      )
+    }),
     it("maps an invalid config to the ecosystem error", fn() {
       // Arrange
       let error = dream_standards.ConfigInvalid(problem: "unknown key 'cache'")
@@ -255,16 +277,6 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(["Test.Always"])
       |> or_fail_with("Expected only the inline rule to offend")
-    }),
-    it("runs the main entrypoint over the repository fixture", fn() {
-      // Act
-      let result = dream_standards.main()
-
-      // Assert
-      result
-      |> should
-      |> be_equal(Ok(Nil))
-      |> or_fail_with("Expected main to lint nested.gleam successfully")
     }),
   ])
 }

@@ -1,0 +1,628 @@
+//// The CLI edge: argument parsing, the exit code policy, the human and
+//// JSON forms, the sort order, and the run that keeps going when one file
+//// cannot be parsed.
+
+import dream_standards/cli.{run}
+import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/types.{type AssertionResult, AssertionOk}
+import dream_test/unit.{describe, it}
+import gleam/string
+import simplifile
+
+const pool_human =
+  "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name repeats the module segment pool\n"
+  <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
+  <> "2 offense(s)"
+
+const broken_diagnostic =
+  "fixtures/cli/broken.gleam: could not parse fixtures/cli/broken.gleam: UnexpectedToken(LeftBrace, Position(15))"
+
+const nested_message = "case nested inside case, factor it into a helper"
+
+const discard_message = "Error payload discarded, bind it or pass the reason up"
+
+fn all(
+  checks: List(Result(AssertionResult, String)),
+) -> Result(AssertionResult, String) {
+  case checks {
+    [] -> Ok(AssertionOk)
+    [first, ..rest] ->
+      case first {
+        Error(message) -> Error(message)
+        Ok(_) -> all(rest)
+      }
+  }
+}
+
+/// Creates a directory, tolerating one that already exists.
+fn ensure_directory(path: String) -> Nil {
+  case simplifile.create_directory(path) {
+    Ok(Nil) -> Nil
+    Error(simplifile.Eexist) -> Nil
+    Error(cause) -> panic as { simplifile.describe_error(cause) }
+  }
+}
+
+/// The config fixture package under build/test-cli: a path list, a global
+/// exclude, NoErrorDiscard off, and NoModulePrefix a warning with its own
+/// exclude.
+fn make_config_package() -> Nil {
+  ensure_directory("build/test-cli")
+  let assert Ok(Nil) =
+    simplifile.write("build/test-cli/gleam.toml", "name = \"test-cli\"\n")
+  let assert Ok(Nil) =
+    simplifile.write(
+      "build/test-cli/dream_standards.toml",
+      "[standards]\n"
+        <> "paths = [\"src\"]\n"
+        <> "exclude = [\"**/whole_file.gleam\"]\n"
+        <> "\n"
+        <> "[standards.Lint.NoErrorDiscard]\n"
+        <> "severity = \"off\"\n"
+        <> "\n"
+        <> "[standards.Naming.NoModulePrefix]\n"
+        <> "severity = \"warn\"\n"
+        <> "exclude = [\"**/named/**\"]\n",
+    )
+  ensure_directory("build/test-cli/src")
+  ensure_directory("build/test-cli/src/named")
+  let assert Ok(Nil) =
+    simplifile.write(
+      "build/test-cli/src/mixed.gleam",
+      "pub fn mixed_open(result: Result(Int, String)) -> Int {\n"
+        <> "  case result {\n"
+        <> "    Error(_) -> 0\n"
+        <> "    Ok(value) -> case value {\n"
+        <> "      1 -> 1\n"
+        <> "      _ -> 2\n"
+        <> "    }\n"
+        <> "  }\n"
+        <> "}\n",
+    )
+  let assert Ok(Nil) =
+    simplifile.write(
+      "build/test-cli/src/whole_file.gleam",
+      "pub fn whole(x: Int) -> Int {\n"
+        <> "  case x {\n"
+        <> "    1 -> case x {\n"
+        <> "      _ -> 2\n"
+        <> "    }\n"
+        <> "    _ -> 3\n"
+        <> "  }\n"
+        <> "}\n",
+    )
+  let assert Ok(Nil) =
+    simplifile.write(
+      "build/test-cli/src/named/pool.gleam",
+      "pub fn pool_open(x: Int) -> Int {\n"
+        <> "  case x {\n"
+        <> "    1 -> case x {\n"
+        <> "      _ -> 2\n"
+        <> "    }\n"
+        <> "    _ -> 3\n"
+        <> "  }\n"
+        <> "}\n",
+    )
+  Nil
+}
+
+pub fn tests() -> TestSuite {
+  describe("cli", [
+    it("exits 0 and summarizes no offenses for a clean file", fn() {
+      // Act
+      let outcome = run(["fixtures/cli/clean.gleam"])
+
+      // Assert
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected a clean run to exit 0"),
+        outcome.output
+          |> should
+          |> be_equal("0 offense(s)")
+          |> or_fail_with("Expected the clean summary"),
+      ])
+    }),
+    it("prints offenses as path:line:column with the rule and a summary", fn() {
+      // Act
+      let outcome = run(["fixtures/cli/pool.gleam"])
+
+      // Assert
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(1)
+          |> or_fail_with("Expected offenses to exit 1"),
+        outcome.output
+          |> should
+          |> be_equal(pool_human)
+          |> or_fail_with(
+            "Expected the human form, line by line, then the summary",
+          ),
+      ])
+    }),
+    it("sorts offenses by path, then line, then column, then rule", fn() {
+      // Act
+      let outcome =
+        run([
+          "--json",
+          "fixtures/cli/pool.gleam",
+          "fixtures/cli/sub/a.gleam",
+          "fixtures/cli/sub/b.gleam",
+        ])
+
+      // Assert: pool first (two offenses, line 1 before line 3), then
+      // sub/a, then sub/b.
+      let expected =
+        "{\"schema_version\":1,\"diagnostics\":[],\"offenses\":["
+        <> "{\"path\":\"fixtures/cli/pool.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"error\",\"message\":\"the function name repeats the module segment pool\"},"
+        <> "{\"path\":\"fixtures/cli/pool.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
+        <> nested_message
+        <> "\"},"
+        <> "{\"path\":\"fixtures/cli/sub/a.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
+        <> nested_message
+        <> "\"},"
+        <> "{\"path\":\"fixtures/cli/sub/b.gleam\",\"line\":3,\"column\":5,\"rule\":\"Lint.NoErrorDiscard\",\"severity\":\"error\",\"message\":\""
+        <> discard_message
+        <> "\"}]}"
+      outcome.output
+      |> should
+      |> be_equal(expected)
+      |> or_fail_with("Expected the sorted offenses in the JSON form")
+    }),
+    it("carries the schema version in the JSON output", fn() {
+      // Act
+      let outcome = run(["--json", "fixtures/cli/clean.gleam"])
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal("{\"schema_version\":1,\"diagnostics\":[],\"offenses\":[]}")
+      |> or_fail_with("Expected the schema version and empty lists")
+    }),
+    it("reports a parse failure as a diagnostic and keeps going", fn() {
+      // Act
+      let outcome =
+        run(["fixtures/cli/broken.gleam", "fixtures/cli/pool.gleam"])
+
+      // Assert: the diagnostic first, then the offenses of the file that
+      // parsed, then both summaries.
+      let expected =
+        broken_diagnostic
+        <> "\n"
+        <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name repeats the module segment pool\n"
+        <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase] "
+        <> nested_message
+        <> "\n2 offense(s)\n1 diagnostic(s)"
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(2)
+          |> or_fail_with("Expected a parse failure to exit 2"),
+        outcome.output
+          |> should
+          |> be_equal(expected)
+          |> or_fail_with("Expected the diagnostic and the continued run"),
+      ])
+    }),
+    it("walks a directory for Gleam files and skips the rest", fn() {
+      // Act: fixtures/cli holds clean, pool, café, taste, broken, sub/,
+      // a notes.txt, and a hidden file. The walk keeps the Gleam files.
+      let outcome = run(["fixtures/cli"])
+
+      // Assert
+      let expected =
+        broken_diagnostic
+        <> "\n"
+        <> "fixtures/cli/café.gleam:3:12: [Lint.NoNestedCase] "
+        <> nested_message
+        <> "\n"
+        <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name repeats the module segment pool\n"
+        <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase] "
+        <> nested_message
+        <> "\n"
+        <> "fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase] "
+        <> nested_message
+        <> "\n"
+        <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard] "
+        <> discard_message
+        <> "\n"
+        <> "fixtures/cli/taste.gleam:3:15: [Lint.NoNestedCase] "
+        <> nested_message
+        <> "\n6 offense(s)\n1 diagnostic(s)"
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(2)
+          |> or_fail_with("Expected the broken file to exit 2"),
+        outcome.output
+          |> should
+          |> be_equal(expected)
+          |> or_fail_with(
+            "Expected the walked files in path order, with the grapheme column for the emoji clause",
+          ),
+      ])
+    }),
+    it("reports a missing path as a read diagnostic", fn() {
+      // Act
+      let outcome = run(["fixtures/cli/missing.gleam"])
+
+      // Assert
+      let expected =
+        "fixtures/cli/missing.gleam: could not read fixtures/cli/missing.gleam: No such file or directory\n0 offense(s)\n1 diagnostic(s)"
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(2)
+          |> or_fail_with("Expected a missing path to exit 2"),
+        outcome.output
+          |> should
+          |> be_equal(expected)
+          |> or_fail_with("Expected the read diagnostic and the summary"),
+      ])
+    }),
+    it("treats an unknown option as an error", fn() {
+      // Act
+      let outcome = run(["--nope"])
+
+      // Assert
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(2)
+          |> or_fail_with("Expected an unknown option to exit 2"),
+        outcome.output
+          |> should
+          |> be_equal("unknown option: --nope\n0 offense(s)")
+          |> or_fail_with("Expected the unknown option to be named"),
+      ])
+    }),
+    it("takes paths after the separator", fn() {
+      // Act: everything after `--` is a path, even a flag-shaped one.
+      let outcome = run(["--", "fixtures/cli/clean.gleam"])
+
+      // Assert
+      outcome.exit_code
+      |> should
+      |> be_equal(0)
+      |> or_fail_with("Expected the path after the separator to lint")
+    }),
+    it("applies the configured severities", fn() {
+      // Arrange
+      make_config_package()
+
+      // Act
+      let outcome = run(["--json", "build/test-cli/src/mixed.gleam"])
+
+      // Assert: the module prefix is a warning, the error discard is off,
+      // and the nested case is an error.
+      let expected =
+        "{\"schema_version\":1,\"diagnostics\":[],\"offenses\":["
+        <> "{\"path\":\"build/test-cli/src/mixed.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"warn\",\"message\":\"the function name repeats the module segment mixed\"},"
+        <> "{\"path\":\"build/test-cli/src/mixed.gleam\",\"line\":4,\"column\":18,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
+        <> nested_message
+        <> "\"}]}"
+      outcome.output
+      |> should
+      |> be_equal(expected)
+      |> or_fail_with("Expected the config's severities in the offenses")
+    }),
+    it("applies a rule's exclude globs", fn() {
+      // Arrange
+      make_config_package()
+
+      // Act: the rule exclude covers src/named, so the module prefix of
+      // pool_open does not fire; the nested case does.
+      let outcome = run(["--json", "build/test-cli/src/named/pool.gleam"])
+
+      // Assert
+      let expected =
+        "{\"schema_version\":1,\"diagnostics\":[],\"offenses\":["
+        <> "{\"path\":\"build/test-cli/src/named/pool.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
+        <> nested_message
+        <> "\"}]}"
+      outcome.output
+      |> should
+      |> be_equal(expected)
+      |> or_fail_with("Expected the excluded rule to stay silent")
+    }),
+    it("applies the global exclude over a walked directory", fn() {
+      // Arrange
+      make_config_package()
+
+      // Act: the walk covers three files; whole_file.gleam is excluded by
+      // the global glob.
+      let outcome = run(["build/test-cli/src"])
+
+      // Assert
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(1)
+          |> or_fail_with("Expected the offenses to exit 1"),
+        outcome.output
+          |> should
+          |> be_equal(
+            "build/test-cli/src/mixed.gleam:1:1: [Naming.NoModulePrefix] the function name repeats the module segment mixed\n"
+            <> "build/test-cli/src/mixed.gleam:4:18: [Lint.NoNestedCase] "
+            <> nested_message
+            <> "\n"
+            <> "build/test-cli/src/named/pool.gleam:3:10: [Lint.NoNestedCase] "
+            <> nested_message
+            <> "\n3 offense(s)",
+          )
+          |> or_fail_with("Expected the excluded file to stay out"),
+      ])
+    }),
+    it("lints the repo root when no paths are given", fn() {
+      // Act
+      let outcome = run([])
+
+      // Assert: the walk covers fixtures, src, and test; the broken
+      // fixtures become diagnostics and the run exits 2.
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(2)
+          |> or_fail_with("Expected the broken fixtures to exit 2"),
+        string.contains(
+          outcome.output,
+          "fixtures/good.gleam:3:10: [Lint.NoNestedCase]",
+        )
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the good fixture's nested case"),
+        string.contains(
+          outcome.output,
+          "fixtures/bad.gleam: could not parse fixtures/bad.gleam",
+        )
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the bad fixture's diagnostic"),
+        string.contains(
+          outcome.output,
+          "src/dream_standards/internal/walker.gleam",
+        )
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the tool's own source to be linted"),
+      ])
+    }),
+    it("carries the path and message in JSON diagnostics", fn() {
+      // Act
+      let outcome = run(["--json", "fixtures/cli/broken.gleam"])
+
+      // Assert: the message detail is glance's, so pin the shape around
+      // it instead of the whole string.
+      all([
+        string.starts_with(
+          outcome.output,
+          "{\"schema_version\":1,\"diagnostics\":[{\"path\":\"fixtures/cli/broken.gleam\",\"message\":\"could not parse fixtures/cli/broken.gleam:",
+        )
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the diagnostic with its path"),
+        string.ends_with(outcome.output, "\"}]},\"offenses\":[]")
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the empty offenses list"),
+      ])
+    }),
+    it("reports a target behind a non-directory as a diagnostic", fn() {
+      // Arrange: a plain file stands where a directory should be, so the
+      // stat fails with not-a-directory.
+      let file = "build/notdir"
+      let assert Ok(Nil) = simplifile.delete_all([file])
+      let assert Ok(Nil) = simplifile.write(file, "plain\n")
+
+      // Act
+      let outcome = run([file <> "/x.gleam"])
+
+      // Assert
+      let assert Ok(Nil) = simplifile.delete_all([file])
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(2)
+          |> or_fail_with("Expected the stat failure to exit 2"),
+        string.contains(outcome.output, "could not read build/notdir/x.gleam")
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the not-a-directory diagnostic"),
+      ])
+    }),
+    it("compares offenses that share path, line, and column", fn() {
+      // Act: the two stale suppressions sit at the same byte, so their
+      // offenses share path, line, and column, and the sort falls through
+      // to the rule.
+      let outcome = run(["fixtures/cli/twin.gleam"])
+
+      // Assert
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(1)
+          |> or_fail_with("Expected the stale suppressions to exit 1"),
+        outcome.output
+          |> should
+          |> be_equal(
+            "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
+            <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+            <> "2 offense(s)",
+          )
+          |> or_fail_with("Expected both stale suppressions at the same spot"),
+      ])
+    }),
+    it("reports a config error and exits 2", fn() {
+      // Arrange: a package whose config names a key the strict validator
+      // does not know.
+      ensure_directory("build/test-cli-bad")
+      let assert Ok(Nil) =
+        simplifile.write("build/test-cli-bad/gleam.toml", "name = \"bad\"\n")
+      let assert Ok(Nil) =
+        simplifile.write(
+          "build/test-cli-bad/dream_standards.toml",
+          "[standards]\nnope = true\n",
+        )
+
+      // Act
+      let outcome = run(["build/test-cli-bad/src/anything.gleam"])
+
+      // Assert
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(2)
+          |> or_fail_with("Expected a config error to exit 2"),
+        outcome.output
+          |> should
+          |> be_equal("unknown config key: nope\n0 offense(s)")
+          |> or_fail_with("Expected the unknown key to be named"),
+      ])
+    }),
+    it("reports a target it cannot stat as a diagnostic", fn() {
+      // Arrange: a locked directory the target sits behind.
+      let locked = "build/locked-target"
+      let assert Ok(Nil) = simplifile.delete_all([locked])
+      ensure_directory(locked)
+      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o000)
+
+      // Act
+      let outcome = run([locked <> "/x.gleam"])
+
+      // Assert
+      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
+      let assert Ok(Nil) = simplifile.delete_all([locked])
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(2)
+          |> or_fail_with("Expected an unreadable target to exit 2"),
+        string.contains(
+          outcome.output,
+          "could not read build/locked-target/x.gleam",
+        )
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the stat failure to be a diagnostic"),
+      ])
+    }),
+    it("walks a locked directory as empty", fn() {
+      // Arrange
+      let locked = "build/locked-walk"
+      let assert Ok(Nil) = simplifile.delete_all([locked])
+      ensure_directory(locked)
+      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o000)
+
+      // Act
+      let outcome = run([locked])
+
+      // Assert: the directory is a directory, so it is walked; reading it
+      // fails, and an unreadable walk contributes no files.
+      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
+      let assert Ok(Nil) = simplifile.delete_all([locked])
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected the empty walk to exit 0"),
+        outcome.output
+          |> should
+          |> be_equal("0 offense(s)")
+          |> or_fail_with("Expected no files from the locked directory"),
+      ])
+    }),
+    it("steps over entries whose stat fails inside a walked directory", fn() {
+      // Arrange: a locked directory and a symlink into it, inside the
+      // walked directory. The symlink's stat follows into the locked
+      // directory and fails; the entry is skipped.
+      let dir = "fixtures/cli/sub/locked"
+      let link = "fixtures/cli/sub/deeplink.gleam"
+      let assert Ok(Nil) = simplifile.delete_all([dir, link])
+      ensure_directory(dir)
+      let assert Ok(Nil) =
+        simplifile.write(
+          dir <> "/inner.gleam",
+          "pub fn inner() -> Int {\n  1\n}\n",
+        )
+      let assert Ok(Nil) =
+        simplifile.create_symlink(to: "locked/inner.gleam", from: link)
+      let assert Ok(Nil) = simplifile.set_permissions_octal(dir, 0o000)
+
+      // Act
+      let outcome = run(["fixtures/cli/sub"])
+
+      // Assert: both entries drop out, so the run is clean.
+      let assert Ok(Nil) = simplifile.set_permissions_octal(dir, 0o755)
+      let assert Ok(Nil) = simplifile.delete_all([link, dir])
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected the skipped entries to leave the run clean"),
+        outcome.output
+          |> should
+          |> be_equal("0 offense(s)")
+          |> or_fail_with("Expected no files from the locked entry"),
+      ])
+    }),
+    it("compares offenses that share path and line but differ in column", fn() {
+      // Act: the nested case and the error discard sit on the same line at
+      // different columns, so the sort reaches the column comparison.
+      let outcome = run(["fixtures/cli/same_line.gleam"])
+
+      // Assert
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(1)
+          |> or_fail_with("Expected the two offenses to exit 1"),
+        outcome.output
+          |> should
+          |> be_equal(
+            "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
+            <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorDiscard] Error payload discarded, bind it or pass the reason up\n"
+            <> "2 offense(s)",
+          )
+          |> or_fail_with("Expected the offenses ordered by column"),
+      ])
+    }),
+    it("reports a target whose stat follows into a locked directory", fn() {
+      // Arrange: a symlink stands where the target is given; the symlink
+      // exists, but following it into the locked directory fails.
+      let locked = "build/locked-expand"
+      let link = "build/expand-target"
+      let assert Ok(Nil) = simplifile.delete_all([locked, link])
+      ensure_directory(locked)
+      let assert Ok(Nil) =
+        simplifile.write(
+          locked <> "/inner.gleam",
+          "pub fn inner() -> Int {\n  1\n}\n",
+        )
+      let assert Ok(Nil) =
+        simplifile.create_symlink(to: "locked-expand/inner.gleam", from: link)
+      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o000)
+
+      // Act
+      let outcome = run([link])
+
+      // Assert
+      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
+      let assert Ok(Nil) = simplifile.delete_all([link, locked])
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(2)
+          |> or_fail_with("Expected the locked target to exit 2"),
+        string.contains(outcome.output, "could not read build/expand-target")
+          |> should
+          |> be_equal(True)
+          |> or_fail_with(
+            "Expected the followed stat failure to be a diagnostic",
+          ),
+      ])
+    }),
+  ])
+}
