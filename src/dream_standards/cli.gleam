@@ -39,9 +39,10 @@ type Diagnostic {
   Diagnostic(path: String, message: String)
 }
 
-/// The parsed command line: the JSON switch and the paths.
+/// The parsed command line: the JSON switch, the help switch, and the
+/// paths.
 type Parsed {
-  Parsed(json: Bool, paths: List(String))
+  Parsed(json: Bool, help: Bool, paths: List(String))
 }
 
 /// One offense placed on its line and grapheme column, ready for both
@@ -62,26 +63,59 @@ type Located {
 const skipped_directories = ["build", "ebin", "gen", "_build", ".git", "deps"]
 
 /// Runs the tool over the arguments. `--json` switches the output to the
-/// JSON form; `--` ends the flags, everything after it is a path. Without
-/// the separator, `--json` is the only flag and every other argument is a
-/// path.
+/// JSON form and `--help` (or `-h`) prints the usage; `--` ends the flags,
+/// everything after it is a path. Without the separator, the flags are the
+/// tool's own and every other argument is a path.
 pub fn run(args: List(String)) -> CliOutcome {
   case parse_args(args) {
     Error(message) ->
-      CliOutcome(
-        exit_code: 2,
-        output: render_human([Diagnostic(path: "", message: message)], []),
-      )
+      CliOutcome(exit_code: 2, output: render_args_error(args, message))
     Ok(parsed) -> run_parsed(parsed)
   }
 }
 
+/// The usage text: what the tool takes and what its exit codes mean.
+fn help_text() -> String {
+  "dream_standards — the standards linter for the Dream ecosystem.\n"
+  <> "\n"
+  <> "Usage: dream_standards [options] [paths...] [-- paths...]\n"
+  <> "\n"
+  <> "Options:\n"
+  <> "  --json    Emit the JSON form: schema version, diagnostics, and offenses.\n"
+  <> "  --help    Show this help. -h is a synonym.\n"
+  <> "  --        End the options; every argument after it is a path.\n"
+  <> "\n"
+  <> "Paths are files or directories to lint. Command line paths replace the\n"
+  <> "configured paths in dream_standards.toml; with neither, the repo root is\n"
+  <> "the target.\n"
+  <> "\n"
+  <> "Exit codes:\n"
+  <> "  0  clean, or only warnings with warn_fails off\n"
+  <> "  1  offenses, or warnings with warn_fails on\n"
+  <> "  2  config, I/O, or parse failure\n"
+}
+
+/// The argument error in the form the command line asked for: JSON when
+/// `--json` stands before the separator, the human form otherwise.
+fn render_args_error(args: List(String), message: String) -> String {
+  let diagnostic = Diagnostic(path: "", message: message)
+  let #(before, _) = split_on_separator(args)
+  case list.contains(before, "--json") {
+    True -> render_json([diagnostic], [])
+    False -> render_human([diagnostic], [])
+  }
+}
+
 /// Splits the arguments at the first `--`, then parses the flags. A flag
-/// that is not `--json` is an error, not a silently ignored argument.
+/// that is not the tool's is an error, not a silently ignored argument.
 fn parse_args(args: List(String)) -> Result(Parsed, String) {
   let #(before, after) = split_on_separator(args)
   use parsed <- result.try(parse_flags(before))
-  Ok(Parsed(json: parsed.0, paths: list.append(parsed.1, after)))
+  Ok(Parsed(
+    json: parsed.json,
+    help: parsed.help,
+    paths: list.append(parsed.paths, after),
+  ))
 }
 
 /// The arguments before the first `--`, and after it.
@@ -96,13 +130,18 @@ fn split_on_separator(args: List(String)) -> #(List(String), List(String)) {
   }
 }
 
-/// The flags: `--json` sets the switch, a bare argument is a path, and
-/// anything else is an unknown option.
-fn parse_flags(args: List(String)) -> Result(#(Bool, List(String)), String) {
+/// The flags: `--json` and `--help` (or `-h`) set their switches, a bare
+/// argument is a path, and anything else starting with a dash is an unknown
+/// option: an option is never a path.
+fn parse_flags(args: List(String)) -> Result(Parsed, String) {
   case args {
-    [] -> Ok(#(False, []))
+    [] -> Ok(Parsed(json: False, help: False, paths: []))
     ["--json", ..rest] ->
-      result.map(parse_flags(rest), fn(pair) { #(True, pair.1) })
+      result.map(parse_flags(rest), fn(parsed) { Parsed(..parsed, json: True) })
+    ["--help", ..rest] ->
+      result.map(parse_flags(rest), fn(parsed) { Parsed(..parsed, help: True) })
+    ["-h", ..rest] ->
+      result.map(parse_flags(rest), fn(parsed) { Parsed(..parsed, help: True) })
     [first, ..rest] -> parse_plain_arg(first, rest)
   }
 }
@@ -112,53 +151,91 @@ fn parse_flags(args: List(String)) -> Result(#(Bool, List(String)), String) {
 fn parse_plain_arg(
   first: String,
   rest: List(String),
-) -> Result(#(Bool, List(String)), String) {
-  case string.starts_with(first, "--") {
+) -> Result(Parsed, String) {
+  case string.starts_with(first, "-") {
     True -> Error("unknown option: " <> first)
     False ->
-      result.map(parse_flags(rest), fn(pair) { #(pair.0, [first, ..pair.1]) })
+      result.map(parse_flags(rest), fn(parsed) {
+        Parsed(..parsed, paths: [first, ..parsed.paths])
+      })
   }
 }
 
-/// Discovers the package, then lints every file it resolves to.
+/// The help switch answers with the usage text; the rest discovers the
+/// package and lints every file it resolves to.
 fn run_parsed(parsed: Parsed) -> CliOutcome {
-  case config.discover(parsed.paths) {
+  case parsed.help {
+    True -> CliOutcome(exit_code: 0, output: help_text())
+    False -> run_configured(parsed)
+  }
+}
+
+/// Canonicalizes the targets, discovers the package, then lints every file
+/// they resolve to.
+fn run_configured(parsed: Parsed) -> CliOutcome {
+  let paths = list.map(parsed.paths, normalize_path)
+  case config.discover(paths) {
     Error(config_error) -> {
       let diagnostic = config_diagnostic(config_error)
-      finish(parsed.json, [diagnostic], [])
+      finish(parsed.json, False, [diagnostic], [])
     }
-    Ok(discovery) -> lint_package(discovery, parsed)
+    Ok(discovery) -> lint_package(discovery, parsed, paths)
   }
 }
 
 /// Resolves the target paths and lints each file they expand to. Command
 /// line paths replace configured paths; with neither, the repo root is the
 /// target.
-fn lint_package(discovery: config.Discovery, parsed: Parsed) -> CliOutcome {
-  let targets =
-    config.resolve_paths(discovery.config, parsed.paths, discovery.root)
+fn lint_package(
+  discovery: config.Discovery,
+  parsed: Parsed,
+  targets: List(String),
+) -> CliOutcome {
+  let resolved =
+    config.resolve_paths(discovery.config, targets, discovery.root)
     |> list.map(normalize_path)
     |> list.unique
   let #(files, diagnostics) =
-    list.fold(targets, #([], []), fn(acc, target) {
+    list.fold(resolved, #([], []), fn(acc, target) {
       let #(expanded, target_diagnostics) = expand(target)
       #(list.append(acc.0, expanded), list.append(acc.1, target_diagnostics))
     })
   let #(located, lint_diagnostics) =
     lint_all(discovery.config, discovery.root, list.unique(files))
-  finish(parsed.json, list.append(diagnostics, lint_diagnostics), located)
+  finish(
+    parsed.json,
+    discovery.config.warn_fails,
+    list.append(diagnostics, lint_diagnostics),
+    located,
+  )
 }
 
 /// The canonical form of a target path: its segments without the empty ones
-/// and the single dots, joined with slashes. "." stays ".", ".." stays.
+/// and the single dots, joined with slashes. "." stays ".", ".." stays, and
+/// an absolute path keeps its leading slash.
 fn normalize_path(path: String) -> String {
+  let absolute = string.starts_with(path, "/")
   let segments =
     path
     |> string.split("/")
     |> list.filter(fn(segment) { !string.is_empty(segment) && segment != "." })
   case segments {
-    [] -> "."
-    _ -> string.join(segments, "/")
+    [] -> empty_target(absolute)
+    _ -> join_segments(absolute, segments)
+  }
+}
+
+fn empty_target(absolute: Bool) -> String {
+  case absolute {
+    True -> "/"
+    False -> "."
+  }
+}
+
+fn join_segments(absolute: Bool, segments: List(String)) -> String {
+  case absolute {
+    True -> "/" <> string.join(segments, "/")
+    False -> string.join(segments, "/")
   }
 }
 
@@ -508,30 +585,52 @@ fn config_diagnostic(error: config.ConfigError) -> Diagnostic {
 }
 
 /// The sorted offenses and the diagnostics become the output and the exit
-/// code: diagnostics mean 2, otherwise offenses mean 1, and neither means 0.
+/// code: diagnostics mean 2, otherwise offenses mean 1 — and a warning-only
+/// run means 1 only when the config's warn_fails is on.
 fn finish(
   json_output: Bool,
+  warn_fails: Bool,
   diagnostics: List(Diagnostic),
   located: List(Located),
 ) -> CliOutcome {
   let sorted = sort_located(located)
-  let exit_code = case diagnostics {
-    [] -> entry_exit_code(sorted)
+  let sorted_diagnostics = sort_diagnostics(diagnostics)
+  let exit_code = case sorted_diagnostics {
+    [] -> entry_exit_code(sorted, warn_fails)
     _ -> 2
   }
   let output = case json_output {
-    True -> render_json(diagnostics, sorted)
-    False -> render_human(diagnostics, sorted)
+    True -> render_json(sorted_diagnostics, sorted)
+    False -> render_human(sorted_diagnostics, sorted)
   }
   CliOutcome(exit_code: exit_code, output: output)
 }
 
-/// With no diagnostics, offenses mean 1 and a clean run means 0.
-fn entry_exit_code(sorted: List(Located)) -> Int {
+/// With no diagnostics, an error offense means 1, a warning offense means 1
+/// only with warn_fails on, and a clean run means 0.
+fn entry_exit_code(sorted: List(Located), warn_fails: Bool) -> Int {
   case sorted {
     [] -> 0
-    _ -> 1
+    _ -> offense_exit_code(sorted, warn_fails)
   }
+}
+
+fn offense_exit_code(sorted: List(Located), warn_fails: Bool) -> Int {
+  case warn_fails || list.any(sorted, fn(item) { item.severity == "error" }) {
+    True -> 1
+    False -> 0
+  }
+}
+
+/// The diagnostics sort by the path they name, then by message: the same
+/// discipline as the offenses, so a run is deterministic.
+fn sort_diagnostics(items: List(Diagnostic)) -> List(Diagnostic) {
+  list.sort(items, fn(a, b) {
+    case string.compare(a.path, b.path) {
+      order.Eq -> string.compare(a.message, b.message)
+      other -> other
+    }
+  })
 }
 
 /// The sort order is path, then line, then column, then rule.
@@ -561,7 +660,7 @@ fn compare_column(a: Located, b: Located) -> order.Order {
 }
 
 /// The human form: one diagnostic per line, then one offense per line as
-/// path:line:column: [Rule] message, then the summary.
+/// path:line:column: [Rule: severity] message, then the summary.
 fn render_human(
   diagnostics: List(Diagnostic),
   located: List(Located),
@@ -582,6 +681,8 @@ fn render_human(
       <> int.to_string(item.column)
       <> ": ["
       <> item.rule
+      <> ": "
+      <> item.severity
       <> "] "
       <> item.message
     })

@@ -2,3 +2,7 @@
 # their caches carry the absolute paths of the machine that built them, which
 # break a build on another machine.
 /build/
+
+# The BEAM's crash dump: a halted process that crashed leaves one behind,
+# and it belongs to neither the repo nor the run.
+erl_crash.dump

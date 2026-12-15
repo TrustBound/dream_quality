@@ -15,7 +15,7 @@ It is the Dream answer to RuboCop:
 
 ## Rules
 
-Phase 1 ships three rules:
+Phase 1 ships four rules:
 
 | Rule | Standard |
 | --- | --- |
@@ -45,7 +45,40 @@ Then run the gate:
 gleam run -m dream_standards -- src test
 ```
 
-Exit codes: `0` clean, `1` offenses, `2` config, I/O, or parse failure.
+`--help` (or `-h`) prints the usage. `--json` switches the output to the
+JSON form: schema version, diagnostics, and offenses. In the human form,
+each offense line shows the rule and its severity:
+
+```text
+src/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name repeats the module segment pool
+```
+
+## Configuration
+
+`dream_standards.toml` at the package root configures the run:
+
+```toml
+[standards]
+paths = ["src", "test"]
+exclude = ["test/fixtures/**"]
+warn_fails = false
+
+[standards.Lint.NoErrorDiscard]
+severity = "off"
+```
+
+* `paths`: the directories and files to lint when the command line names no
+  paths.
+* `exclude`: glob patterns, relative to the package root, that keep files
+  out of the run.
+* `warn_fails`: whether a warning counts toward the exit code. The default
+  is `false`: a run with only warnings exits `0`.
+* Per department and per rule, `severity` (`"error"`, `"warn"`, or `"off"`)
+  and `exclude` globs.
+
+Exit codes: `0` clean, or only warnings with `warn_fails` off; `1`
+offenses, or warnings with `warn_fails` on; `2` config, I/O, or parse
+failure.
 
 ## License
 
