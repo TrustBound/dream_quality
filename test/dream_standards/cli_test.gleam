@@ -457,7 +457,7 @@ pub fn tests() -> TestSuite {
     }),
     it("reports a target behind a non-directory as a diagnostic", fn() {
       // Arrange: a plain file stands where a directory should be, so the
-      // stat fails with not-a-directory.
+      // manifest stat fails with not-a-directory.
       let file = "build/notdir"
       let assert Ok(Nil) = simplifile.delete_all([file])
       let assert Ok(Nil) = simplifile.write(file, "plain\n")
@@ -467,16 +467,13 @@ pub fn tests() -> TestSuite {
 
       // Assert
       let assert Ok(Nil) = simplifile.delete_all([file])
-      all([
-        outcome.exit_code
-          |> should
-          |> be_equal(2)
-          |> or_fail_with("Expected the stat failure to exit 2"),
-        string.contains(outcome.output, "could not read build/notdir/x.gleam")
-          |> should
-          |> be_equal(True)
-          |> or_fail_with("Expected the not-a-directory diagnostic"),
-      ])
+      let expected =
+        "build/notdir/gleam.toml: could not read build/notdir/gleam.toml: "
+        <> "Enotdir\n0 offense(s)\n1 diagnostic(s)"
+      outcome.output
+      |> should
+      |> be_equal(expected)
+      |> or_fail_with("Expected the not-a-directory diagnostic")
     }),
     it("compares offenses that share path, line, and column", fn() {
       // Act: the two stale suppressions sit at the same byte, so their
@@ -530,7 +527,9 @@ pub fn tests() -> TestSuite {
       ])
     }),
     it("reports a target it cannot stat as a diagnostic", fn() {
-      // Arrange: a locked directory the target sits behind.
+      // Arrange: a locked directory the target sits behind. Discovery stats
+      // the package manifest inside the target's directory first, so the
+      // stat failure surfaces there.
       let locked = "build/locked-target"
       let assert Ok(Nil) = simplifile.delete_all([locked])
       ensure_directory(locked)
@@ -542,21 +541,58 @@ pub fn tests() -> TestSuite {
       // Assert
       let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
       let assert Ok(Nil) = simplifile.delete_all([locked])
-      all([
-        outcome.exit_code
-          |> should
-          |> be_equal(2)
-          |> or_fail_with("Expected an unreadable target to exit 2"),
-        string.contains(
-          outcome.output,
-          "could not read build/locked-target/x.gleam",
-        )
-          |> should
-          |> be_equal(True)
-          |> or_fail_with("Expected the stat failure to be a diagnostic"),
-      ])
+      outcome.exit_code
+      |> should
+      |> be_equal(2)
+      |> or_fail_with("Expected an unreadable target to exit 2")
     }),
-    it("walks a locked directory as empty", fn() {
+    it("pins the stat-failure diagnostic of an unreadable target", fn() {
+      // Arrange
+      let locked = "build/locked-stat"
+      let assert Ok(Nil) = simplifile.delete_all([locked])
+      ensure_directory(locked)
+      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o000)
+
+      // Act
+      let outcome = run([locked <> "/x.gleam"])
+
+      // Assert: discovery stats the package manifest inside the locked
+      // directory, and the stat failure is the diagnostic.
+      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
+      let assert Ok(Nil) = simplifile.delete_all([locked])
+      outcome.output
+      |> should
+      |> be_equal(
+        "build/locked-stat/gleam.toml: could not read "
+        <> "build/locked-stat/gleam.toml: Eacces\n"
+        <> "0 offense(s)\n1 diagnostic(s)",
+      )
+      |> or_fail_with("Expected the manifest stat failure as the diagnostic")
+    }),
+    it("reports a target whose name is too long as a diagnostic", fn() {
+      // Arrange: a component past the filesystem's name limit makes the
+      // target's own stat fail with too-long-name, while the ancestor
+      // stats for discovery stay short and succeed.
+      let target = "build/long/" <> string.repeat("a", 300)
+      let assert Ok(Nil) = simplifile.delete_all(["build/long"])
+      ensure_directory("build/long")
+
+      // Act
+      let outcome = run([target])
+
+      // Assert
+      let assert Ok(Nil) = simplifile.delete_all(["build/long"])
+      outcome.output
+      |> should
+      |> be_equal(
+        target
+        <> ": could not read "
+        <> target
+        <> ": File name too long\n0 offense(s)\n1 diagnostic(s)",
+      )
+      |> or_fail_with("Expected the too-long name as the diagnostic")
+    }),
+    it("reports a locked target's unreadable walk as a diagnostic", fn() {
       // Arrange
       let locked = "build/locked-walk"
       let assert Ok(Nil) = simplifile.delete_all([locked])
@@ -566,62 +602,85 @@ pub fn tests() -> TestSuite {
       // Act
       let outcome = run([locked])
 
-      // Assert: the directory is a directory, so it is walked; reading it
-      // fails, and an unreadable walk contributes no files.
+      // Assert: the target is a directory, so it is walked; reading it
+      // fails, and the failure is a diagnostic naming the directory, not
+      // an empty walk.
       let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
       let assert Ok(Nil) = simplifile.delete_all([locked])
-      all([
-        outcome.exit_code
-          |> should
-          |> be_equal(0)
-          |> or_fail_with("Expected the empty walk to exit 0"),
-        outcome.output
-          |> should
-          |> be_equal("0 offense(s)")
-          |> or_fail_with("Expected no files from the locked directory"),
-      ])
+      outcome.output
+      |> should
+      |> be_equal(
+        "build/locked-walk: could not read build/locked-walk: "
+        <> "Permission denied\n0 offense(s)\n1 diagnostic(s)",
+      )
+      |> or_fail_with("Expected the unreadable walk as the diagnostic")
     }),
-    it("steps over entries whose stat fails inside a walked directory", fn() {
-      // Arrange: a locked directory and a symlink into it, inside the
-      // walked directory. The symlink's stat follows into the locked
-      // directory and fails; the entry is skipped.
-      let dir = "fixtures/cli/sub/locked"
-      let link = "fixtures/cli/sub/deeplink.gleam"
-      let assert Ok(Nil) = simplifile.delete_all([dir, link])
+    it("diagnoses the entries whose stat fails inside a walked directory", fn() {
+      // Arrange: a tree of its own under build/, so the no-argument walk
+      // never meets its locked entries. The manifest sits in the tree's
+      // parent, the directory discovery reaches for a target, so the tree
+      // resolves to the default config and both rules run. A locked
+      // directory and a symlink into it: the directory cannot be read, the
+      // symlink's stat follows into it and fails. The files beside them
+      // still offend.
+      let dir = "build/locked-tree/inner-tree"
+      let assert Ok(Nil) = simplifile.delete_all(["build/locked-tree"])
+      ensure_directory("build/locked-tree")
+      let assert Ok(Nil) =
+        simplifile.write(
+          "build/locked-tree/gleam.toml",
+          "name = \"locked_tree\"\n",
+        )
       ensure_directory(dir)
       let assert Ok(Nil) =
         simplifile.write(
-          dir <> "/inner.gleam",
+          dir <> "/a.gleam",
+          "pub fn sub_a(x: Int) -> Int {\n  case x {\n    1 -> case x {\n      _ -> 2\n    }\n    _ -> 3\n  }\n}\n",
+        )
+      let assert Ok(Nil) =
+        simplifile.write(
+          dir <> "/b.gleam",
+          "pub fn sub_b(result: Result(Int, String)) -> Int {\n  case result {\n    Error(_) -> 0\n    Ok(value) -> value\n  }\n}\n",
+        )
+      ensure_directory(dir <> "/locked")
+      let assert Ok(Nil) =
+        simplifile.write(
+          dir <> "/locked/inner.gleam",
           "pub fn inner() -> Int {\n  1\n}\n",
         )
       let assert Ok(Nil) =
-        simplifile.create_symlink(to: "locked/inner.gleam", from: link)
-      let assert Ok(Nil) = simplifile.set_permissions_octal(dir, 0o000)
+        simplifile.create_symlink(
+          to: "locked/inner.gleam",
+          from: dir <> "/deeplink.gleam",
+        )
+      let assert Ok(Nil) =
+        simplifile.set_permissions_octal(dir <> "/locked", 0o000)
 
       // Act
-      let outcome = run(["fixtures/cli/sub"])
+      let outcome = run([dir])
 
-      // Assert: both locked entries drop out; the files beside them still
-      // offend.
-      let assert Ok(Nil) = simplifile.set_permissions_octal(dir, 0o755)
-      let assert Ok(Nil) = simplifile.delete_all([link, dir])
-      all([
-        outcome.exit_code
-          |> should
-          |> be_equal(1)
-          |> or_fail_with("Expected the offenses to exit 1"),
-        outcome.output
-          |> should
-          |> be_equal(
-            "fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase] "
-            <> nested_message
-            <> "\n"
-            <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard] "
-            <> discard_message
-            <> "\n2 offense(s)",
-          )
-          |> or_fail_with("Expected no files from the locked entry"),
-      ])
+      // Assert: both broken entries are diagnostics naming their paths,
+      // sorted by path; the files beside them still offend, one per rule.
+      let assert Ok(Nil) =
+        simplifile.set_permissions_octal(dir <> "/locked", 0o755)
+      let assert Ok(Nil) = simplifile.delete_all(["build/locked-tree"])
+      outcome.output
+      |> should
+      |> be_equal(
+        "build/locked-tree/inner-tree/deeplink.gleam: could not read "
+        <> "build/locked-tree/inner-tree/deeplink.gleam: Permission denied\n"
+        <> "build/locked-tree/inner-tree/locked: could not read "
+        <> "build/locked-tree/inner-tree/locked: Permission denied\n"
+        <> "build/locked-tree/inner-tree/a.gleam:3:10: [Lint.NoNestedCase] "
+        <> nested_message
+        <> "\n"
+        <> "build/locked-tree/inner-tree/b.gleam:3:5: [Lint.NoErrorDiscard] "
+        <> discard_message
+        <> "\n2 offense(s)\n2 diagnostic(s)",
+      )
+      |> or_fail_with(
+        "Expected the broken entries as diagnostics and the files as offenses",
+      )
     }),
     it("compares offenses that share path and line but differ in column", fn() {
       // Act: the nested case and the error discard sit on the same line at
