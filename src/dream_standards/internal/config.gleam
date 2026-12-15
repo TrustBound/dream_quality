@@ -316,6 +316,39 @@ fn check_presets(presets: List(String)) -> Result(Nil, ConfigError) {
   })
 }
 
+/// A config error as a path and a developer-facing message. The path is
+/// empty when the error does not name one, like an unknown key.
+pub fn describe(error: ConfigError) -> #(String, String) {
+  case error {
+    Unreadable(path, detail) -> #(
+      path,
+      "could not read " <> path <> ": " <> detail,
+    )
+    Unparseable(path, detail) -> #(
+      path,
+      "could not parse " <> path <> ": " <> detail,
+    )
+    UnknownKey(key) -> #("", "unknown config key: " <> key)
+    UnknownRule(name) -> #("", "unknown rule in config: " <> name)
+    UnknownDepartment(name) -> #("", "unknown department in config: " <> name)
+    InvalidSeverity(value) -> #("", "invalid severity: " <> value)
+    WrongType(key, expected) -> #(
+      "",
+      "config key " <> key <> " must be " <> expected,
+    )
+    UnknownPreset(name) -> #("", "unknown preset: " <> name)
+    MixedInheritFrom(paths) -> #(
+      "",
+      "inherit_from mixes presets and local paths: " <> string.join(paths, ", "),
+    )
+    NoPackage(path) -> #(path, "no gleam.toml found at or above " <> path)
+    DifferentPackages(path) -> #(
+      path,
+      path <> " belongs to a different package",
+    )
+  }
+}
+
 /// The severity for a rule: the rule's own setting beats the department's
 /// setting beats the rule's default.
 pub fn severity_for(

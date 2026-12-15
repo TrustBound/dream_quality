@@ -572,6 +572,36 @@
             ]
           }
         },
+        "error_path": {
+          "documentation": " The path a tool error names, empty when it names none. The CLI reports\n diagnostics with the path when there is one.\n",
+          "deprecation": null,
+          "implementations": {
+            "gleam": true,
+            "uses-erlang-externals": false,
+            "uses-javascript-externals": false,
+            "can-run-on-erlang": true,
+            "can-run-on-javascript": true
+          },
+          "parameters": [
+            {
+              "label": null,
+              "type": {
+                "kind": "named",
+                "name": "StandardsError",
+                "package": "dream_standards",
+                "module": "dream_standards",
+                "parameters": []
+              }
+            }
+          ],
+          "return": {
+            "kind": "named",
+            "name": "String",
+            "package": "",
+            "module": "gleam",
+            "parameters": []
+          }
+        },
         "format_offense_report": {
           "documentation": " The human report for one file: one line per offense, with the derived\n line and grapheme column, then the summary.\n",
           "deprecation": null,
@@ -673,8 +703,8 @@
             ]
           }
         },
-        "main": {
-          "documentation": null,
+        "lint_file_with": {
+          "documentation": " Reads one file, parses it, and runs the given rules over it with nolint\n suppressions applied. The CLI uses this to hand the rules the config\n chose; the default rule set is the library's own choice.\n",
           "deprecation": null,
           "implementations": {
             "gleam": false,
@@ -683,7 +713,36 @@
             "can-run-on-erlang": true,
             "can-run-on-javascript": false
           },
-          "parameters": [],
+          "parameters": [
+            {
+              "label": null,
+              "type": {
+                "kind": "named",
+                "name": "String",
+                "package": "",
+                "module": "gleam",
+                "parameters": []
+              }
+            },
+            {
+              "label": null,
+              "type": {
+                "kind": "named",
+                "name": "List",
+                "package": "",
+                "module": "gleam",
+                "parameters": [
+                  {
+                    "kind": "named",
+                    "name": "Rule",
+                    "package": "dream_standards",
+                    "module": "dream_standards",
+                    "parameters": []
+                  }
+                ]
+              }
+            }
+          ],
           "return": {
             "kind": "named",
             "name": "Result",
@@ -692,9 +751,9 @@
             "parameters": [
               {
                 "kind": "named",
-                "name": "Nil",
-                "package": "",
-                "module": "gleam",
+                "name": "LintReport",
+                "package": "dream_standards",
+                "module": "dream_standards",
                 "parameters": []
               },
               {
@@ -713,6 +772,25 @@
                 ]
               }
             ]
+          }
+        },
+        "main": {
+          "documentation": " The process entrypoint, in Erlang: it reads the plain arguments, calls\n the CLI, prints the output, and halts with the exit code the run\n decided. Keeping it here means `gleam run -m dream_standards` is the\n tool, and the halt is the only place the exit code leaves the system.\n",
+          "deprecation": null,
+          "implementations": {
+            "gleam": false,
+            "uses-erlang-externals": true,
+            "uses-javascript-externals": false,
+            "can-run-on-erlang": true,
+            "can-run-on-javascript": false
+          },
+          "parameters": [],
+          "return": {
+            "kind": "named",
+            "name": "Nil",
+            "package": "",
+            "module": "gleam",
+            "parameters": []
           }
         },
         "no_error_discard": {
@@ -864,6 +942,116 @@
                 "parameters": []
               }
             ]
+          }
+        }
+      }
+    },
+    "dream_standards/cli": {
+      "documentation": [
+        " The command edge: arguments in, output and exit code out. The CLI is",
+        " pure logic over the engine and the config. The effectful parts live at",
+        " the main entrypoint: reading the argument list and halting the process",
+        " with the code decided here.",
+        "",
+        " The exit code is the tool's policy, not the error taxonomy's: 0 means",
+        " clean, 1 means offenses, 2 means config, I/O or parse failure. A parse",
+        " failure is a diagnostic carrying the path, and the run continues over",
+        " the other files."
+      ],
+      "type-aliases": {},
+      "types": {
+        "CliOutcome": {
+          "documentation": " One run's result: the process exit code and the output to print.\n",
+          "deprecation": null,
+          "parameters": 0,
+          "constructors": [
+            {
+              "documentation": null,
+              "name": "CliOutcome",
+              "parameters": [
+                {
+                  "label": "exit_code",
+                  "type": {
+                    "kind": "named",
+                    "name": "Int",
+                    "package": "",
+                    "module": "gleam",
+                    "parameters": []
+                  }
+                },
+                {
+                  "label": "output",
+                  "type": {
+                    "kind": "named",
+                    "name": "String",
+                    "package": "",
+                    "module": "gleam",
+                    "parameters": []
+                  }
+                }
+              ],
+              "deprecation": null
+            }
+          ]
+        }
+      },
+      "constants": {
+        "json_schema_version": {
+          "documentation": " The JSON output's schema version. Bump it when the shape changes; the\n version travels with the output so a consumer can tell.\n",
+          "deprecation": null,
+          "implementations": {
+            "gleam": true,
+            "uses-erlang-externals": false,
+            "uses-javascript-externals": false,
+            "can-run-on-erlang": true,
+            "can-run-on-javascript": true
+          },
+          "type": {
+            "kind": "named",
+            "name": "Int",
+            "package": "",
+            "module": "gleam",
+            "parameters": []
+          }
+        }
+      },
+      "functions": {
+        "run": {
+          "documentation": " Runs the tool over the arguments. `--json` switches the output to the\n JSON form; `--` ends the flags, everything after it is a path. Without\n the separator, `--json` is the only flag and every other argument is a\n path.\n",
+          "deprecation": null,
+          "implementations": {
+            "gleam": false,
+            "uses-erlang-externals": true,
+            "uses-javascript-externals": true,
+            "can-run-on-erlang": true,
+            "can-run-on-javascript": false
+          },
+          "parameters": [
+            {
+              "label": null,
+              "type": {
+                "kind": "named",
+                "name": "List",
+                "package": "",
+                "module": "gleam",
+                "parameters": [
+                  {
+                    "kind": "named",
+                    "name": "String",
+                    "package": "",
+                    "module": "gleam",
+                    "parameters": []
+                  }
+                ]
+              }
+            }
+          ],
+          "return": {
+            "kind": "named",
+            "name": "CliOutcome",
+            "package": "dream_standards",
+            "module": "dream_standards/cli",
+            "parameters": []
           }
         }
       }
