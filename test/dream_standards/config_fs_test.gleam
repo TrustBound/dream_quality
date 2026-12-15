@@ -206,16 +206,31 @@ pub fn tests() -> TestSuite {
       |> be_equal(Ok(config.default()))
       |> or_fail_with("Expected the default config")
     }),
-    it("discovers the current directory when no paths are given", fn() {
-      // Act
-      let discovered = config.discover([])
+    it(
+      "discovers the current directory and loads its config when no paths are given",
+      fn() {
+        // Act
+        let discovered = config.discover([])
 
-      // Assert
-      discovered
-      |> should
-      |> be_equal(Ok(config.Discovery(root: ".", config: config.default())))
-      |> or_fail_with("Expected the current directory and the default config")
-    }),
+        // Assert: the current directory is the package, and its
+        // dream_standards.toml is loaded, not the default config. The repo's
+        // config excludes the test fixtures, which the default leaves empty.
+        case discovered {
+          Ok(config.Discovery(root:, config:)) ->
+            all([
+              root
+                |> should
+                |> be_equal(".")
+                |> or_fail_with("Expected the current directory as the root"),
+              config.exclude
+                |> should
+                |> be_equal(["test/fixtures/**"])
+                |> or_fail_with("Expected the repo's config to be loaded"),
+            ])
+          Error(cause) -> panic as { describe_error(cause) }
+        }
+      },
+    ),
     it("discovers the package for one path", fn() {
       // Arrange
       let root = make_package("discover-one")
@@ -266,8 +281,9 @@ pub fn tests() -> TestSuite {
       let assert Ok(cfg) = config.parse("[standards]\npaths = [\"src\"]\n")
 
       // Act
-      let configured = config.resolve_paths(cfg, [])
-      let replaced = config.resolve_paths(cfg, ["lib"])
+      let configured = config.resolve_paths(cfg, [], "pkg")
+      let replaced = config.resolve_paths(cfg, ["lib"], "pkg")
+      let rooted = config.resolve_paths(config.default(), [], "pkg")
 
       // Assert
       all([
@@ -279,6 +295,10 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(["lib"])
           |> or_fail_with("Expected the command-line paths to win"),
+        rooted
+          |> should
+          |> be_equal(["pkg"])
+          |> or_fail_with("Expected the repo root when nothing is configured"),
       ])
     }),
   ])
@@ -303,9 +323,6 @@ fn describe_error(error: config.ConfigError) -> String {
     config.UnknownDepartment(name:) -> "unknown department " <> name
     config.InvalidSeverity(value:) -> "invalid severity " <> value
     config.WrongType(key:, expected:) -> key <> " should be " <> expected
-    config.UnknownPreset(name:) -> "unknown preset " <> name
-    config.MixedInheritFrom(paths:) ->
-      "mixed inherit_from " <> string.join(paths, ", ")
     config.NoPackage(path:) -> "no package at " <> path
     config.DifferentPackages(path:) -> "different package at " <> path
   }

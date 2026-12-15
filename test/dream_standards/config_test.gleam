@@ -10,7 +10,6 @@ import dream_test/types.{type AssertionResult, AssertionFailed, AssertionOk}
 import dream_test/unit.{describe, it}
 import gleam/dict
 import gleam/option.{Some}
-import gleam/string
 
 /// Runs every check and reports the first failure, so a test can hold more
 /// than one assertion and still return the single Result `it` expects.
@@ -46,9 +45,6 @@ fn describe_error(error: config.ConfigError) -> String {
     config.UnknownDepartment(name:) -> "unknown department " <> name
     config.InvalidSeverity(value:) -> "invalid severity " <> value
     config.WrongType(key:, expected:) -> key <> " should be " <> expected
-    config.UnknownPreset(name:) -> "unknown preset " <> name
-    config.MixedInheritFrom(paths:) ->
-      "mixed inherit_from " <> string.join(paths, ", ")
     config.NoPackage(path:) -> "no package at " <> path
     config.DifferentPackages(path:) -> "different package at " <> path
   }
@@ -66,10 +62,6 @@ pub fn tests() -> TestSuite {
         config.describe(config.UnknownDepartment(name: "Nope")),
         config.describe(config.InvalidSeverity(value: "loud")),
         config.describe(config.WrongType(key: "paths", expected: "array")),
-        config.describe(config.UnknownPreset(name: "nope")),
-        config.describe(
-          config.MixedInheritFrom(paths: ["preset:dream", "local.toml"]),
-        ),
         config.describe(config.NoPackage(path: "nowhere")),
         config.describe(config.DifferentPackages(path: "other")),
       )
@@ -85,11 +77,6 @@ pub fn tests() -> TestSuite {
         #("", "unknown department in config: Nope"),
         #("", "invalid severity: loud"),
         #("", "config key paths must be array"),
-        #("", "unknown preset: nope"),
-        #(
-          "",
-          "inherit_from mixes presets and local paths: preset:dream, local.toml",
-        ),
         #("nowhere", "no gleam.toml found at or above nowhere"),
         #("other", "other belongs to a different package"),
       ))
@@ -101,7 +88,6 @@ pub fn tests() -> TestSuite {
         "[standards]\n"
         <> "paths = [\"src\", \"test\"]\n"
         <> "exclude = [\"test/fixtures/**\"]\n"
-        <> "inherit_from = [\"preset:dream\"]\n"
         <> "\n"
         <> "[standards.Lint]\n"
         <> "severity = \"error\"\n"
@@ -128,10 +114,6 @@ pub fn tests() -> TestSuite {
               |> should
               |> be_equal(["test/fixtures/**"])
               |> or_fail_with("Expected the exclude globs"),
-            cfg.inherit_from
-              |> should
-              |> be_equal(["preset:dream"])
-              |> or_fail_with("Expected the preset reference"),
             dict.get(cfg.departments, "Lint")
               |> should
               |> be_equal(
@@ -402,8 +384,9 @@ pub fn tests() -> TestSuite {
       |> be_equal(Error(config.WrongType(key: "exclude", expected: "array")))
       |> or_fail_with("Expected the rule exclude to be an array")
     }),
-    it("rejects mixed preset and local inherit_from entries", fn() {
-      // Act
+    it("rejects inherit_from in v1", fn() {
+      // Act: inherit_from is validated then ignored, so v1 rejects the key
+      // outright. A validated no-op is worse than a missing feature.
       let parsed =
         config.parse(
           "[standards]\ninherit_from = [\"preset:dream\", \"shared.toml\"]\n",
@@ -412,36 +395,20 @@ pub fn tests() -> TestSuite {
       // Assert
       parsed
       |> should
-      |> be_equal(
-        Error(config.MixedInheritFrom(paths: ["preset:dream", "shared.toml"])),
-      )
-      |> or_fail_with("Expected the mixed inherit_from to be an error")
+      |> be_equal(Error(config.UnknownKey(key: "inherit_from")))
+      |> or_fail_with("Expected the unknown key to be inherit_from")
     }),
-    it("rejects an unknown preset", fn() {
-      // Act
+    it("rejects a doubly prefixed preset reference", fn() {
+      // Act: preset:preset:dream must not parse as dream. With inherit_from
+      // rejected in v1, the key itself is the error.
       let parsed =
-        config.parse("[standards]\ninherit_from = [\"preset:nope\"]\n")
+        config.parse("[standards]\ninherit_from = [\"preset:preset:dream\"]\n")
 
       // Assert
       parsed
       |> should
-      |> be_equal(Error(config.UnknownPreset(name: "nope")))
-      |> or_fail_with("Expected the unknown preset to be an error")
-    }),
-    it("accepts local inherit_from files", fn() {
-      // Act
-      let parsed =
-        config.parse("[standards]\ninherit_from = [\"shared.toml\"]\n")
-
-      // Assert
-      case parsed {
-        Ok(cfg) ->
-          cfg.inherit_from
-          |> should
-          |> be_equal(["shared.toml"])
-          |> or_fail_with("Expected the local file reference")
-        Error(cause) -> panic as { describe_error(cause) }
-      }
+      |> be_equal(Error(config.UnknownKey(key: "inherit_from")))
+      |> or_fail_with("Expected the doubly prefixed reference to be rejected")
     }),
     it("maps a TOML syntax error to Unparseable", fn() {
       // Act

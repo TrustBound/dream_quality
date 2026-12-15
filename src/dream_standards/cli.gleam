@@ -135,11 +135,8 @@ fn run_parsed(parsed: Parsed) -> CliOutcome {
 /// line paths replace configured paths; with neither, the repo root is the
 /// target.
 fn lint_package(discovery: config.Discovery, parsed: Parsed) -> CliOutcome {
-  let targets = config.resolve_paths(discovery.config, parsed.paths)
-  let targets = case targets {
-    [] -> [discovery.root]
-    _ -> targets
-  }
+  let targets =
+    config.resolve_paths(discovery.config, parsed.paths, discovery.root)
   let #(files, diagnostics) =
     list.fold(targets, #([], []), fn(acc, target) {
       let #(expanded, target_diagnostics) = expand(target)
