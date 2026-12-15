@@ -427,6 +427,72 @@
       },
       "constants": {},
       "functions": {
+        "apply_suppressions": {
+          "documentation": " Apply the nolint suppressions to the offenses from one file. A trailing\n suppression removes the offenses whose span starts on the comment's line\n and whose rule matches. A stale suppression, one that removed nothing,\n and a dishonest directive, an unknown rule, a missing reason, or a\n duplicate, become offenses of their own under the rule name nolint.\n",
+          "deprecation": null,
+          "implementations": {
+            "gleam": false,
+            "uses-erlang-externals": true,
+            "uses-javascript-externals": true,
+            "can-run-on-erlang": true,
+            "can-run-on-javascript": false
+          },
+          "parameters": [
+            {
+              "label": null,
+              "type": {
+                "kind": "named",
+                "name": "String",
+                "package": "",
+                "module": "gleam",
+                "parameters": []
+              }
+            },
+            {
+              "label": null,
+              "type": {
+                "kind": "named",
+                "name": "String",
+                "package": "",
+                "module": "gleam",
+                "parameters": []
+              }
+            },
+            {
+              "label": null,
+              "type": {
+                "kind": "named",
+                "name": "List",
+                "package": "",
+                "module": "gleam",
+                "parameters": [
+                  {
+                    "kind": "named",
+                    "name": "Offense",
+                    "package": "dream_standards",
+                    "module": "dream_standards",
+                    "parameters": []
+                  }
+                ]
+              }
+            }
+          ],
+          "return": {
+            "kind": "named",
+            "name": "List",
+            "package": "",
+            "module": "gleam",
+            "parameters": [
+              {
+                "kind": "named",
+                "name": "Offense",
+                "package": "dream_standards",
+                "module": "dream_standards",
+                "parameters": []
+              }
+            ]
+          }
+        },
         "convert_byte_to_position": {
           "documentation": " Derive a 1-based line and grapheme column from a byte offset, for\n reporting. Line boundaries are found by bytes, the line prefix is sliced\n by bytes, and the column counts graphemes in that prefix.\n",
           "deprecation": null,
@@ -474,6 +540,33 @@
                 "name": "Int",
                 "package": "",
                 "module": "gleam",
+                "parameters": []
+              }
+            ]
+          }
+        },
+        "default_rules": {
+          "documentation": " The default rule set, in order. The names double as the rule names the\n nolint scanner accepts.\n",
+          "deprecation": null,
+          "implementations": {
+            "gleam": false,
+            "uses-erlang-externals": true,
+            "uses-javascript-externals": true,
+            "can-run-on-erlang": true,
+            "can-run-on-javascript": true
+          },
+          "parameters": [],
+          "return": {
+            "kind": "named",
+            "name": "List",
+            "package": "",
+            "module": "gleam",
+            "parameters": [
+              {
+                "kind": "named",
+                "name": "Rule",
+                "package": "dream_standards",
+                "module": "dream_standards",
                 "parameters": []
               }
             ]
@@ -528,7 +621,7 @@
           }
         },
         "lint_file": {
-          "documentation": " Reads one file, parses it, and runs the default rule set over it. The\n module name comes from the path, the kind from its place in the project:\n files under test/ are tests, everything else is source.\n",
+          "documentation": " Reads one file, parses it, and runs the default rule set over it with\n nolint suppressions applied. The module name comes from the path, the\n kind from its place in the project: files under test/ are tests,\n everything else is source.\n",
           "deprecation": null,
           "implementations": {
             "gleam": false,

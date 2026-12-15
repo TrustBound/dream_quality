@@ -4,9 +4,10 @@
 
 import dream_errors.{type Error as DreamError, Failed, Invalid, Unavailable}
 import dream_standards/internal/byte
+import dream_standards/internal/nolint
 import dream_standards/internal/walker
 import dream_standards/severity.{type Severity}
-import glance.{type Module, type Span}
+import glance.{type Module, type Span, Span}
 import gleam/int
 import gleam/io
 import gleam/list
@@ -292,9 +293,16 @@ pub type LintReport {
   LintReport(source: String, offenses: List(Offense))
 }
 
-/// Reads one file, parses it, and runs the default rule set over it. The
-/// module name comes from the path, the kind from its place in the project:
-/// files under test/ are tests, everything else is source.
+/// The default rule set, in order. The names double as the rule names the
+/// nolint scanner accepts.
+pub fn default_rules() -> List(Rule) {
+  [no_nested_case(), no_error_discard(), no_module_prefix()]
+}
+
+/// Reads one file, parses it, and runs the default rule set over it with
+/// nolint suppressions applied. The module name comes from the path, the
+/// kind from its place in the project: files under test/ are tests,
+/// everything else is source.
 pub fn lint_file(
   path: String,
 ) -> Result(LintReport, DreamError(StandardsError)) {
@@ -309,11 +317,98 @@ pub fn lint_file(
       ast: ast,
     )
   let offenses =
-    run_rules(
-      [no_nested_case(), no_error_discard(), no_module_prefix()],
-      snapshot,
-    )
+    apply_suppressions(source, path, run_rules(default_rules(), snapshot))
   Ok(LintReport(source: source, offenses: offenses))
+}
+
+/// Apply the nolint suppressions to the offenses from one file. A trailing
+/// suppression removes the offenses whose span starts on the comment's line
+/// and whose rule matches. A stale suppression, one that removed nothing,
+/// and a dishonest directive, an unknown rule, a missing reason, or a
+/// duplicate, become offenses of their own under the rule name nolint.
+pub fn apply_suppressions(
+  source: String,
+  path: String,
+  offenses: List(Offense),
+) -> List(Offense) {
+  let scan = nolint.scan(source, rule_names())
+  let surviving =
+    list.filter(offenses, fn(offense) {
+      !offense_is_suppressed(source, offense, scan.suppressions)
+    })
+  let stale =
+    list.filter(scan.suppressions, fn(suppression) {
+      !list.any(offenses, fn(offense) {
+        offense_matches_suppression(source, offense, suppression)
+      })
+    })
+  list.append(
+    surviving,
+    list.append(
+      list.map(stale, stale_suppression_offense(path)),
+      list.map(scan.problems, suppression_problem_offense(path)),
+    ),
+  )
+}
+
+fn rule_names() -> List(String) {
+  list.map(default_rules(), fn(rule) { rule.name })
+}
+
+fn offense_is_suppressed(
+  source: String,
+  offense: Offense,
+  suppressions: List(nolint.Suppression),
+) -> Bool {
+  list.any(suppressions, fn(suppression) {
+    offense_matches_suppression(source, offense, suppression)
+  })
+}
+
+/// A suppression matches an offense when the rule is the same and the
+/// offense's span starts on the suppression's line. Trailing scope only:
+/// the comment and the code share a line.
+fn offense_matches_suppression(
+  source: String,
+  offense: Offense,
+  suppression: nolint.Suppression,
+) -> Bool {
+  offense.rule == suppression.rule
+  && span_starts_on_line(source, offense.span, suppression.line)
+}
+
+fn span_starts_on_line(source: String, span: Span, line: Int) -> Bool {
+  let #(offense_line, _) = convert_byte_to_position(source, span.start)
+  offense_line == line
+}
+
+fn stale_suppression_offense(
+  path: String,
+) -> fn(nolint.Suppression) -> Offense {
+  fn(suppression: nolint.Suppression) {
+    Offense(
+      path: path,
+      rule: "nolint",
+      severity: severity.Error,
+      span: Span(start: suppression.byte, end: suppression.byte),
+      message: "stale nolint suppression, no "
+        <> suppression.rule
+        <> " offense starts on line "
+        <> int.to_string(suppression.line),
+    )
+  }
+}
+
+fn suppression_problem_offense(path: String) -> fn(nolint.Problem) -> Offense {
+  fn(problem: nolint.Problem) {
+    Offense(
+      path: path,
+      rule: "nolint",
+      severity: severity.Error,
+      span: Span(start: problem.byte, end: problem.byte),
+      message: problem.message,
+    )
+  }
 }
 
 /// The human report for one file: one line per offense, with the derived

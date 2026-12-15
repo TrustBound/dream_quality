@@ -8,6 +8,7 @@ import dream_standards/glob_test
 import dream_standards/no_error_discard_test
 import dream_standards/no_module_prefix_test
 import dream_standards/no_nested_case_test
+import dream_standards/nolint_test
 import dream_standards/position_test
 import dream_test/coverage.{json_path, minimum_percent, show_missing}
 import dream_test/reporters/bdd
@@ -22,6 +23,7 @@ pub fn main() {
     glob_test.tests(),
     no_error_discard_test.tests(),
     no_module_prefix_test.tests(),
+    nolint_test.tests(),
     no_nested_case_test.tests(),
     position_test.tests(),
   ])

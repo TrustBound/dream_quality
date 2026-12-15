@@ -256,7 +256,11 @@
 <h2>Values</h2>
 <ul>
   
+  <li><a href="#apply_suppressions">apply_suppressions</a></li>
+  
   <li><a href="#convert_byte_to_position">convert_byte_to_position</a></li>
+  
+  <li><a href="#default_rules">default_rules</a></li>
   
   <li><a href="#format_offense_report">format_offense_report</a></li>
   
@@ -306,7 +310,7 @@ check function. The runner composes them over module snapshots.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L40">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L41">
         &lt;/&gt;
       </a>
       
@@ -350,7 +354,7 @@ check function. The runner composes them over module snapshots.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L291">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L292">
         &lt;/&gt;
       </a>
       
@@ -395,7 +399,7 @@ reporter can derive positions, and the offenses the rules found.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L31">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L32">
         &lt;/&gt;
       </a>
       
@@ -495,7 +499,7 @@ reporter can derive positions, and the offenses the rules found.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L20">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L21">
         &lt;/&gt;
       </a>
       
@@ -553,7 +557,7 @@ says what the file is, so rules never guess from the path string.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L59">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L60">
         &lt;/&gt;
       </a>
       
@@ -609,7 +613,7 @@ says what the file is, so rules never guess from the path string.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L47">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L48">
         &lt;/&gt;
       </a>
       
@@ -669,7 +673,7 @@ the rule back to the prose it enforces.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L71">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L72">
         &lt;/&gt;
       </a>
       
@@ -749,13 +753,41 @@ tool error kept whole as the cause.</p>
   
   <div class="member">
     <div class="member-name">
+      <h2 id="apply_suppressions">
+        <a href="#apply_suppressions">
+          apply_suppressions
+        </a>
+      </h2>
+      
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L329-L333">
+        &lt;/&gt;
+      </a>
+      
+    </div>
+
+    <pre><code class="hljs hljs-ignore"><span class="hljs-keyword">pub fn </span><span class="hljs-title">apply_suppressions</span>(
+  <span class="hljs-variable">source</span>: <span class="hljs-title">String</span>,
+  <span class="hljs-variable">path</span>: <span class="hljs-title">String</span>,
+  <span class="hljs-variable">offenses</span>: <span class="hljs-title">List</span>(<a href="#Offense"><span class="hljs-title">Offense</span></a>),
+) -> <span class="hljs-title">List</span>(<a href="#Offense"><span class="hljs-title">Offense</span></a>)</code></pre>
+    
+    <div class="rendered-markdown"><p>Apply the nolint suppressions to the offenses from one file. A trailing
+suppression removes the offenses whose span starts on the comment’s line
+and whose rule matches. A stale suppression, one that removed nothing,
+and a dishonest directive, an unknown rule, a missing reason, or a
+duplicate, become offenses of their own under the rule name nolint.</p>
+</div>
+  </div>
+  
+  <div class="member">
+    <div class="member-name">
       <h2 id="convert_byte_to_position">
         <a href="#convert_byte_to_position">
           convert_byte_to_position
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L147">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L148">
         &lt;/&gt;
       </a>
       
@@ -774,13 +806,34 @@ by bytes, and the column counts graphemes in that prefix.</p>
   
   <div class="member">
     <div class="member-name">
+      <h2 id="default_rules">
+        <a href="#default_rules">
+          default_rules
+        </a>
+      </h2>
+      
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L298">
+        &lt;/&gt;
+      </a>
+      
+    </div>
+
+    <pre><code class="hljs hljs-ignore"><span class="hljs-keyword">pub fn </span><span class="hljs-title">default_rules</span>() -> <span class="hljs-title">List</span>(<a href="#Rule"><span class="hljs-title">Rule</span></a>)</code></pre>
+    
+    <div class="rendered-markdown"><p>The default rule set, in order. The names double as the rule names the
+nolint scanner accepts.</p>
+</div>
+  </div>
+  
+  <div class="member">
+    <div class="member-name">
       <h2 id="format_offense_report">
         <a href="#format_offense_report">
           format_offense_report
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L321-L324">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L416-L419">
         &lt;/&gt;
       </a>
       
@@ -804,7 +857,7 @@ line and grapheme column, then the summary.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L298-L300">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L306-L308">
         &lt;/&gt;
       </a>
       
@@ -814,9 +867,10 @@ line and grapheme column, then the summary.</p>
   <span class="hljs-variable">path</span>: <span class="hljs-title">String</span>,
 ) -> <span class="hljs-title">Result</span>(<a href="#LintReport"><span class="hljs-title">LintReport</span></a>, <a href="https://dream-errors.hexdocs.pm/1.0.0/dream_errors.html#Error" title="dream_errors.{type Error}"><span class="hljs-variable">dream_errors</span>.<span class="hljs-title">Error</span></a>(<a href="#StandardsError"><span class="hljs-title">StandardsError</span></a>))</code></pre>
     
-    <div class="rendered-markdown"><p>Reads one file, parses it, and runs the default rule set over it. The
-module name comes from the path, the kind from its place in the project:
-files under test/ are tests, everything else is source.</p>
+    <div class="rendered-markdown"><p>Reads one file, parses it, and runs the default rule set over it with
+nolint suppressions applied. The module name comes from the path, the
+kind from its place in the project: files under test/ are tests,
+everything else is source.</p>
 </div>
   </div>
   
@@ -828,7 +882,7 @@ files under test/ are tests, everything else is source.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L397">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L492">
         &lt;/&gt;
       </a>
       
@@ -847,7 +901,7 @@ files under test/ are tests, everything else is source.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L109">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L110">
         &lt;/&gt;
       </a>
       
@@ -870,7 +924,7 @@ clause patterns, not discarded Results generally.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L124">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L125">
         &lt;/&gt;
       </a>
       
@@ -893,7 +947,7 @@ function named exactly after the module passes, the factory exception.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L94">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L95">
         &lt;/&gt;
       </a>
       
@@ -914,7 +968,7 @@ helper function.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L136">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L137">
         &lt;/&gt;
       </a>
       
@@ -937,7 +991,7 @@ helper function.</p>
         </a>
       </h2>
       
-      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L82">
+      <a class="member-source" alt="View Source" title="View Source" href="https://github.com/TrustBound/dream_standards/blob/v0.1.0/src/dream_standards.gleam#L83">
         &lt;/&gt;
       </a>
       
@@ -1033,9 +1087,9 @@ cause.</p>
     </script>
 
     <script src="./js/lunr.min.js?v=1.19.2"></script>
-    <script src="./js/index.js?v=1797340880"></script>
+    <script src="./js/index.js?v=1797341614"></script>
     <script>
-      fetch("./search-data.json?v=1797340880")
+      fetch("./search-data.json?v=1797341614")
         .then(response => response.json())
         .then(data => window.Gleam.initSearch(data));
     </script>

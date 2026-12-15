@@ -28,5 +28,6 @@ dream_errors = { version = ">= 1.0.0 and < 2.0.0" }
 dream_test = { version = ">= 3.0.0 and < 4.0.0" }
 glance = { version = ">= 7.0.1 and < 8.0.0" }
 gleam_stdlib = { version = ">= 1.0.0 and < 2.0.0" }
+glexer = { version = ">= 2.0.0 and < 3.0.0" }
 simplifile = { version = ">= 2.7.0 and < 3.0.0" }
 tom = { version = ">= 2.1.0 and < 3.0.0" }
