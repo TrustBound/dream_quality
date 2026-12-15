@@ -69,6 +69,20 @@ pub fn tests() -> TestSuite {
       |> be_equal(Ok(root))
       |> or_fail_with("Expected the package root, not the repo root")
     }),
+    it("finds a directory target's own gleam.toml", fn() {
+      // Arrange
+      let root = make_package("self-root")
+
+      // Act: the target is a directory and a package; discovery checks it
+      // before its ancestors.
+      let found = config.find_repo_root(root)
+
+      // Assert
+      found
+      |> should
+      |> be_equal(Ok(root))
+      |> or_fail_with("Expected the target's own manifest to win")
+    }),
     it("starts the ancestor walk at the current directory", fn() {
       // Act: a bare file name has no directory part, so the walk starts at
       // ".", which is the repo root and carries a gleam.toml.

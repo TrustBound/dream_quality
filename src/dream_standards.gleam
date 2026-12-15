@@ -322,23 +322,37 @@ pub fn lint_file(
 }
 
 /// Reads one file, parses it, and runs the given rules over it with nolint
-/// suppressions applied. The CLI uses this to hand the rules the config
-/// chose; the default rule set is the library's own choice.
+/// suppressions applied. The default path is both the file read and the
+/// snapshot's path.
 pub fn lint_file_with(
   path: String,
   rules: List(Rule),
 ) -> Result(LintReport, DreamError(StandardsError)) {
-  use source <- result.try(read_file(path))
-  use ast <- result.try(parse_file(path, source))
+  lint_file_at(path, path, rules)
+}
+
+/// Reads one file, parses it, and runs the given rules over it with nolint
+/// suppressions applied. The path read from and the path the snapshot
+/// carries can differ: the CLI reads the file where the target named it and
+/// gives the snapshot the path relative to the repo root, so the module kind
+/// and the offense paths follow the package, not the command line.
+pub fn lint_file_at(
+  read_path: String,
+  snapshot_path: String,
+  rules: List(Rule),
+) -> Result(LintReport, DreamError(StandardsError)) {
+  use source <- result.try(read_file(read_path))
+  use ast <- result.try(parse_file(read_path, source))
   let snapshot =
     ModuleSnapshot(
-      path: path,
-      name: module_name_from_path(path),
-      kind: module_kind_from_path(path),
+      path: snapshot_path,
+      name: module_name_from_path(snapshot_path),
+      kind: module_kind_from_path(snapshot_path),
       source: source,
       ast: ast,
     )
-  let offenses = apply_suppressions(source, path, run_rules(rules, snapshot))
+  let offenses =
+    apply_suppressions(source, snapshot_path, run_rules(rules, snapshot))
   Ok(LintReport(source: source, offenses: offenses))
 }
 
