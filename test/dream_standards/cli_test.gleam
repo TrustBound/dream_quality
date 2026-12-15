@@ -273,7 +273,7 @@ pub fn tests() -> TestSuite {
     }),
     it("exits 0 for a warning-only run by default", fn() {
       // A package whose only offense is a warning.
-      let root = packages.warn_package("off", False)
+      let root = packages.warn_package("off-exit", False)
       [root <> "/src"]
       |> should
       |> run_cli()
@@ -282,12 +282,12 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected the warning-only run to exit 0")
     }),
     it("shows the warning in the human form of a warning-only run", fn() {
-      let root = packages.warn_package("off", False)
+      let root = packages.warn_package("off-output", False)
       [root <> "/src"]
       |> should
       |> run_cli()
       |> output()
-      |> be_equal(golden.warn_only_off)
+      |> be_equal(golden.warn_only_off("off-output"))
       |> or_fail_with("Expected the warning in the output")
     }),
     it("exits 1 for a warning-only run when warn_fails is on", fn() {
@@ -334,7 +334,7 @@ pub fn tests() -> TestSuite {
     it("applies the global exclude over a walked directory", fn() {
       // The walk covers three files; whole_file.gleam is excluded by the
       // global glob.
-      let root = packages.config_package("walk")
+      let root = packages.config_package("walk-exit")
       [root <> "/src"]
       |> should
       |> run_cli()
@@ -343,12 +343,12 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected the offenses to exit 1")
     }),
     it("keeps the excluded file out of the walked package", fn() {
-      let root = packages.config_package("walk")
+      let root = packages.config_package("walk-output")
       [root <> "/src"]
       |> should
       |> run_cli()
       |> output()
-      |> be_equal(golden.config_package_walk)
+      |> be_equal(golden.config_package_walk("walk-output"))
       |> or_fail_with("Expected the excluded file to stay out")
     }),
     it("walks the repo root when the target is the current directory", fn() {

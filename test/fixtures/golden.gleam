@@ -119,9 +119,12 @@ pub const double_locked =
   <> "0 offense(s)\n2 diagnostic(s)"
 
 /// The warning-only run with warn_fails off: the warning in the human form,
-/// exit 0.
-pub const warn_only_off =
-  "build/test-cli-warnfails-off/src/warn.gleam:1:1: [Naming.NoModulePrefix: warn] the function name repeats the module segment warn\n1 offense(s)"
+/// exit 0. The package directory names the run.
+pub fn warn_only_off(name: String) -> String {
+  "build/test-cli-warnfails-"
+  <> name
+  <> "/src/warn.gleam:1:1: [Naming.NoModulePrefix: warn] the function name repeats the module segment warn\n1 offense(s)"
+}
 
 /// The configured severities in the JSON form: the module prefix is a
 /// warning, the error discard is off, and the nested case is an error.
@@ -141,15 +144,20 @@ pub const json_rule_exclude =
   <> "\"}]}"
 
 /// The walk of the kitchen-sink package's src: the global exclude keeps
-/// whole_file.gleam out.
-pub const config_package_walk =
-  "build/test-cli-walk/src/mixed.gleam:1:1: [Naming.NoModulePrefix: warn] the function name repeats the module segment mixed\n"
-  <> "build/test-cli-walk/src/mixed.gleam:4:18: [Lint.NoNestedCase: error] "
+/// whole_file.gleam out. The package directory names the walk.
+pub fn config_package_walk(name: String) -> String {
+  let root = "build/test-cli-" <> name
+  root
+  <> "/src/mixed.gleam:1:1: [Naming.NoModulePrefix: warn] the function name repeats the module segment mixed\n"
+  <> root
+  <> "/src/mixed.gleam:4:18: [Lint.NoNestedCase: error] "
   <> nested_message
   <> "\n"
-  <> "build/test-cli-walk/src/named/pool.gleam:3:10: [Lint.NoNestedCase: error] "
+  <> root
+  <> "/src/named/pool.gleam:3:10: [Lint.NoNestedCase: error] "
   <> nested_message
   <> "\n3 offense(s)"
+}
 
 /// The repo-root walk under the repo's config: the corpus and the root
 /// fixtures offend, the test fixtures are excluded, and the off discard rule
