@@ -1,8 +1,21 @@
 # The repo's own lint config. The tool's default rules run over src and the
 # test suites; the fixture trees hold deliberate violations, so they step
-# out of the repo's own run. The repo lints with:
+# out of the repo's own run. A no-argument run discovers this package from
+# the current directory and honors these paths and excludes, so:
+#
+#   gleam run -m dream_standards
+#
+# lints the same files as:
 #
 #   gleam run -m dream_standards -- src test
 
 [standards]
+paths = ["src", "test"]
 exclude = ["test/fixtures/**"]
+
+# The repo's own run turns the discard rule off: src/dream_standards/
+# discard_probe.gleam drops a payload raw, and only the config's off keeps
+# the no-argument run clean. That is the probe proving the config's
+# severity reaches the run.
+[standards.Lint.NoErrorDiscard]
+severity = "off"

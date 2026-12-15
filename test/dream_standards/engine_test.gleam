@@ -3,12 +3,38 @@
 
 import dream_errors.{Failed, Invalid, Unavailable}
 import dream_standards
+import dream_standards/discard_probe
 import dream_standards/severity
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
+import dream_test/types.{type AssertionResult, AssertionFailed, AssertionOk}
 import dream_test/unit.{describe, it}
 import glance
 import gleam/list
+
+/// Runs every check and reports the first failure, so a test can hold more
+/// than one assertion and still return the single Result `it` expects.
+fn all(
+  checks: List(Result(AssertionResult, String)),
+) -> Result(AssertionResult, String) {
+  case checks {
+    [] -> Ok(AssertionOk)
+    [first, ..rest] -> continue_all(first, rest)
+  }
+}
+
+fn continue_all(
+  first: Result(AssertionResult, String),
+  rest: List(Result(AssertionResult, String)),
+) -> Result(AssertionResult, String) {
+  case first {
+    Error(message) -> Error(message)
+    // or_fail_with wraps a failed assertion in Ok, so the failure lives
+    // inside the Ok: an AssertionFailed fails the test.
+    Ok(AssertionFailed(failure)) -> Error(failure.message)
+    Ok(_) -> all(rest)
+  }
+}
 
 pub fn tests() -> TestSuite {
   describe("engine", [
@@ -295,6 +321,24 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(["Test.Always"])
       |> or_fail_with("Expected only the inline rule to offend")
+    }),
+    it("the discard probe collapses a failure to the fallback", fn() {
+      // Act: the probe is the repo's raw discard, kept silent by the
+      // config's off severity; the test exercises it directly.
+      let kept = discard_probe.default_on_failure(Ok(1), 0)
+      let collapsed = discard_probe.default_on_failure(Error("gone"), 0)
+
+      // Assert
+      all([
+        kept
+          |> should
+          |> be_equal(1)
+          |> or_fail_with("Expected the success value to pass through"),
+        collapsed
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected the failure to collapse to the fallback"),
+      ])
     }),
   ])
 }

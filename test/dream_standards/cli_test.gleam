@@ -222,6 +222,9 @@ pub fn tests() -> TestSuite {
     it("walks a directory for Gleam files and skips the rest", fn() {
       // Act: fixtures/cli holds clean, pool, café, taste, broken, sub/,
       // a notes.txt, and a hidden file. The walk keeps the Gleam files.
+      // The directory target resolves to the repo root, so the repo's
+      // config applies: Lint.NoErrorDiscard is off, and the raw discards
+      // in same_line.gleam and sub/b.gleam stay silent.
       let outcome = run(["fixtures/cli"])
 
       // Assert
@@ -238,21 +241,15 @@ pub fn tests() -> TestSuite {
         <> "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase] "
         <> nested_message
         <> "\n"
-        <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorDiscard] "
-        <> discard_message
-        <> "\n"
         <> "fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase] "
         <> nested_message
-        <> "\n"
-        <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard] "
-        <> discard_message
         <> "\n"
         <> "fixtures/cli/taste.gleam:3:15: [Lint.NoNestedCase] "
         <> nested_message
         <> "\n"
         <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
         <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
-        <> "10 offense(s)\n1 diagnostic(s)"
+        <> "8 offense(s)\n1 diagnostic(s)"
       all([
         outcome.exit_code
           |> should
@@ -377,13 +374,13 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the excluded file to stay out"),
       ])
     }),
-    it("lints the repo root when no paths are given", fn() {
-      // Act
-      let outcome = run([])
+    it("walks the repo root when the target is the current directory", fn() {
+      // Act: the explicit "." target walks the whole repo under the repo's
+      // config: the corpus and the root fixtures offend, the test fixtures
+      // are excluded, and the off discard rule stays silent.
+      let outcome = run(["."])
 
-      // Assert: the walk covers fixtures, corpus, and test; the broken
-      // fixtures become diagnostics and the run exits 2. The tool's own
-      // source lints clean, so it contributes no lines.
+      // Assert
       all([
         outcome.exit_code
           |> should
@@ -391,31 +388,53 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the broken fixtures to exit 2"),
         string.contains(
           outcome.output,
+          "corpus/snippets/contributing_testing_standards.gleam:75:7: [Lint.NoNestedCase]",
+        )
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the corpus to be walked"),
+        string.contains(
+          outcome.output,
           "fixtures/good.gleam:3:10: [Lint.NoNestedCase]",
         )
           |> should
           |> be_equal(True)
-          |> or_fail_with("Expected the good fixture's nested case"),
-        string.contains(
-          outcome.output,
-          "fixtures/bad.gleam: could not parse fixtures/bad.gleam",
-        )
-          |> should
-          |> be_equal(True)
-          |> or_fail_with("Expected the bad fixture's diagnostic"),
-        string.contains(
-          outcome.output,
-          "test/fixtures/valid.gleam:4:7: [Lint.NoNestedCase]",
-        )
-          |> should
-          |> be_equal(True)
-          |> or_fail_with("Expected the test fixture tree to be walked"),
-        string.contains(outcome.output, "src/dream_standards")
+          |> or_fail_with("Expected the root fixtures to be walked"),
+        string.contains(outcome.output, "test/fixtures/")
           |> should
           |> be_equal(False)
-          |> or_fail_with("Expected the tool's own source to lint clean"),
+          |> or_fail_with("Expected the config's exclude to hold"),
+        string.contains(outcome.output, "NoErrorDiscard]")
+          |> should
+          |> be_equal(False)
+          |> or_fail_with("Expected the off discard rule to stay silent"),
       ])
     }),
+    it(
+      "honors the configured paths, excludes, and severities with no paths",
+      fn() {
+        // Act
+        let outcome = run([])
+
+        // Assert: the no-argument run discovers the package from the current
+        // directory and loads its config. The config's paths are src and
+        // test, so the root fixtures and the corpus are not walked: a root
+        // walk would report their deliberate offenses. The exclude keeps
+        // test/fixtures out, and the config's off severity keeps the raw
+        // discard in discard_probe.gleam silent: with the rule on, the run
+        // would exit 1.
+        all([
+          outcome.exit_code
+            |> should
+            |> be_equal(0)
+            |> or_fail_with("Expected the configured run to be clean"),
+          outcome.output
+            |> should
+            |> be_equal("0 offense(s)")
+            |> or_fail_with("Expected only the configured paths to be walked"),
+        ])
+      },
+    ),
     it("carries the path and message in JSON diagnostics", fn() {
       // Act
       let outcome = run(["--json", "fixtures/cli/broken.gleam"])

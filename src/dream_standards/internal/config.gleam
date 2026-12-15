@@ -27,7 +27,6 @@ pub type Config {
   Config(
     paths: List(String),
     exclude: List(String),
-    inherit_from: List(String),
     departments: Dict(String, RuleSetting),
     rules: Dict(String, RuleSetting),
   )
@@ -54,10 +53,6 @@ pub type ConfigError {
   InvalidSeverity(value: String)
   /// A value of the wrong TOML type.
   WrongType(key: String, expected: String)
-  /// An inherit_from preset that is not bundled.
-  UnknownPreset(name: String)
-  /// Preset references and local paths mixed in one inherit_from.
-  MixedInheritFrom(paths: List(String))
   /// No gleam.toml was found at or above the path.
   NoPackage(path: String)
   /// Command-line paths that belong to different packages.
@@ -77,21 +72,9 @@ pub fn known_rules() -> List(String) {
   ]
 }
 
-/// The bundled presets. The package version in the manifest determines the
-/// standards, reproducibly and offline.
-pub fn known_presets() -> List(String) {
-  ["dream"]
-}
-
 /// The config with nothing set: no paths, no excludes, no overrides.
 pub fn default() -> Config {
-  Config(
-    paths: [],
-    exclude: [],
-    inherit_from: [],
-    departments: dict.new(),
-    rules: dict.new(),
-  )
+  Config(paths: [], exclude: [], departments: dict.new(), rules: dict.new())
 }
 
 /// Parses the config source strictly. The file must have a [standards] table
@@ -130,18 +113,28 @@ fn parse_standards_table(
 fn parse_standards(
   standards: Dict(String, tom.Toml),
 ) -> Result(Config, ConfigError) {
+  use _ <- result.try(reject_inherit_from(standards))
   use paths <- result.try(optional_string_list(standards, "paths"))
   use exclude <- result.try(optional_string_list(standards, "exclude"))
-  use inherit_from <- result.try(optional_string_list(standards, "inherit_from"))
-  use _ <- result.try(validate_inherit_from(inherit_from))
   use settings <- result.try(parse_settings(standards))
   Ok(Config(
     paths: paths,
     exclude: exclude,
-    inherit_from: inherit_from,
     departments: settings.0,
     rules: settings.1,
   ))
+}
+
+/// v1 rejects inherit_from: it was validated then ignored, and a validated
+/// no-op is worse than a missing feature. The key stays unknown until the
+/// bundled presets ship.
+fn reject_inherit_from(
+  standards: Dict(String, tom.Toml),
+) -> Result(Nil, ConfigError) {
+  case dict.get(standards, "inherit_from") {
+    Ok(_) -> Error(UnknownKey(key: "inherit_from"))
+    Error(Nil) -> Ok(Nil)
+  }
 }
 
 fn parse_settings(
@@ -152,7 +145,7 @@ fn parse_settings(
 ) {
   let entries =
     list.filter(dict.to_list(standards), fn(entry) {
-      !list.contains(["paths", "exclude", "inherit_from"], entry.0)
+      !list.contains(["paths", "exclude"], entry.0)
     })
   use parsed <- result.try(
     list.try_fold(entries, [], fn(acc, entry) {
@@ -314,29 +307,6 @@ fn string_items(
   Ok(list.reverse(parsed))
 }
 
-fn validate_inherit_from(inherit: List(String)) -> Result(Nil, ConfigError) {
-  let presets =
-    list.filter(inherit, fn(entry) { string.starts_with(entry, "preset:") })
-  let locals =
-    list.filter(inherit, fn(entry) { !string.starts_with(entry, "preset:") })
-  case list.is_empty(presets), list.is_empty(locals) {
-    True, True -> Ok(Nil)
-    False, False -> Error(MixedInheritFrom(paths: inherit))
-    False, True -> check_presets(presets)
-    True, False -> Ok(Nil)
-  }
-}
-
-fn check_presets(presets: List(String)) -> Result(Nil, ConfigError) {
-  list.try_fold(presets, Nil, fn(acc, entry) {
-    let name = string.replace(entry, "preset:", "")
-    case list.contains(known_presets(), name) {
-      True -> Ok(acc)
-      False -> Error(UnknownPreset(name: name))
-    }
-  })
-}
-
 /// A config error as a path and a developer-facing message. The path is
 /// empty when the error does not name one, like an unknown key.
 pub fn describe(error: ConfigError) -> #(String, String) {
@@ -356,11 +326,6 @@ pub fn describe(error: ConfigError) -> #(String, String) {
     WrongType(key, expected) -> #(
       "",
       "config key " <> key <> " must be " <> expected,
-    )
-    UnknownPreset(name) -> #("", "unknown preset: " <> name)
-    MixedInheritFrom(paths) -> #(
-      "",
-      "inherit_from mixes presets and local paths: " <> string.join(paths, ", "),
     )
     NoPackage(path) -> #(path, "no gleam.toml found at or above " <> path)
     DifferentPackages(path) -> #(
@@ -503,10 +468,16 @@ fn read_config(path: String) -> Result(Config, ConfigError) {
 }
 
 /// Discovers the package for the command-line paths. One run, one package:
-/// paths that belong to different packages are an error, not a merge.
+/// paths that belong to different packages are an error, not a merge. With
+/// no paths, the package is discovered from the current directory, and its
+/// config decides the targets.
 pub fn discover(paths: List(String)) -> Result(Discovery, ConfigError) {
   case paths {
-    [] -> Ok(Discovery(root: ".", config: default()))
+    [] -> {
+      use root <- result.try(find_repo_root("."))
+      use config <- result.try(load(root))
+      Ok(Discovery(root: root, config: config))
+    }
     [first, ..rest] -> {
       use root <- result.try(find_repo_root(first))
       use _ <- result.try(check_same_package(root, rest))
@@ -541,11 +512,23 @@ fn check_same_root(
   }
 }
 
-/// Command-line paths replace configured paths when given.
-pub fn resolve_paths(config: Config, cli_paths: List(String)) -> List(String) {
+/// Command-line paths replace configured paths; with neither, the repo root
+/// is the target.
+pub fn resolve_paths(
+  config: Config,
+  cli_paths: List(String),
+  root: String,
+) -> List(String) {
   case cli_paths {
-    [] -> config.paths
+    [] -> configured_or_root(config, root)
     _ -> cli_paths
+  }
+}
+
+fn configured_or_root(config: Config, root: String) -> List(String) {
+  case config.paths {
+    [] -> [root]
+    _ -> config.paths
   }
 }
 
