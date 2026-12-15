@@ -102,6 +102,21 @@ pub fn no_nested_case() -> Rule {
   )
 }
 
+/// The Lint.NoErrorDiscard rule. Errors are never thrown away: an `Error`
+/// pattern whose payload is an unbound discard, `_` or `_reason`, loses the
+/// reason. The rule's honest scope is discarded Error payloads in case
+/// clause patterns, not discarded Results generally.
+pub fn no_error_discard() -> Rule {
+  Rule(
+    name: "Lint.NoErrorDiscard",
+    department: "Lint",
+    description: "Never discard errors: bind the Error payload or pass the reason up.",
+    standards_url: "https://github.com/TrustBound/dream/blob/release/3.0.0/docs/contributing/testing.md",
+    default_severity: severity.Error,
+    check: check_no_error_discard,
+  )
+}
+
 /// Run the rules over one module snapshot and return the offenses.
 pub fn run_rules(rules: List(Rule), snapshot: ModuleSnapshot) -> List(Offense) {
   case rules {
@@ -122,6 +137,13 @@ fn check_no_nested_case(snapshot: ModuleSnapshot) -> List(Finding) {
   list.map(find_walker_nested_case_spans(snapshot.ast), nested_case_finding)
 }
 
+fn check_no_error_discard(snapshot: ModuleSnapshot) -> List(Finding) {
+  list.map(
+    walker.find_unbound_error_payload_spans(snapshot.ast),
+    error_discard_finding,
+  )
+}
+
 fn find_walker_nested_case_spans(ast: Module) -> List(Span) {
   walker.find_nested_case_spans(ast)
 }
@@ -130,6 +152,13 @@ fn nested_case_finding(span: Span) -> Finding {
   Finding(
     span: span,
     message: "case nested inside case, factor it into a helper",
+  )
+}
+
+fn error_discard_finding(span: Span) -> Finding {
+  Finding(
+    span: span,
+    message: "Error payload discarded, bind it or pass the reason up",
   )
 }
 
@@ -210,7 +239,7 @@ pub fn lint_file(
       source: source,
       ast: ast,
     )
-  let offenses = run_rules([no_nested_case()], snapshot)
+  let offenses = run_rules([no_nested_case(), no_error_discard()], snapshot)
   Ok(LintReport(source: source, offenses: offenses))
 }
 

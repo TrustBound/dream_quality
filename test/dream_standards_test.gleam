@@ -2,6 +2,7 @@
 //// the coverage gate that fails the run below 100% line coverage of src.
 
 import dream_standards/engine_test
+import dream_standards/no_error_discard_test
 import dream_standards/no_nested_case_test
 import dream_standards/position_test
 import dream_test/coverage.{json_path, minimum_percent, show_missing}
@@ -12,6 +13,7 @@ import dream_test/runner.{exit_on_failure, progress_reporter, results_reporters}
 pub fn main() {
   runner.new([
     engine_test.tests(),
+    no_error_discard_test.tests(),
     no_nested_case_test.tests(),
     position_test.tests(),
   ])
