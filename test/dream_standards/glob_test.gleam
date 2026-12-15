@@ -18,15 +18,49 @@ pub fn tests() -> TestSuite {
       |> be_equal(True)
       |> or_fail_with("Expected an empty pattern to match an empty path")
     }),
-    it("matches an empty pattern segment against any segment", fn() {
-      // Act
+    it("does not match an empty pattern segment against any segment", fn() {
+      // Act: an empty segment has no stars and matches only itself.
       let matched = glob.matches("", "src")
 
       // Assert
       matched
       |> should
-      |> be_equal(True)
-      |> or_fail_with("Expected an empty pattern to match anything")
+      |> be_equal(False)
+      |> or_fail_with(
+        "Expected an empty segment to match only an empty segment",
+      )
+    }),
+    it("does not match a bare segment inside a longer segment", fn() {
+      // Act: without stars, the pattern matches only itself.
+      let matched = glob.matches("pool", "xpoolx")
+
+      // Assert
+      matched
+      |> should
+      |> be_equal(False)
+      |> or_fail_with("Expected pool not to match xpoolx")
+    }),
+    it("anchors the leading star at the segment's start", fn() {
+      // Act: *.gleam needs the segment to end in .gleam; main.gleam.bak does
+      // not.
+      let matched = glob.matches("*.gleam", "main.gleam.bak")
+
+      // Assert
+      matched
+      |> should
+      |> be_equal(False)
+      |> or_fail_with("Expected *.gleam not to match main.gleam.bak")
+    }),
+    it("keeps the trailing star anchored at the segment's end", fn() {
+      // Act: a*b needs the segment to start with a and end with b; xaybz
+      // starts with x.
+      let matched = glob.matches("a*b", "xaybz")
+
+      // Assert
+      matched
+      |> should
+      |> be_equal(False)
+      |> or_fail_with("Expected a*b not to match xaybz")
     }),
     it("matches an identical literal path", fn() {
       // Act
@@ -97,6 +131,26 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(True)
       |> or_fail_with("Expected the ordered stars to match")
+    }),
+    it("matches three stars in one segment, in order", fn() {
+      // Act: a*b*c*d walks the middle collection through a second star.
+      let matched = glob.matches("a*b*c*d", "axbxcxd")
+
+      // Assert
+      matched
+      |> should
+      |> be_equal(True)
+      |> or_fail_with("Expected the three ordered stars to match")
+    }),
+    it("fails when a middle star part never occurs", fn() {
+      // Act: the anchors fit but the region holds no b.
+      let matched = glob.matches("a*b*c", "axxcxc")
+
+      // Assert
+      matched
+      |> should
+      |> be_equal(False)
+      |> or_fail_with("Expected the missing middle part to fail the match")
     }),
     it("requires the stars in order", fn() {
       // Act: c comes before b in the segment, so a*b*c cannot match.
@@ -187,6 +241,19 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(False)
       |> or_fail_with("Expected the exhausted path to fail, not loop")
+    }),
+    it("rejects several double stars without backtracking exponentially", fn() {
+      // Act: three double stars against a long path with no matching segment
+      // for the last one. The memoized states make this a polynomial walk;
+      // without the memo it is exponential.
+      let matched =
+        glob.matches("**/a/**/b/**/zzz/**", "a/a/a/a/a/a/a/a/a/a/a/a/a/a/x")
+
+      // Assert
+      matched
+      |> should
+      |> be_equal(False)
+      |> or_fail_with("Expected the missing zzz segment to fail the match")
     }),
   ])
 }
