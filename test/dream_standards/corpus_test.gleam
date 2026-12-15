@@ -31,19 +31,6 @@ pub type Example {
   )
 }
 
-fn all(
-  checks: List(Result(AssertionResult, String)),
-) -> Result(AssertionResult, String) {
-  case checks {
-    [] -> Ok(AssertionOk)
-    [first, ..rest] ->
-      case first {
-        Error(message) -> Error(message)
-        Ok(_) -> all(rest)
-      }
-  }
-}
-
 /// The manifest rows, in order.
 fn examples() -> List(Example) {
   let assert Ok(source) = simplifile.read("corpus/manifest.toml")

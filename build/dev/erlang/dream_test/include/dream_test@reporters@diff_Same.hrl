@@ -1,3 +1,0 @@
--record(same, {
-    text :: binary()
-}).
