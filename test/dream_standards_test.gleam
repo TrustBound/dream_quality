@@ -1,7 +1,10 @@
 //// The test entrypoint: every suite, the progress and BDD reporters, and
 //// the coverage gate that fails the run below 100% line coverage of src.
 
+import dream_standards/config_fs_test
+import dream_standards/config_test
 import dream_standards/engine_test
+import dream_standards/glob_test
 import dream_standards/no_error_discard_test
 import dream_standards/no_module_prefix_test
 import dream_standards/no_nested_case_test
@@ -13,7 +16,10 @@ import dream_test/runner.{exit_on_failure, progress_reporter, results_reporters}
 
 pub fn main() {
   runner.new([
+    config_fs_test.tests(),
+    config_test.tests(),
     engine_test.tests(),
+    glob_test.tests(),
     no_error_discard_test.tests(),
     no_module_prefix_test.tests(),
     no_nested_case_test.tests(),
