@@ -137,13 +137,29 @@ fn run_parsed(parsed: Parsed) -> CliOutcome {
 fn lint_package(discovery: config.Discovery, parsed: Parsed) -> CliOutcome {
   let targets =
     config.resolve_paths(discovery.config, parsed.paths, discovery.root)
+    |> list.map(normalize_path)
+    |> list.unique
   let #(files, diagnostics) =
     list.fold(targets, #([], []), fn(acc, target) {
       let #(expanded, target_diagnostics) = expand(target)
       #(list.append(acc.0, expanded), list.append(acc.1, target_diagnostics))
     })
-  let #(located, lint_diagnostics) = lint_all(discovery.config, files)
+  let #(located, lint_diagnostics) =
+    lint_all(discovery.config, discovery.root, list.unique(files))
   finish(parsed.json, list.append(diagnostics, lint_diagnostics), located)
+}
+
+/// The canonical form of a target path: its segments without the empty ones
+/// and the single dots, joined with slashes. "." stays ".", ".." stays.
+fn normalize_path(path: String) -> String {
+  let segments =
+    path
+    |> string.split("/")
+    |> list.filter(fn(segment) { !string.is_empty(segment) && segment != "." })
+  case segments {
+    [] -> "."
+    _ -> string.join(segments, "/")
+  }
 }
 
 /// Expands one target path into the files it stands for. A file is itself,
@@ -162,9 +178,23 @@ fn expand(target: String) -> #(List(String), List(Diagnostic)) {
 /// fails is a diagnostic carrying the path.
 fn expand_existing(target: String) -> #(List(String), List(Diagnostic)) {
   case simplifile.is_directory(target) {
-    Ok(True) -> walk(target)
-    Ok(False) -> #([target], [])
+    Ok(True) -> {
+      let #(files, diagnostics, _) = walk(target, [])
+      #(files, diagnostics)
+    }
+    Ok(False) -> gleam_target(target)
     Error(cause) -> #([], [read_diagnostic(target, cause)])
+  }
+}
+
+/// An explicit file target is a Gleam file to lint or a diagnostic: the tool
+/// lints Gleam source, and a file named otherwise is not linted.
+fn gleam_target(target: String) -> #(List(String), List(Diagnostic)) {
+  case string.ends_with(target, ".gleam") {
+    True -> #([target], [])
+    False -> #([], [
+      Diagnostic(path: target, message: "not a Gleam file: " <> target),
+    ])
   }
 }
 
@@ -178,39 +208,56 @@ fn read_diagnostic(target: String, cause: simplifile.FileError) -> Diagnostic {
   )
 }
 
+/// A walked directory's fingerprint: the device and inode its stat reports.
+/// Two paths with the same fingerprint are the same directory; walking it
+/// twice would follow a symlink cycle forever.
+type Stamp {
+  Stamp(dev: Int, inode: Int)
+}
+
+fn stamp_of(info: simplifile.FileInfo) -> Stamp {
+  Stamp(dev: info.dev, inode: info.inode)
+}
+
 /// Walks a directory for Gleam source, skipping the build artifacts, the
 /// version control, hidden entries, and anything that is not `.gleam`. The
 /// files and the diagnostics are sorted, so runs are deterministic. A
 /// directory that cannot be read is a diagnostic carrying the path, and the
-/// walk moves on to the next target.
-fn walk(directory: String) -> #(List(String), List(Diagnostic)) {
+/// walk moves on to the next target. The stamps are the directories already
+/// walked in this run: a directory whose stamp appears again is a symlink
+/// cycle, and the walk skips it.
+fn walk(
+  directory: String,
+  stamps: List(Stamp),
+) -> #(List(String), List(Diagnostic), List(Stamp)) {
   case simplifile.read_directory(at: directory) {
-    Error(cause) -> #([], [read_diagnostic(directory, cause)])
-    Ok(entries) -> walk_entries(entries, directory)
+    Error(cause) -> #([], [read_diagnostic(directory, cause)], stamps)
+    Ok(entries) -> walk_entries(directory, entries, stamps)
   }
 }
 
 /// The entries of one directory, each a file or a directory to walk: the
 /// files sorted by path, the diagnostics sorted by the path they name.
 fn walk_entries(
-  entries: List(String),
   directory: String,
-) -> #(List(String), List(Diagnostic)) {
+  entries: List(String),
+  stamps: List(Stamp),
+) -> #(List(String), List(Diagnostic), List(Stamp)) {
   let collected =
-    list.map(entries, fn(entry) {
-      collect_entry(entry_path(directory, entry), entry)
+    list.fold(entries, #([], [], stamps), fn(acc, entry) {
+      let #(files, diagnostics, stamps_after) =
+        collect_entry(directory, entry, acc.2)
+      #(
+        list.append(acc.0, files),
+        list.append(acc.1, diagnostics),
+        stamps_after,
+      )
     })
-  let files =
-    list.sort(
-      list.flatten(list.map(collected, fn(result) { result.0 })),
-      string.compare,
-    )
-  let diagnostics =
-    list.sort(
-      list.flatten(list.map(collected, fn(result) { result.1 })),
-      compare_diagnostic,
-    )
-  #(files, diagnostics)
+  #(
+    list.sort(collected.0, string.compare),
+    list.sort(collected.1, compare_diagnostic),
+    collected.2,
+  )
 }
 
 /// The diagnostic order is the path it names.
@@ -231,31 +278,83 @@ fn entry_path(directory: String, entry: String) -> String {
 /// One entry of a directory: a subdirectory to walk, a Gleam file to keep,
 /// and everything else dropped.
 fn collect_entry(
-  path: String,
+  directory: String,
   entry: String,
-) -> #(List(String), List(Diagnostic)) {
-  case entry_skipped(entry) {
-    True -> #([], [])
-    False -> kept_entry(path, entry)
+  stamps: List(Stamp),
+) -> #(List(String), List(Diagnostic), List(Stamp)) {
+  let path = entry_path(directory, entry)
+  case entry_skipped(directory, entry) {
+    True -> #([], [], stamps)
+    False -> kept_entry(path, entry, stamps)
   }
 }
 
-/// Hidden entries and the build artifacts are skipped.
-fn entry_skipped(entry: String) -> Bool {
-  string.starts_with(entry, ".") || list.contains(skipped_directories, entry)
+/// Hidden entries are skipped anywhere. The build artifacts are skipped only
+/// at a package root, where build, ebin, gen, _build, and deps are the
+/// package's own artifacts; a directory with an artifact name elsewhere is
+/// source like any other, the artifact-skip test pins it.
+fn entry_skipped(directory: String, entry: String) -> Bool {
+  string.starts_with(entry, ".") || artifact_entry(directory, entry)
+}
+
+fn artifact_entry(directory: String, entry: String) -> Bool {
+  case list.contains(skipped_directories, entry) {
+    True -> directory_is_package_root(directory)
+    False -> False
+  }
+}
+
+fn directory_is_package_root(directory: String) -> Bool {
+  case
+    simplifile.exists(filepath: directory <> "/gleam.toml", follow_links: False)
+  {
+    Ok(exists) -> exists
+    Error(_) -> False
+  }
 }
 
 /// A kept entry is a directory to walk or a Gleam file to keep; a stat that
 /// fails is a diagnostic carrying the entry's path, and the walk continues
-/// over the entries beside it, the locked-entry test pins it.
+/// over the entries beside it, the locked-entry test pins it. A subdirectory
+/// whose fingerprint is already walked is a symlink cycle, and the walk
+/// skips it, the symlink-cycle test pins it.
 fn kept_entry(
   path: String,
   entry: String,
-) -> #(List(String), List(Diagnostic)) {
-  case simplifile.is_directory(path) {
-    Ok(True) -> walk(path)
-    Ok(False) -> #(gleam_file(path, entry), [])
-    Error(cause) -> #([], [read_diagnostic(path, cause)])
+  stamps: List(Stamp),
+) -> #(List(String), List(Diagnostic), List(Stamp)) {
+  case simplifile.file_info(path) {
+    Error(cause) -> #([], [read_diagnostic(path, cause)], stamps)
+    Ok(info) -> kept_entry_info(path, entry, info, stamps)
+  }
+}
+
+fn kept_entry_info(
+  path: String,
+  entry: String,
+  info: simplifile.FileInfo,
+  stamps: List(Stamp),
+) -> #(List(String), List(Diagnostic), List(Stamp)) {
+  case simplifile.file_info_type(info) {
+    simplifile.Directory -> enter_directory(path, stamp_of(info), stamps)
+    _ -> #(gleam_file(path, entry), [], stamps)
+  }
+}
+
+/// The subdirectory joins the walk unless its fingerprint says it was
+/// already walked through another path: that is a symlink cycle, and the
+/// walk skips it instead of following it forever.
+fn enter_directory(
+  path: String,
+  stamp: Stamp,
+  stamps: List(Stamp),
+) -> #(List(String), List(Diagnostic), List(Stamp)) {
+  case list.contains(stamps, stamp) {
+    True -> #([], [], stamps)
+    False -> {
+      let #(files, diagnostics, stamps_after) = walk(path, [stamp, ..stamps])
+      #(files, diagnostics, stamps_after)
+    }
   }
 }
 
@@ -267,34 +366,54 @@ fn gleam_file(path: String, entry: String) -> List(String) {
 }
 
 /// Lints every file that the config does not exclude, keeping the offenses
-/// and the diagnostics apart.
+/// and the diagnostics apart. The excludes match the path relative to the
+/// repo root, where the config lives, not the path the target spelled.
 fn lint_all(
   config: config.Config,
+  root: String,
   paths: List(String),
 ) -> #(List(Located), List(Diagnostic)) {
   list.fold(paths, #([], []), fn(acc, path) {
-    case list.any(config.exclude, fn(pattern) { glob.matches(pattern, path) }) {
+    let relative = repo_relative(root, path)
+    case
+      list.any(config.exclude, fn(pattern) { glob.matches(pattern, relative) })
+    {
       True -> acc
-      False -> lint_one(config, path, acc)
+      False -> lint_one(config, path, relative, acc)
     }
   })
 }
 
+/// The path relative to the repo root: the root and its slash dropped from
+/// the front. The root "." leaves the path as it is. Every linted path
+/// starts with the root: discovery finds the root at the target or among its
+/// ancestors, and every file is the target joined with walked entries, so
+/// the strip always lands on the root's boundary.
+fn repo_relative(root: String, path: String) -> String {
+  case root {
+    "." -> path
+    _ -> string.drop_start(path, string.length(root) + 1)
+  }
+}
+
 /// Lints one file with the rules the config leaves on, dropping the rules
-/// whose exclude globs cover the path. A file the tool cannot read or parse
-/// becomes a diagnostic, and the run continues.
+/// whose exclude globs cover the path. The file is read where the target
+/// named it; the snapshot carries the repo-relative path, so the module kind
+/// and the offense paths follow the package. A file the tool cannot read or
+/// parse becomes a diagnostic, and the run continues.
 fn lint_one(
   config: config.Config,
   path: String,
+  relative: String,
   acc: #(List(Located), List(Diagnostic)),
 ) -> #(List(Located), List(Diagnostic)) {
   let rules =
     list.filter(configured_rules(config), fn(rule) {
       !list.any(config.setting_exclude(config, rule.name), fn(pattern) {
-        glob.matches(pattern, path)
+        glob.matches(pattern, relative)
       })
     })
-  case dream_standards.lint_file_with(path, rules) {
+  case dream_standards.lint_file_at(path, relative, rules) {
     Ok(report) -> #(
       list.append(
         acc.0,

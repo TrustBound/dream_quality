@@ -222,9 +222,9 @@ pub fn tests() -> TestSuite {
     it("walks a directory for Gleam files and skips the rest", fn() {
       // Act: fixtures/cli holds clean, pool, café, taste, broken, sub/,
       // a notes.txt, and a hidden file. The walk keeps the Gleam files.
-      // The directory target resolves to the repo root, so the repo's
-      // config applies: Lint.NoErrorDiscard is off, and the raw discards
-      // in same_line.gleam and sub/b.gleam stay silent.
+      // The directory target is a package: it finds its own gleam.toml, so
+      // the default config applies and the raw discards in same_line.gleam
+      // and sub/b.gleam offend.
       let outcome = run(["fixtures/cli"])
 
       // Assert
@@ -241,15 +241,21 @@ pub fn tests() -> TestSuite {
         <> "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase] "
         <> nested_message
         <> "\n"
+        <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorDiscard] "
+        <> discard_message
+        <> "\n"
         <> "fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase] "
         <> nested_message
+        <> "\n"
+        <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard] "
+        <> discard_message
         <> "\n"
         <> "fixtures/cli/taste.gleam:3:15: [Lint.NoNestedCase] "
         <> nested_message
         <> "\n"
         <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
         <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
-        <> "8 offense(s)\n1 diagnostic(s)"
+        <> "10 offense(s)\n1 diagnostic(s)"
       all([
         outcome.exit_code
           |> should
@@ -602,18 +608,19 @@ pub fn tests() -> TestSuite {
       // Act
       let outcome = run([locked])
 
-      // Assert: the target is a directory, so it is walked; reading it
-      // fails, and the failure is a diagnostic naming the directory, not
-      // an empty walk.
+      // Assert: the target is a directory, so discovery checks it first;
+      // the locked directory makes its manifest stat fail, and the failure
+      // is the diagnostic, not an empty walk.
       let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
       let assert Ok(Nil) = simplifile.delete_all([locked])
       outcome.output
       |> should
       |> be_equal(
-        "build/locked-walk: could not read build/locked-walk: "
-        <> "Permission denied\n0 offense(s)\n1 diagnostic(s)",
+        "build/locked-walk/gleam.toml: could not read "
+        <> "build/locked-walk/gleam.toml: Eacces\n"
+        <> "0 offense(s)\n1 diagnostic(s)",
       )
-      |> or_fail_with("Expected the unreadable walk as the diagnostic")
+      |> or_fail_with("Expected the locked manifest as the diagnostic")
     }),
     it("diagnoses the entries whose stat fails inside a walked directory", fn() {
       // Arrange: a tree of its own under build/, so the no-argument walk
@@ -682,6 +689,134 @@ pub fn tests() -> TestSuite {
         "Expected the broken entries as diagnostics and the files as offenses",
       )
     }),
+    it("reports an explicit non-Gleam file target as a diagnostic", fn() {
+      // Act: the target is a file, and the tool lints Gleam source only.
+      let outcome = run(["fixtures/cli/notes.txt"])
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fixtures/cli/notes.txt: not a Gleam file: fixtures/cli/notes.txt\n"
+        <> "0 offense(s)\n1 diagnostic(s)",
+      )
+      |> or_fail_with("Expected the not-a-Gleam-file diagnostic")
+    }),
+    it("walks an artifact-named directory outside a package root", fn() {
+      // Arrange: a readable but not traversable directory: reading it works,
+      // statting anything inside it fails. Its gen/ entry is checked against
+      // the package-root rule, the stat fails, and the entry is treated as
+      // source like any other — which then fails its own stat, a diagnostic.
+      let dir = "build/pkgmix"
+      let assert Ok(Nil) = simplifile.delete_all([dir])
+      ensure_directory(dir)
+      let assert Ok(Nil) =
+        simplifile.write(dir <> "/gleam.toml", "name = \"pkgmix\"\n")
+      ensure_directory(dir <> "/locked444")
+      ensure_directory(dir <> "/locked444/gen")
+      let assert Ok(Nil) =
+        simplifile.write(
+          dir <> "/locked444/gen/y.gleam",
+          "pub fn y(x: Int) -> Int {\n  case x {\n    1 -> case x {\n      _ -> 2\n    }\n    _ -> 3\n  }\n}\n",
+        )
+      let assert Ok(Nil) =
+        simplifile.set_permissions_octal(dir <> "/locked444", 0o444)
+
+      // Act
+      let outcome = run([dir])
+
+      // Assert
+      let assert Ok(Nil) =
+        simplifile.set_permissions_octal(dir <> "/locked444", 0o755)
+      let assert Ok(Nil) = simplifile.delete_all([dir])
+      outcome.output
+      |> should
+      |> be_equal(
+        "build/pkgmix/locked444/gen: could not read "
+        <> "build/pkgmix/locked444/gen: Permission denied\n"
+        <> "0 offense(s)\n1 diagnostic(s)",
+      )
+      |> or_fail_with("Expected the stat failure inside the locked directory")
+    }),
+    it("skips a symlink cycle instead of following it forever", fn() {
+      // Arrange: a directory whose symlink points back at itself. The walk
+      // records each directory's fingerprint and skips a directory it has
+      // already walked.
+      let dir = "build/cycle"
+      let assert Ok(Nil) = simplifile.delete_all([dir])
+      ensure_directory(dir)
+      ensure_directory(dir <> "/dir")
+      let assert Ok(Nil) =
+        simplifile.write(
+          dir <> "/dir/a.gleam",
+          "pub fn a(x: Int) -> Int {\n  case x {\n    1 -> case x {\n      _ -> 2\n    }\n    _ -> 3\n  }\n}\n",
+        )
+      let assert Ok(Nil) =
+        simplifile.create_symlink(to: "..", from: dir <> "/dir/loop")
+
+      // Act
+      let outcome = run([dir])
+
+      // Assert: the file offends once; the cycle contributes nothing.
+      let assert Ok(Nil) = simplifile.delete_all([dir])
+      outcome.output
+      |> should
+      |> be_equal(
+        "build/cycle/dir/a.gleam:3:10: [Lint.NoNestedCase] "
+        <> nested_message
+        <> "\n1 offense(s)",
+      )
+      |> or_fail_with("Expected the cycle to be skipped without looping")
+    }),
+    it(
+      "walks a parent target with the package root stripped from snapshots",
+      fn() {
+        // Act: the target walks up one directory. Discovery finds the package
+        // at fixtures/cli among the target's ancestors, the files keep the
+        // target's spelling in the output, and the snapshot paths are
+        // root-relative.
+        let outcome = run(["fixtures/cli/.."])
+
+        // Assert
+        let expected =
+          "fixtures/cli/../bad.gleam: could not parse "
+          <> "fixtures/cli/../bad.gleam: UnexpectedToken(Let, Position(0))\n"
+          <> "fixtures/cli/../cli/broken.gleam: could not parse "
+          <> "fixtures/cli/../cli/broken.gleam: "
+          <> "UnexpectedToken(LeftBrace, Position(15))\n"
+          <> "fixtures/cli/../cli/café.gleam:3:12: [Lint.NoNestedCase] "
+          <> nested_message
+          <> "\n"
+          <> "fixtures/cli/../cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name repeats the module segment pool\n"
+          <> "fixtures/cli/../cli/pool.gleam:3:10: [Lint.NoNestedCase] "
+          <> nested_message
+          <> "\n"
+          <> "fixtures/cli/../cli/same_line.gleam:2:30: [Lint.NoNestedCase] "
+          <> nested_message
+          <> "\n"
+          <> "fixtures/cli/../cli/same_line.gleam:2:43: [Lint.NoErrorDiscard] "
+          <> discard_message
+          <> "\n"
+          <> "fixtures/cli/../cli/sub/a.gleam:3:10: [Lint.NoNestedCase] "
+          <> nested_message
+          <> "\n"
+          <> "fixtures/cli/../cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard] "
+          <> discard_message
+          <> "\n"
+          <> "fixtures/cli/../cli/taste.gleam:3:15: [Lint.NoNestedCase] "
+          <> nested_message
+          <> "\n"
+          <> "fixtures/cli/../cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
+          <> "fixtures/cli/../cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+          <> "fixtures/cli/../good.gleam:3:10: [Lint.NoNestedCase] "
+          <> nested_message
+          <> "\n11 offense(s)\n2 diagnostic(s)"
+        outcome.output
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the parent walk with root-relative snapshots")
+      },
+    ),
     it("compares offenses that share path and line but differ in column", fn() {
       // Act: the nested case and the error discard sit on the same line at
       // different columns, so the sort reaches the column comparison.

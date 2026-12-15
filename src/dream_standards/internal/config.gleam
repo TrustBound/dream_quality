@@ -366,10 +366,22 @@ fn department_of(rule_name: String) -> String {
   }
 }
 
-/// Finds the repo root: the nearest ancestor directory of the path with a
-/// gleam.toml.
+/// Finds the repo root: the path itself when it is a directory, then its
+/// ancestors, the nearest with a gleam.toml wins. A directory target that is
+/// itself a package finds its own manifest; a file target starts at its
+/// directory.
 pub fn find_repo_root(path: String) -> Result(String, ConfigError) {
-  scan_for_root(ancestor_directories(path), path)
+  scan_for_root(root_candidates(path), path)
+}
+
+/// The candidate directories, nearest first. A stat that fails on the path
+/// itself leaves the candidates to the ancestors.
+fn root_candidates(path: String) -> List(String) {
+  case simplifile.is_directory(path) {
+    Ok(True) -> [path, ..ancestor_directories(path)]
+    Ok(False) -> ancestor_directories(path)
+    Error(_) -> ancestor_directories(path)
+  }
 }
 
 /// The ancestor walk: the nearest directory with a gleam.toml is the root. A
