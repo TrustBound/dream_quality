@@ -3,12 +3,13 @@
 //// check function. The runner composes them over module snapshots.
 
 import dream_errors.{type Error as DreamError, Failed, Invalid, Unavailable}
+import dream_standards/internal/byte
+import dream_standards/internal/walker
 import dream_standards/severity.{type Severity}
 import glance.{type Module, type Span}
 import gleam/int
 import gleam/io
 import gleam/list
-import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import simplifile
@@ -88,13 +89,13 @@ pub fn to_dream_error(error: StandardsError) -> DreamError(StandardsError) {
   }
 }
 
-/// The Lint.NoNestedCase rule. A case inside a case clause body is factored
-/// into a helper function.
+/// The Lint.NoNestedCase rule. A case inside a case is factored into a
+/// helper function.
 pub fn no_nested_case() -> Rule {
   Rule(
     name: "Lint.NoNestedCase",
     department: "Lint",
-    description: "Factor a nested case into a helper function.",
+    description: "Factor a nested case into a helper.",
     standards_url: "https://github.com/TrustBound/dream/blob/release/3.0.0/docs/reference/design-principles.md",
     default_severity: severity.Error,
     check: check_no_nested_case,
@@ -110,15 +111,26 @@ pub fn run_rules(rules: List(Rule), snapshot: ModuleSnapshot) -> List(Offense) {
   }
 }
 
-/// Derive a 1-based line and column from a byte offset, for reporting.
+/// Derive a 1-based line and grapheme column from a byte offset, for
+/// reporting. Line boundaries are found by bytes, the line prefix is sliced
+/// by bytes, and the column counts graphemes in that prefix.
 pub fn convert_byte_to_position(source: String, byte: Int) -> #(Int, Int) {
   find_position_in_lines(string.split(source, "\n"), byte, 1, 0)
 }
 
 fn check_no_nested_case(snapshot: ModuleSnapshot) -> List(Finding) {
-  snapshot.ast.functions
-  |> list.flat_map(find_definition_case_spans)
-  |> list.map(nested_case_finding)
+  list.map(find_walker_nested_case_spans(snapshot.ast), nested_case_finding)
+}
+
+fn find_walker_nested_case_spans(ast: Module) -> List(Span) {
+  walker.find_nested_case_spans(ast)
+}
+
+fn nested_case_finding(span: Span) -> Finding {
+  Finding(
+    span: span,
+    message: "case nested inside case, factor it into a helper",
+  )
 }
 
 fn offenses_for_rule(rule: Rule, snapshot: ModuleSnapshot) -> List(Offense) {
@@ -150,19 +162,6 @@ fn offense_from_finding(finding: Finding, rule: Rule, path: String) -> Offense {
   )
 }
 
-fn find_definition_case_spans(
-  definition: glance.Definition(glance.Function),
-) -> List(Span) {
-  find_case_anchors(definition.definition.body)
-}
-
-fn nested_case_finding(span: Span) -> Finding {
-  Finding(
-    span: span,
-    message: "case nested inside case, factor it into a helper",
-  )
-}
-
 fn find_position_in_lines(
   lines: List(String),
   byte: Int,
@@ -172,102 +171,102 @@ fn find_position_in_lines(
   case lines {
     [] -> #(line, byte - acc + 1)
     [first, ..rest] -> {
-      let len = string.length(first)
-      case byte <= acc + len {
-        True -> #(line, byte - acc + 1)
-        False -> find_position_in_lines(rest, byte, line + 1, acc + len + 1)
+      // Line boundaries and the line prefix are found by bytes. The column
+      // counts graphemes in the prefix, the product decision of the position
+      // contract.
+      let line_bytes = byte.byte_size(first)
+      case byte <= acc + line_bytes {
+        True -> #(line, count_graphemes_in_line_prefix(first, byte - acc) + 1)
+        False ->
+          find_position_in_lines(rest, byte, line + 1, acc + line_bytes + 1)
       }
     }
   }
 }
 
-fn find_case_anchors(statements: List(glance.Statement)) -> List(Span) {
-  list.flat_map(statements, find_statement_anchor_spans)
+fn count_graphemes_in_line_prefix(line: String, prefix_bytes: Int) -> Int {
+  string.length(byte.slice_bytes(line, 0, prefix_bytes))
 }
 
-fn find_statement_anchor_spans(statement: glance.Statement) -> List(Span) {
-  case statement {
-    glance.Expression(expr) -> find_nested_cases(expr)
-    _ -> []
-  }
+/// The result of linting one file: the source it was read from, so the
+/// reporter can derive positions, and the offenses the rules found.
+pub type LintReport {
+  LintReport(source: String, offenses: List(Offense))
 }
 
-fn find_nested_cases(expr: glance.Expression) -> List(Span) {
-  case expr {
-    glance.Case(_, _, clauses) -> list.flat_map(clauses, find_clause_body_spans)
-    _ -> find_case_spans(expr)
-  }
+/// Reads one file, parses it, and runs the default rule set over it. The
+/// module name comes from the path, the kind from its place in the project:
+/// files under test/ are tests, everything else is source.
+pub fn lint_file(
+  path: String,
+) -> Result(LintReport, DreamError(StandardsError)) {
+  use source <- result.try(read_file(path))
+  use ast <- result.try(parse_file(path, source))
+  let snapshot =
+    ModuleSnapshot(
+      path: path,
+      name: module_name_from_path(path),
+      kind: module_kind_from_path(path),
+      source: source,
+      ast: ast,
+    )
+  let offenses = run_rules([no_nested_case()], snapshot)
+  Ok(LintReport(source: source, offenses: offenses))
 }
 
-fn find_clause_body_spans(clause: glance.Clause) -> List(Span) {
-  find_case_spans(clause.body)
-}
-
-fn find_case_spans(expr: glance.Expression) -> List(Span) {
-  case expr {
-    glance.Case(_, _, clauses) ->
-      list.append(
-        [expr.location],
-        list.flat_map(clauses, find_clause_body_spans),
+/// The human report for one file: one line per offense, with the derived
+/// line and grapheme column, then the summary.
+pub fn format_offense_report(
+  source: String,
+  offenses: List(Offense),
+) -> String {
+  case offenses {
+    [] -> "no offenses"
+    _ ->
+      string.join(
+        list.append(
+          list.map(offenses, fn(offense_item) {
+            format_offense(source, offense_item)
+          }),
+          [summary_line(offenses)],
+        ),
+        "\n",
       )
-    glance.Block(_, statements) ->
-      list.flat_map(statements, find_statement_case_spans)
-    glance.Fn(_, _, _, body) -> list.flat_map(body, find_statement_case_spans)
-    glance.Call(_, _, args) -> list.flat_map(args, find_call_argument_spans)
-    glance.Tuple(_, elements) -> list.flat_map(elements, find_case_spans)
-    glance.List(_, elements, _) -> list.flat_map(elements, find_case_spans)
-    glance.BinaryOperator(_, _, left, right) ->
-      list.append(find_case_spans(left), find_case_spans(right))
-    glance.FieldAccess(_, container, _) -> find_case_spans(container)
-    glance.RecordUpdate(_, _, _, record, fields) ->
-      list.append(
-        find_case_spans(record),
-        list.flat_map(fields, find_record_update_field_spans),
-      )
-    _ -> []
   }
 }
 
-fn find_call_argument_spans(
-  field: glance.Field(glance.Expression),
-) -> List(Span) {
-  list.flat_map(find_field_expressions(field), find_case_spans)
+fn format_offense(source: String, offense: Offense) -> String {
+  let #(line, column) = convert_byte_to_position(source, offense.span.start)
+  offense.path
+  <> ":"
+  <> int.to_string(line)
+  <> ":"
+  <> int.to_string(column)
+  <> ": ["
+  <> offense.rule
+  <> "] "
+  <> offense.message
 }
 
-fn find_field_expressions(
-  field: glance.Field(glance.Expression),
-) -> List(glance.Expression) {
-  case field {
-    glance.LabelledField(_, _, item) -> [item]
-    glance.ShorthandField(_, _) -> []
-    glance.UnlabelledField(item) -> [item]
+fn summary_line(offenses: List(Offense)) -> String {
+  int.to_string(list.length(offenses)) <> " offense(s)"
+}
+
+fn module_name_from_path(path: String) -> String {
+  case string.ends_with(path, ".gleam") {
+    True -> byte.slice_bytes(path, 0, byte.byte_size(path) - 6)
+    False -> path
   }
 }
 
-fn find_record_update_field_spans(
-  field: glance.RecordUpdateField(glance.Expression),
-) -> List(Span) {
-  case field.item {
-    Some(expr) -> find_case_spans(expr)
-    None -> []
+fn module_kind_from_path(path: String) -> ModuleKind {
+  case string.starts_with(path, "test/") {
+    True -> Test
+    False -> Source
   }
 }
 
-fn find_statement_case_spans(statement: glance.Statement) -> List(Span) {
-  case statement {
-    glance.Expression(expr) -> find_case_spans(expr)
-    glance.Assignment(_, _, _, _, value) -> find_case_spans(value)
-    glance.Assert(_, expr, _) -> find_case_spans(expr)
-    glance.Use(_, _, expr) -> find_case_spans(expr)
-  }
-}
-
-pub fn main() -> Result(Nil, DreamError(StandardsError)) {
-  use source <- result.try(read_source("nested.gleam"))
-  run_rules_on_source(source)
-}
-
-fn read_source(path: String) -> Result(String, DreamError(StandardsError)) {
+fn read_file(path: String) -> Result(String, DreamError(StandardsError)) {
   case simplifile.read(path) {
     Ok(source) -> Ok(source)
     Error(cause) ->
@@ -277,31 +276,10 @@ fn read_source(path: String) -> Result(String, DreamError(StandardsError)) {
   }
 }
 
-fn run_rules_on_source(
-  source: String,
-) -> Result(Nil, DreamError(StandardsError)) {
-  use ast <- result.try(parse_source("nested.gleam", source))
-  let snapshot =
-    ModuleSnapshot(
-      path: "nested.gleam",
-      name: "nested",
-      kind: Source,
-      source: source,
-      ast: ast,
-    )
-  let offenses = run_rules([no_nested_case()], snapshot)
-  io.println(
-    "parsed OK, functions: " <> int.to_string(list.length(ast.functions)),
-  )
-  io.println("offenses: " <> int.to_string(list.length(offenses)))
-  report_first_offense(source, offenses)
-  Ok(Nil)
-}
-
-fn parse_source(
+fn parse_file(
   path: String,
   source: String,
-) -> Result(glance.Module, DreamError(StandardsError)) {
+) -> Result(Module, DreamError(StandardsError)) {
   case glance.module(source) {
     Ok(ast) -> Ok(ast)
     Error(cause) ->
@@ -314,21 +292,8 @@ fn parse_source(
   }
 }
 
-fn report_first_offense(source: String, offenses: List(Offense)) -> Nil {
-  case offenses {
-    [] -> io.println("no offenses")
-    [offense, ..] -> {
-      let #(line, column) = convert_byte_to_position(source, offense.span.start)
-      io.println(
-        "first offense span bytes "
-        <> int.to_string(offense.span.start)
-        <> "-"
-        <> int.to_string(offense.span.end)
-        <> " -> line "
-        <> int.to_string(line)
-        <> " col "
-        <> int.to_string(column),
-      )
-    }
-  }
+pub fn main() -> Result(Nil, DreamError(StandardsError)) {
+  use report <- result.try(lint_file("nested.gleam"))
+  io.println(format_offense_report(report.source, report.offenses))
+  Ok(Nil)
 }

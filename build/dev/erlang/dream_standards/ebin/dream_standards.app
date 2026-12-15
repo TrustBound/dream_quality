@@ -7,6 +7,15 @@
                     simplifile]},
     {description, "The linter for the Dream ecosystem. Dream's coding standards, checked by machine."},
     {modules, [dream_standards,
-               dream_standards@severity]},
+               dream_standards@engine_test,
+               dream_standards@internal@byte,
+               dream_standards@internal@walker,
+               dream_standards@no_nested_case_test,
+               dream_standards@position_test,
+               dream_standards@severity,
+               dream_standards_test,
+               fixtures@valid,
+               helpers@snapshots,
+               probe_main]},
     {registered, []}
 ]}.
