@@ -20,7 +20,8 @@ const broken_diagnostic =
 
 const nested_message = "case nested inside case, factor it into a helper"
 
-const discard_message = "Error payload discarded, bind it or pass the reason up"
+const discard_message =
+  "Error payload discarded while recovering: bind it or pass the reason up"
 
 fn all(
   checks: List(Result(AssertionResult, String)),
@@ -54,7 +55,7 @@ fn ensure_directory(path: String) -> Nil {
 }
 
 /// Creates a config fixture package under build/test-cli-<name> and returns
-/// its root: a path list, a global exclude, NoErrorDiscard off, and
+/// its root: a path list, a global exclude, NoErrorReasonDiscard off, and
 /// NoModulePrefix a warning with its own exclude. Every test that needs a
 /// package gets its own directory, so tests running in parallel never share
 /// a config file.
@@ -70,7 +71,7 @@ fn make_config_package(name: String) -> String {
         <> "paths = [\"src\"]\n"
         <> "exclude = [\"**/whole_file.gleam\"]\n"
         <> "\n"
-        <> "[standards.Lint.NoErrorDiscard]\n"
+        <> "[standards.Lint.NoErrorReasonDiscard]\n"
         <> "severity = \"off\"\n"
         <> "\n"
         <> "[standards.Naming.NoModulePrefix]\n"
@@ -176,7 +177,7 @@ pub fn tests() -> TestSuite {
         <> "{\"path\":\"fixtures/cli/sub/a.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
         <> nested_message
         <> "\"},"
-        <> "{\"path\":\"fixtures/cli/sub/b.gleam\",\"line\":3,\"column\":5,\"rule\":\"Lint.NoErrorDiscard\",\"severity\":\"error\",\"message\":\""
+        <> "{\"path\":\"fixtures/cli/sub/b.gleam\",\"line\":3,\"column\":5,\"rule\":\"Lint.NoErrorReasonDiscard\",\"severity\":\"error\",\"message\":\""
         <> discard_message
         <> "\"}]}"
       outcome.output
@@ -241,13 +242,13 @@ pub fn tests() -> TestSuite {
         <> "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase] "
         <> nested_message
         <> "\n"
-        <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorDiscard] "
+        <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard] "
         <> discard_message
         <> "\n"
         <> "fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase] "
         <> nested_message
         <> "\n"
-        <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard] "
+        <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorReasonDiscard] "
         <> discard_message
         <> "\n"
         <> "fixtures/cli/taste.gleam:3:15: [Lint.NoNestedCase] "
@@ -681,7 +682,7 @@ pub fn tests() -> TestSuite {
         <> "build/locked-tree/inner-tree/a.gleam:3:10: [Lint.NoNestedCase] "
         <> nested_message
         <> "\n"
-        <> "build/locked-tree/inner-tree/b.gleam:3:5: [Lint.NoErrorDiscard] "
+        <> "build/locked-tree/inner-tree/b.gleam:3:5: [Lint.NoErrorReasonDiscard] "
         <> discard_message
         <> "\n2 offense(s)\n2 diagnostic(s)",
       )
@@ -794,13 +795,13 @@ pub fn tests() -> TestSuite {
           <> "fixtures/cli/../cli/same_line.gleam:2:30: [Lint.NoNestedCase] "
           <> nested_message
           <> "\n"
-          <> "fixtures/cli/../cli/same_line.gleam:2:43: [Lint.NoErrorDiscard] "
+          <> "fixtures/cli/../cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard] "
           <> discard_message
           <> "\n"
           <> "fixtures/cli/../cli/sub/a.gleam:3:10: [Lint.NoNestedCase] "
           <> nested_message
           <> "\n"
-          <> "fixtures/cli/../cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard] "
+          <> "fixtures/cli/../cli/sub/b.gleam:3:5: [Lint.NoErrorReasonDiscard] "
           <> discard_message
           <> "\n"
           <> "fixtures/cli/../cli/taste.gleam:3:15: [Lint.NoNestedCase] "
@@ -832,7 +833,7 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(
             "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
-            <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorDiscard] Error payload discarded, bind it or pass the reason up\n"
+            <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard] Error payload discarded while recovering: bind it or pass the reason up\n"
             <> "2 offense(s)",
           )
           |> or_fail_with("Expected the offenses ordered by column"),

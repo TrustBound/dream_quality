@@ -20,8 +20,15 @@ Phase 1 ships three rules:
 | Rule | Standard |
 | --- | --- |
 | `Lint.NoNestedCase` | Factor a nested `case` into a helper. |
-| `Lint.NoErrorDiscard` | Never discard errors. An `Error` pattern with an unbound payload loses the reason. |
+| `Lint.NoErrorDiscard` | Never swallow a failure. An `Error` pattern with an unbound payload and a `Nil` body drops the reason entirely. |
+| `Lint.NoErrorReasonDiscard` | Never discard the reason. An `Error` clause that recovers with a value must bind the payload or pass the reason up. |
 | `Naming.NoModulePrefix` | The module is the namespace. `pool_open` in module `pool` fails. |
+
+Both Error rules cover `Error` patterns in case-clause alternatives, at any
+depth: tuple patterns, list patterns, as patterns, nested variants, and case
+subjects. They match on the constructor's name, so a custom one-payload
+constructor named `Error` is flagged too. Each repo sets its own severity or
+turns either rule off in `dream_standards.toml`.
 
 ## Usage
 
