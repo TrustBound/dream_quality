@@ -2,10 +2,12 @@
 //// token-based scan that keeps string content and doc comments out.
 
 import dream_standards
+import dream_standards/severity
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/types.{type AssertionResult, AssertionFailed, AssertionOk}
 import dream_test/unit.{describe, it}
+import glance
 import gleam/list
 import helpers/snapshots
 
@@ -17,6 +19,7 @@ fn lint_lines(lines: List(String)) -> List(dream_standards.Offense) {
     snapshot.source,
     snapshot.path,
     dream_standards.run_rules(dream_standards.default_rules(), snapshot),
+    dream_standards.default_rules(),
   )
 }
 
@@ -59,7 +62,7 @@ pub fn tests() -> TestSuite {
       let lines = [
         "pub fn f(result: Result(Int, String)) -> Int {",
         "  case result {",
-        "    Error(_) -> 0 // nolint:Lint.NoErrorDiscard -- legacy adapter",
+        "    Error(_) -> 0 // nolint:Lint.NoErrorReasonDiscard -- legacy adapter",
         "    Ok(value) -> value",
         "  }",
         "}",
@@ -99,7 +102,7 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal([
         "case nested inside case, factor it into a helper",
-        "Error payload discarded, bind it or pass the reason up",
+        "Error payload discarded while recovering: bind it or pass the reason up",
         "stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 3",
       ])
       |> or_fail_with(
@@ -214,7 +217,7 @@ pub fn tests() -> TestSuite {
       let lines = [
         "pub fn f(result: Result(Int, String)) -> Int {",
         "  case result {",
-        "    Error(_) -> 0 // nolint:Lint.NoErrorDiscard -- first nolint:Lint.NoErrorDiscard -- dupe",
+        "    Error(_) -> 0 // nolint:Lint.NoErrorReasonDiscard -- first nolint:Lint.NoErrorReasonDiscard -- dupe",
         "    Ok(value) -> value",
         "  }",
         "}",
@@ -232,7 +235,7 @@ pub fn tests() -> TestSuite {
         messages(offenses)
           |> should
           |> be_equal([
-            "duplicate nolint suppression for Lint.NoErrorDiscard",
+            "duplicate nolint suppression for Lint.NoErrorReasonDiscard",
           ])
           |> or_fail_with("Expected the duplicate message"),
       ])
@@ -242,7 +245,7 @@ pub fn tests() -> TestSuite {
       let lines = [
         "pub fn f(result: Result(Result(Int, String), Nil)) -> Int {",
         "  case result {",
-        "    Ok(inner) -> case inner { Error(_) -> 0 // nolint:Lint.NoNestedCase -- nested nolint:Lint.NoErrorDiscard -- discard",
+        "    Ok(inner) -> case inner { Error(_) -> 0 // nolint:Lint.NoNestedCase -- nested nolint:Lint.NoErrorReasonDiscard -- discard",
         "      Ok(value) -> value",
         "    }",
         "    Error(Nil) -> 1",
@@ -279,7 +282,7 @@ pub fn tests() -> TestSuite {
       messages(offenses)
       |> should
       |> be_equal([
-        "Error payload discarded, bind it or pass the reason up",
+        "Error payload discarded while recovering: bind it or pass the reason up",
       ])
       |> or_fail_with("Expected only the discard, the string is data")
     }),
@@ -302,7 +305,7 @@ pub fn tests() -> TestSuite {
       messages(offenses)
       |> should
       |> be_equal([
-        "Error payload discarded, bind it or pass the reason up",
+        "Error payload discarded while recovering: bind it or pass the reason up",
       ])
       |> or_fail_with(
         "Expected only the discard, the doc comment is not a site",
@@ -327,7 +330,7 @@ pub fn tests() -> TestSuite {
       messages(offenses)
       |> should
       |> be_equal([
-        "Error payload discarded, bind it or pass the reason up",
+        "Error payload discarded while recovering: bind it or pass the reason up",
       ])
       |> or_fail_with(
         "Expected only the discard, the module comment is not a site",
@@ -338,7 +341,7 @@ pub fn tests() -> TestSuite {
       let lines = [
         "pub fn f(result: Result(Int, String)) -> Int {",
         "  case result {",
-        "    Error(_) -> 0 // legacy adapter nolint:Lint.NoErrorDiscard -- kept for now",
+        "    Error(_) -> 0 // legacy adapter nolint:Lint.NoErrorReasonDiscard -- kept for now",
         "    Ok(value) -> value",
         "  }",
         "}",
@@ -373,7 +376,7 @@ pub fn tests() -> TestSuite {
       messages(offenses)
       |> should
       |> be_equal([
-        "Error payload discarded, bind it or pass the reason up",
+        "Error payload discarded while recovering: bind it or pass the reason up",
         "stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 7",
       ])
       |> or_fail_with("Expected the discard and the stale last-line directive")
@@ -419,6 +422,77 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(["Lint.NoNestedCase", "nolint"])
       |> or_fail_with("Expected the finding first, then the stale suppression")
+    }),
+    it("suppresses a host rule the defaults do not know", fn() {
+      // Arrange: a host rule with its own name, running over the file. The
+      // nolint scanner accepts the rule because the rule ran, and the
+      // suppression removes its finding.
+      let lines = [
+        "pub fn f() -> Int {",
+        "  1 // nolint:Host.NoTodo -- the host's own rule",
+        "}",
+      ]
+      let snapshot = snapshots.snapshot_from_lines(lines)
+      let host_rule =
+        dream_standards.Rule(
+          name: "Host.NoTodo",
+          department: "Host",
+          description: "The host's own rule: flag every constant one.",
+          standards_url: "https://example.com/standards.md",
+          default_severity: severity.Error,
+          check: fn(_snapshot) {
+            [
+              dream_standards.Finding(
+                span: glance.Span(start: 20, end: 21),
+                message: "the host found something",
+              ),
+            ]
+          },
+        )
+      let offenses =
+        dream_standards.apply_suppressions(
+          snapshot.source,
+          snapshot.path,
+          dream_standards.run_rules([host_rule], snapshot),
+          [host_rule],
+        )
+
+      // Assert
+      list.length(offenses)
+      |> should
+      |> be_equal(0)
+      |> or_fail_with("Expected the host rule's suppression to hold")
+    }),
+    it("treats a suppression for a rule that did not run as inert", fn() {
+      // Arrange: the only rule that runs is NoNestedCase. The file carries
+      // a honest nolint for NoErrorDiscard and a discard the NoErrorDiscard
+      // rule never ran to find: the directive is not stale, the rule was
+      // never invited.
+      let lines = [
+        "pub fn f(result: Result(Int, String)) -> Int {",
+        "  case result {",
+        "    Error(_) -> 0 // nolint:Lint.NoErrorDiscard -- legacy adapter",
+        "    Ok(value) -> value",
+        "  }",
+        "}",
+      ]
+      let snapshot = snapshots.snapshot_from_lines(lines)
+      let offenses =
+        dream_standards.apply_suppressions(
+          snapshot.source,
+          snapshot.path,
+          dream_standards.run_rules(
+            [dream_standards.no_nested_case()],
+            snapshot,
+          ),
+          [dream_standards.no_nested_case()],
+        )
+
+      // Assert: no finding, no stale suppression, no problem.
+      list.length(offenses)
+      |> should
+      |> be_equal(0)
+      |> or_fail_with("Expected the uninvited rule's suppression to be inert")
     }),
     it("suppresses through lint_file on a fixture", fn() {
       // Arrange: fixtures/nolint.gleam carries a module-prefix finding with

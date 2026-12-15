@@ -68,6 +68,7 @@ pub fn known_rules() -> List(String) {
   [
     "Lint.NoNestedCase",
     "Lint.NoErrorDiscard",
+    "Lint.NoErrorReasonDiscard",
     "Naming.NoModulePrefix",
   ]
 }

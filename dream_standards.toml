@@ -13,9 +13,9 @@
 paths = ["src", "test"]
 exclude = ["test/fixtures/**"]
 
-# The repo's own run turns the discard rule off: src/dream_standards/
-# discard_probe.gleam drops a payload raw, and only the config's off keeps
-# the no-argument run clean. That is the probe proving the config's
-# severity reaches the run.
-[standards.Lint.NoErrorDiscard]
+# The repo's own run turns the reason-discard rule off:
+# src/dream_standards/discard_probe.gleam recovers with a fallback and
+# drops the reason, and only the config's off keeps the no-argument run
+# clean. That is the probe proving the config's severity reaches the run.
+[standards.Lint.NoErrorReasonDiscard]
 severity = "off"

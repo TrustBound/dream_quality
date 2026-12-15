@@ -112,18 +112,32 @@ pub fn no_nested_case() -> Rule {
   )
 }
 
-/// The Lint.NoErrorDiscard rule. Errors are never thrown away: an `Error`
-/// pattern whose payload is an unbound discard, `_` or `_reason`, loses the
-/// reason. The rule's honest scope is discarded Error payloads in case
-/// clause patterns, not discarded Results generally.
+/// The Lint.NoErrorDiscard rule. The narrow, dangerous shape: an `Error`
+/// pattern whose payload is an unbound discard, `_` or `_reason`, and whose
+/// body is `Nil`. The clause swallows the failure whole: the reason never
+/// reaches the body, and the clause reads as a success.
 pub fn no_error_discard() -> Rule {
   Rule(
     name: "Lint.NoErrorDiscard",
     department: "Lint",
-    description: "Never discard errors: bind the Error payload or pass the reason up.",
+    description: "Never swallow a failure: an Error clause with a Nil body drops the reason entirely.",
     standards_url: "https://github.com/TrustBound/dream/blob/release/3.0.0/docs/contributing/testing.md",
     default_severity: severity.Error,
     check: check_no_error_discard,
+  )
+}
+
+/// The Lint.NoErrorReasonDiscard rule. The clause recovers — it returns a
+/// value or a new error — but the reason never reaches the body: `Error(_)`
+/// with a value body, or `Error(_reason)` with any body that is not `Nil`.
+pub fn no_error_reason_discard() -> Rule {
+  Rule(
+    name: "Lint.NoErrorReasonDiscard",
+    department: "Lint",
+    description: "Never discard the reason: an Error clause that recovers must bind the payload or pass it up.",
+    standards_url: "https://github.com/TrustBound/dream/blob/release/3.0.0/docs/contributing/testing.md",
+    default_severity: severity.Error,
+    check: check_no_error_reason_discard,
   )
 }
 
@@ -163,9 +177,16 @@ fn check_no_nested_case(snapshot: ModuleSnapshot) -> List(Finding) {
 }
 
 fn check_no_error_discard(snapshot: ModuleSnapshot) -> List(Finding) {
-  list.map(
+  list.filter_map(
     walker.find_unbound_error_payload_spans(snapshot.ast),
-    error_discard_finding,
+    nil_body_finding,
+  )
+}
+
+fn check_no_error_reason_discard(snapshot: ModuleSnapshot) -> List(Finding) {
+  list.filter_map(
+    walker.find_unbound_error_payload_spans(snapshot.ast),
+    reason_discard_finding,
   )
 }
 
@@ -230,11 +251,28 @@ fn nested_case_finding(span: Span) -> Finding {
   )
 }
 
-fn error_discard_finding(span: Span) -> Finding {
-  Finding(
-    span: span,
-    message: "Error payload discarded, bind it or pass the reason up",
-  )
+fn nil_body_finding(discard: walker.ErrorDiscard) -> Result(Finding, Nil) {
+  case discard {
+    walker.NilBodyDiscard(span) ->
+      Ok(Finding(
+        span: span,
+        message: "Error payload discarded into a Nil body, the failure is swallowed: bind the reason or return it",
+      ))
+    walker.ReasonDiscard(_) -> Error(Nil)
+  }
+}
+
+fn reason_discard_finding(
+  discard: walker.ErrorDiscard,
+) -> Result(Finding, Nil) {
+  case discard {
+    walker.ReasonDiscard(span) ->
+      Ok(Finding(
+        span: span,
+        message: "Error payload discarded while recovering: bind it or pass the reason up",
+      ))
+    walker.NilBodyDiscard(_) -> Error(Nil)
+  }
 }
 
 fn offenses_for_rule(rule: Rule, snapshot: ModuleSnapshot) -> List(Offense) {
@@ -308,7 +346,12 @@ pub type LintReport {
 /// The default rule set, in order. The names double as the rule names the
 /// nolint scanner accepts.
 pub fn default_rules() -> List(Rule) {
-  [no_nested_case(), no_error_discard(), no_module_prefix()]
+  [
+    no_nested_case(),
+    no_error_discard(),
+    no_error_reason_discard(),
+    no_module_prefix(),
+  ]
 }
 
 /// Reads one file, parses it, and runs the default rule set over it with
@@ -352,28 +395,34 @@ pub fn lint_file_at(
       ast: ast,
     )
   let offenses =
-    apply_suppressions(source, snapshot_path, run_rules(rules, snapshot))
+    apply_suppressions(source, snapshot_path, run_rules(rules, snapshot), rules)
   Ok(LintReport(source: source, offenses: offenses))
 }
 
 /// Apply the nolint suppressions to the offenses from one file. A trailing
 /// suppression removes the offenses whose span starts on the comment's line
-/// and whose rule matches. A stale suppression, one that removed nothing,
-/// and a dishonest directive, an unknown rule, a missing reason, or a
-/// duplicate, become offenses of their own under the rule name nolint.
+/// and whose rule matches. A stale suppression — one whose rule ran and
+/// found nothing there — becomes an offense of its own under the rule name
+/// nolint. A suppression for a rule that did not run, turned off by the
+/// config or excluded for the file, is inert: the directive is honest, the
+/// rule was never invited, and nothing is reported. A dishonest directive,
+/// an unknown rule, a missing reason, or a duplicate, is an offense.
 pub fn apply_suppressions(
   source: String,
   path: String,
   offenses: List(Offense),
+  ran_rules: List(Rule),
 ) -> List(Offense) {
-  let scan = nolint.scan(source, rule_names())
+  let ran_names = list.map(ran_rules, fn(rule) { rule.name })
+  let scan = nolint.scan(source, scan_rule_names(ran_names))
   let surviving =
     list.filter(offenses, fn(offense) {
       !offense_is_suppressed(source, offense, scan.suppressions)
     })
   let stale =
     list.filter(scan.suppressions, fn(suppression) {
-      !list.any(offenses, fn(offense) {
+      list.contains(ran_names, suppression.rule)
+      && !list.any(offenses, fn(offense) {
         offense_matches_suppression(source, offense, suppression)
       })
     })
@@ -386,8 +435,18 @@ pub fn apply_suppressions(
   )
 }
 
-fn rule_names() -> List(String) {
-  list.map(default_rules(), fn(rule) { rule.name })
+/// The rule names the nolint scanner accepts: the default rule set plus the
+/// rules that actually ran. A host rule is a valid suppression target even
+/// though the defaults do not know it, and a default rule that did not run
+/// stays a valid name, so its directive is inert rather than unknown.
+fn scan_rule_names(ran_names: List(String)) -> List(String) {
+  let defaults = list.map(default_rules(), fn(rule) { rule.name })
+  list.fold(ran_names, defaults, fn(acc, name) {
+    case list.contains(acc, name) {
+      True -> acc
+      False -> list.append(acc, [name])
+    }
+  })
 }
 
 fn offense_is_suppressed(

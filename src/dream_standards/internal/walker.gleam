@@ -406,12 +406,24 @@ fn find_bit_string_option_case_span(
   }
 }
 
+/// One Error discard the two rules tell apart. The span is the Error
+/// pattern's own location.
+pub type ErrorDiscard {
+  /// `Error(_) -> Nil`: an unbound payload and a Nil body. The clause
+  /// discards the reason entirely.
+  NilBodyDiscard(span: Span)
+  /// `Error(_)` with a value body, or `Error(_reason)` with any body: the
+  /// clause recovers while the reason never reaches the body.
+  ReasonDiscard(span: Span)
+}
+
 /// The span of every `Error` pattern whose payload is an unbound discard:
 /// `Error(_)` or `Error(_reason)`. The reason is thrown away, and the Dream
 /// standard says errors are never thrown away. Patterns are found in case
 /// clause alternatives, at any depth: tuple patterns, list patterns, as
-/// patterns, and nested variants.
-pub fn find_unbound_error_payload_spans(module: Module) -> List(Span) {
+/// patterns, and nested variants. The clause body decides which of the two
+/// kinds a discard is.
+pub fn find_unbound_error_payload_spans(module: Module) -> List(ErrorDiscard) {
   list.append(
     find_function_error_payload_spans(module.functions),
     find_constant_error_payload_spans(module.constants),
@@ -420,14 +432,14 @@ pub fn find_unbound_error_payload_spans(module: Module) -> List(Span) {
 
 fn find_function_error_payload_spans(
   functions: List(Definition(glance.Function)),
-) -> List(Span) {
+) -> List(ErrorDiscard) {
   find_function_error_payload_spans_loop(functions, [])
 }
 
 fn find_function_error_payload_spans_loop(
   functions: List(Definition(glance.Function)),
-  acc: List(Span),
-) -> List(Span) {
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case functions {
     [] -> acc
     [first, ..rest] ->
@@ -443,14 +455,14 @@ fn find_function_error_payload_spans_loop(
 
 fn find_constant_error_payload_spans(
   constants: List(Definition(glance.Constant)),
-) -> List(Span) {
+) -> List(ErrorDiscard) {
   find_constant_error_payload_spans_loop(constants, [])
 }
 
 fn find_constant_error_payload_spans_loop(
   constants: List(Definition(glance.Constant)),
-  acc: List(Span),
-) -> List(Span) {
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case constants {
     [] -> acc
     [first, ..rest] ->
@@ -466,14 +478,14 @@ fn find_constant_error_payload_spans_loop(
 
 fn find_statement_error_payload_spans(
   statements: List(Statement),
-) -> List(Span) {
+) -> List(ErrorDiscard) {
   find_statement_error_payload_spans_loop(statements, [])
 }
 
 fn find_statement_error_payload_spans_loop(
   statements: List(Statement),
-  acc: List(Span),
-) -> List(Span) {
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case statements {
     [] -> acc
     [first, ..rest] ->
@@ -484,7 +496,9 @@ fn find_statement_error_payload_spans_loop(
   }
 }
 
-fn find_statement_error_payload_span(statement: Statement) -> List(Span) {
+fn find_statement_error_payload_span(
+  statement: Statement,
+) -> List(ErrorDiscard) {
   case statement {
     glance.Use(_, _, function) -> find_expression_error_payload_spans(function)
     glance.Assignment(_, _, _, _, value) ->
@@ -496,9 +510,15 @@ fn find_statement_error_payload_span(statement: Statement) -> List(Span) {
   }
 }
 
-fn find_expression_error_payload_spans(expression: Expression) -> List(Span) {
+fn find_expression_error_payload_spans(
+  expression: Expression,
+) -> List(ErrorDiscard) {
   case expression {
-    glance.Case(_, _, clauses) -> find_clause_error_payload_spans(clauses)
+    glance.Case(_, subjects, clauses) ->
+      list.append(
+        find_expression_error_payload_spans_list(subjects),
+        find_clause_error_payload_spans(clauses),
+      )
     glance.Fn(_, _, _, body) -> find_statement_error_payload_spans(body)
     glance.Block(_, statements) ->
       find_statement_error_payload_spans(statements)
@@ -557,14 +577,14 @@ fn find_expression_error_payload_spans(expression: Expression) -> List(Span) {
 
 fn find_expression_error_payload_spans_list(
   expressions: List(Expression),
-) -> List(Span) {
+) -> List(ErrorDiscard) {
   find_expression_error_payload_spans_list_loop(expressions, [])
 }
 
 fn find_expression_error_payload_spans_list_loop(
   expressions: List(Expression),
-  acc: List(Span),
-) -> List(Span) {
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case expressions {
     [] -> acc
     [first, ..rest] ->
@@ -577,7 +597,7 @@ fn find_expression_error_payload_spans_list_loop(
 
 fn find_optional_expression_error_payload_spans(
   expression: Option(Expression),
-) -> List(Span) {
+) -> List(ErrorDiscard) {
   case expression {
     Some(value) -> find_expression_error_payload_spans(value)
     None -> []
@@ -586,14 +606,14 @@ fn find_optional_expression_error_payload_spans(
 
 fn find_field_error_payload_spans(
   fields: List(Field(Expression)),
-) -> List(Span) {
+) -> List(ErrorDiscard) {
   find_field_error_payload_spans_loop(fields, [])
 }
 
 fn find_field_error_payload_spans_loop(
   fields: List(Field(Expression)),
-  acc: List(Span),
-) -> List(Span) {
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case fields {
     [] -> acc
     [first, ..rest] ->
@@ -604,7 +624,9 @@ fn find_field_error_payload_spans_loop(
   }
 }
 
-fn find_field_error_payload_span(field: Field(Expression)) -> List(Span) {
+fn find_field_error_payload_span(
+  field: Field(Expression),
+) -> List(ErrorDiscard) {
   case field {
     glance.LabelledField(_, _, item) ->
       find_expression_error_payload_spans(item)
@@ -615,14 +637,14 @@ fn find_field_error_payload_span(field: Field(Expression)) -> List(Span) {
 
 fn find_record_update_field_error_payload_spans(
   fields: List(RecordUpdateField(Expression)),
-) -> List(Span) {
+) -> List(ErrorDiscard) {
   find_record_update_field_error_payload_spans_loop(fields, [])
 }
 
 fn find_record_update_field_error_payload_spans_loop(
   fields: List(RecordUpdateField(Expression)),
-  acc: List(Span),
-) -> List(Span) {
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case fields {
     [] -> acc
     [first, ..rest] ->
@@ -635,7 +657,7 @@ fn find_record_update_field_error_payload_spans_loop(
 
 fn find_record_update_field_error_payload_span(
   field: RecordUpdateField(Expression),
-) -> List(Span) {
+) -> List(ErrorDiscard) {
   case field.item {
     Some(item) -> find_expression_error_payload_spans(item)
     None -> []
@@ -644,14 +666,14 @@ fn find_record_update_field_error_payload_span(
 
 fn find_bit_string_segment_error_payload_spans(
   segments: List(#(Expression, List(glance.BitStringSegmentOption(Expression)))),
-) -> List(Span) {
+) -> List(ErrorDiscard) {
   find_bit_string_segment_error_payload_spans_loop(segments, [])
 }
 
 fn find_bit_string_segment_error_payload_spans_loop(
   segments: List(#(Expression, List(glance.BitStringSegmentOption(Expression)))),
-  acc: List(Span),
-) -> List(Span) {
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case segments {
     [] -> acc
     [first, ..rest] ->
@@ -664,7 +686,7 @@ fn find_bit_string_segment_error_payload_spans_loop(
 
 fn find_bit_string_segment_error_payload_span(
   segment: #(Expression, List(glance.BitStringSegmentOption(Expression))),
-) -> List(Span) {
+) -> List(ErrorDiscard) {
   let #(value, options) = segment
   list.append(
     find_expression_error_payload_spans(value),
@@ -674,14 +696,14 @@ fn find_bit_string_segment_error_payload_span(
 
 fn find_bit_string_option_error_payload_spans(
   options: List(glance.BitStringSegmentOption(Expression)),
-) -> List(Span) {
+) -> List(ErrorDiscard) {
   find_bit_string_option_error_payload_spans_loop(options, [])
 }
 
 fn find_bit_string_option_error_payload_spans_loop(
   options: List(glance.BitStringSegmentOption(Expression)),
-  acc: List(Span),
-) -> List(Span) {
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case options {
     [] -> acc
     [first, ..rest] ->
@@ -694,7 +716,7 @@ fn find_bit_string_option_error_payload_spans_loop(
 
 fn find_bit_string_option_error_payload_span(
   option: glance.BitStringSegmentOption(Expression),
-) -> List(Span) {
+) -> List(ErrorDiscard) {
   case option {
     glance.SizeValueOption(value) -> find_expression_error_payload_spans(value)
     glance.SizeOption(_) -> []
@@ -717,14 +739,16 @@ fn find_bit_string_option_error_payload_span(
   }
 }
 
-fn find_clause_error_payload_spans(clauses: List(Clause)) -> List(Span) {
+fn find_clause_error_payload_spans(
+  clauses: List(Clause),
+) -> List(ErrorDiscard) {
   find_clause_error_payload_spans_loop(clauses, [])
 }
 
 fn find_clause_error_payload_spans_loop(
   clauses: List(Clause),
-  acc: List(Span),
-) -> List(Span) {
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case clauses {
     [] -> acc
     [first, ..rest] ->
@@ -735,9 +759,9 @@ fn find_clause_error_payload_spans_loop(
   }
 }
 
-fn find_clause_error_payload_span(clause: Clause) -> List(Span) {
+fn find_clause_error_payload_span(clause: Clause) -> List(ErrorDiscard) {
   list.append(
-    find_pattern_alternative_error_payload_spans(clause.patterns),
+    find_pattern_alternative_error_payload_spans(clause.patterns, clause.body),
     list.append(
       find_optional_expression_error_payload_spans(clause.guard),
       find_expression_error_payload_spans(clause.body),
@@ -747,62 +771,73 @@ fn find_clause_error_payload_span(clause: Clause) -> List(Span) {
 
 fn find_pattern_alternative_error_payload_spans(
   patterns: List(List(Pattern)),
-) -> List(Span) {
-  find_pattern_alternative_error_payload_spans_loop(patterns, [])
+  body: Expression,
+) -> List(ErrorDiscard) {
+  find_pattern_alternative_error_payload_spans_loop(patterns, body, [])
 }
 
 fn find_pattern_alternative_error_payload_spans_loop(
   patterns: List(List(Pattern)),
-  acc: List(Span),
-) -> List(Span) {
+  body: Expression,
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case patterns {
     [] -> acc
     [first, ..rest] ->
       find_pattern_alternative_error_payload_spans_loop(
         rest,
-        list.append(find_patterns_error_payload_spans(first), acc),
+        body,
+        list.append(find_patterns_error_payload_spans(first, body), acc),
       )
   }
 }
 
-fn find_patterns_error_payload_spans(patterns: List(Pattern)) -> List(Span) {
-  find_patterns_error_payload_spans_loop(patterns, [])
+fn find_patterns_error_payload_spans(
+  patterns: List(Pattern),
+  body: Expression,
+) -> List(ErrorDiscard) {
+  find_patterns_error_payload_spans_loop(patterns, body, [])
 }
 
 fn find_patterns_error_payload_spans_loop(
   patterns: List(Pattern),
-  acc: List(Span),
-) -> List(Span) {
+  body: Expression,
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case patterns {
     [] -> acc
     [first, ..rest] ->
       find_patterns_error_payload_spans_loop(
         rest,
-        list.append(find_pattern_error_payload_spans(first), acc),
+        body,
+        list.append(find_pattern_error_payload_spans(first, body), acc),
       )
   }
 }
 
-fn find_pattern_error_payload_spans(pattern: Pattern) -> List(Span) {
+fn find_pattern_error_payload_spans(
+  pattern: Pattern,
+  body: Expression,
+) -> List(ErrorDiscard) {
   case pattern {
     glance.PatternVariant(location, _, constructor, arguments, _) -> {
       list.append(
-        own_error_payload_span(location, constructor, arguments),
-        find_pattern_field_error_payload_spans(arguments),
+        own_error_payload_span(location, constructor, arguments, body),
+        find_pattern_field_error_payload_spans(arguments, body),
       )
     }
     glance.PatternTuple(_, elements) ->
-      find_pattern_error_payload_spans_list(elements)
+      find_pattern_error_payload_spans_list(elements, body)
     glance.PatternList(_, elements, tail) ->
       list.append(
-        find_pattern_error_payload_spans_list(elements),
-        find_optional_pattern_error_payload_spans(tail),
+        find_pattern_error_payload_spans_list(elements, body),
+        find_optional_pattern_error_payload_spans(tail, body),
       )
     glance.PatternAssignment(_, pattern, _) ->
-      find_pattern_error_payload_spans(pattern)
+      find_pattern_error_payload_spans(pattern, body)
     glance.PatternConcatenate(_, _, _, _) -> []
     glance.PatternBitString(_, segments) ->
-      find_pattern_bit_string_segment_error_payload_spans(segments)
+      find_pattern_bit_string_segment_error_payload_spans(segments, body)
     glance.PatternInt(_, _) -> []
     glance.PatternFloat(_, _) -> []
     glance.PatternString(_, _) -> []
@@ -813,57 +848,68 @@ fn find_pattern_error_payload_spans(pattern: Pattern) -> List(Span) {
 
 fn find_pattern_field_error_payload_spans(
   fields: List(Field(Pattern)),
-) -> List(Span) {
-  find_pattern_field_error_payload_spans_loop(fields, [])
+  body: Expression,
+) -> List(ErrorDiscard) {
+  find_pattern_field_error_payload_spans_loop(fields, body, [])
 }
 
 fn find_pattern_field_error_payload_spans_loop(
   fields: List(Field(Pattern)),
-  acc: List(Span),
-) -> List(Span) {
+  body: Expression,
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case fields {
     [] -> acc
     [first, ..rest] ->
       find_pattern_field_error_payload_spans_loop(
         rest,
-        list.append(find_pattern_field_error_payload_span(first), acc),
+        body,
+        list.append(find_pattern_field_error_payload_span(first, body), acc),
       )
   }
 }
 
-fn find_pattern_field_error_payload_span(field: Field(Pattern)) -> List(Span) {
+fn find_pattern_field_error_payload_span(
+  field: Field(Pattern),
+  body: Expression,
+) -> List(ErrorDiscard) {
   case field {
-    glance.LabelledField(_, _, item) -> find_pattern_error_payload_spans(item)
+    glance.LabelledField(_, _, item) ->
+      find_pattern_error_payload_spans(item, body)
     glance.ShorthandField(_, _) -> []
-    glance.UnlabelledField(item) -> find_pattern_error_payload_spans(item)
+    glance.UnlabelledField(item) -> find_pattern_error_payload_spans(item, body)
   }
 }
 
 fn find_pattern_error_payload_spans_list(
   patterns: List(Pattern),
-) -> List(Span) {
-  find_pattern_error_payload_spans_list_loop(patterns, [])
+  body: Expression,
+) -> List(ErrorDiscard) {
+  find_pattern_error_payload_spans_list_loop(patterns, body, [])
 }
 
 fn find_pattern_error_payload_spans_list_loop(
   patterns: List(Pattern),
-  acc: List(Span),
-) -> List(Span) {
+  body: Expression,
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case patterns {
     [] -> acc
     [first, ..rest] ->
       find_pattern_error_payload_spans_list_loop(
         rest,
-        list.append(find_pattern_error_payload_spans(first), acc),
+        body,
+        list.append(find_pattern_error_payload_spans(first, body), acc),
       )
   }
 }
 
 fn find_optional_pattern_error_payload_spans(
   pattern: Option(Pattern),
-) -> List(Span) {
+  body: Expression,
+) -> List(ErrorDiscard) {
   case pattern {
-    Some(value) -> find_pattern_error_payload_spans(value)
+    Some(value) -> find_pattern_error_payload_spans(value, body)
     None -> []
   }
 }
@@ -872,22 +918,25 @@ fn find_pattern_bit_string_segment_error_payload_spans(
   segments: List(
     #(Pattern, List(glance.BitStringSegmentOption(glance.BitArraySize))),
   ),
-) -> List(Span) {
-  find_pattern_bit_string_segment_error_payload_spans_loop(segments, [])
+  body: Expression,
+) -> List(ErrorDiscard) {
+  find_pattern_bit_string_segment_error_payload_spans_loop(segments, body, [])
 }
 
 fn find_pattern_bit_string_segment_error_payload_spans_loop(
   segments: List(
     #(Pattern, List(glance.BitStringSegmentOption(glance.BitArraySize))),
   ),
-  acc: List(Span),
-) -> List(Span) {
+  body: Expression,
+  acc: List(ErrorDiscard),
+) -> List(ErrorDiscard) {
   case segments {
     [] -> acc
     [first, ..rest] ->
       find_pattern_bit_string_segment_error_payload_spans_loop(
         rest,
-        list.append(find_pattern_error_payload_spans(first.0), acc),
+        body,
+        list.append(find_pattern_error_payload_spans(first.0, body), acc),
       )
   }
 }
@@ -918,6 +967,14 @@ fn pattern_is_discard(pattern: Pattern) -> Bool {
   }
 }
 
+fn pattern_from_field(field: Field(Pattern)) -> Option(Pattern) {
+  case field {
+    glance.LabelledField(_, _, item) -> Some(item)
+    glance.ShorthandField(_, _) -> None
+    glance.UnlabelledField(item) -> Some(item)
+  }
+}
+
 /// A case reports its own span only when it already sits inside a case.
 fn own_case_span(location: Span, inside_case: Bool) -> List(Span) {
   case inside_case {
@@ -927,22 +984,33 @@ fn own_case_span(location: Span, inside_case: Bool) -> List(Span) {
 }
 
 /// An Error pattern variant reports its own span when its payload is an
-/// unbound discard.
+/// unbound discard; the clause body decides which of the two kinds it is.
 fn own_error_payload_span(
   location: Span,
   constructor: String,
   arguments: List(Field(Pattern)),
-) -> List(Span) {
+  body: Expression,
+) -> List(ErrorDiscard) {
   case is_unbound_error_payload(constructor, arguments) {
-    True -> [location]
+    True -> [classify_error_discard(location, body)]
     False -> []
   }
 }
 
-fn pattern_from_field(field: Field(Pattern)) -> Option(Pattern) {
-  case field {
-    glance.LabelledField(_, _, item) -> Some(item)
-    glance.ShorthandField(_, _) -> None
-    glance.UnlabelledField(item) -> Some(item)
+/// The clause body decides the kind: a Nil body is the total discard,
+/// `Error(_) -> Nil`, the failure swallowed whole; any other body recovers
+/// with a value while the reason never reaches it.
+fn classify_error_discard(location: Span, body: Expression) -> ErrorDiscard {
+  case nil_body(body) {
+    True -> NilBodyDiscard(span: location)
+    False -> ReasonDiscard(span: location)
+  }
+}
+
+/// The Nil body: `Nil` parses as a variable named "Nil".
+fn nil_body(body: Expression) -> Bool {
+  case body {
+    glance.Variable(_, "Nil") -> True
+    _ -> False
   }
 }
