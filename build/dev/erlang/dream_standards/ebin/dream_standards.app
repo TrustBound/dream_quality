@@ -11,12 +11,12 @@
                dream_standards@internal@byte,
                dream_standards@internal@walker,
                dream_standards@no_error_discard_test,
+               dream_standards@no_module_prefix_test,
                dream_standards@no_nested_case_test,
                dream_standards@position_test,
                dream_standards@severity,
                dream_standards_test,
                fixtures@valid,
-               helpers@snapshots,
-               probe_main]},
+               helpers@snapshots]},
     {registered, []}
 ]}.

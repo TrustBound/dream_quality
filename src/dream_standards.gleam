@@ -117,6 +117,21 @@ pub fn no_error_discard() -> Rule {
   )
 }
 
+/// The Naming.NoModulePrefix rule. The module is the namespace: a function
+/// whose name repeats the module's last segment says twice what the import
+/// already says. `pool_open` in module `pool` fails; `open` passes; a
+/// function named exactly after the module passes, the factory exception.
+pub fn no_module_prefix() -> Rule {
+  Rule(
+    name: "Naming.NoModulePrefix",
+    department: "Naming",
+    description: "The module is the namespace: do not repeat its last segment in function names.",
+    standards_url: "https://github.com/TrustBound/dream/blob/release/3.0.0/docs/reference/naming-conventions.md",
+    default_severity: severity.Error,
+    check: check_no_module_prefix,
+  )
+}
+
 /// Run the rules over one module snapshot and return the offenses.
 pub fn run_rules(rules: List(Rule), snapshot: ModuleSnapshot) -> List(Offense) {
   case rules {
@@ -142,6 +157,60 @@ fn check_no_error_discard(snapshot: ModuleSnapshot) -> List(Finding) {
     walker.find_unbound_error_payload_spans(snapshot.ast),
     error_discard_finding,
   )
+}
+
+fn check_no_module_prefix(snapshot: ModuleSnapshot) -> List(Finding) {
+  case snapshot.kind {
+    Test -> []
+    _ -> {
+      let prefix = module_last_segment(snapshot.name)
+      list.filter_map(snapshot.ast.functions, fn(definition) {
+        module_prefix_finding(prefix, definition)
+      })
+    }
+  }
+}
+
+fn module_last_segment(name: String) -> String {
+  list.fold(string.split(name, "/"), "", fn(_, segment) { segment })
+}
+
+fn module_prefix_finding(
+  prefix: String,
+  definition: glance.Definition(glance.Function),
+) -> Result(Finding, Nil) {
+  let function = definition.definition
+  case should_flag_module_prefix(prefix, definition.attributes, function.name) {
+    False -> Error(Nil)
+    True ->
+      Ok(Finding(
+        span: function.location,
+        message: module_prefix_message(prefix),
+      ))
+  }
+}
+
+fn should_flag_module_prefix(
+  prefix: String,
+  attributes: List(glance.Attribute),
+  name: String,
+) -> Bool {
+  case name {
+    "main" -> False
+    _ ->
+      case string.starts_with(name, prefix <> "_") {
+        False -> False
+        True -> !has_external_attribute(attributes)
+      }
+  }
+}
+
+fn has_external_attribute(attributes: List(glance.Attribute)) -> Bool {
+  list.any(attributes, fn(attribute) { attribute.name == "external" })
+}
+
+fn module_prefix_message(prefix: String) -> String {
+  "the function name repeats the module segment " <> prefix
 }
 
 fn find_walker_nested_case_spans(ast: Module) -> List(Span) {
@@ -203,7 +272,7 @@ fn find_position_in_lines(
       // Line boundaries and the line prefix are found by bytes. The column
       // counts graphemes in the prefix, the product decision of the position
       // contract.
-      let line_bytes = byte.byte_size(first)
+      let line_bytes = byte.count_utf8_bytes(first)
       case byte <= acc + line_bytes {
         True -> #(line, count_graphemes_in_line_prefix(first, byte - acc) + 1)
         False ->
@@ -214,7 +283,7 @@ fn find_position_in_lines(
 }
 
 fn count_graphemes_in_line_prefix(line: String, prefix_bytes: Int) -> Int {
-  string.length(byte.slice_bytes(line, 0, prefix_bytes))
+  string.length(byte.slice_utf8(line, 0, prefix_bytes))
 }
 
 /// The result of linting one file: the source it was read from, so the
@@ -239,7 +308,11 @@ pub fn lint_file(
       source: source,
       ast: ast,
     )
-  let offenses = run_rules([no_nested_case(), no_error_discard()], snapshot)
+  let offenses =
+    run_rules(
+      [no_nested_case(), no_error_discard(), no_module_prefix()],
+      snapshot,
+    )
   Ok(LintReport(source: source, offenses: offenses))
 }
 
@@ -283,7 +356,7 @@ fn summary_line(offenses: List(Offense)) -> String {
 
 fn module_name_from_path(path: String) -> String {
   case string.ends_with(path, ".gleam") {
-    True -> byte.slice_bytes(path, 0, byte.byte_size(path) - 6)
+    True -> byte.slice_utf8(path, 0, byte.count_utf8_bytes(path) - 6)
     False -> path
   }
 }
