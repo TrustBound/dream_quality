@@ -1,0 +1,3 @@
+-record(same, {
+    text :: binary()
+}).

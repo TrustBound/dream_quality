@@ -1,0 +1,20 @@
+name = "dream_standards"
+version = "0.1.0"
+description = "The linter for the Dream ecosystem. Dream's coding standards, checked by machine."
+licences = ["MIT"]
+repository = { type = "github", user = "TrustBound", repo = "dream_standards" }
+# The modules that are not part of the public API live under
+# src/dream_standards/internal/, which Gleam treats as internal by default.
+links = [
+    { title = "Documentation", href = "https://hexdocs.pm/dream_standards" },
+    { title = "GitHub", href = "https://github.com/TrustBound/dream_standards" },
+]
+
+[dependencies]
+gleam_stdlib = ">= 1.0.0 and < 2.0.0"
+glance = ">= 7.0.1 and < 8.0.0"
+dream_errors = ">= 1.0.0 and < 2.0.0"
+simplifile = ">= 2.7.0 and < 3.0.0"
+
+[dev-dependencies]
+dream_test = ">= 3.0.0 and < 4.0.0"
