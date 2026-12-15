@@ -384,6 +384,45 @@ pub fn tests() -> TestSuite {
       |> be_equal(Error(config.WrongType(key: "exclude", expected: "array")))
       |> or_fail_with("Expected the rule exclude to be an array")
     }),
+    it("accepts warn_fails as a boolean", fn() {
+      // Act
+      let on = config.parse("[standards]\nwarn_fails = true\n")
+      let off = config.parse("[standards]\nwarn_fails = false\n")
+
+      // Assert
+      all([
+        case on {
+          Ok(cfg) ->
+            cfg.warn_fails
+            |> should
+            |> be_equal(True)
+            |> or_fail_with("Expected warn_fails to parse as on")
+          Error(cause) -> panic as { describe_error(cause) }
+        },
+        case off {
+          Ok(cfg) ->
+            cfg.warn_fails
+            |> should
+            |> be_equal(False)
+            |> or_fail_with("Expected warn_fails to parse as off")
+          Error(cause) -> panic as { describe_error(cause) }
+        },
+      ])
+    }),
+    it("rejects warn_fails that is not a boolean", fn() {
+      // Act
+      let parsed = config.parse("[standards]\nwarn_fails = \"yes\"\n")
+
+      // Assert
+      case parsed {
+        Ok(_) -> panic as "expected a wrong-type error"
+        Error(cause) ->
+          describe_error(cause)
+          |> should
+          |> be_equal("warn_fails should be boolean")
+          |> or_fail_with("Expected the wrong type for warn_fails")
+      }
+    }),
     it("rejects inherit_from in v1", fn() {
       // Act: inherit_from is validated then ignored, so v1 rejects the key
       // outright. A validated no-op is worse than a missing feature.

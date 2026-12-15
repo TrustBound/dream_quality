@@ -11,8 +11,8 @@ import gleam/string
 import simplifile
 
 const pool_human =
-  "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name repeats the module segment pool\n"
-  <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
+  "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name repeats the module segment pool\n"
+  <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
   <> "2 offense(s)"
 
 const broken_diagnostic =
@@ -53,6 +53,11 @@ fn ensure_directory(path: String) -> Nil {
     Error(cause) -> panic as { simplifile.describe_error(cause) }
   }
 }
+
+/// The process's current directory, from the Erlang file module: the tests
+/// run from the repo root, so an absolute target can be built from it.
+@external(erlang, "dream_standards_main", "get_cwd")
+fn cwd() -> String
 
 /// Creates a config fixture package under build/test-cli-<name> and returns
 /// its root: a path list, a global exclude, NoErrorReasonDiscard off, and
@@ -205,8 +210,8 @@ pub fn tests() -> TestSuite {
       let expected =
         broken_diagnostic
         <> "\n"
-        <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name repeats the module segment pool\n"
-        <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase] "
+        <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name repeats the module segment pool\n"
+        <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase: error] "
         <> nested_message
         <> "\n2 offense(s)\n1 diagnostic(s)"
       all([
@@ -232,30 +237,30 @@ pub fn tests() -> TestSuite {
       let expected =
         broken_diagnostic
         <> "\n"
-        <> "fixtures/cli/café.gleam:3:12: [Lint.NoNestedCase] "
+        <> "fixtures/cli/café.gleam:3:12: [Lint.NoNestedCase: error] "
         <> nested_message
         <> "\n"
-        <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name repeats the module segment pool\n"
-        <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase] "
+        <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name repeats the module segment pool\n"
+        <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase: error] "
         <> nested_message
         <> "\n"
-        <> "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase] "
+        <> "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase: error] "
         <> nested_message
         <> "\n"
-        <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard] "
+        <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard: error] "
         <> discard_message
         <> "\n"
-        <> "fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase] "
+        <> "fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase: error] "
         <> nested_message
         <> "\n"
-        <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorReasonDiscard] "
+        <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorReasonDiscard: error] "
         <> discard_message
         <> "\n"
-        <> "fixtures/cli/taste.gleam:3:15: [Lint.NoNestedCase] "
+        <> "fixtures/cli/taste.gleam:3:15: [Lint.NoNestedCase: error] "
         <> nested_message
         <> "\n"
-        <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
-        <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+        <> "fixtures/cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
+        <> "fixtures/cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
         <> "10 offense(s)\n1 diagnostic(s)"
       all([
         outcome.exit_code
@@ -303,6 +308,247 @@ pub fn tests() -> TestSuite {
           |> be_equal("unknown option: --nope\n0 offense(s)\n1 diagnostic(s)")
           |> or_fail_with("Expected the unknown option to be named"),
       ])
+    }),
+    it("prints the usage with --help", fn() {
+      // Act
+      let outcome = run(["--help"])
+
+      // Assert
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected help to exit 0"),
+        string.contains(
+          outcome.output,
+          "Usage: dream_standards [options] [paths...] [-- paths...]",
+        )
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the usage line"),
+        string.contains(outcome.output, "--json")
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the JSON flag in the usage"),
+        string.contains(outcome.output, "warn_fails")
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected warn_fails in the usage"),
+      ])
+    }),
+    it("treats -h as a synonym for --help", fn() {
+      // Act
+      let outcome = run(["-h"])
+
+      // Assert
+      outcome.exit_code
+      |> should
+      |> be_equal(0)
+      |> or_fail_with("Expected -h to print the usage")
+    }),
+    it("treats a single-dash argument as an option, not a path", fn() {
+      // Act
+      let outcome = run(["-x"])
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal("unknown option: -x\n0 offense(s)\n1 diagnostic(s)")
+      |> or_fail_with("Expected the single-dash option to be an error")
+    }),
+    it("renders an argument error as JSON when --json is present", fn() {
+      // Act: the unknown option comes before --json, which is still the
+      // command line's choice of form.
+      let outcome = run(["-x", "--json"])
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "{\"schema_version\":1,\"diagnostics\":[{\"path\":\"\",\"message\":\"unknown option: -x\"}],\"offenses\":[]}",
+      )
+      |> or_fail_with("Expected the argument error in JSON")
+    }),
+    it("renders a parse failure after --json as JSON", fn() {
+      // Act: the path comes first, the form switch second.
+      let outcome = run(["fixtures/cli/broken.gleam", "--json"])
+
+      // Assert
+      all([
+        string.starts_with(
+          outcome.output,
+          "{\"schema_version\":1,\"diagnostics\":[{\"path\":\"fixtures/cli/broken.gleam\",\"message\":\"could not parse fixtures/cli/broken.gleam:",
+        )
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the parse diagnostic in JSON"),
+        string.ends_with(outcome.output, "\"}],\"offenses\":[]}")
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the empty offenses list"),
+      ])
+    }),
+    it("lints an absolute file target", fn() {
+      // Act: the target is absolute; the leading slash must survive the
+      // canonical form.
+      let outcome = run([cwd() <> "/fixtures/cli/clean.gleam"])
+
+      // Assert
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected the clean file to exit 0"),
+        outcome.output
+          |> should
+          |> be_equal("0 offense(s)")
+          |> or_fail_with("Expected the clean file to stay clean"),
+      ])
+    }),
+    it("canonicalizes the root target and reports the missing package", fn() {
+      // Act: the target is the filesystem root. The canonical form keeps
+      // the leading slash, and discovery finds no package at or above it.
+      let outcome = run(["/"])
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "/: no gleam.toml found at or above /\n0 offense(s)\n1 diagnostic(s)",
+      )
+      |> or_fail_with("Expected the root target's no-package diagnostic")
+    }),
+    it("lints an absolute directory target", fn() {
+      // Act
+      let outcome = run([cwd() <> "/fixtures/cli"])
+
+      // Assert: the offenses carry the absolute target's spelling, and the
+      // run sees the same files the relative target does.
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(2)
+          |> or_fail_with("Expected the broken fixture to exit 2"),
+        string.contains(
+          outcome.output,
+          cwd() <> "/fixtures/cli/pool.gleam:1:1:",
+        )
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the absolute path in the offense"),
+        string.ends_with(outcome.output, "\n10 offense(s)\n1 diagnostic(s)")
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the same run as the relative target"),
+      ])
+    }),
+    it("sorts diagnostics by path like the offenses", fn() {
+      // Act: the targets are given in the order that the sort must fix.
+      let outcome = run(["fixtures/cli/notes.txt", "fixtures/cli/broken.gleam"])
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fixtures/cli/broken.gleam: could not parse fixtures/cli/broken.gleam: UnexpectedToken(LeftBrace, Position(15))\n"
+        <> "fixtures/cli/notes.txt: not a Gleam file: fixtures/cli/notes.txt\n"
+        <> "0 offense(s)\n2 diagnostic(s)",
+      )
+      |> or_fail_with("Expected the diagnostics sorted by path")
+    }),
+    it("keeps both diagnostics of a doubly-targeted locked directory", fn() {
+      // Arrange: the locked directory is walked from its parent and
+      // targeted itself, and each route reports it.
+      let dir = "build/double-locked"
+      let assert Ok(Nil) = simplifile.delete_all([dir])
+      ensure_directory(dir)
+      ensure_directory(dir <> "/sub")
+      let assert Ok(Nil) =
+        simplifile.write(dir <> "/sub/a.gleam", "pub fn a() -> Int {\n  1\n}\n")
+      ensure_directory(dir <> "/sub/inner")
+      let assert Ok(Nil) =
+        simplifile.set_permissions_octal(dir <> "/sub/inner", 0o000)
+
+      // Act
+      let outcome = run([dir, dir <> "/sub"])
+
+      // Assert: the walk from the parent and the walk of the target each
+      // report the unreadable directory, and the diagnostics keep both.
+      let assert Ok(Nil) =
+        simplifile.set_permissions_octal(dir <> "/sub/inner", 0o755)
+      let assert Ok(Nil) = simplifile.delete_all([dir])
+      outcome.output
+      |> should
+      |> be_equal(
+        "build/double-locked/sub/inner: could not read build/double-locked/sub/inner: Permission denied\n"
+        <> "build/double-locked/sub/inner: could not read build/double-locked/sub/inner: Permission denied\n"
+        <> "0 offense(s)\n2 diagnostic(s)",
+      )
+      |> or_fail_with("Expected both routes to report the locked directory")
+    }),
+    it("exits 0 for a warning-only run by default", fn() {
+      // Arrange: a package whose only offense is a warning.
+      let root = "build/test-cli-warnfails-off"
+      let assert Ok(Nil) = simplifile.delete_all([root])
+      ensure_directory(root)
+      let assert Ok(Nil) =
+        simplifile.write(root <> "/gleam.toml", "name = \"warnfails\"\n")
+      let assert Ok(Nil) =
+        simplifile.write(
+          root <> "/dream_standards.toml",
+          "[standards.Naming.NoModulePrefix]\nseverity = \"warn\"\n",
+        )
+      ensure_directory(root <> "/src")
+      let assert Ok(Nil) =
+        simplifile.write(
+          root <> "/src/warn.gleam",
+          "pub fn warn_open(x: Int) -> Int {\n  x\n}\n",
+        )
+
+      // Act
+      let outcome = run([root <> "/src"])
+
+      // Assert
+      all([
+        outcome.exit_code
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected the warning-only run to exit 0"),
+        outcome.output
+          |> should
+          |> be_equal(
+            "build/test-cli-warnfails-off/src/warn.gleam:1:1: [Naming.NoModulePrefix: warn] the function name repeats the module segment warn\n1 offense(s)",
+          )
+          |> or_fail_with("Expected the warning in the output"),
+      ])
+    }),
+    it("exits 1 for a warning-only run when warn_fails is on", fn() {
+      // Arrange: the same package with warn_fails on.
+      let root = "build/test-cli-warnfails-on"
+      let assert Ok(Nil) = simplifile.delete_all([root])
+      ensure_directory(root)
+      let assert Ok(Nil) =
+        simplifile.write(root <> "/gleam.toml", "name = \"warnfails\"\n")
+      let assert Ok(Nil) =
+        simplifile.write(
+          root <> "/dream_standards.toml",
+          "[standards]\nwarn_fails = true\n\n[standards.Naming.NoModulePrefix]\nseverity = \"warn\"\n",
+        )
+      ensure_directory(root <> "/src")
+      let assert Ok(Nil) =
+        simplifile.write(
+          root <> "/src/warn.gleam",
+          "pub fn warn_open(x: Int) -> Int {\n  x\n}\n",
+        )
+
+      // Act
+      let outcome = run([root <> "/src"])
+
+      // Assert
+      outcome.exit_code
+      |> should
+      |> be_equal(1)
+      |> or_fail_with("Expected warn_fails to make the warning fail the run")
     }),
     it("takes paths after the separator", fn() {
       // Act: everything after `--` is a path, even a flag-shaped one.
@@ -370,11 +616,11 @@ pub fn tests() -> TestSuite {
         outcome.output
           |> should
           |> be_equal(
-            "build/test-cli-walk/src/mixed.gleam:1:1: [Naming.NoModulePrefix] the function name repeats the module segment mixed\n"
-            <> "build/test-cli-walk/src/mixed.gleam:4:18: [Lint.NoNestedCase] "
+            "build/test-cli-walk/src/mixed.gleam:1:1: [Naming.NoModulePrefix: warn] the function name repeats the module segment mixed\n"
+            <> "build/test-cli-walk/src/mixed.gleam:4:18: [Lint.NoNestedCase: error] "
             <> nested_message
             <> "\n"
-            <> "build/test-cli-walk/src/named/pool.gleam:3:10: [Lint.NoNestedCase] "
+            <> "build/test-cli-walk/src/named/pool.gleam:3:10: [Lint.NoNestedCase: error] "
             <> nested_message
             <> "\n3 offense(s)",
           )
@@ -395,14 +641,14 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the broken fixtures to exit 2"),
         string.contains(
           outcome.output,
-          "corpus/snippets/contributing_testing_standards.gleam:75:7: [Lint.NoNestedCase]",
+          "corpus/snippets/contributing_testing_standards.gleam:75:7: [Lint.NoNestedCase: error]",
         )
           |> should
           |> be_equal(True)
           |> or_fail_with("Expected the corpus to be walked"),
         string.contains(
           outcome.output,
-          "fixtures/good.gleam:3:10: [Lint.NoNestedCase]",
+          "fixtures/good.gleam:3:10: [Lint.NoNestedCase: error]",
         )
           |> should
           |> be_equal(True)
@@ -411,7 +657,7 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(False)
           |> or_fail_with("Expected the config's exclude to hold"),
-        string.contains(outcome.output, "NoErrorDiscard]")
+        string.contains(outcome.output, "NoErrorReasonDiscard")
           |> should
           |> be_equal(False)
           |> or_fail_with("Expected the off discard rule to stay silent"),
@@ -497,8 +743,8 @@ pub fn tests() -> TestSuite {
         outcome.output
           |> should
           |> be_equal(
-            "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
-            <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+            "fixtures/cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
+            <> "fixtures/cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
             <> "2 offense(s)",
           )
           |> or_fail_with("Expected both stale suppressions at the same spot"),
@@ -679,10 +925,10 @@ pub fn tests() -> TestSuite {
         <> "build/locked-tree/inner-tree/deeplink.gleam: Permission denied\n"
         <> "build/locked-tree/inner-tree/locked: could not read "
         <> "build/locked-tree/inner-tree/locked: Permission denied\n"
-        <> "build/locked-tree/inner-tree/a.gleam:3:10: [Lint.NoNestedCase] "
+        <> "build/locked-tree/inner-tree/a.gleam:3:10: [Lint.NoNestedCase: error] "
         <> nested_message
         <> "\n"
-        <> "build/locked-tree/inner-tree/b.gleam:3:5: [Lint.NoErrorReasonDiscard] "
+        <> "build/locked-tree/inner-tree/b.gleam:3:5: [Lint.NoErrorReasonDiscard: error] "
         <> discard_message
         <> "\n2 offense(s)\n2 diagnostic(s)",
       )
@@ -763,7 +1009,7 @@ pub fn tests() -> TestSuite {
       outcome.output
       |> should
       |> be_equal(
-        "build/cycle/dir/a.gleam:3:10: [Lint.NoNestedCase] "
+        "build/cycle/dir/a.gleam:3:10: [Lint.NoNestedCase: error] "
         <> nested_message
         <> "\n1 offense(s)",
       )
@@ -785,31 +1031,31 @@ pub fn tests() -> TestSuite {
           <> "fixtures/cli/../cli/broken.gleam: could not parse "
           <> "fixtures/cli/../cli/broken.gleam: "
           <> "UnexpectedToken(LeftBrace, Position(15))\n"
-          <> "fixtures/cli/../cli/café.gleam:3:12: [Lint.NoNestedCase] "
+          <> "fixtures/cli/../cli/café.gleam:3:12: [Lint.NoNestedCase: error] "
           <> nested_message
           <> "\n"
-          <> "fixtures/cli/../cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name repeats the module segment pool\n"
-          <> "fixtures/cli/../cli/pool.gleam:3:10: [Lint.NoNestedCase] "
+          <> "fixtures/cli/../cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name repeats the module segment pool\n"
+          <> "fixtures/cli/../cli/pool.gleam:3:10: [Lint.NoNestedCase: error] "
           <> nested_message
           <> "\n"
-          <> "fixtures/cli/../cli/same_line.gleam:2:30: [Lint.NoNestedCase] "
+          <> "fixtures/cli/../cli/same_line.gleam:2:30: [Lint.NoNestedCase: error] "
           <> nested_message
           <> "\n"
-          <> "fixtures/cli/../cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard] "
+          <> "fixtures/cli/../cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard: error] "
           <> discard_message
           <> "\n"
-          <> "fixtures/cli/../cli/sub/a.gleam:3:10: [Lint.NoNestedCase] "
+          <> "fixtures/cli/../cli/sub/a.gleam:3:10: [Lint.NoNestedCase: error] "
           <> nested_message
           <> "\n"
-          <> "fixtures/cli/../cli/sub/b.gleam:3:5: [Lint.NoErrorReasonDiscard] "
+          <> "fixtures/cli/../cli/sub/b.gleam:3:5: [Lint.NoErrorReasonDiscard: error] "
           <> discard_message
           <> "\n"
-          <> "fixtures/cli/../cli/taste.gleam:3:15: [Lint.NoNestedCase] "
+          <> "fixtures/cli/../cli/taste.gleam:3:15: [Lint.NoNestedCase: error] "
           <> nested_message
           <> "\n"
-          <> "fixtures/cli/../cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
-          <> "fixtures/cli/../cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
-          <> "fixtures/cli/../good.gleam:3:10: [Lint.NoNestedCase] "
+          <> "fixtures/cli/../cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
+          <> "fixtures/cli/../cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+          <> "fixtures/cli/../good.gleam:3:10: [Lint.NoNestedCase: error] "
           <> nested_message
           <> "\n11 offense(s)\n2 diagnostic(s)"
         outcome.output
@@ -832,8 +1078,8 @@ pub fn tests() -> TestSuite {
         outcome.output
           |> should
           |> be_equal(
-            "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
-            <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard] Error payload discarded while recovering: bind it or pass the reason up\n"
+            "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
+            <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind it or pass the reason up\n"
             <> "2 offense(s)",
           )
           |> or_fail_with("Expected the offenses ordered by column"),

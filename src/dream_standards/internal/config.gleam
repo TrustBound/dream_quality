@@ -27,6 +27,9 @@ pub type Config {
   Config(
     paths: List(String),
     exclude: List(String),
+    /// Whether a warning counts toward the run's exit code. The default is
+    /// off: a run with only warnings exits 0.
+    warn_fails: Bool,
     departments: Dict(String, RuleSetting),
     rules: Dict(String, RuleSetting),
   )
@@ -75,7 +78,13 @@ pub fn known_rules() -> List(String) {
 
 /// The config with nothing set: no paths, no excludes, no overrides.
 pub fn default() -> Config {
-  Config(paths: [], exclude: [], departments: dict.new(), rules: dict.new())
+  Config(
+    paths: [],
+    exclude: [],
+    warn_fails: False,
+    departments: dict.new(),
+    rules: dict.new(),
+  )
 }
 
 /// Parses the config source strictly. The file must have a [standards] table
@@ -117,10 +126,12 @@ fn parse_standards(
   use _ <- result.try(reject_inherit_from(standards))
   use paths <- result.try(optional_string_list(standards, "paths"))
   use exclude <- result.try(optional_string_list(standards, "exclude"))
+  use warn_fails <- result.try(optional_bool(standards, "warn_fails"))
   use settings <- result.try(parse_settings(standards))
   Ok(Config(
     paths: paths,
     exclude: exclude,
+    warn_fails: warn_fails,
     departments: settings.0,
     rules: settings.1,
   ))
@@ -146,7 +157,7 @@ fn parse_settings(
 ) {
   let entries =
     list.filter(dict.to_list(standards), fn(entry) {
-      !list.contains(["paths", "exclude"], entry.0)
+      !list.contains(["paths", "exclude", "warn_fails"], entry.0)
     })
   use parsed <- result.try(
     list.try_fold(entries, [], fn(acc, entry) {
@@ -290,6 +301,17 @@ fn optional_string_list(
     Error(Nil) -> Ok([])
     Ok(tom.Array(items)) -> string_items(key, items)
     Ok(_) -> Error(WrongType(key: key, expected: "array"))
+  }
+}
+
+fn optional_bool(
+  table: Dict(String, tom.Toml),
+  key: String,
+) -> Result(Bool, ConfigError) {
+  case dict.get(table, key) {
+    Error(Nil) -> Ok(False)
+    Ok(tom.Bool(value)) -> Ok(value)
+    Ok(_) -> Error(WrongType(key: key, expected: "boolean"))
   }
 }
 
