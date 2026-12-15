@@ -162,7 +162,7 @@ fn expand(target: String) -> #(List(String), List(Diagnostic)) {
 /// fails is a diagnostic carrying the path.
 fn expand_existing(target: String) -> #(List(String), List(Diagnostic)) {
   case simplifile.is_directory(target) {
-    Ok(True) -> #(walk(target), [])
+    Ok(True) -> walk(target)
     Ok(False) -> #([target], [])
     Error(cause) -> #([], [read_diagnostic(target, cause)])
   }
@@ -180,20 +180,42 @@ fn read_diagnostic(target: String, cause: simplifile.FileError) -> Diagnostic {
 
 /// Walks a directory for Gleam source, skipping the build artifacts, the
 /// version control, hidden entries, and anything that is not `.gleam`. The
-/// result is sorted, so runs are deterministic.
-fn walk(directory: String) -> List(String) {
+/// files and the diagnostics are sorted, so runs are deterministic. A
+/// directory that cannot be read is a diagnostic carrying the path, and the
+/// walk moves on to the next target.
+fn walk(directory: String) -> #(List(String), List(Diagnostic)) {
   case simplifile.read_directory(at: directory) {
-    Error(cause) -> unreadable_directory(cause)
-    Ok(entries) ->
-      list.sort(
-        list.flatten(
-          list.map(entries, fn(entry) {
-            collect_entry(entry_path(directory, entry), entry)
-          }),
-        ),
-        string.compare,
-      )
+    Error(cause) -> #([], [read_diagnostic(directory, cause)])
+    Ok(entries) -> walk_entries(entries, directory)
   }
+}
+
+/// The entries of one directory, each a file or a directory to walk: the
+/// files sorted by path, the diagnostics sorted by the path they name.
+fn walk_entries(
+  entries: List(String),
+  directory: String,
+) -> #(List(String), List(Diagnostic)) {
+  let collected =
+    list.map(entries, fn(entry) {
+      collect_entry(entry_path(directory, entry), entry)
+    })
+  let files =
+    list.sort(
+      list.flatten(list.map(collected, fn(result) { result.0 })),
+      string.compare,
+    )
+  let diagnostics =
+    list.sort(
+      list.flatten(list.map(collected, fn(result) { result.1 })),
+      compare_diagnostic,
+    )
+  #(files, diagnostics)
+}
+
+/// The diagnostic order is the path it names.
+fn compare_diagnostic(a: Diagnostic, b: Diagnostic) -> order.Order {
+  string.compare(a.path, b.path)
 }
 
 /// An entry's path: the directory joined with the entry, except that the
@@ -208,9 +230,12 @@ fn entry_path(directory: String, entry: String) -> String {
 
 /// One entry of a directory: a subdirectory to walk, a Gleam file to keep,
 /// and everything else dropped.
-fn collect_entry(path: String, entry: String) -> List(String) {
+fn collect_entry(
+  path: String,
+  entry: String,
+) -> #(List(String), List(Diagnostic)) {
   case entry_skipped(entry) {
-    True -> []
+    True -> #([], [])
     False -> kept_entry(path, entry)
   }
 }
@@ -221,25 +246,17 @@ fn entry_skipped(entry: String) -> Bool {
 }
 
 /// A kept entry is a directory to walk or a Gleam file to keep; a stat that
-/// fails drops the entry, the locked-directory test pins it.
-fn kept_entry(path: String, entry: String) -> List(String) {
+/// fails is a diagnostic carrying the entry's path, and the walk continues
+/// over the entries beside it, the locked-entry test pins it.
+fn kept_entry(
+  path: String,
+  entry: String,
+) -> #(List(String), List(Diagnostic)) {
   case simplifile.is_directory(path) {
     Ok(True) -> walk(path)
-    Ok(False) -> gleam_file(path, entry)
-    Error(cause) -> dropped_entry(cause)
+    Ok(False) -> #(gleam_file(path, entry), [])
+    Error(cause) -> #([], [read_diagnostic(path, cause)])
   }
-}
-
-/// A directory that cannot be read walks as empty; the locked-directory
-/// test pins it.
-fn unreadable_directory(_cause: simplifile.FileError) -> List(String) {
-  []
-}
-
-/// An entry whose stat fails drops out of the walk; the locked-directory
-/// test pins it.
-fn dropped_entry(_cause: simplifile.FileError) -> List(String) {
-  []
 }
 
 fn gleam_file(path: String, entry: String) -> List(String) {

@@ -369,29 +369,42 @@ fn department_of(rule_name: String) -> String {
 /// Finds the repo root: the nearest ancestor directory of the path with a
 /// gleam.toml.
 pub fn find_repo_root(path: String) -> Result(String, ConfigError) {
-  let roots =
-    list.filter(ancestor_directories(path), fn(directory) {
-      directory_has_gleam_toml(directory)
-    })
-  case list.first(roots) {
-    Ok(root) -> Ok(root)
-    Error(Nil) -> Error(NoPackage(path: path))
+  scan_for_root(ancestor_directories(path), path)
+}
+
+/// The ancestor walk: the nearest directory with a gleam.toml is the root. A
+/// stat that fails is not "no gleam.toml": it is an unreadable package
+/// manifest, and the walk stops with that error instead of stepping over.
+fn scan_for_root(
+  directories: List(String),
+  original: String,
+) -> Result(String, ConfigError) {
+  case directories {
+    [] -> Error(NoPackage(path: original))
+    [directory, ..rest] -> scan_step(directory, rest, original)
   }
 }
 
-fn directory_has_gleam_toml(directory: String) -> Bool {
-  case
-    simplifile.exists(filepath: directory <> "/gleam.toml", follow_links: False)
-  {
-    Ok(exists) -> exists
-    Error(cause) -> stat_failed(cause)
+fn scan_step(
+  directory: String,
+  rest: List(String),
+  original: String,
+) -> Result(String, ConfigError) {
+  case directory_has_gleam_toml(directory) {
+    Ok(True) -> Ok(directory)
+    Ok(False) -> scan_for_root(rest, original)
+    Error(cause) ->
+      Error(Unreadable(
+        path: directory <> "/gleam.toml",
+        detail: string.inspect(cause),
+      ))
   }
 }
 
-/// A directory or path that cannot be stat counts as absent: the ancestor
-/// walk keeps going, and the default config applies.
-fn stat_failed(_cause: simplifile.FileError) -> Bool {
-  False
+fn directory_has_gleam_toml(
+  directory: String,
+) -> Result(Bool, simplifile.FileError) {
+  simplifile.exists(filepath: directory <> "/gleam.toml", follow_links: False)
 }
 
 fn ancestor_directories(path: String) -> List(String) {
@@ -451,12 +464,14 @@ fn absolute_parent_ancestors(segments: List(String)) -> List(String) {
 }
 
 /// Loads the config at the repo root. A missing file is the default config;
-/// a present file is parsed strictly.
+/// a present file is parsed strictly. A stat that fails is not "missing":
+/// the run reports the unreadable config location instead of defaulting.
 pub fn load(root: String) -> Result(Config, ConfigError) {
   let path = root <> "/" <> config_filename
   case directory_has_config_file(path) {
-    False -> Ok(default())
-    True -> read_config(path)
+    Ok(False) -> Ok(default())
+    Ok(True) -> read_config(path)
+    Error(cause) -> Error(Unreadable(path: path, detail: string.inspect(cause)))
   }
 }
 
@@ -540,11 +555,10 @@ fn describe_parse_error(error: tom.ParseError) -> String {
   }
 }
 
-fn directory_has_config_file(path: String) -> Bool {
-  case simplifile.exists(filepath: path, follow_links: False) {
-    Ok(exists) -> exists
-    Error(cause) -> stat_failed(cause)
-  }
+fn directory_has_config_file(
+  path: String,
+) -> Result(Bool, simplifile.FileError) {
+  simplifile.exists(filepath: path, follow_links: False)
 }
 
 /// The exclude globs that apply to a rule: the rule's own exclude, or the

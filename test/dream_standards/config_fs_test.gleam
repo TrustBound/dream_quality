@@ -103,7 +103,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(Error(config.NoPackage(path: "/x.gleam")))
       |> or_fail_with("Expected the NoPackage error at the root")
     }),
-    it("treats an unreadable directory as having no package", fn() {
+    it("reports an unreadable package manifest as an error", fn() {
       // Arrange: a directory with mode 000 makes every stat inside it fail
       // with permission denied, which is not "missing".
       ensure_directory(fixture_root)
@@ -115,14 +115,19 @@ pub fn tests() -> TestSuite {
       // Act
       let found = config.find_repo_root(locked <> "/src/main.gleam")
 
-      // Assert: the walk steps over the locked directory and reaches the
-      // repo root, which has a gleam.toml.
+      // Assert: the ancestor walk reaches the locked directory and stops
+      // with the stat failure, not "no package".
       let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
       let assert Ok(Nil) = simplifile.delete_all([locked])
       found
       |> should
-      |> be_equal(Ok("."))
-      |> or_fail_with("Expected the walk to step over the locked directory")
+      |> be_equal(
+        Error(config.Unreadable(
+          path: locked <> "/src/gleam.toml",
+          detail: "Eacces",
+        )),
+      )
+      |> or_fail_with("Expected the manifest stat failure as the error")
     }),
     it("uses the default config when no config file exists", fn() {
       // Arrange
@@ -186,7 +191,7 @@ pub fn tests() -> TestSuite {
         other -> panic as { describe_parsed(other) }
       }
     }),
-    it("treats an unreadable config location as no config", fn() {
+    it("reports an unreadable config location as an error", fn() {
       // Arrange: a locked directory makes the exists check fail with
       // permission denied, which is not a missing file.
       ensure_directory(fixture_root)
@@ -198,13 +203,18 @@ pub fn tests() -> TestSuite {
       // Act
       let loaded = config.load(locked)
 
-      // Assert
+      // Assert: the stat failure is the error, not the default config.
       let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
       let assert Ok(Nil) = simplifile.delete_all([locked])
       loaded
       |> should
-      |> be_equal(Ok(config.default()))
-      |> or_fail_with("Expected the default config")
+      |> be_equal(
+        Error(config.Unreadable(
+          path: locked <> "/dream_standards.toml",
+          detail: "Eacces",
+        )),
+      )
+      |> or_fail_with("Expected the config stat failure as the error")
     }),
     it(
       "discovers the current directory and loads its config when no paths are given",
