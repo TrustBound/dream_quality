@@ -44,16 +44,19 @@ fn ensure_directory(path: String) -> Nil {
   }
 }
 
-/// The config fixture package under build/test-cli: a path list, a global
-/// exclude, NoErrorDiscard off, and NoModulePrefix a warning with its own
-/// exclude.
-fn make_config_package() -> Nil {
-  ensure_directory("build/test-cli")
+/// Creates a config fixture package under build/test-cli-<name> and returns
+/// its root: a path list, a global exclude, NoErrorDiscard off, and
+/// NoModulePrefix a warning with its own exclude. Every test that needs a
+/// package gets its own directory, so tests running in parallel never share
+/// a config file.
+fn make_config_package(name: String) -> String {
+  let root = "build/test-cli-" <> name
+  ensure_directory(root)
   let assert Ok(Nil) =
-    simplifile.write("build/test-cli/gleam.toml", "name = \"test-cli\"\n")
+    simplifile.write(root <> "/gleam.toml", "name = \"test-cli\"\n")
   let assert Ok(Nil) =
     simplifile.write(
-      "build/test-cli/dream_standards.toml",
+      root <> "/dream_standards.toml",
       "[standards]\n"
         <> "paths = [\"src\"]\n"
         <> "exclude = [\"**/whole_file.gleam\"]\n"
@@ -65,11 +68,11 @@ fn make_config_package() -> Nil {
         <> "severity = \"warn\"\n"
         <> "exclude = [\"**/named/**\"]\n",
     )
-  ensure_directory("build/test-cli/src")
-  ensure_directory("build/test-cli/src/named")
+  ensure_directory(root <> "/src")
+  ensure_directory(root <> "/src/named")
   let assert Ok(Nil) =
     simplifile.write(
-      "build/test-cli/src/mixed.gleam",
+      root <> "/src/mixed.gleam",
       "pub fn mixed_open(result: Result(Int, String)) -> Int {\n"
         <> "  case result {\n"
         <> "    Error(_) -> 0\n"
@@ -82,7 +85,7 @@ fn make_config_package() -> Nil {
     )
   let assert Ok(Nil) =
     simplifile.write(
-      "build/test-cli/src/whole_file.gleam",
+      root <> "/src/whole_file.gleam",
       "pub fn whole(x: Int) -> Int {\n"
         <> "  case x {\n"
         <> "    1 -> case x {\n"
@@ -94,7 +97,7 @@ fn make_config_package() -> Nil {
     )
   let assert Ok(Nil) =
     simplifile.write(
-      "build/test-cli/src/named/pool.gleam",
+      root <> "/src/named/pool.gleam",
       "pub fn pool_open(x: Int) -> Int {\n"
         <> "  case x {\n"
         <> "    1 -> case x {\n"
@@ -104,7 +107,7 @@ fn make_config_package() -> Nil {
         <> "  }\n"
         <> "}\n",
     )
-  Nil
+  root
 }
 
 pub fn tests() -> TestSuite {
@@ -291,17 +294,17 @@ pub fn tests() -> TestSuite {
     }),
     it("applies the configured severities", fn() {
       // Arrange
-      make_config_package()
+      let root = make_config_package("severities")
 
       // Act
-      let outcome = run(["--json", "build/test-cli/src/mixed.gleam"])
+      let outcome = run(["--json", root <> "/src/mixed.gleam"])
 
       // Assert: the module prefix is a warning, the error discard is off,
       // and the nested case is an error.
       let expected =
         "{\"schema_version\":1,\"diagnostics\":[],\"offenses\":["
-        <> "{\"path\":\"build/test-cli/src/mixed.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"warn\",\"message\":\"the function name repeats the module segment mixed\"},"
-        <> "{\"path\":\"build/test-cli/src/mixed.gleam\",\"line\":4,\"column\":18,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
+        <> "{\"path\":\"build/test-cli-severities/src/mixed.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"warn\",\"message\":\"the function name repeats the module segment mixed\"},"
+        <> "{\"path\":\"build/test-cli-severities/src/mixed.gleam\",\"line\":4,\"column\":18,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
         <> nested_message
         <> "\"}]}"
       outcome.output
@@ -311,16 +314,16 @@ pub fn tests() -> TestSuite {
     }),
     it("applies a rule's exclude globs", fn() {
       // Arrange
-      make_config_package()
+      let root = make_config_package("exclude")
 
       // Act: the rule exclude covers src/named, so the module prefix of
       // pool_open does not fire; the nested case does.
-      let outcome = run(["--json", "build/test-cli/src/named/pool.gleam"])
+      let outcome = run(["--json", root <> "/src/named/pool.gleam"])
 
       // Assert
       let expected =
         "{\"schema_version\":1,\"diagnostics\":[],\"offenses\":["
-        <> "{\"path\":\"build/test-cli/src/named/pool.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
+        <> "{\"path\":\"build/test-cli-exclude/src/named/pool.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
         <> nested_message
         <> "\"}]}"
       outcome.output
@@ -330,11 +333,11 @@ pub fn tests() -> TestSuite {
     }),
     it("applies the global exclude over a walked directory", fn() {
       // Arrange
-      make_config_package()
+      let root = make_config_package("walk")
 
       // Act: the walk covers three files; whole_file.gleam is excluded by
       // the global glob.
-      let outcome = run(["build/test-cli/src"])
+      let outcome = run(["build/test-cli-walk/src"])
 
       // Assert
       all([
@@ -345,11 +348,11 @@ pub fn tests() -> TestSuite {
         outcome.output
           |> should
           |> be_equal(
-            "build/test-cli/src/mixed.gleam:1:1: [Naming.NoModulePrefix] the function name repeats the module segment mixed\n"
-            <> "build/test-cli/src/mixed.gleam:4:18: [Lint.NoNestedCase] "
+            "build/test-cli-walk/src/mixed.gleam:1:1: [Naming.NoModulePrefix] the function name repeats the module segment mixed\n"
+            <> "build/test-cli-walk/src/mixed.gleam:4:18: [Lint.NoNestedCase] "
             <> nested_message
             <> "\n"
-            <> "build/test-cli/src/named/pool.gleam:3:10: [Lint.NoNestedCase] "
+            <> "build/test-cli-walk/src/named/pool.gleam:3:10: [Lint.NoNestedCase] "
             <> nested_message
             <> "\n3 offense(s)",
           )
