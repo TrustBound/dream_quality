@@ -478,7 +478,7 @@ fn module_name_from_path(path: String) -> String {
 }
 
 fn module_kind_from_path(path: String) -> ModuleKind {
-  case string.starts_with(path, "test/") {
+  case list.any(string.split(path, "/"), fn(segment) { segment == "test" }) {
     True -> Test
     False -> Source
   }
