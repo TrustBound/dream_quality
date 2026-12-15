@@ -1,0 +1,711 @@
+# The corpus manifest: every example in the Dream 3.0.0 standards
+# docs, mapped to its expected rule or an explicit empty rule for
+# future work, the module path and kind needed to judge it, the
+# expected verdict, and the phase in which it becomes active.
+
+[corpus]
+source = "TrustBound/dream 3.0.0 standards docs"
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Good: the module name is the namespace"
+snippet = "naming_module_namespace.gleam"
+lines = "11-18"
+verdict = "clean"
+rule = "Naming.NoModulePrefix"
+module = "user"
+kind = "source"
+phase = 1
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Bad: the function repeats the module name"
+snippet = "naming_user.gleam"
+lines = "18-20"
+verdict = "offense"
+rule = "Naming.NoModulePrefix"
+module = "user"
+kind = "source"
+phase = 1
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Creating a response, a cookie and a header"
+snippet = "naming_creation.gleam"
+lines = "18-28"
+verdict = "clean"
+rule = ""
+module = "naming_creation"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Building a response and a cookie from builders"
+snippet = "naming_creation.gleam"
+lines = "30-38"
+verdict = "clean"
+rule = ""
+module = "naming_creation"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Getting a header, a cookie and a query parameter"
+snippet = "naming_retrieval.gleam"
+lines = "18-20"
+verdict = "clean"
+rule = ""
+module = "naming_retrieval"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Reading the name of a cookie and a header"
+snippet = "naming_retrieval.gleam"
+lines = "25-26"
+verdict = "clean"
+rule = ""
+module = "naming_retrieval"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Reading the value of a cookie and a header"
+snippet = "naming_retrieval.gleam"
+lines = "31-32"
+verdict = "clean"
+rule = ""
+module = "naming_retrieval"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Setting a header and a cookie"
+snippet = "naming_modification.gleam"
+lines = "13-15"
+verdict = "clean"
+rule = ""
+module = "naming_modification"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Adding a header and a route"
+snippet = "naming_modification.gleam"
+lines = "20-24"
+verdict = "clean"
+rule = ""
+module = "naming_modification"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Removing a header and a cookie"
+snippet = "naming_modification.gleam"
+lines = "29-30"
+verdict = "clean"
+rule = ""
+module = "naming_modification"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Converting a method and a cookie"
+snippet = "naming_conversion.gleam"
+lines = "25-35"
+verdict = "clean"
+rule = ""
+module = "naming_conversion"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Parsing cookies and a method"
+snippet = "naming_conversion.gleam"
+lines = "38-40"
+verdict = "clean"
+rule = ""
+module = "naming_conversion"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Formatting a cookie header and a query string"
+snippet = "naming_conversion.gleam"
+lines = "44-57"
+verdict = "clean"
+rule = ""
+module = "naming_conversion"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Converting a header to a pair and back"
+snippet = "naming_conversion.gleam"
+lines = "59-66"
+verdict = "clean"
+rule = ""
+module = "naming_conversion"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Checking a request, a cookie and a response"
+snippet = "naming_checks.gleam"
+lines = "10-20"
+verdict = "clean"
+rule = ""
+module = "naming_checks"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Checking for a body, a header and a cookie"
+snippet = "naming_checks.gleam"
+lines = "22-32"
+verdict = "clean"
+rule = ""
+module = "naming_checks"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Handling a request, an error and authentication"
+snippet = "naming_processing.gleam"
+lines = "16-32"
+verdict = "clean"
+rule = ""
+module = "naming_processing"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Routing a request to its controller"
+snippet = "naming_processing.gleam"
+lines = "34-39"
+verdict = "clean"
+rule = ""
+module = "naming_processing"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Matching a method and a path"
+snippet = "naming_processing.gleam"
+lines = "41-55"
+verdict = "clean"
+rule = ""
+module = "naming_processing"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Handling a parse error and an authentication error"
+snippet = "naming_errors.gleam"
+lines = "19-28"
+verdict = "clean"
+rule = ""
+module = "naming_errors"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Recovering from a timeout and a connection error"
+snippet = "naming_errors.gleam"
+lines = "30-48"
+verdict = "clean"
+rule = ""
+module = "naming_errors"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Authenticating a user, a token and a request"
+snippet = "naming_auth.gleam"
+lines = "42-61"
+verdict = "clean"
+rule = ""
+module = "naming_auth"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Authorizing a user and a request"
+snippet = "naming_auth.gleam"
+lines = "63-76"
+verdict = "clean"
+rule = ""
+module = "naming_auth"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Checking a user permission and a request permission"
+snippet = "naming_auth.gleam"
+lines = "78-90"
+verdict = "offense"
+rule = "Lint.NoErrorDiscard"
+module = "naming_auth"
+kind = "source"
+phase = 1
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Validating a signup and a cookie"
+snippet = "naming_validation.gleam"
+lines = "19-34"
+verdict = "clean"
+rule = ""
+module = "naming_validation"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Starting a server"
+snippet = "naming_lifecycle.gleam"
+lines = "24-28"
+verdict = "clean"
+rule = ""
+module = "naming_lifecycle"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Stopping a server"
+snippet = "naming_lifecycle.gleam"
+lines = "30-32"
+verdict = "clean"
+rule = ""
+module = "naming_lifecycle"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Initializing a database and services"
+snippet = "naming_lifecycle.gleam"
+lines = "34-44"
+verdict = "clean"
+rule = ""
+module = "naming_lifecycle"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Shutting down a database and services"
+snippet = "naming_lifecycle.gleam"
+lines = "46-52"
+verdict = "clean"
+rule = ""
+module = "naming_lifecycle"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Serializing a user and a session"
+snippet = "naming_serialization.gleam"
+lines = "21-28"
+verdict = "clean"
+rule = ""
+module = "naming_serialization"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Deserializing a user and a session"
+snippet = "naming_serialization.gleam"
+lines = "30-39"
+verdict = "clean"
+rule = ""
+module = "naming_serialization"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Loading a user and a config file"
+snippet = "naming_state.gleam"
+lines = "24-30"
+verdict = "clean"
+rule = ""
+module = "naming_state"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Saving a user and a config file"
+snippet = "naming_state.gleam"
+lines = "32-41"
+verdict = "clean"
+rule = ""
+module = "naming_state"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Storing a session in memory"
+snippet = "naming_state.gleam"
+lines = "43-48"
+verdict = "clean"
+rule = ""
+module = "naming_state"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Restoring sessions and a config file"
+snippet = "naming_state.gleam"
+lines = "50-60"
+verdict = "clean"
+rule = ""
+module = "naming_state"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Making responses of each content type"
+snippet = "naming_responses.gleam"
+lines = "8-12"
+verdict = "clean"
+rule = ""
+module = "naming_responses"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Acceptable: the server builder"
+snippet = "naming_builder.gleam"
+lines = "12-15"
+verdict = "clean"
+rule = ""
+module = "naming_builder"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Acceptable: the router constructor"
+snippet = "naming_factory.gleam"
+lines = "24-25"
+verdict = "clean"
+rule = ""
+module = "naming_factory"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Not acceptable: ambiguous factories"
+snippet = "naming_factory.gleam"
+lines = "30-40"
+verdict = "offense"
+rule = ""
+module = "naming_factory"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Acceptable: an unambiguous factory"
+snippet = "naming_factory.gleam"
+lines = "42-48"
+verdict = "clean"
+rule = ""
+module = "naming_factory"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Good: full words, concise"
+snippet = "naming_variables_good.gleam"
+lines = "7-13"
+verdict = "clean"
+rule = ""
+module = "naming_variables_good"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Bad: abbreviated"
+snippet = "naming_variables_abbreviated.gleam"
+lines = "7-13"
+verdict = "offense"
+rule = ""
+module = "naming_variables_abbreviated"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "reference/naming-conventions.md"
+heading = "Bad: overly verbose"
+snippet = "naming_variables_verbose.gleam"
+lines = "7-24"
+verdict = "offense"
+rule = ""
+module = "naming_variables_verbose"
+kind = "source"
+phase = 2
+
+[[example]]
+doc = "contributing/testing.md"
+heading = "Test a function"
+snippet = "contributing_testing_structure.gleam"
+lines = ""
+verdict = "clean"
+rule = ""
+module = "contributing_testing_structure"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "contributing/testing.md"
+heading = "Run the test modules"
+snippet = "contributing_testing_entry_point.gleam"
+lines = ""
+verdict = "clean"
+rule = ""
+module = "contributing_testing_entry_point"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "contributing/testing.md"
+heading = "Assert values"
+snippet = "contributing_testing_assertions.gleam"
+lines = "3-40"
+verdict = "clean"
+rule = ""
+module = "contributing_testing_assertions"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "contributing/testing.md"
+heading = "Extract the body text of a response"
+snippet = "contributing_testing_matcher.gleam"
+lines = ""
+verdict = "clean"
+rule = ""
+module = "contributing_testing_matcher"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "contributing/testing.md"
+heading = "Use request and handler fixtures"
+snippet = "contributing_testing_fixtures.gleam"
+lines = ""
+verdict = "clean"
+rule = ""
+module = "contributing_testing_fixtures"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "contributing/testing.md"
+heading = "Run code before and after each test"
+snippet = "contributing_testing_hooks.gleam"
+lines = ""
+verdict = "clean"
+rule = ""
+module = "contributing_testing_hooks"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "contributing/testing.md"
+heading = "Time router lookups"
+snippet = "contributing_testing_benchmark.gleam"
+lines = "3-25"
+verdict = "clean"
+rule = ""
+module = "contributing_testing_benchmark"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "contributing/testing.md"
+heading = "Focused tests and a test with two assertions"
+snippet = "contributing_testing_standards.gleam"
+lines = "24-68"
+verdict = "clean"
+rule = ""
+module = "contributing_testing_standards"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "contributing/testing.md"
+heading = "A nested case and a helper function"
+snippet = "contributing_testing_standards.gleam"
+lines = "70-97"
+verdict = "offense"
+rule = "Lint.NoNestedCase"
+module = "contributing_testing_standards"
+kind = "test"
+phase = 1
+
+[[example]]
+doc = "contributing/testing.md"
+heading = "A discarded error and a handled error"
+snippet = "contributing_testing_standards.gleam"
+lines = "99-114"
+verdict = "offense"
+rule = "Lint.NoErrorDiscard"
+module = "contributing_testing_standards"
+kind = "test"
+phase = 1
+
+[[example]]
+doc = "reference/design-principles.md"
+heading = "Bad: a start helper hides the configuration"
+snippet = "design_principles_implicit.gleam"
+lines = "15-32"
+verdict = "offense"
+rule = ""
+module = "design_principles_implicit"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "reference/design-principles.md"
+heading = "Good: main shows the configuration"
+snippet = "design_principles_explicit.gleam"
+lines = "14-20"
+verdict = "clean"
+rule = ""
+module = "design_principles_explicit"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "reference/design-principles.md"
+heading = "Bad: the controller captures the database"
+snippet = "design_principles_closures.gleam"
+lines = "22-29"
+verdict = "offense"
+rule = ""
+module = "design_principles_closures"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "reference/design-principles.md"
+heading = "Good: the database comes from Services"
+snippet = "design_principles_closures.gleam"
+lines = "31-38"
+verdict = "clean"
+rule = ""
+module = "design_principles_closures"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "reference/design-principles.md"
+heading = "Middleware listed on the route"
+snippet = "design_principles_middleware.gleam"
+lines = "72-80"
+verdict = "clean"
+rule = ""
+module = "design_principles_middleware"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "reference/design-principles.md"
+heading = "Configure the server step by step"
+snippet = "design_principles_builder.gleam"
+lines = "15-28"
+verdict = "clean"
+rule = ""
+module = "design_principles_builder"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "contributing/contributing.md"
+heading = "Name a test for its result and condition"
+snippet = "contributing_test_naming.gleam"
+lines = "12-21"
+verdict = "clean"
+rule = ""
+module = "contributing_test_naming"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "contributing/contributing.md"
+heading = "Name the tests of one function"
+snippet = "contributing_test_naming.gleam"
+lines = "23-38"
+verdict = "clean"
+rule = ""
+module = "contributing_test_naming"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "contributing/contributing.md"
+heading = "Document a public function"
+snippet = "contributing_documentation.gleam"
+lines = "5-21"
+verdict = "clean"
+rule = ""
+module = "contributing_documentation"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "contributing/contributing.md"
+heading = "Document a public function"
+snippet = "contributing_documentation_example.gleam"
+lines = ""
+verdict = "clean"
+rule = ""
+module = "contributing_documentation_example"
+kind = "test"
+phase = 2
+
+[[example]]
+doc = "contributing/contributing.md"
+heading = "JSON APIs"
+snippet = "readme_json_api.gleam"
+lines = ""
+verdict = "clean"
+rule = ""
+module = "readme_json_api"
+kind = "test"
+phase = 2

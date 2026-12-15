@@ -14,6 +14,7 @@
                dream_standards@cli_test,
                dream_standards@config_fs_test,
                dream_standards@config_test,
+               dream_standards@corpus_test,
                dream_standards@engine_test,
                dream_standards@glob_test,
                dream_standards@internal@byte,
