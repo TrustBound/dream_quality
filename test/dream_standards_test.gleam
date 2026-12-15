@@ -4,6 +4,7 @@
 import dream_standards/cli_test
 import dream_standards/config_fs_test
 import dream_standards/config_test
+import dream_standards/corpus_test
 import dream_standards/engine_test
 import dream_standards/glob_test
 import dream_standards/no_error_discard_test
@@ -21,6 +22,7 @@ import dream_test/runner.{exit_on_failure, progress_reporter, results_reporters}
 pub fn main() {
   runner.new([
     config_fs_test.tests(),
+    corpus_test.tests(),
     cli_test.tests(),
     config_test.tests(),
     engine_test.tests(),

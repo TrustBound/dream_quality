@@ -1,0 +1,4 @@
+# Machine-local build artifacts. Gleam regenerates them on every build, and
+# their caches carry the absolute paths of the machine that built them, which
+# break a build on another machine.
+/build/

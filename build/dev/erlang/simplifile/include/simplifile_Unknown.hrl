@@ -1,3 +1,0 @@
--record(unknown, {
-    inner :: binary()
-}).
