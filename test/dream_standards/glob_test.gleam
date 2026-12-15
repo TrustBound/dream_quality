@@ -2,7 +2,7 @@
 //// segments. Every branch of the matcher has a fixture here.
 
 import dream_standards/internal/glob
-import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/matchers.{be_false, be_true, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 
@@ -15,7 +15,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(True)
+      |> be_true()
       |> or_fail_with("Expected an empty pattern to match an empty path")
     }),
     it("does not match an empty pattern segment against any segment", fn() {
@@ -25,7 +25,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(False)
+      |> be_false()
       |> or_fail_with(
         "Expected an empty segment to match only an empty segment",
       )
@@ -37,7 +37,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(False)
+      |> be_false()
       |> or_fail_with("Expected pool not to match xpoolx")
     }),
     it("anchors the leading star at the segment's start", fn() {
@@ -48,7 +48,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(False)
+      |> be_false()
       |> or_fail_with("Expected *.gleam not to match main.gleam.bak")
     }),
     it("keeps the trailing star anchored at the segment's end", fn() {
@@ -59,7 +59,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(False)
+      |> be_false()
       |> or_fail_with("Expected a*b not to match xaybz")
     }),
     it("matches an identical literal path", fn() {
@@ -69,7 +69,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(True)
+      |> be_true()
       |> or_fail_with("Expected the literal path to match itself")
     }),
     it("rejects a different literal path", fn() {
@@ -79,7 +79,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(False)
+      |> be_false()
       |> or_fail_with("Expected a different segment to fail")
     }),
     it("rejects a pattern longer than the path", fn() {
@@ -89,7 +89,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(False)
+      |> be_false()
       |> or_fail_with("Expected a longer pattern to fail on a short path")
     }),
     it("matches a star within one segment", fn() {
@@ -99,7 +99,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(True)
+      |> be_true()
       |> or_fail_with("Expected the star to match main")
     }),
     it("keeps the star inside one segment", fn() {
@@ -109,7 +109,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(False)
+      |> be_false()
       |> or_fail_with("Expected the star not to cross a slash")
     }),
     it("matches a star-only segment against anything", fn() {
@@ -119,7 +119,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(True)
+      |> be_true()
       |> or_fail_with("Expected the bare star to match")
     }),
     it("matches multiple stars in one segment, in order", fn() {
@@ -129,7 +129,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(True)
+      |> be_true()
       |> or_fail_with("Expected the ordered stars to match")
     }),
     it("matches three stars in one segment, in order", fn() {
@@ -139,7 +139,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(True)
+      |> be_true()
       |> or_fail_with("Expected the three ordered stars to match")
     }),
     it("fails when a middle star part never occurs", fn() {
@@ -149,7 +149,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(False)
+      |> be_false()
       |> or_fail_with("Expected the missing middle part to fail the match")
     }),
     it("requires the stars in order", fn() {
@@ -159,7 +159,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(False)
+      |> be_false()
       |> or_fail_with("Expected out-of-order parts to fail")
     }),
     it("fails when a part never occurs", fn() {
@@ -169,7 +169,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(False)
+      |> be_false()
       |> or_fail_with("Expected the missing part to fail")
     }),
     it("matches a double star across segments", fn() {
@@ -179,7 +179,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(True)
+      |> be_true()
       |> or_fail_with("Expected ** to span the remaining segments")
     }),
     it("rejects a path outside the double star prefix", fn() {
@@ -189,7 +189,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(False)
+      |> be_false()
       |> or_fail_with("Expected the literal prefix to still apply")
     }),
     it("matches a leading double star at any depth", fn() {
@@ -199,7 +199,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(True)
+      |> be_true()
       |> or_fail_with("Expected the leading ** to match src")
     }),
     it("matches a leading double star at the root", fn() {
@@ -209,7 +209,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(True)
+      |> be_true()
       |> or_fail_with("Expected the leading ** to match zero segments")
     }),
     it("matches a bare double star against any path", fn() {
@@ -219,7 +219,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(True)
+      |> be_true()
       |> or_fail_with("Expected ** alone to match everything")
     }),
     it("matches a double star spanning zero segments", fn() {
@@ -229,7 +229,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(True)
+      |> be_true()
       |> or_fail_with("Expected ** to match zero segments")
     }),
     it("rejects a double star pattern when the path runs out", fn() {
@@ -239,7 +239,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(False)
+      |> be_false()
       |> or_fail_with("Expected the exhausted path to fail, not loop")
     }),
     it("rejects several double stars without backtracking exponentially", fn() {
@@ -252,7 +252,7 @@ pub fn tests() -> TestSuite {
       // Assert
       matched
       |> should
-      |> be_equal(False)
+      |> be_false()
       |> or_fail_with("Expected the missing zzz segment to fail the match")
     }),
   ])
