@@ -6,7 +6,6 @@
 import dream_standards
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
-import dream_test/types.{type AssertionResult, AssertionOk}
 import dream_test/unit.{describe, it}
 import glance
 import gleam/dict

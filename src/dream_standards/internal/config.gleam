@@ -111,14 +111,19 @@ fn parse_top_level(
   parsed: Dict(String, tom.Toml),
 ) -> Result(Config, ConfigError) {
   case list.filter(dict.to_list(parsed), fn(entry) { entry.0 != "standards" }) {
-    [] ->
-      case dict.get(parsed, "standards") {
-        Ok(tom.Table(standards)) -> parse_standards(standards)
-        Ok(tom.InlineTable(standards)) -> parse_standards(standards)
-        Ok(_) -> Error(WrongType(key: "standards", expected: "table"))
-        Error(Nil) -> Error(UnknownKey(key: "standards"))
-      }
+    [] -> parse_standards_table(parsed)
     [#(key, _), ..] -> Error(UnknownKey(key: key))
+  }
+}
+
+fn parse_standards_table(
+  parsed: Dict(String, tom.Toml),
+) -> Result(Config, ConfigError) {
+  case dict.get(parsed, "standards") {
+    Ok(tom.Table(standards)) -> parse_standards(standards)
+    Ok(tom.InlineTable(standards)) -> parse_standards(standards)
+    Ok(_) -> Error(WrongType(key: "standards", expected: "table"))
+    Error(Nil) -> Error(UnknownKey(key: "standards"))
   }
 }
 
@@ -222,16 +227,22 @@ fn parse_setting(
 
 fn validate_setting_name(key: String) -> Result(Nil, ConfigError) {
   case string.contains(key, ".") {
-    True ->
-      case list.contains(known_rules(), key) {
-        True -> Ok(Nil)
-        False -> Error(UnknownRule(name: key))
-      }
-    False ->
-      case list.contains(known_departments(), key) {
-        True -> Ok(Nil)
-        False -> Error(UnknownDepartment(name: key))
-      }
+    True -> validate_rule_name(key)
+    False -> validate_department_name(key)
+  }
+}
+
+fn validate_rule_name(key: String) -> Result(Nil, ConfigError) {
+  case list.contains(known_rules(), key) {
+    True -> Ok(Nil)
+    False -> Error(UnknownRule(name: key))
+  }
+}
+
+fn validate_department_name(key: String) -> Result(Nil, ConfigError) {
+  case list.contains(known_departments(), key) {
+    True -> Ok(Nil)
+    False -> Error(UnknownDepartment(name: key))
   }
 }
 
@@ -241,14 +252,21 @@ fn check_setting_keys(
   list.try_fold(dict.to_list(table), Nil, fn(acc, entry) {
     case entry.0 {
       "severity" | "exclude" -> Ok(acc)
-      key ->
-        case entry.1 {
-          // A subtable is a rule, parsed by parse_sub_settings.
-          tom.Table(_) | tom.InlineTable(_) -> Ok(acc)
-          _ -> Error(UnknownKey(key: key))
-        }
+      key -> check_setting_value(key, entry.1, acc)
     }
   })
+}
+
+fn check_setting_value(
+  key: String,
+  value: tom.Toml,
+  acc: Nil,
+) -> Result(Nil, ConfigError) {
+  case value {
+    // A subtable is a rule, parsed by parse_sub_settings.
+    tom.Table(_) | tom.InlineTable(_) -> Ok(acc)
+    _ -> Error(UnknownKey(key: key))
+  }
 }
 
 fn optional_severity(
@@ -256,14 +274,17 @@ fn optional_severity(
 ) -> Result(Option(Severity), ConfigError) {
   case dict.get(table, "severity") {
     Error(Nil) -> Ok(None)
-    Ok(tom.String(value)) ->
-      case value {
-        "error" -> Ok(Some(severity.Error))
-        "warn" -> Ok(Some(severity.Warn))
-        "off" -> Ok(Some(severity.Off))
-        _ -> Error(InvalidSeverity(value: value))
-      }
+    Ok(tom.String(value)) -> parse_severity(value)
     Ok(_) -> Error(WrongType(key: "severity", expected: "string"))
+  }
+}
+
+fn parse_severity(value: String) -> Result(Option(Severity), ConfigError) {
+  case value {
+    "error" -> Ok(Some(severity.Error))
+    "warn" -> Ok(Some(severity.Warn))
+    "off" -> Ok(Some(severity.Off))
+    _ -> Error(InvalidSeverity(value: value))
   }
 }
 
@@ -358,11 +379,18 @@ pub fn severity_for(
 ) -> Severity {
   case dict.get(config.rules, rule_name) {
     Ok(RuleSetting(severity: Some(severity), ..)) -> severity
-    _ ->
-      case dict.get(config.departments, department_of(rule_name)) {
-        Ok(RuleSetting(severity: Some(severity), ..)) -> severity
-        _ -> default_severity
-      }
+    _ -> department_severity(config, rule_name, default_severity)
+  }
+}
+
+fn department_severity(
+  config: Config,
+  rule_name: String,
+  default_severity: Severity,
+) -> Severity {
+  case dict.get(config.departments, department_of(rule_name)) {
+    Ok(RuleSetting(severity: Some(severity), ..)) -> severity
+    _ -> default_severity
   }
 }
 
@@ -391,8 +419,14 @@ fn directory_has_gleam_toml(directory: String) -> Bool {
     simplifile.exists(filepath: directory <> "/gleam.toml", follow_links: False)
   {
     Ok(exists) -> exists
-    Error(_) -> False
+    Error(cause) -> stat_failed(cause)
   }
+}
+
+/// A directory or path that cannot be stat counts as absent: the ancestor
+/// walk keeps going, and the default config applies.
+fn stat_failed(_cause: simplifile.FileError) -> Bool {
+  False
 }
 
 fn ancestor_directories(path: String) -> List(String) {
@@ -457,12 +491,14 @@ pub fn load(root: String) -> Result(Config, ConfigError) {
   let path = root <> "/" <> config_filename
   case directory_has_config_file(path) {
     False -> Ok(default())
-    True ->
-      case simplifile.read(path) {
-        Error(cause) ->
-          Error(Unreadable(path: path, detail: string.inspect(cause)))
-        Ok(source) -> parse(source)
-      }
+    True -> read_config(path)
+  }
+}
+
+fn read_config(path: String) -> Result(Config, ConfigError) {
+  case simplifile.read(path) {
+    Error(cause) -> Error(Unreadable(path: path, detail: string.inspect(cause)))
+    Ok(source) -> parse(source)
   }
 }
 
@@ -488,11 +524,20 @@ fn check_same_package(
     [] -> Ok(Nil)
     [first, ..rest] -> {
       use other <- result.try(find_repo_root(first))
-      case other == root {
-        True -> check_same_package(root, rest)
-        False -> Error(DifferentPackages(path: first))
-      }
+      check_same_root(root, first, other, rest)
     }
+  }
+}
+
+fn check_same_root(
+  root: String,
+  first: String,
+  other: String,
+  rest: List(String),
+) -> Result(Nil, ConfigError) {
+  case other == root {
+    True -> check_same_package(root, rest)
+    False -> Error(DifferentPackages(path: first))
   }
 }
 
@@ -515,7 +560,7 @@ fn describe_parse_error(error: tom.ParseError) -> String {
 fn directory_has_config_file(path: String) -> Bool {
   case simplifile.exists(filepath: path, follow_links: False) {
     Ok(exists) -> exists
-    Error(_) -> False
+    Error(cause) -> stat_failed(cause)
   }
 }
 
@@ -524,10 +569,13 @@ fn directory_has_config_file(path: String) -> Bool {
 pub fn setting_exclude(config: Config, rule_name: String) -> List(String) {
   case dict.get(config.rules, rule_name) {
     Ok(RuleSetting(exclude: exclude, ..)) -> exclude
-    Error(Nil) ->
-      case dict.get(config.departments, department_of(rule_name)) {
-        Ok(RuleSetting(exclude: exclude, ..)) -> exclude
-        Error(Nil) -> []
-      }
+    Error(Nil) -> department_exclude(config, rule_name)
+  }
+}
+
+fn department_exclude(config: Config, rule_name: String) -> List(String) {
+  case dict.get(config.departments, department_of(rule_name)) {
+    Ok(RuleSetting(exclude: exclude, ..)) -> exclude
+    Error(Nil) -> []
   }
 }

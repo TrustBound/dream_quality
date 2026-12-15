@@ -125,12 +125,8 @@ fn find_expression_case_spans(
       // found in either sits inside a case, whatever context the outer case
       // came from. That is what makes `case case x { ... } { ... }` report
       // the inner case even at the top of a function.
-      let own_span = case inside_case {
-        True -> [location]
-        False -> []
-      }
       list.append(
-        own_span,
+        own_case_span(location, inside_case),
         list.append(
           find_expression_list_case_spans(subjects, True),
           find_clause_case_spans(clauses),
@@ -790,11 +786,10 @@ fn find_patterns_error_payload_spans_loop(
 fn find_pattern_error_payload_spans(pattern: Pattern) -> List(Span) {
   case pattern {
     glance.PatternVariant(location, _, constructor, arguments, _) -> {
-      let own_span = case is_unbound_error_payload(constructor, arguments) {
-        True -> [location]
-        False -> []
-      }
-      list.append(own_span, find_pattern_field_error_payload_spans(arguments))
+      list.append(
+        own_error_payload_span(location, constructor, arguments),
+        find_pattern_field_error_payload_spans(arguments),
+      )
     }
     glance.PatternTuple(_, elements) ->
       find_pattern_error_payload_spans_list(elements)
@@ -903,21 +898,44 @@ fn is_unbound_error_payload(
   constructor: String,
   arguments: List(Field(Pattern)),
 ) -> Bool {
-  case constructor {
-    "Error" ->
-      case arguments {
-        [field] ->
-          case pattern_from_field(field) {
-            Some(pattern) ->
-              case pattern {
-                glance.PatternDiscard(_, _) -> True
-                _ -> False
-              }
-            None -> False
-          }
-        _ -> False
-      }
+  case constructor, arguments {
+    "Error", [field] -> is_discard_payload(pattern_from_field(field))
+    _, _ -> False
+  }
+}
+
+fn is_discard_payload(maybe_pattern: Option(Pattern)) -> Bool {
+  case maybe_pattern {
+    Some(pattern) -> pattern_is_discard(pattern)
+    None -> False
+  }
+}
+
+fn pattern_is_discard(pattern: Pattern) -> Bool {
+  case pattern {
+    glance.PatternDiscard(_, _) -> True
     _ -> False
+  }
+}
+
+/// A case reports its own span only when it already sits inside a case.
+fn own_case_span(location: Span, inside_case: Bool) -> List(Span) {
+  case inside_case {
+    True -> [location]
+    False -> []
+  }
+}
+
+/// An Error pattern variant reports its own span when its payload is an
+/// unbound discard.
+fn own_error_payload_span(
+  location: Span,
+  constructor: String,
+  arguments: List(Field(Pattern)),
+) -> List(Span) {
+  case is_unbound_error_payload(constructor, arguments) {
+    True -> [location]
+    False -> []
   }
 }
 

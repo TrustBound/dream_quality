@@ -80,46 +80,59 @@ fn directive_to_scan(
           message: "unknown rule " <> rule <> " in nolint",
         ),
       )
+    True -> record_directive(acc, byte, line, rule, reason)
+  }
+}
+
+fn record_directive(
+  acc: Scan,
+  byte: Int,
+  line: Int,
+  rule: String,
+  reason: String,
+) -> Scan {
+  case reason {
+    "" ->
+      add_problem(
+        acc,
+        Problem(
+          byte: byte,
+          line: line,
+          message: "nolint needs a reason after --",
+        ),
+      )
+    _ -> add_suppression(acc, byte, line, rule, reason)
+  }
+}
+
+fn add_suppression(
+  acc: Scan,
+  byte: Int,
+  line: Int,
+  rule: String,
+  reason: String,
+) -> Scan {
+  case
+    list.any(acc.suppressions, fn(suppression) {
+      suppression.line == line && suppression.rule == rule
+    })
+  {
     True ->
-      case reason {
-        "" ->
-          add_problem(
-            acc,
-            Problem(
-              byte: byte,
-              line: line,
-              message: "nolint needs a reason after --",
-            ),
-          )
-        _ ->
-          case
-            list.any(acc.suppressions, fn(suppression) {
-              suppression.line == line && suppression.rule == rule
-            })
-          {
-            True ->
-              add_problem(
-                acc,
-                Problem(
-                  byte: byte,
-                  line: line,
-                  message: "duplicate nolint suppression for " <> rule,
-                ),
-              )
-            False ->
-              Scan(
-                suppressions: list.append(acc.suppressions, [
-                  Suppression(
-                    byte: byte,
-                    line: line,
-                    rule: rule,
-                    reason: reason,
-                  ),
-                ]),
-                problems: acc.problems,
-              )
-          }
-      }
+      add_problem(
+        acc,
+        Problem(
+          byte: byte,
+          line: line,
+          message: "duplicate nolint suppression for " <> rule,
+        ),
+      )
+    False ->
+      Scan(
+        suppressions: list.append(acc.suppressions, [
+          Suppression(byte: byte, line: line, rule: rule, reason: reason),
+        ]),
+        problems: acc.problems,
+      )
   }
 }
 

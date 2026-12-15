@@ -5,7 +5,7 @@
 import dream_standards/cli.{run}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
-import dream_test/types.{type AssertionResult, AssertionOk}
+import dream_test/types.{type AssertionResult, AssertionFailed, AssertionOk}
 import dream_test/unit.{describe, it}
 import gleam/string
 import simplifile
@@ -27,11 +27,20 @@ fn all(
 ) -> Result(AssertionResult, String) {
   case checks {
     [] -> Ok(AssertionOk)
-    [first, ..rest] ->
-      case first {
-        Error(message) -> Error(message)
-        Ok(_) -> all(rest)
-      }
+    [first, ..rest] -> continue_all(first, rest)
+  }
+}
+
+fn continue_all(
+  first: Result(AssertionResult, String),
+  rest: List(Result(AssertionResult, String)),
+) -> Result(AssertionResult, String) {
+  case first {
+    Error(message) -> Error(message)
+    // or_fail_with wraps a failed assertion in Ok, so the failure lives
+    // inside the Ok: an AssertionFailed fails the test.
+    Ok(AssertionFailed(failure)) -> Error(failure.message)
+    Ok(_) -> all(rest)
   }
 }
 
@@ -226,6 +235,12 @@ pub fn tests() -> TestSuite {
         <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase] "
         <> nested_message
         <> "\n"
+        <> "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase] "
+        <> nested_message
+        <> "\n"
+        <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorDiscard] "
+        <> discard_message
+        <> "\n"
         <> "fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase] "
         <> nested_message
         <> "\n"
@@ -234,7 +249,10 @@ pub fn tests() -> TestSuite {
         <> "\n"
         <> "fixtures/cli/taste.gleam:3:15: [Lint.NoNestedCase] "
         <> nested_message
-        <> "\n6 offense(s)\n1 diagnostic(s)"
+        <> "\n"
+        <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
+        <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+        <> "10 offense(s)\n1 diagnostic(s)"
       all([
         outcome.exit_code
           |> should
@@ -254,7 +272,7 @@ pub fn tests() -> TestSuite {
 
       // Assert
       let expected =
-        "fixtures/cli/missing.gleam: could not read fixtures/cli/missing.gleam: No such file or directory\n0 offense(s)\n1 diagnostic(s)"
+        "fixtures/cli/missing.gleam: no such path: fixtures/cli/missing.gleam\n0 offense(s)\n1 diagnostic(s)"
       all([
         outcome.exit_code
           |> should
@@ -278,7 +296,7 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected an unknown option to exit 2"),
         outcome.output
           |> should
-          |> be_equal("unknown option: --nope\n0 offense(s)")
+          |> be_equal("unknown option: --nope\n0 offense(s)\n1 diagnostic(s)")
           |> or_fail_with("Expected the unknown option to be named"),
       ])
     }),
@@ -337,7 +355,7 @@ pub fn tests() -> TestSuite {
 
       // Act: the walk covers three files; whole_file.gleam is excluded by
       // the global glob.
-      let outcome = run(["build/test-cli-walk/src"])
+      let outcome = run([root <> "/src"])
 
       // Assert
       all([
@@ -363,8 +381,9 @@ pub fn tests() -> TestSuite {
       // Act
       let outcome = run([])
 
-      // Assert: the walk covers fixtures, src, and test; the broken
-      // fixtures become diagnostics and the run exits 2.
+      // Assert: the walk covers fixtures, corpus, and test; the broken
+      // fixtures become diagnostics and the run exits 2. The tool's own
+      // source lints clean, so it contributes no lines.
       all([
         outcome.exit_code
           |> should
@@ -386,11 +405,15 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the bad fixture's diagnostic"),
         string.contains(
           outcome.output,
-          "src/dream_standards/internal/walker.gleam",
+          "test/fixtures/valid.gleam:4:7: [Lint.NoNestedCase]",
         )
           |> should
           |> be_equal(True)
-          |> or_fail_with("Expected the tool's own source to be linted"),
+          |> or_fail_with("Expected the test fixture tree to be walked"),
+        string.contains(outcome.output, "src/dream_standards")
+          |> should
+          |> be_equal(False)
+          |> or_fail_with("Expected the tool's own source to lint clean"),
       ])
     }),
     it("carries the path and message in JSON diagnostics", fn() {
@@ -407,7 +430,7 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(True)
           |> or_fail_with("Expected the diagnostic with its path"),
-        string.ends_with(outcome.output, "\"}]},\"offenses\":[]")
+        string.ends_with(outcome.output, "\"}],\"offenses\":[]}")
           |> should
           |> be_equal(True)
           |> or_fail_with("Expected the empty offenses list"),
@@ -481,7 +504,9 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected a config error to exit 2"),
         outcome.output
           |> should
-          |> be_equal("unknown config key: nope\n0 offense(s)")
+          |> be_equal(
+            "config key nope must be table\n0 offense(s)\n1 diagnostic(s)",
+          )
           |> or_fail_with("Expected the unknown key to be named"),
       ])
     }),
@@ -557,17 +582,25 @@ pub fn tests() -> TestSuite {
       // Act
       let outcome = run(["fixtures/cli/sub"])
 
-      // Assert: both entries drop out, so the run is clean.
+      // Assert: both locked entries drop out; the files beside them still
+      // offend.
       let assert Ok(Nil) = simplifile.set_permissions_octal(dir, 0o755)
       let assert Ok(Nil) = simplifile.delete_all([link, dir])
       all([
         outcome.exit_code
           |> should
-          |> be_equal(0)
-          |> or_fail_with("Expected the skipped entries to leave the run clean"),
+          |> be_equal(1)
+          |> or_fail_with("Expected the offenses to exit 1"),
         outcome.output
           |> should
-          |> be_equal("0 offense(s)")
+          |> be_equal(
+            "fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase] "
+            <> nested_message
+            <> "\n"
+            <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard] "
+            <> discard_message
+            <> "\n2 offense(s)",
+          )
           |> or_fail_with("Expected no files from the locked entry"),
       ])
     }),
