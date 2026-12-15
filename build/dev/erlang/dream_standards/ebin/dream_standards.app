@@ -10,6 +10,7 @@
                dream_standards@engine_test,
                dream_standards@internal@byte,
                dream_standards@internal@walker,
+               dream_standards@no_error_discard_test,
                dream_standards@no_nested_case_test,
                dream_standards@position_test,
                dream_standards@severity,
