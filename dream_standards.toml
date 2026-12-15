@@ -1,0 +1,8 @@
+# The repo's own lint config. The tool's default rules run over src and the
+# test suites; the fixture trees hold deliberate violations, so they step
+# out of the repo's own run. The repo lints with:
+#
+#   gleam run -m dream_standards -- src test
+
+[standards]
+exclude = ["test/fixtures/**"]

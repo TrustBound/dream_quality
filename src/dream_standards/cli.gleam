@@ -103,14 +103,20 @@ fn parse_flags(args: List(String)) -> Result(#(Bool, List(String)), String) {
     [] -> Ok(#(False, []))
     ["--json", ..rest] ->
       result.map(parse_flags(rest), fn(pair) { #(True, pair.1) })
-    [first, ..rest] ->
-      case string.starts_with(first, "--") {
-        True -> Error("unknown option: " <> first)
-        False ->
-          result.map(parse_flags(rest), fn(pair) {
-            #(pair.0, [first, ..pair.1])
-          })
-      }
+    [first, ..rest] -> parse_plain_arg(first, rest)
+  }
+}
+
+/// One argument that is not a flag: an option is an error, anything else is a
+/// path the recursive parse keeps.
+fn parse_plain_arg(
+  first: String,
+  rest: List(String),
+) -> Result(#(Bool, List(String)), String) {
+  case string.starts_with(first, "--") {
+    True -> Error("unknown option: " <> first)
+    False ->
+      result.map(parse_flags(rest), fn(pair) { #(pair.0, [first, ..pair.1]) })
   }
 }
 
@@ -147,33 +153,32 @@ fn lint_package(discovery: config.Discovery, parsed: Parsed) -> CliOutcome {
 /// a directory is walked, and a path that is neither is a diagnostic.
 fn expand(target: String) -> #(List(String), List(Diagnostic)) {
   case simplifile.exists(filepath: target, follow_links: False) {
-    Error(cause) -> #([], [
-      Diagnostic(
-        path: target,
-        message: "could not read "
-          <> target
-          <> ": "
-          <> simplifile.describe_error(cause),
-      ),
-    ])
+    Error(cause) -> #([], [read_diagnostic(target, cause)])
     Ok(False) -> #([], [
       Diagnostic(path: target, message: "no such path: " <> target),
     ])
-    Ok(True) ->
-      case simplifile.is_directory(target) {
-        Ok(True) -> #(walk(target), [])
-        Ok(False) -> #([target], [])
-        Error(cause) -> #([], [
-          Diagnostic(
-            path: target,
-            message: "could not read "
-              <> target
-              <> ": "
-              <> simplifile.describe_error(cause),
-          ),
-        ])
-      }
+    Ok(True) -> expand_existing(target)
   }
+}
+
+/// A path that exists is a directory to walk or a file to lint; a stat that
+/// fails is a diagnostic carrying the path.
+fn expand_existing(target: String) -> #(List(String), List(Diagnostic)) {
+  case simplifile.is_directory(target) {
+    Ok(True) -> #(walk(target), [])
+    Ok(False) -> #([target], [])
+    Error(cause) -> #([], [read_diagnostic(target, cause)])
+  }
+}
+
+fn read_diagnostic(target: String, cause: simplifile.FileError) -> Diagnostic {
+  Diagnostic(
+    path: target,
+    message: "could not read "
+      <> target
+      <> ": "
+      <> simplifile.describe_error(cause),
+  )
 }
 
 /// Walks a directory for Gleam source, skipping the build artifacts, the
@@ -181,12 +186,12 @@ fn expand(target: String) -> #(List(String), List(Diagnostic)) {
 /// result is sorted, so runs are deterministic.
 fn walk(directory: String) -> List(String) {
   case simplifile.read_directory(at: directory) {
-    Error(_) -> []
+    Error(cause) -> unreadable_directory(cause)
     Ok(entries) ->
       list.sort(
         list.flatten(
           list.map(entries, fn(entry) {
-            collect_entry(directory <> "/" <> entry, entry)
+            collect_entry(entry_path(directory, entry), entry)
           }),
         ),
         string.compare,
@@ -194,25 +199,56 @@ fn walk(directory: String) -> List(String) {
   }
 }
 
+/// An entry's path: the directory joined with the entry, except that the
+/// repo root "." contributes no prefix, so the config's excludes, which are
+/// relative to the repo root, match walked paths too.
+fn entry_path(directory: String, entry: String) -> String {
+  case directory {
+    "." -> entry
+    _ -> directory <> "/" <> entry
+  }
+}
+
 /// One entry of a directory: a subdirectory to walk, a Gleam file to keep,
 /// and everything else dropped.
 fn collect_entry(path: String, entry: String) -> List(String) {
-  case string.starts_with(entry, ".") {
+  case entry_skipped(entry) {
     True -> []
-    False ->
-      case list.contains(skipped_directories, entry) {
-        True -> []
-        False ->
-          case simplifile.is_directory(path) {
-            Ok(True) -> walk(path)
-            Ok(False) ->
-              case string.ends_with(entry, ".gleam") {
-                True -> [path]
-                False -> []
-              }
-            Error(_) -> []
-          }
-      }
+    False -> kept_entry(path, entry)
+  }
+}
+
+/// Hidden entries and the build artifacts are skipped.
+fn entry_skipped(entry: String) -> Bool {
+  string.starts_with(entry, ".") || list.contains(skipped_directories, entry)
+}
+
+/// A kept entry is a directory to walk or a Gleam file to keep; a stat that
+/// fails drops the entry, the locked-directory test pins it.
+fn kept_entry(path: String, entry: String) -> List(String) {
+  case simplifile.is_directory(path) {
+    Ok(True) -> walk(path)
+    Ok(False) -> gleam_file(path, entry)
+    Error(cause) -> dropped_entry(cause)
+  }
+}
+
+/// A directory that cannot be read walks as empty; the locked-directory
+/// test pins it.
+fn unreadable_directory(_cause: simplifile.FileError) -> List(String) {
+  []
+}
+
+/// An entry whose stat fails drops out of the walk; the locked-directory
+/// test pins it.
+fn dropped_entry(_cause: simplifile.FileError) -> List(String) {
+  []
+}
+
+fn gleam_file(path: String, entry: String) -> List(String) {
+  case string.ends_with(entry, ".gleam") {
+    True -> [path]
+    False -> []
   }
 }
 
@@ -347,11 +383,7 @@ fn finish(
 ) -> CliOutcome {
   let sorted = sort_located(located)
   let exit_code = case diagnostics {
-    [] ->
-      case sorted {
-        [] -> 0
-        _ -> 1
-      }
+    [] -> entry_exit_code(sorted)
     _ -> 2
   }
   let output = case json_output {
@@ -361,6 +393,14 @@ fn finish(
   CliOutcome(exit_code: exit_code, output: output)
 }
 
+/// With no diagnostics, offenses mean 1 and a clean run means 0.
+fn entry_exit_code(sorted: List(Located)) -> Int {
+  case sorted {
+    [] -> 0
+    _ -> 1
+  }
+}
+
 /// The sort order is path, then line, then column, then rule.
 fn sort_located(items: List(Located)) -> List(Located) {
   list.sort(items, compare_located)
@@ -368,15 +408,21 @@ fn sort_located(items: List(Located)) -> List(Located) {
 
 fn compare_located(a: Located, b: Located) -> order.Order {
   case string.compare(a.path, b.path) {
-    order.Eq ->
-      case int.compare(a.line, b.line) {
-        order.Eq ->
-          case int.compare(a.column, b.column) {
-            order.Eq -> string.compare(a.rule, b.rule)
-            other -> other
-          }
-        other -> other
-      }
+    order.Eq -> compare_line(a, b)
+    other -> other
+  }
+}
+
+fn compare_line(a: Located, b: Located) -> order.Order {
+  case int.compare(a.line, b.line) {
+    order.Eq -> compare_column(a, b)
+    other -> other
+  }
+}
+
+fn compare_column(a: Located, b: Located) -> order.Order {
+  case int.compare(a.column, b.column) {
+    order.Eq -> string.compare(a.rule, b.rule)
     other -> other
   }
 }

@@ -122,6 +122,24 @@ pub fn tests() -> TestSuite {
         Error(error) -> panic as error.message
       }
     }),
+    it("treats a test segment mid-path as a test module", fn() {
+      // Arrange: fixtures/kind/test/inner.gleam has a test segment that is
+      // not the path's first one, as an absolute or prefixed path brings.
+      // The module's inner_probe repeats the module segment inner, so the
+      // rule would report it if the file were a source module.
+      // Act
+      let report = dream_standards.lint_file("fixtures/kind/test/inner.gleam")
+
+      // Assert
+      case report {
+        Ok(report) ->
+          list.length(report.offenses)
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected the mid-path test file to be a test module")
+        Error(error) -> panic as error.message
+      }
+    }),
     it("lints a file without the gleam extension", fn() {
       // Act
       let report = dream_standards.lint_file("fixtures/noext")

@@ -205,13 +205,9 @@ fn should_flag_module_prefix(
   attributes: List(glance.Attribute),
   name: String,
 ) -> Bool {
-  case name {
-    "main" -> False
-    _ ->
-      case string.starts_with(name, prefix <> "_") {
-        False -> False
-        True -> !has_external_attribute(attributes)
-      }
+  case string.starts_with(name, prefix <> "_") {
+    False -> False
+    True -> name != "main" && !has_external_attribute(attributes)
   }
 }
 
@@ -278,17 +274,24 @@ fn find_position_in_lines(
 ) -> #(Int, Int) {
   case lines {
     [] -> #(line, byte - acc + 1)
-    [first, ..rest] -> {
-      // Line boundaries and the line prefix are found by bytes. The column
-      // counts graphemes in the prefix, the product decision of the position
-      // contract.
-      let line_bytes = byte.count_utf8_bytes(first)
-      case byte <= acc + line_bytes {
-        True -> #(line, count_graphemes_in_line_prefix(first, byte - acc) + 1)
-        False ->
-          find_position_in_lines(rest, byte, line + 1, acc + line_bytes + 1)
-      }
-    }
+    [first, ..rest] -> position_in_first_line(first, rest, byte, line, acc)
+  }
+}
+
+fn position_in_first_line(
+  first: String,
+  rest: List(String),
+  byte: Int,
+  line: Int,
+  acc: Int,
+) -> #(Int, Int) {
+  // Line boundaries and the line prefix are found by bytes. The column
+  // counts graphemes in the prefix, the product decision of the position
+  // contract.
+  let line_bytes = byte.count_utf8_bytes(first)
+  case byte <= acc + line_bytes {
+    True -> #(line, count_graphemes_in_line_prefix(first, byte - acc) + 1)
+    False -> find_position_in_lines(rest, byte, line + 1, acc + line_bytes + 1)
   }
 }
 
@@ -475,7 +478,7 @@ fn module_name_from_path(path: String) -> String {
 }
 
 fn module_kind_from_path(path: String) -> ModuleKind {
-  case string.starts_with(path, "test/") {
+  case list.any(string.split(path, "/"), fn(segment) { segment == "test" }) {
     True -> Test
     False -> Source
   }

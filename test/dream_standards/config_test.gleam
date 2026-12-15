@@ -6,7 +6,7 @@ import dream_standards/internal/config
 import dream_standards/severity
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
-import dream_test/types.{type AssertionResult, AssertionOk}
+import dream_test/types.{type AssertionResult, AssertionFailed, AssertionOk}
 import dream_test/unit.{describe, it}
 import gleam/dict
 import gleam/option.{Some}
@@ -19,11 +19,20 @@ fn all(
 ) -> Result(AssertionResult, String) {
   case checks {
     [] -> Ok(AssertionOk)
-    [first, ..rest] ->
-      case first {
-        Error(message) -> Error(message)
-        Ok(_) -> all(rest)
-      }
+    [first, ..rest] -> continue_all(first, rest)
+  }
+}
+
+fn continue_all(
+  first: Result(AssertionResult, String),
+  rest: List(Result(AssertionResult, String)),
+) -> Result(AssertionResult, String) {
+  case first {
+    Error(message) -> Error(message)
+    // or_fail_with wraps a failed assertion in Ok, so the failure lives
+    // inside the Ok: an AssertionFailed fails the test.
+    Ok(AssertionFailed(failure)) -> Error(failure.message)
+    Ok(_) -> all(rest)
   }
 }
 
