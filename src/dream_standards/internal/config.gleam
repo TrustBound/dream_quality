@@ -1,0 +1,500 @@
+//// The dream_standards.toml config: plain TOML, parsed with tom, validated
+//// strictly. A typo must never silently disable a rule: unknown keys,
+//// unknown rule names, and invalid severities are errors. Severity `off` is
+//// the only way to turn a rule off; there is no `enabled` key and no
+//// `cache` key in version 1.
+
+import dream_standards/severity.{type Severity}
+import gleam/dict.{type Dict}
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/string
+import simplifile
+import tom
+
+/// The config file's name, at the repo root.
+pub const config_filename = "dream_standards.toml"
+
+/// One rule or department entry: the severity override and the exclude globs.
+pub type RuleSetting {
+  RuleSetting(severity: Option(Severity), exclude: List(String))
+}
+
+/// The parsed config. Departments are the first segment of a rule name, like
+/// Lint or Naming; rules are the full name, like Lint.NoNestedCase.
+pub type Config {
+  Config(
+    paths: List(String),
+    exclude: List(String),
+    inherit_from: List(String),
+    departments: Dict(String, RuleSetting),
+    rules: Dict(String, RuleSetting),
+  )
+}
+
+/// The repo root and the config parsed from it.
+pub type Discovery {
+  Discovery(root: String, config: Config)
+}
+
+/// The config's own errors. Each maps to the tool error at the boundary.
+pub type ConfigError {
+  /// The file could not be read.
+  Unreadable(path: String, detail: String)
+  /// The TOML did not parse, including duplicate keys.
+  Unparseable(path: String, detail: String)
+  /// A key the strict validator does not know.
+  UnknownKey(key: String)
+  /// A rule name that is not in the rule set.
+  UnknownRule(name: String)
+  /// A department with no rules in the rule set.
+  UnknownDepartment(name: String)
+  /// A severity that is not error, warn, or off.
+  InvalidSeverity(value: String)
+  /// A value of the wrong TOML type.
+  WrongType(key: String, expected: String)
+  /// An inherit_from preset that is not bundled.
+  UnknownPreset(name: String)
+  /// Preset references and local paths mixed in one inherit_from.
+  MixedInheritFrom(paths: List(String))
+  /// No gleam.toml was found at or above the path.
+  NoPackage(path: String)
+  /// Command-line paths that belong to different packages.
+  DifferentPackages(path: String)
+}
+
+/// The departments and rules the validator knows, in the rule set's order.
+pub fn known_departments() -> List(String) {
+  ["Lint", "Naming"]
+}
+
+pub fn known_rules() -> List(String) {
+  [
+    "Lint.NoNestedCase",
+    "Lint.NoErrorDiscard",
+    "Naming.NoModulePrefix",
+  ]
+}
+
+/// The bundled presets. The package version in the manifest determines the
+/// standards, reproducibly and offline.
+pub fn known_presets() -> List(String) {
+  ["dream"]
+}
+
+/// The config with nothing set: no paths, no excludes, no overrides.
+pub fn default() -> Config {
+  Config(
+    paths: [],
+    exclude: [],
+    inherit_from: [],
+    departments: dict.new(),
+    rules: dict.new(),
+  )
+}
+
+/// Parses the config source strictly. The file must have a [standards] table
+/// and nothing else at the top level.
+pub fn parse(source: String) -> Result(Config, ConfigError) {
+  case tom.parse(source) {
+    Error(cause) ->
+      Error(Unparseable(
+        path: config_filename,
+        detail: describe_parse_error(cause),
+      ))
+    Ok(parsed) -> parse_top_level(parsed)
+  }
+}
+
+fn parse_top_level(
+  parsed: Dict(String, tom.Toml),
+) -> Result(Config, ConfigError) {
+  case list.filter(dict.to_list(parsed), fn(entry) { entry.0 != "standards" }) {
+    [] ->
+      case dict.get(parsed, "standards") {
+        Ok(tom.Table(standards)) -> parse_standards(standards)
+        Ok(tom.InlineTable(standards)) -> parse_standards(standards)
+        Ok(_) -> Error(WrongType(key: "standards", expected: "table"))
+        Error(Nil) -> Error(UnknownKey(key: "standards"))
+      }
+    [#(key, _), ..] -> Error(UnknownKey(key: key))
+  }
+}
+
+fn parse_standards(
+  standards: Dict(String, tom.Toml),
+) -> Result(Config, ConfigError) {
+  use paths <- result.try(optional_string_list(standards, "paths"))
+  use exclude <- result.try(optional_string_list(standards, "exclude"))
+  use inherit_from <- result.try(optional_string_list(standards, "inherit_from"))
+  use _ <- result.try(validate_inherit_from(inherit_from))
+  use settings <- result.try(parse_settings(standards))
+  Ok(Config(
+    paths: paths,
+    exclude: exclude,
+    inherit_from: inherit_from,
+    departments: settings.0,
+    rules: settings.1,
+  ))
+}
+
+fn parse_settings(
+  standards: Dict(String, tom.Toml),
+) -> Result(
+  #(Dict(String, RuleSetting), Dict(String, RuleSetting)),
+  ConfigError,
+) {
+  let entries =
+    list.filter(dict.to_list(standards), fn(entry) {
+      !list.contains(["paths", "exclude", "inherit_from"], entry.0)
+    })
+  use parsed <- result.try(
+    list.try_fold(entries, [], fn(acc, entry) {
+      case entry.1 {
+        tom.Table(table) -> {
+          use setting <- result.try(parse_setting(entry.0, table))
+          use rules <- result.try(parse_sub_settings(entry.0, table))
+          Ok(list.append(rules, list.append([#(entry.0, setting)], acc)))
+        }
+        tom.InlineTable(table) -> {
+          use setting <- result.try(parse_setting(entry.0, table))
+          use rules <- result.try(parse_sub_settings(entry.0, table))
+          Ok(list.append(rules, list.append([#(entry.0, setting)], acc)))
+        }
+        _ -> Error(WrongType(key: entry.0, expected: "table"))
+      }
+    }),
+  )
+  Ok(split_settings(list.reverse(parsed)))
+}
+
+/// The subtables of a department are its rules: [standards.Lint] holds
+/// [standards.Lint.NoNestedCase], and tom nests them one under the other.
+fn parse_sub_settings(
+  prefix: String,
+  table: Dict(String, tom.Toml),
+) -> Result(List(#(String, RuleSetting)), ConfigError) {
+  list.try_fold(dict.to_list(table), [], fn(acc, entry) {
+    case entry.1 {
+      tom.Table(sub_table) -> {
+        use setting <- result.try(parse_setting(
+          prefix <> "." <> entry.0,
+          sub_table,
+        ))
+        Ok([#(prefix <> "." <> entry.0, setting), ..acc])
+      }
+      tom.InlineTable(sub_table) -> {
+        use setting <- result.try(parse_setting(
+          prefix <> "." <> entry.0,
+          sub_table,
+        ))
+        Ok([#(prefix <> "." <> entry.0, setting), ..acc])
+      }
+      // Scalars are the setting's own keys, checked by parse_setting.
+      _ -> Ok(acc)
+    }
+  })
+}
+
+fn split_settings(
+  paired: List(#(String, RuleSetting)),
+) -> #(Dict(String, RuleSetting), Dict(String, RuleSetting)) {
+  list.fold(paired, #(dict.new(), dict.new()), fn(acc, entry) {
+    let #(departments, rules) = acc
+    case string.contains(entry.0, ".") {
+      True -> #(departments, dict.insert(rules, entry.0, entry.1))
+      False -> #(dict.insert(departments, entry.0, entry.1), rules)
+    }
+  })
+}
+
+fn parse_setting(
+  key: String,
+  table: Dict(String, tom.Toml),
+) -> Result(RuleSetting, ConfigError) {
+  use _ <- result.try(validate_setting_name(key))
+  use _ <- result.try(check_setting_keys(table))
+  use severity <- result.try(optional_severity(table))
+  use exclude <- result.try(optional_string_list(table, "exclude"))
+  Ok(RuleSetting(severity: severity, exclude: exclude))
+}
+
+fn validate_setting_name(key: String) -> Result(Nil, ConfigError) {
+  case string.contains(key, ".") {
+    True ->
+      case list.contains(known_rules(), key) {
+        True -> Ok(Nil)
+        False -> Error(UnknownRule(name: key))
+      }
+    False ->
+      case list.contains(known_departments(), key) {
+        True -> Ok(Nil)
+        False -> Error(UnknownDepartment(name: key))
+      }
+  }
+}
+
+fn check_setting_keys(
+  table: Dict(String, tom.Toml),
+) -> Result(Nil, ConfigError) {
+  list.try_fold(dict.to_list(table), Nil, fn(acc, entry) {
+    case entry.0 {
+      "severity" | "exclude" -> Ok(acc)
+      key ->
+        case entry.1 {
+          // A subtable is a rule, parsed by parse_sub_settings.
+          tom.Table(_) | tom.InlineTable(_) -> Ok(acc)
+          _ -> Error(UnknownKey(key: key))
+        }
+    }
+  })
+}
+
+fn optional_severity(
+  table: Dict(String, tom.Toml),
+) -> Result(Option(Severity), ConfigError) {
+  case dict.get(table, "severity") {
+    Error(Nil) -> Ok(None)
+    Ok(tom.String(value)) ->
+      case value {
+        "error" -> Ok(Some(severity.Error))
+        "warn" -> Ok(Some(severity.Warn))
+        "off" -> Ok(Some(severity.Off))
+        _ -> Error(InvalidSeverity(value: value))
+      }
+    Ok(_) -> Error(WrongType(key: "severity", expected: "string"))
+  }
+}
+
+fn optional_string_list(
+  table: Dict(String, tom.Toml),
+  key: String,
+) -> Result(List(String), ConfigError) {
+  case dict.get(table, key) {
+    Error(Nil) -> Ok([])
+    Ok(tom.Array(items)) -> string_items(key, items)
+    Ok(_) -> Error(WrongType(key: key, expected: "array"))
+  }
+}
+
+fn string_items(
+  key: String,
+  items: List(tom.Toml),
+) -> Result(List(String), ConfigError) {
+  use parsed <- result.try(
+    list.try_fold(items, [], fn(acc, item) {
+      case item {
+        tom.String(value) -> Ok([value, ..acc])
+        _ -> Error(WrongType(key: key, expected: "array of strings"))
+      }
+    }),
+  )
+  Ok(list.reverse(parsed))
+}
+
+fn validate_inherit_from(inherit: List(String)) -> Result(Nil, ConfigError) {
+  let presets =
+    list.filter(inherit, fn(entry) { string.starts_with(entry, "preset:") })
+  let locals =
+    list.filter(inherit, fn(entry) { !string.starts_with(entry, "preset:") })
+  case list.is_empty(presets), list.is_empty(locals) {
+    True, True -> Ok(Nil)
+    False, False -> Error(MixedInheritFrom(paths: inherit))
+    False, True -> check_presets(presets)
+    True, False -> Ok(Nil)
+  }
+}
+
+fn check_presets(presets: List(String)) -> Result(Nil, ConfigError) {
+  list.try_fold(presets, Nil, fn(acc, entry) {
+    let name = string.replace(entry, "preset:", "")
+    case list.contains(known_presets(), name) {
+      True -> Ok(acc)
+      False -> Error(UnknownPreset(name: name))
+    }
+  })
+}
+
+/// The severity for a rule: the rule's own setting beats the department's
+/// setting beats the rule's default.
+pub fn severity_for(
+  config: Config,
+  rule_name: String,
+  default_severity: Severity,
+) -> Severity {
+  case dict.get(config.rules, rule_name) {
+    Ok(RuleSetting(severity: Some(severity), ..)) -> severity
+    _ ->
+      case dict.get(config.departments, department_of(rule_name)) {
+        Ok(RuleSetting(severity: Some(severity), ..)) -> severity
+        _ -> default_severity
+      }
+  }
+}
+
+fn department_of(rule_name: String) -> String {
+  case string.split_once(rule_name, ".") {
+    Ok(#(department, _)) -> department
+    Error(Nil) -> rule_name
+  }
+}
+
+/// Finds the repo root: the nearest ancestor directory of the path with a
+/// gleam.toml.
+pub fn find_repo_root(path: String) -> Result(String, ConfigError) {
+  let roots =
+    list.filter(ancestor_directories(path), fn(directory) {
+      directory_has_gleam_toml(directory)
+    })
+  case list.first(roots) {
+    Ok(root) -> Ok(root)
+    Error(Nil) -> Error(NoPackage(path: path))
+  }
+}
+
+fn directory_has_gleam_toml(directory: String) -> Bool {
+  case
+    simplifile.exists(filepath: directory <> "/gleam.toml", follow_links: False)
+  {
+    Ok(exists) -> exists
+    Error(_) -> False
+  }
+}
+
+fn ancestor_directories(path: String) -> List(String) {
+  case string.starts_with(path, "/") {
+    True -> absolute_ancestors(path)
+    False -> relative_ancestors(path)
+  }
+}
+
+fn relative_ancestors(path: String) -> List(String) {
+  let segments = string.split(path, "/")
+  case segments {
+    [_only] -> ["."]
+    _ -> {
+      let directory_segments = list.take(segments, list.length(segments) - 1)
+      list.append(
+        [string.join(directory_segments, "/")],
+        relative_parent_ancestors(directory_segments),
+      )
+    }
+  }
+}
+
+fn relative_parent_ancestors(segments: List(String)) -> List(String) {
+  case list.length(segments) {
+    1 -> ["."]
+    _ -> {
+      let parent = list.take(segments, list.length(segments) - 1)
+      [string.join(parent, "/"), ..relative_parent_ancestors(parent)]
+    }
+  }
+}
+
+fn absolute_ancestors(path: String) -> List(String) {
+  let segments = list.drop(string.split(path, "/"), 1)
+  // A leading slash splits into an empty first segment; the directory part
+  // is everything but the last segment, which is empty at the root.
+  let directory_segments = list.take(segments, list.length(segments) - 1)
+  case directory_segments {
+    [] -> ["/"]
+    _ ->
+      list.append(
+        ["/" <> string.join(directory_segments, "/")],
+        absolute_parent_ancestors(directory_segments),
+      )
+  }
+}
+
+fn absolute_parent_ancestors(segments: List(String)) -> List(String) {
+  case list.length(segments) {
+    1 -> ["/"]
+    _ -> {
+      let parent = list.take(segments, list.length(segments) - 1)
+      ["/" <> string.join(parent, "/"), ..absolute_parent_ancestors(parent)]
+    }
+  }
+}
+
+/// Loads the config at the repo root. A missing file is the default config;
+/// a present file is parsed strictly.
+pub fn load(root: String) -> Result(Config, ConfigError) {
+  let path = root <> "/" <> config_filename
+  case directory_has_config_file(path) {
+    False -> Ok(default())
+    True ->
+      case simplifile.read(path) {
+        Error(cause) ->
+          Error(Unreadable(path: path, detail: string.inspect(cause)))
+        Ok(source) -> parse(source)
+      }
+  }
+}
+
+/// Discovers the package for the command-line paths. One run, one package:
+/// paths that belong to different packages are an error, not a merge.
+pub fn discover(paths: List(String)) -> Result(Discovery, ConfigError) {
+  case paths {
+    [] -> Ok(Discovery(root: ".", config: default()))
+    [first, ..rest] -> {
+      use root <- result.try(find_repo_root(first))
+      use _ <- result.try(check_same_package(root, rest))
+      use config <- result.try(load(root))
+      Ok(Discovery(root: root, config: config))
+    }
+  }
+}
+
+fn check_same_package(
+  root: String,
+  paths: List(String),
+) -> Result(Nil, ConfigError) {
+  case paths {
+    [] -> Ok(Nil)
+    [first, ..rest] -> {
+      use other <- result.try(find_repo_root(first))
+      case other == root {
+        True -> check_same_package(root, rest)
+        False -> Error(DifferentPackages(path: first))
+      }
+    }
+  }
+}
+
+/// Command-line paths replace configured paths when given.
+pub fn resolve_paths(config: Config, cli_paths: List(String)) -> List(String) {
+  case cli_paths {
+    [] -> config.paths
+    _ -> cli_paths
+  }
+}
+
+fn describe_parse_error(error: tom.ParseError) -> String {
+  case error {
+    tom.Unexpected(got:, expected:) ->
+      "unexpected " <> got <> ", expected " <> expected
+    tom.KeyAlreadyInUse(key:) -> "duplicate key: " <> string.join(key, ".")
+  }
+}
+
+fn directory_has_config_file(path: String) -> Bool {
+  case simplifile.exists(filepath: path, follow_links: False) {
+    Ok(exists) -> exists
+    Error(_) -> False
+  }
+}
+
+/// The exclude globs that apply to a rule: the rule's own exclude, or the
+/// department's when the rule has none.
+pub fn setting_exclude(config: Config, rule_name: String) -> List(String) {
+  case dict.get(config.rules, rule_name) {
+    Ok(RuleSetting(exclude: exclude, ..)) -> exclude
+    Error(Nil) ->
+      case dict.get(config.departments, department_of(rule_name)) {
+        Ok(RuleSetting(exclude: exclude, ..)) -> exclude
+        Error(Nil) -> []
+      }
+  }
+}
