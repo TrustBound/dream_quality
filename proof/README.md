@@ -44,42 +44,36 @@ gleam run -m dream_quality -- path/to/dream_postgres
 ```
 
 Run on a dream_postgres checkout at commit `9a781e5`, saved in
-`dream_postgres.txt`. Exit code 1: 49 offenses, no diagnostics. dream_postgres
+`dream_postgres.txt`. Exit code 1: 38 offenses, no diagnostics. dream_postgres
 was checked with the built-in command, so the run uses the default rules:
 every rule at error severity.
 
 The breakdown:
 
-* 24 `Naming.NoModulePrefix`: public functions whose names start with the
-  module's last segment, such as `codec_name` in module `codec`, `table_name`
-  in module `table` and `pool_name_to_hidden` in module `pool`. The module is
-  the namespace, so the prefix repeats what the import already says. Private
-  functions are not checked, and a conversion named `{module}_to_{other}` whose
-  first argument is the module's own type is allowed.
-* 23 `Lint.NoErrorReasonDiscard`: clauses that recover and drop the reason,
-  such as `Error(_error) -> replace(state, held)`, `Error(_) -> []` and
-  `Error(_timeout) -> Error("no ... within 5 seconds")`. Each one has a
-  concrete error type (`CancelFailure`, a transport error, a query error), so
-  the reason could be bound.
-* 1 `Lint.NoErrorDiscard`: `session.gleam:158`, `Error(_loss_or_refusal) ->
-  Nil` with a concrete error type. The failure is dropped completely.
+* 22 `Naming.NoModulePrefix`: public functions whose names start with the
+  module's last segment and have no `_to_`, such as `codec_name` in module
+  `codec` and `table_name` in module `table`. The module is the namespace, so
+  the prefix repeats what the import already says. Private functions are not
+  checked.
+* 15 `Lint.NoErrorDiscard`: a pattern that drops the reason in a `case`
+  directly on a call, such as `Error(_error) -> replace(state, held)` and
+  `Error(_loss_or_refusal) -> Nil`. Three of them are a `_` next to `Ok(..)`,
+  which the earlier rules did not find: `pool_member.gleam:284` and
+  `answer_user_seven.gleam:26` drop the reason of a failed call, and
+  `scram.gleam:403` drops the `Error(Nil)` of `int.parse`, which 6.1 asks to
+  write out.
 * 1 `Lint.NoNestedCase`: `run_in_rolled_back_transaction.gleam:48`, a case
   inside a clause body.
 
-False positives: none. These cases were checked by name:
+False positives: none. Each report was checked against the Dream Ecosystem
+Standards. An earlier run had 49 offenses. The rules now claim less, so these
+are gone:
 
-* A `Result(a, Nil)` has no reason to bind, and `Error(Nil)` is the way to
-  match it. No offense is on such a result. Every flagged clause has a concrete
-  error type, checked at `deadline_expiry.gleam:53`
-  (`Result(Nil, CancelFailure)`), `message_loop.gleam:100`,
-  `session.gleam:158`, and the others.
-* Clause alternatives (`Ok(Nil) | Error(_broken) -> ...`) are flagged for each
-  pattern, as the rule says: case-clause patterns at any depth.
-* Clauses with more than one subject (`Error(_not_uuid), Ok(#(first, rest)) ->
-  ...` in `normalize.gleam`) are flagged on the Error pattern, as the rule says.
-* The offenses in the tests (`test/driver`, `test/matchers`, `test/snippets`,
-  `test/fixtures`) have the same shapes as the ones in the source. The rules
-  apply to tests, and dream_postgres sets no exclude.
+* 12 dropped reasons in a `case` on a name, such as `case found { Error(_)
+  -> ... }`. A name can keep the reason, so the rule cannot be sure.
+* 2 names with `_to_`: `pool_name_to_hidden` in module `pool` and
+  `listener_name_to_hidden` in module `listener`. The
+  rule cannot see if the first argument has the type of the module.
 
 ## What the proofs found
 

@@ -4,7 +4,7 @@ corpus/snippets/contributing_testing_benchmark.gleam:32:1: [Functions.FewParamet
 corpus/snippets/contributing_testing_benchmark.gleam:56:1: [Functions.FewParameters: error] time_lookups has 3 parameters without a label, the most is 2: label them, or take a record
 corpus/snippets/contributing_testing_benchmark.gleam:66:1: [Functions.FewParameters: error] repeat_lookups has 3 parameters without a label, the most is 2: label them, or take a record
 corpus/snippets/contributing_testing_standards.gleam:75:7: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper
-corpus/snippets/contributing_testing_standards.gleam:104:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
+corpus/snippets/contributing_testing_standards.gleam:104:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
 corpus/snippets/design_principles_builder.gleam:11:1: [Functions.FewParameters: error] show_home has 3 parameters without a label, the most is 2: label them, or take a record
 corpus/snippets/design_principles_closures.gleam:31:1: [Functions.FewParameters: error] controller has 3 parameters without a label, the most is 2: label them, or take a record
 corpus/snippets/design_principles_explicit.gleam:32:1: [Functions.FewParameters: error] show_home has 3 parameters without a label, the most is 2: label them, or take a record
@@ -12,7 +12,7 @@ corpus/snippets/design_principles_implicit.gleam:35:1: [Functions.FewParameters:
 corpus/snippets/design_principles_middleware.gleam:33:1: [Functions.FewParameters: error] require_user has 4 parameters without a label, the most is 2: label them, or take a record
 corpus/snippets/design_principles_middleware.gleam:45:1: [Functions.FewParameters: error] require_admin has 4 parameters without a label, the most is 2: label them, or take a record
 corpus/snippets/design_principles_middleware.gleam:64:1: [Functions.FewParameters: error] show_admin_page has 3 parameters without a label, the most is 2: label them, or take a record
-corpus/snippets/naming_auth.gleam:88:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
+corpus/snippets/naming_auth.gleam:88:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
 corpus/snippets/naming_builder.gleam:23:1: [Functions.FewParameters: error] index has 3 parameters without a label, the most is 2: label them, or take a record
 corpus/snippets/naming_factory.gleam:54:1: [Functions.FewParameters: error] index has 3 parameters without a label, the most is 2: label them, or take a record
 corpus/snippets/naming_lifecycle.gleam:67:1: [Functions.FewParameters: error] index has 3 parameters without a label, the most is 2: label them, or take a record
@@ -24,12 +24,12 @@ corpus/snippets/naming_variables_good.gleam:7:1: [Functions.FewParameters: error
 corpus/snippets/naming_variables_verbose.gleam:7:1: [Functions.FewParameters: error] show_user has 3 parameters without a label, the most is 2: label them, or take a record
 corpus/snippets/readme_json_api.gleam:18:1: [Functions.FewParameters: error] get_user has 3 parameters without a label, the most is 2: label them, or take a record
 fixtures/cli/café.gleam:3:12: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper
-fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or start the name with a verb
+fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or name the module after its subject
 fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper
 fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper
-fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
+fixtures/cli/same_line.gleam:2:49: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
 fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper
-fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
+fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
 fixtures/cli/taste.gleam:3:15: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper
 fixtures/cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2
 fixtures/cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2

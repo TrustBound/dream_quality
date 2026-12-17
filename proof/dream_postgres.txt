@@ -1,50 +1,39 @@
-src/dream_postgres/codec.gleam:64:1: [Naming.NoModulePrefix: error] the function name starts with the module name codec: remove it, or start the name with a verb
-src/dream_postgres/codec.gleam:111:1: [Naming.NoModulePrefix: error] the function name starts with the module name codec: remove it, or start the name with a verb
-src/dream_postgres/config.gleam:1141:1: [Naming.NoModulePrefix: error] the function name starts with the module name config: remove it, or start the name with a verb
-src/dream_postgres/copy.gleam:78:1: [Naming.NoModulePrefix: error] the function name starts with the module name copy: remove it, or start the name with a verb
-src/dream_postgres/copy.gleam:141:1: [Naming.NoModulePrefix: error] the function name starts with the module name copy: remove it, or start the name with a verb
-src/dream_postgres/internal/driver/connection.gleam:121:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-src/dream_postgres/internal/driver/connection/backoff.gleam:45:1: [Naming.NoModulePrefix: error] the function name starts with the module name backoff: remove it, or start the name with a verb
-src/dream_postgres/internal/driver/connection/call.gleam:58:1: [Naming.NoModulePrefix: error] the function name starts with the module name call: remove it, or start the name with a verb
-src/dream_postgres/internal/driver/connection/deadline_expiry.gleam:53:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-src/dream_postgres/internal/driver/connection/message_loop.gleam:100:15: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-src/dream_postgres/internal/driver/decode.gleam:139:1: [Naming.NoModulePrefix: error] the function name starts with the module name decode: remove it, or start the name with a verb
-src/dream_postgres/internal/driver/decode.gleam:160:1: [Naming.NoModulePrefix: error] the function name starts with the module name decode: remove it, or start the name with a verb
-src/dream_postgres/internal/driver/decode.gleam:175:1: [Naming.NoModulePrefix: error] the function name starts with the module name decode: remove it, or start the name with a verb
-src/dream_postgres/internal/driver/listener/session.gleam:158:15: [Lint.NoErrorDiscard: error] Error payload discarded into a Nil body, the failure is swallowed: bind the reason or return it
-src/dream_postgres/internal/driver/login.gleam:385:1: [Naming.NoModulePrefix: error] the function name starts with the module name login: remove it, or start the name with a verb
-src/dream_postgres/internal/driver/pool_member.gleam:292:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-src/dream_postgres/internal/driver/pool_member.gleam:300:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-src/dream_postgres/internal/driver/scram.gleam:458:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-src/dream_postgres/internal/driver/transaction.gleam:112:1: [Naming.NoModulePrefix: error] the function name starts with the module name transaction: remove it, or start the name with a verb
-src/dream_postgres/internal/driver/transport.gleam:457:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-src/dream_postgres/internal/error/failure.gleam:18:1: [Naming.NoModulePrefix: error] the function name starts with the module name failure: remove it, or start the name with a verb
-src/dream_postgres/internal/recorder/written_entry.gleam:221:50: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-src/dream_postgres/listener.gleam:63:1: [Naming.NoModulePrefix: error] the function name starts with the module name listener: remove it, or start the name with a verb
-src/dream_postgres/normalize.gleam:360:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-src/dream_postgres/normalize.gleam:362:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-src/dream_postgres/pool.gleam:92:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or start the name with a verb
-src/dream_postgres/posix.gleam:205:1: [Naming.NoModulePrefix: error] the function name starts with the module name posix: remove it, or start the name with a verb
-src/dream_postgres/recorder.gleam:595:50: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-src/dream_postgres/sql_state.gleam:1089:1: [Naming.NoModulePrefix: error] the function name starts with the module name sql_state: remove it, or start the name with a verb
-src/dream_postgres/sql_state.gleam:1493:1: [Naming.NoModulePrefix: error] the function name starts with the module name sql_state: remove it, or start the name with a verb
-src/dream_postgres/table.gleam:21:1: [Naming.NoModulePrefix: error] the function name starts with the module name table: remove it, or start the name with a verb
-src/dream_postgres/table.gleam:28:1: [Naming.NoModulePrefix: error] the function name starts with the module name table: remove it, or start the name with a verb
-src/dream_postgres/table.gleam:35:1: [Naming.NoModulePrefix: error] the function name starts with the module name table: remove it, or start the name with a verb
-src/dream_postgres/vector.gleam:65:1: [Naming.NoModulePrefix: error] the function name starts with the module name vector: remove it, or start the name with a verb
-src/dream_postgres/vector.gleam:182:1: [Naming.NoModulePrefix: error] the function name starts with the module name vector: remove it, or start the name with a verb
-src/dream_postgres/vector.gleam:188:1: [Naming.NoModulePrefix: error] the function name starts with the module name vector: remove it, or start the name with a verb
-test/driver/server_connection.gleam:539:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-test/driver/server_pool.gleam:1075:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-test/fixtures/expected_failure.gleam:8:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-test/fixtures/recorded_scenarios.gleam:258:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-test/matchers/extract_answer_rows.gleam:46:30: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-test/matchers/extract_client_closed.gleam:30:15: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-test/matchers/extract_login_start.gleam:57:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-test/matchers/match_imports_of_file.gleam:46:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-test/matchers/relative_links_to_missing_targets.gleam:40:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
+src/dream_postgres/codec.gleam:64:1: [Naming.NoModulePrefix: error] the function name starts with the module name codec: remove it, or name the module after its subject
+src/dream_postgres/codec.gleam:111:1: [Naming.NoModulePrefix: error] the function name starts with the module name codec: remove it, or name the module after its subject
+src/dream_postgres/config.gleam:1141:1: [Naming.NoModulePrefix: error] the function name starts with the module name config: remove it, or name the module after its subject
+src/dream_postgres/copy.gleam:78:1: [Naming.NoModulePrefix: error] the function name starts with the module name copy: remove it, or name the module after its subject
+src/dream_postgres/copy.gleam:141:1: [Naming.NoModulePrefix: error] the function name starts with the module name copy: remove it, or name the module after its subject
+src/dream_postgres/internal/driver/connection.gleam:121:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+src/dream_postgres/internal/driver/connection/backoff.gleam:45:1: [Naming.NoModulePrefix: error] the function name starts with the module name backoff: remove it, or name the module after its subject
+src/dream_postgres/internal/driver/connection/call.gleam:58:1: [Naming.NoModulePrefix: error] the function name starts with the module name call: remove it, or name the module after its subject
+src/dream_postgres/internal/driver/connection/message_loop.gleam:100:15: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+src/dream_postgres/internal/driver/decode.gleam:139:1: [Naming.NoModulePrefix: error] the function name starts with the module name decode: remove it, or name the module after its subject
+src/dream_postgres/internal/driver/decode.gleam:160:1: [Naming.NoModulePrefix: error] the function name starts with the module name decode: remove it, or name the module after its subject
+src/dream_postgres/internal/driver/decode.gleam:175:1: [Naming.NoModulePrefix: error] the function name starts with the module name decode: remove it, or name the module after its subject
+src/dream_postgres/internal/driver/listener/session.gleam:158:15: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+src/dream_postgres/internal/driver/login.gleam:385:1: [Naming.NoModulePrefix: error] the function name starts with the module name login: remove it, or name the module after its subject
+src/dream_postgres/internal/driver/pool_member.gleam:284:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+src/dream_postgres/internal/driver/pool_member.gleam:292:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+src/dream_postgres/internal/driver/pool_member.gleam:300:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+src/dream_postgres/internal/driver/scram.gleam:403:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+src/dream_postgres/internal/driver/scram.gleam:458:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+src/dream_postgres/internal/driver/transaction.gleam:112:1: [Naming.NoModulePrefix: error] the function name starts with the module name transaction: remove it, or name the module after its subject
+src/dream_postgres/internal/driver/transport.gleam:457:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+src/dream_postgres/internal/error/failure.gleam:18:1: [Naming.NoModulePrefix: error] the function name starts with the module name failure: remove it, or name the module after its subject
+src/dream_postgres/normalize.gleam:360:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+src/dream_postgres/normalize.gleam:362:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+src/dream_postgres/posix.gleam:205:1: [Naming.NoModulePrefix: error] the function name starts with the module name posix: remove it, or name the module after its subject
+src/dream_postgres/sql_state.gleam:1089:1: [Naming.NoModulePrefix: error] the function name starts with the module name sql_state: remove it, or name the module after its subject
+src/dream_postgres/sql_state.gleam:1493:1: [Naming.NoModulePrefix: error] the function name starts with the module name sql_state: remove it, or name the module after its subject
+src/dream_postgres/table.gleam:21:1: [Naming.NoModulePrefix: error] the function name starts with the module name table: remove it, or name the module after its subject
+src/dream_postgres/table.gleam:28:1: [Naming.NoModulePrefix: error] the function name starts with the module name table: remove it, or name the module after its subject
+src/dream_postgres/table.gleam:35:1: [Naming.NoModulePrefix: error] the function name starts with the module name table: remove it, or name the module after its subject
+src/dream_postgres/vector.gleam:65:1: [Naming.NoModulePrefix: error] the function name starts with the module name vector: remove it, or name the module after its subject
+src/dream_postgres/vector.gleam:182:1: [Naming.NoModulePrefix: error] the function name starts with the module name vector: remove it, or name the module after its subject
+src/dream_postgres/vector.gleam:188:1: [Naming.NoModulePrefix: error] the function name starts with the module name vector: remove it, or name the module after its subject
+test/driver/server_pool.gleam:1075:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+test/matchers/match_imports_of_file.gleam:46:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+test/matchers/relative_links_to_missing_targets.gleam:40:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
 test/matchers/run_in_rolled_back_transaction.gleam:48:7: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper
-test/snippets/count_invoices.gleam:41:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-test/snippets/upgrade_create_user.gleam:27:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-test/snippets/upgrade_show_user.gleam:15:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none
-49 offense(s)
+test/snippets/answer_user_seven.gleam:26:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+38 offense(s)

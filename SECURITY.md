@@ -8,7 +8,7 @@
 
 ## What dream_quality Is
 
-dream_quality is a linter for Gleam source. It reads the Gleam files and the `dream_quality.toml` of the package you point it at, and prints what it finds. It opens no connections, runs none of the code it reads, and writes no files.
+dream_quality is a linter for Gleam source. It reads the Gleam files of the package you point it at, finds the package by its `gleam.toml`, and prints what it finds. It opens no connections, runs none of the code it reads, and writes no files.
 
 ## What dream_quality Is Responsible For
 
