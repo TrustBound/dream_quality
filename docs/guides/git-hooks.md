@@ -10,6 +10,7 @@ The hooks are a choice of each person. CI runs `check` with or without them.
 - [What the hooks do](#what-the-hooks-do)
 - [A commit with a new problem](#a-commit-with-a-new-problem)
 - [A commit that repairs a problem](#a-commit-that-repairs-a-problem)
+- [The message of a commit](#the-message-of-a-commit)
 - [When the check cannot run](#when-the-check-cannot-run)
 - [A hook that is there already](#a-hook-that-is-there-already)
 - [Standards in another module](#standards-in-another-module)
@@ -32,6 +33,7 @@ gleam run -m our_standards -- hook install
 hook install wrote the hooks of the module our_standards, for the package at the root of the repository.
 Wrote .git/hooks/pre-commit
 Wrote .git/hooks/post-commit
+Wrote .git/hooks/commit-msg
 Wrote .git/hooks/pre-push
 The scripts are in .git/dream_quality-hooks. hook remove deletes them.
 ```
@@ -46,6 +48,7 @@ The scripts are in .git/dream_quality-hooks. hook remove deletes them.
 | --- | --- |
 | `pre-commit` | Copies the staged files to a private folder in the Git folder, and runs the standards on that copy. A new problem stops the commit. When the run changes `STANDARDS.md` or the baseline, the hook stages the new text. |
 | `post-commit` | After `git commit <path>`, gives the normal index the files of the standards that went in the commit. |
+| `commit-msg` | Checks the message of the commit with the rules of messages of the staged standards. A problem stops the commit, and Git keeps the message. |
 | `pre-push` | Runs the check on each commit that the push sends. When it finds a problem, it says that CI will fail. It does not stop the push. |
 
 The check uses the staged files and the staged rules, not the files on disk. A change that you did not stage stays on disk, as it is.
@@ -79,6 +82,14 @@ dream_quality: updated standards_baseline/src/shop/cart.gleam.jsonl in this comm
 
 When your file on disk has other changes, the hook stages the new text, and the file on disk stays as it is.
 
+## The message of a commit
+
+When your standards have [rules of messages](writing-rules.md#write-a-rule-of-messages), the `commit-msg` hook runs `message` on the message of the commit. It cleans the message first, as Git does: it reads `commit.cleanup` and `core.commentChar`, and it removes the comment lines and the lines below the scissors line only when Git opened an editor. A merge is a `MergeCommit`, and a commit whose title starts with `fixup!` is a `FixupCommit`, so a rule of `Commit` does not read them.
+
+A message with a problem stops the commit, and the hook says where Git keeps the message. Change the message and commit again, or add a line `Nolint: Rule -- reason` to its body.
+
+The `pre-commit` hook also reads the commits that the branch has already. A commit that `--no-verify` made with a bad message stops the next commit, until you change it, such as with `git rebase -i`.
+
 ## When the check cannot run
 
 The hooks never stop your work for a problem of the tool. When the command `gleam` is missing, or the staged code does not build, the hook says why, and Git goes on. CI checks the commit.
@@ -95,6 +106,7 @@ A private build that is broken, such as after a move of the repository or a stop
 hook install wrote the hooks of the module our_standards, for the package at the root of the repository.
 Wrote .git/hooks/pre-commit
 Wrote .git/hooks/post-commit
+Wrote .git/hooks/commit-msg
 .git/hooks/pre-push is there already, and hook install did not change it. Add this line at its end, so that it runs after the other checks:
 dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/pre-push"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
 The scripts are in .git/dream_quality-hooks. hook remove deletes them.
@@ -109,6 +121,7 @@ hook install wrote the hooks of the module our_standards, for the package at the
 core.hooksPath is shared. Other people can share that folder, so hook install wrote nothing there. Add each line at the end of the hook of its name, so that it runs after the other checks:
 pre-commit: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/pre-commit"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
 post-commit: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/post-commit"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
+commit-msg: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/commit-msg"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
 pre-push: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/pre-push"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
 The scripts are in .git/dream_quality-hooks. hook remove deletes them.
 ```
@@ -133,9 +146,11 @@ gleam run -m our_standards -- hook remove
 ```text
 Deleted .git/hooks/pre-commit
 Deleted .git/hooks/post-commit
+Deleted .git/hooks/commit-msg
 Deleted .git/hooks/pre-push
 Deleted .git/dream_quality-hooks/pre-commit
 Deleted .git/dream_quality-hooks/post-commit
+Deleted .git/dream_quality-hooks/commit-msg
 Deleted .git/dream_quality-hooks/pre-push
 ```
 

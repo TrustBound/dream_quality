@@ -1,5 +1,5 @@
 //// `hook install` and `hook remove`: the Git hooks of the standards. A
-//// person runs `hook install`, and nothing else does. It writes three
+//// person runs `hook install`, and nothing else does. It writes four
 //// scripts in the Git folder, in `dream_quality-hooks`, and a small hook
 //// for each that runs its script. It never changes a hook that is there
 //// already, and never changes a setting of Git: then it shows the one line
@@ -58,7 +58,7 @@ const hook_usage =
   "hook takes install or remove. install takes --module=<name> when the module of the standards is not our_standards, such as --module=tools/standards"
 
 /// The names of the hooks, in the order of the output.
-const hook_names = ["pre-commit", "post-commit", "pre-push"]
+const hook_names = ["pre-commit", "post-commit", "commit-msg", "pre-push"]
 
 fn install_hooks(root: String, module module: String) -> HookAnswer {
   case prepare_install(root, module) {
@@ -355,6 +355,7 @@ fn get_template(name: String) -> String {
   case name {
     "pre-commit" -> pre_commit_script
     "post-commit" -> post_commit_script
+    "commit-msg" -> commit_message_script
     _ -> pre_push_script
   }
 }
@@ -620,5 +621,37 @@ check=\"$(dirname -- \"$0\")/pre-commit\"
 while read -r _ new _ _; do
   case $new in *[!0]*) \"$check\" push \"$new\" ;; esac
 done
+exit 0
+"
+
+/// The `commit-msg` script: it checks the message with the rules of the
+/// staged files.
+const commit_message_script =
+  "#!/bin/sh
+# Made by dream_quality with \"hook install\". \"hook remove\" deletes it.
+# It checks the message with the rules of the staged files.
+module=@MODULE@
+package=@PACKAGE@
+
+say() { printf 'dream_quality: %s\\n' \"$*\" >&2; }
+
+git_dir=$(git rev-parse --absolute-git-dir) || exit 0
+room=\"$git_dir/dream_quality\"
+[ -f \"$room/result\" ] || { say \"the message was not checked, because the pre-commit hook saved no result. Git goes on, and CI checks it.\"; exit 0; }
+case $1 in
+  /*) message=$1 ;;
+  *) message=\"$(pwd)/$1\" ;;
+esac
+(
+  unset $(git rev-parse --local-env-vars)
+  cd \"$room/tree/$package\" || exit 3
+  exec gleam run --no-print-progress -m \"$module\" -- message \"$message\" \\
+    --git-dir=\"$git_dir\" --package-path=\"$package\"
+) > \"$room/message.txt\" 2>&1
+code=$?
+[ $code = 0 ] && exit 0
+cat \"$room/message.txt\" >&2
+[ $code = 1 ] && { say \"the commit stops for its message. Git keeps the message in $message\"; exit 1; }
+say \"the message was not checked. Git goes on, and CI checks it.\"
 exit 0
 "

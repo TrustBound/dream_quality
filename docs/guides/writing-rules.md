@@ -8,6 +8,7 @@ Your team has standards that the optional rules do not check. A public function 
 - [Write a rule that sees all files](#write-a-rule-that-sees-all-files)
 - [Give a rule examples, a why and a link](#give-a-rule-examples-a-why-and-a-link)
 - [Give a finding a fix](#give-a-finding-a-fix)
+- [Write a rule of messages](#write-a-rule-of-messages)
 - [Add your rules to your standards](#add-your-rules-to-your-standards)
 - [How a rule works](#how-a-rule-works)
 - [What an AllFiles rule sees](#what-an-allfiles-rule-sees)
@@ -271,6 +272,76 @@ pub fn create_float_finding(file: File, type_: Span) -> Finding {
 A fix must remove the problem of its finding. When a run after the fix still finds that problem, `fix` writes nothing. Two fixes of one rule can share an edit, such as the names that they add to one import, and `fix` makes that edit one time.
 
 An edit can change another file than the file of the finding, such as the module that a function moves to. Its path is the path of a Gleam module of the package from the root, as `get_path` gives it, such as `src/shop/price.gleam`. A path to a file that the package does not have, a path with `..`, or a path to a file that is not a module stops `fix`, and the message names the rule. `fix` writes all the edits of one fix, or none.
+
+## Write a rule of messages
+
+A rule of messages reads the text that Git and the pull request give, not the files. Its check is `OnMessages(kinds, find)`. The function `find` gets one `Message` and the `Settings` of the rule, and returns one `MessageFinding` for each problem.
+
+### A rule of the branch name <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/branch_name_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{
+  type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
+  type Settings, BranchName, Message, OnMessages, SourceMessage,
+  create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
+}
+import gleam/list.{any}
+import gleam/string.{starts_with}
+
+/// Reports a branch whose name does not start with `feature/` or `fix/`.
+pub fn branch_name() -> Rule {
+  create_rule(
+    name: "Git.BranchName",
+    description: "A branch starts with feature/ or fix/.",
+    check: OnMessages([BranchName], find_wrong_branch),
+  )
+}
+
+/// The kinds of message that the rule reads: [BranchName].
+pub fn get_branch_kinds() -> List(MessageKind) {
+  get_message_kinds(branch_name())
+}
+
+/// The problems of the rule for the name of a branch.
+pub fn check_branch(name: String) -> List(Problem) {
+  let message = Message(kind: BranchName, title: name, body: "", author: "")
+  run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
+    branch_name(),
+  ])
+}
+
+fn find_wrong_branch(
+  message: Message,
+  _settings: Settings,
+) -> List(MessageFinding) {
+  case any(["feature/", "fix/"], starts_with(message.title, _)) {
+    True -> []
+    False -> [
+      create_message_finding(
+        line: 1,
+        message: "the name does not start with feature/ or fix/",
+      ),
+    ]
+  }
+}
+```
+
+- **The kinds.** `Commit`, `MergeCommit`, `FixupCommit`, `BranchName` and `PullRequest`. A rule gets only the kinds in its list. A commit with more than one parent is a `MergeCommit`. A commit whose title starts with `fixup!`, `squash!` or `amend!` is a `FixupCommit`.
+- **The message.** `title` is the first line, and `body` is the rest, after the empty line. For a branch, the title is the name and the body is empty. `author` is the name and the email of the author of a commit.
+- **The line.** `create_message_finding(line:, message:)` names a line of the message. The title is line 1, and the body starts at line 3. A line outside the message names the title.
+- **The place.** A problem names its message, not a file: `commit 1a2b3c4`, `branch fix-cart`, `pull request`, or `commit message`. The baseline keeps no problem of a message.
+- **Exceptions.** A line `Nolint: Rule -- reason` in the body covers the problems of that rule in that message. A line with no reason, or one that covers no problem, is a problem of the rules of the exceptions.
+- **Examples.** The first line of the `bad` and the `good` text of an example is the title, and the rest is the body. The kind is the first kind of the rule.
+
+`run_rules_on_messages(messages, rules)` runs rules of messages in the library. Each `SourceMessage` gives its place and its message.
+
+A full run and `check` read the messages from Git:
+
+- **The commits** that the branch adds to the base branch. On the base branch, there are none. `--commits=RANGE` gives another range.
+- **The branch name**, from the branch that Git checked out. `--branch=NAME` gives it when Git checked out no branch, as in many CI jobs. Without it, the run stops with exit code 2.
+- **The pull request**, only from `--pull-request=FILE`: a JSON file with a `title` and a `body`.
+
+A history that a shallow clone cut stops the run with exit code 2, because the run cannot read each commit of the branch. Fetch the whole history in CI, such as with `fetch-depth: 0`. The `commit-msg` hook checks one message before Git makes the commit, as [the Git hooks guide](git-hooks.md#the-message-of-a-commit) shows.
 
 ## Add your rules to your standards
 

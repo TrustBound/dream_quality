@@ -13,8 +13,10 @@ import dream_quality/internal/exceptions/exception_rules.{
 }
 import dream_quality/internal/exceptions/nolint.{
   type CommentProblem, type CommentProblemKind, type DefinitionLines,
-  type ExceptionComment, type Scan, DefinitionLines, GleamComments, NoDefinition,
-  NoReason, OneFile, OneLine, Repeated, ScanFile, UnknownRule, parse_exceptions,
+  type ExceptionComment, type RawComment, type Scan, DefinitionLines,
+  GleamComments, MessageTrailers, NoDefinition, NoReason, OneFile, OneLine,
+  RawComment, Repeated, ScanFile, UnknownRule, parse_comment_list,
+  parse_exceptions,
 }
 import dream_quality/internal/exceptions/text_comments.{parse_text_exceptions}
 import dream_quality/internal/files/glob
@@ -29,7 +31,7 @@ import gleam/dict.{type Dict, get}
 import gleam/int.{add, max, to_string}
 import gleam/list.{
   any, append, drop, filter, filter_map, flat_map, flatten, fold, group,
-  partition, reverse, sort, try_map, unique,
+  partition, reverse, sort, take, try_map, unique,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/result.{replace_error, try, unwrap}
@@ -50,6 +52,11 @@ type ModuleSnapshot {
     source: String,
     ast: Module,
   )
+}
+
+/// A rule that reads messages of one kind, with its check.
+type MessageCheck {
+  MessageCheck(rule: Rule, find: fn(Message, Settings) -> List(MessageFinding))
 }
 
 /// One file of a run after the run read it: a module with its syntax, or a
@@ -170,6 +177,71 @@ pub type Check {
     /// `create_text_finding`, or a whole file, with `create_file_finding`.
     find: fn(Texts, Settings) -> List(Finding),
   )
+  /// The check reads messages: the commits of a branch, the name of the
+  /// branch, or the title and the text of a pull request. It gets one
+  /// message in each call. A message has no file, so the baseline never
+  /// holds its problems.
+  OnMessages(
+    /// The kinds of message that the check reads. A message of another
+    /// kind does not go to the check.
+    kinds: List(MessageKind),
+    /// Gets one message and the settings of the rule, and gives one
+    /// finding for each problem, made with `create_message_finding`.
+    find: fn(Message, Settings) -> List(MessageFinding),
+  )
+}
+
+/// The kind of a message that a check of messages reads.
+pub type MessageKind {
+  /// A commit with one parent.
+  Commit
+  /// A commit with more than one parent. Git writes most of its message.
+  MergeCommit
+  /// A commit whose title starts with `fixup!`, `squash!` or `amend!`. A
+  /// later rebase removes it.
+  FixupCommit
+  /// The name of the branch. It is the title, and the body is empty.
+  BranchName
+  /// The title and the text of a pull request.
+  PullRequest
+}
+
+/// One message that a check reads. Its lines are the title, an empty
+/// line, and the lines of the body, so line 1 is the title and line 3 is
+/// the first line of the body.
+pub type Message {
+  /// One message.
+  Message(
+    /// What the message is.
+    kind: MessageKind,
+    /// The first line.
+    title: String,
+    /// The text after the empty line below the title. It is empty when the
+    /// message has only a title.
+    body: String,
+    /// The author as Git gives it, such as `Ada <ada@example.com>`. It is
+    /// empty for a branch and a pull request. Anybody can write any name,
+    /// so a rule that trusts it says so in its settings.
+    author: String,
+  )
+}
+
+/// A message that a run checks, with the place that its problems name.
+pub type SourceMessage {
+  /// One message.
+  SourceMessage(
+    /// The place that a problem names in place of a file, such as
+    /// `commit 1a2b3c4`, `branch feature/cart` or `pull request`.
+    place: String,
+    /// The message.
+    message: Message,
+  )
+}
+
+/// One problem that a check of messages finds: a line of the message, and
+/// what is wrong. Make one with `create_message_finding`.
+pub opaque type MessageFinding {
+  MessageFinding(line: Int, message: String)
 }
 
 /// Two sources for one path: a source that the rule must report, and a source
@@ -3026,8 +3098,198 @@ pub fn is_text_check(rule: Rule) -> Bool {
 pub fn get_text_paths(rule: Rule) -> List(String) {
   case rule.check {
     OnTexts(paths:, ..) -> paths
-    OnModules(..) -> []
+    OnModules(..) | OnMessages(..) -> []
   }
+}
+
+/// Makes a finding at a line of a message, counted from 1: line 1 is the
+/// title, and line 3 is the first line of the body.
+///
+/// Returns the finding. The run turns it into a problem with the name and
+/// the severity of the rule, at the place of the message. A line outside
+/// the message names the title.
+///
+/// ### A rule for the name of a branch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/branch_name_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
+///   type Settings, BranchName, Message, OnMessages, SourceMessage,
+///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
+/// }
+/// import gleam/list.{any}
+/// import gleam/string.{starts_with}
+///
+/// /// Reports a branch whose name does not start with `feature/` or `fix/`.
+/// pub fn branch_name() -> Rule {
+///   create_rule(
+///     name: "Git.BranchName",
+///     description: "A branch starts with feature/ or fix/.",
+///     check: OnMessages([BranchName], find_wrong_branch),
+///   )
+/// }
+///
+/// /// The kinds of message that the rule reads: [BranchName].
+/// pub fn get_branch_kinds() -> List(MessageKind) {
+///   get_message_kinds(branch_name())
+/// }
+///
+/// /// The problems of the rule for the name of a branch.
+/// pub fn check_branch(name: String) -> List(Problem) {
+///   let message = Message(kind: BranchName, title: name, body: "", author: "")
+///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
+///     branch_name(),
+///   ])
+/// }
+///
+/// fn find_wrong_branch(
+///   message: Message,
+///   _settings: Settings,
+/// ) -> List(MessageFinding) {
+///   case any(["feature/", "fix/"], starts_with(message.title, _)) {
+///     True -> []
+///     False -> [
+///       create_message_finding(
+///         line: 1,
+///         message: "the name does not start with feature/ or fix/",
+///       ),
+///     ]
+///   }
+/// }
+/// ```
+pub fn create_message_finding(
+  line line: Int,
+  message message: String,
+) -> MessageFinding {
+  MessageFinding(line:, message:)
+}
+
+/// Gets the kinds of message that a rule reads.
+///
+/// Returns the kinds of a rule with the check `OnMessages`, and an empty
+/// list for a rule that reads files.
+///
+/// ### A rule for the name of a branch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/branch_name_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
+///   type Settings, BranchName, Message, OnMessages, SourceMessage,
+///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
+/// }
+/// import gleam/list.{any}
+/// import gleam/string.{starts_with}
+///
+/// /// Reports a branch whose name does not start with `feature/` or `fix/`.
+/// pub fn branch_name() -> Rule {
+///   create_rule(
+///     name: "Git.BranchName",
+///     description: "A branch starts with feature/ or fix/.",
+///     check: OnMessages([BranchName], find_wrong_branch),
+///   )
+/// }
+///
+/// /// The kinds of message that the rule reads: [BranchName].
+/// pub fn get_branch_kinds() -> List(MessageKind) {
+///   get_message_kinds(branch_name())
+/// }
+///
+/// /// The problems of the rule for the name of a branch.
+/// pub fn check_branch(name: String) -> List(Problem) {
+///   let message = Message(kind: BranchName, title: name, body: "", author: "")
+///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
+///     branch_name(),
+///   ])
+/// }
+///
+/// fn find_wrong_branch(
+///   message: Message,
+///   _settings: Settings,
+/// ) -> List(MessageFinding) {
+///   case any(["feature/", "fix/"], starts_with(message.title, _)) {
+///     True -> []
+///     False -> [
+///       create_message_finding(
+///         line: 1,
+///         message: "the name does not start with feature/ or fix/",
+///       ),
+///     ]
+///   }
+/// }
+/// ```
+pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
+  case rule.check {
+    OnMessages(kinds:, ..) -> kinds
+    OnModules(..) | OnTexts(..) -> []
+  }
+}
+
+/// Runs the rules that read messages on each message, and applies the
+/// `Nolint: Rule -- reason` lines of each message.
+///
+/// Returns the problems, in the order of the messages. Each problem names
+/// the place of its message in place of a path. A rule that is off, or
+/// that does not read the kind of a message, finds nothing there. A
+/// `Nolint:` line covers the problems of its rule in that message. A line
+/// with no reason, for a rule that the run does not have, or that covers
+/// no problem is a problem of one of the four rules of the exceptions,
+/// when that rule is in `rules`.
+///
+/// ### A rule for the name of a branch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/branch_name_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
+///   type Settings, BranchName, Message, OnMessages, SourceMessage,
+///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
+/// }
+/// import gleam/list.{any}
+/// import gleam/string.{starts_with}
+///
+/// /// Reports a branch whose name does not start with `feature/` or `fix/`.
+/// pub fn branch_name() -> Rule {
+///   create_rule(
+///     name: "Git.BranchName",
+///     description: "A branch starts with feature/ or fix/.",
+///     check: OnMessages([BranchName], find_wrong_branch),
+///   )
+/// }
+///
+/// /// The kinds of message that the rule reads: [BranchName].
+/// pub fn get_branch_kinds() -> List(MessageKind) {
+///   get_message_kinds(branch_name())
+/// }
+///
+/// /// The problems of the rule for the name of a branch.
+/// pub fn check_branch(name: String) -> List(Problem) {
+///   let message = Message(kind: BranchName, title: name, body: "", author: "")
+///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
+///     branch_name(),
+///   ])
+/// }
+///
+/// fn find_wrong_branch(
+///   message: Message,
+///   _settings: Settings,
+/// ) -> List(MessageFinding) {
+///   case any(["feature/", "fix/"], starts_with(message.title, _)) {
+///     True -> []
+///     False -> [
+///       create_message_finding(
+///         line: 1,
+///         message: "the name does not start with feature/ or fix/",
+///       ),
+///     ]
+///   }
+/// }
+/// ```
+pub fn run_rules_on_messages(
+  messages: List(SourceMessage),
+  rules: List(Rule),
+) -> List(Problem) {
+  let known_names = get_rule_names(rules)
+  let running = filter(rules, is_on)
+  flat_map(messages, run_rules_on_message(_, rules: running, known_names:))
 }
 
 /// Turns a tool error into the error type of `dream_errors`.
@@ -3403,7 +3665,7 @@ fn get_text_path_problems(rule: Rule) -> List(RuleProblem) {
       paths
       |> filter(is_bad_text_path)
       |> list.map(InvalidTextPath(rule.name, _))
-    OnModules(..) -> []
+    OnModules(..) | OnMessages(..) -> []
   }
 }
 
@@ -3477,16 +3739,28 @@ fn run_check_on_example(
   source source: String,
 ) -> Result(List(Finding), Nil) {
   case rule.check {
-    OnModules(find:) -> {
-      use file <- result.map(parse_example(path, source))
-      find(Files([file]), rule.settings)
-    }
+    OnModules(find:) ->
+      parse_example(path, source)
+      |> result.map(run_find_on_example(_, find:, settings: rule.settings))
     OnTexts(find:, ..) ->
       Ok(find(
         Texts(files: [TextFile(path:, text: source)], paths: [path]),
         rule.settings,
       ))
+    OnMessages(kinds:, find:) ->
+      Ok(
+        find(parse_example_message(source, kinds), rule.settings)
+        |> list.map(create_example_finding(_, path)),
+      )
   }
+}
+
+fn run_find_on_example(
+  file: File,
+  find find: fn(Files, Settings) -> List(Finding),
+  settings settings: Settings,
+) -> List(Finding) {
+  find(Files([file]), settings)
 }
 
 /// Parses the source of an example. The rule problem names only the path
@@ -3722,14 +3996,25 @@ fn run_check(
   texts texts: #(List(#(TextFile, List(Rule))), List(String)),
 ) -> CheckRun {
   let start = get_microseconds()
-  let #(files, findings) = case rule.check {
-    OnModules(find:) -> {
-      let batches = get_check_batches(rule, all, checked)
-      #(
-        fold(batches, 0, add_batch_size),
-        flat_map(batches, run_find_on_files(_, find, rule.settings)),
-      )
-    }
+  let #(files, findings) = run_find(rule:, all:, checked:, texts:)
+  let microseconds = get_microseconds() - start
+  CheckRun(
+    work: RuleRun(name: rule.name, files:, microseconds:),
+    findings: list.map(findings, RuleFinding(rule: rule.name, finding: _)),
+  )
+}
+
+/// The count of files that the check of the rule read, and its findings. A
+/// rule of messages reads no file here: its messages come from Git.
+fn run_find(
+  rule rule: Rule,
+  all all: List(File),
+  checked checked: List(#(File, List(Rule))),
+  texts texts: #(List(#(TextFile, List(Rule))), List(String)),
+) -> #(Int, List(Finding)) {
+  case rule.check {
+    OnModules(find:) ->
+      run_find_on_modules(get_check_batches(rule, all, checked), find:, rule:)
     OnTexts(find:, ..) ->
       run_find_on_texts(
         filter_map(texts.0, get_text_for(_, rule)),
@@ -3737,11 +4022,18 @@ fn run_check(
         rule:,
         paths: texts.1,
       )
+    OnMessages(..) -> #(0, [])
   }
-  let microseconds = get_microseconds() - start
-  CheckRun(
-    work: RuleRun(name: rule.name, files:, microseconds:),
-    findings: list.map(findings, RuleFinding(rule: rule.name, finding: _)),
+}
+
+fn run_find_on_modules(
+  batches: List(List(File)),
+  find find: fn(Files, Settings) -> List(Finding),
+  rule rule: Rule,
+) -> #(Int, List(Finding)) {
+  #(
+    fold(batches, 0, add_batch_size),
+    flat_map(batches, run_find_on_files(_, find, rule.settings)),
   )
 }
 
@@ -4387,7 +4679,7 @@ fn is_text_rule_for(rule: Rule, skipped_rules: List(Rule)) -> Bool {
 fn is_text_rule(rule: Rule) -> Bool {
   case rule.check {
     OnTexts(..) -> True
-    OnModules(..) -> False
+    OnModules(..) | OnMessages(..) -> False
   }
 }
 
@@ -4861,4 +5153,175 @@ fn get_parse_error_byte(source: String, error: glance.Error) -> Int {
     UnexpectedToken(position:, ..) -> position.byte_offset
     UnexpectedEndOfInput -> byte.get_utf8_byte_count(source)
   }
+}
+
+/// The findings of one message, with the `Nolint:` lines of the message
+/// applied. A rule of the exceptions reports the wrong lines.
+fn run_rules_on_message(
+  source: SourceMessage,
+  rules rules: List(Rule),
+  known_names known_names: List(String),
+) -> List(Problem) {
+  let text = get_message_text(source.message)
+  let lines = split(text, "\n")
+  let reading = filter_map(rules, get_message_check(_, source.message.kind))
+  let reading_rules = list.map(reading, get_checked_rule)
+  apply_exceptions(
+    parse_comment_list(
+      get_trailers(lines, line: 1, byte: 0),
+      ScanFile(
+        known_rules: known_names,
+        strict_rules: get_rule_names(filter(reading_rules, is_forbidding)),
+        definitions: [],
+        line_count: list.length(lines),
+        syntax: MessageTrailers,
+      ),
+    ),
+    source: text,
+    path: source.place,
+    problems: flat_map(reading, find_message_problems(_, source:, lines:)),
+    ran_rules: append(
+      reading_rules,
+      filter(rules, is_exception_rule_for(_, [])),
+    ),
+  ).problems
+}
+
+fn get_message_check(
+  rule: Rule,
+  kind: MessageKind,
+) -> Result(MessageCheck, Nil) {
+  case rule.check {
+    OnMessages(kinds:, find:) ->
+      keep_kind(MessageCheck(rule:, find:), kinds:, kind:)
+    OnModules(..) | OnTexts(..) -> Error(Nil)
+  }
+}
+
+fn keep_kind(
+  check: MessageCheck,
+  kinds kinds: List(MessageKind),
+  kind kind: MessageKind,
+) -> Result(MessageCheck, Nil) {
+  case list.contains(kinds, kind) {
+    True -> Ok(check)
+    False -> Error(Nil)
+  }
+}
+
+fn get_checked_rule(check: MessageCheck) -> Rule {
+  check.rule
+}
+
+fn find_message_problems(
+  check: MessageCheck,
+  source source: SourceMessage,
+  lines lines: List(String),
+) -> List(Problem) {
+  check.find(source.message, check.rule.settings)
+  |> list.map(place_message_finding(
+    _,
+    rule: check.rule,
+    place: source.place,
+    lines:,
+  ))
+}
+
+/// A line outside the message names the title.
+fn place_message_finding(
+  finding: MessageFinding,
+  rule rule: Rule,
+  place place: String,
+  lines lines: List(String),
+) -> Problem {
+  let line = case finding.line > list.length(lines) {
+    True -> 1
+    False -> max(finding.line, 1)
+  }
+  let byte = fold(take(lines, line - 1), 0, add_line_bytes)
+  place_problem(
+    lines,
+    path: place,
+    rule: rule.name,
+    severity: rule.severity,
+    span: Span(start: byte, end: byte),
+    message: finding.message,
+  )
+}
+
+fn add_line_bytes(total: Int, line: String) -> Int {
+  total + byte.get_utf8_byte_count(line) + 1
+}
+
+/// The text of a message: the title, then an empty line and the body when
+/// there is a body.
+fn get_message_text(message: Message) -> String {
+  case message.body {
+    "" -> message.title
+    body -> message.title <> "\n\n" <> body
+  }
+}
+
+/// Each line that starts with `Nolint:` is an exception for the whole
+/// message.
+fn get_trailers(
+  lines: List(String),
+  line line: Int,
+  byte byte: Int,
+) -> List(RawComment) {
+  case lines {
+    [] -> []
+    [text, ..rest] ->
+      get_trailers(rest, line: line + 1, byte: add_line_bytes(byte, text))
+      |> add_trailer(text:, line:, byte:)
+  }
+}
+
+fn add_trailer(
+  trailers: List(RawComment),
+  text text: String,
+  line line: Int,
+  byte byte: Int,
+) -> List(RawComment) {
+  case text {
+    "Nolint:" <> body -> [
+      RawComment(
+        text: "nolint-file:" <> body,
+        byte:,
+        covered_line: line,
+        part_line: 0,
+      ),
+      ..trailers
+    ]
+    _ -> trailers
+  }
+}
+
+/// The source of an example of a check of messages: its first line is the
+/// title, and the text after the next line is the body. Its kind is the
+/// first kind that the check reads.
+fn parse_example_message(source: String, kinds: List(MessageKind)) -> Message {
+  let #(title, rest) = split_once(source, "\n") |> unwrap(#(source, ""))
+  Message(
+    kind: list.first(kinds) |> unwrap(Commit),
+    title:,
+    body: drop_first_line(rest),
+    author: "",
+  )
+}
+
+fn drop_first_line(text: String) -> String {
+  case split_once(text, "\n") {
+    Ok(#(_empty, body)) -> body
+    Error(Nil) -> ""
+  }
+}
+
+fn create_example_finding(finding: MessageFinding, path: String) -> Finding {
+  Finding(
+    path:,
+    place: AtLine(finding.line),
+    message: finding.message,
+    fixes: [],
+  )
 }

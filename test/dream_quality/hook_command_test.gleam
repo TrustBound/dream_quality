@@ -18,7 +18,7 @@ import simplifile.{
 pub fn tests() -> TestSuite {
   describe("the hook command", [
     group("hook", [
-      it("writes the three hooks and names the module", fn() {
+      it("writes the four hooks and names the module", fn() {
         {
           // Arrange
           let root =
@@ -185,6 +185,7 @@ echo mine
           "hook install wrote the hooks of the module our_standards, for the package at the root of the repository.
 .git/hooks/pre-commit runs the script already.
 .git/hooks/post-commit runs the script already.
+.git/hooks/commit-msg runs the script already.
 .git/hooks/pre-push runs the script already.
 The scripts are in .git/dream_quality-hooks. hook remove deletes them.",
         )
@@ -599,9 +600,11 @@ The scripts are in .git/dream_quality-hooks. hook remove deletes them.",
         |> be_equal(
           "Kept .git/hooks/pre-commit, because it is not the file that hook install writes.
 Deleted .git/hooks/post-commit
+Deleted .git/hooks/commit-msg
 Deleted .git/hooks/pre-push
 Deleted .git/dream_quality-hooks/pre-commit
 Deleted .git/dream_quality-hooks/post-commit
+Deleted .git/dream_quality-hooks/commit-msg
 Deleted .git/dream_quality-hooks/pre-push",
         )
         |> or_fail_with("Expected: keeps a hook that somebody changed")
@@ -639,9 +642,11 @@ Deleted .git/dream_quality-hooks/pre-push",
         |> be_equal(
           "Deleted .git/hooks/pre-commit
 Deleted .git/hooks/post-commit
+Deleted .git/hooks/commit-msg
 Deleted .git/hooks/pre-push
 Kept .git/dream_quality-hooks/pre-commit, because it is not the file that hook install writes.
 Deleted .git/dream_quality-hooks/post-commit
+Deleted .git/dream_quality-hooks/commit-msg
 Deleted .git/dream_quality-hooks/pre-push",
         )
         |> or_fail_with("Expected: keeps a script that somebody changed")

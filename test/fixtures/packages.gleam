@@ -17,9 +17,16 @@ pub fn get_current_directory() -> String
 
 /// Stops Git at `build/`, where each package of the tests is. Without it,
 /// Git finds the repository of this tool around a package that has no
-/// repository of its own, and a full run compares with its branch.
+/// repository of its own, and a full run compares with its branch. Git
+/// also reads no settings of this computer, and has a fixed author.
 pub fn keep_git_inside_build() -> Nil {
   set_env("GIT_CEILING_DIRECTORIES", get_current_directory() <> "/build")
+  set_env("GIT_CONFIG_GLOBAL", "/dev/null")
+  set_env("GIT_CONFIG_NOSYSTEM", "1")
+  set_env("GIT_AUTHOR_NAME", "Test")
+  set_env("GIT_AUTHOR_EMAIL", "test@example.com")
+  set_env("GIT_COMMITTER_NAME", "Test")
+  set_env("GIT_COMMITTER_EMAIL", "test@example.com")
 }
 
 /// The directory the discovery fixtures live under.

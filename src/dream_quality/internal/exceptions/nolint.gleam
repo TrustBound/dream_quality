@@ -111,6 +111,9 @@ pub type CommentSyntax {
   /// `# nolint:` and `# nolint-file:`, in TOML, YAML, shell, a Makefile
   /// and a Dockerfile.
   HashComments
+  /// `Nolint: Rule -- reason`, a line of a commit message or a pull
+  /// request. It covers the whole message.
+  MessageTrailers
 }
 
 /// One comment of a file: its text, the byte it starts at, the line that
@@ -425,11 +428,13 @@ fn get_comment_example(directive: String, syntax: CommentSyntax) -> String {
     GleamComments -> "// " <> directive <> " -- the reason"
     MarkdownComments -> "<!-- " <> directive <> " -- the reason -->"
     HashComments -> "# " <> directive <> " -- the reason"
+    MessageTrailers -> directive <> " -- the reason"
   }
 }
 
 fn get_directive_word(level: ExceptionLevel, syntax: CommentSyntax) -> String {
   case level, syntax {
+    _, MessageTrailers -> "Nolint: "
     OneLine, _ -> "nolint:"
     OneDefinition, MarkdownComments -> "nolint-section:"
     OneDefinition, _ -> "nolint-definition:"

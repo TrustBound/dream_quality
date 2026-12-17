@@ -59,6 +59,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Git hooks".
 - `--save-result=<file>` writes the files of the standards that a complete
   run wrote, so that a hook knows that the run gave an answer.
+- Rules of messages: `OnMessages(kinds, find)` checks commits, merge
+  commits, fixup commits, the name of the branch and pull requests, with
+  the types `MessageKind`, `Message` and `MessageFinding`. A full run and
+  `check` read the commits that the branch adds and the branch name from
+  Git. `--commits=<range>`, `--branch=<name>` and `--pull-request=<file>`
+  give them in CI. A line `Nolint: Rule -- reason` in a message is an
+  exception. The baseline keeps no problem of a message.
+  `run_rules_on_messages`, `get_message_kinds` and
+  `create_message_finding` give the same in the library. See the guide
+  "Writing rules".
+- `message <file>` checks one commit message, cleaned as Git cleans it.
+  `hook install` also writes the `commit-msg` hook, which runs it.
 - A baseline that the run cannot read shows the diagnostic, and the number
   of problems that the run did not compare, in place of each problem. The
   state `DocumentUnread` gives that number.

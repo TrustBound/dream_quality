@@ -70,14 +70,15 @@ try_both() {
   echo \"bad $b good $g\"
 }"
 
-/// Records the problem of `load`, writes the files of the standards, makes
-/// the first commit, and installs the hooks.
+/// Makes the repository, records the problem of `load`, writes the files
+/// of the standards, makes the first commit, and installs the hooks.
 const template_steps =
   "bad load > src/shop/cart.gleam && good save >> src/shop/cart.gleam
 good show > src/shop/page.gleam
+git init -q -b main || exit 1
 gleam run --no-print-progress -m our_standards -- baseline record Lint.NoNestedCase > /dev/null || exit 1
 gleam run --no-print-progress -m our_standards > /dev/null || exit 1
-git init -q -b main && git add -A && git commit -qm first || exit 1
+git add -A && git commit -qm first || exit 1
 gleam run --no-print-progress -m our_standards -- hook install > /dev/null"
 
 const shop_toml =
@@ -95,19 +96,36 @@ tom = \">= 2.1.0 and < 3.0.0\"
 "
 
 const shop_standards =
-  "import dream_quality/command.{run_command}
+  "import dream_quality.{
+  type Message, type MessageFinding, type Settings, Commit, OnMessages,
+  create_message_finding, create_rule,
+}
+import dream_quality/command.{run_command}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/standards.{
   add_rule, create_standards, set_baseline, set_document, set_paths,
 }
+import gleam/string
 
 pub fn main() -> Nil {
   create_standards()
   |> add_rule(no_nested_case(max_depth: 1))
+  |> add_rule(create_rule(
+    name: \"Git.NoWip\",
+    description: \"A commit is finished.\",
+    check: OnMessages([Commit], find_wip),
+  ))
   |> set_baseline(\"standards_baseline\")
   |> set_document(\"STANDARDS.md\")
   |> set_paths([\"src\"])
   |> run_command
+}
+
+fn find_wip(message: Message, _settings: Settings) -> List(MessageFinding) {
+  case string.starts_with(message.title, \"WIP\") {
+    True -> [create_message_finding(line: 1, message: \"the commit is not finished\")]
+    False -> []
+  }
 }
 "
 

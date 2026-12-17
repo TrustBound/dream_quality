@@ -33,6 +33,7 @@ import fixtures/fix_rules.{
   outside_file, price_one_to_two, rate_to_factor, text_file, touched_one_to_two,
   twice_one, unsafe_one_to_two,
 }
+import fixtures/message_rules.{every_kind, title_form}
 import fixtures/reporters.{create_line_reporter}
 import fixtures/rule_sets.{create_standards_with, get_core_rules}
 import fixtures/rules.{
@@ -52,6 +53,7 @@ import gleam/string.{drop_end, ends_with}
 import our_standards.{get_standards}
 import shop_standards.{create_shop_standards}
 import snippets/all_files_rule.{tested_module}
+import snippets/doc/branch_name_rule.{branch_name}
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/print_report.{print_report}
 import snippets/doc/team_reporter.{get_counted_standards}
@@ -110,6 +112,15 @@ pub type TestStandards {
   /// The standards of `BaselineStandards`, which compare with the branch
   /// `base_branch` in `check`.
   BranchStandards(root: String, base_branch: String)
+  /// The standards of `BaselineStandards`, with the rules of messages
+  /// `Git.TitleForm`, `Git.BranchName` and `Git.EveryKind`.
+  MessageStandards(root: String)
+  /// The standards of `BaselineStandards`, with the one rule of messages
+  /// `Git.TitleForm`, which reads commits and pull requests.
+  TitleStandards(root: String)
+  /// The standards of `BaselineStandards`, with the one rule of messages
+  /// `Git.BranchName`, which reads only the name of the branch.
+  BranchNameStandards(root: String)
   /// The standards of this repository.
   OurStandards
   /// These rules, with the root of the command.
@@ -352,6 +363,15 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     BaselineStandards(root:) -> get_baseline_standards(root)
     BranchStandards(root:, base_branch:) ->
       get_baseline_standards(root) |> set_base_branch(base_branch)
+    MessageStandards(root:) ->
+      get_baseline_standards(root)
+      |> add_rule(title_form())
+      |> add_rule(branch_name())
+      |> add_rule(every_kind())
+    TitleStandards(root:) ->
+      get_baseline_standards(root) |> add_rule(title_form())
+    BranchNameStandards(root:) ->
+      get_baseline_standards(root) |> add_rule(branch_name())
     PlainDocumentedStandards(root:) ->
       create_standards()
       |> add_rule(allowed_dependencies([]))

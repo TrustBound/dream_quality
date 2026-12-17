@@ -291,9 +291,27 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> contain_string(
-        "Git hook options, for a full run or check of the whole package. The first\ntwo go only together:\n  --git-dir=FOLDER",
+        "Git hook options, for a full run or check of the whole package, and for\nmessage. The first two go only together:\n  --git-dir=FOLDER",
       )
       |> or_fail_with("Expected the Git hook flags in the usage")
+    }),
+    it("names the flags of the rules of messages in the usage", fn() {
+      // Arrange
+      let arguments = ["--help"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> contain_string(
+        "  --commits=RANGE    Read the commits of this Git range, such as\n                     --commits=main..HEAD.\n  --branch=NAME",
+      )
+      |> or_fail_with("Expected the message flags in the usage")
     }),
     it("names SARIF, the OASIS standard, in the usage", fn() {
       // Arrange

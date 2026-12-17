@@ -4,7 +4,8 @@
 //// and not a silent choice.
 
 import gleam/int.{to_string}
-import gleam/list.{append, contains, length, reverse}
+import gleam/list.{append, contains, flatten, length, reverse}
+import gleam/option.{type Option, None, Some}
 import gleam/result.{try}
 import gleam/string.{starts_with}
 
@@ -55,6 +56,16 @@ pub type Parsed {
     /// The values of `--save-result`: the file where a full run or
     /// `check` saves its result, for a Git hook.
     save_results: List(String),
+    /// The values of `--commits`: the commits that the rules of messages
+    /// read, such as `a1b2c3d..HEAD`.
+    commits: List(String),
+    /// The values of `--branch`: the name of the branch.
+    branches: List(String),
+    /// The values of `--pull-request`: the JSON file of a pull request.
+    pull_requests: List(String),
+    /// The file of the word `message`: a commit message that the
+    /// `commit-msg` hook checks.
+    message: Option(String),
   )
 }
 
@@ -74,6 +85,7 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
   let #(before, after) = parse_separator(arguments)
   use <- refuse_init(before)
   use #(baseline, before) <- try(parse_baseline_word(before))
+  use #(message, before) <- try(parse_message_word(before))
   let #(word, flags) = parse_command_word(before)
   use parsed <- try(parse_flags(
     flags,
@@ -82,8 +94,9 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
       explain: word == ExplainWord,
       fix: word == FixWord,
       check: word == CheckWord,
-      writes: baseline == NoBaselineCommand && word != CheckWord,
+      writes: is_writing_run(baseline:, word:, message:),
       baseline:,
+      message:,
     ),
   ))
   check_parsed(add_after_separator(parsed, after))
@@ -113,6 +126,10 @@ pub const empty_parsed =
     git_dirs: [],
     package_paths: [],
     save_results: [],
+    commits: [],
+    branches: [],
+    pull_requests: [],
+    message: None,
   )
 
 /// The arguments before the first `--`, and after it.
@@ -139,6 +156,20 @@ fn parse_baseline_word(
         "baseline takes record <rule>, or rename <old> <new>. The name of a file is its path, such as src/shop/cart.gleam, and the name of a definition adds it after a colon, such as src/shop/cart.gleam:fn load_cart",
       )
     _ -> Ok(#(NoBaselineCommand, before))
+  }
+}
+
+/// The word `message` and its file, and the arguments after them.
+fn parse_message_word(
+  before: List(String),
+) -> Result(#(Option(String), List(String)), String) {
+  case before {
+    ["message", file, ..rest] -> Ok(#(Some(file), rest))
+    ["message"] ->
+      Error(
+        "message needs the file of a commit message, such as message .git/COMMIT_EDITMSG",
+      )
+    _ -> Ok(#(None, before))
   }
 }
 
@@ -231,6 +262,15 @@ fn parse_flags(
         Parsed(..parsed, save_results: [path, ..parsed.save_results]),
       )
     ["--save-result", ..] -> Error(save_result_needs_path)
+    ["--commits=" <> range, ..rest] ->
+      parse_flags(rest, Parsed(..parsed, commits: [range, ..parsed.commits]))
+    ["--branch=" <> name, ..rest] ->
+      parse_flags(rest, Parsed(..parsed, branches: [name, ..parsed.branches]))
+    ["--pull-request=" <> file, ..rest] ->
+      parse_flags(
+        rest,
+        Parsed(..parsed, pull_requests: [file, ..parsed.pull_requests]),
+      )
     ["--only", ..] -> Error(only_needs_name)
     ["--reporter", ..] -> Error(reporter_needs_name)
     [first, ..rest] -> parse_plain_argument(first, rest, parsed)
@@ -274,6 +314,8 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
       use _ <- try(check_check_paths(parsed))
       use _ <- try(check_git_flags(parsed))
       use _ <- try(check_save_result(parsed))
+      use _ <- try(check_message_flags(parsed))
+      use _ <- try(check_message_paths(parsed))
       use _ <- try(check_values(
         parsed.only,
         flag: "--only can name one rule",
@@ -330,12 +372,54 @@ fn check_save_result(parsed: Parsed) -> Result(Nil, String) {
     flag: "--save-result can name one file",
     empty: save_result_needs_path,
   ))
-  case parsed.save_results, is_hook_run(parsed) {
+  case parsed.save_results, is_saved_run(parsed) {
     [], _ | _, True -> Ok(Nil)
     _, False ->
       Error(
         "--save-result goes only with a full run or check of the whole package, with no word such as fix, explain or baseline, no path and no --only",
       )
+  }
+}
+
+/// `--commits`, `--branch` and `--pull-request` name one value each, and
+/// go only with a full run or `check`.
+fn check_message_flags(parsed: Parsed) -> Result(Nil, String) {
+  use _ <- try(check_values(
+    parsed.commits,
+    flag: "--commits can name one range",
+    empty: "--commits needs a range after =, such as --commits=a1b2c3d..HEAD",
+  ))
+  use _ <- try(check_values(
+    parsed.branches,
+    flag: "--branch can name one branch",
+    empty: "--branch needs a name after =, such as --branch=feature/cart",
+  ))
+  use _ <- try(check_values(
+    parsed.pull_requests,
+    flag: "--pull-request can name one file",
+    empty: "--pull-request needs a file after =, such as --pull-request=pull_request.json",
+  ))
+  check_message_run(parsed)
+}
+
+fn check_message_run(parsed: Parsed) -> Result(Nil, String) {
+  let given = flatten([parsed.commits, parsed.branches, parsed.pull_requests])
+  case given, is_full_run(parsed) {
+    [], _ | _, True -> Ok(Nil)
+    _, False ->
+      Error(
+        "--commits, --branch and --pull-request go only with a full run or check, with no word such as fix, explain, baseline or message",
+      )
+  }
+}
+
+/// The word `message` checks one message, and reads no file of the
+/// package.
+fn check_message_paths(parsed: Parsed) -> Result(Nil, String) {
+  case parsed.message, parsed.paths {
+    Some(_file), [_, ..] ->
+      Error("message checks one commit message, so it takes no path")
+    _, _ -> Ok(Nil)
   }
 }
 
@@ -354,6 +438,16 @@ fn check_git_run(parsed: Parsed) -> Result(Nil, String) {
 
 fn is_hook_run(parsed: Parsed) -> Bool {
   is_whole_package(parsed) && is_run_word(parsed)
+}
+
+/// A full run or `check` of the whole package saves a result.
+fn is_saved_run(parsed: Parsed) -> Bool {
+  is_whole_package(parsed) && is_full_run(parsed)
+}
+
+/// A full run or `check`: no word, or the word `check`.
+fn is_full_run(parsed: Parsed) -> Bool {
+  is_run_word(parsed) && parsed.message == None
 }
 
 /// No word, or the word `check`.
@@ -449,4 +543,17 @@ fn check_values(
         flag <> ", and it is given " <> to_string(length(values)) <> " times",
       )
   }
+}
+
+/// A full run writes the files of the standards. A baseline command, a
+/// check and a check of one commit message write none.
+fn is_writing_run(
+  baseline baseline: BaselineCommand,
+  word word: CommandWord,
+  message message: Option(String),
+) -> Bool {
+  !contains(
+    [baseline != NoBaselineCommand, word == CheckWord, message != None],
+    True,
+  )
 }

@@ -19,6 +19,7 @@ import dream_quality/hooks_test
 import dream_quality/init_test
 import dream_quality/input_test
 import dream_quality/markdown_test
+import dream_quality/messages_test
 import dream_quality/position_test
 import dream_quality/reporter_test
 import dream_quality/reporters_test
@@ -65,6 +66,7 @@ pub fn main() {
     check_test.tests(),
     hook_command_test.tests(),
     hooks_test.tests(),
+    messages_test.tests(),
     cli_test.tests(),
     command_test.tests(),
     rule_examples_test.tests(),

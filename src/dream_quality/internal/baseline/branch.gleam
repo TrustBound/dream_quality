@@ -72,7 +72,7 @@ pub fn find_branch_start(
   who who: String,
 ) -> Result(BranchStart, String) {
   use current <- try(
-    run_in(repository, ["rev-parse", "--abbrev-ref", "HEAD"])
+    run_in_repository(repository, ["rev-parse", "--abbrev-ref", "HEAD"])
     |> map_error(create_message(_, who <> " cannot read the branch from Git: ")),
   )
   case current == base_branch {
@@ -148,6 +148,19 @@ pub fn copy_commit(
   Ok(folder <> "/" <> repository.prefix)
 }
 
+/// Runs one Git command in the repository of the package, and gives its
+/// output.
+pub fn run_in_repository(
+  repository: Repository,
+  arguments: List(String),
+) -> Result(String, String) {
+  run_text(
+    "git",
+    arguments: get_git_arguments(repository, arguments),
+    folder: repository.folder,
+  )
+}
+
 fn find_work_tree(root: String, who: String) -> Result(Repository, String) {
   use folder <- try(
     run_git(["rev-parse", "--show-toplevel"], root)
@@ -207,7 +220,7 @@ fn find_start(
 ) -> Result(BranchStart, String) {
   use reference <- try(find_base_reference(repository, base_branch:, who:))
   use commit <- try(
-    run_in(repository, [
+    run_in_repository(repository, [
       "merge-base",
       reference,
       "HEAD",
@@ -224,7 +237,7 @@ fn find_start(
 /// The commits of a merge that is not committed yet: one line of
 /// `MERGE_HEAD` for each, and more than one for an octopus merge.
 fn get_merge_heads(repository: Repository) -> List(String) {
-  run_in(repository, [
+  run_in_repository(repository, [
     "rev-parse",
     "--path-format=absolute",
     "--git-path",
@@ -278,7 +291,7 @@ fn find_base_reference(
 }
 
 fn is_commit(repository: Repository, reference: String) -> Bool {
-  run_in(repository, [
+  run_in_repository(repository, [
     "rev-parse",
     "--verify",
     "--quiet",
@@ -361,18 +374,6 @@ fn is_line(line: String) -> Bool {
 
 fn run_git(arguments: List(String), folder: String) -> Result(String, String) {
   run_text("git", arguments:, folder:)
-}
-
-/// Runs one Git command in the repository of the package.
-fn run_in(
-  repository: Repository,
-  arguments: List(String),
-) -> Result(String, String) {
-  run_text(
-    "git",
-    arguments: get_git_arguments(repository, arguments),
-    folder: repository.folder,
-  )
 }
 
 /// The arguments of a Git command, after `--git-dir` when it is given.

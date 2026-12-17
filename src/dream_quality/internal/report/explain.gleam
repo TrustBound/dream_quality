@@ -2,10 +2,12 @@
 //// other texts share.
 
 import dream_quality.{
-  type Input, type Rule, type SettingValue, AllFiles, EachFile,
+  type Input, type MessageKind, type Rule, type SettingValue, AllFiles,
+  BranchName, Commit, EachFile, FixupCommit, MergeCommit, PullRequest,
   format_setting_value, get_description, get_exclude, get_include, get_input,
-  get_link, get_name, get_setting_description, get_setting_name,
-  get_setting_values, get_severity, get_text_paths, get_why, is_text_check,
+  get_link, get_message_kinds, get_name, get_setting_description,
+  get_setting_name, get_setting_values, get_severity, get_text_paths, get_why,
+  is_text_check,
 }
 import dream_quality/internal/report/lines.{join_lines}
 import dream_quality/severity.{type Severity, Off, Warn}
@@ -36,13 +38,13 @@ pub fn format_rule(rule: Rule) -> String {
   |> join("\n")
 }
 
-/// What the check of the rule gets: each file, all files, or the text
-/// files that it names, such as "reads gleam.toml".
+/// What the check of the rule gets: each file, all files, the text files
+/// that it names, such as "reads gleam.toml", or messages, such as
+/// "reads commits, pull requests".
 pub fn format_rule_input(rule: Rule) -> String {
-  case is_text_check(rule), get_text_paths(rule) {
-    False, _ -> format_input(get_input(rule))
-    True, [] -> "reads only the paths of the files of the package"
-    True, paths -> "reads " <> join(paths, ", ")
+  case get_message_kinds(rule) {
+    [] -> format_file_input(rule)
+    kinds -> "reads " <> join(map(kinds, format_message_kind), ", ")
   }
 }
 
@@ -78,6 +80,24 @@ pub fn format_severity(chosen: Severity) -> String {
     severity.Error -> "error"
     Warn -> "warn"
     Off -> "off"
+  }
+}
+
+fn format_message_kind(kind: MessageKind) -> String {
+  case kind {
+    Commit -> "commits"
+    MergeCommit -> "merge commits"
+    FixupCommit -> "fixup commits"
+    BranchName -> "the name of the branch"
+    PullRequest -> "pull requests"
+  }
+}
+
+fn format_file_input(rule: Rule) -> String {
+  case is_text_check(rule), get_text_paths(rule) {
+    False, _ -> format_input(get_input(rule))
+    True, [] -> "reads only the paths of the files of the package"
+    True, paths -> "reads " <> join(paths, ", ")
   }
 }
 

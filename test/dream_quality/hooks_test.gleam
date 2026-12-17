@@ -1415,6 +1415,207 @@ echo 'pub fn x( {' >> src/shop/page.gleam",
         |> or_fail_with("Expected: exit 0")
       }),
     ]),
+    group("the commit-msg hook", [
+      it("stops a commit whose message breaks a rule", fn() {
+        // Arrange
+        let root = create_hooked_repository("c1")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git commit -qm 'WIP: the page' > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1")
+        |> or_fail_with("Expected: exit 1")
+      }),
+      it("shows the problem of the message", fn() {
+        // Arrange
+        let root = create_hooked_repository("c2")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm 'WIP: the page'")
+
+        // Assert
+        output
+        |> should
+        |> contain_string(
+          "commit message:1:1: [Git.NoWip] the commit is not finished",
+        )
+        |> or_fail_with(
+          "Expected: commit message:1:1: [Git.NoWip] the commit is not finished",
+        )
+      }),
+      it("says where Git keeps the message", fn() {
+        // Arrange
+        let root = create_hooked_repository("c2b")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm 'WIP: the page'")
+
+        // Assert
+        output
+        |> should
+        |> contain_string(
+          "dream_quality: the commit stops for its message. Git keeps the message in ",
+        )
+        |> or_fail_with(
+          "Expected: dream_quality: the commit stops for its message. Git keeps the message in ",
+        )
+      }),
+      it("lets a message that breaks a rule pass with --no-verify", fn() {
+        // Arrange
+        let root = create_hooked_repository("c3")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git commit --no-verify -qm 'WIP: the page' > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it(
+        "stops an amend that gives the commit a message that breaks a rule",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("c4")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+good w >> src/shop/page.gleam
+git commit -qam 'fix: the page' > /dev/null 2>&1",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "git commit -q --amend -m 'WIP: the page' > /dev/null 2>&1; echo \"exit $?\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 1")
+          |> or_fail_with("Expected: exit 1")
+        },
+      ),
+      it("gives a merge to the rules of merge commits only", fn() {
+        // Arrange
+        let root = create_hooked_repository("c6")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb other
+good w >> src/shop/page.gleam
+git commit -qam 'fix: other' > /dev/null 2>&1
+git checkout -q main
+git checkout -qb feature
+good z >> src/shop/cart.gleam
+git commit -qam 'fix: cart' > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git merge -q --no-ff -m 'WIP: merge' other > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it(
+        "stops the next commit while the branch has a commit that breaks a rule",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("c7")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+git commit --no-verify -q --allow-empty -m 'WIP: the page'
+good w >> src/shop/page.gleam
+git add src",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm 'fix: the page' 2>&1")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("commit ")
+          |> or_fail_with("Expected: commit ")
+        },
+      ),
+      it("says that CI will fail for a pushed commit that breaks a rule", fn() {
+        // Arrange
+        let root = create_hooked_repository("c8")
+        let _arranged =
+          run_steps(
+            root,
+            "git init -q --bare ../test-hook-c8-remote
+git checkout -qb feature
+git commit --no-verify -q --allow-empty -m 'WIP: the page'",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git push -q ../test-hook-c8-remote feature 2>&1")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("CI will fail for this push")
+        |> or_fail_with("Expected: CI will fail for this push")
+      }),
+    ]),
     group("a repository", [
       it("puts the baseline in a commit in a linked worktree", fn() {
         // Arrange

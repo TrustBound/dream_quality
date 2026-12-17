@@ -13,9 +13,10 @@
 
 import dream_quality.{
   type Exception, type FileOutcome, type PackageFile, type Problem, type Rule,
-  type RulePackage, type RuleRun, AllFiles, CheckedFile, CheckedText, Exception,
-  FileOutcome, ListedFile, Problem, UncheckedFile, get_exclude, get_include,
-  get_input, get_package_rules, get_severity, get_text_paths, is_text_check,
+  type RulePackage, type RuleRun, type SourceMessage, AllFiles, CheckedFile,
+  CheckedText, Exception, FileOutcome, ListedFile, Problem, UncheckedFile,
+  get_exclude, get_include, get_input, get_message_kinds, get_package_rules,
+  get_severity, get_text_paths, is_text_check, run_rules_on_messages,
   run_rules_on_package, set_severity,
 }
 import dream_quality/internal/baseline/baseline_update.{
@@ -51,6 +52,10 @@ import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files
 import dream_quality/internal/files/text_walk.{walk_package}
 import dream_quality/internal/fix/runner.{type FixFlags, FixFlags, run_fixes}
+import dream_quality/internal/messages/read_messages.{
+  type MessageFlags, MessageFlags, no_message_flags, read_message_file,
+  read_messages,
+}
 import dream_quality/internal/report/explain.{format_rule, format_unknown_rule}
 import dream_quality/internal/report/rule_changes.{get_rule_changes}
 import dream_quality/internal/report/usage.{format_usage}
@@ -118,6 +123,10 @@ type Request {
     /// The file of `--save-result`, where the run saves its result for a
     /// Git hook.
     save_result: Option(String),
+    /// `--commits`, `--branch` and `--pull-request`.
+    messages: MessageFlags,
+    /// The file of the word `message`.
+    message: Option(String),
   )
 }
 
@@ -259,6 +268,8 @@ fn create_plain_request(chosen: Reporter) -> Request {
     check: False,
     git: None,
     save_result: None,
+    messages: no_message_flags,
+    message: None,
   )
 }
 
@@ -373,9 +384,64 @@ fn finish_saved(
 /// The check of a run that can start, or the result of a run that stopped.
 fn run_prepared(prepared: Result(Prepared, RunResult)) -> RunResult {
   case prepared {
-    Ok(ready) -> run_check(ready.run, ready.targets)
+    Ok(ready) -> run_ready(ready)
     Error(stopped) -> stopped
   }
+}
+
+/// The word `message` checks one commit message. Else the run checks the
+/// files of the package.
+fn run_ready(ready: Prepared) -> RunResult {
+  case ready.run.request.message {
+    Some(file) -> run_message(ready.run, file)
+    None -> run_check(ready.run, ready.targets)
+  }
+}
+
+/// The word `message`: the rules of messages check one commit message, as
+/// Git will commit it. No file of the package is read.
+fn run_message(run: PackageRun, file: String) -> RunResult {
+  let read = read_message_file(file, root: run.root, git: run.request.git)
+  create_result(
+    request: run.request,
+    standards: run.standards,
+    rules: [],
+    lint: LintRun(
+      ..empty_lint,
+      problems: run_rules_on_messages(
+        result.unwrap(read, []),
+        filter(run.rules, is_on),
+      ),
+      diagnostics: get_read_diagnostics(read),
+    ),
+  )
+}
+
+fn get_read_diagnostics(
+  read: Result(List(SourceMessage), String),
+) -> List(Diagnostic) {
+  case read {
+    Ok(_messages) -> []
+    Error(reason) -> [create_message_diagnostic(reason)]
+  }
+}
+
+/// The problems of the rules of messages, and why the run could not read
+/// some messages.
+fn check_messages(run: PackageRun) -> #(List(Problem), List(Diagnostic)) {
+  let rules = filter(run.rules, is_on)
+  let read =
+    read_messages(
+      rules |> flat_map(get_message_kinds) |> unique,
+      root: run.root,
+      git: run.request.git,
+      base_branch: standards.get_base_branch(run.standards),
+      flags: run.request.messages,
+    )
+  #(
+    run_rules_on_messages(read.messages, rules),
+    list.map(read.reasons, create_message_diagnostic),
+  )
 }
 
 /// The rules, the reporters and the rule of `--only` must be valid before
@@ -399,6 +465,12 @@ fn prepare_run(
       check: parsed.check,
       git: get_git_flags(parsed),
       save_result: first(parsed.save_results) |> from_result,
+      messages: MessageFlags(
+        commits: first(parsed.commits) |> from_result,
+        branch: first(parsed.branches) |> from_result,
+        pull_request: first(parsed.pull_requests) |> from_result,
+      ),
+      message: parsed.message,
     )
   let problems =
     flatten([
@@ -1014,18 +1086,20 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
       old_files: get_old_files(run, setup.mode),
     )
   option.map(setup.copy, delete_copy)
+  let #(message_problems, message_diagnostics) = check_messages(run)
   create_result(
     request: run.request,
     standards: run.standards,
     rules: found.rules,
     lint: LintRun(
       ..found.lint,
-      problems: baseline.failing,
+      problems: append(baseline.failing, message_problems),
       diagnostics: flatten([
         found.diagnostics,
         written.1,
         setup.diagnostics,
         baseline.diagnostics,
+        message_diagnostics,
       ]),
     ),
   )
