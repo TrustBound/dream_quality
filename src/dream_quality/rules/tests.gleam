@@ -11,7 +11,7 @@ import dream_quality.{
   get_module_name, get_source, get_syntax, get_texts, set_allowed_inputs,
   set_input, set_texts,
 }
-import dream_quality/internal/byte.{get_line_number}
+import dream_quality/internal/syntax/byte.{get_line_number}
 import dream_quality/internal/syntax/calls.{
   type ImportTable, type Target, create_import_table, get_last_segment,
   get_target, has_internal_attribute, is_listed,

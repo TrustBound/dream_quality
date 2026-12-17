@@ -10,7 +10,7 @@ import dream_quality.{
   PlaceOutsideFile, SettingBelowMinimum, SourceUnparseable,
 }
 import dream_quality/internal/cli/files.{create_read_diagnostic}
-import dream_quality/internal/discovery.{type DiscoveryError, format_error}
+import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
 import dream_quality/internal/report/explain.{format_input}
 import dream_quality/result.{type Diagnostic, Diagnostic, Place}
 import glance.{UnexpectedEndOfInput, UnexpectedToken}

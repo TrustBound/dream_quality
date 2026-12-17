@@ -19,7 +19,7 @@ import fixtures/standards_sets.{get_excluding_standards}
 import gleam/list.{map}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
-import matchers/run_cli_with.{run_cli_with_standards}
+import matchers/run_cli_with_standards.{run_cli_with_standards}
 
 pub fn tests() -> TestSuite {
   describe("finding the package", [

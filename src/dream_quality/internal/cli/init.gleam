@@ -3,8 +3,8 @@
 //// file that exists.
 
 import dream_quality.{byte_to_position}
-import dream_quality/internal/byte
-import dream_quality/internal/cli.{type CliOutcome, CliOutcome}
+import dream_quality/internal/cli/command_line.{type CliOutcome, CliOutcome}
+import dream_quality/internal/syntax/byte
 import glance.{
   type Definition, type Function, type Import, type Module,
   type UnqualifiedImport, Discarded, Named, NamedType, Public,

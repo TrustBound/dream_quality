@@ -6,7 +6,7 @@ import dream_quality.{
   type Exception, type Rule, AllFiles, set_input, set_name, set_severity,
   set_why,
 }
-import dream_quality/internal/cli.{run_with}
+import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/reporter.{type Reporter, create_reporter}
 import dream_quality/result.{
   type RunResult, get_exceptions, get_exit_code, get_problems,

@@ -6,7 +6,7 @@ import dream_quality.{
   type LintReport, type Problem, type Rule, byte_to_position, run_rules_on_file,
   run_rules_on_file_at, validate_rules,
 }
-import dream_quality/internal/cli.{CliOutcome, run_with}
+import dream_quality/internal/cli/command_line.{CliOutcome, run_with}
 import dream_quality/rules/code.{few_parameters}
 import dream_quality/severity.{Warn}
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}

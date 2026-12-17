@@ -2,7 +2,7 @@
 //// of their own check a package in another folder. Each path of the run is
 //// relative to that root.
 
-import dream_quality/internal/cli.{run_with}
+import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/standards.{
   type Standards, add_rule, create_standards, set_root,

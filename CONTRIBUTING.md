@@ -11,7 +11,7 @@ The tests use [dream_test](https://github.com/TrustBound/dream_test). Each test 
 
 - Each test is its own `it`, written out. Do not make tests from a list of cases.
 - A test name says what a user of the package gets, not which function runs.
-- Test through the public API: `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` and `validate_rules`. A test can also call the command line as a function, `run_with` in `dream_quality/internal/cli`. Nothing is public only for a test.
+- Test through the public API: `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` and `validate_rules`. A test can also call the command line as a function, `run_with` in `dream_quality/internal/cli/command_line`. Nothing is public only for a test.
 - Try to make the code fail. For a rule, test the code it must flag, the code it must accept, and the edges between them.
 - Every assertion is a matcher. A custom matcher goes in its own file in `test/matchers`, and is written so that other tests can use it.
 - Test data goes in `test/fixtures`.

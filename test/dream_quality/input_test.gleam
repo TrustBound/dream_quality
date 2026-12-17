@@ -28,7 +28,8 @@ import gleam/list.{append, map}
 import gleam/result
 import matchers/exit_code.{exit_code}
 import matchers/output.{output}
-import matchers/run_cli_with.{run_cli_with, run_cli_with_standards}
+import matchers/run_cli_with.{run_cli_with}
+import matchers/run_cli_with_standards.{run_cli_with_standards}
 import snippets/all_files_rule.{tested_module}
 
 const plain_source = "pub fn get_one() -> Int {\n  1\n}\n"

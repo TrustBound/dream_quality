@@ -15,6 +15,7 @@ import dream_test/unit.{describe, it}
 import fixtures/fix_rules.{no_float, one_to_zero_two, twice_insert, twice_one}
 import gleam/list.{length}
 import gleam/result.{map_error, try}
+import snippets/doc/sample_fix_titles.{list_fix_titles}
 import snippets/doc/sample_fixes.{show_fixed_import}
 
 pub fn tests() -> TestSuite {
@@ -552,6 +553,16 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(Ok("pub type Cart {\n  Cart(total: Int)\n}\n"))
       |> or_fail_with("Expected the Float to be an Int")
+    }),
+    it("gives the title of each fix of the example of get_fixes", fn() {
+      // Act
+      let titles = list_fix_titles()
+
+      // Assert
+      titles
+      |> should
+      |> be_equal(Ok(["Import length"]))
+      |> or_fail_with("Expected the one fix of list.length")
     }),
     it("gives the fixed source of the example of get_fixed_source", fn() {
       // Arrange

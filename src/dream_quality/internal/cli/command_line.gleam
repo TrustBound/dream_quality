@@ -22,17 +22,17 @@ import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
 import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
 }
-import dream_quality/internal/discovery.{get_package_root}
-import dream_quality/internal/exception_rules.{unused}
+import dream_quality/internal/exceptions/exception_rules.{unused}
+import dream_quality/internal/files/discovery.{get_package_root}
+import dream_quality/internal/files/glob.{is_match}
+import dream_quality/internal/files/rule_files
 import dream_quality/internal/fix/runner.{type FixFlags, FixFlags, run_fixes}
-import dream_quality/internal/glob.{is_match}
 import dream_quality/internal/report/agent.{format_agent}
 import dream_quality/internal/report/explain.{format_rule, format_unknown_rule}
+import dream_quality/internal/report/rule_changes.{get_rule_changes}
 import dream_quality/internal/report/sarif.{format_sarif}
 import dream_quality/internal/report/terminal.{format_terminal}
 import dream_quality/internal/report/usage.{format_usage}
-import dream_quality/internal/rule_changes.{get_rule_changes}
-import dream_quality/internal/rule_files
 import dream_quality/reporter.{type Reporter, create_reporter, format_result}
 import dream_quality/result.{
   type Diagnostic, type RuleResult, type RunResult, Diagnostic, RuleResult,

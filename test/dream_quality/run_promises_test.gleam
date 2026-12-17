@@ -7,7 +7,7 @@ import dream_quality.{
   create_rule, set_exclude, set_include, set_input, set_link, set_name,
   set_severity, set_why, validate_rules,
 }
-import dream_quality/internal/cli.{type CliOutcome, run_with}
+import dream_quality/internal/cli/command_line.{type CliOutcome, run_with}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{Off}
 import dream_quality/standards.{add_rule, create_standards}

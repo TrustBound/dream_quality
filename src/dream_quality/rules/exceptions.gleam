@@ -13,7 +13,7 @@ import dream_quality.{
   type Files, type Finding, type Rule, type Settings, OnModules, create_rule,
   set_why,
 }
-import dream_quality/internal/exception_rules
+import dream_quality/internal/exceptions/exception_rules
 
 /// Makes the rule `Exceptions.NoReason`: each `nolint` comment gives its
 /// reason after `--`.

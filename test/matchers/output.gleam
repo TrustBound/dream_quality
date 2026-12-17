@@ -1,6 +1,6 @@
 //// A matcher that reads the output off a CLI outcome.
 
-import dream_quality/internal/cli.{type CliOutcome}
+import dream_quality/internal/cli/command_line.{type CliOutcome}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 
 /// Pass on the run's output: the text of its reporter, exactly as the process

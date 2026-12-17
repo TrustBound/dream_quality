@@ -8,7 +8,7 @@ import dream_quality.{
   create_example, quality_error_to_dream_error, run_rules_on_file, set_examples,
   set_name, set_severity, validate_rules,
 }
-import dream_quality/internal/cli.{run_with}
+import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{Off}
 import dream_quality/standards.{add_rule, create_standards}

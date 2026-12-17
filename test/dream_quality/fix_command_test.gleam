@@ -2,7 +2,7 @@
 //// writes them only when each proof passes. Each test builds a small
 //// package with no dependency, so the command can build it.
 
-import dream_quality/internal/cli.{run_with}
+import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/rules/modules.{
   Imports, PrivateFunctions, PublicFunctions, Types, no_needless_qualification,
   order_in_file,

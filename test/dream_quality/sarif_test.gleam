@@ -3,7 +3,7 @@
 //// URI of a path, the braces of a message and the version of the tool.
 
 import dream_quality.{set_link}
-import dream_quality/internal/cli.{run_with}
+import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/standards.{type Standards, add_rule, create_standards}
 import dream_test/matchers.{be_equal, be_true, or_fail_with, should}
 import dream_test/suite.{type TestSuite}

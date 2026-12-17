@@ -103,6 +103,18 @@ type TestProof {
   NothingToTest
 }
 
+/// The fixes that one file makes in a round.
+type Chosen {
+  Chosen(path: String, rule: String, fixes: List(ProblemFix))
+}
+
+/// A file after a round: its fixes written, or held because two edits
+/// overlap.
+type Applied {
+  Written(chosen: Chosen)
+  Overlapping(chosen: Chosen)
+}
+
 /// What every step of a run shares.
 type FixRun {
   FixRun(
@@ -559,18 +571,6 @@ fn run_round(
       held: append(rounds.held, held),
     ),
   )
-}
-
-/// The fixes that one file makes in a round.
-type Chosen {
-  Chosen(path: String, rule: String, fixes: List(ProblemFix))
-}
-
-/// A file after a round: its fixes written, or held because two edits
-/// overlap.
-type Applied {
-  Written(chosen: Chosen)
-  Overlapping(chosen: Chosen)
 }
 
 fn is_written(applied: Applied) -> Bool {

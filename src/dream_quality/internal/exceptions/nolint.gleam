@@ -10,7 +10,7 @@
 //// comments: that is the place `gleam format` leaves alone. A comment after
 //// code covers the line that it shares with the code.
 
-import dream_quality/internal/byte.{get_utf8_byte_count, get_utf8_slice}
+import dream_quality/internal/syntax/byte.{get_utf8_byte_count, get_utf8_slice}
 import gleam/int.{to_string}
 import gleam/list.{append, contains, drop, length}
 import gleam/string.{split, split_once, trim}

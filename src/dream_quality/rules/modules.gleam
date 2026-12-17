@@ -10,14 +10,14 @@ import dream_quality.{
   get_module_name, get_path, get_source, get_syntax, get_texts,
   set_allowed_inputs, set_input, set_texts,
 }
-import dream_quality/internal/byte.{get_line_number}
+import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/fix/file_order.{
   type Placed, Placed, create_order_fix,
 }
 import dream_quality/internal/fix/imports.{
   type QualifiedUse, QualifiedUse, create_import_fixes,
 }
-import dream_quality/internal/glob.{is_match}
+import dream_quality/internal/syntax/byte.{get_line_number}
 import dream_quality/internal/syntax/calls.{
   get_last_segment, has_internal_attribute,
 }

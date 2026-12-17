@@ -6,7 +6,7 @@
 import dream_quality.{
   type Problem, type Rule, set_exclude, set_include, set_name,
 }
-import dream_quality/internal/cli.{run_with}
+import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }

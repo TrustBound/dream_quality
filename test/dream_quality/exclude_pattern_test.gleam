@@ -12,7 +12,7 @@ import fixtures/expected.{
 import fixtures/packages.{create_package_with}
 import fixtures/standards_sets.{get_excluding_standards}
 import matchers/output.{output}
-import matchers/run_cli_with.{run_cli_with_standards}
+import matchers/run_cli_with_standards.{run_cli_with_standards}
 
 /// A clean file that no exclude pattern of these tests matches, so each run
 /// checks a file.

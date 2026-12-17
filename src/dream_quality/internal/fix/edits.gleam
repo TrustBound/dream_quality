@@ -1,7 +1,7 @@
 //// Applies the edits of fixes to the text of one file.
 
 import dream_quality.{type Edit}
-import dream_quality/internal/byte.{get_utf8_byte_count, get_utf8_slice}
+import dream_quality/internal/syntax/byte.{get_utf8_byte_count, get_utf8_slice}
 import gleam/int.{compare}
 import gleam/list.{fold, reverse, sort, unique}
 import gleam/order.{type Order, Eq}

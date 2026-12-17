@@ -29,7 +29,7 @@ import fixtures/standards_sets.{
 import matchers/exit_code.{exit_code}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
-import matchers/run_cli_with.{run_cli_with_standards}
+import matchers/run_cli_with_standards.{run_cli_with_standards}
 import matchers/sarif_value.{sarif_value}
 import our_standards.{get_standards}
 

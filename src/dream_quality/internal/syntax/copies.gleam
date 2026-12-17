@@ -4,7 +4,7 @@
 //// parameter types, the same result type and the same body, and only the
 //// names of their parameters can differ.
 
-import dream_quality/internal/byte.{get_utf8_slice}
+import dream_quality/internal/syntax/byte.{get_utf8_slice}
 import dream_quality/internal/syntax/calls.{is_external}
 import dream_quality/internal/syntax/names.{get_assignment_text}
 import dream_quality/internal/syntax/tree.{walk_body_expressions}

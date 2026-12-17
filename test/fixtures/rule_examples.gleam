@@ -2,7 +2,7 @@
 //// the same way as the command, and reads the report that the docs show.
 
 import dream_quality.{type Rule}
-import dream_quality/internal/cli
+import dream_quality/internal/cli/command_line
 import dream_quality/standards.{add_rule, create_standards}
 import fixtures/packages.{create_package_with}
 import gleam/list
@@ -21,7 +21,8 @@ pub fn get_example_report(
 ) -> Result(#(Int, String), FileError) {
   use sources <- try(list.try_map(files, read_example_file))
   let root = create_package_with("rule-example-" <> name, sources)
-  let outcome = cli.run_with([root], create_standards() |> add_rule(rule))
+  let outcome =
+    command_line.run_with([root], create_standards() |> add_rule(rule))
   Ok(#(outcome.exit_code, string.replace(outcome.output, root <> "/", "")))
 }
 

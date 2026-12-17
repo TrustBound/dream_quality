@@ -7,7 +7,7 @@
 //// place, because two imports with one name do not compile.
 
 import dream_quality.{type Edit, type Fix, Edit, Fix, Safe}
-import dream_quality/internal/byte.{get_utf8_byte_count, get_utf8_slice}
+import dream_quality/internal/syntax/byte.{get_utf8_byte_count, get_utf8_slice}
 import dream_quality/internal/syntax/calls.{get_last_segment}
 import glance.{
   type Definition, type Import, type Span, type UnqualifiedImport, Named, Span,

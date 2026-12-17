@@ -7,13 +7,15 @@
 //// `dream_quality/rules/exceptions` check the `nolint` comments.
 
 import dream_errors.{type Error as DreamError, Failed, Unavailable}
-import dream_quality/internal/byte
-import dream_quality/internal/clock.{get_microseconds}
-import dream_quality/internal/exception_rules.{no_reason, repeated, unknown_rule}
-import dream_quality/internal/nolint.{
+import dream_quality/internal/engine/clock.{get_microseconds}
+import dream_quality/internal/exceptions/exception_rules.{
+  no_reason, repeated, unknown_rule,
+}
+import dream_quality/internal/exceptions/nolint.{
   type CommentProblem, type CommentProblemKind, type ExceptionComment, NoReason,
   Repeated, UnknownRule, parse_exceptions,
 }
+import dream_quality/internal/syntax/byte
 import dream_quality/severity.{type Severity}
 import glance.{
   type Module, type Span, Span, UnexpectedEndOfInput, UnexpectedToken,

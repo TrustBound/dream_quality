@@ -3,8 +3,8 @@
 //// folder. It never changes a file, and each file that it writes compiles:
 //// the files in test/snippets/init are what it writes.
 
-import dream_quality/internal/cli.{CliOutcome, run_with}
-import dream_quality/internal/init.{run_init}
+import dream_quality/internal/cli/command_line.{CliOutcome, run_with}
+import dream_quality/internal/cli/init.{run_init}
 import dream_quality/standards.{create_standards}
 import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}

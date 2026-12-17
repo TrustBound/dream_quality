@@ -4,7 +4,7 @@
 //// in the docs is compared with the rules in src.
 
 import dream_quality.{type Rule}
-import dream_quality/internal/cli.{run_with}
+import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }
@@ -524,7 +524,9 @@ fn get_expected(
 fn get_rule_names_in_src() -> Result(List(String), FileError) {
   use files <- try(get_files("src/dream_quality/rules"))
   use sources <- try(try_map(files, read))
-  use constants <- map(read("src/dream_quality/internal/exception_rules.gleam"))
+  use constants <- map(read(
+    "src/dream_quality/internal/exceptions/exception_rules.gleam",
+  ))
   sources
   |> flat_map(get_texts_between(_, before: "\n    name: \"", after: "\""))
   |> append(get_texts_between(constants, before: " = \"", after: "\""))

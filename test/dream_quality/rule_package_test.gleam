@@ -10,7 +10,7 @@ import dream_quality.{
   set_examples, set_exclude, set_include, set_input, set_int, set_link, set_name,
   set_severity, set_texts, set_why,
 }
-import dream_quality/internal/cli.{run_with}
+import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/rules/code.{few_parameters}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{

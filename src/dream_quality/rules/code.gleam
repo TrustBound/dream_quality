@@ -10,7 +10,7 @@ import dream_quality.{
   create_line_finding, create_rule, create_texts_setting, get_files, get_int,
   get_source, get_syntax, get_texts, set_int, set_texts,
 }
-import dream_quality/internal/byte.{
+import dream_quality/internal/syntax/byte.{
   count_line_breaks, get_line_number, get_utf8_slice,
 }
 import dream_quality/internal/syntax/calls.{
@@ -28,7 +28,7 @@ import dream_quality/internal/syntax/paths.{
 import dream_quality/internal/syntax/tree.{
   walk_body_expressions, walk_module_expressions, walk_module_statements,
 }
-import dream_quality/internal/walker.{
+import dream_quality/internal/syntax/walker.{
   get_dropped_reason_spans, get_nested_case_spans, walk_case_sites,
 }
 import glance.{

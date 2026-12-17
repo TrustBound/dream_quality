@@ -12,14 +12,14 @@ import dream_quality.{
   byte_to_position, get_name, get_severity, get_text_paths, run_rules_on_sources,
   validate_rules,
 }
-import dream_quality/internal/byte.{get_utf8_byte_count}
 import dream_quality/internal/cli/diagnostics.{
   format_lint_error, format_rule_problem,
 }
-import dream_quality/internal/exception_rules.{names}
+import dream_quality/internal/exceptions/exception_rules.{names}
+import dream_quality/internal/files/rule_files.{is_skipped}
 import dream_quality/internal/fix/edits.{apply_edits}
 import dream_quality/internal/report/lines.{format_diagnostic, join_lines}
-import dream_quality/internal/rule_files.{is_skipped}
+import dream_quality/internal/syntax/byte.{get_utf8_byte_count}
 import dream_quality/rules/exceptions.{get_exception_rules}
 import dream_quality/severity.{Off}
 import glance.{Span}
@@ -252,6 +252,33 @@ pub fn run_rule(sample: Sample, rule: Rule) -> Result(SampleRun, SampleError) {
 /// Returns each fix with the problem that it removes, in the order of the
 /// files and the problems. A problem that a `nolint` comment covers has no
 /// fix here.
+///
+/// ### List the fixes of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_fix_titles.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type ProblemFix}
+/// import dream_quality/rules/modules.{no_needless_qualification}
+/// import dream_quality/sample.{
+///   type SampleError, create_sample, get_fixes, run_rule,
+/// }
+/// import gleam/list
+/// import gleam/result.{map}
+///
+/// /// Runs a rule on a sample, and gives the title of each fix.
+/// pub fn list_fix_titles() -> Result(List(String), SampleError) {
+///   create_sample(
+///     path: "src/shop/cart.gleam",
+///     source: "import gleam/list\n\npub fn get_count(items: List(Int)) -> Int {\n  list.length(items)\n}\n",
+///   )
+///   |> run_rule(no_needless_qualification())
+///   |> map(get_fixes)
+///   |> map(list.map(_, get_fix_title))
+/// }
+///
+/// fn get_fix_title(found: ProblemFix) -> String {
+///   found.fix.title
+/// }
+/// ```
 pub fn get_fixes(run: SampleRun) -> List(ProblemFix) {
   run.fixes
 }

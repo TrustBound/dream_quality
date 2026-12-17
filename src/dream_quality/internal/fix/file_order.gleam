@@ -5,7 +5,7 @@
 //// belongs to no single definition.
 
 import dream_quality.{type Fix, Edit, Fix, Safe}
-import dream_quality/internal/byte.{
+import dream_quality/internal/syntax/byte.{
   get_line_number, get_utf8_byte_count, get_utf8_slice,
 }
 import glance.{type Span, Span}

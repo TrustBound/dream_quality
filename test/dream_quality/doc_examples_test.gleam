@@ -8,7 +8,7 @@ import dream_quality.{
   UncheckedFile, ValueChange, format_setting_value, get_name, get_setting_values,
   run_rules_on_file, run_rules_on_package, set_input, validate_rules,
 }
-import dream_quality/internal/cli.{run_with}
+import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/reporter
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{get_problems, run_rule, validate_problems}

@@ -33,7 +33,8 @@ import gleam/string.{contains, split}
 import matchers/exit_code.{exit_code}
 import matchers/have_problems.{have_problems}
 import matchers/output.{output}
-import matchers/run_cli_with.{run_cli_with, run_cli_with_standards}
+import matchers/run_cli_with.{run_cli_with}
+import matchers/run_cli_with_standards.{run_cli_with_standards}
 
 pub fn tests() -> TestSuite {
   describe("rules that read texts", [
