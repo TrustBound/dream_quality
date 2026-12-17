@@ -14,8 +14,9 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   BlankStandards, BuiltStandards, CountReporter, EveryModuleAllFiles,
-  ExceptionsStandards, ExitReporter, GroupsStandards, LineRule, ListedReporter,
-  MessageRule, NoErrorDiscard, NoNestedCase, ReasonsReporter, run_in_vm,
+  ExceptedStandards, ExceptionsStandards, ExitReporter, GroupsStandards,
+  LineRule, ListedReporter, MessageRule, NoErrorDiscard, NoNestedCase,
+  ReasonsReporter, run_in_vm,
 }
 import fixtures/golden_files.{
   mask_times, parse_sarif, read_golden, read_golden_sarif,
@@ -674,6 +675,61 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(expected)
         |> or_fail_with("Expected the output in test/golden/only_off.txt")
+      }),
+      it(
+        "reports no gone file of an exception for a rule that --only leaves out",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("only-gone-other", [#("src/a.gleam", clean)])
+          let standards =
+            ExceptedStandards(
+              rules: [NoNestedCase(max_depth: 1), NoErrorDiscard],
+              root:,
+              exceptions: [#("Lint.NoNestedCase", "src/gone.gleam")],
+            )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["--only=Lint.NoErrorDiscard"], standards:)
+
+          // Assert
+          outcome.output
+          |> should
+          |> be_equal(
+            "Not run: Lint.NoNestedCase. Only a part of the rules ran.\nNo problems.",
+          )
+          |> or_fail_with(
+            "Expected no report for the exception of a rule that did not run",
+          )
+        },
+      ),
+      it("reports a gone file of an exception for the rule of --only", fn() {
+        // Arrange
+        let root =
+          create_package_with("only-gone-same", [#("src/a.gleam", clean)])
+        let standards =
+          ExceptedStandards(
+            rules: [NoNestedCase(max_depth: 1), NoErrorDiscard],
+            root:,
+            exceptions: [#("Lint.NoNestedCase", "src/gone.gleam")],
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["--only=Lint.NoNestedCase"], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "Exceptions.Unused, 1 error\n  When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.\n"
+          <> root
+          <> "/src/gone.gleam: [Exceptions.Unused] the exception of the standards for Lint.NoNestedCase names a file that the package does not have: correct the path, or remove its add_exception\n\nNot run: Lint.NoErrorDiscard. Only a part of the rules ran.\n1 problem.",
+        )
+        |> or_fail_with(
+          "Expected the exception of the gone file under Exceptions.Unused",
+        )
       }),
       it("says why --only cannot run Exceptions.Unused alone", fn() {
         // Arrange
