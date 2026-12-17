@@ -55,7 +55,46 @@ pub type ModuleKind {
 /// One place in a file that a check reports, with its message. A check makes
 /// one with `create_finding` or `create_line_finding`, for a file that it got.
 pub opaque type Finding {
-  Finding(path: String, place: Place, message: String)
+  Finding(path: String, place: Place, message: String, fixes: List(Fix))
+}
+
+/// A change of the source that removes the problem of a finding. The
+/// command `fix` makes it in a copy of the package, proves it there, and
+/// then writes it.
+pub type Fix {
+  /// One fix.
+  Fix(
+    /// What the fix does, in a few words, as "Import map".
+    title: String,
+    /// What the command must prove before it writes the fix.
+    safety: Safety,
+    /// The changes of the source. The fix needs each of them.
+    edits: List(Edit),
+  )
+}
+
+/// What a fix can change, and so what the command `fix` proves first.
+pub type Safety {
+  /// The fix changes no compiled code and no public interface. `fix`
+  /// makes it after it proves both in a copy of the package.
+  Safe
+  /// The fix can change what the code does or what its users see.
+  /// `fix --unsafe` makes it after it proves that the code compiles.
+  Unsafe(because: String)
+}
+
+/// One change of a source: the text in place of the bytes of `span`. An
+/// empty span inserts the text.
+pub type Edit {
+  /// One change.
+  Edit(
+    /// The path of the file, as `get_path` gives it.
+    path: String,
+    /// The bytes that the text replaces.
+    span: Span,
+    /// The new text.
+    text: String,
+  )
 }
 
 /// Where a finding is: bytes of the source, or a whole line.
@@ -148,7 +187,7 @@ pub fn create_finding(
   at span: Span,
   message message: String,
 ) -> Finding {
-  Finding(path: get_path(file), place: AtSpan(span), message: message)
+  Finding(path: get_path(file), place: AtSpan(span), message:, fixes: [])
 }
 
 /// Makes a finding on a whole line of a file, for a check that reads the
@@ -205,7 +244,38 @@ pub fn create_line_finding(
   line line: Int,
   message message: String,
 ) -> Finding {
-  Finding(path: get_path(file), place: AtLine(line), message: message)
+  Finding(path: get_path(file), place: AtLine(line), message:, fixes: [])
+}
+
+/// Adds a fix to a finding. The command `fix` makes a fix of a finding
+/// that no `nolint` comment covers. A safe fix needs no flag. An unsafe fix
+/// needs `--unsafe`.
+///
+/// Returns the finding with the fix after its other fixes.
+///
+/// ### A finding with a fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/fix/count_cents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type File, type Finding, Edit, Fix, Unsafe, add_fix, create_finding, get_path,
+/// }
+/// import glance.{type Span}
+///
+/// /// A finding on a `Float` total, with a fix that makes the type `Int`. The
+/// /// fix changes the API, so it runs only with `fix --unsafe`.
+/// pub fn create_float_finding(file: File, type_: Span) -> Finding {
+///   create_finding(file, at: type_, message: "this total is a Float")
+///   |> add_fix(
+///     Fix(
+///       title: "Count cents",
+///       safety: Unsafe(because: "the type of the field changes"),
+///       edits: [Edit(path: get_path(file), span: type_, text: "Int")],
+///     ),
+///   )
+/// }
+/// ```
+pub fn add_fix(finding: Finding, fix: Fix) -> Finding {
+  Finding(..finding, fixes: list.append(finding.fixes, [fix]))
 }
 
 /// A rule: a name, a description, a check and its settings, with the severity,
@@ -2641,7 +2711,7 @@ pub fn create_text_finding(
   line line: Int,
   message message: String,
 ) -> Finding {
-  Finding(path: file.path, place: AtLine(line), message: message)
+  Finding(path: file.path, place: AtLine(line), message:, fixes: [])
 }
 
 /// Gets the paths that a rule reads as text.
@@ -3213,6 +3283,20 @@ pub type LintReport {
     problems: List(Problem),
     /// The problems that a `nolint` comment covers, each with its reason.
     exceptions: List(Exception),
+    /// The fixes of the problems, in the order of the problems. A problem
+    /// that a `nolint` comment covers has none here.
+    fixes: List(ProblemFix),
+  )
+}
+
+/// A fix of one problem of a report.
+pub type ProblemFix {
+  /// One fix.
+  ProblemFix(
+    /// The problem that the fix removes.
+    problem: Problem,
+    /// The fix.
+    fix: Fix,
   )
 }
 
@@ -3683,10 +3767,17 @@ fn create_file_report(
         source:,
         rule_findings: get_path_findings(run, path:),
       ))
-      LintReport(source:, problems:, exceptions: [])
+      LintReport(source:, problems:, exceptions: [], fixes: [])
     }
     _, LoadedModule(snapshot) ->
-      Ok(LintReport(source: snapshot.source, problems: [], exceptions: []))
+      Ok(
+        LintReport(
+          source: snapshot.source,
+          problems: [],
+          exceptions: [],
+          fixes: [],
+        ),
+      )
   }
 }
 
@@ -3729,7 +3820,33 @@ fn create_lint_report(
     source: snapshot.source,
     problems: covered.problems,
     exceptions: covered.exceptions,
+    fixes: covered.problems
+      |> list.flat_map(get_problem_fixes(_, rule_findings))
+      |> list.unique,
   )
+}
+
+/// The fixes of the findings of the rule of the problem at its span. Two
+/// findings at one place with one message make two problems that are the
+/// same, so the report keeps each fix of them once.
+fn get_problem_fixes(
+  problem: Problem,
+  rule_findings: List(RuleFinding),
+) -> List(ProblemFix) {
+  rule_findings
+  |> list.filter(is_finding_of_problem(_, problem))
+  |> list.flat_map(get_finding_fixes)
+  |> list.map(ProblemFix(problem:, fix: _))
+}
+
+fn is_finding_of_problem(rule_finding: RuleFinding, problem: Problem) -> Bool {
+  rule_finding.rule == problem.rule
+  && rule_finding.finding.place == AtSpan(problem.span)
+  && rule_finding.finding.message == problem.message
+}
+
+fn get_finding_fixes(rule_finding: RuleFinding) -> List(Fix) {
+  rule_finding.finding.fixes
 }
 
 /// The problems after the `nolint` comments, and the problems that the

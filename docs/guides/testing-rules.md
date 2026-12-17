@@ -10,6 +10,7 @@ The kit runs one rule on sample code in memory. It runs the rule the same way as
 - [Write the tests](#write-the-tests)
 - [Read a failed test](#read-a-failed-test)
 - [Test a rule that compares files](#test-a-rule-that-compares-files)
+- [Test a fix](#test-a-fix)
 - [Test without Dream Test](#test-without-dream-test)
 - [How the kit runs a rule](#how-the-kit-runs-a-rule)
 - [Try to make the rule fail](#try-to-make-the-rule-fail)
@@ -286,6 +287,32 @@ pub fn expect_source_problem() -> ExpectedProblem {
 ```
 
 A rule that forgets `set_input(AllFiles)` fails its test, because each call then gets one file, as in a real run.
+
+## Test a fix
+
+`get_fixed_source` makes the fixes of a run on a file of the sample, as the command `fix` makes them in one round, and gives the new source. It does not format the source, and it does not build it: the command `fix` does that. `get_fixes` gives each fix with its problem.
+
+### Test the fix of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_fixes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/rules/modules.{no_needless_qualification}
+import dream_quality/sample.{
+  type SampleError, create_sample, get_fixed_source, run_rule,
+}
+import gleam/result
+
+/// Runs a rule on a sample, makes its fixes, and gives the new source.
+pub fn show_fixed_import() -> Result(String, SampleError) {
+  create_sample(
+    path: "src/shop/cart.gleam",
+    source: "import gleam/list\n\npub fn get_count(items: List(Int)) -> Int {\n  list.length(items)\n}\n",
+  )
+  |> run_rule(no_needless_qualification())
+  |> result.try(get_fixed_source(_, path: "src/shop/cart.gleam"))
+}
+```
+
+The result is an error with `NoSuchFile` when the sample has no file at the path, and with `EditsOverlap` when two edits in the file overlap.
 
 ## Test without Dream Test
 

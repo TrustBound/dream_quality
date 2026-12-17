@@ -1501,6 +1501,8 @@ src/order_in_file.gleam:8:1: [Modules.Order] this is a type, and it comes after 
 
 The parts are `Imports`, `Types` (custom types and type aliases), `Constants`, `PublicFunctions` and `PrivateFunctions`. A part that is not on the list can be anywhere, and so can a function with `@internal`: it is public, but not in the docs, and the order does not say where it goes. The rule reports each definition that comes after a part that the list puts later.
 
+**The fix.** The command `fix` moves each definition to the place of its part, with the comments and the attributes right above it. Definitions of one part keep their order. A function with `@internal` goes with the definition after it. The rule gives no fix when other text is between two definitions, such as a section line or a comment with a blank line under it, because that text belongs to no single definition. It also gives no fix when two definitions share a line. See [Fix problems](guides/configuration.md#fix-problems).
+
 ## Modules.NoModuleAndFolder
 
 - **Turn it on when** your team wants one place for each subject, so that a reader knows where to look.
@@ -1610,6 +1612,8 @@ src/no_needless_qualification.gleam:6:3: [Imports.NoNeedlessQualification] list.
 ```
 
 These names clash: each name that the file gives anywhere (a function, a constant, a type, a constructor, a field, a label, a parameter, a variable), each name that an import gives, each module name, the names that Gleam always has, as `Ok` and `Int`, and the same name through another module. The rule takes no risk: a field with the same name also counts as a clash. When a name of the file, such as a variable `list`, hides a module name, `list.size` can be a field of the variable, so the rule skips that module.
+
+**The fix.** The command `fix` writes the name without its module, and adds the name to the import: `type Option` for a type, and `Some` or `map` for a value. It gives no fix when the import already holds the name under another name, as in `{length as count}`, or when the text of the import holds a comment, because a fix could move the comment. See [Fix problems](guides/configuration.md#fix-problems).
 
 ## Imports.Forbidden
 

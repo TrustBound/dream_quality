@@ -21,6 +21,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The opaque `Finding`, made by `create_finding` at a span or by
   `create_line_finding` on a line. A finding at a place that is not in its
   file is the error `PlaceOutsideFile`.
+- Fixes: `add_fix` gives a finding a `Fix(title:, safety:, edits:)`, where
+  each `Edit(path:, span:, text:)` puts a text in place of the bytes of a
+  span. The safety is `Safe` or `Unsafe(because:)`. A `LintReport` holds
+  the fixes of its problems as `ProblemFix` values. A problem that a
+  `nolint` comment covers has no fix.
+- The word `fix`: it makes the safe fixes in a copy of the package, in
+  rounds, until a run finds no fix. It writes the changed files only when
+  the copy compiles with no new warning, has the same compiled code and the
+  same public interface, has no rule with more problems in a file, and has
+  the same comment lines. `--show` writes nothing, `--rule=RULE` makes the
+  fixes of one rule, `--unsafe` also makes the unsafe fixes, and
+  `--allow-uncommitted` writes to files that Git has not committed.
+- The fixes of `Modules.Order` and `Imports.NoNeedlessQualification`.
+- `get_fixes` and `get_fixed_source` in the test kit, and the sample errors
+  `NoSuchFile` and `EditsOverlap`.
 - A link, a why and examples on a rule: `set_link`, `set_why` and
   `set_examples` with `create_example(path:, bad:, good:)`. `get_link` and
   `get_why` read them back.

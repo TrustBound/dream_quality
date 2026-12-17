@@ -23,6 +23,7 @@ import dream_quality/internal/cli/files.{
 }
 import dream_quality/internal/discovery
 import dream_quality/internal/exception_rules
+import dream_quality/internal/fix/runner.{type FixFlags, FixFlags}
 import dream_quality/internal/glob
 import dream_quality/internal/report/agent
 import dream_quality/internal/report/explain
@@ -38,7 +39,7 @@ import dream_quality/result.{
 import dream_quality/severity
 import dream_quality/standards.{type Standards}
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/string
@@ -66,6 +67,7 @@ type Request {
     timed: Bool,
     exceptions: Bool,
     only: List(String),
+    fix: Option(FixFlags),
   )
 }
 
@@ -78,6 +80,7 @@ fn create_plain_request(chosen: Reporter) -> Request {
     timed: False,
     exceptions: False,
     only: [],
+    fix: None,
   )
 }
 
@@ -215,6 +218,7 @@ fn run_checked(parsed: Parsed, standards: Standards) -> CliOutcome {
       timed: parsed.times,
       exceptions: parsed.exceptions,
       only: parsed.only,
+      fix: get_fix_flags(parsed),
     )
   let problems =
     list.flatten([
@@ -227,6 +231,20 @@ fn run_checked(parsed: Parsed, standards: Standards) -> CliOutcome {
     [], True -> run_discovered(request, standards, parsed.paths)
     [], False -> stop_run(request, standards, [diagnostics.no_rule_diagnostic])
     _, _ -> stop_run(request, standards, problems)
+  }
+}
+
+/// The flags of `fix`, when the word is `fix`.
+fn get_fix_flags(parsed: Parsed) -> Option(FixFlags) {
+  case parsed.fix {
+    True ->
+      Some(FixFlags(
+        unsafe: parsed.unsafe,
+        show: parsed.show,
+        allow_uncommitted: parsed.allow_uncommitted,
+        rules: parsed.rules,
+      ))
+    False -> None
   }
 }
 
@@ -565,6 +583,68 @@ fn run_package(
   run run: PackageRun,
   targets targets: List(String),
 ) -> CliOutcome {
+  case run.request.fix {
+    Some(flags) -> run_fix(run, targets, flags)
+    None -> run_check(run, targets)
+  }
+}
+
+/// `fix` works with absolute paths, so the same targets name the files of
+/// the copy.
+fn run_fix(
+  run: PackageRun,
+  targets targets: List(String),
+  flags flags: FixFlags,
+) -> CliOutcome {
+  let root = get_absolute_path(run.root)
+  let run = PackageRun(..run, root:)
+  let targets = list.map(targets, get_absolute_path)
+  let outcome =
+    runner.run_fixes(root:, flags:, check: get_moved_outcomes(_, run, targets))
+  CliOutcome(exit_code: outcome.exit_code, output: outcome.output)
+}
+
+fn get_absolute_path(path: String) -> String {
+  case path {
+    "." -> get_cwd()
+    "/" <> _ -> path
+    _ -> get_canonical_path(get_cwd() <> "/" <> path)
+  }
+}
+
+/// The outcome of each file of the package at `root`, with the targets of
+/// the run moved from the root of the run to it.
+fn get_moved_outcomes(
+  root: String,
+  run run: PackageRun,
+  targets targets: List(String),
+) -> List(FileOutcome) {
+  let moved = PackageRun(..run, root:)
+  let files =
+    get_run_files(moved, list.map(targets, move_target(_, run.root, root)))
+
+  dream_quality.run_rules_on_package(files.files, run.rules).files
+}
+
+/// The target relative to the root `from`, under the root `to`. The run
+/// checks only targets in its package.
+fn move_target(target: String, from from: String, to to: String) -> String {
+  to <> string.drop_start(target, string.length(from))
+}
+
+/// The files of a run, and what the run found on the way to them.
+type RunFiles {
+  RunFiles(
+    files: List(PackageFile),
+    expansion: Expansion,
+    walked: Expansion,
+    texts: TextFiles,
+    package_files: List(String),
+    checked: List(String),
+  )
+}
+
+fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
   let resolved =
     get_target_paths(run, targets)
     |> list.map(get_canonical_path)
@@ -587,6 +667,12 @@ fn run_package(
       texts.files,
     ])
     |> list.sort(get_package_file_order)
+  RunFiles(files:, expansion:, walked:, texts:, package_files:, checked:)
+}
+
+fn run_check(run: PackageRun, targets: List(String)) -> CliOutcome {
+  let RunFiles(files:, expansion:, walked:, texts:, package_files:, checked:) =
+    get_run_files(run, targets)
   let outcome = dream_quality.run_rules_on_package(files, run.rules)
   let lint = add_outcomes(outcome.files, empty_lint)
   create_result(
@@ -1026,3 +1112,6 @@ fn set_problem_path(problem: Problem, path: String) -> Problem {
 fn set_exception_path(exception: Exception, path: String) -> Exception {
   Exception(..exception, problem: set_problem_path(exception.problem, path))
 }
+
+@external(erlang, "dream_quality_main", "get_cwd")
+fn get_cwd() -> String

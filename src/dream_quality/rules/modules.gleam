@@ -4,13 +4,19 @@
 //// No rule is on until a team adds it to its standards.
 
 import dream_quality.{
-  type File, type Files, type Finding, type Rule, type Settings,
-  type TextsSetting, AllFiles, OnModules, Source, create_finding,
+  type File, type Files, type Finding, type Fix, type Rule, type Settings,
+  type TextsSetting, AllFiles, OnModules, Source, add_fix, create_finding,
   create_line_finding, create_rule, create_texts_setting, get_files, get_kind,
-  get_module_name, get_source, get_syntax, get_texts, set_allowed_inputs,
-  set_input, set_texts,
+  get_module_name, get_path, get_source, get_syntax, get_texts,
+  set_allowed_inputs, set_input, set_texts,
 }
 import dream_quality/internal/byte.{get_line_number}
+import dream_quality/internal/fix/file_order.{
+  type Placed, Placed, create_order_fix,
+}
+import dream_quality/internal/fix/imports.{
+  type QualifiedUse, QualifiedUse, create_import_fixes,
+}
 import dream_quality/internal/glob.{is_match}
 import dream_quality/internal/syntax/calls.{
   get_last_segment, has_internal_attribute,
@@ -18,9 +24,11 @@ import dream_quality/internal/syntax/calls.{
 import dream_quality/internal/syntax/names.{
   type Name, get_assignment_text, walk_bound_names, walk_defined_names,
 }
+import dream_quality/internal/syntax/types.{walk_module_types}
 import glance.{
   type Constant, type CustomType, type Definition, type Function, type Import,
-  type Module, type Span, type TypeAlias, type UnqualifiedImport, Public, Span,
+  type Module, type Span, type Type, type TypeAlias, type UnqualifiedImport,
+  NamedType, Public, Span,
 }
 import gleam/dict.{type Dict}
 import gleam/int.{to_string}
@@ -56,7 +64,11 @@ pub type FilePart {
 /// Returns the rule with the setting `order`. A part that is not in the
 /// list can be anywhere, and so can a function with `@internal`, which is
 /// public but not in the docs. The rule reports each definition that comes
-/// after a definition of a part that the list puts later.
+/// after a definition of a part that the list puts later. Its safe fix
+/// moves each definition, with the comments and the attributes right above
+/// it, to the place of its part. There is no fix when other text, such as a
+/// section line, is between two definitions, or when two definitions share
+/// a line.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/order_in_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -127,11 +139,51 @@ fn find_order_problems_in_file(
   keys: List(String),
 ) -> List(Finding) {
   let ranks = index_map(keys, pair_key_rank)
-  get_syntax(file)
-  |> get_parts
-  |> filter_map(create_item(_, ranks))
-  |> sort(compare_items)
-  |> walk_items(file, latest: Error(Nil))
+  let module = get_syntax(file)
+  let findings =
+    get_parts(module)
+    |> filter_map(create_item(_, ranks))
+    |> sort(compare_items)
+    |> walk_items(file, latest: Error(Nil))
+  case findings {
+    [] -> []
+    _ -> {
+      let fix =
+        create_order_fix(
+          path: get_path(file),
+          source: get_source(file),
+          definitions: get_placed(module, ranks),
+        )
+      map(findings, add_found_fix(_, fix))
+    }
+  }
+}
+
+/// Each definition of the module with the rank of its part. A function
+/// with `@internal` has no rank, so it can be anywhere.
+fn get_placed(module: Module, ranks: List(#(String, Int))) -> List(Placed) {
+  append(
+    map(get_parts(module), place_part(_, ranks)),
+    module.functions
+      |> filter(has_internal_attribute)
+      |> map(place_internal_function),
+  )
+}
+
+fn place_part(part: #(Span, FilePart), ranks: List(#(String, Int))) -> Placed {
+  Placed(
+    span: part.0,
+    rank: key_find(ranks, format_part_key(part.1)),
+    is_import: part.1 == Imports,
+  )
+}
+
+fn place_internal_function(definition: Definition(Function)) -> Placed {
+  Placed(
+    span: definition.definition.location,
+    rank: Error(Nil),
+    is_import: False,
+  )
 }
 
 fn pair_key_rank(key: String, rank: Int) -> #(String, Int) {
@@ -369,11 +421,14 @@ fn find_module_directly_in_internal(file: File) -> Result(Finding, Nil) {
 ///
 /// Returns the rule. It has no setting. It reports `list.map` when no
 /// other name `map` could be meant. When a name of the module, such as a
-/// variable `list`, hides a module name, the rule skips that module. These names clash: each name that the
-/// module gives anywhere (a function, a constant, a type, a constructor, a
+/// variable `list`, hides a module name, the rule skips that module. These
+/// names clash: each name that the module gives anywhere (a function, a constant, a type, a constructor, a
 /// field, a label, a parameter, a variable), each name that an import
 /// gives, each module name, the names that Gleam always has, such as `Ok`
-/// and `Int`, and the same name from another module.
+/// and `Int`, and the same name from another module. Its safe fix writes
+/// the name without the module, and adds it to the import, with `type`
+/// for a type. There is no fix when the import holds the name under
+/// another name, or when the import holds a comment.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_needless_qualification.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -435,9 +490,40 @@ fn find_needless_qualifications_in_file(file: File) -> List(Finding) {
     |> walk_qualified_names
     |> filter(is_module_alias(_, modules))
   let aliases = list.fold(qualified, dict.new(), add_alias)
-  qualified
-  |> filter(is_free(_, taken:, aliases:))
+  let found = filter(qualified, is_free(_, taken:, aliases:))
+  let type_starts =
+    walk_module_types(module)
+    |> filter_map(get_qualified_type_start)
+    |> set.from_list
+  let fixes =
+    create_import_fixes(
+      path: get_path(file),
+      source: get_source(file),
+      imports: module.imports,
+      uses: map(found, create_qualified_use(_, type_starts)),
+    )
+  list.zip(found, fixes)
   |> map(create_qualification_finding(file, _, modules))
+}
+
+/// The first byte of a type that the source writes with its module.
+fn get_qualified_type_start(type_: Type) -> Result(Int, Nil) {
+  case type_ {
+    NamedType(location:, module: Some(_), ..) -> Ok(location.start)
+    _ -> Error(Nil)
+  }
+}
+
+fn create_qualified_use(
+  qualified: QualifiedName,
+  type_starts: Set(Int),
+) -> QualifiedUse {
+  QualifiedUse(
+    alias: qualified.alias,
+    name: qualified.name,
+    at: qualified.at,
+    is_type: set.contains(type_starts, qualified.at.start),
+  )
 }
 
 /// Adds the module name of a qualified name to the module names of its
@@ -582,9 +668,10 @@ fn is_free(
 
 fn create_qualification_finding(
   file: File,
-  qualified: QualifiedName,
+  found: #(QualifiedName, Result(Fix, Nil)),
   modules modules: List(#(String, String)),
 ) -> Finding {
+  let #(qualified, fix) = found
   let module = key_find(modules, qualified.alias) |> result.unwrap("")
   create_finding(
     file,
@@ -599,6 +686,14 @@ fn create_qualification_finding(
       <> ", and write "
       <> qualified.name,
   )
+  |> add_found_fix(fix)
+}
+
+fn add_found_fix(finding: Finding, fix: Result(Fix, Nil)) -> Finding {
+  case fix {
+    Ok(found) -> add_fix(finding, found)
+    Error(Nil) -> finding
+  }
 }
 
 /// Makes the rule `Imports.Forbidden`: the files import no module that

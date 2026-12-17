@@ -7,13 +7,14 @@
 
 import dream_errors.{type Error as DreamError, cause}
 import dream_quality.{
-  type FileOutcome, type LintReport, type Problem, type QualityError, type Rule,
-  type RuleProblem, Problem, SourceFile, byte_to_position, get_name,
-  get_severity, run_rules_on_sources, validate_rules,
+  type Edit, type FileOutcome, type LintReport, type Problem, type ProblemFix,
+  type QualityError, type Rule, type RuleProblem, Problem, SourceFile,
+  byte_to_position, get_name, get_severity, run_rules_on_sources, validate_rules,
 }
 import dream_quality/internal/byte
 import dream_quality/internal/cli/diagnostics
 import dream_quality/internal/exception_rules
+import dream_quality/internal/fix/edits.{apply_edits}
 import dream_quality/internal/report/lines
 import dream_quality/internal/rule_files
 import dream_quality/rules/exceptions
@@ -39,7 +40,12 @@ type SampleFile {
 
 /// The result of a rule that ran on a sample.
 pub opaque type SampleRun {
-  SampleRun(rule: Rule, files: List(SampleFile), problems: List(Problem))
+  SampleRun(
+    rule: Rule,
+    files: List(SampleFile),
+    problems: List(Problem),
+    fixes: List(ProblemFix),
+  )
 }
 
 /// Why a rule did not run on a sample. A test that expects no problem
@@ -63,6 +69,11 @@ pub type SampleError {
   /// A file does not parse, or the rule reported a place that is not in
   /// its file. Each error names its file.
   BrokenFiles(errors: List(DreamError(QualityError)))
+  /// `get_fixed_source` names a path that is not a file of the sample.
+  NoSuchFile(path: String)
+  /// Two edits of the fixes in the file overlap, so no order of them is
+  /// certain.
+  EditsOverlap(path: String)
 }
 
 /// A problem that a test expects: the code where it starts, and its
@@ -224,9 +235,73 @@ pub fn run_rule(sample: Sample, rule: Rule) -> Result(SampleRun, SampleError) {
         problems: reports
           |> list.flat_map(get_report_problems)
           |> list.sort(compare_problems),
+        fixes: list.flat_map(reports, get_report_fixes),
       ))
     #(_, errors) -> Error(BrokenFiles(list.reverse(errors)))
   }
+}
+
+/// Gives the fixes of a run on a sample.
+///
+/// Returns each fix with the problem that it removes, in the order of the
+/// files and the problems. A problem that a `nolint` comment covers has no
+/// fix here.
+pub fn get_fixes(run: SampleRun) -> List(ProblemFix) {
+  run.fixes
+}
+
+/// Gives the source of a file of the sample after the fixes of the run, as
+/// the command `fix` makes them in one round with one rule. Two fixes can
+/// share an edit, such as the names that they add to one import.
+///
+/// Returns an error with the cause `NoSuchFile` when the sample has no file
+/// at the path, and with the cause `EditsOverlap` when two edits in the
+/// file overlap.
+///
+/// ### Test the fix of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_fixes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/modules.{no_needless_qualification}
+/// import dream_quality/sample.{
+///   type SampleError, create_sample, get_fixed_source, run_rule,
+/// }
+/// import gleam/result
+///
+/// /// Runs a rule on a sample, makes its fixes, and gives the new source.
+/// pub fn show_fixed_import() -> Result(String, SampleError) {
+///   create_sample(
+///     path: "src/shop/cart.gleam",
+///     source: "import gleam/list\n\npub fn get_count(items: List(Int)) -> Int {\n  list.length(items)\n}\n",
+///   )
+///   |> run_rule(no_needless_qualification())
+///   |> result.try(get_fixed_source(_, path: "src/shop/cart.gleam"))
+/// }
+/// ```
+pub fn get_fixed_source(
+  run: SampleRun,
+  path path: String,
+) -> Result(String, SampleError) {
+  use file <- result.try(
+    list.find(run.files, has_sample_path(_, path))
+    |> result.replace_error(NoSuchFile(path)),
+  )
+  run.fixes
+  |> list.flat_map(get_fix_edits)
+  |> list.filter(is_edit_of(_, path))
+  |> apply_edits(file.source, _)
+  |> result.replace_error(EditsOverlap(path))
+}
+
+fn has_sample_path(file: SampleFile, path: String) -> Bool {
+  file.path == path
+}
+
+fn get_fix_edits(problem_fix: ProblemFix) -> List(Edit) {
+  problem_fix.fix.edits
+}
+
+fn is_edit_of(edit: Edit, path: String) -> Bool {
+  edit.path == path
 }
 
 /// Gives the problems of a run on a sample.
@@ -528,6 +603,14 @@ fn format_sample_error(error: SampleError) -> String {
     NoFileCovered(rule:) ->
       rule
       <> " covers no file of the sample: check its include and exclude, and the paths of the sample"
+    NoSuchFile(path:) ->
+      "the sample has no file at "
+      <> path
+      <> ": give the path of one of its files"
+    EditsOverlap(path:) ->
+      "two fixes change the same place in "
+      <> path
+      <> ": make each fix change its own place, or make one fix that does both"
     BrokenFiles(errors:) ->
       errors
       |> list.map(format_file_error)
@@ -648,6 +731,10 @@ fn get_outcome_report(
 
 fn get_report_problems(report: LintReport) -> List(Problem) {
   report.problems
+}
+
+fn get_report_fixes(report: LintReport) -> List(ProblemFix) {
+  report.fixes
 }
 
 /// What a test compares of a problem: its path, the byte where it

@@ -1,0 +1,816 @@
+//// The command `fix`. It makes the fixes in a copy of the package, in
+//// rounds, until a run finds no fix. Then it proves the result in the copy,
+//// and only then writes the changed files to the package. When a proof
+//// fails, it writes nothing and says why.
+
+import dream_quality.{
+  type Edit, type FileOutcome, type LintReport, type Problem, type ProblemFix,
+  Safe, Unsafe,
+}
+import dream_quality/internal/fix/edits.{apply_edits}
+import gleam/dict.{type Dict}
+import gleam/int.{to_string}
+import gleam/list.{
+  any, contains, filter, filter_map, flat_map, fold, group, length, map, sort,
+  unique,
+}
+import gleam/order.{type Order}
+import gleam/result.{try}
+import gleam/set.{type Set}
+import gleam/string.{join, split, starts_with, trim}
+import simplifile
+import tom
+
+/// What the command line asks of `fix`.
+pub type FixFlags {
+  FixFlags(
+    /// Also make the unsafe fixes.
+    unsafe: Bool,
+    /// Make and prove the fixes, and write nothing.
+    show: Bool,
+    /// Write also to files with changes that Git has not committed.
+    allow_uncommitted: Bool,
+    /// Make only the fixes of these rules. Empty means all rules.
+    rules: List(String),
+  )
+}
+
+/// The exit code and the output of the command.
+pub type FixOutcome {
+  FixOutcome(exit_code: Int, output: String)
+}
+
+/// Why the command writes nothing.
+type FixError {
+  CopyFailed(path: String)
+  BuildFailed(output: String)
+  FixedBuildFailed(output: String)
+  NewWarnings(before: Int, after: Int)
+  CodeChanged(modules: List(String))
+  InterfaceChanged
+  FileFailed(path: String)
+  FixKeptProblem(path: String, rule: String)
+  ProblemsRose(path: String, rule: String)
+  CommentsChanged(path: String)
+  TooManyRounds
+  NotInGit
+  Uncommitted(paths: List(String))
+}
+
+/// One fix that a round made.
+type Made {
+  Made(path: String, line: Int, rule: String, title: String, unsafe: Bool)
+}
+
+/// The compiled package before the fixes.
+type Baseline {
+  Baseline(warnings: Int, code: List(#(String, String)), interface: String)
+}
+
+/// The work of the rounds so far.
+type Rounds {
+  Rounds(
+    outcomes: List(FileOutcome),
+    made: List(Made),
+    changed: Set(String),
+    formatted: Set(String),
+    held: List(Held),
+  )
+}
+
+/// A file with fixes that the run does not make, and why.
+type Held {
+  Held(path: String, reason: HeldReason)
+}
+
+type HeldReason {
+  NotFormatted
+  EditsOverlap
+}
+
+/// What every step of a run shares.
+type FixRun {
+  FixRun(
+    root: String,
+    copy: String,
+    package: String,
+    flags: FixFlags,
+    check: fn(String) -> List(FileOutcome),
+  )
+}
+
+const most_rounds = 20
+
+/// Runs `fix` on the package at the absolute path `root`. `check` runs the
+/// rules on the package at a root, and gives the outcome of each file.
+pub fn run_fixes(
+  root root: String,
+  flags flags: FixFlags,
+  check check: fn(String) -> List(FileOutcome),
+) -> FixOutcome {
+  let outcomes = check(root)
+  case get_candidates(outcomes, flags) {
+    [] -> FixOutcome(exit_code: 0, output: "No fix to make.")
+    _ -> run_in_copy(root, flags, check, outcomes)
+  }
+}
+
+fn run_in_copy(
+  root: String,
+  flags flags: FixFlags,
+  check check: fn(String) -> List(FileOutcome),
+  outcomes outcomes: List(FileOutcome),
+) -> FixOutcome {
+  let copy = get_temp_folder()
+  let result = {
+    use Nil <- try(copy_package(root, copy))
+    let run =
+      FixRun(root:, copy:, package: read_package_name(copy), flags:, check:)
+    use baseline <- try(get_baseline(run))
+    use rounds <- try(run_rounds(
+      run,
+      Rounds(
+        outcomes:,
+        made: [],
+        changed: set.new(),
+        formatted: set.new(),
+        held: [],
+      ),
+      1,
+    ))
+    use Nil <- try(check_result(run, baseline, rounds, outcomes))
+    use Nil <- try(write_files(run, rounds))
+    Ok(rounds)
+  }
+  let _ = simplifile.delete(copy)
+  case result {
+    Ok(rounds) -> FixOutcome(exit_code: 0, output: format_made(flags, rounds))
+    Error(error) ->
+      FixOutcome(
+        exit_code: 2,
+        output: "fix wrote nothing: " <> format_fix_error(error),
+      )
+  }
+}
+
+/// The fixes of the problems that the run may make: safe ones, and the
+/// unsafe ones with `--unsafe`, of the rules that `--rule` names.
+fn get_candidates(
+  outcomes: List(FileOutcome),
+  flags: FixFlags,
+) -> List(ProblemFix) {
+  outcomes
+  |> filter_map(get_report)
+  |> flat_map(get_report_fixes)
+  |> filter(is_allowed(_, flags))
+}
+
+fn get_report(outcome: FileOutcome) -> Result(LintReport, Nil) {
+  result.replace_error(outcome.report, Nil)
+}
+
+fn get_report_fixes(report: LintReport) -> List(ProblemFix) {
+  report.fixes
+}
+
+fn is_allowed(candidate: ProblemFix, flags: FixFlags) -> Bool {
+  let safe = case candidate.fix.safety {
+    Safe -> True
+    Unsafe(..) -> flags.unsafe
+  }
+  safe && { flags.rules == [] || contains(flags.rules, candidate.problem.rule) }
+}
+
+// --- The copy ---------------------------------------------------------------
+
+/// Copies the package without its build and its Git folder, and then the
+/// downloaded packages, so the copy builds with no download.
+fn copy_package(root: String, copy: String) -> Result(Nil, FixError) {
+  use Nil <- try(map_file_error(simplifile.create_directory_all(copy), copy))
+  use entries <- try(map_file_error(simplifile.read_directory(root), root))
+  use _ <- try(
+    entries
+    |> filter(is_copied_entry)
+    |> list.try_map(copy_entry(_, root, copy)),
+  )
+  case
+    simplifile.is_directory(root <> "/build/packages") |> result.unwrap(False)
+  {
+    True ->
+      map_file_error(
+        simplifile.copy_directory(
+          at: root <> "/build/packages",
+          to: copy <> "/build/packages",
+        ),
+        root <> "/build/packages",
+      )
+    False -> Ok(Nil)
+  }
+}
+
+fn is_copied_entry(entry: String) -> Bool {
+  entry != "build" && entry != ".git"
+}
+
+fn copy_entry(
+  entry: String,
+  root root: String,
+  copy copy: String,
+) -> Result(Nil, FixError) {
+  let from = root <> "/" <> entry
+  let to = copy <> "/" <> entry
+  let copied = case simplifile.is_directory(from) |> result.unwrap(False) {
+    True -> simplifile.copy_directory(at: from, to:)
+    False -> simplifile.copy_file(at: from, to:)
+  }
+  map_file_error(copied, from)
+}
+
+fn map_file_error(
+  result: Result(a, simplifile.FileError),
+  path: String,
+) -> Result(a, FixError) {
+  result.replace_error(result, CopyFailed(path))
+}
+
+fn read_package_name(copy: String) -> String {
+  simplifile.read(copy <> "/gleam.toml")
+  |> result.replace_error(Nil)
+  |> result.try(parse_package_name)
+  |> result.unwrap("")
+}
+
+fn parse_package_name(text: String) -> Result(String, Nil) {
+  tom.parse(text)
+  |> result.replace_error(Nil)
+  |> result.try(get_toml_name)
+}
+
+fn get_toml_name(toml: Dict(String, tom.Toml)) -> Result(String, Nil) {
+  tom.get_string(toml, ["name"]) |> result.replace_error(Nil)
+}
+
+// --- The proofs -------------------------------------------------------------
+
+/// The warnings, the compiled code and the public interface of the copy
+/// before any fix.
+fn get_baseline(run: FixRun) -> Result(Baseline, FixError) {
+  use output <- try(build_copy(run, BuildFailed))
+  use interface <- try(export_interface(run, "before"))
+  Ok(Baseline(
+    warnings: count_warnings(output),
+    code: get_compiled_code(get_artefacts(run)),
+    interface:,
+  ))
+}
+
+/// Builds the package of the copy from nothing, so the compiler prints each
+/// warning again.
+fn build_copy(
+  run: FixRun,
+  error: fn(String) -> FixError,
+) -> Result(String, FixError) {
+  let _ = simplifile.delete(run.copy <> "/build/dev/erlang/" <> run.package)
+  let #(status, output) = run_gleam(run, ["build"])
+  use <- check_status(status, error(output))
+  Ok(output)
+}
+
+/// Goes on when the program exited with 0.
+fn check_status(
+  status: Int,
+  or error: FixError,
+  then next: fn() -> Result(a, FixError),
+) -> Result(a, FixError) {
+  case status {
+    0 -> next()
+    _ -> Error(error)
+  }
+}
+
+fn get_artefacts(run: FixRun) -> String {
+  run.copy <> "/build/dev/erlang/" <> run.package <> "/_gleam_artefacts"
+}
+
+fn export_interface(run: FixRun, name: String) -> Result(String, FixError) {
+  let path = run.copy <> "/build/fix_interface_" <> name <> ".json"
+  let #(status, output) =
+    run_gleam(run, ["export", "package-interface", "--out", path])
+  use <- check_status(status, BuildFailed(output))
+  simplifile.read(path) |> result.replace_error(BuildFailed(output))
+}
+
+fn run_gleam(run: FixRun, arguments: List(String)) -> #(Int, String) {
+  run_program("gleam", arguments, run.copy)
+}
+
+fn count_warnings(output: String) -> Int {
+  split(output, "\n")
+  |> filter(starts_with(_, "warning:"))
+  |> length
+}
+
+/// After the rounds: the code compiles with no new warning, and with only
+/// safe fixes the compiled code and the public interface are the same.
+/// In each file no rule has more problems, and the comments are the same.
+fn check_result(
+  run: FixRun,
+  baseline baseline: Baseline,
+  rounds rounds: Rounds,
+  first first: List(FileOutcome),
+) -> Result(Nil, FixError) {
+  use output <- try(build_copy(run, FixedBuildFailed))
+  let warnings = count_warnings(output)
+  use Nil <- try(check_warnings(baseline.warnings, warnings))
+  use Nil <- try(check_problems(first, rounds.outcomes))
+  use Nil <- try(check_comments(run, set.to_list(rounds.changed)))
+  case any(rounds.made, is_unsafe_made) {
+    True -> Ok(Nil)
+    False -> check_same_code(run, baseline)
+  }
+}
+
+fn is_unsafe_made(made: Made) -> Bool {
+  made.unsafe
+}
+
+fn check_warnings(before: Int, after: Int) -> Result(Nil, FixError) {
+  case after > before {
+    True -> Error(NewWarnings(before:, after:))
+    False -> Ok(Nil)
+  }
+}
+
+fn check_same_code(run: FixRun, baseline: Baseline) -> Result(Nil, FixError) {
+  let code = get_compiled_code(get_artefacts(run))
+  let changed =
+    code
+    |> filter(is_changed_module(_, baseline.code))
+    |> map(get_module_name)
+  use interface <- try(export_interface(run, "after"))
+  case changed, interface == baseline.interface {
+    [], True -> Ok(Nil)
+    [], False -> Error(InterfaceChanged)
+    _, _ -> Error(CodeChanged(changed))
+  }
+}
+
+fn is_changed_module(
+  module: #(String, String),
+  before: List(#(String, String)),
+) -> Bool {
+  !contains(before, module)
+}
+
+fn get_module_name(module: #(String, String)) -> String {
+  module.0
+}
+
+/// For each file, no rule has more problems after the fixes than before.
+fn check_problems(
+  first: List(FileOutcome),
+  last: List(FileOutcome),
+) -> Result(Nil, FixError) {
+  let before = count_problems(first)
+  case list.find(dict.to_list(count_problems(last)), has_risen(_, before)) {
+    Ok(#(#(path, rule), _)) -> Error(ProblemsRose(path:, rule:))
+    Error(Nil) -> Ok(Nil)
+  }
+}
+
+fn has_risen(
+  entry: #(#(String, String), Int),
+  before: Dict(#(String, String), Int),
+) -> Bool {
+  entry.1 > result.unwrap(dict.get(before, entry.0), 0)
+}
+
+/// The number of problems of each file and rule.
+fn count_problems(outcomes: List(FileOutcome)) -> Dict(#(String, String), Int) {
+  outcomes
+  |> filter_map(get_report)
+  |> flat_map(get_problem_keys)
+  |> fold(dict.new(), add_count)
+}
+
+fn get_problem_keys(report: LintReport) -> List(#(String, String)) {
+  map(report.problems, get_problem_key)
+}
+
+fn get_problem_key(problem: Problem) -> #(String, String) {
+  #(problem.path, problem.rule)
+}
+
+fn add_count(
+  counts: Dict(#(String, String), Int),
+  key: #(String, String),
+) -> Dict(#(String, String), Int) {
+  dict.insert(counts, key, result.unwrap(dict.get(counts, key), 0) + 1)
+}
+
+/// Each changed file has the same comment lines as before, in any order.
+fn check_comments(run: FixRun, paths: List(String)) -> Result(Nil, FixError) {
+  case list.find(paths, has_other_comments(run, _)) {
+    Ok(path) -> Error(CommentsChanged(path))
+    Error(Nil) -> Ok(Nil)
+  }
+}
+
+fn has_other_comments(run: FixRun, path: String) -> Bool {
+  let before = simplifile.read(run.root <> "/" <> path) |> result.unwrap("")
+  let after = simplifile.read(run.copy <> "/" <> path) |> result.unwrap("")
+  get_comment_lines(before) != get_comment_lines(after)
+}
+
+fn get_comment_lines(text: String) -> List(String) {
+  split(text, "\n")
+  |> map(trim)
+  |> filter(starts_with(_, "//"))
+  |> sort(string.compare)
+}
+
+// --- The rounds -------------------------------------------------------------
+
+/// One round makes, in each file, the fixes of one rule, then formats the
+/// changed files and runs the rules again. Each fix must remove its
+/// problem. The rounds end when a run finds no fix that it can make.
+fn run_rounds(
+  run: FixRun,
+  rounds rounds: Rounds,
+  round round: Int,
+) -> Result(Rounds, FixError) {
+  let rounds = check_new_files(run, rounds)
+  let candidates =
+    get_candidates(rounds.outcomes, run.flags)
+    |> filter(is_open_candidate(_, rounds))
+  case candidates, round > most_rounds {
+    [], _ -> Ok(rounds)
+    _, True -> Error(TooManyRounds)
+    _, False -> {
+      use rounds <- try(run_round(run, rounds, candidates))
+      run_rounds(run, rounds, round + 1)
+    }
+  }
+}
+
+/// The formatter would change other lines of a file that is not formatted,
+/// so a file gets fixes only when it was formatted before any fix.
+fn check_new_files(run: FixRun, rounds: Rounds) -> Rounds {
+  let #(formatted, held) =
+    get_candidates(rounds.outcomes, run.flags)
+    |> map(get_candidate_path)
+    |> unique
+    |> filter(is_new_file(_, rounds))
+    |> list.partition(is_formatted(run, _))
+  Rounds(
+    ..rounds,
+    formatted: set.union(rounds.formatted, set.from_list(formatted)),
+    held: list.append(rounds.held, map(held, hold_unformatted)),
+  )
+}
+
+fn is_new_file(path: String, rounds: Rounds) -> Bool {
+  !set.contains(rounds.formatted, path) && !is_held(path, rounds)
+}
+
+fn is_held(path: String, rounds: Rounds) -> Bool {
+  any(rounds.held, has_held_path(_, path))
+}
+
+fn has_held_path(held: Held, path: String) -> Bool {
+  held.path == path
+}
+
+fn hold_unformatted(path: String) -> Held {
+  Held(path:, reason: NotFormatted)
+}
+
+fn is_formatted(run: FixRun, path: String) -> Bool {
+  run_gleam(run, ["format", "--check", path]).0 == 0
+}
+
+fn is_open_candidate(candidate: ProblemFix, rounds: Rounds) -> Bool {
+  let path = candidate.problem.path
+  set.contains(rounds.formatted, path) && !is_held(path, rounds)
+}
+
+fn get_candidate_path(candidate: ProblemFix) -> String {
+  candidate.problem.path
+}
+
+fn run_round(
+  run: FixRun,
+  rounds rounds: Rounds,
+  candidates candidates: List(ProblemFix),
+) -> Result(Rounds, FixError) {
+  use applied <- try(
+    candidates
+    |> group(get_candidate_path)
+    |> dict.to_list
+    |> map(choose_file_fixes)
+    |> list.try_map(apply_file_fixes(_, run)),
+  )
+  let #(written, overlapping) = list.partition(applied, is_written)
+  let written = map(written, get_applied_chosen)
+  let held = map(overlapping, hold_overlapping)
+  let paths = map(written, get_chosen_path)
+  let _ = run_gleam(run, ["format", ..paths])
+  let outcomes = run.check(run.copy)
+  use Nil <- try(
+    list.try_each(written, check_removed(_, rounds.outcomes, outcomes)),
+  )
+  Ok(
+    Rounds(
+      ..rounds,
+      outcomes:,
+      made: list.append(rounds.made, flat_map(written, get_made)),
+      changed: set.union(rounds.changed, set.from_list(paths)),
+      held: list.append(rounds.held, held),
+    ),
+  )
+}
+
+/// The fixes that one file makes in a round.
+type Chosen {
+  Chosen(path: String, rule: String, fixes: List(ProblemFix))
+}
+
+/// A file after a round: its fixes written, or held because two edits
+/// overlap.
+type Applied {
+  Written(chosen: Chosen)
+  Overlapping(chosen: Chosen)
+}
+
+fn is_written(applied: Applied) -> Bool {
+  case applied {
+    Written(..) -> True
+    Overlapping(..) -> False
+  }
+}
+
+fn get_applied_chosen(applied: Applied) -> Chosen {
+  applied.chosen
+}
+
+fn hold_overlapping(applied: Applied) -> Held {
+  Held(path: applied.chosen.path, reason: EditsOverlap)
+}
+
+fn get_chosen_path(chosen: Chosen) -> String {
+  chosen.path
+}
+
+/// The fixes of the rule of the first problem of the file.
+fn choose_file_fixes(entry: #(String, List(ProblemFix))) -> Chosen {
+  let #(path, candidates) = entry
+  let rule =
+    sort(candidates, compare_candidates)
+    |> list.first
+    |> result.map(get_candidate_rule)
+    |> result.unwrap("")
+  Chosen(path:, rule:, fixes: filter(candidates, has_rule(_, rule)))
+}
+
+fn compare_candidates(a: ProblemFix, b: ProblemFix) -> Order {
+  int.compare(a.problem.span.start, b.problem.span.start)
+}
+
+fn get_candidate_rule(candidate: ProblemFix) -> String {
+  candidate.problem.rule
+}
+
+fn has_rule(candidate: ProblemFix, rule: String) -> Bool {
+  candidate.problem.rule == rule
+}
+
+fn get_fix_edits(candidate: ProblemFix) -> List(Edit) {
+  candidate.fix.edits
+}
+
+/// Writes the edits of a file in the copy.
+fn apply_file_fixes(chosen: Chosen, run: FixRun) -> Result(Applied, FixError) {
+  let path = run.copy <> "/" <> chosen.path
+  use text <- try(
+    simplifile.read(path) |> result.replace_error(FileFailed(chosen.path)),
+  )
+  case apply_edits(text, flat_map(chosen.fixes, get_fix_edits)) {
+    Ok(fixed) ->
+      simplifile.write(to: path, contents: fixed)
+      |> result.replace(Written(chosen))
+      |> result.replace_error(FileFailed(chosen.path))
+    Error(Nil) -> Ok(Overlapping(chosen))
+  }
+}
+
+/// The rule of the fixes has fewer problems in the file than before.
+fn check_removed(
+  chosen: Chosen,
+  before before: List(FileOutcome),
+  after after: List(FileOutcome),
+) -> Result(Nil, FixError) {
+  let key = #(chosen.path, chosen.rule)
+  let old = dict.get(count_problems(before), key) |> result.unwrap(0)
+  let new = dict.get(count_problems(after), key) |> result.unwrap(0)
+  case new < old {
+    True -> Ok(Nil)
+    False -> Error(FixKeptProblem(path: chosen.path, rule: chosen.rule))
+  }
+}
+
+fn get_made(chosen: Chosen) -> List(Made) {
+  map(chosen.fixes, create_made)
+}
+
+fn create_made(candidate: ProblemFix) -> Made {
+  Made(
+    path: candidate.problem.path,
+    line: candidate.problem.line,
+    rule: candidate.problem.rule,
+    title: candidate.fix.title,
+    unsafe: candidate.fix.safety != Safe,
+  )
+}
+
+// --- Writing ----------------------------------------------------------------
+
+/// Writes the changed files to the package, unless `--show` asks for none.
+/// A file with changes that Git has not committed stops the write, unless
+/// `--allow-uncommitted`.
+fn write_files(run: FixRun, rounds: Rounds) -> Result(Nil, FixError) {
+  let paths = sort(set.to_list(rounds.changed), string.compare)
+  use Nil <- try(check_committed(run, paths))
+  case run.flags.show {
+    True -> Ok(Nil)
+    False -> write_all(run, paths)
+  }
+}
+
+/// Each file goes first to a file beside it. When one of them cannot be
+/// written, the run removes them all, so it writes nothing. Then a rename
+/// puts each one in place.
+fn write_all(run: FixRun, paths: List(String)) -> Result(Nil, FixError) {
+  case list.try_each(paths, write_beside(run, _)) {
+    Ok(Nil) -> list.try_each(paths, put_in_place(run, _))
+    Error(error) -> {
+      let _ = simplifile.delete_all(map(paths, get_beside_path(run, _)))
+      Error(error)
+    }
+  }
+}
+
+fn get_beside_path(run: FixRun, path: String) -> String {
+  run.root <> "/" <> path <> ".fix"
+}
+
+fn write_beside(run: FixRun, path: String) -> Result(Nil, FixError) {
+  simplifile.copy_file(
+    at: run.copy <> "/" <> path,
+    to: get_beside_path(run, path),
+  )
+  |> result.replace_error(FileFailed(path))
+}
+
+fn put_in_place(run: FixRun, path: String) -> Result(Nil, FixError) {
+  simplifile.rename(at: get_beside_path(run, path), to: run.root <> "/" <> path)
+  |> result.replace_error(FileFailed(path))
+}
+
+fn check_committed(run: FixRun, paths: List(String)) -> Result(Nil, FixError) {
+  case run.flags.allow_uncommitted || run.flags.show || paths == [] {
+    True -> Ok(Nil)
+    False -> check_git_status(run, paths)
+  }
+}
+
+fn check_git_status(run: FixRun, paths: List(String)) -> Result(Nil, FixError) {
+  let #(status, output) =
+    run_program(
+      "git",
+      ["status", "--porcelain", "--ignored", "--", ..paths],
+      run.root,
+    )
+  case status, trim(output) {
+    0, "" -> Ok(Nil)
+    0, _ -> Error(Uncommitted(filter(paths, is_named_in(_, output))))
+    _, _ -> Error(NotInGit)
+  }
+}
+
+fn is_named_in(path: String, output: String) -> Bool {
+  string.contains(output, path)
+}
+
+// --- The output -------------------------------------------------------------
+
+fn format_made(flags: FixFlags, rounds: Rounds) -> String {
+  let count =
+    format_count(length(rounds.made), "problem", "problems")
+    <> " in "
+    <> format_count(set.size(rounds.changed), "file", "files")
+  let head = case flags.show, rounds.made {
+    _, [] -> "No fix was made."
+    True, _ ->
+      "The fixes of "
+      <> count
+      <> " pass each proof, and fix --show wrote nothing. Run fix without --show to write them:"
+    False, _ -> "Fixed " <> count <> ":"
+  }
+  [head, ..map(rounds.made, format_one_made)]
+  |> list.append(format_held(rounds.held))
+  |> list.append([
+    "",
+    "In a copy, the tool proved: the code compiles with no new warning, the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make.",
+    format_code_proof(rounds),
+  ])
+  |> join("\n")
+}
+
+fn format_count(count: Int, one one: String, more more: String) -> String {
+  case count {
+    1 -> "1 " <> one
+    _ -> to_string(count) <> " " <> more
+  }
+}
+
+fn format_held(held: List(Held)) -> List(String) {
+  case held {
+    [] -> []
+    _ -> ["", "Not fixed:", ..map(held, format_one_held)]
+  }
+}
+
+fn format_one_held(held: Held) -> String {
+  let reason = case held.reason {
+    NotFormatted -> "the file is not formatted, so run gleam format first"
+    EditsOverlap -> "two fixes change the same place, so fix it by hand"
+  }
+  "  " <> held.path <> "  " <> reason
+}
+
+fn format_code_proof(rounds: Rounds) -> String {
+  case any(rounds.made, is_unsafe_made) {
+    True ->
+      "Some fixes are unsafe, so the compiled code and the public interface can be different."
+    False -> "The compiled code and the public interface are the same."
+  }
+}
+
+fn format_one_made(made: Made) -> String {
+  "  "
+  <> made.path
+  <> ":"
+  <> to_string(made.line)
+  <> "  "
+  <> made.rule
+  <> "  "
+  <> made.title
+}
+
+fn format_fix_error(error: FixError) -> String {
+  case error {
+    CopyFailed(path:) -> "the tool could not copy " <> path
+    BuildFailed(output:) ->
+      "the package does not build before any fix:\n" <> output
+    FixedBuildFailed(output:) ->
+      "the package does not build after the fixes:\n" <> output
+    NewWarnings(before:, after:) ->
+      "the fixes add warnings: "
+      <> to_string(before)
+      <> " before, "
+      <> to_string(after)
+      <> " after"
+    CodeChanged(modules:) ->
+      "the fixes change the compiled code of " <> join(modules, ", ")
+    InterfaceChanged -> "the fixes change the public interface"
+    FileFailed(path:) -> "the tool could not read or write " <> path
+    FixKeptProblem(path:, rule:) ->
+      "a fix of " <> rule <> " in " <> path <> " did not remove its problem"
+    ProblemsRose(path:, rule:) ->
+      "after the fixes, " <> path <> " has more problems of " <> rule
+    CommentsChanged(path:) -> "the fixes change the comments of " <> path
+    TooManyRounds ->
+      "after " <> to_string(most_rounds) <> " rounds, a run still finds a fix"
+    NotInGit ->
+      "Git cannot say if the files have changes that are not committed. Add --allow-uncommitted to write anyway"
+    Uncommitted(paths:) ->
+      "these files have changes that are not committed: "
+      <> join(paths, ", ")
+      <> ". Commit them, or add --allow-uncommitted"
+  }
+}
+
+// --- The system -------------------------------------------------------------
+
+@external(erlang, "dream_quality_fix", "run_program")
+fn run_program(
+  program: String,
+  arguments arguments: List(String),
+  folder folder: String,
+) -> #(Int, String)
+
+@external(erlang, "dream_quality_fix", "get_temp_folder")
+fn get_temp_folder() -> String
+
+@external(erlang, "dream_quality_fix", "get_compiled_code")
+fn get_compiled_code(folder: String) -> List(#(String, String))

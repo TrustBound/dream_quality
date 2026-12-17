@@ -18,6 +18,7 @@ import dream_quality/explain_test
 import dream_quality/failure_message_test
 import dream_quality/few_paths_test
 import dream_quality/file_lines_test
+import dream_quality/fix_command_test
 import dream_quality/forbidden_imports_test
 import dream_quality/function_doc_test
 import dream_quality/function_example_test
@@ -57,6 +58,7 @@ import dream_quality/reporters_test
 import dream_quality/root_test
 import dream_quality/rule_api_test
 import dream_quality/rule_examples_test
+import dream_quality/rule_fixes_test
 import dream_quality/rule_package_test
 import dream_quality/run_promises_test
 import dream_quality/sample_parity_test
@@ -79,6 +81,7 @@ pub fn main() {
   runner.new([
     cli_test.tests(),
     rule_examples_test.tests(),
+    rule_fixes_test.tests(),
     test_file_for_module_test.tests(),
     one_matcher_per_file_test.tests(),
     no_compared_bool_test.tests(),
@@ -122,6 +125,7 @@ pub fn main() {
     doc_output_test.tests(),
     engine_test.tests(),
     explain_test.tests(),
+    fix_command_test.tests(),
     failure_message_test.tests(),
     exclude_pattern_test.tests(),
     imports_test.tests(),
@@ -145,6 +149,7 @@ pub fn main() {
     snippets_test.tests(),
     text_rule_test.tests(),
   ])
+  |> runner.default_timeout_ms(60_000)
   |> progress_reporter(progress.new())
   |> results_reporters([bdd.new()])
   |> runner.coverage(

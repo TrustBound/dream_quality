@@ -23,6 +23,11 @@ pub type Parsed {
     only: List(String),
     reporters: List(String),
     paths: List(String),
+    fix: Bool,
+    unsafe: Bool,
+    show: Bool,
+    allow_uncommitted: Bool,
+    rules: List(String),
   )
 }
 
@@ -33,11 +38,15 @@ pub type Parsed {
 pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
   let #(before, after) = parse_separator(arguments)
   use <- refuse_init(before)
-  let #(explain, flags) = case before {
-    ["explain", ..rest] -> #(True, rest)
-    _ -> #(False, before)
+  let #(explain, fix, flags) = case before {
+    ["explain", ..rest] -> #(True, False, rest)
+    ["fix", ..rest] -> #(False, True, rest)
+    _ -> #(False, False, before)
   }
-  use parsed <- result.try(parse_flags(flags, Parsed(..empty_parsed, explain:)))
+  use parsed <- result.try(parse_flags(
+    flags,
+    Parsed(..empty_parsed, explain:, fix:),
+  ))
   let parsed = case explain {
     True -> Parsed(..parsed, names: parsed.paths, paths: after)
     False -> Parsed(..parsed, paths: list.append(parsed.paths, after))
@@ -71,6 +80,11 @@ const empty_parsed =
     only: [],
     reporters: [],
     paths: [],
+    fix: False,
+    unsafe: False,
+    show: False,
+    allow_uncommitted: False,
+    rules: [],
   )
 
 /// The arguments before the first `--`, and after it.
@@ -103,12 +117,20 @@ fn parse_flags(
           paths: list.reverse(parsed.paths),
           only: list.reverse(parsed.only),
           reporters: list.reverse(parsed.reporters),
+          rules: list.reverse(parsed.rules),
         ),
       )
     ["--exceptions", ..rest] ->
       parse_flags(rest, Parsed(..parsed, exceptions: True))
     ["--quiet", ..rest] -> parse_flags(rest, Parsed(..parsed, quiet: True))
     ["--times", ..rest] -> parse_flags(rest, Parsed(..parsed, times: True))
+    ["--unsafe", ..rest] -> parse_flags(rest, Parsed(..parsed, unsafe: True))
+    ["--show", ..rest] -> parse_flags(rest, Parsed(..parsed, show: True))
+    ["--allow-uncommitted", ..rest] ->
+      parse_flags(rest, Parsed(..parsed, allow_uncommitted: True))
+    ["--rule=" <> name, ..rest] ->
+      parse_flags(rest, Parsed(..parsed, rules: [name, ..parsed.rules]))
+    ["--rule", ..] -> Error(rule_needs_name)
     ["--help", ..rest] | ["-h", ..rest] ->
       parse_flags(rest, Parsed(..parsed, help: True))
     ["--only=" <> name, ..rest] ->
@@ -123,6 +145,9 @@ fn parse_flags(
 
 const only_needs_name =
   "--only needs a rule name after =, such as --only=Lint.NoNestedCase"
+
+const rule_needs_name =
+  "--rule needs a rule name after =, such as --rule=Modules.Order"
 
 const reporter_needs_name =
   "--reporter needs a name after =, such as --reporter=agent"
@@ -147,6 +172,7 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
     True -> Ok(parsed)
     False -> {
       use _ <- result.try(check_explain(parsed))
+      use _ <- result.try(check_fix(parsed))
       use _ <- result.try(check_values(
         parsed.only,
         flag: "--only can name one rule",
@@ -178,6 +204,26 @@ fn check_explain(parsed: Parsed) -> Result(Nil, String) {
       Error("explain needs a rule name, such as explain Lint.NoNestedCase")
     True, [_], False -> Ok(Nil)
     True, _, False -> Error("explain takes one rule name")
+  }
+}
+
+/// The flags of `fix` go only with `fix`. A rule name is not empty, and
+/// `fix` takes `--rule` in place of `--only`.
+fn check_fix(parsed: Parsed) -> Result(Nil, String) {
+  let has_fix_flag =
+    parsed.unsafe
+    || parsed.show
+    || parsed.allow_uncommitted
+    || parsed.rules != []
+  let empty_rule = list.contains(parsed.rules, "")
+  case parsed.fix, has_fix_flag, parsed.only, empty_rule {
+    False, True, _, _ ->
+      Error(
+        "--unsafe, --show, --allow-uncommitted and --rule go only with the word fix",
+      )
+    True, _, [_, ..], _ -> Error("fix takes --rule=<name> in place of --only")
+    _, _, _, True -> Error(rule_needs_name)
+    _, _, _, False -> Ok(Nil)
   }
 }
 

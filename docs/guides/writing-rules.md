@@ -7,6 +7,7 @@ Your team has standards that the optional rules do not check. A public function 
 - [Write a rule with a setting](#write-a-rule-with-a-setting)
 - [Write a rule that sees all files](#write-a-rule-that-sees-all-files)
 - [Give a rule examples, a why and a link](#give-a-rule-examples-a-why-and-a-link)
+- [Give a finding a fix](#give-a-finding-a-fix)
 - [Add your rules to your standards](#add-your-rules-to-your-standards)
 - [How a rule works](#how-a-rule-works)
 - [What an AllFiles rule sees](#what-an-allfiles-rule-sees)
@@ -237,6 +238,37 @@ fn create_total_finding(type_: Definition(CustomType), file: File) -> Finding {
 3. Run `gleam run -m our_standards -- explain Shop.NoFloatTotal`. It shows the description, then the why. A rule with `set_link` also shows its link.
 
 The path of an example decides its module name and its kind, as for a file of the package. So an example for a rule that skips tests uses a path under `src`.
+
+## Give a finding a fix
+
+A finding can carry a fix: a title, a safety, and the edits of the source. Each edit puts a text in place of the bytes of a span. An empty span inserts the text. The command `fix` makes the fix, as [Fix problems](configuration.md#fix-problems) shows.
+
+### A finding with a fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/fix/count_cents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{
+  type File, type Finding, Edit, Fix, Unsafe, add_fix, create_finding, get_path,
+}
+import glance.{type Span}
+
+/// A finding on a `Float` total, with a fix that makes the type `Int`. The
+/// fix changes the API, so it runs only with `fix --unsafe`.
+pub fn create_float_finding(file: File, type_: Span) -> Finding {
+  create_finding(file, at: type_, message: "this total is a Float")
+  |> add_fix(
+    Fix(
+      title: "Count cents",
+      safety: Unsafe(because: "the type of the field changes"),
+      edits: [Edit(path: get_path(file), span: type_, text: "Int")],
+    ),
+  )
+}
+```
+
+- **`Safe`** says that the fix changes no compiled code and no public interface, as a new place for a definition. `fix` proves this before it writes the fix.
+- **`Unsafe(because:)`** says what the fix can change. `fix` makes it only with `--unsafe`, and then proves only that the code compiles.
+
+A fix must remove the problem of its finding. When a run after the fix still finds that problem, `fix` writes nothing. Two fixes of one rule can share an edit, such as the names that they add to one import, and `fix` makes that edit one time.
 
 ## Add your rules to your standards
 

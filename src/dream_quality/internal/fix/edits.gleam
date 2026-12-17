@@ -1,0 +1,46 @@
+//// Applies the edits of fixes to the text of one file.
+
+import dream_quality.{type Edit}
+import dream_quality/internal/byte.{get_utf8_byte_count, get_utf8_slice}
+import gleam/int
+import gleam/list.{fold, reverse, sort, unique}
+import gleam/order.{type Order}
+
+/// The text with the edits. Two fixes can share an edit, such as the names
+/// that they add to one import, so the same edit counts once. Returns an
+/// error when two other edits overlap, because no order of them is
+/// certain.
+pub fn apply_edits(text: String, edits: List(Edit)) -> Result(String, Nil) {
+  let sorted = sort(unique(edits), compare_edits)
+  case has_overlap(sorted) {
+    True -> Error(Nil)
+    False -> Ok(fold(reverse(sorted), text, apply_edit))
+  }
+}
+
+fn compare_edits(a: Edit, b: Edit) -> Order {
+  case int.compare(a.span.start, b.span.start) {
+    order.Eq -> int.compare(a.span.end, b.span.end)
+    other -> other
+  }
+}
+
+/// Two edits overlap when one starts before the other ends, or when both
+/// insert at one place.
+fn has_overlap(edits: List(Edit)) -> Bool {
+  case edits {
+    [a, b, ..rest] ->
+      a.span.end > b.span.start
+      || a.span.start == b.span.start
+      || has_overlap([b, ..rest])
+    _ -> False
+  }
+}
+
+/// Edits from the last place to the first keep each place where it was.
+fn apply_edit(text: String, edit: Edit) -> String {
+  let size = get_utf8_byte_count(text)
+  get_utf8_slice(text, start: 0, length: edit.span.start)
+  <> edit.text
+  <> get_utf8_slice(text, start: edit.span.end, length: size - edit.span.end)
+}

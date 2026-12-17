@@ -43,6 +43,7 @@ You can trust what it reports. The optional rules report only what they can know
 | 🙋 **Exceptions that are counted** | A `nolint` comment needs a reason. Each run counts the problems that the comments cover, and `--exceptions` lists them with their reasons. |
 | 🔍 **One rule at a time** | `--only=RULE` runs one rule with the rules of the exceptions, and the output names the rules that did not run. `--quiet` and `--times` change what it shows. |
 | 💡 **`explain`** | See what a rule checks, its settings in your run, and its why and link when it has them. |
+| 🔧 **`fix`, with proof** | Makes the fixes in a copy of the package. Writes them only when the copy compiles with no new warning, and has the same compiled code and the same public interface. |
 
 ### Rules of your own
 
@@ -56,6 +57,7 @@ You can trust what it reports. The optional rules report only what they can know
 | 🧪 **Examples that are checked** | A rule carries a bad and a good source. Before each run, the rule must report the bad one and accept the good one. |
 | 📍 **Places that are checked** | A finding at a place outside its file stops the run for that file, so a broken rule cannot hide. |
 | 💬 **A why and a link** | A rule can say why it exists and link to a page of your team. |
+| 🔧 **Fixes of your own** | A finding can carry a fix, safe or unsafe. `fix` proves it before it writes it. |
 | ✅ **A test kit** | A test runs your rule on sample code in memory, the same way as the command, and states the exact problems. [The testing rules guide](docs/guides/testing-rules.md) shows it from the first test to a test that fails. |
 
 ### Optional rules to pick from
