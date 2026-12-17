@@ -74,6 +74,14 @@ pub fn write_baseline(
   Ok(deleted != [] || any(written, is_true))
 }
 
+/// The line at another place.
+pub fn set_line_place(line: BaselineLine, place: String) -> BaselineLine {
+  case line {
+    ProblemLine(..) -> ProblemLine(..line, place:)
+    ExceptionLine(..) -> ExceptionLine(..line, place:)
+  }
+}
+
 /// The text of the lines of one source file, in a fixed order.
 pub fn format_lines(lines: List(BaselineLine)) -> String {
   lines

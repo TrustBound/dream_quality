@@ -15,7 +15,7 @@ import fixtures/init_folders.{
   get_command_arguments, read_output, read_text, save_nested,
 }
 import fixtures/packages.{create_package_with, get_current_directory}
-import simplifile.{delete}
+import simplifile.{delete, is_file}
 import snippets/doc/check_states.{create_checked_run, describe_check}
 
 pub fn tests() -> TestSuite {
@@ -395,7 +395,7 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the recorded problem to pass")
       }),
       it(
-        "fails for a function with a new name, and gives the arguments that carry its lines",
+        "fails for a function with a new name and other code, and gives the arguments that carry its lines",
         fn() {
           // Arrange
           let root =
@@ -416,7 +416,7 @@ pub fn tests() -> TestSuite {
           start_branch(root, "feature")
           save_nested(
             root <> "/src/shop.gleam",
-            "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 5\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
           )
 
           // Act
@@ -1268,6 +1268,384 @@ pub fn tests() -> TestSuite {
           errors: "",
         ))
         |> or_fail_with("Expected the whole package")
+      }),
+    ]),
+    group("a move", [
+      it(
+        "follows a function with a new name when Git shows the same code",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("mv-name", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 0,
+            output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nNo problems. standards_baseline was updated.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the line to follow the new name")
+        },
+      ),
+      it("writes the line at the new name", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-name-line", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Act
+        let written =
+          read_text(root <> "/standards_baseline/src/shop.gleam.jsonl")
+
+        // Assert
+        written
+        |> should
+        |> be_equal(
+          "{\"in\":\"fn get_cost\",\"rule\":\"Lint.NoNestedCase\",\"code\":\"case member {\"}\n",
+        )
+        |> or_fail_with("Expected the line of fn get_cost")
+      }),
+      it("does not follow a new name with other code", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-changed", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 5\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Lint.NoNestedCase, 1 error\n"
+            <> root
+            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not changed, because the run found a problem that it does not have.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the new name to fail")
+      }),
+      it("does not follow a copy when the old place is still there", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-copy", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Lint.NoNestedCase, 1 error\n"
+            <> root
+            <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline was not changed, because the run found a problem that it does not have.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the copy to fail")
+      }),
+      it("does not follow when two definitions have the old code", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-twins", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Lint.NoNestedCase, 2 errors\n"
+            <> root
+            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
+            <> root
+            <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n2 problems. standards_baseline was not changed, because the run found a problem that it does not have.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected both definitions to fail")
+      }),
+      it("follows a function to another file", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-file", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        let _ = delete(root <> "/src/shop.gleam")
+        save_nested(
+          root <> "/src/cart.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nNo problems. standards_baseline was updated.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the line to follow the file")
+      }),
+      it("removes the small file of a file that moved", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-file-gone", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        let _ = delete(root <> "/src/shop.gleam")
+        save_nested(
+          root <> "/src/cart.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Act
+        let left = is_file(root <> "/standards_baseline/src/shop.gleam.jsonl")
+
+        // Assert
+        left
+        |> should
+        |> be_equal(Ok(False))
+        |> or_fail_with("Expected no small file of src/shop.gleam")
+      }),
+      it("does not move lines to a place that has lines", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-taken", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nsrc/shop.gleam: the baseline has 1 line of Lint.NoNestedCase in fn get_price with no problem. The next full run removes it.\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the old line to stay at fn get_price")
+      }),
+      it("follows a new name in a branch", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-branch", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the line to follow the new name")
+      }),
+      it("follows no move outside Git", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-no-git", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: [],
+            standards: BaselineStandards(root:),
+            environment: [
+              #("GIT_CEILING_DIRECTORIES", get_current_directory() <> "/build"),
+            ],
+          )
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Lint.NoNestedCase, 1 error\n"
+            <> root
+            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not changed, because the run found a problem that it does not have.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the new name to fail")
       }),
     ]),
   ])

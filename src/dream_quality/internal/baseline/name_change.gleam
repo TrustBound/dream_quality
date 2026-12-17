@@ -3,7 +3,8 @@
 //// must be there, so a typing error carries nothing.
 
 import dream_quality/internal/baseline/baseline_files.{
-  type BaselineLine, ExceptionLine, ProblemLine, read_baseline, write_baseline,
+  type BaselineLine, ExceptionLine, ProblemLine, read_baseline, set_line_place,
+  write_baseline,
 }
 import dream_quality/internal/baseline/places.{get_items, is_item_of}
 import dream_quality/result.{type Diagnostic} as _run_result
@@ -229,17 +230,10 @@ fn move_line(
   case renamed {
     RenamedItem(new_path:, new_place:, ..) -> #(
       new_path,
-      set_place(entry.1, new_place),
+      set_line_place(entry.1, new_place),
     )
     RenamedRule(new:, ..) -> #(entry.0, set_rule(entry.1, new))
     RenamedFile(new:, ..) -> #(new, entry.1)
-  }
-}
-
-fn set_place(line: BaselineLine, place: String) -> BaselineLine {
-  case line {
-    ProblemLine(..) -> ProblemLine(..line, place:)
-    ExceptionLine(..) -> ExceptionLine(..line, place:)
   }
 }
 

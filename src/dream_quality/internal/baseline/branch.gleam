@@ -3,6 +3,7 @@
 
 import glance.{type Definition, type Import, type Module}
 import gleam/list.{any, append, filter, filter_map, flat_map, map, unique}
+import gleam/option.{type Option, None, Some}
 import gleam/result.{is_ok, map_error, try, unwrap}
 import gleam/set.{type Set, contains, from_list, union}
 import gleam/string.{drop_start, ends_with, length, split, starts_with, trim}
@@ -57,7 +58,34 @@ pub fn find_branch_start(
   }
 }
 
-/// Deletes the copy of `copy_start`.
+/// The root folder of the Git repository of the package, and the folder
+/// of the package in it, such as `packages/shop/`.
+///
+/// Returns `None` when the package is not in a Git repository. Then the
+/// run has no old file, and no move has a proof.
+pub fn find_repository(root: String) -> Option(#(String, String)) {
+  case
+    run_git(["rev-parse", "--show-toplevel"], root),
+    run_git(["rev-parse", "--show-prefix"], root)
+  {
+    Ok(repository), Ok(prefix) -> Some(#(repository, prefix))
+    _, _ -> None
+  }
+}
+
+/// The text of a file in a commit, such as `HEAD:src/shop.gleam`, with
+/// each byte as it is.
+pub fn read_commit_file(
+  repository: String,
+  reference: String,
+) -> Result(String, Nil) {
+  case run_program("git", arguments: ["show", reference], folder: repository) {
+    #(0, text) -> Ok(text)
+    _ -> Error(Nil)
+  }
+}
+
+/// Deletes the copy of `copy_commit`.
 pub fn delete_copy(folder: String) -> Nil {
   let _deleted = delete(folder)
   Nil

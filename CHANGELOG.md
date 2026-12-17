@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `standards.set_base_branch` names the base branch, `main` by default.
   `result.get_old_problems`, `result.get_stale_lines` and
   `result.is_strict` give what the check found.
+- The lines of the baseline follow a moved function when Git proves the
+  move: the old place is gone, and exactly one definition now has the
+  same code as the old one in Git, except for its own name.
 - The files of the standards: `standards.set_document` and
   `set_short_document` name a Markdown file that each full run writes
   from the rules, between `<!-- dream_quality:start -->` and

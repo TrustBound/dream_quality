@@ -3,13 +3,14 @@
 //// `fn load_cart`, or `module` outside each definition. In any other file
 //// it is `file`.
 
+import dream_quality/internal/syntax/byte.{get_utf8_slice}
 import glance.{
   type Constant, type CustomType, type Definition, type Function, type Import,
   type Module, type Span, type TypeAlias, module,
 }
 import gleam/list.{any, find, flatten, map}
 import gleam/result.{unwrap}
-import gleam/string.{ends_with}
+import gleam/string.{ends_with, replace}
 
 /// One definition of a module: its name in the baseline, such as
 /// `fn load_cart`, and its bytes.
@@ -42,6 +43,18 @@ pub fn get_place(
     True -> get_item_place(items, start)
     False -> file_place
   }
+}
+
+/// The definition with the name of the place.
+pub fn find_item(items: List(Item), place: String) -> Result(Item, Nil) {
+  find(items, has_name(_, place))
+}
+
+/// The code of a definition with its own name left out, so that two
+/// definitions that differ only in their names give the same code.
+pub fn get_item_code(source: String, item: Item) -> String {
+  get_utf8_slice(source, start: item.start, length: item.end - item.start)
+  |> replace(item.name, "\u{0}")
 }
 
 /// Whether the file has a definition with the name of the place.

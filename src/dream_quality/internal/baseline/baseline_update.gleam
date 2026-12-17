@@ -13,6 +13,7 @@ import dream_quality/internal/baseline/comparison.{
   compare_with_lines, create_lines, create_rules_text, get_gone_places,
   record_rule,
 }
+import dream_quality/internal/baseline/moves.{type OldFiles, follow_moves}
 import dream_quality/internal/baseline/places.{type Item, get_items, get_place}
 import dream_quality/internal/cli/files.{get_repo_relative_path}
 import dream_quality/result.{
@@ -71,12 +72,16 @@ type BaselineRun {
     problems: List(Problem),
     exceptions: List(Exception),
     ran: List(String),
+    old_files: OldFiles,
   )
 }
 
 /// The lines of the baseline, of the run, and what the run read.
 type Lines {
   Lines(
+    /// The lines as the files of the baseline hold them.
+    stored: Dict(String, List(BaselineLine)),
+    /// The lines after each proven move.
     old: Dict(String, List(BaselineLine)),
     current: Dict(String, List(BaselineLine)),
     placed: List(Placed),
@@ -93,6 +98,7 @@ pub fn apply_baseline(
   exceptions exceptions: List(Exception),
   mode mode: BaselineMode,
   ran ran: List(String),
+  old_files old_files: OldFiles,
 ) -> BaselineOutcome {
   case get_baseline(standards) {
     None ->
@@ -100,7 +106,15 @@ pub fn apply_baseline(
       |> set_strict(mode == CheckStrict)
     Some(folder) ->
       apply_folder(
-        BaselineRun(standards:, root:, folder:, problems:, exceptions:, ran:),
+        BaselineRun(
+          standards:,
+          root:,
+          folder:,
+          problems:,
+          exceptions:,
+          ran:,
+          old_files:,
+        ),
         mode,
       )
   }
@@ -120,13 +134,15 @@ fn apply_lines(
   mode mode: BaselineMode,
 ) -> BaselineOutcome {
   let items = read_items(run, old)
+  let stored = old
+  let old = follow_moves(old, items:, root: run.root, old_files: run.old_files)
   let placed = map(run.problems, place_problem(_, items:, root: run.root))
   let current =
     create_lines(
       placed,
       map(run.exceptions, place_exception(_, items:, root: run.root)),
     )
-  apply_mode(mode, run:, lines: Lines(old:, current:, placed:, items:))
+  apply_mode(mode, run:, lines: Lines(stored:, old:, current:, placed:, items:))
 }
 
 fn apply_mode(
@@ -261,7 +277,7 @@ fn write_lines(
 ) -> BaselineOutcome {
   write_baseline(
     run.root <> "/" <> run.folder,
-    old: lines.old,
+    old: lines.stored,
     lines: new,
     rules_text: Some(create_rules_text(get_rules(run.standards))),
   )

@@ -24,7 +24,10 @@ import dream_quality/internal/baseline/baseline_update.{
 }
 import dream_quality/internal/baseline/branch.{
   OnBaseBranch, StartedAt, copy_commit, delete_copy, find_branch_start,
-  is_rules_change,
+  find_repository, is_rules_change,
+}
+import dream_quality/internal/baseline/moves.{
+  type OldFiles, CopiedCommit, LastCommit, NoOldFiles,
 }
 import dream_quality/internal/baseline/name_change.{rename_in_baseline}
 import dream_quality/internal/cli/arguments.{
@@ -918,6 +921,7 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
       exceptions: found.lint.exceptions,
       mode: setup.mode,
       ran: list.filter(run.rules, is_on) |> list.map(dream_quality.get_name),
+      old_files: get_old_files(run, setup.mode),
     )
   option.map(setup.copy, delete_copy)
   create_result(
@@ -941,6 +945,24 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   |> set_old_problems(baseline.old)
   |> set_stale_lines(baseline.stale)
   |> set_strict(baseline.strict)
+}
+
+/// Where the proof of a move reads the old files: the copy of the start of
+/// the branch in `check`, else the last commit. A package with no baseline
+/// or not in Git has none.
+fn get_old_files(run: PackageRun, mode: BaselineMode) -> OldFiles {
+  case mode, standards.get_baseline(run.standards) {
+    CheckBranch(root:, ..), _ -> CopiedCommit(root:)
+    _, None -> NoOldFiles
+    _, Some(_folder) -> get_last_commit(run.root)
+  }
+}
+
+fn get_last_commit(root: String) -> OldFiles {
+  case find_repository(root) {
+    Some(#(repository, prefix)) -> LastCommit(repository:, prefix:)
+    None -> NoOldFiles
+  }
 }
 
 /// Runs the rules on the files of the targets, and writes nothing.

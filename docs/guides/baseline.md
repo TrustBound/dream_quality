@@ -100,7 +100,13 @@ A full run writes the baseline when each problem is recorded. It removes the lin
 
 ## A new name
 
-When a function, a file or a rule has a new name, its problems are in a place with no line, so they fail. The run then names each place of the baseline that is gone, with the arguments of `baseline rename` that carry its lines.
+When a function moves, or gets a new name, the run reads the old file from Git: from the last commit, or in `check` from the commit where the branch began. The lines follow the function only when all of these are true:
+
+- The old place is gone.
+- Exactly one definition now has the same code as the old one in Git, except for its own name. It can be in another file.
+- That definition has no line in the baseline yet.
+
+In all other cases, such as a new name with other code, the problems are in a place with no line, so they fail. The same is true for a file or a rule with a new name. The run then names each place of the baseline that is gone, with the arguments of `baseline rename` that carry its lines.
 
 ### Carry the lines of a function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/baseline_rename.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
