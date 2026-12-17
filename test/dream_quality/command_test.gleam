@@ -3,7 +3,10 @@
 
 import dream_quality.{set_name}
 import dream_quality/command.{run_standards}
-import dream_quality/reporter.{format_result}
+import dream_quality/reporter.{
+  create_agent_reporter, create_sarif_reporter, create_terminal_reporter,
+  format_result,
+}
 import dream_quality/result.{get_diagnostics, get_exit_code}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/standards.{add_rule, create_standards, set_exclude}
@@ -14,6 +17,7 @@ import fixtures/commands.{
   LinedStandards, Printed, create_lined_standards, run_in_vm,
   run_standards_in_vm,
 }
+import fixtures/golden_files.{parse_sarif}
 import fixtures/packages.{create_package_with}
 import fixtures/reporters.{create_line_reporter}
 import matchers/diagnostic_messages.{diagnostic_messages}
@@ -83,6 +87,76 @@ pub fn tests() -> TestSuite {
         run_standards(create_lined_standards(root)),
       ))
       |> or_fail_with("Expected the problems of the command")
+    }),
+    it("prints the text of the terminal reporter of the same run", fn() {
+      // Arrange
+      let root =
+        create_package_with("standards-terminal", [
+          #("src/grade.gleam", nested_source),
+          #("src/clean.gleam", clean_source),
+        ])
+
+      // Act
+      let printed = run_in_vm(arguments: [], standards: LinedStandards(root:))
+
+      // Assert
+      printed.output
+      |> should
+      |> be_equal(format_result(
+        create_terminal_reporter(),
+        run_standards(create_lined_standards(root)),
+      ))
+      |> or_fail_with("Expected the terminal report of the run")
+    }),
+    it("prints the text of the agent reporter of the same run", fn() {
+      // Arrange
+      let root =
+        create_package_with("standards-agent", [
+          #("src/grade.gleam", nested_source),
+          #("src/clean.gleam", clean_source),
+        ])
+
+      // Act
+      let printed =
+        run_in_vm(
+          arguments: ["--reporter=agent"],
+          standards: LinedStandards(root:),
+        )
+
+      // Assert
+      printed.output
+      |> should
+      |> be_equal(format_result(
+        create_agent_reporter(),
+        run_standards(create_lined_standards(root)),
+      ))
+      |> or_fail_with("Expected the agent report of the run")
+    }),
+    it("prints the text of the SARIF reporter of the same run", fn() {
+      // Arrange
+      let root =
+        create_package_with("standards-sarif", [
+          #("src/grade.gleam", nested_source),
+          #("src/clean.gleam", clean_source),
+        ])
+
+      // Act
+      let printed =
+        run_in_vm(
+          arguments: ["--reporter=sarif"],
+          standards: LinedStandards(root:),
+        )
+
+      // Assert
+      parse_sarif(printed.output)
+      |> should
+      |> be_equal(
+        parse_sarif(format_result(
+          create_sarif_reporter(),
+          run_standards(create_lined_standards(root)),
+        )),
+      )
+      |> or_fail_with("Expected the SARIF log of the run, apart from its times")
     }),
     it("gives the exit code that the command ends with", fn() {
       // Arrange

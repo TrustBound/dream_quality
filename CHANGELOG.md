@@ -160,8 +160,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gives the exit code of the run.
 - `dream_quality/reporter`: a reporter is a name and a function of the
   `RunResult`, made by `create_reporter`. `standards.add_reporter` adds a
-  reporter of the team. A name holds only letters, digits, `_` and `-`,
-  and `terminal`, `agent` and `sarif` belong to the tool.
+  reporter of the team. A name holds only letters, digits, `_` and `-`.
+  A name that a reporter of the run already has, such as `terminal`,
+  `agent` or `sarif`, stops the run with exit code 2 and one message.
   `create_terminal_reporter`, `create_agent_reporter` and
   `create_sarif_reporter` give the three reporters of the tool, so that a
   program can give the result of `run_standards` to `format_result` and get

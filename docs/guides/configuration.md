@@ -335,7 +335,7 @@ When a diagnostic stops the run after it checked a part of the code, the agent r
 
 ### A reporter of your team
 
-A reporter is a name and a function from the result of the run to text. Make one with `reporter.create_reporter`, add it with `standards.add_reporter`, and choose it with `--reporter=NAME`. The function gets a `result.RunResult`: the rules that ran, with their time, the problems, the exceptions with their reasons, the diagnostics, the rules that are off and the rules that did not run. `result.get_exit_code` gives the exit code of the run.
+A reporter is a name and a function from the result of the run to text. Make one with `reporter.create_reporter`, add it with `standards.add_reporter`, and choose it with `--reporter=NAME`. A name that a reporter of the run already has stops the run with exit code 2: `the reporter name sarif is there already: give the reporter of the team another name`. The function gets a `result.RunResult`: the rules that ran, with their time, the problems, the exceptions with their reasons, the diagnostics, the rules that are off and the rules that did not run. `result.get_exit_code` gives the exit code of the run.
 
 ### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 

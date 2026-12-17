@@ -377,27 +377,24 @@ fn resolve_reporter(
 /// A reporter of the team needs a name that `--reporter=` can take, that
 /// is not the name of a reporter of the tool, and that no other reporter
 /// has.
+/// A name that the reporters of the tool or another reporter of the team
+/// already have is a problem, with one message for both.
 fn get_reporter_problems(standards: Standards) -> List(Diagnostic) {
   let names = list.map(standards.get_reporters(standards), reporter.get_name)
+  let known_names = list.map(get_known_reporters(standards), reporter.get_name)
   flatten([
     filter_map(names, get_reporter_name_problem),
     names
-      |> filter(is_repeated(_, names))
+      |> filter(is_repeated(_, known_names))
       |> unique
       |> list.map(create_repeated_reporter_diagnostic),
   ])
 }
 
 fn get_reporter_name_problem(name: String) -> Result(Diagnostic, Nil) {
-  case name, is_reporter_name(name) {
-    "terminal", _ | "agent", _ | "sarif", _ ->
-      Ok(create_message_diagnostic(
-        "the reporter name "
-        <> name
-        <> " is the tool's own: give the reporter of the team another name",
-      ))
-    _, True -> Error(Nil)
-    _, False ->
+  case is_reporter_name(name) {
+    True -> Error(Nil)
+    False ->
       Ok(create_message_diagnostic(
         "the reporter name \""
         <> name
@@ -427,7 +424,9 @@ fn is_same_text(a: String, b: String) -> Bool {
 
 fn create_repeated_reporter_diagnostic(name: String) -> Diagnostic {
   create_message_diagnostic(
-    "two reporters are named " <> name <> ": give one of them another name",
+    "the reporter name "
+    <> name
+    <> " is there already: give the reporter of the team another name",
   )
 }
 

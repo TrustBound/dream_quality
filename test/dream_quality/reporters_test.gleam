@@ -3,7 +3,7 @@
 //// compared with a file in `test/golden/`.
 
 import dream_quality.{set_severity, set_why}
-import dream_quality/reporter.{create_reporter}
+import dream_quality/reporter.{create_reporter, create_sarif_reporter}
 import dream_quality/rules/code.{no_error_discard, no_nested_case}
 import dream_quality/severity.{Warn}
 import dream_quality/standards.{
@@ -517,6 +517,26 @@ pub fn tests() -> TestSuite {
           )
         },
       ),
+      it("stops a run that adds a reporter of the tool again", fn() {
+        // Arrange
+        let root =
+          create_package_with("rep-tool-added", [#("src/a.gleam", clean)])
+        let standards =
+          groups_standards()
+          |> add_reporter(create_sarif_reporter())
+        let expected = read_golden("reporter_tool_added")
+
+        // Act
+        let outcome = run_with_terminal(standards |> set_root(root))
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with(
+          "Expected the output in test/golden/reporter_tool_added.txt",
+        )
+      }),
       it("stops a run with two team reporters of one name", fn() {
         // Arrange
         let root = create_package_with("rep-twice", [#("src/a.gleam", clean)])
