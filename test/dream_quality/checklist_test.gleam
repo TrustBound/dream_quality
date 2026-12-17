@@ -284,7 +284,7 @@ pub fn tests() -> TestSuite {
       it("writes the checklist into a new template of a pull request", fn() {
         // Arrange
         let root =
-          create_package_with("ck-new", [
+          create_package_with("cl-new", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -310,7 +310,7 @@ pub fn tests() -> TestSuite {
       it("says in the template that a tick needs the check", fn() {
         // Arrange
         let root =
-          create_package_with("ck-promise", [
+          create_package_with("cl-promise", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -334,7 +334,7 @@ pub fn tests() -> TestSuite {
       it("passes a full run that writes a new template", fn() {
         // Arrange
         let root =
-          create_package_with("ck-new-code", [
+          create_package_with("cl-new-code", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -355,7 +355,7 @@ pub fn tests() -> TestSuite {
       it("keeps the text of the team around the markers of the template", fn() {
         // Arrange
         let root =
-          create_package_with("ck-keep", [
+          create_package_with("cl-keep", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -385,7 +385,7 @@ pub fn tests() -> TestSuite {
       it("keeps the text of the team after the markers of the template", fn() {
         // Arrange
         let root =
-          create_package_with("ck-keep-end", [
+          create_package_with("cl-keep-end", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -415,7 +415,7 @@ pub fn tests() -> TestSuite {
       it("stops for a template with no markers", fn() {
         // Arrange
         let root =
-          create_package_with("ck-no-markers", [
+          create_package_with("cl-no-markers", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -444,7 +444,7 @@ pub fn tests() -> TestSuite {
       it("leaves a template with no markers as it is", fn() {
         // Arrange
         let root =
-          create_package_with("ck-no-markers-file", [
+          create_package_with("cl-no-markers-file", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -472,7 +472,7 @@ pub fn tests() -> TestSuite {
       it("stops when it cannot make the folder of the template", fn() {
         // Arrange
         let root =
-          create_package_with("ck-folder-lock", [
+          create_package_with("cl-folder-lock", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -497,7 +497,7 @@ pub fn tests() -> TestSuite {
       it("names the template whose folder it cannot make", fn() {
         // Arrange
         let root =
-          create_package_with("ck-folder-lock-text", [
+          create_package_with("cl-folder-lock-text", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -524,7 +524,7 @@ pub fn tests() -> TestSuite {
       it("writes the template at the path of set_checklist_template", fn() {
         // Arrange
         let root =
-          create_package_with("ck-path", [
+          create_package_with("cl-path", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -549,7 +549,7 @@ pub fn tests() -> TestSuite {
       it("writes no template when the checklist is at each commit", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-none", [
+          create_package_with("cl-commit-none", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -571,7 +571,7 @@ pub fn tests() -> TestSuite {
       it("names the template in the files that --save-result saves", fn() {
         // Arrange
         let root =
-          create_package_with("ck-saved", [
+          create_package_with("cl-saved", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -590,14 +590,14 @@ pub fn tests() -> TestSuite {
         read(root <> "/" <> "result.txt")
         |> should
         |> be_equal(Ok(
-          "dream_quality result\nfile build/test-cli-ck-saved/STANDARDS.md\nfile build/test-cli-ck-saved/.github/pull_request_template.md\nfile build/test-cli-ck-saved/standards_baseline\nchecklist pull-request\n",
+          "dream_quality result\nfile build/test-cli-cl-saved/STANDARDS.md\nfile build/test-cli-cl-saved/.github/pull_request_template.md\nfile build/test-cli-cl-saved/standards_baseline\nchecklist pull-request\n",
         ))
         |> or_fail_with("Expected the whole of result.txt")
       }),
       it("shows the steps of an item in STANDARDS.md", fn() {
         // Arrange
         let root =
-          create_package_with("ck-document", [
+          create_package_with("cl-document", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -623,7 +623,7 @@ pub fn tests() -> TestSuite {
       it("says in STANDARDS.md that a reader checks an item", fn() {
         // Arrange
         let root =
-          create_package_with("ck-document-reader", [
+          create_package_with("cl-document-reader", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -651,7 +651,7 @@ pub fn tests() -> TestSuite {
       it("passes a pull request whose box has a tick", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-ticked", [
+          create_package_with("cl-pr-ticked", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -680,7 +680,7 @@ pub fn tests() -> TestSuite {
       it("passes a box with a capital X", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-capital", [
+          create_package_with("cl-pr-capital", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -709,7 +709,7 @@ pub fn tests() -> TestSuite {
       it("passes a pull request with Windows line ends", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-crlf", [
+          create_package_with("cl-pr-crlf", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -738,7 +738,7 @@ pub fn tests() -> TestSuite {
       it("names the line of an open box", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-open", [
+          create_package_with("cl-pr-open", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -771,7 +771,7 @@ pub fn tests() -> TestSuite {
       it("fails a pull request with an open box", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-open-code", [
+          create_package_with("cl-pr-open-code", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -800,7 +800,7 @@ pub fn tests() -> TestSuite {
       it("names the item that the text has no box for", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-missing", [
+          create_package_with("cl-pr-missing", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -833,7 +833,7 @@ pub fn tests() -> TestSuite {
       it("fails a pull request with no body", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-null", [
+          create_package_with("cl-pr-null", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -862,7 +862,7 @@ pub fn tests() -> TestSuite {
       it("reads no box inside a fenced code block", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-fence", [
+          create_package_with("cl-pr-fence", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -891,7 +891,7 @@ pub fn tests() -> TestSuite {
       it("reads no box inside a fence of tildes", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-tilde", [
+          create_package_with("cl-pr-tilde", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -920,7 +920,7 @@ pub fn tests() -> TestSuite {
       it("reads a box after a closed code block", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-after-fence", [
+          create_package_with("cl-pr-after-fence", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -949,7 +949,7 @@ pub fn tests() -> TestSuite {
       it("reads no box whose title has no closing stars", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-no-stars", [
+          create_package_with("cl-pr-no-stars", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -978,7 +978,7 @@ pub fn tests() -> TestSuite {
       it("reads no box with another sign in it", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-other-sign", [
+          create_package_with("cl-pr-other-sign", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1007,7 +1007,7 @@ pub fn tests() -> TestSuite {
       it("lets an open box of no item pass", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-other-item", [
+          create_package_with("cl-pr-other-item", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1036,7 +1036,7 @@ pub fn tests() -> TestSuite {
       it("fails an open box when another box of the item has a tick", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-two", [
+          create_package_with("cl-pr-two", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1065,7 +1065,7 @@ pub fn tests() -> TestSuite {
       it("reads no pull request with no --pull-request", fn() {
         // Arrange
         let root =
-          create_package_with("ck-pr-none", [
+          create_package_with("cl-pr-none", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1087,7 +1087,7 @@ pub fn tests() -> TestSuite {
       it("explains the items of the rule of open boxes", fn() {
         // Arrange
         let root =
-          create_package_with("ck-explain-box", [
+          create_package_with("cl-explain-box", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1115,7 +1115,7 @@ pub fn tests() -> TestSuite {
       it("explains the steps of an item", fn() {
         // Arrange
         let root =
-          create_package_with("ck-explain-item", [
+          create_package_with("cl-explain-item", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1143,7 +1143,7 @@ pub fn tests() -> TestSuite {
       it("gives the input reader to an item in SARIF", fn() {
         // Arrange
         let root =
-          create_package_with("ck-sarif", [
+          create_package_with("cl-sarif", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1169,7 +1169,7 @@ pub fn tests() -> TestSuite {
       it("shows the items that fit the staged files", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-items", [
+          create_package_with("cl-commit-items", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1206,7 +1206,7 @@ pub fn tests() -> TestSuite {
         fn() {
           // Arrange
           let root =
-            create_package_with("ck-commit-code", [
+            create_package_with("cl-commit-code", [
               #("README.md", "# Shop\n"),
               #(
                 "src/shop.gleam",
@@ -1238,7 +1238,7 @@ pub fn tests() -> TestSuite {
       it("stops when Git cannot list the staged files", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-bad-index", [
+          create_package_with("cl-commit-bad-index", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1270,7 +1270,7 @@ pub fn tests() -> TestSuite {
       it("says that it cannot read the staged files", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-bad-index-text", [
+          create_package_with("cl-commit-bad-index-text", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1306,7 +1306,7 @@ pub fn tests() -> TestSuite {
       it("passes a message with the line Checklist: done", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-done", [
+          create_package_with("cl-commit-done", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1340,7 +1340,7 @@ pub fn tests() -> TestSuite {
       it("passes the line Checklist: done with spaces after it", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-spaces", [
+          create_package_with("cl-commit-spaces", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1374,7 +1374,7 @@ pub fn tests() -> TestSuite {
       it("reads no line Checklist: done in other capitals", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-capitals", [
+          create_package_with("cl-commit-capitals", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1408,7 +1408,7 @@ pub fn tests() -> TestSuite {
       it("reads no line Checklist: done in a comment line", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-comment", [
+          create_package_with("cl-commit-comment", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1442,7 +1442,7 @@ pub fn tests() -> TestSuite {
       it("reads no line Checklist: done below the scissors line", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-scissors", [
+          create_package_with("cl-commit-scissors", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1476,7 +1476,7 @@ pub fn tests() -> TestSuite {
       it("shows no item that fits no staged file", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-docs", [
+          create_package_with("cl-commit-docs", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1504,7 +1504,7 @@ pub fn tests() -> TestSuite {
       it("shows no item for a file that is not staged", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-unstaged", [
+          create_package_with("cl-commit-unstaged", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1534,7 +1534,7 @@ pub fn tests() -> TestSuite {
       it("shows no checklist when it is in the pull request", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-pr", [
+          create_package_with("cl-commit-pr", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1565,7 +1565,7 @@ pub fn tests() -> TestSuite {
       it("saves the line checklist commit when only the checklist fails", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-saved", [
+          create_package_with("cl-commit-saved", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1595,14 +1595,14 @@ pub fn tests() -> TestSuite {
         read(root <> "/" <> "result.txt")
         |> should
         |> be_equal(Ok(
-          "dream_quality result\nfile build/test-cli-ck-commit-saved/standards_baseline\nchecklist commit\n",
+          "dream_quality result\nfile build/test-cli-cl-commit-saved/standards_baseline\nchecklist commit\n",
         ))
         |> or_fail_with("Expected the whole of result.txt")
       }),
       it("shows the checklist after a problem of the message", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-both", [
+          create_package_with("cl-commit-both", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1633,7 +1633,7 @@ pub fn tests() -> TestSuite {
       it("shows the items after a problem of the message", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-both-items", [
+          create_package_with("cl-commit-both-items", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1666,7 +1666,7 @@ pub fn tests() -> TestSuite {
         fn() {
           // Arrange
           let root =
-            create_package_with("ck-commit-both-saved", [
+            create_package_with("cl-commit-both-saved", [
               #("README.md", "# Shop\n"),
               #(
                 "src/shop.gleam",
@@ -1696,7 +1696,7 @@ pub fn tests() -> TestSuite {
           read(root <> "/" <> "result.txt")
           |> should
           |> be_equal(Ok(
-            "dream_quality result\nfile build/test-cli-ck-commit-both-saved/standards_baseline\n",
+            "dream_quality result\nfile build/test-cli-cl-commit-both-saved/standards_baseline\n",
           ))
           |> or_fail_with("Expected the whole of result.txt")
         },
@@ -1704,7 +1704,7 @@ pub fn tests() -> TestSuite {
       it("stops when the package is in no Git repository", fn() {
         // Arrange
         let root =
-          create_package_with("ck-commit-no-git", [
+          create_package_with("cl-commit-no-git", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -1731,7 +1731,7 @@ pub fn tests() -> TestSuite {
         fn() {
           // Arrange
           let root =
-            create_package_with("ck-commit-no-git-code", [
+            create_package_with("cl-commit-no-git-code", [
               #("README.md", "# Shop\n"),
               #(
                 "src/shop.gleam",
@@ -1759,7 +1759,7 @@ pub fn tests() -> TestSuite {
         fn() {
           // Arrange
           let top =
-            create_package_with("ck-folder", [
+            create_package_with("cl-folder", [
               #("shop/gleam.toml", "name = \"shop\"\n"),
               #("shop/README.md", "# Shop\n"),
               #(
@@ -1790,7 +1790,7 @@ pub fn tests() -> TestSuite {
         fn() {
           // Arrange
           let top =
-            create_package_with("ck-folder-outside", [
+            create_package_with("cl-folder-outside", [
               #("shop/gleam.toml", "name = \"shop\"\n"),
               #("shop/README.md", "# Shop\n"),
               #(

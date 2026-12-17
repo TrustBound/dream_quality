@@ -441,7 +441,7 @@ pub fn tests() -> TestSuite {
       "finds no package in a package with no function that gives a package",
       fn() {
         // Arrange
-        let name = "none"
+        let name = "no-function"
         let folder =
           create_package_folder(
             name,

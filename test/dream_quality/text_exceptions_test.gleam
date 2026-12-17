@@ -1043,7 +1043,7 @@ pub fn tests() -> TestSuite {
       it("takes no exception from a # after code", fn() {
         // Arrange
         let root =
-          create_package_with("tx-toml-after", [
+          create_package_with("tx-toml-code-before", [
             #("src/a.gleam", "pub fn a() { 1 }\n"),
             #("config.toml", "TODO = 1 # nolint:Test.Words -- a plan\n"),
           ])
