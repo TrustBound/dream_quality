@@ -1,4 +1,4 @@
-//// The standards of this repository: each general rule of the tool, over
+//// The standards of this repository: each optional rule of the tool, over
 //// `src` and `test`. Two places break the rules on purpose and step out of
 //// the run: one fixture for the engine tests, and the rule examples of the
 //// docs, which show code that each rule reports.

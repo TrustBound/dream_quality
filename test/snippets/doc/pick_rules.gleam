@@ -4,7 +4,7 @@ import dream_quality/rules/code.{
 }
 import dream_quality/rules/names.{no_module_prefix}
 
-/// The general rules of the tool, with one `case` allowed inside another,
+/// The optional rules of the tool, with one `case` allowed inside another,
 /// and at most three parameters without a label.
 pub fn get_rules() -> List(Rule) {
   [

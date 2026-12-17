@@ -1,6 +1,6 @@
 # Writing rules
 
-Your team has standards that the general rules do not check. A public function name must be short enough to read at a glance, every module under `src` must have a test module, and a money total must not be a `Float`. This guide writes these three rules, runs them, and adds them to the standards of your package.
+Your team has standards that the optional rules do not check. A public function name must be short enough to read at a glance, every module under `src` must have a test module, and a money total must not be a `Float`. This guide writes these three rules, runs them, and adds them to the standards of your package.
 
 ## Contents
 
@@ -240,11 +240,11 @@ The path of an example decides its module name and its kind, as for a file of th
 
 ## Add your rules to your standards
 
-Give your rules to your standards with `add_rule`, in a module of your own, and run it with `gleam run -m`. The [configuration guide](configuration.md#write-the-standards-of-your-package) shows the whole module. Your rules get the same severities, include and exclude patterns, `nolint` comments, `--explain`, JSON form and exit codes as the general rules.
+Give your rules to your standards with `add_rule`, in a module of your own, and run it with `gleam run -m`. The [configuration guide](configuration.md#write-the-standards-of-your-package) shows the whole module. Your rules get the same severities, include and exclude patterns, `nolint` comments, `--explain`, JSON form and exit codes as the optional rules.
 
 ## How a rule works
 
-`create_rule` makes a rule from its name in the form `Department.Name`, a description, and its check. It starts at error severity, with the scope `EachFile`, and covers every file. It has no link, no why and no examples until you set them. The `set_` functions change it, as the [configuration guide](configuration.md#the-rules) shows. The general rules and your own rules are the same type and run the same way.
+`create_rule` makes a rule from its name in the form `Department.Name`, a description, and its check. It starts at error severity, with the scope `EachFile`, and covers every file. It has no link, no why and no examples until you set them. The `set_` functions change it, as the [configuration guide](configuration.md#the-rules) shows. The optional rules and your own rules are the same type and run the same way.
 
 A setting is a labelled argument of the function that makes the rule. `create_int_setting` describes a whole-number setting once: its name, a description, its default and its least value. The function gives the argument to `set_int`, and the check reads it back with `get_int`. So `--explain` and the JSON form show the value that the check uses. A value below the least value stops the run with exit code 2. A check that reads a setting that the rule never set gets the default of the setting, and `--explain` does not list that setting.
 
@@ -263,7 +263,7 @@ A check makes a finding in one of two ways:
 
 A check always reads a list of files, so it never expects exactly one file. The scope says which files one call of the check gets:
 
-- **`EachFile`**: one call for each file, with that one file. The general rules use it.
+- **`EachFile`**: one call for each file, with that one file. The optional rules use it.
 - **`AllFiles`**: one call, with every file of the package. Use it for a check that needs them all, such as public code that nothing uses, or a module with no test.
 
 Each `Finding` names the `File` that it belongs to. So the line, the column, the severity, the excludes and the `nolint` comments work the same for both scopes. Only a run makes `Files` or a `File`, so a finding can only name a file that the check got. A finding at a place that is not in its file is an error, `PlaceOutsideFile`, and the command reports it with exit code 2. So a rule with a wrong place cannot hide an offense.
@@ -294,4 +294,4 @@ With no `AllFiles` rule on, the command reads only the files that it reports on.
 
 - [Configuration and the command line](configuration.md): add your rules to the standards of your package and run them in CI.
 - [Suppressions](suppressions.md): turn off your rule on one line, with a reason.
-- [Rules](rules.md): the general rules, as examples of real checks.
+- [Rules](rules.md): the optional rules, as examples of real checks.

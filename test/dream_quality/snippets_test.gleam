@@ -340,7 +340,7 @@ pub fn tests() -> TestSuite {
     ]),
     group("a package's own standards", [
       it(
-        "runs the general rules and the team's own rule with their settings",
+        "runs the optional rules and the team's own rule with their settings",
         fn() {
           // Arrange
           let root =

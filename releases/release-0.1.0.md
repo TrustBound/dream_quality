@@ -2,13 +2,13 @@
 
 **Release Date:** Unreleased
 
-This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It holds no rule set of its own: it comes with general rules, each team picks the rules that it uses and their settings, and each team writes rules of its own. It reports each offense with its file, line, column, rule and severity.
+This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It holds no rule set of its own: no rule is on until a team adds it. A team writes its own rules, turns on some of the optional rules that come with the tool, or does both. It reports each offense with its file, line, column, rule and severity.
 
 ## Key Highlights
 
-- **General rules**: no nested `case` (`Lint.NoNestedCase`), no dropped error reason (`Lint.NoErrorDiscard`), no module name at the start of a function name (`Naming.NoModulePrefix`), and labels on many parameters (`Functions.FewParameters`)
+- **Optional rules, all off until you add them**: nested `case` (`Lint.NoNestedCase`), dropped error reasons (`Lint.NoErrorDiscard`), module names in function names (`Naming.NoModulePrefix`), and parameters without labels (`Functions.FewParameters`)
 - **Only certain reports**: a rule claims less when correct code could get a report
-- **Rules as Gleam values**: a rule of your own runs with the same engine as the general rules
+- **Rules as Gleam values**: a rule of your own runs with the same engine as the optional rules
 - **Examples that are checked**: a rule carries a bad and a good source, and each run first checks that the rule gets both right
 - **No empty run**: a run with no rule that is on, no Gleam file to check, or a rule that is on but covers no file of the package stops with exit code 2
 - **Each file, or all files together**: the scope of a rule says whether its check gets one file at a time or every file of the package

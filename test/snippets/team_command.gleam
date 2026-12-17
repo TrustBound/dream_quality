@@ -17,7 +17,7 @@ pub fn main() -> Nil {
   run_command(get_team_standards())
 }
 
-/// Four general rules, one of them as a warning, a rule of the team, and
+/// Four optional rules, one of them as a warning, a rule of the team, and
 /// the fixtures left out of the package.
 pub fn get_team_standards() -> Standards {
   create_standards()

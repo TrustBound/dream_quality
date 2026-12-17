@@ -311,7 +311,7 @@ pub fn tests() -> TestSuite {
         |> be_equal(#(severity.Error, AllFiles, [], []))
         |> or_fail_with("Expected AllFiles at error severity")
       }),
-      it("lists the general rules in the order given", fn() {
+      it("lists the optional rules in the order given", fn() {
         // Arrange
         let rules = get_rules()
 

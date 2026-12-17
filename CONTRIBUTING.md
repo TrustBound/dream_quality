@@ -16,9 +16,9 @@ The tests use [dream_test](https://github.com/TrustBound/dream_test). Each test 
 - Every assertion is a matcher. A custom matcher goes in its own file in `test/matchers`, and is written so that other tests can use it.
 - Test data goes in `test/fixtures`.
 
-## Add a general rule
+## Add an optional rule
 
-A general rule checks something that many teams want, with no link and no why of its own. A team adds those with `set_link` and `set_why`.
+An optional rule checks something that many teams want, with no link and no why of its own. A team adds those with `set_link` and `set_why`.
 
 1. Add a function to a module under `src/dream_quality/rules/`, such as `rules/code.gleam` or `rules/names.gleam`, that returns the `Rule` from `create_rule`: its name in the form `Department.Name`, a one-line description and its check. Each setting is a labelled argument of the function, stored with `set_int` and read in the check with `get_int`. A rule uses only the public API that a team's own rule can use. Put a long AST walk in a module under `src/dream_quality/internal/`.
 2. Add a test file in `test/dream_quality/` with code the rule reports, code it accepts, and the edges.

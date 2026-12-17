@@ -1,11 +1,11 @@
 # Rules
 
-Your package has code that is hard to read or that loses the reason of an error, and you want to find it before a review does. This guide runs two general rules on one file, reads each report, and fixes the code. Then it shows each general rule: the code that gets a report, the code that passes, and the settings.
+Your package has code that is hard to read or that loses the reason of an error, and you want to find it before a review does. This guide runs two optional rules on one file, reads each report, and fixes the code. Then it shows each optional rule: the code that gets a report, the code that passes, and the settings.
 
 ## Contents
 
 - [Find and fix the offenses in a file](#find-and-fix-the-offenses-in-a-file)
-- [The general rules](#the-general-rules)
+- [The optional rules](#the-optional-rules)
 - [Lint.NoNestedCase](#lintnonestedcase)
 - [Lint.NoErrorDiscard](#lintnoerrordiscard)
 - [Naming.NoModulePrefix](#namingnomoduleprefix)
@@ -52,9 +52,9 @@ fn get_rule(offense: Offense) -> String {
 
 To check the whole package from the command line, write the standards module of your package. The [configuration guide](configuration.md) shows the module, the command and its output.
 
-## The general rules
+## The optional rules
 
-Each general rule checks one thing that makes code easier to read or safer to change. No rule is on until your team adds it to its [standards](configuration.md). A rule is at error severity when you add it. The standards can make it a warning, turn it off, or change its settings. A general rule has no link and no why. To add those of your team, use `set_link` and `set_why`, as the [writing rules guide](writing-rules.md) shows.
+Each optional rule checks one thing that makes code easier to read or safer to change. No rule is on until your team adds it to its [standards](configuration.md). A rule is at error severity when you add it. The standards can make it a warning, turn it off, or change its settings. An optional rule has no link and no why. To add those of your team, use `set_link` and `set_why`, as the [writing rules guide](writing-rules.md) shows.
 
 | Rule | Module | Settings | What it reports |
 | --- | --- | --- | --- |

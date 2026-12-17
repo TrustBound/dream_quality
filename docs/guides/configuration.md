@@ -1,6 +1,6 @@
 # Configuration and the command line
 
-Your package needs standards of its own. You want four general rules, one of them as a warning, a rule of your team, and the fixtures left out. CI needs an exit code that it can trust. This guide writes the standards module of a package, runs it, and reads its output.
+Your package needs standards of its own. You want four optional rules, one of them as a warning, a rule of your team, and the fixtures left out. CI needs an exit code that it can trust. This guide writes the standards module of a package, runs it, and reads its output.
 
 ## Contents
 
@@ -54,7 +54,7 @@ pub fn main() -> Nil {
   run_command(get_team_standards())
 }
 
-/// Four general rules, one of them as a warning, a rule of the team, and
+/// Four optional rules, one of them as a warning, a rule of the team, and
 /// the fixtures left out of the package.
 pub fn get_team_standards() -> Standards {
   create_standards()
@@ -191,6 +191,6 @@ A file that cannot be read or parsed, and a finding at a place that is not in it
 
 ## Where to go next
 
-- [Rules](rules.md): what each general rule reports, and how to fix it.
+- [Rules](rules.md): what each optional rule reports, and how to fix it.
 - [Writing rules](writing-rules.md): write a rule of your team and add it here.
 - [Suppressions](suppressions.md): turn off one rule on one line, with a reason.
