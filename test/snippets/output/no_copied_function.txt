@@ -1,0 +1,4 @@
+Lint.NoCopiedFunction, 1 error
+src/no_copied_function.gleam:6:1: [Lint.NoCopiedFunction] get_cart_total has the same parameter types, result type and body as get_order_total at line 1: keep one of them
+
+1 problem.

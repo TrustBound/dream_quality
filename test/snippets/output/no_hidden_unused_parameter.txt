@@ -1,0 +1,4 @@
+Lint.NoHiddenUnusedParameter, 1 error
+src/no_hidden_unused_parameter.gleam:12:1: [Lint.NoHiddenUnusedParameter] _rate is never used, and each use of add_tax is a call: remove the parameter from add_tax and from each call
+
+1 problem.

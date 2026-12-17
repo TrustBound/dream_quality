@@ -1,7 +1,10 @@
 //// The test entrypoint: every suite, the progress and BDD reporters, and
 //// the coverage gate that fails the run below 100% line coverage of src.
 
+import dream_quality/banned_calls_test
+import dream_quality/bool_fields_test
 import dream_quality/cli_test
+import dream_quality/client_place_test
 import dream_quality/discovery_test
 import dream_quality/doc_examples_test
 import dream_quality/doc_output_test
@@ -9,17 +12,33 @@ import dream_quality/engine_test
 import dream_quality/exclude_pattern_test
 import dream_quality/explain_test
 import dream_quality/failure_message_test
+import dream_quality/few_paths_test
+import dream_quality/file_lines_test
+import dream_quality/function_lines_test
 import dream_quality/imports_test
 import dream_quality/init_test
 import dream_quality/input_test
+import dream_quality/no_anonymous_logic_test
+import dream_quality/no_assert_test
+import dream_quality/no_copied_function_test
+import dream_quality/no_echo_test
 import dream_quality/no_error_discard_test
+import dream_quality/no_fixed_option_test
+import dream_quality/no_fixed_text_test
+import dream_quality/no_hidden_unused_parameter_test
+import dream_quality/no_kept_capture_test
+import dream_quality/no_let_assert_test
 import dream_quality/no_module_prefix_test
 import dream_quality/no_nested_case_test
+import dream_quality/no_paired_options_test
+import dream_quality/no_panic_test
+import dream_quality/no_todo_test
 import dream_quality/nolint_test
 import dream_quality/position_test
 import dream_quality/reporters_test
 import dream_quality/root_test
 import dream_quality/rule_api_test
+import dream_quality/rule_examples_test
 import dream_quality/rule_package_test
 import dream_quality/run_promises_test
 import dream_quality/sample_parity_test
@@ -39,6 +58,25 @@ import team/long_function_name_test
 pub fn main() {
   runner.new([
     cli_test.tests(),
+    rule_examples_test.tests(),
+    client_place_test.tests(),
+    no_fixed_text_test.tests(),
+    no_fixed_option_test.tests(),
+    no_paired_options_test.tests(),
+    bool_fields_test.tests(),
+    no_copied_function_test.tests(),
+    banned_calls_test.tests(),
+    file_lines_test.tests(),
+    function_lines_test.tests(),
+    few_paths_test.tests(),
+    no_hidden_unused_parameter_test.tests(),
+    no_kept_capture_test.tests(),
+    no_anonymous_logic_test.tests(),
+    no_assert_test.tests(),
+    no_let_assert_test.tests(),
+    no_echo_test.tests(),
+    no_todo_test.tests(),
+    no_panic_test.tests(),
     discovery_test.tests(),
     doc_examples_test.tests(),
     doc_output_test.tests(),

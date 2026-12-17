@@ -1,0 +1,12 @@
+import gleam/io
+
+/// Flagged: the program prints the file, the line and the value.
+pub fn get_total(prices: List(Int)) -> Int {
+  echo prices
+  0
+}
+
+/// Passes: the output is part of what the program does.
+pub fn show_total(total: String) -> Nil {
+  io.println(total)
+}

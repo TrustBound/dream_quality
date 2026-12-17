@@ -1,0 +1,4 @@
+Lint.NoLetAssert, 1 error
+src/no_let_assert.gleam:5:3: [Lint.NoLetAssert] let assert crashes when the value has another shape: use a case, and return a Result
+
+1 problem.

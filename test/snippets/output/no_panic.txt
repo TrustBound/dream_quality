@@ -1,0 +1,4 @@
+Lint.NoPanic, 1 error
+src/no_panic.gleam:7:19: [Lint.NoPanic] panic stops the program: return a Result
+
+1 problem.

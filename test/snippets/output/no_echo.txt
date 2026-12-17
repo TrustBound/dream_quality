@@ -1,0 +1,4 @@
+Lint.NoEcho, 1 error
+src/no_echo.gleam:5:3: [Lint.NoEcho] echo prints the file and the line into the program: remove it, or use io.println for real output
+
+1 problem.

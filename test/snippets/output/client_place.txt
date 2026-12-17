@@ -1,0 +1,4 @@
+Functions.ClientPlace, 1 error
+src/client_place.gleam:6:1: [Functions.ClientPlace] connection is neither the first parameter nor the last one without a label: put it after the other parameters without a label
+
+1 problem.

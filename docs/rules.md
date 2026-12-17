@@ -12,6 +12,24 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Naming.NoModulePrefix`](#namingnomoduleprefix) | A public function whose name starts with the name of its module | None |
 | [`Imports.DependencyLevels`](#importsdependencylevels) | A dependency in `gleam.toml` at the same level or higher | `levels`, the packages of each level |
 | [`Imports.ForbiddenDevelopmentDependencies`](#importsforbiddendevelopmentdependencies) | A development dependency in `gleam.toml` that a package must not have | `forbidden`, the packages and their lists |
+| [`Lint.NoPanic`](#lintnopanic) | A `panic` | None |
+| [`Lint.NoTodo`](#lintnotodo) | A `todo` | None |
+| [`Lint.NoEcho`](#lintnoecho) | An `echo` | None |
+| [`Lint.NoLetAssert`](#lintnoletassert) | A `let assert` | None |
+| [`Lint.NoAssert`](#lintnoassert) | An `assert` | None |
+| [`Lint.NoAnonymousLogic`](#lintnoanonymouslogic) | An anonymous function that does more than one call | None |
+| [`Lint.NoKeptCapture`](#lintnokeptcapture) | A capture that a function returns or a `let` keeps | None |
+| [`Lint.NoHiddenUnusedParameter`](#lintnohiddenunusedparameter) | A `_` parameter of a private function that the module only calls | None |
+| [`Functions.FewPaths`](#functionsfewpaths) | A function with more than `max_paths` paths that does more than route | `max_paths`, 1 or more |
+| [`Functions.MaxLines`](#functionsmaxlines) | A function with more than `max_lines` lines | `max_lines`, 1 or more |
+| [`Files.MaxLines`](#filesmaxlines) | A file with more than `max_lines` lines | `max_lines`, 1 or more |
+| [`Lint.BannedCalls`](#lintbannedcalls) | A call of a function on the list `calls` | `calls`, the functions and the modules |
+| [`Lint.NoCopiedFunction`](#lintnocopiedfunction) | A function with the same types and body as an earlier function | None |
+| [`Types.MaxBoolFields`](#typesmaxboolfields) | A constructor with more than `max_fields` fields of the type `Bool` | `max_fields`, 0 or more |
+| [`Types.NoPairedOptions`](#typesnopairedoptions) | Two `Option` fields that each place sets together | None |
+| [`Functions.NoFixedOption`](#functionsnofixedoption) | An `Option` parameter of a private function that each call gives `None`, or each call gives `Some` | None |
+| [`Functions.NoFixedText`](#functionsnofixedtext) | A parameter of a private function that each call gives as a fixed text, and that a `case` reads | None |
+| [`Functions.ClientPlace`](#functionsclientplace) | A parameter of a listed type that is neither first nor the last without a label | `types`, the type names |
 
 These four rules are on from the start. Each one reports a `nolint` comment that a reviewer cannot trust:
 
@@ -358,9 +376,724 @@ The rule reads the `[dev_dependencies]` and `[dev-dependencies]` tables of `glea
 
 To check a package with a tool that the package itself must not depend on, run the tool from a project of its own. [The start guide](guides/getting-started.md#standards-in-a-project-of-their-own) shows how.
 
-## The rules of the exceptions
+## Lint.NoPanic
 
-These four rules check the `nolint` comments, and each new standards has them. An exception hides a problem, so each one must name a real rule, give its reason, and still cover a problem. Each rule is a rule like all others: change one with `set_rule`, such as `set_rule(unused() |> set_severity(Warn))`, or turn it off with `set_severity(Off)`, as [the configuration guide](guides/configuration.md#the-rules-of-the-exceptions) shows. [The exceptions guide](guides/exceptions.md#when-an-exception-is-a-problem) shows the message of each rule.
+- **Turn it on when** your code returns each failure as a value, so that the caller can handle it.
+- **Leave it off when** a crash is how your program handles a state that cannot happen, and a supervisor starts the process again.
+- **Add it:** `no_panic()`, from `dream_quality/rules/code`
+
+### A panic and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_panic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/int
+
+/// Flagged: a text that is not a number stops the program.
+pub fn parse_age(text: String) -> Int {
+  case int.parse(text) {
+    Ok(age) -> age
+    Error(Nil) -> panic as "not a number"
+  }
+}
+
+/// Passes: the caller gets the failure and decides what to do.
+pub fn parse_age_or_fail(text: String) -> Result(Int, Nil) {
+  int.parse(text)
+}
+```
+
+### The report for the panic <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_panic.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoPanic, 1 error
+src/no_panic.gleam:7:19: [Lint.NoPanic] panic stops the program: return a Result
+
+1 problem.
+```
+
+The rule reports each `panic`, with or without a message, at every level of a function. A name or a text with the word panic gets no report. The rule also checks the tests. To check only the package, give it `set_include(["src/**"])`.
+
+## Lint.NoTodo
+
+- **Turn it on when** unfinished code must not reach a release.
+- **Leave it off when** your team keeps `todo` in a branch while it works, and checks the branch only before a merge.
+- **Add it:** `no_todo()`, from `dream_quality/rules/code`
+
+### A todo and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_todo.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: the function compiles, and it crashes when it runs.
+pub fn get_discount(total: Int) -> Int {
+  todo as "discounts"
+}
+
+/// Passes: the function is written.
+pub fn get_tax(total: Int) -> Int {
+  total / 5
+}
+```
+
+### The report for the todo <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_todo.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoTodo, 1 error
+src/no_todo.gleam:3:3: [Lint.NoTodo] todo crashes when the code runs: write the code, or leave the function out
+
+1 problem.
+```
+
+Gleam gives a warning for each `todo`. The rule makes it a problem of the run, so that it stops the build in CI. The example is in a text file, because the build of this package treats each warning as an error.
+
+## Lint.NoEcho
+
+- **Turn it on when** your program writes its output only where it means to.
+- **Leave it off when** never. `echo` is for a quick look while you work, and a release must not keep it.
+- **Add it:** `no_echo()`, from `dream_quality/rules/code`
+
+### An echo and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_echo.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/io
+
+/// Flagged: the program prints the file, the line and the value.
+pub fn get_total(prices: List(Int)) -> Int {
+  echo prices
+  0
+}
+
+/// Passes: the output is part of what the program does.
+pub fn show_total(total: String) -> Nil {
+  io.println(total)
+}
+```
+
+### The report for the echo <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_echo.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoEcho, 1 error
+src/no_echo.gleam:5:3: [Lint.NoEcho] echo prints the file and the line into the program: remove it, or use io.println for real output
+
+1 problem.
+```
+
+The rule reports `echo` alone and as a step of a pipe. Gleam gives a warning for it too, so the example is in a text file.
+
+## Lint.NoLetAssert
+
+- **Turn it on when** your code returns each failure as a value.
+- **Leave it off when** your team uses `let assert` for a value that cannot have another shape, and accepts the crash if it does.
+- **Add it:** `no_let_assert()`, from `dream_quality/rules/code`
+
+### A let assert and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_let_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/string
+
+/// Flagged: an empty name crashes the program.
+pub fn get_initial(name: String) -> String {
+  let assert Ok(#(initial, _)) = string.pop_grapheme(name)
+  initial
+}
+
+/// Passes: the caller gets the failure.
+pub fn get_initial_or_fail(name: String) -> Result(String, Nil) {
+  case string.pop_grapheme(name) {
+    Ok(#(initial, _)) -> Ok(initial)
+    Error(Nil) -> Error(Nil)
+  }
+}
+```
+
+### The report for the let assert <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_let_assert.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoLetAssert, 1 error
+src/no_let_assert.gleam:5:3: [Lint.NoLetAssert] let assert crashes when the value has another shape: use a case, and return a Result
+
+1 problem.
+```
+
+A test can use `let assert` to stop early. To check only the package, give the rule `set_include(["src/**"])`. A plain `let` and an `assert` get no report from this rule.
+
+## Lint.NoAssert
+
+- **Turn it on when** your code returns each failure as a value.
+- **Leave it off when** your tests use `assert` to check values, and you do not give the rule an include.
+- **Add it:** `no_assert()`, from `dream_quality/rules/code`
+
+### An assert and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: a negative amount crashes the program.
+pub fn add_stock(stock: Int, amount: Int) -> Int {
+  assert amount >= 0
+  stock + amount
+}
+
+/// Passes: the caller gets the failure.
+pub fn add_stock_or_fail(stock: Int, amount: Int) -> Result(Int, Nil) {
+  case amount >= 0 {
+    True -> Ok(stock + amount)
+    False -> Error(Nil)
+  }
+}
+```
+
+### The report for the assert <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_assert.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoAssert, 1 error
+src/no_assert.gleam:3:3: [Lint.NoAssert] assert crashes when the condition is false: return a Result
+
+1 problem.
+```
+
+The rule reports an `assert` with or without a message. A `let assert` gets no report from this rule.
+
+## Lint.NoAnonymousLogic
+
+- **Turn it on when** your team wants a name and a test for each step of logic.
+- **Leave it off when** your team reads short logic in place more easily than a jump to a named function.
+- **Add it:** `no_anonymous_logic()`, from `dream_quality/rules/code`
+
+### Logic in an anonymous function and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_anonymous_logic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/int
+import gleam/list
+
+/// Flagged: the step has no name, and no test can call it.
+pub fn format_ids(ids: List(Int)) -> List(String) {
+  list.map(ids, fn(id) { "#" <> int.to_string(id) })
+}
+
+/// Passes: the step has a name.
+pub fn format_ids_named(ids: List(Int)) -> List(String) {
+  list.map(ids, format_id)
+}
+
+/// Passes: the body is one call, as for a process that starts later.
+pub fn format_later(id: Int) -> fn() -> String {
+  fn() { format_id(id) }
+}
+
+fn format_id(id: Int) -> String {
+  "#" <> int.to_string(id)
+}
+```
+
+### The report for the anonymous function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_anonymous_logic.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoAnonymousLogic, 1 error
+src/no_anonymous_logic.gleam:6:17: [Lint.NoAnonymousLogic] this anonymous function does more than one call: move its body into a named function, and pass that function
+
+1 problem.
+```
+
+The body passes when it is exactly one call: `f(x)`, `module.f(x)`, or a pipe into one function, as `x |> f`. The arguments can hold calls. Any other body gets a report: two lines, an operator such as `<>`, a `case`, or a value with no call. A `use` line is not an anonymous function, so it gets no report.
+
+## Lint.NoKeptCapture
+
+- **Turn it on when** your team wants each closure to be visible, so that no value hides in a function.
+- **Leave it off when** your code builds functions on purpose, as a library of parsers or handlers does.
+- **Add it:** `no_kept_capture()`, from `dream_quality/rules/code`
+
+### A kept capture and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_kept_capture.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/list
+
+/// Flagged: the caller gets a closure that holds the percent.
+pub fn create_discount(percent: Int) -> fn(Int) -> Int {
+  discount(_, percent)
+}
+
+/// Passes: the capture goes straight to a function.
+pub fn discount_all(prices: List(Int), percent: Int) -> List(Int) {
+  list.map(prices, discount(_, percent))
+}
+
+fn discount(price: Int, percent: Int) -> Int {
+  price - price * percent / 100
+}
+```
+
+### The report for the capture <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_kept_capture.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoKeptCapture, 1 error
+src/no_kept_capture.gleam:5:3: [Lint.NoKeptCapture] this capture is returned, so the caller gets a closure: return a value, or pass the capture straight to a function
+
+1 problem.
+```
+
+A capture such as `discount(_, percent)` is a closure. The rule reports it in two places: at the end of a function, also at the end of a branch, a block or an anonymous function, and as the value of a `let`. A capture that is an argument, or a step of a pipe, gets no report.
+
+## Lint.NoHiddenUnusedParameter
+
+- **Turn it on when** your team removes a value that nothing uses, instead of hiding the warning with `_`.
+- **Leave it off when** your team keeps the shape of private functions the same on purpose, for a later change.
+- **Add it:** `no_hidden_unused_parameter()`, from `dream_quality/rules/code`
+
+### A hidden parameter and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_hidden_unused_parameter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/list
+
+pub fn get_total(price: Int) -> Int {
+  add_tax(price, 20)
+}
+
+pub fn count_items(items: List(String)) -> Int {
+  list.fold(items, 0, add_one)
+}
+
+/// Flagged: each use of add_tax is a call, so no call needs `_rate`.
+fn add_tax(price: Int, _rate: Int) -> Int {
+  price + price / 5
+}
+
+/// Passes: `list.fold` needs a function with two parameters.
+fn add_one(count: Int, _item: String) -> Int {
+  count + 1
+}
+```
+
+### The report for the hidden parameter <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_hidden_unused_parameter.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoHiddenUnusedParameter, 1 error
+src/no_hidden_unused_parameter.gleam:12:1: [Lint.NoHiddenUnusedParameter] _rate is never used, and each use of add_tax is a call: remove the parameter from add_tax and from each call
+
+1 problem.
+```
+
+Gleam warns about an unused parameter, and `_` turns the warning off. That is right when an interface needs the parameter, as for `list.fold`. A private function that the module only calls has no such interface. The rule skips a public function, an external function, and a function that the module uses as a value, also in a capture or a constant.
+
+## Functions.FewPaths
+
+- **Turn it on when** your team wants each function to do one job: choose, or work.
+- **Leave it off when** your team reads a function with many paths more easily in one place.
+- **Add it:** `few_paths(max_paths: 3)`, from `dream_quality/rules/code`
+
+### Work and a choice in one function, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/few_paths.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged with `few_paths(max_paths: 3)`: it works out the days, then it
+/// chooses between four texts.
+pub fn format_delivery(hours: Int) -> String {
+  let days = hours / 24
+  case days {
+    0 -> "Today"
+    1 -> "Tomorrow"
+    2 -> "In two days"
+    _ -> "Later"
+  }
+}
+
+/// Passes: it only routes, so its branches are easy to read.
+pub fn format_days(days: Int) -> String {
+  case days {
+    0 -> "Today"
+    1 -> "Tomorrow"
+    2 -> "In two days"
+    _ -> "Later"
+  }
+}
+
+/// Passes: the work and the choice are apart.
+pub fn format_delivery_in_steps(hours: Int) -> String {
+  format_days(hours / 24)
+}
+```
+
+### The report for the paths <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/few_paths.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.FewPaths, 1 error
+src/few_paths.gleam:3:1: [Functions.FewPaths] format_delivery has 4 paths and does more than route, the most is 3: move the case at line 5 into a function of its own
+
+1 problem.
+```
+
+A function has one path, and each `case` adds one path less than its branches. Each `&&` and `||` adds one path. The rule counts the anonymous functions inside too. A function that only routes gets no report, however many branches it has. It routes when its whole body is one `case`, its subjects have no `case`, `&&` or `||`, and each branch is one expression with no `case`. The message names the `case` or the condition with the most paths, to move first.
+
+Your team picks the number.
+
+## Functions.MaxLines
+
+- **Turn it on when** your team wants to see each function on one screen.
+- **Leave it off when** your team reads a long, flat list of steps more easily in one place.
+- **Add it:** `function_lines(max_lines: 5)`, from `dream_quality/rules/code`
+
+### A long function and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/function_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged with `function_lines(max_lines: 5)`: it has 6 lines.
+pub fn get_total(price: Int, count: Int) -> Int {
+  let subtotal = price * count
+  let tax = subtotal / 5
+  let shipping = 4
+  subtotal + tax + shipping
+}
+
+/// Passes: one step has a function of its own.
+pub fn get_total_in_steps(price: Int, count: Int) -> Int {
+  let subtotal = price * count
+  subtotal + get_extras(subtotal)
+}
+
+fn get_extras(subtotal: Int) -> Int {
+  subtotal / 5 + 4
+}
+```
+
+### The report for the long function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/function_lines.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.MaxLines, 1 error
+src/function_lines.gleam:2:1: [Functions.MaxLines] get_total has 6 lines, the most is 5: move a step into a function of its own
+
+1 problem.
+```
+
+The count goes from the line of `fn` to the line of the last `}`, with the empty lines. The doc comment does not count.
+
+Your team picks the number.
+
+## Files.MaxLines
+
+- **Turn it on when** your team wants each module to have one job that a reader can see at once.
+- **Leave it off when** your team keeps all the parts of a subject in one module.
+- **Add it:** `file_lines(max_lines: 12)`, from `dream_quality/rules/code`
+
+### A long file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/file_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged with `file_lines(max_lines: 12)`: the file has 20 lines.
+pub fn get_price(cents: Int) -> Int {
+  cents / 100
+}
+
+pub fn get_tax(cents: Int) -> Int {
+  cents / 5
+}
+
+/// This part has its own job: it could be a module of its own.
+pub fn format_receipt(total: Int) -> String {
+  "Total: " <> format_cents(total)
+}
+
+fn format_cents(cents: Int) -> String {
+  case cents {
+    0 -> "free"
+    _ -> "some"
+  }
+}
+```
+
+### The report for the long file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/file_lines.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Files.MaxLines, 1 error
+src/file_lines.gleam:13:1: [Files.MaxLines] this file has 20 lines, the most is 12: move a part with its own job into a module of its own
+
+1 problem.
+```
+
+The report is on the first line after the most. The empty lines at the end of the file do not count.
+
+Your team picks the number.
+
+## Lint.BannedCalls
+
+- **Turn it on when** your team bans a function, for example because it hides an error or writes output.
+- **Leave it off when** your team has no function that it bans in all code.
+- **Add it:** `banned_calls(calls: ["gleam/io", "gleam/string.inspect"])`, from `dream_quality/rules/code`
+
+### Banned calls and their fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/banned_calls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/int
+import gleam/io
+import gleam/string
+
+/// Flagged: both calls are on the list.
+pub fn print_total(total: Int) -> Nil {
+  io.println(string.inspect(total))
+}
+
+/// Passes: the caller gets the text, and decides where it goes.
+pub fn format_total(total: Int) -> String {
+  int.to_string(total)
+}
+```
+
+### The report for the banned calls <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/banned_calls.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.BannedCalls, 2 errors
+src/banned_calls.gleam:7:3: [Lint.BannedCalls] this code calls gleam/io.println, which your standards ban: remove the call
+src/banned_calls.gleam:7:14: [Lint.BannedCalls] this code calls gleam/string.inspect, which your standards ban: remove the call
+
+2 problems.
+```
+
+An entry is one function, as `gleam/string.inspect`, or a whole module, as `gleam/io`. The rule finds the call through the module name, an alias, an imported name, and a step of a pipe. For an Erlang or JavaScript function, write the module and the function with a colon, as `persistent_term:put`. Then the rule reports each external function that names it. A local function or a variable with the same name gets no report.
+
+## Lint.NoCopiedFunction
+
+- **Turn it on when** your team wants one place for each piece of logic.
+- **Leave it off when** your team keeps two copies on purpose, because they will change apart.
+- **Add it:** `no_copied_function()`, from `dream_quality/rules/code`
+
+### A copied function and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_copied_function.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn get_order_total(price: Int, tax: Int) -> Int {
+  price + price * tax / 100
+}
+
+/// Flagged: only the names of the parameters are different.
+pub fn get_cart_total(cost: Int, rate: Int) -> Int {
+  cost + cost * rate / 100
+}
+
+/// Passes: the body is different.
+pub fn get_net_total(price: Int, tax: Int) -> Int {
+  price - price * tax / 100
+}
+```
+
+### The report for the copy <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_copied_function.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoCopiedFunction, 1 error
+src/no_copied_function.gleam:6:1: [Lint.NoCopiedFunction] get_cart_total has the same parameter types, result type and body as get_order_total at line 1: keep one of them
+
+1 problem.
+```
+
+Two functions are copies when they have the same parameter types, the same result type and the same body, with the parameters renamed. The rule compares only functions that give a type to each parameter and to the result, and that have a Gleam body. It reports the later copy, and names the earlier one.
+
+## Types.MaxBoolFields
+
+- **Turn it on when** your team wants a type that names each state, so that no wrong mix of flags can exist.
+- **Leave it off when** your flags are free of each other, and each mix is right.
+- **Add it:** `bool_fields(max_fields: 2)`, from `dream_quality/rules/code`
+
+### Many Bool fields and their fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/bool_fields.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged with `bool_fields(max_fields: 2)`: an order can be sent and not
+/// paid.
+pub type Order {
+  Order(id: Int, is_paid: Bool, is_sent: Bool, is_returned: Bool)
+}
+
+/// Passes: each state has a name, and no wrong mix can exist.
+pub type Shipment {
+  Shipment(id: Int, state: State)
+}
+
+pub type State {
+  Open
+  Paid
+  Sent
+  Returned
+}
+```
+
+### The report for the Bool fields <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/bool_fields.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Types.MaxBoolFields, 1 error
+src/bool_fields.gleam:3:1: [Types.MaxBoolFields] Order has 3 Bool fields, the most is 2: make the states a type of their own
+
+1 problem.
+```
+
+The rule counts each constructor apart. Only a field of the type `Bool` counts, not `Option(Bool)` or `List(Bool)`.
+
+Your team picks the number.
+
+## Types.NoPairedOptions
+
+- **Turn it on when** your team wants a type that makes a wrong mix of empty fields impossible.
+- **Leave it off when** the two fields will be set apart later, and the type is ready for that.
+- **Add it:** `no_paired_options()`, from `dream_quality/rules/code`
+
+### Two fields that go together, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_paired_options.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/option.{type Option, None, Some}
+
+/// Flagged: each place sets both fields, or neither.
+pub opaque type Order {
+  Order(id: Int, paid_on: Option(String), receipt: Option(String))
+}
+
+pub fn create_open(id: Int) -> Order {
+  Order(id: id, paid_on: None, receipt: None)
+}
+
+pub fn create_paid(id: Int, day: String, receipt: String) -> Order {
+  Order(id: id, paid_on: Some(day), receipt: Some(receipt))
+}
+
+/// Passes: one `Option` holds both values.
+pub opaque type Sale {
+  Sale(id: Int, payment: Option(Payment))
+}
+
+pub type Payment {
+  Payment(day: String, receipt: String)
+}
+
+pub fn create_sale(id: Int, payment: Option(Payment)) -> Sale {
+  Sale(id: id, payment: payment)
+}
+```
+
+### The report for the paired fields <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_paired_options.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Types.NoPairedOptions, 1 error
+src/no_paired_options.gleam:4:1: [Types.NoPairedOptions] each place that builds Order sets both paid_on and receipt, or leaves both empty: put them together in one Option of a type of their own
+
+1 problem.
+```
+
+The rule must see each place that builds the type, so it checks only an opaque or a private type. Each place must give `Some(..)` or `None` to both fields. A variable, a record update that sets one of them, or a use of the constructor as a value makes the rule skip the type.
+
+## Functions.NoFixedOption
+
+- **Turn it on when** your team removes a choice that no caller makes.
+- **Leave it off when** your team keeps the parameter for a caller that will come soon.
+- **Add it:** `no_fixed_option()`, from `dream_quality/rules/code`
+
+### A parameter that no caller fills, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_fixed_option.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/option.{type Option, None}
+
+pub fn send_welcome(to: String) -> String {
+  send_mail(to, None)
+}
+
+pub fn send_reset(to: String) -> String {
+  send_mail(to, None)
+}
+
+/// Flagged: each call gives None for copy_to.
+fn send_mail(to: String, copy_to: Option(String)) -> String {
+  case copy_to {
+    option.Some(copy) -> to <> ", " <> copy
+    None -> to
+  }
+}
+```
+
+### The report for the parameter <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_fixed_option.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.NoFixedOption, 1 error
+src/no_fixed_option.gleam:12:1: [Functions.NoFixedOption] each call of send_mail gives None for copy_to: remove the parameter
+
+1 problem.
+```
+
+The rule checks only private functions, because a public function can have callers in other packages. It follows calls with labels and through pipes. A call that gives a variable, or a use of the function as a value, makes the rule skip the function.
+
+## Functions.NoFixedText
+
+- **Turn it on when** your team wants the compiler to check each value that a `case` chooses between.
+- **Leave it off when** the texts come from outside the code, and the fixed calls are only the first ones.
+- **Add it:** `no_fixed_text()`, from `dream_quality/rules/code`
+
+### A text that should be a type, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_fixed_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn log_start() -> Int {
+  get_level("info")
+}
+
+pub fn log_stop() -> Int {
+  get_level("error")
+}
+
+/// Flagged: a spelling mistake in a call still compiles.
+fn get_level(name: String) -> Int {
+  case name {
+    "info" -> 1
+    _ -> 2
+  }
+}
+
+/// Passes: the compiler checks each level.
+pub type Level {
+  Info
+  Failure
+}
+
+pub fn get_level_number(level: Level) -> Int {
+  case level {
+    Info -> 1
+    Failure -> 2
+  }
+}
+```
+
+### The report for the text <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_fixed_text.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.NoFixedText, 1 error
+src/no_fixed_text.gleam:10:1: [Functions.NoFixedText] each call of get_level gives a fixed text for name, and get_level has a case on it: make name a custom type
+
+1 problem.
+```
+
+The rule checks only private functions, so that it sees each call. A `case` on the parameter must be in the function. A call that gives a variable, or a use of the function as a value, makes the rule skip the function.
+
+## Functions.ClientPlace
+
+- **Turn it on when** your team wants the client, such as a connection, in the same place in each function.
+- **Leave it off when** your functions follow the order of another library on purpose.
+- **Add it:** `client_place(types: ["Connection"])`, from `dream_quality/rules/code`
+
+### A client in the middle, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/client_place.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub type Connection {
+  Connection(id: Int)
+}
+
+/// Flagged: the connection is between two plain parameters.
+pub fn save_order(id: Int, connection: Connection, total: Int) -> Int {
+  id + connection.id + total
+}
+
+/// Passes: the connection is the subject, so it is first.
+pub fn close(connection: Connection) -> Int {
+  connection.id
+}
+
+/// Passes: the connection is the last parameter without a label.
+pub fn save_cart(id: Int, connection: Connection, by user: Int) -> Int {
+  id + connection.id + user
+}
+```
+
+### The report for the client <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/client_place.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.ClientPlace, 1 error
+src/client_place.gleam:6:1: [Functions.ClientPlace] connection is neither the first parameter nor the last one without a label: put it after the other parameters without a label
+
+1 problem.
+```
+
+The rule checks a function with exactly one parameter of a listed type. That parameter must be first, as the subject of the function, or the last parameter without a label. A parameter with a label gets a report.
 
 ## Exceptions.NoReason
 
