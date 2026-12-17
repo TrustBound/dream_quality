@@ -27,6 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `standards.set_base_branch` names the base branch, `main` by default.
   `result.get_old_problems`, `result.get_stale_lines` and
   `result.is_strict` give what the check found.
+- `result.get_rule_numbers` gives the count of problems of each rule, and
+  the files that it looked at with the files that have none.
+  `result.get_percent` gives the percentage, rounded down, so `100` means
+  no problem. A file with an exception counts as a file with a problem.
+  A rule that reads only the paths of the package gets no percentage,
+  because the run does not know the paths that it names.
+- A check of texts counts each file that it reported and that does not
+  exist as a file that it looked at.
 - The lines of the baseline follow a moved function when Git proves the
   move: the old place is gone, and exactly one definition now has the
   same code as the old one in Git, except for its own name.

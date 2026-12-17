@@ -44,6 +44,21 @@ pub fn missing_file_rule(wanted: List(String)) -> Rule {
   )
 }
 
+/// A rule that reads the Markdown files of `docs/`, and reports each file
+/// of `wanted` that is not there, as a whole file.
+pub fn missing_doc_rule(wanted: List(String)) -> Rule {
+  create_rule(
+    name: "Test.MissingDoc",
+    description: "Reports the documents that are not there.",
+    check: OnTexts(paths: ["docs/*.md"], find: fn(texts, _settings) {
+      let there = map(get_text_files(texts), get_text_path)
+      wanted
+      |> filter(fn(path) { !contains(there, path) })
+      |> map(fn(path) { create_file_finding(path, message: "no " <> path) })
+    }),
+  )
+}
+
 /// A rule with no path that reports the paths that it gets, all in one
 /// message, on the whole file `gleam.toml`.
 pub fn listed_paths_rule() -> Rule {

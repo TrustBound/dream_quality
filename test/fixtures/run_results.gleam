@@ -5,7 +5,7 @@ import dream_quality/result.{
   type Diagnostic, type RuleResult, Diagnostic, RuleResult,
 }
 import dream_quality/rules/code.{no_nested_case}
-import dream_quality/severity.{type Severity}
+import dream_quality/severity.{type Severity, Error}
 import glance.{Span}
 import gleam/option.{None}
 
@@ -21,6 +21,11 @@ pub fn create_problem(severity: Severity) -> Problem {
     message: "case nested 2 deep, the most is 1",
     code: "    1 -> case b {",
   )
+}
+
+/// A problem of `rule` in the file at `path`.
+pub fn create_problem_at(path: String, rule rule: String) -> Problem {
+  Problem(..create_problem(Error), path:, rule:)
 }
 
 /// A diagnostic of a file that did not parse.

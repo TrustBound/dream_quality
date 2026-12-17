@@ -25,12 +25,13 @@
 //// ```
 
 import dream_quality.{
-  type Exception, type Problem, type Rule, type SettingChange,
+  type Exception, type Problem, type Rule, type SettingChange, get_name,
+  get_text_paths, is_text_check,
 }
 import dream_quality/severity.{Warn}
-import gleam/int
-import gleam/list.{any, sort}
-import gleam/option.{type Option}
+import gleam/int.{to_string}
+import gleam/list.{any, append, filter, flatten, length, map, sort, unique}
+import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order, break_tie}
 import gleam/string
 
@@ -140,6 +141,33 @@ pub type GonePlace {
     /// The definition, such as `fn load_cart`.
     place: String,
   )
+}
+
+/// The count and the percentage of one rule in a run.
+pub type RuleNumbers {
+  /// The numbers of one rule. A file with an exception counts as a file
+  /// with a problem, so that an exception does not make the number better.
+  RuleNumbers(
+    /// The name of the rule.
+    rule: String,
+    /// The problems of the rule: the problems that fail, the problems that
+    /// the baseline has, and the old problems of `check`. Exceptions are not
+    /// in this count.
+    problems: Int,
+    /// The files that the rule looked at, with the files that have none.
+    files: FileCount,
+  )
+}
+
+/// The files that a rule looked at, for its percentage.
+pub type FileCount {
+  /// The files that the rule looked at, as `RuleResult` counts them, and
+  /// the files of them that have no problem and no exception of the rule.
+  FileCount(clean: Int, whole: Int)
+  /// The rule reads no text, and gets only the paths of the package, such
+  /// as a rule that names the files that must exist. The run does not know
+  /// the paths that it names, so it gives no percentage.
+  UnknownFiles
 }
 
 /// The result of one run.
@@ -2232,7 +2260,8 @@ pub fn get_gone_places(run: RunResult) -> List(GonePlace) {
 
 /// Sets the problems that were there before the branch began, and that
 /// the baseline has no line for. `check` shows them, and does not fail
-/// for them.///
+/// for them.
+///
 /// ### Describe a check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
@@ -2289,7 +2318,8 @@ pub fn set_old_problems(run: RunResult, problems: List(Problem)) -> RunResult {
 /// line in the baseline.
 ///
 /// Returns an empty list, unless `set_old_problems` changed it. Only
-/// `check` in a branch finds them.///
+/// `check` in a branch finds them.
+///
 /// ### Describe a check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
@@ -2342,7 +2372,8 @@ pub fn get_old_problems(run: RunResult) -> List(Problem) {
   run.old_problems
 }
 
-/// Sets the places where the baseline has more lines than problems.///
+/// Sets the places where the baseline has more lines than problems.
+///
 /// ### Describe a check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
@@ -2398,7 +2429,8 @@ pub fn set_stale_lines(run: RunResult, stale: List(StaleLines)) -> RunResult {
 /// Gets the places where the baseline has more lines than problems.
 ///
 /// Returns an empty list, unless `set_stale_lines` changed it. Only `check`
-/// finds them. Lines that the branch made old fail the check.///
+/// finds them. Lines that the branch made old fail the check.
+///
 /// ### Describe a check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
@@ -2451,7 +2483,8 @@ pub fn get_stale_lines(run: RunResult) -> List(StaleLines) {
   run.stale_lines
 }
 
-/// Sets whether the check is strict, because the branch changes the rules.///
+/// Sets whether the check is strict, because the branch changes the rules.
+///
 /// ### Describe a check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
@@ -2508,7 +2541,8 @@ pub fn set_strict(run: RunResult, strict: Bool) -> RunResult {
 /// rules. Then each line of the baseline must have its problem, and the
 /// files of the standards must be up to date.
 ///
-/// Returns `False`, unless `set_strict` changed it.///
+/// Returns `False`, unless `set_strict` changed it.
+///
 /// ### Describe a check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
@@ -2559,6 +2593,126 @@ pub fn set_strict(run: RunResult, strict: Bool) -> RunResult {
 /// ```
 pub fn is_strict(run: RunResult) -> Bool {
   run.strict
+}
+
+/// Gets the count and the percentage of each rule that ran, in the order
+/// of the rules.
+///
+/// Returns one `RuleNumbers` for each rule of `get_rules`.
+///
+/// ### Describe the numbers <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_numbers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type FileCount, type RuleNumbers, type RunResult, FileCount, UnknownFiles,
+///   get_percent, get_rule_numbers,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{map}
+/// import gleam/option.{None, Some}
+/// import gleam/string.{join}
+///
+/// /// "Lint.NoNestedCase: 24 problems, 489 of 512 files have none, 95.5%"
+/// pub fn describe_numbers(run: RunResult) -> String {
+///   get_rule_numbers(run)
+///   |> map(describe_rule_numbers)
+///   |> join("\n")
+/// }
+///
+/// fn describe_rule_numbers(numbers: RuleNumbers) -> String {
+///   numbers.rule
+///   <> ": "
+///   <> to_string(numbers.problems)
+///   <> " problems"
+///   <> describe_files(numbers.files)
+///   <> describe_percent(numbers)
+/// }
+///
+/// fn describe_files(files: FileCount) -> String {
+///   case files {
+///     FileCount(clean:, whole:) ->
+///       ", "
+///       <> to_string(clean)
+///       <> " of "
+///       <> to_string(whole)
+///       <> " files have none"
+///     UnknownFiles -> ""
+///   }
+/// }
+///
+/// fn describe_percent(numbers: RuleNumbers) -> String {
+///   case get_percent(numbers) {
+///     Some(percent) -> ", " <> percent <> "%"
+///     None -> ""
+///   }
+/// }
+/// ```
+pub fn get_rule_numbers(run: RunResult) -> List(RuleNumbers) {
+  let problems = flatten([run.problems, run.recorded, run.old_problems])
+  let exceptions = map(run.exceptions, get_exception_problem)
+  map(run.rules, create_rule_numbers(_, problems:, exceptions:))
+}
+
+/// Gets the percentage of the files with no problem, rounded down to one
+/// decimal, such as `95.5`, or `100` when no file has a problem. 661 of
+/// 662 files is `99.8`, and never `100`.
+///
+/// Returns `None` when the rule looked at no file, or when the run does
+/// not know the files of the rule.
+///
+/// ### Describe the numbers <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_numbers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type FileCount, type RuleNumbers, type RunResult, FileCount, UnknownFiles,
+///   get_percent, get_rule_numbers,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{map}
+/// import gleam/option.{None, Some}
+/// import gleam/string.{join}
+///
+/// /// "Lint.NoNestedCase: 24 problems, 489 of 512 files have none, 95.5%"
+/// pub fn describe_numbers(run: RunResult) -> String {
+///   get_rule_numbers(run)
+///   |> map(describe_rule_numbers)
+///   |> join("\n")
+/// }
+///
+/// fn describe_rule_numbers(numbers: RuleNumbers) -> String {
+///   numbers.rule
+///   <> ": "
+///   <> to_string(numbers.problems)
+///   <> " problems"
+///   <> describe_files(numbers.files)
+///   <> describe_percent(numbers)
+/// }
+///
+/// fn describe_files(files: FileCount) -> String {
+///   case files {
+///     FileCount(clean:, whole:) ->
+///       ", "
+///       <> to_string(clean)
+///       <> " of "
+///       <> to_string(whole)
+///       <> " files have none"
+///     UnknownFiles -> ""
+///   }
+/// }
+///
+/// fn describe_percent(numbers: RuleNumbers) -> String {
+///   case get_percent(numbers) {
+///     Some(percent) -> ", " <> percent <> "%"
+///     None -> ""
+///   }
+/// }
+/// ```
+pub fn get_percent(numbers: RuleNumbers) -> Option(String) {
+  case numbers.files {
+    UnknownFiles | FileCount(whole: 0, ..) -> None
+    FileCount(clean:, whole:) if clean == whole -> Some("100")
+    FileCount(clean:, whole:) -> Some(format_tenths(clean * 1000 / whole))
+  }
 }
 
 fn compare_exceptions(a: Exception, b: Exception) -> Order {
@@ -2620,4 +2774,48 @@ fn is_failing_warning(problem: Problem, warn_fails: Bool) -> Bool {
 
 fn has_files(ran: RuleResult) -> Bool {
   ran.files > 0
+}
+
+fn create_rule_numbers(
+  ran: RuleResult,
+  problems problems: List(Problem),
+  exceptions exceptions: List(Problem),
+) -> RuleNumbers {
+  let name = get_name(ran.rule)
+  let own = filter(problems, is_of_rule(_, name))
+  let paths =
+    append(own, filter(exceptions, is_of_rule(_, name)))
+    |> map(get_problem_path)
+    |> unique
+  RuleNumbers(
+    rule: name,
+    problems: length(own),
+    files: count_files(ran, length(paths)),
+  )
+}
+
+/// The files of a rule with this many files with a problem or an
+/// exception.
+fn count_files(ran: RuleResult, unclean: Int) -> FileCount {
+  case is_text_check(ran.rule), get_text_paths(ran.rule) {
+    True, [] -> UnknownFiles
+    _, _ -> FileCount(clean: ran.files - unclean, whole: ran.files)
+  }
+}
+
+fn is_of_rule(problem: Problem, name: String) -> Bool {
+  problem.rule == name
+}
+
+fn get_problem_path(problem: Problem) -> String {
+  problem.path
+}
+
+fn get_exception_problem(exception: Exception) -> Problem {
+  exception.problem
+}
+
+/// `955` as `95.5`.
+fn format_tenths(tenths: Int) -> String {
+  to_string(tenths / 10) <> "." <> to_string(tenths % 10)
 }

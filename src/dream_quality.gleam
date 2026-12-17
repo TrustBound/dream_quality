@@ -26,7 +26,7 @@ import glance.{
   UnexpectedToken,
 }
 import gleam/dict.{type Dict, get}
-import gleam/int.{max, to_string}
+import gleam/int.{add, max, to_string}
 import gleam/list.{
   any, append, drop, filter, filter_map, flat_map, flatten, fold, group,
   partition, reverse, sort, try_map, unique,
@@ -487,7 +487,9 @@ pub type RuleRun {
     name: String,
     /// The number of files that the check looked at. A rule with the input
     /// `AllFiles` looks at every file of the package, a rule with the input
-    /// `EachFile` at each checked file that runs it.
+    /// `EachFile` at each checked file that runs it. A check of texts looks
+    /// at each text that it read, and at each file that it reported and
+    /// that does not exist.
     files: Int,
     /// The time that the check took, in microseconds.
     microseconds: Int,
@@ -3753,11 +3755,31 @@ fn run_find_on_texts(
 ) -> #(Int, List(Finding)) {
   case texts, get_text_paths(rule) {
     [], [_, ..] -> #(0, [])
-    _, _ -> #(
-      list.length(texts),
-      find(Texts(files: texts, paths:), rule.settings),
-    )
+    _, _ -> {
+      let findings = find(Texts(files: texts, paths:), rule.settings)
+      #(count_named_files(texts, findings), findings)
+    }
   }
+}
+
+/// The texts that the check read, and each file that it named that does
+/// not exist, such as a file that must be there.
+fn count_named_files(texts: List(TextFile), findings: List(Finding)) -> Int {
+  let read = list.map(texts, get_text_path)
+  findings
+  |> filter(is_missing_file_finding(_, read))
+  |> list.map(get_plain_finding_path)
+  |> unique
+  |> list.length
+  |> add(list.length(texts))
+}
+
+fn is_missing_file_finding(finding: Finding, read: List(String)) -> Bool {
+  finding.place == AtFile && !list.contains(read, finding.path)
+}
+
+fn get_plain_finding_path(finding: Finding) -> String {
+  finding.path
 }
 
 /// The outcome of each path that a finding about a whole file names, when
