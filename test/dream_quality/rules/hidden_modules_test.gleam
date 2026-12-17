@@ -526,12 +526,37 @@ pub fn tests() -> TestSuite {
         "Expected each module that a pattern hides outside internal",
       )
     }),
-    it("passes a file that is no valid TOML", fn() {
+    it("reports a file that is no valid TOML, which it cannot check", fn() {
+      // Arrange
+      let sample =
+        create_sample(path: "gleam.toml", source: "name \"shop\"\n")
+        |> add_file(
+          path: "src/shop/web.gleam",
+          source: "pub fn get_total() -> Int {\n  1\n}\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_hidden_outside_internal())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "name \"shop\"",
+          message: "the rule cannot read gleam.toml, so it cannot check it: found \" where = must be",
+        ),
+      ])
+      |> or_fail_with(
+        "Expected each module that a pattern hides outside internal",
+      )
+    }),
+    it("reports a key that is there two times, which it cannot check", fn() {
       // Arrange
       let sample =
         create_sample(
           path: "gleam.toml",
-          source: "name = \"shop\ninternal_modules = [\"shop/web\"]\n",
+          source: "name = \"shop\"\nname = \"cart\"\n",
         )
         |> add_file(
           path: "src/shop/web.gleam",
@@ -544,7 +569,12 @@ pub fn tests() -> TestSuite {
       // Assert
       problems
       |> should
-      |> have_problems([])
+      |> have_problems([
+        create_expected_problem(
+          at: "name = \"shop\"",
+          message: "the rule cannot read gleam.toml, so it cannot check it: the key name is there two times",
+        ),
+      ])
       |> or_fail_with(
         "Expected each module that a pattern hides outside internal",
       )

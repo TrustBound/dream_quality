@@ -13,11 +13,14 @@ import dream_quality/rules/git.{
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/commands.{PullRequestLabels, RootedStandards, run_in_vm}
+import fixtures/commands.{
+  GitRulesStandards, PullRequestLabels, RootedStandards, run_in_vm,
+}
 import fixtures/git_branches.{start_repository}
 import fixtures/init_folders.{save_nested}
 import fixtures/message_rules.{get_message}
 import fixtures/packages.{create_package_with}
+import fixtures/rule_examples.{get_shown_report}
 import gleam/list.{map}
 import gleam/option.{None, Some}
 import gleam/string.{contains}
@@ -1188,6 +1191,33 @@ pub fn tests() -> TestSuite {
           "the pull request has no label: add the labels that describe the change",
         ])
         |> or_fail_with("Expected the problems of the message")
+      }),
+    ]),
+    group("the report of the example in the docs", [
+      it("shows the report of the example of the Git rules", fn() {
+        // Arrange
+        let root =
+          create_package_with("git-rules-example", [
+            #("src/shop.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+          ])
+        start_repository(root)
+        save_nested(
+          root <> "/msg.txt",
+          "update the cart\n\n## Why\n- The total was wrong.\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["message", root <> "/msg.txt"],
+            standards: GitRulesStandards(root:),
+          )
+
+        // Assert
+        Ok(#(outcome.exit_code, outcome.output))
+        |> should
+        |> be_equal(get_shown_report("git_rules", 1))
+        |> or_fail_with("Expected git_rules.txt with exit code 1")
       }),
     ]),
     group("the labels in the file of a pull request", [

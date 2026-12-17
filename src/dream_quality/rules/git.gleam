@@ -223,7 +223,7 @@ fn find_title_problems(
 ) -> List(MessageFinding) {
   let types = get_texts(settings, get_types_setting())
   let needs_scope = get_texts(settings, get_scope_setting()) == ["needed"]
-  case is_revert(message) || is_title_form(message.title, types, needs_scope) {
+  case is_revert(message) || is_title_form(message.title, types, needs_scope:) {
     True -> []
     False -> [create_title_finding(types, needs_scope)]
   }
@@ -238,12 +238,16 @@ fn is_revert(message: Message) -> Bool {
 fn is_title_form(
   title: String,
   types: List(String),
-  needs_scope: Bool,
+  needs_scope needs_scope: Bool,
 ) -> Bool {
-  any(types, is_typed_title(title, _, needs_scope))
+  any(types, is_typed_title(title, _, needs_scope:))
 }
 
-fn is_typed_title(title: String, type_name: String, needs_scope: Bool) -> Bool {
+fn is_typed_title(
+  title: String,
+  type_name: String,
+  needs_scope needs_scope: Bool,
+) -> Bool {
   starts_with(title, type_name)
   && is_title_rest(drop_start(title, length(type_name)), needs_scope)
 }
@@ -254,20 +258,21 @@ fn is_typed_title(title: String, type_name: String, needs_scope: Bool) -> Bool {
 fn is_title_rest(rest: String, needs_scope: Bool) -> Bool {
   case rest {
     ": " <> text | "!: " <> text -> !needs_scope && !is_blank(text)
-    "!(" <> inside -> has_scope_end(inside, "): ", "")
+    "!(" <> inside -> has_scope_end(inside, "): ", before: "")
     "(" <> inside ->
-      has_scope_end(inside, "): ", "") || has_scope_end(inside, ")!: ", "")
+      has_scope_end(inside, "): ", before: "")
+      || has_scope_end(inside, ")!: ", before: "")
     _ -> False
   }
 }
 
 /// Whether some place of the end splits the text into a scope and a text
 /// that are not blank. `before` holds the part that earlier places passed.
-fn has_scope_end(inside: String, end: String, before: String) -> Bool {
+fn has_scope_end(inside: String, end: String, before before: String) -> Bool {
   case split_once(inside, end) {
     Ok(#(scope, text)) ->
       { !is_blank(before <> scope) && !is_blank(text) }
-      || has_scope_end(text, end, before <> scope <> end)
+      || has_scope_end(text, end, before: before <> scope <> end)
     Error(Nil) -> False
   }
 }

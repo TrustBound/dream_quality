@@ -12,6 +12,8 @@ import dream_quality/rules/docs.{
   constant_doc, constructor_doc, function_doc, function_example, module_doc,
   type_doc,
 }
+import dream_quality/rules/erlang.{no_anonymous_fun}
+import dream_quality/rules/hidden_modules.{no_hidden_outside_internal}
 import dream_quality/rules/modules.{
   Imports, PrivateFunctions, PublicFunctions, Types, forbidden_imports,
   internal_folders, no_module_and_folder, no_needless_qualification,
@@ -272,6 +274,49 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(get_shown_report("no_copied_function", 1))
       |> or_fail_with("Expected no_copied_function.txt with exit code 1")
+    }),
+    it("shows the report of the example of Erlang.NoAnonymousFun", fn() {
+      // Arrange
+      let rule = no_anonymous_fun()
+
+      // Act
+      let report =
+        get_example_report(
+          "no_anonymous_fun",
+          files: [
+            #("src/shop_ffi.erl", "no_anonymous_fun.erl.txt"),
+            #("src/shop.gleam", "few_paths.gleam"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_anonymous_fun", 1))
+      |> or_fail_with("Expected no_anonymous_fun.txt with exit code 1")
+    }),
+    it("shows the report of the example of Modules.HiddenOutsideInternal", fn() {
+      // Arrange
+      let rule = no_hidden_outside_internal()
+
+      // Act
+      let report =
+        get_example_report(
+          "hidden_outside_internal",
+          files: [
+            #("gleam.toml", "shop_hidden.toml"),
+            #("src/shop/web.gleam", "few_paths.gleam"),
+            #("src/shop/internal/codec.gleam", "few_paths.gleam"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("hidden_outside_internal", 1))
+      |> or_fail_with("Expected hidden_outside_internal.txt with exit code 1")
     }),
     it("shows the report of the example of Types.MaxBoolFields", fn() {
       // Arrange

@@ -1,0 +1,15 @@
+-module(shop_ffi).
+-export([format_labels/1, format_totals/1]).
+
+%% Passes: a type of a function in a spec is no function.
+-spec format_labels([integer()]) -> [binary()].
+format_labels(Ids) ->
+    %% Passes: a reference to a named function.
+    lists:map(fun format_label/1, Ids).
+
+format_totals(Totals) ->
+    %% Flagged: an anonymous function.
+    lists:map(fun(Total) -> integer_to_binary(Total) end, Totals).
+
+format_label(Id) ->
+    <<"#", (integer_to_binary(Id))/binary>>.

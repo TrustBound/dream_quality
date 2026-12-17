@@ -63,6 +63,7 @@ import snippets/doc/team_reporter.{get_counted_standards}
 import snippets/one_rule
 import snippets/rules/baseline_standards.{get_baseline_standards}
 import snippets/rules/documented_standards.{get_documented_standards}
+import snippets/rules/git_rules.{get_message_standards}
 
 /// What the command printed, and its exit code. `output` is stdout without
 /// the line break that the command adds after the report, and `errors` is
@@ -128,6 +129,9 @@ pub type TestStandards {
   /// `Docs.CommentsAreTrue` for `src`, in the pull request, and
   /// `STANDARDS.md`.
   ChecklistStandards(root: String)
+  /// The standards of the messages of a shop in the docs, with the root at
+  /// `root`.
+  GitRulesStandards(root: String)
   /// The standards of `ChecklistStandards`, with the template of the pull
   /// request in `docs/github/pr.md`.
   ChecklistElsewhereStandards(root: String)
@@ -388,6 +392,7 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     BranchNameStandards(root:) ->
       get_baseline_standards(root) |> add_rule(branch_name())
     ChecklistStandards(root:) -> get_checklist_standards(root)
+    GitRulesStandards(root:) -> get_message_standards() |> set_root(root)
     ChecklistElsewhereStandards(root:) ->
       get_checklist_standards(root)
       |> set_checklist_template("docs/github/pr.md")

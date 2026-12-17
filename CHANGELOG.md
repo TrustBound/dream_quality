@@ -386,3 +386,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   package (`--package=NAME`), or for the package in another folder
   (`--root=FOLDER`). It never changes a file, and the file that it writes
   is formatted and runs at once.
+- `Erlang.NoAnonymousFun` reports an anonymous function in an Erlang
+  file, outside comments, strings, characters and attributes.
+- `Modules.HiddenOutsideInternal` reports a module in `src` that a
+  pattern of `internal_modules` hides outside `<package>/internal/`.
+- `Git.CommitTitle`, `Git.CommitSections`, `Git.BranchName` and
+  `Git.PullRequestLabel` check the title and the headings of a commit,
+  the prefix of a branch and the labels of a pull request. `Message` has
+  the new field `labels`, which the file of `--pull-request` fills.

@@ -30,7 +30,7 @@ const capitals = [
 /// stops at the first sigil or triple-quoted string of a file, because
 /// their text can hold any character.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_anonymous_fun.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_anonymous_fun.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/erlang.{no_anonymous_fun}
@@ -92,7 +92,7 @@ fn create_fun_finding(
   case tokens {
     [Word("fun", line), Mark("(", _), ..] -> Ok(create_finding(file, line))
     [Word("fun", line), Word(name, _), Mark("(", _), ..] ->
-      create_named_finding(file, line, name)
+      create_named_finding(file, line:, name:)
     _ -> Error(Nil)
   }
 }
@@ -101,8 +101,8 @@ fn create_fun_finding(
 /// `fun Loop(X) -> ... end`. A variable starts with a capital or `_`.
 fn create_named_finding(
   file: TextFile,
-  line: Int,
-  name: String,
+  line line: Int,
+  name name: String,
 ) -> Result(Finding, Nil) {
   case is_variable(name) {
     True -> Ok(create_finding(file, line))

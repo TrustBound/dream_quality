@@ -18,6 +18,12 @@ pub type Token {
   End
 }
 
+/// What the reader has read so far: the line that it is on, and the
+/// tokens in reverse.
+type Reader {
+  Reader(line: Int, tokens: List(Token))
+}
+
 /// The characters of an atom, a variable or a number. A code point above
 /// 160 is a letter too, because an atom can have one.
 const word_characters =
@@ -34,131 +40,128 @@ const space_characters =
 /// triple-quoted string, the tokens stop, because their text can hold any
 /// character.
 pub fn tokenize_erlang(source: String) -> List(Token) {
-  read_tokens(to_graphemes(source), 1, [])
+  read_tokens(to_graphemes(source), Reader(line: 1, tokens: []))
 }
 
 /// Splits the tokens into forms, at each `End`.
 ///
 /// Returns the tokens of each form, in order, with no empty form.
 pub fn get_form_starts(tokens: List(Token)) -> List(List(Token)) {
-  split_forms(tokens, [], [])
+  split_forms(tokens, [], forms: [])
 }
 
 fn split_forms(
   tokens: List(Token),
   form: List(Token),
-  forms: List(List(Token)),
+  forms forms: List(List(Token)),
 ) -> List(List(Token)) {
   case tokens, form {
     [], [] -> reverse(forms)
     [], _ -> reverse([reverse(form), ..forms])
-    [End, ..rest], [] -> split_forms(rest, [], forms)
-    [End, ..rest], _ -> split_forms(rest, [], [reverse(form), ..forms])
-    [token, ..rest], _ -> split_forms(rest, [token, ..form], forms)
+    [End, ..rest], [] -> split_forms(rest, [], forms:)
+    [End, ..rest], _ -> split_forms(rest, [], forms: [reverse(form), ..forms])
+    [token, ..rest], _ -> split_forms(rest, [token, ..form], forms:)
   }
 }
 
-fn read_tokens(
-  characters: List(String),
-  line: Int,
-  tokens: List(Token),
-) -> List(Token) {
+fn read_tokens(characters: List(String), reader: Reader) -> List(Token) {
   case characters {
-    [] -> reverse(tokens)
-    ["\"", "\"", "\"", ..] -> reverse(tokens)
-    ["~", ..] -> reverse(tokens)
-    ["%", ..rest] -> skip_comment(rest, line, tokens)
-    ["\"", ..rest] -> skip_quoted(rest, "\"", line, tokens)
-    ["'", ..rest] -> skip_quoted(rest, "'", line, tokens)
+    [] -> reverse(reader.tokens)
+    ["\"", "\"", "\"", ..] -> reverse(reader.tokens)
+    ["~", ..] -> reverse(reader.tokens)
+    ["%", ..rest] -> skip_comment(rest, reader)
+    ["\"", ..rest] -> skip_quoted(rest, reader, quote: "\"")
+    ["'", ..rest] -> skip_quoted(rest, reader, quote: "'")
     ["$", "\\", character, ..rest] ->
-      read_tokens(rest, line + count_lines(character), [
-        Mark("quoted", line),
-        ..tokens
-      ])
-    ["$", character, ..rest] ->
-      read_tokens(rest, line + count_lines(character), [
-        Mark("quoted", line),
-        ..tokens
-      ])
-    [".", ..rest] -> read_dot(rest, line, tokens)
-    [character, ..rest] -> read_character(character, rest, line, tokens)
+      read_tokens(rest, add_quoted(reader, character))
+    ["$", character, ..rest] -> read_tokens(rest, add_quoted(reader, character))
+    [".", ..rest] -> read_dot(rest, reader)
+    [character, ..rest] -> read_character(rest, reader, character:)
   }
+}
+
+/// Adds the mark of a character, and moves on a line when the character is
+/// a line end.
+fn add_quoted(reader: Reader, character: String) -> Reader {
+  Reader(line: reader.line + count_lines(character), tokens: [
+    Mark("quoted", reader.line),
+    ..reader.tokens
+  ])
+}
+
+fn add_token(reader: Reader, token: Token) -> Reader {
+  Reader(..reader, tokens: [token, ..reader.tokens])
+}
+
+fn move_lines(reader: Reader, character: String) -> Reader {
+  Reader(..reader, line: reader.line + count_lines(character))
 }
 
 /// A `.` ends a form when white space, a comment or the end of the file
 /// follows. Otherwise it is a mark, as in `1.5` or `Order#order.id`.
-fn read_dot(
-  characters: List(String),
-  line: Int,
-  tokens: List(Token),
-) -> List(Token) {
+fn read_dot(characters: List(String), reader: Reader) -> List(Token) {
   case characters {
-    [] -> reverse([End, ..tokens])
-    [next, ..] -> read_dot_before(next, characters, line, tokens)
+    [] -> reverse([End, ..reader.tokens])
+    [next, ..] -> read_dot_before(characters, reader, next:)
   }
 }
 
 fn read_dot_before(
-  next: String,
   characters: List(String),
-  line: Int,
-  tokens: List(Token),
+  reader: Reader,
+  next next: String,
 ) -> List(Token) {
   case is_space(next) || next == "%" {
-    True -> read_tokens(characters, line, [End, ..tokens])
-    False -> read_tokens(characters, line, [Mark(".", line), ..tokens])
+    True -> read_tokens(characters, add_token(reader, End))
+    False -> read_tokens(characters, add_token(reader, Mark(".", reader.line)))
   }
 }
 
 fn read_character(
-  character: String,
   rest: List(String),
-  line: Int,
-  tokens: List(Token),
+  reader: Reader,
+  character character: String,
 ) -> List(Token) {
-  case is_word_character(character), is_space(character) {
-    True, _ -> read_word(rest, character, line, tokens)
-    False, True -> read_tokens(rest, line + count_lines(character), tokens)
-    False, False -> read_tokens(rest, line, [Mark(character, line), ..tokens])
+  case is_space(character), is_word_character(character) {
+    True, _ -> read_tokens(rest, move_lines(reader, character))
+    False, True -> read_word(rest, reader, word: character)
+    False, False ->
+      read_tokens(rest, add_token(reader, Mark(character, reader.line)))
   }
 }
 
 fn read_word(
   characters: List(String),
-  word: String,
-  line: Int,
-  tokens: List(Token),
+  reader: Reader,
+  word word: String,
 ) -> List(Token) {
   case characters {
-    [character, ..rest] ->
-      read_word_character(character, rest, word, line, tokens)
-    [] -> reverse([Word(word, line), ..tokens])
+    [character, ..rest] -> read_word_character(rest, reader, word:, character:)
+    [] -> reverse([Word(word, reader.line), ..reader.tokens])
   }
 }
 
 fn read_word_character(
-  character: String,
   rest: List(String),
-  word: String,
-  line: Int,
-  tokens: List(Token),
+  reader: Reader,
+  word word: String,
+  character character: String,
 ) -> List(Token) {
   case is_word_character(character) {
-    True -> read_word(rest, word <> character, line, tokens)
+    True -> read_word(rest, reader, word: word <> character)
     False ->
-      read_tokens([character, ..rest], line, [Word(word, line), ..tokens])
+      read_tokens(
+        [character, ..rest],
+        add_token(reader, Word(word, reader.line)),
+      )
   }
 }
 
-fn skip_comment(
-  characters: List(String),
-  line: Int,
-  tokens: List(Token),
-) -> List(Token) {
+fn skip_comment(characters: List(String), reader: Reader) -> List(Token) {
   case characters {
-    [] -> reverse(tokens)
-    ["\n", ..] | ["\r\n", ..] -> read_tokens(characters, line, tokens)
-    [_, ..rest] -> skip_comment(rest, line, tokens)
+    [] -> reverse(reader.tokens)
+    ["\n", ..] | ["\r\n", ..] -> read_tokens(characters, reader)
+    [_, ..rest] -> skip_comment(rest, reader)
   }
 }
 
@@ -166,18 +169,17 @@ fn skip_comment(
 /// escapes the next character.
 fn skip_quoted(
   characters: List(String),
-  quote: String,
-  line: Int,
-  tokens: List(Token),
+  reader: Reader,
+  quote quote: String,
 ) -> List(Token) {
   case characters {
-    [] -> reverse(tokens)
+    [] -> reverse(reader.tokens)
     ["\\", character, ..rest] ->
-      skip_quoted(rest, quote, line + count_lines(character), tokens)
+      skip_quoted(rest, move_lines(reader, character), quote:)
     [character, ..rest] if character == quote ->
-      read_tokens(rest, line, [Mark("quoted", line), ..tokens])
+      read_tokens(rest, add_token(reader, Mark("quoted", reader.line)))
     [character, ..rest] ->
-      skip_quoted(rest, quote, line + count_lines(character), tokens)
+      skip_quoted(rest, move_lines(reader, character), quote:)
   }
 }
 

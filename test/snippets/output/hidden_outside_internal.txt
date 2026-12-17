@@ -1,0 +1,4 @@
+Modules.HiddenOutsideInternal, 1 error
+gleam.toml:5:1: [Modules.HiddenOutsideInternal] the pattern "shop/web" of internal_modules hides shop/web, which is not under shop/internal/: move the module under shop/internal/, and remove the pattern
+
+1 problem.

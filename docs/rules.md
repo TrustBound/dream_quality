@@ -63,6 +63,12 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Tests.NoComparedBool`](#testsnocomparedbool) | A matcher of `Bool` that gets a comparison, as `a == b` | `matchers` and `steps`, functions |
 | [`Tests.OneMatcherPerFile`](#testsonematcherperfile) | A second matcher in a file | `type_name`, the result type of a matcher |
 | [`Tests.TestFileForModule`](#teststestfileformodule) | A public module with a public function and no test file of the same name | None |
+| [`Erlang.NoAnonymousFun`](#erlangnoanonymousfun) | An anonymous function in an Erlang file | None |
+| [`Modules.HiddenOutsideInternal`](#moduleshiddenoutsideinternal) | A module in `src` that `internal_modules` in `gleam.toml` hides outside `<package>/internal/` | None |
+| [`Git.CommitTitle`](#gitcommittitle) | A commit title that is not `type(scope): text` with a type of the list | `types`, and `scope`: needed or optional |
+| [`Git.CommitSections`](#gitcommitsections) | A heading line of the list that the text of a commit does not have | `headings`, the lines |
+| [`Git.BranchName`](#gitbranchname) | A branch that is no base branch and does not start with a prefix and a name | `prefixes` and `base` |
+| [`Git.PullRequestLabel`](#gitpullrequestlabel) | A pull request with no label | None |
 
 These four rules are on from the start. Each one reports a `nolint` comment that a reviewer cannot trust:
 
@@ -954,6 +960,31 @@ src/banned_calls.gleam:7:14: [Lint.BannedCalls] this code calls gleam/string.ins
 ```
 
 An entry is one function, as `gleam/string.inspect`, or a whole module, as `gleam/io`. The rule finds the call through the module name, an alias, an imported name, and a step of a pipe. For an Erlang or JavaScript function, write the module and the function with a colon, as `persistent_term:put`. Then the rule reports each external function that names it. A local function or a variable with the same name gets no report.
+
+To keep local time in the user interface, list the calls that give local time, give the rule a name of the team, and leave out the folders of the user interface:
+
+### Local time outside the user interface <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/local_time.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{set_exclude, set_name}
+import dream_quality/rules/code.{banned_calls}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The calls that give local time.
+const local_time_calls = [
+  "gleam/time/calendar.local_offset", "calendar:local_time", "erlang:localtime",
+]
+
+/// The standards of a team that uses UTC outside the user interface.
+pub fn get_standards() -> Standards {
+  create_standards()
+  |> add_rule(
+    banned_calls(calls: local_time_calls)
+    |> set_name("Time.NoLocalTime")
+    |> set_exclude(["src/shop/views/**"]),
+  )
+}
+```
 
 ## Lint.NoCopiedFunction
 
@@ -2056,6 +2087,127 @@ src/shop/cart.gleam:1:1: [Tests.TestFileForModule] this module has a public func
 ```
 
 The rule reads all files at one time, so its input is always all files, and the paths of the run must hold the tests. A module under `<package>/internal/` is hidden, and a module with only types or constants has nothing to call, so they need no test file. A function with `@internal` is not in the docs, so it does not count as a public function.
+
+## Erlang.NoAnonymousFun
+
+- **Turn it on when** your team passes named functions in Erlang code too, as `fun name/1`, or uses a list comprehension.
+- **Leave it off when** your team writes small anonymous functions in its Erlang code.
+- **Add it:** `no_anonymous_fun()`, from `dream_quality/rules/erlang`
+
+### An anonymous function in Erlang <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_anonymous_fun.erl.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```erlang
+-module(shop_ffi).
+-export([format_labels/1, format_totals/1]).
+
+%% Passes: a type of a function in a spec is no function.
+-spec format_labels([integer()]) -> [binary()].
+format_labels(Ids) ->
+    %% Passes: a reference to a named function.
+    lists:map(fun format_label/1, Ids).
+
+format_totals(Totals) ->
+    %% Flagged: an anonymous function.
+    lists:map(fun(Total) -> integer_to_binary(Total) end, Totals).
+
+format_label(Id) ->
+    <<"#", (integer_to_binary(Id))/binary>>.
+```
+
+### The report for the anonymous function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_anonymous_fun.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Erlang.NoAnonymousFun, 1 error
+src/shop_ffi.erl:12:1: [Erlang.NoAnonymousFun] this is an anonymous function: write a named function, and pass it with fun name/arity
+
+1 problem.
+```
+
+The rule reads each `.erl` file of the package. It reports `fun` with `(` after it, and `fun` with a variable and `(` after it, as in `fun Loop(N) -> ... end`: a function with a name for itself is anonymous too. A reference to a named function, as `fun format_label/1`, `fun lists:map/2` or `fun M:F/A`, is correct. Text in a comment, a string, a quoted atom or a character, as `$(`, is no code. The rule skips each attribute, as `-spec`, `-type` and `-record`, because a type of a function, as `fun((A) -> B)`, is there. So a macro of `-define` that holds an anonymous function gets no report. The rule also stops at the first sigil, as `~"..."`, or triple-quoted string of a file, because their text can hold any character.
+
+## Modules.HiddenOutsideInternal
+
+- **Turn it on when** your team keeps each hidden module under `<package>/internal/`, so that a reader sees from the path that a module is hidden.
+- **Leave it off when** your team hides modules in other places with the line `internal_modules`.
+- **Add it:** `no_hidden_outside_internal()`, from `dream_quality/rules/hidden_modules`
+
+### A pattern that hides a module outside internal <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_hidden.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```toml
+name = "shop"
+version = "1.0.0"
+
+# Flagged: the second pattern hides shop/web, which is not under shop/internal/.
+internal_modules = ["$PACKAGE/internal/*", "$PACKAGE/web"]
+```
+
+### The report for the pattern <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hidden_outside_internal.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Modules.HiddenOutsideInternal, 1 error
+gleam.toml:5:1: [Modules.HiddenOutsideInternal] the pattern "shop/web" of internal_modules hides shop/web, which is not under shop/internal/: move the module under shop/internal/, and remove the pattern
+
+1 problem.
+```
+
+The rule reads `gleam.toml` and the paths of the modules in `src`. It replaces `$PACKAGE` with the name of the package. Without the line, Gleam hides `<package>/internal` and the modules under it, so a package with no line gets no report. A `*` matches only inside one name, and `**` matches any number of folders. A pattern that ends in `/**` does not match the folder itself. Gleam can match more than that, so the rule can miss a module, but each module that it names is hidden. A pattern with `?`, `[`, `{`, `\` or `!` gets no report.
+
+## Git.CommitTitle
+
+- **Turn it on when** your team writes each commit title in one form, so that a reader and a tool can find the kind of each change.
+- **Leave it off when** your titles have no fixed form.
+- **Add it:** `commit_title(types: ["feat", "fix"], scope: NeedsScope)`, from `dream_quality/rules/git`
+
+### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/rules/git.{
+  NeedsScope, branch_prefixes, commit_sections, commit_title,
+  pull_request_labels,
+}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The standards of the messages of a shop.
+pub fn get_message_standards() -> Standards {
+  create_standards()
+  |> add_rule(commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope))
+  |> add_rule(commit_sections(["## Why", "## What"]))
+  |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
+  |> add_rule(pull_request_labels())
+}
+```
+
+### The report for a commit message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/git_rules.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+
+```
+
+The title is `type(scope): text`. With `OptionalScope`, `type: text` is correct too. A `!` for a breaking change can stand before or after the scope, as `feat!(cart):` and `feat(cart)!:`. The scope is any text that is not blank, also with a space, a `/`, a parenthesis or `: ` in it. After the `:` comes a space and a text that is not blank, so a tab in place of the space gets a report. The rule reads commits with one parent. A merge and a fixup are their own kinds, and a title that Git writes for a revert, as `Revert "feat(cart): add it"`, gets no report.
+
+## Git.CommitSections
+
+- **Turn it on when** each commit message of your team has the same sections, as the reason for the change.
+- **Leave it off when** your commit messages have no fixed sections.
+- **Add it:** `commit_sections(["## Why", "## What"])`, from `dream_quality/rules/git`
+
+The rule reports each line of the list that is not a line of the text of the commit. It compares whole lines, with the spaces at their end removed, so `### Why` and ` ## Why` are other lines. It reads commits with one parent, and skips a revert that Git wrote. Whether the text under a heading is good is a question for a reader. The example of `Git.CommitTitle` shows the report.
+
+## Git.BranchName
+
+- **Turn it on when** your team names each branch after its kind, as `feature/cart`.
+- **Leave it off when** your branches have no fixed names.
+- **Add it:** `branch_prefixes(["feature/", "fix/"], base: ["main"])`, from `dream_quality/rules/git`
+
+The rule reports a branch that is not on the list `base`, and whose name does not start with a prefix of the list with more text after it. So `feature/` alone gets a report. A commit on no branch has no name, so it gets no report.
+
+## Git.PullRequestLabel
+
+- **Turn it on when** each pull request of your team has a label, as the kind of the change.
+- **Leave it off when** your team does not use labels.
+- **Add it:** `pull_request_labels()`, from `dream_quality/rules/git`
+
+The rule reads the `labels` of the file that `--pull-request=FILE` gives, as GitHub writes it. A file with no `labels` gets no report, because nobody knows its labels. Whether a label is the correct one is a question for a reader.
 
 ## The rules of the exceptions
 

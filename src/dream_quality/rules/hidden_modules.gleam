@@ -10,9 +10,12 @@ import gleam/dict.{type Dict}
 import gleam/list.{any, filter, filter_map, find, flat_map, index_map, map}
 import gleam/result.{map as map_result, unwrap}
 import gleam/string.{
-  contains, drop_end, drop_start, ends_with, replace, split, starts_with,
+  contains, drop_end, drop_start, ends_with, join, replace, split, starts_with,
 }
-import tom.{type Toml, String, get_array, get_string, parse}
+import tom.{
+  type ParseError, type Toml, KeyAlreadyInUse, String, Unexpected, get_array,
+  get_string, parse,
+}
 
 /// One pattern of the line `internal_modules`, with the line of the file
 /// that holds it.
@@ -35,7 +38,7 @@ const unread_signs = ["?", "[", "{", "\\", "!"]
 /// match more with a `*`, so a module that the rule names is always hidden.
 /// A pattern with `?`, `[`, `{`, `\` or `!` gets no report.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/hidden_outside_internal.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/hidden_outside_internal.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/hidden_modules.{no_hidden_outside_internal}
@@ -71,18 +74,18 @@ fn get_source_module(path: String) -> Result(String, Nil) {
 
 fn find_file_problems(file: TextFile, modules: List(String)) -> List(Finding) {
   case parse(get_text(file)) {
-    Ok(toml) -> find_config_problems(file, toml, modules)
-    Error(_unreadable) -> []
+    Ok(toml) -> find_config_problems(file, toml, modules:)
+    Error(error) -> [create_unreadable_finding(file, error)]
   }
 }
 
 fn find_config_problems(
   file: TextFile,
   toml: Dict(String, Toml),
-  modules: List(String),
+  modules modules: List(String),
 ) -> List(Finding) {
   let package = get_string(toml, ["name"]) |> unwrap("")
-  get_patterns(file, toml, package)
+  get_patterns(file, toml, package:)
   |> filter(is_readable)
   |> flat_map(create_pattern_findings(file, _, package:, modules:))
 }
@@ -92,12 +95,12 @@ fn find_config_problems(
 fn get_patterns(
   file: TextFile,
   toml: Dict(String, Toml),
-  package: String,
+  package package: String,
 ) -> List(HiddenPattern) {
   get_array(toml, ["internal_modules"])
   |> unwrap([])
   |> filter_map(get_pattern_text)
-  |> map(create_hidden_pattern(file, _, package))
+  |> map(create_hidden_pattern(file, _, package:))
 }
 
 fn get_pattern_text(value: Toml) -> Result(String, Nil) {
@@ -110,7 +113,7 @@ fn get_pattern_text(value: Toml) -> Result(String, Nil) {
 fn create_hidden_pattern(
   file: TextFile,
   text: String,
-  package: String,
+  package package: String,
 ) -> HiddenPattern {
   HiddenPattern(
     pattern: replace(text, "$PACKAGE", package),
@@ -154,7 +157,7 @@ fn create_pattern_findings(
   modules
   |> filter(is_match(strict, _))
   |> filter(is_outside_internal(_, package))
-  |> map(create_finding(file, pattern, _, package:))
+  |> map(create_finding(file, pattern, module: _, package:))
 }
 
 /// A pattern that ends in `/**` needs one more name here. Gleam may not
@@ -174,7 +177,7 @@ fn is_outside_internal(module: String, package: String) -> Bool {
 fn create_finding(
   file: TextFile,
   pattern: HiddenPattern,
-  module: String,
+  module module: String,
   package package: String,
 ) -> Finding {
   create_text_finding(
@@ -190,4 +193,22 @@ fn create_finding(
       <> package
       <> "/internal/, and remove the pattern",
   )
+}
+
+fn create_unreadable_finding(file: TextFile, error: ParseError) -> Finding {
+  create_text_finding(
+    file,
+    line: 1,
+    message: "the rule cannot read gleam.toml, so it cannot check it: "
+      <> format_parse_error(error),
+  )
+}
+
+fn format_parse_error(error: ParseError) -> String {
+  case error {
+    Unexpected(got:, expected:) ->
+      "found " <> got <> " where " <> expected <> " must be"
+    KeyAlreadyInUse(key:) ->
+      "the key " <> join(key, ".") <> " is there two times"
+  }
 }
