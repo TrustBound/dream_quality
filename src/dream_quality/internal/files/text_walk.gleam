@@ -5,14 +5,15 @@
 //// the same files with Git and without it.
 
 import dream_quality/internal/files/skipped_folders.{
-  is_package_root, is_skipped_folder, is_source_folder, needs_root_check,
+  Skipped, get_place, is_package_root, is_skipped_folder, is_source_folder,
+  needs_root_check,
 }
-import gleam/list.{append, fold, map, sort}
+import gleam/list.{append, fold, length, map, sort, take}
 import gleam/result.{map as map_result, unwrap}
-import gleam/string.{compare}
+import gleam/string.{compare, split}
 import simplifile.{
   type FileError, type FileType, Directory, File, Other, Symlink, file_info_type,
-  is_file, link_info, read_directory,
+  is_directory, is_file, link_info, read_directory,
 }
 
 /// The files that a walk found, as paths relative to the root, and each
@@ -37,6 +38,55 @@ type Folder {
 pub fn walk_package(root: String) -> Walked {
   let walked = walk_folder(Folder(full: root, relative: "", in_source: False))
   Walked(..walked, paths: sort(walked.paths, compare))
+}
+
+/// Walks a path that a run names, relative to the root, when it is in a
+/// folder that the walk of the package skips: a target is the choice of
+/// the team for one run, so its files are read. The walk below it skips
+/// those folders again. Any other path gives nothing here, because the
+/// walk of the package has its files.
+pub fn walk_named(root: String, path: String) -> Walked {
+  let segments = split(path, "/")
+  let full = root <> "/" <> path
+  case is_directory(full) |> unwrap(False) {
+    True -> walk_named_folder(root, path:, folders: segments)
+    False ->
+      walk_named_file(
+        root,
+        path:,
+        folders: take(segments, length(segments) - 1),
+      )
+  }
+}
+
+fn walk_named_folder(
+  root: String,
+  path path: String,
+  folders folders: List(String),
+) -> Walked {
+  case get_place(root:, folders:) {
+    Skipped(_) ->
+      walk_folder(Folder(
+        full: root <> "/" <> path,
+        relative: path,
+        in_source: False,
+      ))
+    _ -> Walked([], [])
+  }
+}
+
+fn walk_named_file(
+  root: String,
+  path path: String,
+  folders folders: List(String),
+) -> Walked {
+  case
+    get_place(root:, folders:),
+    is_file(root <> "/" <> path) |> unwrap(False)
+  {
+    Skipped(_), True -> Walked([path], [])
+    _, _ -> Walked([], [])
+  }
 }
 
 fn walk_folder(folder: Folder) -> Walked {

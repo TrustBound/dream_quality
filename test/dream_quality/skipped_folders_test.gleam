@@ -654,6 +654,65 @@ pub fn tests() -> TestSuite {
         },
       ),
       it(
+        "reads a named folder of a dependency with a Gleam, an Erlang and a text rule",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("skip-named-kinds", [
+              #("src/app.gleam", "pub fn f() -> Int {\n  1\n}\n"),
+              #("node_modules/y/y.gleam", "pub fn f() -> Int {\n  1\n}\n"),
+              #("node_modules/y/m.erl", "-module(m).\nf() -> fun() -> 1 end.\n"),
+              #("node_modules/y/a.md", "a\n"),
+              #("node_modules/y/build/z.md", "z\n"),
+              #(
+                "node_modules/y/build/z.erl",
+                "-module(z).\nf() -> fun() -> 1 end.\n",
+              ),
+              #("node_modules/w/b.md", "b\n"),
+            ])
+
+          // Act
+          let paths =
+            create_standards_with([
+              line_rule(1),
+              no_anonymous_fun(),
+              whole_text_rule(["**/*.md"]),
+            ])
+            |> set_paths(["node_modules/y"])
+            |> get_problem_paths(root)
+
+          // Assert
+          paths
+          |> should
+          |> be_equal([
+            "node_modules/y/a.md", "node_modules/y/m.erl",
+            "node_modules/y/y.gleam",
+          ])
+          |> or_fail_with("Expected each kind of rule to read the named folder")
+        },
+      ),
+      it("reads a named file of a dependency with an Erlang rule", fn() {
+        // Arrange
+        let root =
+          create_package_with("skip-named-file", [
+            #("src/app.gleam", "pub fn f() -> Int {\n  1\n}\n"),
+            #("deps/y/m.erl", "-module(m).\nf() -> fun() -> 1 end.\n"),
+            #("deps/y/n.erl", "-module(n).\nf() -> fun() -> 1 end.\n"),
+          ])
+
+        // Act
+        let paths =
+          create_standards_with([no_anonymous_fun()])
+          |> set_paths(["deps/y/m.erl"])
+          |> get_problem_paths(root)
+
+        // Assert
+        paths
+        |> should
+        |> be_equal(["deps/y/m.erl"])
+        |> or_fail_with("Expected the named file and no other")
+      }),
+      it(
         "reads the folders of the list under a source folder that set_paths names",
         fn() {
           // Arrange

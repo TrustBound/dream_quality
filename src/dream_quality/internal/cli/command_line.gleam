@@ -53,7 +53,9 @@ import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files
 import dream_quality/internal/files/skipped_folders.{Read, Skipped, get_place}
-import dream_quality/internal/files/text_walk.{walk_package}
+import dream_quality/internal/files/text_walk.{
+  type Walked, Walked, walk_named, walk_package,
+}
 import dream_quality/internal/fix/runner.{type FixFlags, FixFlags, run_fixes}
 import dream_quality/internal/messages/commit_exceptions.{
   apply_commit_exceptions,
@@ -1883,7 +1885,7 @@ fn find_text_files(
   targets targets: List(String),
   rules rules: List(Rule),
 ) -> TextFiles {
-  let walked = walk_package(run.root)
+  let walked = walk_package_and_targets(run, targets)
   let named =
     rules
     |> flat_map(get_named_texts(_, walked.paths))
@@ -1909,6 +1911,37 @@ fn find_text_files(
     shown: filter(named, is_shown_text(_, run:, targets:)),
     paths: walked.paths,
   )
+}
+
+/// The walk of the package, with the files of each target in a folder
+/// that the walk skips, so that a named target means the same for a rule
+/// of texts as for a rule of modules.
+fn walk_package_and_targets(run: PackageRun, targets: List(String)) -> Walked {
+  let package = walk_package(run.root)
+  let named =
+    targets
+    |> filter(is_under(_, run.root))
+    |> list.map(get_repo_relative_path(run.root, _))
+    |> filter(is_named_path)
+    |> list.map(walk_named(run.root, _))
+  Walked(
+    paths: list.fold(named, package.paths, add_named_paths)
+      |> unique
+      |> sort(string.compare),
+    unread: append(package.unread, flat_map(named, get_unread)),
+  )
+}
+
+fn is_named_path(path: String) -> Bool {
+  path != "" && path != "."
+}
+
+fn add_named_paths(paths: List(String), walked: Walked) -> List(String) {
+  append(paths, walked.paths)
+}
+
+fn get_unread(walked: Walked) -> List(#(String, FileError)) {
+  walked.unread
 }
 
 fn create_unread_diagnostic(unread: #(String, FileError)) -> Diagnostic {
