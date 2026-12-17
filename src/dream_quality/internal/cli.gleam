@@ -15,8 +15,8 @@ import dream_quality.{
   type RuleProblem, type Scope, type SettingValue, AllFiles,
   BadExampleNotReported, CheckedFile, ContextFile, DuplicateRule, EachFile,
   ExampleUnparseable, FileUnreadable, GoodExampleReported, IntValue,
-  InvalidRuleName, NoRuleToSet, PlaceOutsideFile, ScopeNotAllowed,
-  SettingBelowMinimum, SourceUnparseable, byte_to_position,
+  InvalidRuleName, NoRuleToSet, PlaceOutsideFile, ReservedRuleName,
+  ScopeNotAllowed, SettingBelowMinimum, SourceUnparseable, byte_to_position,
 }
 import dream_quality/internal/discovery
 import dream_quality/internal/glob
@@ -34,13 +34,8 @@ import glexer/token
 import simplifile
 
 /// The JSON output's schema version. Bump it when the shape changes; the
-/// version travels with the output so a consumer can tell. Version 2 gives
-/// each diagnostic a line and a column, null when it has no place, and each
-/// offense the link to its standard, null for a nolint offense. Version 3
-/// adds the rules of the run, each with its severity, scope, files and
-/// settings. Version 4 replaces `standards_url` with `link`, null when the
-/// rule has none, and gives each rule its `why`, null when it has none.
-pub const json_schema_version = 4
+/// version travels with the output so a consumer can tell.
+pub const json_schema_version = 1
 
 /// One run's result: the process exit code and the output to print.
 pub type CliOutcome {
@@ -274,6 +269,7 @@ fn format_rule(rule: Rule) -> String {
     option.values([dream_quality.get_why(rule), dream_quality.get_link(rule)]),
   ]
   |> list.flatten
+  |> list.map(join_lines)
   |> string.join("\n")
 }
 
@@ -343,7 +339,11 @@ fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
     InvalidRuleName(name:) ->
       "the rule name \""
       <> name
-      <> "\" can hold only letters, digits, dots and underscores"
+      <> "\" must have the form Department.Name, with only letters, digits and underscores in each part"
+    ReservedRuleName(name:) ->
+      "the rule name \""
+      <> name
+      <> "\" is reserved: the tool reports the problems of nolint comments under it, so give the rule another name"
     SettingBelowMinimum(rule:, setting:, value:, minimum:) ->
       rule
       <> ": "
@@ -445,6 +445,7 @@ fn run_package(
       expansion.diagnostics,
       walked.diagnostics,
       get_pattern_diagnostics(run, package_files),
+      get_coverage_diagnostics(run, expansion, checked, package_files),
       lint.diagnostics,
     ]),
     lint.located,
@@ -547,6 +548,73 @@ fn create_unmatched_diagnostic(pattern: String, label: String) -> Diagnostic {
       <> " pattern \""
       <> pattern
       <> "\" matches no file of the package",
+  )
+}
+
+/// A run that checks nothing must not look clean. With no file to check,
+/// the run says so, unless a path already gave a diagnostic. Otherwise each
+/// rule that is on must cover a file of the package: a file outside the
+/// `exclude` of the run, inside the `include` of the rule and outside its
+/// `exclude`. A rule that covers no file of the part that the run checks,
+/// but covers other files of the package, is correct. A rule with a pattern
+/// that matches no file already has its diagnostic, so it gets no second
+/// one.
+fn get_coverage_diagnostics(
+  run run: PackageRun,
+  expansion expansion: Expansion,
+  checked checked: List(String),
+  package_files package_files: List(String),
+) -> List(Diagnostic) {
+  case checked, expansion.diagnostics {
+    [], [] -> [no_file_diagnostic]
+    [], _ -> []
+    _, _ ->
+      run.rules
+      |> list.filter(is_uncovering_rule(
+        rule: _,
+        run: run,
+        package_files: package_files,
+      ))
+      |> list.map(create_uncovered_diagnostic)
+  }
+}
+
+const no_file_diagnostic =
+  Diagnostic(
+    path: "",
+    place: None,
+    message: "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all",
+  )
+
+/// A rule that is on, has patterns that each match a file, and still covers
+/// no file of the package. A rule with no pattern covers every file of the
+/// package, and the run has files, so it is never one.
+fn is_uncovering_rule(
+  rule rule: Rule,
+  run run: PackageRun,
+  package_files package_files: List(String),
+) -> Bool {
+  dream_quality.get_severity(rule) != severity.Off
+  && has_rule_patterns(rule)
+  && get_rule_pattern_diagnostics(rule, package_files) == []
+  && !list.any(package_files, is_covered(relative: _, rule: rule, run: run))
+}
+
+fn is_covered(
+  relative relative: String,
+  rule rule: Rule,
+  run run: PackageRun,
+) -> Bool {
+  !list.any(standards.get_exclude(run.standards), glob.is_match(_, relative))
+  && !is_rule_out_of_scope(rule, relative)
+}
+
+fn create_uncovered_diagnostic(rule: Rule) -> Diagnostic {
+  Diagnostic(
+    path: "",
+    place: None,
+    message: dream_quality.get_name(rule)
+      <> " covers no file of the package: check its include and exclude, and the exclude of the run",
   )
 }
 
@@ -1099,6 +1167,10 @@ fn format_report(
 }
 
 fn format_diagnostic(diagnostic: Diagnostic) -> String {
+  format_diagnostic_text(diagnostic) |> join_lines
+}
+
+fn format_diagnostic_text(diagnostic: Diagnostic) -> String {
   case diagnostic.path, diagnostic.place {
     "", _ -> diagnostic.message
     path, None -> path <> ": " <> diagnostic.message
@@ -1114,6 +1186,24 @@ fn format_diagnostic(diagnostic: Diagnostic) -> String {
 }
 
 fn format_located(item: Located) -> String {
+  format_located_text(item) |> join_lines
+}
+
+/// Text that holds a line break becomes one line: each break becomes a
+/// space, so one report or one part of an explanation is one line. The
+/// breaks are a line feed, a carriage return, both together, a next line
+/// character, a line separator and a paragraph separator.
+fn join_lines(text: String) -> String {
+  text
+  |> string.replace("\r\n", " ")
+  |> string.replace("\n", " ")
+  |> string.replace("\r", " ")
+  |> string.replace("\u{0085}", " ")
+  |> string.replace("\u{2028}", " ")
+  |> string.replace("\u{2029}", " ")
+}
+
+fn format_located_text(item: Located) -> String {
   item.path
   <> ":"
   <> int.to_string(item.line)

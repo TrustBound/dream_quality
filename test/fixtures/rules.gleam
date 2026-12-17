@@ -232,3 +232,17 @@ fn find_bad_word(files: Files, _settings: Settings) -> List(Finding) {
 fn has_bad_word(file: File) -> Bool {
   string.contains(get_source(file), "bad")
 }
+
+/// A rule that reports line 1 of each file with the given message, so a
+/// test chooses the text of the offense.
+pub fn message_rule(message: String) -> Rule {
+  create_rule(
+    name: "Test.Message",
+    description: "Reports line 1 with the given message.",
+    check: OnModules(fn(files, _settings) { find_message(files, message) }),
+  )
+}
+
+fn find_message(files: Files, message: String) -> List(Finding) {
+  list.map(get_files(files), create_line_finding(_, line: 1, message: message))
+}

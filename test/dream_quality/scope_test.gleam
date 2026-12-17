@@ -735,7 +735,7 @@ pub fn tests() -> TestSuite {
         |> be_equal("0 offense(s)")
         |> or_fail_with("Expected the module rules to read only src/a.gleam")
       }),
-      it("runs an all-files rule over a package with no modules", fn() {
+      it("stops an all-files rule over a package with no modules", fn() {
         // Arrange
         let root = create_package_with("package-cli-empty", [])
 
@@ -748,8 +748,10 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> output()
-        |> be_equal("0 offense(s)")
-        |> or_fail_with("Expected nothing to report")
+        |> be_equal(
+          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected the empty package to stop the run")
       }),
       it("gives an each-file rule only the file it reports on", fn() {
         // Arrange

@@ -521,8 +521,8 @@ pub fn set_examples(rule: Rule, examples: List(Example)) -> Rule {
 /// once, each copy with its own settings, severity, scope and files.
 /// Reports, `nolint` comments, `--explain` and the JSON form use the name.
 /// When two copies cover the same file, both run and both report. A run
-/// reports an empty name, a name with a character other than a letter, a
-/// digit, `.` or `_`, and two rules with one name, with exit code 2.
+/// reports a name that does not have the form `Department.Name`, the
+/// reserved name `nolint`, and two rules with one name, with exit code 2.
 ///
 /// ### Run one rule twice <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -1277,9 +1277,16 @@ pub type RuleProblem {
     /// The name of the two rules.
     name: String,
   )
-  /// A rule name that is empty, or that has a character other than a
-  /// letter, a digit, `.` or `_`, so a nolint comment cannot name it.
+  /// A rule name that does not have the form `Department.Name`: two parts
+  /// or more, split by dots, each made of letters, digits and underscores.
+  /// A nolint comment must be able to name the rule.
   InvalidRuleName(
+    /// The name of the rule.
+    name: String,
+  )
+  /// A rule name that the tool keeps for itself: `nolint`, in any case,
+  /// which is the name of the offenses of `nolint` comments.
+  ReservedRuleName(
     /// The name of the rule.
     name: String,
   )
@@ -1431,20 +1438,38 @@ fn get_duplicate_problems_from(
   }
 }
 
+/// A name that the tool keeps for itself is reserved. Any other name has
+/// the form `Department.Name`: two parts or more, split by dots, each part
+/// made of letters, digits and underscores.
 fn get_name_problem(rule: Rule) -> Result(RuleProblem, Nil) {
-  case rule.name != "" && is_name_text(string.to_graphemes(rule.name)) {
-    True -> Error(Nil)
-    False -> Ok(InvalidRuleName(rule.name))
+  let parts = string.split(rule.name, ".")
+  case string.lowercase(rule.name) == nolint_name, list.length(parts) >= 2 {
+    True, _ -> Ok(ReservedRuleName(rule.name))
+    False, True -> get_parts_problem(rule.name, parts)
+    False, False -> Ok(InvalidRuleName(rule.name))
   }
 }
 
-fn is_name_text(characters: List(String)) -> Bool {
-  list.all(characters, is_name_character)
+/// The name of the offenses of `nolint` comments.
+const nolint_name = "nolint"
+
+fn get_parts_problem(
+  name: String,
+  parts: List(String),
+) -> Result(RuleProblem, Nil) {
+  case list.all(parts, is_name_part) {
+    True -> Error(Nil)
+    False -> Ok(InvalidRuleName(name))
+  }
+}
+
+fn is_name_part(part: String) -> Bool {
+  part != "" && list.all(string.to_graphemes(part), is_name_character)
 }
 
 fn is_name_character(character: String) -> Bool {
   string.contains(
-    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._",
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_",
     character,
   )
 }
@@ -2533,7 +2558,7 @@ fn create_stale_suppression_offense(
 ) -> Offense {
   Offense(
     path: path,
-    rule: "nolint",
+    rule: nolint_name,
     severity: severity.Error,
     span: Span(start: suppression.byte, end: suppression.byte),
     message: "stale nolint suppression, no "
@@ -2549,7 +2574,7 @@ fn create_suppression_problem_offense(
 ) -> Offense {
   Offense(
     path: path,
-    rule: "nolint",
+    rule: nolint_name,
     severity: severity.Error,
     span: Span(start: problem.byte, end: problem.byte),
     message: problem.message,

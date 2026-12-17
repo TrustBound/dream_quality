@@ -1,0 +1,712 @@
+//// What the command line promises about a run: it never looks clean when
+//// it checked nothing, a rule name is never the name of the tool's own
+//// offenses, and each offense and diagnostic is one line of text.
+
+import dream_quality.{
+  AllFiles, InvalidRuleName, OnModules, ReservedRuleName, create_rule,
+  set_exclude, set_include, set_link, set_name, set_scope, set_severity, set_why,
+  validate_rules,
+}
+import dream_quality/internal/cli.{type CliOutcome}
+import dream_quality/rules/code.{no_nested_case}
+import dream_quality/severity.{Off}
+import dream_quality/standards.{add_rule, create_standards}
+import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, group, it}
+import fixtures/packages.{create_package_with}
+import fixtures/rules.{message_rule, span_rule}
+import gleam/list
+import gleam/string
+
+const clean = "pub fn get_one() -> Int {\n  1\n}\n"
+
+pub fn tests() -> TestSuite {
+  describe("the promises of a run", [
+    group("a run that checks nothing", [
+      it("stops a run whose rule include and exclude leave no file", fn() {
+        // Arrange
+        let root =
+          create_package_with("cover-in-out", [
+            #("src/a.gleam", clean),
+          ])
+        let standards =
+          create_standards()
+          |> add_rule(
+            span_rule(start: 0, end: 0)
+            |> set_include(["src/**"])
+            |> set_exclude(["src/**"]),
+          )
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_exit_code
+
+        // Assert
+        result
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected a rule that covers no file to stop the run")
+      }),
+      it("names the rule that covers no file", fn() {
+        // Arrange
+        let root =
+          create_package_with("cover-name", [
+            #("src/a.gleam", clean),
+          ])
+        let standards =
+          create_standards()
+          |> add_rule(
+            span_rule(start: 0, end: 0)
+            |> set_include(["src/**"])
+            |> set_exclude(["src/**"]),
+          )
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run"
+          <> "\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected the diagnostic with the rule name")
+      }),
+      it("stops a run whose exclude covers every file of a rule include", fn() {
+        // Arrange
+        let root =
+          create_package_with("cover-run-exclude", [
+            #("src/a.gleam", clean),
+            #("test/a_test.gleam", clean),
+          ])
+        let standards =
+          create_standards()
+          |> add_rule(span_rule(start: 0, end: 0) |> set_include(["src/**"]))
+          |> standards.set_exclude(["src/**"])
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run"
+          <> "\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected the run exclude to leave the rule no file")
+      }),
+      it("stops a run whose rule include matches only excluded files", fn() {
+        // Arrange
+        let root =
+          create_package_with("cover-gen", [
+            #("src/a.gleam", clean),
+            #("src/gen/b.gleam", clean),
+          ])
+        let standards =
+          create_standards()
+          |> add_rule(
+            span_rule(start: 0, end: 0) |> set_include(["src/gen/**"]),
+          )
+          |> standards.set_exclude(["src/gen/**"])
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_exit_code
+
+        // Assert
+        result
+        |> should
+        |> be_equal(2)
+        |> or_fail_with(
+          "Expected the include of excluded files to cover nothing",
+        )
+      }),
+      it("stops a run whose paths hold no Gleam file", fn() {
+        // Arrange
+        let root =
+          create_package_with("cover-no-gleam", [
+            #("src/a.gleam", clean),
+            #("docs/guide.md", "# Guide\n"),
+          ])
+        let standards =
+          create_standards() |> add_rule(span_rule(start: 0, end: 0))
+
+        // Act
+        let result =
+          cli.run_with([root <> "/docs"], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all"
+          <> "\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected the paths with no Gleam file to stop the run")
+      }),
+      it("stops a run over an empty package", fn() {
+        // Arrange
+        let root = create_package_with("cover-empty", [])
+        let standards =
+          create_standards() |> add_rule(span_rule(start: 0, end: 0))
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_exit_code
+
+        // Assert
+        result
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected an empty package to stop the run")
+      }),
+      it("stops a run whose exclude covers every file", fn() {
+        // Arrange
+        let root =
+          create_package_with("cover-all-out", [
+            #("src/a.gleam", clean),
+          ])
+        let standards =
+          create_standards()
+          |> add_rule(span_rule(start: 0, end: 0))
+          |> standards.set_exclude(["src/**"])
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all"
+          <> "\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected the run with every file excluded to stop")
+      }),
+      it("stops a run whose all-files rule covers no file", fn() {
+        // Arrange
+        let root =
+          create_package_with("cover-all-files", [
+            #("src/a.gleam", clean),
+          ])
+        let standards =
+          create_standards()
+          |> add_rule(
+            span_rule(start: 0, end: 0)
+            |> set_scope(AllFiles)
+            |> set_include(["src/**"])
+            |> set_exclude(["src/a.gleam"]),
+          )
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_exit_code
+
+        // Assert
+        result
+        |> should
+        |> be_equal(2)
+        |> or_fail_with(
+          "Expected the all-files rule that covers nothing to stop the run",
+        )
+      }),
+      it("runs a part of the package that a rule does not cover", fn() {
+        // Arrange
+        let root =
+          create_package_with("cover-part", [
+            #("src/a.gleam", clean),
+            #("test/a_test.gleam", clean),
+          ])
+        let standards =
+          create_standards()
+          |> add_rule(span_rule(start: 0, end: 0) |> set_include(["test/**"]))
+
+        // Act
+        let result =
+          cli.run_with([root <> "/src/a.gleam"], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal("0 offense(s)")
+        |> or_fail_with(
+          "Expected a rule that covers other files of the package to be correct",
+        )
+      }),
+      it("does not stop a run for a rule that is off and covers no file", fn() {
+        // Arrange
+        let root =
+          create_package_with("cover-off", [
+            #("src/a.gleam", clean),
+          ])
+        let standards =
+          create_standards()
+          |> add_rule(no_nested_case(max_depth: 1))
+          |> add_rule(
+            span_rule(start: 0, end: 0)
+            |> set_include(["src/**"])
+            |> set_exclude(["src/**"])
+            |> set_severity(Off),
+          )
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal("0 offense(s)")
+        |> or_fail_with("Expected the rule that is off to need no file")
+      }),
+      it("names only the pattern when a rule pattern matches no file", fn() {
+        // Arrange
+        let root =
+          create_package_with("cover-typo", [
+            #("src/a.gleam", clean),
+          ])
+        let standards =
+          create_standards()
+          |> add_rule(span_rule(start: 0, end: 0) |> set_include(["scr/**"]))
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Test.Span include pattern \"scr/**\" matches no file of the package\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected one diagnostic for the typo")
+      }),
+    ]),
+    group("rule names", [
+      it("refuses the rule name nolint", fn() {
+        // Arrange
+        let rule = span_rule(start: 0, end: 0) |> set_name("nolint")
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Error([ReservedRuleName("nolint")]))
+        |> or_fail_with("Expected nolint to be reserved")
+      }),
+      it("refuses the rule name nolint in capitals", fn() {
+        // Arrange
+        let rule = span_rule(start: 0, end: 0) |> set_name("NoLint")
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Error([ReservedRuleName("NoLint")]))
+        |> or_fail_with("Expected the reserved name in any case")
+      }),
+      it("refuses a rule name with no department", fn() {
+        // Arrange
+        let rule = span_rule(start: 0, end: 0) |> set_name("LongName")
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Error([InvalidRuleName("LongName")]))
+        |> or_fail_with("Expected a name without a department to be invalid")
+      }),
+      it("refuses a rule name that ends with a dot", fn() {
+        // Arrange
+        let rule = span_rule(start: 0, end: 0) |> set_name("Team.")
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Error([InvalidRuleName("Team.")]))
+        |> or_fail_with("Expected an empty last part to be invalid")
+      }),
+      it("refuses a rule name that starts with a dot", fn() {
+        // Arrange
+        let rule = span_rule(start: 0, end: 0) |> set_name(".Team")
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Error([InvalidRuleName(".Team")]))
+        |> or_fail_with("Expected an empty department to be invalid")
+      }),
+      it("refuses a rule name with two dots together", fn() {
+        // Arrange
+        let rule = span_rule(start: 0, end: 0) |> set_name("Team..Name")
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Error([InvalidRuleName("Team..Name")]))
+        |> or_fail_with("Expected an empty part to be invalid")
+      }),
+      it("accepts a rule name with more than two parts", fn() {
+        // Arrange
+        let rule = span_rule(start: 0, end: 0) |> set_name("Team.Sub.Name")
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected a longer name to be valid")
+      }),
+      it("accepts nolint as the last part of a name", fn() {
+        // Arrange
+        let rule = span_rule(start: 0, end: 0) |> set_name("Team.Nolint")
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected a name with a department to be free")
+      }),
+      it("says why the rule name nolint is refused", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(span_rule(start: 0, end: 0) |> set_name("nolint"))
+
+        // Act
+        let result = cli.run_with(["src"], standards) |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "the rule name \"nolint\" is reserved: the tool reports the problems of nolint comments under it, so give the rule another name\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected the reason for the reserved name")
+      }),
+      it("says that a rule name needs a department", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(span_rule(start: 0, end: 0) |> set_name("LongName"))
+
+        // Act
+        let result = cli.run_with(["src"], standards) |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "the rule name \"LongName\" must have the form Department.Name, with only letters, digits and underscores in each part\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected the form of a rule name")
+      }),
+    ]),
+    group("one line for each report", [
+      it("keeps an offense with a line feed on one line", fn() {
+        // Arrange
+        let root =
+          create_package_with("line-line", [
+            #("src/a.gleam", clean),
+          ])
+        let standards =
+          create_standards() |> add_rule(message_rule("first\nsecond"))
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          root
+          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+        )
+        |> or_fail_with("Expected one line for the offense")
+      }),
+      it(
+        "keeps an offense with a carriage return and line feed on one line",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("line-line", [
+              #("src/a.gleam", clean),
+            ])
+          let standards =
+            create_standards() |> add_rule(message_rule("first\r\nsecond"))
+
+          // Act
+          let result =
+            cli.run_with([root], standards)
+            |> get_output
+
+          // Assert
+          result
+          |> should
+          |> be_equal(
+            root
+            <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+          )
+          |> or_fail_with("Expected one line for the offense")
+        },
+      ),
+      it("keeps an offense with a carriage return on one line", fn() {
+        // Arrange
+        let root =
+          create_package_with("line-line", [
+            #("src/a.gleam", clean),
+          ])
+        let standards =
+          create_standards() |> add_rule(message_rule("first\rsecond"))
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          root
+          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+        )
+        |> or_fail_with("Expected one line for the offense")
+      }),
+      it("keeps an offense with a line separator on one line", fn() {
+        // Arrange
+        let root =
+          create_package_with("line-line", [
+            #("src/a.gleam", clean),
+          ])
+        let standards =
+          create_standards() |> add_rule(message_rule("first\u{2028}second"))
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          root
+          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+        )
+        |> or_fail_with("Expected one line for the offense")
+      }),
+      it("keeps an offense with a paragraph separator on one line", fn() {
+        // Arrange
+        let root =
+          create_package_with("line-line", [
+            #("src/a.gleam", clean),
+          ])
+        let standards =
+          create_standards() |> add_rule(message_rule("first\u{2029}second"))
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          root
+          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+        )
+        |> or_fail_with("Expected one line for the offense")
+      }),
+      it("keeps an offense with a next line character on one line", fn() {
+        // Arrange
+        let root =
+          create_package_with("line-line", [
+            #("src/a.gleam", clean),
+          ])
+        let standards =
+          create_standards() |> add_rule(message_rule("first\u{0085}second"))
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          root
+          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+        )
+        |> or_fail_with("Expected one line for the offense")
+      }),
+      it("keeps the line break of a message in the JSON form", fn() {
+        // Arrange
+        let root =
+          create_package_with("line-json", [
+            #("src/a.gleam", clean),
+          ])
+        let standards =
+          create_standards() |> add_rule(message_rule("first\nsecond"))
+
+        // Act
+        let result =
+          cli.run_with(["--json", root], standards)
+          |> get_output
+          |> string.contains("\"message\":\"first\\nsecond\"")
+
+        // Assert
+        result
+        |> should
+        |> be_equal(True)
+        |> or_fail_with("Expected the JSON form to keep the message as it is")
+      }),
+      it(
+        "keeps an offense in a file whose name has a line break on one line",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("line-path", [
+              #("src/a\nb.gleam", clean),
+            ])
+          let standards = create_standards() |> add_rule(message_rule("found"))
+
+          // Act
+          let result =
+            cli.run_with([root], standards)
+            |> get_output
+
+          // Assert
+          result
+          |> should
+          |> be_equal(
+            root
+            <> "/src/a b.gleam:1:1: [Test.Message: error] found\n1 offense(s)",
+          )
+          |> or_fail_with("Expected the path on the same line")
+        },
+      ),
+      it(
+        "keeps a diagnostic of a file whose name has a line break on one line",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("line-path-diagnostic", [
+              #("src/a\nb.gleam", "pub fn ("),
+            ])
+          let standards = create_standards() |> add_rule(message_rule("found"))
+
+          // Act
+          let result =
+            cli.run_with([root], standards)
+            |> get_output
+            |> string.split("\n")
+            |> list.length
+
+          // Assert
+          result
+          |> should
+          |> be_equal(3)
+          |> or_fail_with("Expected the diagnostic, then the two counts")
+        },
+      ),
+      it("keeps each part of an explanation on one line", fn() {
+        // Arrange
+        let rule =
+          create_rule(
+            name: "Test.Explain",
+            description: "Checks\nthings.",
+            check: OnModules(fn(_files, _settings) { [] }),
+          )
+          |> set_why("One\r\ntwo.")
+          |> set_link("https://example.com/a\nb")
+        let standards = create_standards() |> add_rule(rule)
+
+        // Act
+        let result =
+          cli.run_with(["--explain", "Test.Explain"], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Test.Explain: error, each file\nChecks things.\nOne two.\nhttps://example.com/a b",
+        )
+        |> or_fail_with("Expected one line for each part")
+      }),
+      it("keeps a rule pattern with a line break on one line", fn() {
+        // Arrange
+        let root =
+          create_package_with("line-pattern", [
+            #("src/a.gleam", clean),
+          ])
+        let standards =
+          create_standards()
+          |> add_rule(message_rule("found") |> set_include(["src/\n**"]))
+
+        // Act
+        let result =
+          cli.run_with([root], standards)
+          |> get_output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Test.Message include pattern \"src/ **\" matches no file of the package\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected the pattern on one line")
+      }),
+    ]),
+  ])
+}
+
+fn get_exit_code(outcome: CliOutcome) -> Int {
+  outcome.exit_code
+}
+
+fn get_output(outcome: CliOutcome) -> String {
+  outcome.output
+}

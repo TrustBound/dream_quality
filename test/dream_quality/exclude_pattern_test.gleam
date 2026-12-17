@@ -14,12 +14,19 @@ import fixtures/standards_sets.{get_excluding_standards}
 import matchers/output.{output}
 import matchers/run_cli_with.{run_cli_with_standards}
 
+/// A clean file that no exclude pattern of these tests matches, so each run
+/// checks a file.
+const kept_source = "pub fn get_one() -> Int {\n  1\n}\n"
+
 pub fn tests() -> TestSuite {
   describe("exclude patterns", [
     it("excludes the file a literal pattern names", fn() {
       // Arrange
       let root =
-        create_package_with("glob-0", [#("src/grade.gleam", nested_source)])
+        create_package_with("glob-0", [
+          #("src/grade.gleam", nested_source),
+          #("test/kept_test.gleam", kept_source),
+        ])
 
       // Act
       let result =
@@ -122,7 +129,10 @@ pub fn tests() -> TestSuite {
     it("excludes a file that a star in one segment matches", fn() {
       // Arrange
       let root =
-        create_package_with("glob-5", [#("src/grade.gleam", nested_source)])
+        create_package_with("glob-5", [
+          #("src/grade.gleam", nested_source),
+          #("test/kept_test.gleam", kept_source),
+        ])
 
       // Act
       let result =
@@ -159,7 +169,10 @@ pub fn tests() -> TestSuite {
     it("excludes any folder name for a segment that is only a star", fn() {
       // Arrange
       let root =
-        create_package_with("glob-7", [#("src/sub/grade.gleam", nested_source)])
+        create_package_with("glob-7", [
+          #("src/sub/grade.gleam", nested_source),
+          #("test/kept_test.gleam", kept_source),
+        ])
 
       // Act
       let result =
@@ -218,7 +231,10 @@ pub fn tests() -> TestSuite {
     it("excludes a file that two stars match in order", fn() {
       // Arrange
       let root =
-        create_package_with("glob-10", [#("src/grade.gleam", nested_source)])
+        create_package_with("glob-10", [
+          #("src/grade.gleam", nested_source),
+          #("test/kept_test.gleam", kept_source),
+        ])
 
       // Act
       let result =
@@ -235,7 +251,10 @@ pub fn tests() -> TestSuite {
     it("excludes a file that three stars match in order", fn() {
       // Arrange
       let root =
-        create_package_with("glob-11", [#("src/grade.gleam", nested_source)])
+        create_package_with("glob-11", [
+          #("src/grade.gleam", nested_source),
+          #("test/kept_test.gleam", kept_source),
+        ])
 
       // Act
       let result =
@@ -316,6 +335,7 @@ pub fn tests() -> TestSuite {
       let root =
         create_package_with("glob-15", [
           #("src/sub/deep/grade.gleam", nested_source),
+          #("test/kept_test.gleam", kept_source),
         ])
 
       // Act
@@ -353,7 +373,10 @@ pub fn tests() -> TestSuite {
     it("excludes a file at any depth with a leading double star", fn() {
       // Arrange
       let root =
-        create_package_with("glob-17", [#("src/sub/grade.gleam", nested_source)])
+        create_package_with("glob-17", [
+          #("src/sub/grade.gleam", nested_source),
+          #("test/kept_test.gleam", kept_source),
+        ])
 
       // Act
       let result =
@@ -370,7 +393,10 @@ pub fn tests() -> TestSuite {
     it("lets a leading double star stand for no folder", fn() {
       // Arrange
       let root =
-        create_package_with("glob-18", [#("src/grade.gleam", nested_source)])
+        create_package_with("glob-18", [
+          #("src/grade.gleam", nested_source),
+          #("test/kept_test.gleam", kept_source),
+        ])
 
       // Act
       let result =
@@ -386,7 +412,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(no_offenses)
       |> or_fail_with("Expected the file to be excluded")
     }),
-    it("excludes every file with a bare double star", fn() {
+    it("stops the run when a bare double star excludes every file", fn() {
       // Arrange
       let root =
         create_package_with("glob-19", [#("src/grade.gleam", nested_source)])
@@ -400,13 +426,18 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(no_offenses)
+      |> be_equal(
+        "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\n0 offense(s)\n1 diagnostic(s)",
+      )
       |> or_fail_with("Expected the file to be excluded")
     }),
     it("lets a double star in the middle stand for no folder", fn() {
       // Arrange
       let root =
-        create_package_with("glob-20", [#("src/grade.gleam", nested_source)])
+        create_package_with("glob-20", [
+          #("src/grade.gleam", nested_source),
+          #("test/kept_test.gleam", kept_source),
+        ])
 
       // Act
       let result =

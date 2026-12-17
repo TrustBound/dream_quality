@@ -85,7 +85,7 @@ pub const cli_walk =
 /// The sorted offenses of the three fixtures in the JSON form: pool first
 /// (two offenses, line 1 before line 3), then sub/a, then sub/b.
 pub const json_sorted_offenses =
-  "{\"schema_version\":4,\"rules\":"
+  "{\"schema_version\":1,\"rules\":"
   <> core_rules_json
   <> ",\"diagnostics\":[],\"offenses\":["
   <> "{\"path\":\"fixtures/cli/pool.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"error\",\"message\":\"the function name starts with the module name pool: remove it, or name the module after its subject\",\"link\":null},"
@@ -101,21 +101,21 @@ pub const json_sorted_offenses =
 
 /// The JSON of a clean run: the schema version and the empty lists.
 pub const json_clean =
-  "{\"schema_version\":4,\"rules\":"
+  "{\"schema_version\":1,\"rules\":"
   <> core_rules_json
   <> ",\"diagnostics\":[],\"offenses\":[]}"
 
 /// The JSON of an unknown option before --json: the argument error in the
 /// command line's chosen form.
 pub const json_arg_error =
-  "{\"schema_version\":4,\"rules\":"
+  "{\"schema_version\":1,\"rules\":"
   <> core_rules_json
   <> ",\"diagnostics\":[{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"unknown option: -x\"}],\"offenses\":[]}"
 
 /// The prefix of the JSON parse diagnostic: the shape around glance's own
 /// detail, which is pinned separately.
 pub const json_parse_prefix =
-  "{\"schema_version\":4,\"rules\":"
+  "{\"schema_version\":1,\"rules\":"
   <> core_rules_json
   <> ",\"diagnostics\":[{\"path\":\"fixtures/cli/broken.gleam\",\"line\":1,\"column\":16,\"message\":\"could not parse:"
 
@@ -148,7 +148,7 @@ pub fn format_warn_only_off(name: String) -> String {
 /// The severities of the kitchen-sink standards in the JSON form: the module prefix is a
 /// warning, the error discard is off, and the nested case is an error.
 pub const json_severities =
-  "{\"schema_version\":4,\"rules\":"
+  "{\"schema_version\":1,\"rules\":"
   <> kitchen_sink_rules_json
   <> ",\"diagnostics\":[],\"offenses\":["
   <> "{\"path\":\"build/test-cli-severities/src/mixed.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"warn\",\"message\":\"the function name starts with the module name mixed: remove it, or name the module after its subject\",\"link\":null},"
@@ -159,7 +159,7 @@ pub const json_severities =
 /// The rule exclude at work: the excluded rule stays silent, the nested case
 /// does not.
 pub const json_rule_exclude =
-  "{\"schema_version\":4,\"rules\":"
+  "{\"schema_version\":1,\"rules\":"
   <> kitchen_sink_rules_json
   <> ",\"diagnostics\":[],\"offenses\":["
   <> "{\"path\":\"build/test-cli-exclude/src/named/pool.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
@@ -182,41 +182,12 @@ pub fn create_config_package_walk(name: String) -> String {
   <> "\n3 offense(s)"
 }
 
-/// The repo-root walk under the repo's own standards: the corpus and the
-/// root fixtures offend, and the two places in test with deliberate offenses
-/// are left out. The corpus copies the docs of the `dream` package, whose
-/// controllers take three parameters without a label, so the parameter rule
-/// reports them.
+/// The repo-root walk under the repo's own standards: the root fixtures
+/// offend, and the two places in test with deliberate offenses are left
+/// out.
 pub const repo_walk =
   "fixtures/bad.gleam:1:1: could not parse: unexpected token \"let\"\n"
   <> "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
-  <> "corpus/snippets/contributing_testing_benchmark.gleam:32:1: [Functions.FewParameters: error] add_resource_routes has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/contributing_testing_benchmark.gleam:56:1: [Functions.FewParameters: error] time_lookups has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/contributing_testing_benchmark.gleam:66:1: [Functions.FewParameters: error] repeat_lookups has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/contributing_testing_standards.gleam:75:7: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-  <> "corpus/snippets/contributing_testing_standards.gleam:104:5: [Lint.NoErrorDiscard: error] "
-  <> discard_message
-  <> "\n"
-  <> "corpus/snippets/design_principles_builder.gleam:11:1: [Functions.FewParameters: error] show_home has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/design_principles_closures.gleam:31:1: [Functions.FewParameters: error] controller has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/design_principles_explicit.gleam:32:1: [Functions.FewParameters: error] show_home has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/design_principles_implicit.gleam:35:1: [Functions.FewParameters: error] show_home has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/design_principles_middleware.gleam:33:1: [Functions.FewParameters: error] require_user has 4 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/design_principles_middleware.gleam:45:1: [Functions.FewParameters: error] require_admin has 4 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/design_principles_middleware.gleam:64:1: [Functions.FewParameters: error] show_admin_page has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/naming_auth.gleam:88:5: [Lint.NoErrorDiscard: error] "
-  <> discard_message
-  <> "\n"
-  <> "corpus/snippets/naming_builder.gleam:23:1: [Functions.FewParameters: error] index has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/naming_factory.gleam:54:1: [Functions.FewParameters: error] index has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/naming_lifecycle.gleam:67:1: [Functions.FewParameters: error] index has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/naming_modification.gleam:34:1: [Functions.FewParameters: error] index has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/naming_module_namespace.gleam:24:1: [Functions.FewParameters: error] index has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/naming_processing.gleam:59:1: [Functions.FewParameters: error] home has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/naming_variables_abbreviated.gleam:7:1: [Functions.FewParameters: error] show_user has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/naming_variables_good.gleam:7:1: [Functions.FewParameters: error] show_user has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/naming_variables_verbose.gleam:7:1: [Functions.FewParameters: error] show_user has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/readme_json_api.gleam:18:1: [Functions.FewParameters: error] get_user has 3 parameters without a label, the most is 2: label them, or take a record\n"
   <> "fixtures/cli/café.gleam:3:12: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
   <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or name the module after its subject\n"
   <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
@@ -232,7 +203,7 @@ pub const repo_walk =
   <> "fixtures/cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
   <> "fixtures/cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
   <> "fixtures/good.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-  <> "34 offense(s)\n2 diagnostic(s)"
+  <> "11 offense(s)\n2 diagnostic(s)"
 
 /// The no-argument run: only the configured paths are walked, and they are
 /// clean.
@@ -479,7 +450,3 @@ pub fn get_nolint_fixture_report() -> Result(LintReport, a) {
   let assert Ok(source) = simplifile.read("fixtures/nolint.gleam")
   Ok(LintReport(source: source, offenses: []))
 }
-
-/// The corpus row's rule message for the user module's prefix.
-pub const corpus_user_prefix_message =
-  "the function name starts with the module name user: remove it, or name the module after its subject"

@@ -196,7 +196,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "{\"schema_version\":4,\"rules\":"
+        "{\"schema_version\":1,\"rules\":"
         <> golden.core_rules_json
         <> ",\"diagnostics\":[],\"offenses\":[{\"path\":\""
         <> root

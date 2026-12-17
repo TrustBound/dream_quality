@@ -3,6 +3,7 @@
 //// claim from both sides: wrong code that looks right must give a report,
 //// and correct code that looks wrong must give none.
 
+import dream_quality
 import dream_quality/rules/code.{no_error_discard}
 import dream_test/matchers.{
   be_empty, be_equal, have_length, or_fail_with, should,
@@ -20,6 +21,34 @@ import matchers/offense_spans.{offense_spans}
 pub fn tests() -> TestSuite {
   describe("Lint.NoErrorDiscard", [
     group("a pattern that drops the reason of a call", [
+      it("reports Error(_) in a test module", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot_with(
+            name: "user_test",
+            kind: dream_quality.Test,
+            lines: [
+              "pub fn get_user_id_test() -> Int {",
+              "  case int.parse(\"7\") {",
+              "    Ok(id) -> id",
+              "    Error(_) -> 0",
+              "  }",
+              "}",
+            ],
+          )
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> offense_messages()
+        |> be_equal([golden.discard_message])
+        |> or_fail_with("Expected the rule to check test modules too")
+      }),
       it("reports Error(_) in a case directly on a call", fn() {
         // Arrange
         let snapshot =

@@ -412,12 +412,13 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "{\"schema_version\":4,\"rules\":["
+          "{\"schema_version\":1,\"rules\":["
           <> "{\"name\":\"Functions.FewParameters\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[\"src/**\"],\"exclude\":[\"src/gen/**\"],\"settings\":{\"max_unlabelled\":0},\"why\":null,\"link\":null},"
           <> "{\"name\":\"Team.TestedModule\",\"severity\":\"warn\",\"scope\":\"all_files\",\"include\":[],\"exclude\":[],\"settings\":{},\"why\":null,\"link\":null}"
           <> "],\"diagnostics\":["
           <> "{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"Functions.FewParameters exclude pattern \\\"src/gen/**\\\" matches no file of the package\"},"
-          <> "{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"Functions.FewParameters include pattern \\\"src/**\\\" matches no file of the package\"}"
+          <> "{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"Functions.FewParameters include pattern \\\"src/**\\\" matches no file of the package\"},"
+          <> "{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\"}"
           <> "],\"offenses\":[]}",
         )
         |> or_fail_with("Expected the rules with their settings and files")
@@ -834,7 +835,7 @@ pub fn tests() -> TestSuite {
         let rules = [
           few_parameters(max_unlabelled: 2) |> set_exclude(tests),
           few_parameters(max_unlabelled: 4)
-            |> set_name("ParameterCountInTests")
+            |> set_name("Functions.ParameterCountInTests")
             |> set_include(tests),
         ]
 
@@ -863,7 +864,7 @@ pub fn tests() -> TestSuite {
         let rules = [
           few_parameters(max_unlabelled: 2),
           few_parameters(max_unlabelled: 4)
-            |> set_name("ParameterCountInTests")
+            |> set_name("Functions.ParameterCountInTests")
             |> set_include(["test/**"]),
         ]
 
@@ -877,7 +878,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "ParameterCountInTests include pattern \"test/**\" matches no file of the package\n0 offense(s)\n1 diagnostic(s)",
+          "Functions.ParameterCountInTests include pattern \"test/**\" matches no file of the package\n0 offense(s)\n1 diagnostic(s)",
         )
         |> or_fail_with("Expected the copy's own name in the diagnostic")
       }),
@@ -959,19 +960,20 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "the rule name \"Team.A--B\" can hold only letters, digits, dots and underscores\n0 offense(s)\n1 diagnostic(s)",
+          "the rule name \"Team.A--B\" must have the form Department.Name, with only letters, digits and underscores in each part\n0 offense(s)\n1 diagnostic(s)",
         )
         |> or_fail_with("Expected the name and what it may hold")
       }),
       it("keeps the author's name, description and settings in a copy", fn() {
         // Arrange
         let rules = [
-          few_parameters(max_unlabelled: 4) |> set_name("ParameterCountInTests"),
+          few_parameters(max_unlabelled: 4)
+          |> set_name("Functions.ParameterCountInTests"),
         ]
 
         // Act
         let result =
-          ["--explain", "ParameterCountInTests"]
+          ["--explain", "Functions.ParameterCountInTests"]
           |> should
           |> run_cli_with(rules)
 
@@ -979,7 +981,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "ParameterCountInTests: error, each file\n"
+          "Functions.ParameterCountInTests: error, each file\n"
           <> "A function with many parameters labels them, or takes a record.\n"
           <> "max_unlabelled = 4: The most parameters without a label in one function.",
         )

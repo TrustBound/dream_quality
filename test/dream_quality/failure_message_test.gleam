@@ -103,7 +103,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "{\"schema_version\":4,\"rules\":"
+        "{\"schema_version\":1,\"rules\":"
         <> golden.core_rules_json
         <> ",\"diagnostics\":[{\"path\":\""
         <> root
@@ -127,7 +127,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "{\"schema_version\":4,\"rules\":"
+        "{\"schema_version\":1,\"rules\":"
         <> golden.core_rules_json
         <> ",\"diagnostics\":[{\"path\":\"\",\"line\":null,"
         <> "\"column\":null,\"message\":\"unknown option: -x\"}],"

@@ -2,7 +2,6 @@
 //// the coverage gate that fails the run below 100% line coverage of src.
 
 import dream_quality/cli_test
-import dream_quality/corpus_test
 import dream_quality/discovery_test
 import dream_quality/doc_examples_test
 import dream_quality/engine_test
@@ -15,6 +14,7 @@ import dream_quality/no_nested_case_test
 import dream_quality/nolint_test
 import dream_quality/position_test
 import dream_quality/rule_api_test
+import dream_quality/run_promises_test
 import dream_quality/scope_test
 import dream_quality/settings_test
 import dream_quality/snippets_test
@@ -27,7 +27,6 @@ import dream_test/runner.{exit_on_failure, progress_reporter, results_reporters}
 
 pub fn main() {
   runner.new([
-    corpus_test.tests(),
     cli_test.tests(),
     discovery_test.tests(),
     doc_examples_test.tests(),
@@ -42,6 +41,7 @@ pub fn main() {
     no_nested_case_test.tests(),
     position_test.tests(),
     rule_api_test.tests(),
+    run_promises_test.tests(),
     settings_test.tests(),
     snippets_test.tests(),
   ])

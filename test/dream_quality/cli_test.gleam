@@ -640,7 +640,7 @@ pub fn tests() -> TestSuite {
     it("walks the repo root when the target is the current directory", fn() {
       // Arrange
       // The explicit "." target walks the whole repo under the repo's own
-      // standards: the corpus and the root fixtures offend, and the one test
+      // standards: the root fixtures offend, and the one test
       // fixture with a deliberate offense is excluded.
       let arguments = ["."]
 

@@ -20,6 +20,64 @@ import matchers/offense_spans.{offense_spans}
 
 pub fn tests() -> TestSuite {
   describe("Lint.NoNestedCase", [
+    it("reports a case inside a block in a clause body", fn() {
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot([
+          "pub fn grade(score: Int) -> String {",
+          "  case score {",
+          "    1 -> {",
+          "      case score {",
+          "        _ -> \"low\"",
+          "      }",
+          "    }",
+          "    _ -> \"high\"",
+          "  }",
+          "}",
+        ])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
+      |> offense_messages()
+      |> be_equal([golden.nested_message])
+      |> or_fail_with("Expected the case in the block to count as nested")
+    }),
+    it("reports a nested case in a test module", fn() {
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot_with(
+          name: "grade_test",
+          kind: dream_quality.Test,
+          lines: [
+            "pub fn grade_test() -> String {",
+            "  case 1 {",
+            "    1 -> case 2 {",
+            "      _ -> \"low\"",
+            "    }",
+            "    _ -> \"high\"",
+            "  }",
+            "}",
+          ],
+        )
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
+      |> offense_messages()
+      |> be_equal([golden.nested_message])
+      |> or_fail_with("Expected the rule to check test modules too")
+    }),
     it("reports a case inside a clause body", fn() {
       // Arrange
       let snapshot =

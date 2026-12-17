@@ -25,12 +25,13 @@ pub fn tests() -> TestSuite {
       let root =
         create_package_with("find-above", [
           #("src/sub/grade.gleam", nested_source),
+          #("src/kept.gleam", "pub fn get_one() -> Int {\n  1\n}\n"),
         ])
       let run = get_excluding_standards(["src/sub/**"])
 
       // Act
       let result =
-        [root <> "/src/sub/grade.gleam"]
+        [root <> "/src/sub/grade.gleam", root <> "/src/kept.gleam"]
         |> should
         |> run_cli_with_standards(run)
 
@@ -43,7 +44,10 @@ pub fn tests() -> TestSuite {
     it("matches patterns from the package when the target is its folder", fn() {
       // Arrange
       let root =
-        create_package_with("find-self", [#("src/grade.gleam", nested_source)])
+        create_package_with("find-self", [
+          #("src/grade.gleam", nested_source),
+          #("test/kept_test.gleam", "pub fn get_one() -> Int {\n  1\n}\n"),
+        ])
       let run = get_excluding_standards(["src/grade.gleam"])
 
       // Act

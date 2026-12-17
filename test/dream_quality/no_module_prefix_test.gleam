@@ -15,6 +15,30 @@ import matchers/offense_messages.{offense_messages}
 
 pub fn tests() -> TestSuite {
   describe("Naming.NoModulePrefix", [
+    it("passes a name that ends with the module name", fn() {
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot_with(
+          name: "user",
+          kind: dream_quality.Source,
+          lines: [
+            "pub fn show_user(id: Int) -> Int {",
+            "  id",
+            "}",
+          ],
+        )
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([no_module_prefix()])
+
+      // Assert
+      offenses
+      |> be_empty()
+      |> or_fail_with("Expected only the start of a name to count")
+    }),
     it("reports a public function that starts with the module name", fn() {
       // Arrange
       let snapshot =

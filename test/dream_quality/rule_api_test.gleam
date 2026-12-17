@@ -519,7 +519,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "{\"schema_version\":4,\"rules\":[],\"diagnostics\":[{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.\"}],\"offenses\":[]}",
+          "{\"schema_version\":1,\"rules\":[],\"diagnostics\":[{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.\"}],\"offenses\":[]}",
         )
         |> or_fail_with("Expected the diagnostic in the JSON form")
       }),
@@ -666,7 +666,10 @@ pub fn tests() -> TestSuite {
       }),
       it("gives the why and the link of a rule in the JSON form", fn() {
         // Arrange
-        let root = create_package_with("api-json-link", [])
+        let root =
+          create_package_with("api-json-link", [
+            #("src/a.gleam", "pub fn get_one() -> Int {\n  1\n}\n"),
+          ])
         let standards =
           create_standards() |> add_rule(no_nested_case_of_the_team())
 
@@ -677,7 +680,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "{\"schema_version\":4,\"rules\":[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"why\":\"A named function says what the inner choice is about.\",\"link\":\"https://example.com/standards#nested-case\"}],\"diagnostics\":[],\"offenses\":[]}",
+          "{\"schema_version\":1,\"rules\":[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"why\":\"A named function says what the inner choice is about.\",\"link\":\"https://example.com/standards#nested-case\"}],\"diagnostics\":[],\"offenses\":[]}",
         )
         |> or_fail_with("Expected the why and the link in the rule")
       }),
