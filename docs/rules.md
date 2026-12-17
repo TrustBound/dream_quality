@@ -30,6 +30,11 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Functions.NoFixedOption`](#functionsnofixedoption) | An `Option` parameter of a private function that each call gives `None`, or each call gives `Some` | None |
 | [`Functions.NoFixedText`](#functionsnofixedtext) | A parameter of a private function that each call gives as a fixed text, and that a `case` reads | None |
 | [`Functions.ClientPlace`](#functionsclientplace) | A parameter of a listed type that is neither first nor the last without a label | `types`, the type names |
+| [`Naming.NoPropertyWithoutGet`](#namingnopropertywithoutget) | A public function named `{type}_{field}` that only reads that field | None |
+| [`Naming.BannedWords`](#namingbannedwords) | A name with a word on the list `words` | `words`, the words in lower case |
+| [`Naming.BannedFirstWords`](#namingbannedfirstwords) | A function name that starts with a word on the list `words` | `words`, the words in lower case |
+| [`Naming.NoGetFromStorage`](#namingnogetfromstorage) | A `get_` function that calls a function on the list `storage` | `storage`, the functions and the modules |
+| [`Naming.MaxWords`](#namingmaxwords) | A name with more than `max_words` words | `max_words`, 1 or more |
 
 These four rules are on from the start. Each one reports a `nolint` comment that a reviewer cannot trust:
 
@@ -1094,6 +1099,169 @@ src/client_place.gleam:6:1: [Functions.ClientPlace] connection is neither the fi
 ```
 
 The rule checks a function with exactly one parameter of a listed type. That parameter must be first, as the subject of the function, or the last parameter without a label. A parameter with a label gets a report.
+
+## Naming.NoPropertyWithoutGet
+
+- **Turn it on when** your team starts the name of each function that reads a value with `get_`.
+- **Leave it off when** your team names a field reader after the field alone.
+- **Add it:** `no_property_without_get()`, from `dream_quality/rules/names`
+
+### A field reader and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_property_without_get.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub type Cookie {
+  Cookie(name: String, value: String)
+}
+
+/// Flagged: the name has no verb.
+pub fn cookie_name(cookie: Cookie) -> String {
+  cookie.name
+}
+
+/// Passes: the name starts with get_.
+pub fn get_cookie_value(cookie: Cookie) -> String {
+  cookie.value
+}
+```
+
+### The report for the field reader <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_property_without_get.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.NoPropertyWithoutGet, 1 error
+src/no_property_without_get.gleam:6:1: [Naming.NoPropertyWithoutGet] cookie_name only reads the field name of a Cookie: name it get_cookie_name
+
+1 problem.
+```
+
+The rule checks public functions in `src`. The function must have one parameter of a type `T`, and its whole body must read one field `f` of it. The name must be `t_f`, with the words of `T` in snake case. Any other name is a question for the review, not for this rule.
+
+## Naming.BannedWords
+
+- **Turn it on when** your team agrees on full words, and bans the short forms.
+- **Leave it off when** the short forms are the words of your field, as `id`.
+- **Add it:** `banned_words(words: ["ctx", "req"])`, from `dream_quality/rules/names`
+
+### A short word and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/banned_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: `req` is a short form.
+pub fn read_req(body: String) -> String {
+  body
+}
+
+/// Passes: the word is written in full.
+pub fn read_request(body: String) -> String {
+  body
+}
+```
+
+### The report for the short word <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/banned_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.BannedWords, 1 error
+src/banned_words.gleam:2:1: [Naming.BannedWords] the name read_req has the word req, which your standards ban: rename it
+
+1 problem.
+```
+
+The rule splits each name into words at `_` and at each capital letter, so `req_body` and `ReqBody` both have the word `req`. The capitals of an acronym are one word. It checks each name that the code gives: functions, parameters, labels, variables, constants, types, constructors, fields, type parameters and import aliases. A name that the code only uses, from another module, gets no report.
+
+## Naming.BannedFirstWords
+
+- **Turn it on when** your team bans a verb that says nothing about the job, as `process_`.
+- **Leave it off when** the word names a real job in your field, as `process` for an operating system.
+- **Add it:** `banned_first_words(words: ["handle", "process"])`, from `dream_quality/rules/names`
+
+### A vague first word and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/banned_first_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: process says nothing about the job.
+pub fn process_order(id: Int) -> Int {
+  id
+}
+
+/// Passes: the verb names the job.
+pub fn cancel_order(id: Int) -> Int {
+  id
+}
+```
+
+### The report for the first word <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/banned_first_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.BannedFirstWords, 1 error
+src/banned_first_words.gleam:2:1: [Naming.BannedFirstWords] process_order starts with process, which your standards ban as a first word: start it with a verb that names the job
+
+1 problem.
+```
+
+A name of one word, as `process`, gets no report, because it can be a noun. Only the first word counts, and only the whole word.
+
+## Naming.NoGetFromStorage
+
+- **Turn it on when** your team keeps `get_` for a value in memory, and uses another verb for storage.
+- **Leave it off when** your team uses `get_` for all reads.
+- **Add it:** `no_get_from_storage(storage: ["simplifile"])`, from `dream_quality/rules/names`
+
+### A get_ function that reads a file, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_get_from_storage.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import simplifile
+
+/// Flagged: the name hides that it reads a file.
+pub fn get_config(path: String) -> Result(String, simplifile.FileError) {
+  simplifile.read(path)
+}
+
+/// Passes: the verb says that it reads storage.
+pub fn load_config(path: String) -> Result(String, simplifile.FileError) {
+  simplifile.read(path)
+}
+```
+
+### The report for the read <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_get_from_storage.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.NoGetFromStorage, 1 error
+src/no_get_from_storage.gleam:4:1: [Naming.NoGetFromStorage] get_config calls simplifile.read, which is on your list of storage: start the name with the verb that your standards give for storage
+
+1 problem.
+```
+
+An entry is one function, as `simplifile.read`, or a whole module, as `simplifile`. The rule looks at the calls in the body of the function itself, not in the functions that it calls.
+
+## Naming.MaxWords
+
+- **Turn it on when** your team wants short names, and lets the module and the type say the rest.
+- **Leave it off when** your field needs long names to be exact.
+- **Add it:** `name_words(max_words: 3)`, from `dream_quality/rules/names`
+
+### A long name and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/name_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged with `name_words(max_words: 3)`: the name has 4 words.
+pub fn get_order_total_price(price: Int) -> Int {
+  price
+}
+
+/// Passes: the module already says order.
+pub fn get_total(price: Int) -> Int {
+  price
+}
+```
+
+### The report for the long name <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/name_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.MaxWords, 1 error
+src/name_words.gleam:2:1: [Naming.MaxWords] get_order_total_price has 4 words, the most is 3: leave out what the context already says
+
+1 problem.
+```
+
+The rule splits names into words as `Naming.BannedWords` does, and checks the same names.
+
+Your team picks the number.
 
 ## Exceptions.NoReason
 

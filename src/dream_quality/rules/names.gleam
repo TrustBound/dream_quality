@@ -2,12 +2,27 @@
 //// standards.
 
 import dream_quality.{
-  type File, type Files, type Finding, type Rule, type Settings, OnModules,
-  Source, create_finding, create_rule, get_files, get_kind, get_module_name,
-  get_syntax,
+  type File, type Files, type Finding, type IntSetting, type Rule, type Settings,
+  type TextsSetting, OnModules, Source, create_finding, create_int_setting,
+  create_rule, create_texts_setting, get_files, get_int, get_kind,
+  get_module_name, get_syntax, get_texts, set_int, set_texts,
 }
-import glance.{type Attribute, type Definition, type Function, Public}
-import gleam/list
+import dream_quality/internal/syntax/calls.{
+  type CallSite, type ImportTable, type Target, create_import_table,
+  get_call_site, get_target, is_listed,
+}
+import dream_quality/internal/syntax/names.{
+  type Name, split_words, walk_bound_names, walk_given_names,
+}
+import dream_quality/internal/syntax/tree.{walk_function_expressions}
+import glance.{
+  type Attribute, type Definition, type Function, Expression, FieldAccess,
+  FunctionParameter, Named, NamedType, Public, Variable,
+}
+import gleam/int
+import gleam/list.{contains, filter, filter_map, flat_map}
+import gleam/option.{Some}
+import gleam/result
 import gleam/string
 
 /// Makes the rule `Naming.NoModulePrefix`: the name of a public function does
@@ -108,4 +123,402 @@ fn create_prefix_finding(
       <> module_name
       <> ": remove it, or name the module after its subject",
   )
+}
+
+/// Makes the rule `Naming.NoPropertyWithoutGet`: a public function that only
+/// reads one field of its one parameter starts with a verb, as in
+/// `get_cookie_name`, not `cookie_name`.
+///
+/// Returns the rule. It has no setting. It reports a public function in
+/// `src` named `{type}_{field}` whose one parameter has the type `{Type}`,
+/// and whose whole body reads that field of the parameter.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_property_without_get.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/names.{no_property_without_get}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Naming.NoPropertyWithoutGet`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_property_without_get())
+/// }
+/// ```
+pub fn no_property_without_get() -> Rule {
+  create_rule(
+    name: "Naming.NoPropertyWithoutGet",
+    description: "A function that reads a field starts with get_.",
+    check: OnModules(find_properties_without_get),
+  )
+}
+
+fn find_properties_without_get(
+  files: Files,
+  _settings: Settings,
+) -> List(Finding) {
+  files
+  |> get_files
+  |> filter(is_source)
+  |> flat_map(find_properties_in_file)
+}
+
+fn is_source(file: File) -> Bool {
+  get_kind(file) == Source
+}
+
+fn find_properties_in_file(file: File) -> List(Finding) {
+  get_syntax(file).functions
+  |> filter(is_public_gleam_function)
+  |> filter_map(find_property(file, _))
+}
+
+fn find_property(
+  file: File,
+  definition: Definition(Function),
+) -> Result(Finding, Nil) {
+  let function = definition.definition
+  case function.parameters, function.body {
+    [
+      FunctionParameter(
+        name: Named(parameter),
+        type_: Some(NamedType(name: type_name, ..)),
+        ..,
+      ),
+    ],
+      [Expression(FieldAccess(container: Variable(name:, ..), label:, ..))]
+      if name == parameter
+    -> check_property_name(file, function, type_name:, field: label)
+    _, _ -> Error(Nil)
+  }
+}
+
+fn check_property_name(
+  file: File,
+  function: Function,
+  type_name type_name: String,
+  field field: String,
+) -> Result(Finding, Nil) {
+  let property = string.join(split_words(type_name), "_") <> "_" <> field
+  case function.name == property {
+    True ->
+      Ok(create_finding(
+        file,
+        at: function.location,
+        message: function.name
+          <> " only reads the field "
+          <> field
+          <> " of a "
+          <> type_name
+          <> ": name it get_"
+          <> property,
+      ))
+    False -> Error(Nil)
+  }
+}
+
+/// Makes the rule `Naming.BannedWords`: no name that the code gives has a
+/// word on the list `words`.
+///
+/// Returns the rule with the setting `words`, in lower case, such as `req`
+/// or `ctx`. The rule splits each name into words at `_` and at each upper
+/// case letter, so `req_body` and `ReqBody` both have the word `req`. It
+/// checks the names of functions, parameters, labels, variables, constants,
+/// types, constructors, fields, type parameters and import aliases. It
+/// does not check names that the code only uses.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/banned_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/names.{banned_words}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Naming.BannedWords`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(banned_words(words: ["ctx", "req"]))
+/// }
+/// ```
+pub fn banned_words(words words: List(String)) -> Rule {
+  create_rule(
+    name: "Naming.BannedWords",
+    description: "No name has a banned word.",
+    check: OnModules(find_banned_words),
+  )
+  |> set_texts(words_setting(), words)
+}
+
+fn words_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "words",
+    description: "The words that no name may have, in lower case.",
+    default: [],
+  )
+}
+
+fn find_banned_words(files: Files, settings: Settings) -> List(Finding) {
+  let words = get_texts(settings, words_setting())
+  flat_map(get_files(files), find_banned_words_in_file(_, words))
+}
+
+fn find_banned_words_in_file(file: File, words: List(String)) -> List(Finding) {
+  get_syntax(file)
+  |> walk_given_names
+  |> list.unique
+  |> filter_map(find_banned_word(file, _, words))
+}
+
+fn find_banned_word(
+  file: File,
+  name: Name,
+  words words: List(String),
+) -> Result(Finding, Nil) {
+  use word <- result.try(list.find(split_words(name.text), contains(words, _)))
+  Ok(create_finding(
+    file,
+    at: name.at,
+    message: "the name "
+      <> name.text
+      <> " has the word "
+      <> word
+      <> ", which your standards ban: rename it",
+  ))
+}
+
+/// Makes the rule `Naming.BannedFirstWords`: no function name starts with a
+/// word on the list `words`, such as `process_` in `process_order`.
+///
+/// Returns the rule with the setting `words`, in lower case. A name of one
+/// word, such as `process`, gets no report, because it can be a noun.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/banned_first_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/names.{banned_first_words}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Naming.BannedFirstWords`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(banned_first_words(words: ["handle", "process"]))
+/// }
+/// ```
+pub fn banned_first_words(words words: List(String)) -> Rule {
+  create_rule(
+    name: "Naming.BannedFirstWords",
+    description: "No function name starts with a banned word.",
+    check: OnModules(find_banned_first_words),
+  )
+  |> set_texts(first_words_setting(), words)
+}
+
+fn first_words_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "words",
+    description: "The words that no function name may start with, in lower case.",
+    default: [],
+  )
+}
+
+fn find_banned_first_words(files: Files, settings: Settings) -> List(Finding) {
+  let words = get_texts(settings, first_words_setting())
+  flat_map(get_files(files), find_banned_first_words_in_file(_, words))
+}
+
+fn find_banned_first_words_in_file(
+  file: File,
+  words: List(String),
+) -> List(Finding) {
+  get_syntax(file).functions
+  |> filter_map(find_banned_first_word(file, _, words))
+}
+
+fn find_banned_first_word(
+  file: File,
+  definition: Definition(Function),
+  words words: List(String),
+) -> Result(Finding, Nil) {
+  let function = definition.definition
+  case string.split_once(function.name, "_") {
+    Ok(#(first, rest)) if rest != "" ->
+      check_first_word(file, function, first, words)
+    Ok(_) | Error(Nil) -> Error(Nil)
+  }
+}
+
+fn check_first_word(
+  file: File,
+  function: Function,
+  first first: String,
+  words words: List(String),
+) -> Result(Finding, Nil) {
+  case contains(words, first) {
+    True ->
+      Ok(create_finding(
+        file,
+        at: function.location,
+        message: function.name
+          <> " starts with "
+          <> first
+          <> ", which your standards ban as a first word: start it with a verb that names the job",
+      ))
+    False -> Error(Nil)
+  }
+}
+
+/// Makes the rule `Naming.NoGetFromStorage`: a function that starts with
+/// `get_` calls no function on the list `storage`.
+///
+/// Returns the rule with the setting `storage`: the functions that read
+/// storage, such as a database or a file. An entry is a function,
+/// `simplifile.read`, or all functions of a module, `simplifile`. The rule
+/// looks at the calls in the body of the function itself, not at the
+/// functions that it calls.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_get_from_storage.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/names.{no_get_from_storage}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Naming.NoGetFromStorage`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_get_from_storage(storage: ["simplifile"]))
+/// }
+/// ```
+pub fn no_get_from_storage(storage storage: List(String)) -> Rule {
+  create_rule(
+    name: "Naming.NoGetFromStorage",
+    description: "A get_ function reads no storage.",
+    check: OnModules(find_gets_from_storage),
+  )
+  |> set_texts(storage_setting(), storage)
+}
+
+fn storage_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "storage",
+    description: "The functions and the modules that read storage.",
+    default: [],
+  )
+}
+
+fn find_gets_from_storage(files: Files, settings: Settings) -> List(Finding) {
+  let storage = get_texts(settings, storage_setting())
+  flat_map(get_files(files), find_gets_from_storage_in_file(_, storage))
+}
+
+fn find_gets_from_storage_in_file(
+  file: File,
+  storage: List(String),
+) -> List(Finding) {
+  let module = get_syntax(file)
+  let table = create_import_table(module, walk_bound_names(module))
+  module.functions
+  |> filter(starts_with_get)
+  |> filter_map(find_get_from_storage(file, _, table:, storage:))
+}
+
+fn starts_with_get(definition: Definition(Function)) -> Bool {
+  string.starts_with(definition.definition.name, "get_")
+}
+
+fn find_get_from_storage(
+  file: File,
+  definition: Definition(Function),
+  table table: ImportTable,
+  storage storage: List(String),
+) -> Result(Finding, Nil) {
+  let function = definition.definition
+  use target <- result.try(
+    walk_function_expressions(definition)
+    |> filter_map(get_call_site)
+    |> filter_map(get_site_target(_, table))
+    |> list.find(is_listed(_, storage, separator: ".")),
+  )
+  Ok(create_finding(
+    file,
+    at: function.location,
+    message: function.name
+      <> " calls "
+      <> target.module
+      <> "."
+      <> target.name
+      <> ", which is on your list of storage: start the name with the verb that your standards give for storage",
+  ))
+}
+
+fn get_site_target(site: CallSite, table: ImportTable) -> Result(Target, Nil) {
+  get_target(table, site.function)
+}
+
+/// Makes the rule `Naming.MaxWords`: a name has at most `max_words` words.
+///
+/// Returns the rule with the setting `max_words`, at least 1. The rule
+/// splits a name into words as `Naming.BannedWords` does, and checks the
+/// same names.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/name_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/names.{name_words}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Naming.MaxWords`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(name_words(max_words: 3))
+/// }
+/// ```
+pub fn name_words(max_words max_words: Int) -> Rule {
+  create_rule(
+    name: "Naming.MaxWords",
+    description: "A name has few words.",
+    check: OnModules(find_long_names),
+  )
+  |> set_int(max_words_setting(), max_words)
+}
+
+fn max_words_setting() -> IntSetting {
+  create_int_setting(
+    name: "max_words",
+    description: "The most words in one name.",
+    default: 1,
+    minimum: 1,
+  )
+}
+
+fn find_long_names(files: Files, settings: Settings) -> List(Finding) {
+  let most = get_int(settings, max_words_setting())
+  flat_map(get_files(files), find_long_names_in_file(_, most))
+}
+
+fn find_long_names_in_file(file: File, most: Int) -> List(Finding) {
+  get_syntax(file)
+  |> walk_given_names
+  |> list.unique
+  |> filter_map(find_long_name(file, _, most))
+}
+
+fn find_long_name(
+  file: File,
+  name: Name,
+  most most: Int,
+) -> Result(Finding, Nil) {
+  let count = list.length(split_words(name.text))
+  case count > most {
+    True ->
+      Ok(create_finding(
+        file,
+        at: name.at,
+        message: name.text
+          <> " has "
+          <> int.to_string(count)
+          <> " words, the most is "
+          <> int.to_string(most)
+          <> ": leave out what the context already says",
+      ))
+    False -> Error(Nil)
+  }
 }

@@ -7,6 +7,10 @@ import dream_quality/rules/code.{
   no_fixed_text, no_hidden_unused_parameter, no_kept_capture, no_let_assert,
   no_paired_options, no_panic, no_todo,
 }
+import dream_quality/rules/names.{
+  banned_first_words, banned_words, name_words, no_get_from_storage,
+  no_property_without_get,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -344,6 +348,103 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(get_shown_report("client_place", 1))
       |> or_fail_with("Expected client_place.txt with exit code 1")
+    }),
+    it("shows the report of the example of Naming.NoPropertyWithoutGet", fn() {
+      // Arrange
+      let rule = no_property_without_get()
+
+      // Act
+      let report =
+        get_example_report(
+          "no_property_without_get",
+          files: [
+            #(
+              "src/no_property_without_get.gleam",
+              "no_property_without_get.gleam",
+            ),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_property_without_get", 1))
+      |> or_fail_with("Expected no_property_without_get.txt with exit code 1")
+    }),
+    it("shows the report of the example of Naming.BannedWords", fn() {
+      // Arrange
+      let rule = banned_words(words: ["ctx", "req"])
+
+      // Act
+      let report =
+        get_example_report(
+          "banned_words",
+          files: [#("src/banned_words.gleam", "banned_words.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("banned_words", 1))
+      |> or_fail_with("Expected banned_words.txt with exit code 1")
+    }),
+    it("shows the report of the example of Naming.BannedFirstWords", fn() {
+      // Arrange
+      let rule = banned_first_words(words: ["handle", "process"])
+
+      // Act
+      let report =
+        get_example_report(
+          "banned_first_words",
+          files: [#("src/banned_first_words.gleam", "banned_first_words.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("banned_first_words", 1))
+      |> or_fail_with("Expected banned_first_words.txt with exit code 1")
+    }),
+    it("shows the report of the example of Naming.NoGetFromStorage", fn() {
+      // Arrange
+      let rule = no_get_from_storage(storage: ["simplifile"])
+
+      // Act
+      let report =
+        get_example_report(
+          "no_get_from_storage",
+          files: [
+            #("src/no_get_from_storage.gleam", "no_get_from_storage.gleam"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_get_from_storage", 1))
+      |> or_fail_with("Expected no_get_from_storage.txt with exit code 1")
+    }),
+    it("shows the report of the example of Naming.MaxWords", fn() {
+      // Arrange
+      let rule = name_words(max_words: 3)
+
+      // Act
+      let report =
+        get_example_report(
+          "name_words",
+          files: [#("src/name_words.gleam", "name_words.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("name_words", 1))
+      |> or_fail_with("Expected name_words.txt with exit code 1")
     }),
   ])
 }

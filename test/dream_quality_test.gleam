@@ -2,6 +2,8 @@
 //// the coverage gate that fails the run below 100% line coverage of src.
 
 import dream_quality/banned_calls_test
+import dream_quality/banned_first_words_test
+import dream_quality/banned_words_test
 import dream_quality/bool_fields_test
 import dream_quality/cli_test
 import dream_quality/client_place_test
@@ -18,6 +20,7 @@ import dream_quality/function_lines_test
 import dream_quality/imports_test
 import dream_quality/init_test
 import dream_quality/input_test
+import dream_quality/name_words_test
 import dream_quality/no_anonymous_logic_test
 import dream_quality/no_assert_test
 import dream_quality/no_copied_function_test
@@ -25,6 +28,7 @@ import dream_quality/no_echo_test
 import dream_quality/no_error_discard_test
 import dream_quality/no_fixed_option_test
 import dream_quality/no_fixed_text_test
+import dream_quality/no_get_from_storage_test
 import dream_quality/no_hidden_unused_parameter_test
 import dream_quality/no_kept_capture_test
 import dream_quality/no_let_assert_test
@@ -32,6 +36,7 @@ import dream_quality/no_module_prefix_test
 import dream_quality/no_nested_case_test
 import dream_quality/no_paired_options_test
 import dream_quality/no_panic_test
+import dream_quality/no_property_without_get_test
 import dream_quality/no_todo_test
 import dream_quality/nolint_test
 import dream_quality/position_test
@@ -59,6 +64,11 @@ pub fn main() {
   runner.new([
     cli_test.tests(),
     rule_examples_test.tests(),
+    name_words_test.tests(),
+    no_get_from_storage_test.tests(),
+    banned_first_words_test.tests(),
+    banned_words_test.tests(),
+    no_property_without_get_test.tests(),
     client_place_test.tests(),
     no_fixed_text_test.tests(),
     no_fixed_option_test.tests(),
