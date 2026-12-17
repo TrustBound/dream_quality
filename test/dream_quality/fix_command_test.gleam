@@ -16,8 +16,8 @@ import fixtures/commands.{
   TwiceOne, UnsafeOneToTwo, run_in_vm,
 }
 import fixtures/fix_packages.{
-  commit_package, create_fix_package, create_linked_package,
-  create_outside_package,
+  commit_package, create_fix_package, create_git_linked_package,
+  create_linked_package, create_named_link_package, create_outside_package,
 }
 import fixtures/packages.{
   get_current_directory, save_file, set_full_permissions, set_no_permissions,
@@ -491,6 +491,142 @@ pub fn tests() -> TestSuite {
       |> contain_string("Fixed 1 problem in 1 file:")
       |> or_fail_with("Expected the fix in the package with a path dependency")
     }),
+    it("fixes a package with a path dependency written with no spaces", fn() {
+      // Arrange
+      let root =
+        create_linked_package(
+          name: "no-space-link",
+          shop_links: "[dependencies]\nmoney = {path=\"../money\"}\n",
+          money_links: "",
+          files: [
+            #(
+              "src/shop.gleam",
+              "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+            ),
+          ],
+        )
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix in the package with a path dependency")
+    }),
+    it("fixes a package with a path dependency in single quotes", fn() {
+      // Arrange
+      let root =
+        create_linked_package(
+          name: "quoted-link",
+          shop_links: "[dependencies]\nmoney = { path = '../money' }\n",
+          money_links: "",
+          files: [
+            #(
+              "src/shop.gleam",
+              "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+            ),
+          ],
+        )
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix in the package with a path dependency")
+    }),
+    it("fixes a package with a path dependency written with many spaces", fn() {
+      // Arrange
+      let root =
+        create_linked_package(
+          name: "spaced-link",
+          shop_links: "[dependencies]\nmoney   =   {   path   =   \"../money\"   }\n",
+          money_links: "",
+          files: [
+            #(
+              "src/shop.gleam",
+              "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+            ),
+          ],
+        )
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix in the package with a path dependency")
+    }),
+    it("fixes a package with a Git dependency that names a folder", fn() {
+      // Arrange
+      let root =
+        create_git_linked_package(name: "git-link", files: [
+          #(
+            "src/shop.gleam",
+            "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+          ),
+        ])
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix in the package with a Git dependency")
+    }),
+    it(
+      "fixes a package with a path dependency whose name starts with path",
+      fn() {
+        // Arrange
+        let root =
+          create_named_link_package(name: "pathway-link", dependency: "pathway")
+        let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("Fixed 1 problem in 1 file:")
+        |> or_fail_with(
+          "Expected the fix in the package with a path dependency",
+        )
+      },
+    ),
+    it("fixes a package with a path dependency whose name ends with path", fn() {
+      // Arrange
+      let root =
+        create_named_link_package(name: "cashpath-link", dependency: "cashpath")
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix in the package with a path dependency")
+    }),
     it("fixes a package with an absolute path dependency", fn() {
       // Arrange
       let root =
@@ -572,6 +708,37 @@ pub fn tests() -> TestSuite {
       |> contain_string("Fixed 1 problem in 1 file:")
       |> or_fail_with("Expected the fix in the package with a path dependency")
     }),
+    it(
+      "fixes a package with a dependency table in single quotes and no spaces",
+      fn() {
+        // Arrange
+        let root =
+          create_linked_package(
+            name: "tight-table-link",
+            shop_links: "[dependencies.money]\npath='../money'\n",
+            money_links: "[dependencies]\ncoin = { path = \"../coin\" }\n",
+            files: [
+              #(
+                "src/shop.gleam",
+                "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+              ),
+            ],
+          )
+        let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("Fixed 1 problem in 1 file:")
+        |> or_fail_with(
+          "Expected the fix in the package with a path dependency",
+        )
+      },
+    ),
     it("keeps the gleam.toml of a package with path dependencies", fn() {
       // Arrange
       let root =
