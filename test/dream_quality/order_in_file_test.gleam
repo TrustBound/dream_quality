@@ -1,6 +1,6 @@
 //// The rule Modules.Order: the parts of a file come in the agreed order.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/modules.{
   Constants, Imports, PrivateFunctions, PublicFunctions, Types, order_in_file,
 }
@@ -8,7 +8,7 @@ import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -16,19 +16,15 @@ pub fn tests() -> TestSuite {
     it("reports a type after a function", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_total() -> Int {",
-            "  0",
-            "}",
-            "",
-            "pub type Cart {",
-            "  Cart(total: Int)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_total() -> Int {",
+          "  0",
+          "}",
+          "",
+          "pub type Cart {",
+          "  Cart(total: Int)",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -56,19 +52,15 @@ pub fn tests() -> TestSuite {
     it("reports a public function after a private one", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "fn add() -> Int {",
-            "  0",
-            "}",
-            "",
-            "pub fn get_total() -> Int {",
-            "  0",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "fn add() -> Int {",
+          "  0",
+          "}",
+          "",
+          "pub fn get_total() -> Int {",
+          "  0",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -96,21 +88,17 @@ pub fn tests() -> TestSuite {
     it("compares each part with the latest part before it", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/int",
-            "",
-            "fn add() -> Int {",
-            "  0",
-            "}",
-            "",
-            "pub type Cart {",
-            "  Cart(total: Int)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/int",
+          "",
+          "fn add() -> Int {",
+          "  0",
+          "}",
+          "",
+          "pub type Cart {",
+          "  Cart(total: Int)",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -140,25 +128,21 @@ pub fn tests() -> TestSuite {
     it("accepts parts in the order", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/int",
-            "",
-            "pub type Cart {",
-            "  Cart(total: Int)",
-            "}",
-            "",
-            "pub fn get_total() -> Int {",
-            "  0",
-            "}",
-            "",
-            "fn add() -> Int {",
-            "  0",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/int",
+          "",
+          "pub type Cart {",
+          "  Cart(total: Int)",
+          "}",
+          "",
+          "pub fn get_total() -> Int {",
+          "  0",
+          "}",
+          "",
+          "fn add() -> Int {",
+          "  0",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -181,17 +165,13 @@ pub fn tests() -> TestSuite {
     it("accepts a part that is not on the list anywhere", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_total() -> Int {",
-            "  0",
-            "}",
-            "",
-            "const tax = 20",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_total() -> Int {",
+          "  0",
+          "}",
+          "",
+          "const tax = 20",
+        ])
 
       // Act
       let problems =
@@ -216,11 +196,12 @@ pub fn tests() -> TestSuite {
     it("names each part in the message", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub type Total =", "  Int", "", "import gleam/int"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub type Total =",
+          "  Int",
+          "",
+          "import gleam/int",
+        ])
 
       // Act
       let problems =
@@ -250,11 +231,13 @@ pub fn tests() -> TestSuite {
       fn() {
         // Arrange
         let sample =
-          snapshots.create_kit_sample_with(
-            name: "shop",
-            kind: dream_quality.Source,
-            lines: ["fn add() -> Int {", "  0", "}", "", "const tax = 20"],
-          )
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "fn add() -> Int {",
+            "  0",
+            "}",
+            "",
+            "const tax = 20",
+          ])
 
         // Act
         let problems =
@@ -275,20 +258,16 @@ pub fn tests() -> TestSuite {
     it("accepts an internal function among the private functions", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "fn add_one(value: Int) -> Int {",
-            "  value + 1",
-            "}",
-            "",
-            "@internal",
-            "pub fn reset_cache() -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "fn add_one(value: Int) -> Int {",
+          "  value + 1",
+          "}",
+          "",
+          "@internal",
+          "pub fn reset_cache() -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems =

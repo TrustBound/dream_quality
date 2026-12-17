@@ -3,10 +3,10 @@
 //// value flag keeps each value that it gets, so a second value is an error
 //// and not a silent choice.
 
-import gleam/int
-import gleam/list
-import gleam/result
-import gleam/string
+import gleam/int.{to_string}
+import gleam/list.{append, contains, length, reverse}
+import gleam/result.{try}
+import gleam/string.{starts_with}
 
 /// The parsed command line: the word `explain` with its rule names, the
 /// switches, the values of `--only` and `--reporter`, and the paths. A
@@ -43,30 +43,12 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
     ["fix", ..rest] -> #(False, True, rest)
     _ -> #(False, False, before)
   }
-  use parsed <- result.try(parse_flags(
-    flags,
-    Parsed(..empty_parsed, explain:, fix:),
-  ))
+  use parsed <- try(parse_flags(flags, Parsed(..empty_parsed, explain:, fix:)))
   let parsed = case explain {
     True -> Parsed(..parsed, names: parsed.paths, paths: after)
-    False -> Parsed(..parsed, paths: list.append(parsed.paths, after))
+    False -> Parsed(..parsed, paths: append(parsed.paths, after))
   }
   check_parsed(parsed)
-}
-
-/// `init` belongs to `gleam run -m dream_quality`, which has no standards
-/// yet. The module of a package already has its standards.
-fn refuse_init(
-  before: List(String),
-  next: fn() -> Result(Parsed, String),
-) -> Result(Parsed, String) {
-  case before {
-    ["init", ..] ->
-      Error(
-        "init writes the first standards of a package, and starts with gleam run -m dream_quality -- init",
-      )
-    _ -> next()
-  }
 }
 
 const empty_parsed =
@@ -101,6 +83,21 @@ pub fn parse_separator(
   }
 }
 
+/// `init` belongs to `gleam run -m dream_quality`, which has no standards
+/// yet. The module of a package already has its standards.
+fn refuse_init(
+  before: List(String),
+  next: fn() -> Result(Parsed, String),
+) -> Result(Parsed, String) {
+  case before {
+    ["init", ..] ->
+      Error(
+        "init writes the first standards of a package, and starts with gleam run -m dream_quality -- init",
+      )
+    _ -> next()
+  }
+}
+
 /// The flags. The switches set their field, `--only=` and `--reporter=`
 /// keep their value, a bare argument is a path, and anything else starting
 /// with a dash is an unknown option: an option is never a path. The lists
@@ -114,10 +111,10 @@ fn parse_flags(
       Ok(
         Parsed(
           ..parsed,
-          paths: list.reverse(parsed.paths),
-          only: list.reverse(parsed.only),
-          reporters: list.reverse(parsed.reporters),
-          rules: list.reverse(parsed.rules),
+          paths: reverse(parsed.paths),
+          only: reverse(parsed.only),
+          reporters: reverse(parsed.reporters),
+          rules: reverse(parsed.rules),
         ),
       )
     ["--exceptions", ..rest] ->
@@ -159,7 +156,7 @@ fn parse_plain_argument(
   rest rest: List(String),
   parsed parsed: Parsed,
 ) -> Result(Parsed, String) {
-  case string.starts_with(first, "-") {
+  case starts_with(first, "-") {
     True -> Error("unknown option: " <> first)
     False -> parse_flags(rest, Parsed(..parsed, paths: [first, ..parsed.paths]))
   }
@@ -171,14 +168,14 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
   case parsed.help {
     True -> Ok(parsed)
     False -> {
-      use _ <- result.try(check_explain(parsed))
-      use _ <- result.try(check_fix(parsed))
-      use _ <- result.try(check_values(
+      use _ <- try(check_explain(parsed))
+      use _ <- try(check_fix(parsed))
+      use _ <- try(check_values(
         parsed.only,
         flag: "--only can name one rule",
         empty: only_needs_name,
       ))
-      use _ <- result.try(check_values(
+      use _ <- try(check_values(
         parsed.reporters,
         flag: "--reporter can name one reporter",
         empty: reporter_needs_name,
@@ -215,7 +212,7 @@ fn check_fix(parsed: Parsed) -> Result(Nil, String) {
     || parsed.show
     || parsed.allow_uncommitted
     || parsed.rules != []
-  let empty_rule = list.contains(parsed.rules, "")
+  let empty_rule = contains(parsed.rules, "")
   case parsed.fix, has_fix_flag, parsed.only, empty_rule {
     False, True, _, _ ->
       Error(
@@ -239,10 +236,7 @@ fn check_values(
     [_] -> Ok(Nil)
     _ ->
       Error(
-        flag
-        <> ", and it is given "
-        <> int.to_string(list.length(values))
-        <> " times",
+        flag <> ", and it is given " <> to_string(length(values)) <> " times",
       )
   }
 }

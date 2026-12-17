@@ -1,12 +1,12 @@
 //// The rule Functions.MaxLines: a function has few lines.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/code.{function_lines}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,17 +14,13 @@ pub fn tests() -> TestSuite {
     it("reports a function with more lines than the most", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_total(order: Order) -> Int {",
-            "  let price = order.price",
-            "  let tax = price / 5",
-            "  price + tax",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_total(order: Order) -> Int {",
+          "  let price = order.price",
+          "  let tax = price / 5",
+          "  price + tax",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, function_lines(max_lines: 4))
@@ -43,16 +39,12 @@ pub fn tests() -> TestSuite {
     it("accepts a function with exactly the most lines", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_total(order: Order) -> Int {",
-            "  let price = order.price",
-            "  price + price / 5",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_total(order: Order) -> Int {",
+          "  let price = order.price",
+          "  price + price / 5",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, function_lines(max_lines: 4))
@@ -66,19 +58,15 @@ pub fn tests() -> TestSuite {
     it("does not count the doc comment", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "/// Gets the total.",
-            "///",
-            "/// Returns the price with the tax.",
-            "pub fn get_total(order: Order) -> Int {",
-            "  let price = order.price",
-            "  price + price / 5",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "/// Gets the total.",
+          "///",
+          "/// Returns the price with the tax.",
+          "pub fn get_total(order: Order) -> Int {",
+          "  let price = order.price",
+          "  price + price / 5",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, function_lines(max_lines: 4))
@@ -92,17 +80,13 @@ pub fn tests() -> TestSuite {
     it("counts the empty lines inside the function", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_total(order: Order) -> Int {",
-            "  let price = order.price",
-            "",
-            "  price + price / 5",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_total(order: Order) -> Int {",
+          "  let price = order.price",
+          "",
+          "  price + price / 5",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, function_lines(max_lines: 4))

@@ -17,10 +17,12 @@ import glance.{
   PatternVariable, PatternVariant, ShorthandField, UnlabelledField,
   UnlabelledVariantField, Use,
 }
-import gleam/list.{append, filter_map, flat_map, flatten, map}
+import gleam/list.{
+  append, filter, filter_map, first, flat_map, flatten, map, reverse,
+}
 import gleam/option.{None, Some, values}
-import gleam/result
-import gleam/string
+import gleam/result.{unwrap}
+import gleam/string.{lowercase, to_graphemes, uppercase}
 
 /// A name and the place that reports it.
 pub type Name {
@@ -37,10 +39,6 @@ pub fn walk_bound_names(module: Module) -> List(Name) {
     flat_map(flat_map(expressions, get_inner_statements), get_statement_names),
     flat_map(expressions, get_expression_names),
   ])
-}
-
-fn get_body_names(definition: Definition(Function)) -> List(Name) {
-  flat_map(definition.definition.body, get_statement_names)
 }
 
 /// Every name that the module gives: the bound names, and the names of its
@@ -63,6 +61,52 @@ pub fn walk_defined_names(module: Module) -> List(Name) {
   ])
 }
 
+/// The text of a name, with the `_` of a discarded name.
+pub fn get_assignment_text(name: AssignmentName) -> String {
+  case name {
+    Named(text) -> text
+    Discarded(text) -> "_" <> text
+  }
+}
+
+/// Every name that a pattern binds, at every level.
+pub fn walk_pattern_names(pattern: Pattern) -> List(Name) {
+  case pattern {
+    PatternInt(..) | PatternFloat(..) | PatternString(..) -> []
+    PatternDiscard(location:, name:) -> [Name(text: "_" <> name, at: location)]
+    PatternVariable(location:, name:) -> [Name(text: name, at: location)]
+    PatternTuple(elements:, ..) -> flat_map(elements, walk_pattern_names)
+    PatternList(elements:, tail:, ..) ->
+      append(
+        flat_map(elements, walk_pattern_names),
+        flat_map(values([tail]), walk_pattern_names),
+      )
+    PatternAssignment(location:, pattern:, name:) -> [
+      Name(text: name, at: location),
+      ..walk_pattern_names(pattern)
+    ]
+    PatternConcatenate(location:, prefix_name:, rest_name:, ..) ->
+      map([rest_name, ..values([prefix_name])], get_located_name(_, location))
+    PatternBitString(segments:, ..) -> flat_map(segments, get_segment_names)
+    PatternVariant(arguments:, ..) -> flat_map(arguments, get_argument_names)
+  }
+}
+
+/// The words of a name in lower case: `get_user` and `GetUser` both give
+/// `get` and `user`, and `HTTPServer` gives `http` and `server`. A leading
+/// `_` is not a word.
+pub fn split_words(name: String) -> List(String) {
+  name
+  |> to_graphemes
+  |> collect_words(previous: "_", current: "", words: [])
+  |> reverse
+  |> filter(is_word)
+}
+
+fn get_body_names(definition: Definition(Function)) -> List(Name) {
+  flat_map(definition.definition.body, get_statement_names)
+}
+
 fn get_parameter_names(definition: Definition(Function)) -> List(Name) {
   let function = definition.definition
   map(function.parameters, get_parameter_name(_, function.location))
@@ -70,14 +114,6 @@ fn get_parameter_names(definition: Definition(Function)) -> List(Name) {
 
 fn get_parameter_name(parameter: FunctionParameter, at: Span) -> Name {
   Name(text: get_assignment_text(parameter.name), at:)
-}
-
-/// The text of a name, with the `_` of a discarded name.
-pub fn get_assignment_text(name: AssignmentName) -> String {
-  case name {
-    Named(text) -> text
-    Discarded(text) -> "_" <> text
-  }
 }
 
 fn get_statement_names(statement: Statement) -> List(Name) {
@@ -107,29 +143,6 @@ fn get_fn_parameter_name(parameter: FnParameter, at: Span) -> Name {
 
 fn get_clause_names(clause: Clause) -> List(Name) {
   flat_map(flatten(clause.patterns), walk_pattern_names)
-}
-
-/// Every name that a pattern binds, at every level.
-pub fn walk_pattern_names(pattern: Pattern) -> List(Name) {
-  case pattern {
-    PatternInt(..) | PatternFloat(..) | PatternString(..) -> []
-    PatternDiscard(location:, name:) -> [Name(text: "_" <> name, at: location)]
-    PatternVariable(location:, name:) -> [Name(text: name, at: location)]
-    PatternTuple(elements:, ..) -> flat_map(elements, walk_pattern_names)
-    PatternList(elements:, tail:, ..) ->
-      append(
-        flat_map(elements, walk_pattern_names),
-        flat_map(values([tail]), walk_pattern_names),
-      )
-    PatternAssignment(location:, pattern:, name:) -> [
-      Name(text: name, at: location),
-      ..walk_pattern_names(pattern)
-    ]
-    PatternConcatenate(location:, prefix_name:, rest_name:, ..) ->
-      map([rest_name, ..values([prefix_name])], get_located_name(_, location))
-    PatternBitString(segments:, ..) -> flat_map(segments, get_segment_names)
-    PatternVariant(arguments:, ..) -> flat_map(arguments, get_argument_names)
-  }
 }
 
 fn get_located_name(name: AssignmentName, at: Span) -> Name {
@@ -213,17 +226,6 @@ fn get_import_alias(definition: Definition(Import)) -> Result(Name, Nil) {
   }
 }
 
-/// The words of a name in lower case: `get_user` and `GetUser` both give
-/// `get` and `user`, and `HTTPServer` gives `http` and `server`. A leading
-/// `_` is not a word.
-pub fn split_words(name: String) -> List(String) {
-  name
-  |> string.to_graphemes
-  |> collect_words(previous: "_", current: "", words: [])
-  |> list.reverse
-  |> list.filter(is_word)
-}
-
 fn collect_words(
   graphemes: List(String),
   previous previous: String,
@@ -246,8 +248,8 @@ fn add_grapheme(
   current current: String,
   words words: List(String),
 ) -> List(String) {
-  let lower = string.lowercase(grapheme)
-  case starts_word(grapheme, previous, list.first(rest)) {
+  let lower = lowercase(grapheme)
+  case starts_word(grapheme, previous, first(rest)) {
     True ->
       collect_words(rest, previous: grapheme, current: lower, words: [
         current,
@@ -271,15 +273,15 @@ fn starts_word(
 }
 
 fn is_lower_next(next: Result(String, Nil)) -> Bool {
-  result.unwrap(result.map(next, is_lower), False)
+  unwrap(result.map(next, is_lower), False)
 }
 
 fn is_upper(grapheme: String) -> Bool {
-  string.lowercase(grapheme) != grapheme
+  lowercase(grapheme) != grapheme
 }
 
 fn is_lower(grapheme: String) -> Bool {
-  string.uppercase(grapheme) != grapheme
+  uppercase(grapheme) != grapheme
 }
 
 fn is_word(word: String) -> Bool {

@@ -1,12 +1,12 @@
 //// The rule Docs.ConstructorDoc: each constructor of a public type in `src` has a doc comment.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/docs.{constructor_doc}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,19 +14,15 @@ pub fn tests() -> TestSuite {
     it("reports each constructor with no doc comment", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "/// A state of an order.",
-            "pub type State {",
-            "  /// Not paid yet.",
-            "  Open",
-            "  Paid(on: String)",
-            "  Sent",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "/// A state of an order.",
+          "pub type State {",
+          "  /// Not paid yet.",
+          "  Open",
+          "  Paid(on: String)",
+          "  Sent",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, constructor_doc())
@@ -49,19 +45,15 @@ pub fn tests() -> TestSuite {
     it("does not count the doc comment of a field for its constructor", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "/// A cart.",
-            "pub type Cart {",
-            "  Cart(",
-            "    /// The total in cents.",
-            "    total: Int,",
-            "  )",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "/// A cart.",
+          "pub type Cart {",
+          "  Cart(",
+          "    /// The total in cents.",
+          "    total: Int,",
+          "  )",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, constructor_doc())
@@ -82,17 +74,13 @@ pub fn tests() -> TestSuite {
     it("does not count a constructor in the type of a field", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "/// A cart.",
-            "pub type Cart {",
-            "  /// A cart.",
-            "  Cart(items: List(Item), state: Option(State))",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "/// A cart.",
+          "pub type Cart {",
+          "  /// A cart.",
+          "  Cart(items: List(Item), state: Option(State))",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, constructor_doc())
@@ -106,16 +94,12 @@ pub fn tests() -> TestSuite {
     it("accepts an opaque type", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "/// A cart.",
-            "pub opaque type Cart {",
-            "  Cart(total: Int)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "/// A cart.",
+          "pub opaque type Cart {",
+          "  Cart(total: Int)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, constructor_doc())
@@ -131,11 +115,10 @@ pub fn tests() -> TestSuite {
     it("accepts a type with no constructors", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["/// A handle of the system.", "pub type Handle"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "/// A handle of the system.",
+          "pub type Handle",
+        ])
 
       // Act
       let problems = run_rule(sample, constructor_doc())
@@ -149,17 +132,13 @@ pub fn tests() -> TestSuite {
     it("accepts the constructors of an internal public type", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "/// The cache.",
-            "@internal",
-            "pub type Cache {",
-            "  Cache(size: Int)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "/// The cache.",
+          "@internal",
+          "pub type Cache {",
+          "  Cache(size: Int)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, constructor_doc())

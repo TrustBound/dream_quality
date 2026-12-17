@@ -30,19 +30,9 @@ pub fn walk_function_expressions(
   walk_body_expressions(definition.definition.body)
 }
 
-fn walk_constant_expressions(
-  definition: Definition(Constant),
-) -> List(Expression) {
-  walk_expression(definition.definition.value)
-}
-
 /// Every expression in the statements, at every level.
 pub fn walk_body_expressions(statements: List(Statement)) -> List(Expression) {
   flat_map(statements, walk_statement_expressions)
-}
-
-fn walk_statement_expressions(statement: Statement) -> List(Expression) {
-  flat_map(get_statement_expressions(statement), walk_expression)
 }
 
 /// The expression and every expression inside it, at every level.
@@ -57,10 +47,6 @@ pub fn walk_module_statements(module: Module) -> List(Statement) {
     flat_map(module.functions, get_function_body),
     flat_map(walk_module_expressions(module), get_inner_statements),
   )
-}
-
-fn get_function_body(definition: Definition(Function)) -> List(Statement) {
-  definition.definition.body
 }
 
 /// The statements that an expression holds directly: those of a block or of
@@ -116,6 +102,29 @@ pub fn get_children(expression: Expression) -> List(Expression) {
   }
 }
 
+/// The value of a labelled or unlabelled field. A shorthand field holds no
+/// expression of its own.
+pub fn get_field_item(field: Field(item)) -> Result(item, Nil) {
+  case field {
+    LabelledField(item:, ..) | UnlabelledField(item) -> Ok(item)
+    ShorthandField(..) -> Error(Nil)
+  }
+}
+
+fn walk_constant_expressions(
+  definition: Definition(Constant),
+) -> List(Expression) {
+  walk_expression(definition.definition.value)
+}
+
+fn walk_statement_expressions(statement: Statement) -> List(Expression) {
+  flat_map(get_statement_expressions(statement), walk_expression)
+}
+
+fn get_function_body(definition: Definition(Function)) -> List(Statement) {
+  definition.definition.body
+}
+
 fn get_clause_expressions(clause: Clause) -> List(Expression) {
   append(get_optional(clause.guard), [clause.body])
 }
@@ -124,15 +133,6 @@ fn get_optional(expression: Option(Expression)) -> List(Expression) {
   case expression {
     Some(value) -> [value]
     None -> []
-  }
-}
-
-/// The value of a labelled or unlabelled field. A shorthand field holds no
-/// expression of its own.
-pub fn get_field_item(field: Field(item)) -> Result(item, Nil) {
-  case field {
-    LabelledField(item:, ..) | UnlabelledField(item) -> Ok(item)
-    ShorthandField(..) -> Error(Nil)
   }
 }
 

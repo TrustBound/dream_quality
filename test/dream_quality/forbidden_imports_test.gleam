@@ -1,12 +1,12 @@
 //// The rule Imports.Forbidden: the files import no forbidden module.
 
-import dream_quality
+import dream_quality.{Source, Test}
 import dream_quality/rules/modules.{forbidden_imports}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,17 +14,13 @@ pub fn tests() -> TestSuite {
     it("reports an import of a hidden module", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop/cart_test",
-          kind: dream_quality.Test,
-          lines: [
-            "import shop/internal/codec/price",
-            "",
-            "pub fn tests() -> Int {",
-            "  price.encode()",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop/cart_test", kind: Test, lines: [
+          "import shop/internal/codec/price",
+          "",
+          "pub fn tests() -> Int {",
+          "  price.encode()",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -47,17 +43,13 @@ pub fn tests() -> TestSuite {
     it("reports an import of a listed module", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/erlang/process",
-            "",
-            "pub fn wait() -> Nil {",
-            "  process.sleep(1)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/erlang/process",
+          "",
+          "pub fn wait() -> Nil {",
+          "  process.sleep(1)",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -80,17 +72,13 @@ pub fn tests() -> TestSuite {
     it("accepts a module whose name only starts like a listed one", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/erlang/process_extra",
-            "",
-            "pub fn wait() -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/erlang/process_extra",
+          "",
+          "pub fn wait() -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -108,17 +96,13 @@ pub fn tests() -> TestSuite {
     it("reports the module internal itself, which Gleam also hides", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import shop/internal",
-            "",
-            "pub fn wait() -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import shop/internal",
+          "",
+          "pub fn wait() -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -141,17 +125,13 @@ pub fn tests() -> TestSuite {
     it("accepts a folder whose name only starts like internal", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import shop/internals/codec",
-            "",
-            "pub fn wait() -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import shop/internals/codec",
+          "",
+          "pub fn wait() -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems =

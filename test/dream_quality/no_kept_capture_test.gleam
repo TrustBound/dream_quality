@@ -1,12 +1,12 @@
 //// The rule Lint.NoKeptCapture: a capture goes straight to a function.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/code.{no_kept_capture}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,15 +14,11 @@ pub fn tests() -> TestSuite {
     it("reports a capture that a function returns", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn create_discount(percent: Int) -> fn(Order) -> Order {",
-            "  discount_order(_, percent)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn create_discount(percent: Int) -> fn(Order) -> Order {",
+          "  discount_order(_, percent)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_kept_capture())
@@ -41,16 +37,12 @@ pub fn tests() -> TestSuite {
     it("reports a capture that a let keeps", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn discount_orders(orders: List(Order), percent: Int) -> List(Order) {",
-            "  let discount = discount_order(_, percent)",
-            "  map(orders, discount)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn discount_orders(orders: List(Order), percent: Int) -> List(Order) {",
+          "  let discount = discount_order(_, percent)",
+          "  map(orders, discount)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_kept_capture())
@@ -69,18 +61,14 @@ pub fn tests() -> TestSuite {
     it("reports a capture that a branch of a case returns", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn create_rule(percent: Int) -> fn(Order) -> Order {",
-            "  case percent {",
-            "    0 -> keep_order",
-            "    _ -> discount_order(_, percent)",
-            "  }",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn create_rule(percent: Int) -> fn(Order) -> Order {",
+          "  case percent {",
+          "    0 -> keep_order",
+          "    _ -> discount_order(_, percent)",
+          "  }",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_kept_capture())
@@ -99,15 +87,11 @@ pub fn tests() -> TestSuite {
     it("accepts a capture that goes straight to a function", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn discount_orders(orders: List(Order), percent: Int) -> List(Order) {",
-            "  map(orders, discount_order(_, percent))",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn discount_orders(orders: List(Order), percent: Int) -> List(Order) {",
+          "  map(orders, discount_order(_, percent))",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_kept_capture())
@@ -121,15 +105,11 @@ pub fn tests() -> TestSuite {
     it("accepts a pipe into a capture as the last step", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn discount_first(order: Order, percent: Int) -> Order {",
-            "  order |> discount_order(_, percent)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn discount_first(order: Order, percent: Int) -> Order {",
+          "  order |> discount_order(_, percent)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_kept_capture())
@@ -143,15 +123,11 @@ pub fn tests() -> TestSuite {
     it("reports a capture that an anonymous function returns", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn create_rules(percents: List(Int)) -> List(fn(Order) -> Order) {",
-            "  map(percents, fn(percent) { discount_order(_, percent) })",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn create_rules(percents: List(Int)) -> List(fn(Order) -> Order) {",
+          "  map(percents, fn(percent) { discount_order(_, percent) })",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_kept_capture())
@@ -172,18 +148,14 @@ pub fn tests() -> TestSuite {
     it("reports a capture at the end of a block", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn create_rule(percent: Int) -> fn(Order) -> Order {",
-            "  {",
-            "    let rate = percent * 2",
-            "    discount_order(_, rate)",
-            "  }",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn create_rule(percent: Int) -> fn(Order) -> Order {",
+          "  {",
+          "    let rate = percent * 2",
+          "    discount_order(_, rate)",
+          "  }",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_kept_capture())
@@ -204,15 +176,11 @@ pub fn tests() -> TestSuite {
     it("accepts a function that ends with a let", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn count(items: List(Int)) -> Int {",
-            "  let total = length(items)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn count(items: List(Int)) -> Int {",
+          "  let total = length(items)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_kept_capture())

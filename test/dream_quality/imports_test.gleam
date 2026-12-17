@@ -12,17 +12,6 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import matchers/have_problems.{have_problems}
 
-const parse_message =
-  "the rule cannot read gleam.toml, so it cannot check it: found \n where \" must be"
-
-fn get_levels() -> List(List(String)) {
-  [["shop_money"], ["shop_cart", "shop_tax"], ["shop_web"]]
-}
-
-fn get_forbidden() -> List(#(String, List(String))) {
-  [#("shop_money", ["shop_checks", "shop_lint"])]
-}
-
 pub fn tests() -> TestSuite {
   describe("the rules of the dependencies", [
     it("passes a dependency at a lower level", fn() {
@@ -624,4 +613,15 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected an entry with no list to forbid nothing")
     }),
   ])
+}
+
+const parse_message =
+  "the rule cannot read gleam.toml, so it cannot check it: found \n where \" must be"
+
+fn get_levels() -> List(List(String)) {
+  [["shop_money"], ["shop_cart", "shop_tax"], ["shop_web"]]
+}
+
+fn get_forbidden() -> List(#(String, List(String))) {
+  [#("shop_money", ["shop_checks", "shop_lint"])]
 }

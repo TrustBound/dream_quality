@@ -1,12 +1,12 @@
 //// The rule Imports.NoNeedlessQualification: a name is qualified only when it clashes.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/modules.{no_needless_qualification}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,21 +14,17 @@ pub fn tests() -> TestSuite {
     it("reports a qualified function that clashes with nothing", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/list",
-            "",
-            "pub fn double(items: List(Int)) -> List(Int) {",
-            "  list.map(items, twice)",
-            "}",
-            "",
-            "fn twice(item: Int) -> Int {",
-            "  item * 2",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/list",
+          "",
+          "pub fn double(items: List(Int)) -> List(Int) {",
+          "  list.map(items, twice)",
+          "}",
+          "",
+          "fn twice(item: Int) -> Int {",
+          "  item * 2",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())
@@ -47,17 +43,13 @@ pub fn tests() -> TestSuite {
     it("reports a qualified type and constructor", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/option",
-            "",
-            "pub fn wrap(item: Int) -> option.Option(Int) {",
-            "  option.Some(item)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/option",
+          "",
+          "pub fn wrap(item: Int) -> option.Option(Int) {",
+          "  option.Some(item)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())
@@ -80,17 +72,13 @@ pub fn tests() -> TestSuite {
     it("reports a name through an alias", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/string as text",
-            "",
-            "pub fn shout(word: String) -> String {",
-            "  text.uppercase(word)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/string as text",
+          "",
+          "pub fn shout(word: String) -> String {",
+          "  text.uppercase(word)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())
@@ -109,20 +97,16 @@ pub fn tests() -> TestSuite {
     it("accepts a name that two modules give", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/dict",
-            "import gleam/list",
-            "",
-            "pub fn double(items: List(Int), table: Dict(Int, Int)) -> Int {",
-            "  list.map(items, twice)",
-            "  dict.map(table, twice)",
-            "  0",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/dict",
+          "import gleam/list",
+          "",
+          "pub fn double(items: List(Int), table: Dict(Int, Int)) -> Int {",
+          "  list.map(items, twice)",
+          "  dict.map(table, twice)",
+          "  0",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())
@@ -136,21 +120,17 @@ pub fn tests() -> TestSuite {
     it("accepts a name that a local function has", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/list",
-            "",
-            "pub fn double(items: List(Int)) -> List(Int) {",
-            "  list.map(items, twice)",
-            "}",
-            "",
-            "fn map(item: Int) -> Int {",
-            "  item",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/list",
+          "",
+          "pub fn double(items: List(Int)) -> List(Int) {",
+          "  list.map(items, twice)",
+          "}",
+          "",
+          "fn map(item: Int) -> Int {",
+          "  item",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())
@@ -164,18 +144,14 @@ pub fn tests() -> TestSuite {
     it("accepts a name that a variable has", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/list",
-            "",
-            "pub fn double(items: List(Int)) -> List(Int) {",
-            "  let map = 1",
-            "  list.map(items, twice)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/list",
+          "",
+          "pub fn double(items: List(Int)) -> List(Int) {",
+          "  let map = 1",
+          "  list.map(items, twice)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())
@@ -189,21 +165,17 @@ pub fn tests() -> TestSuite {
     it("accepts a constructor that a local type has", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import my_errors",
-            "",
-            "pub type SearchError {",
-            "  NotFound(term: String)",
-            "}",
-            "",
-            "pub fn fail() -> Int {",
-            "  my_errors.NotFound(\"x\")",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import my_errors",
+          "",
+          "pub type SearchError {",
+          "  NotFound(term: String)",
+          "}",
+          "",
+          "pub fn fail() -> Int {",
+          "  my_errors.NotFound(\"x\")",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())
@@ -217,17 +189,13 @@ pub fn tests() -> TestSuite {
     it("accepts a name that the prelude has", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import my_result",
-            "",
-            "pub fn wrap(item: Int) -> Int {",
-            "  my_result.Ok(item)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import my_result",
+          "",
+          "pub fn wrap(item: Int) -> Int {",
+          "  my_result.Ok(item)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())
@@ -241,11 +209,11 @@ pub fn tests() -> TestSuite {
     it("accepts a field of a record", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub fn get_total(cart: Cart) -> Int {", "  cart.total", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_total(cart: Cart) -> Int {",
+          "  cart.total",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())
@@ -259,17 +227,13 @@ pub fn tests() -> TestSuite {
     it("reports a qualified name next to an import of names", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/list.{filter}",
-            "",
-            "pub fn double(items: List(Int)) -> List(Int) {",
-            "  items |> filter(is_big) |> list.map(twice)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/list.{filter}",
+          "",
+          "pub fn double(items: List(Int)) -> List(Int) {",
+          "  items |> filter(is_big) |> list.map(twice)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())
@@ -288,18 +252,14 @@ pub fn tests() -> TestSuite {
     it("accepts a name that an import gives under an alias", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/list",
-            "import gleam/dict.{map as map_values}",
-            "",
-            "pub fn double(items: List(Int)) -> List(Int) {",
-            "  list.map_values(items)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/list",
+          "import gleam/dict.{map as map_values}",
+          "",
+          "pub fn double(items: List(Int)) -> List(Int) {",
+          "  list.map_values(items)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())
@@ -313,17 +273,13 @@ pub fn tests() -> TestSuite {
     it("accepts the field of a field", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/list",
-            "",
-            "pub fn get_size(order: Order) -> Int {",
-            "  order.list.size",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/list",
+          "",
+          "pub fn get_size(order: Order) -> Int {",
+          "  order.list.size",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())
@@ -337,21 +293,17 @@ pub fn tests() -> TestSuite {
     it("accepts a field of a variable that hides a module name", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import shop/files",
-            "",
-            "pub fn count(order: Order) -> Int {",
-            "  files.count(order)",
-            "}",
-            "",
-            "pub fn get_size(files: Order) -> Int {",
-            "  files.size",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import shop/files",
+          "",
+          "pub fn count(order: Order) -> Int {",
+          "  files.count(order)",
+          "}",
+          "",
+          "pub fn get_size(files: Order) -> Int {",
+          "  files.size",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())
@@ -367,19 +319,15 @@ pub fn tests() -> TestSuite {
     it("accepts a module name that a constant hides", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import shop/limits",
-            "",
-            "const limits = Limits(size: 1)",
-            "",
-            "pub fn get_size() -> Int {",
-            "  limits.size",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import shop/limits",
+          "",
+          "const limits = Limits(size: 1)",
+          "",
+          "pub fn get_size() -> Int {",
+          "  limits.size",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_needless_qualification())

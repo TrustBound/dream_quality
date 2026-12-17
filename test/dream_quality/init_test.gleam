@@ -3,7 +3,7 @@
 //// folder. It never changes a file, and each file that it writes compiles:
 //// the files in test/snippets/init are what it writes.
 
-import dream_quality/internal/cli.{CliOutcome}
+import dream_quality/internal/cli.{CliOutcome, run_with}
 import dream_quality/internal/init.{run_init}
 import dream_quality/standards.{create_standards}
 import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
@@ -13,9 +13,9 @@ import fixtures/packages.{
   create_directory_if_missing, create_empty_directory, get_current_directory,
   save_file,
 }
-import gleam/list
-import gleam/string
-import simplifile
+import gleam/list.{drop, find, length, take}
+import gleam/string.{drop_end, join, split, starts_with, trim_end}
+import simplifile.{read, set_permissions_octal}
 
 pub fn tests() -> TestSuite {
   describe("init", [
@@ -714,7 +714,7 @@ pub fn tests() -> TestSuite {
       let script = read_text("test/snippets/commands/run.sh")
 
       // Act
-      let command = string.trim_end(script)
+      let command = trim_end(script)
 
       // Assert
       command
@@ -727,7 +727,7 @@ pub fn tests() -> TestSuite {
       let arguments = ["--help"]
 
       // Act
-      let outcome = cli.run_with(arguments, create_standards())
+      let outcome = run_with(arguments, create_standards())
 
       // Assert
       outcome.output
@@ -871,7 +871,7 @@ pub fn tests() -> TestSuite {
       let arguments = ["init"]
 
       // Act
-      let outcome = cli.run_with(arguments, create_standards())
+      let outcome = run_with(arguments, create_standards())
 
       // Assert
       outcome
@@ -956,38 +956,35 @@ fn shop_source() -> String {
 }
 
 fn read_text(path: String) -> String {
-  let assert Ok(text) = simplifile.read(path)
+  let assert Ok(text) = read(path)
   text
 }
 
 fn read_output(name: String) -> String {
   read_text("test/snippets/output/" <> name <> ".txt")
-  |> string.drop_end(1)
+  |> drop_end(1)
 }
 
 /// The arguments of init in a script of the guides.
 fn get_init_arguments(script: String) -> List(String) {
   let lines =
-    string.split(
+    split(
       read_text("test/snippets/commands/" <> script <> ".sh"),
       "
 ",
     )
   let assert Ok(line) =
-    list.find(lines, string.starts_with(_, "gleam run -m dream_quality -- init"))
-  list.drop(string.split(line, " "), 6)
+    find(lines, starts_with(_, "gleam run -m dream_quality -- init"))
+  drop(split(line, " "), 6)
 }
 
 fn save_nested(path: String, content: String) -> Nil {
-  let parts = string.split(path, "/")
-  create_directory_if_missing(string.join(
-    list.take(parts, list.length(parts) - 1),
-    "/",
-  ))
+  let parts = split(path, "/")
+  create_directory_if_missing(join(take(parts, length(parts) - 1), "/"))
   save_file(path, content)
 }
 
 fn set_read_only(path: String) -> Nil {
-  let assert Ok(Nil) = simplifile.set_permissions_octal(path, 0o555)
+  let assert Ok(Nil) = set_permissions_octal(path, 0o555)
   Nil
 }

@@ -3,8 +3,8 @@ import dream_quality.{
   OnTexts, create_rule, create_text_finding, create_texts_setting, get_text,
   get_texts, set_texts,
 }
-import gleam/list
-import gleam/string
+import gleam/list.{append, filter, flat_map, map}
+import gleam/string.{contains, split}
 
 /// The words that README.md must not use. A team gives its own list.
 pub fn words_setting() -> TextsSetting {
@@ -30,12 +30,12 @@ fn find_banned_words(
   settings: Settings,
 ) -> List(Finding) {
   let words = get_texts(settings, words_setting())
-  list.flat_map(files, find_in_file(_, words))
+  flat_map(files, find_in_file(_, words))
 }
 
 fn find_in_file(file: TextFile, words: List(String)) -> List(Finding) {
   get_text(file)
-  |> string.split("\n")
+  |> split("\n")
   |> find_in_lines(file:, words:, number: 1)
 }
 
@@ -48,8 +48,8 @@ fn find_in_lines(
   case lines {
     [] -> []
     [line, ..rest] ->
-      list.filter(words, string.contains(line, _))
-      |> list.map(create_text_finding(file, line: number, message: _))
-      |> list.append(find_in_lines(rest, file:, words:, number: number + 1))
+      filter(words, contains(line, _))
+      |> map(create_text_finding(file, line: number, message: _))
+      |> append(find_in_lines(rest, file:, words:, number: number + 1))
   }
 }

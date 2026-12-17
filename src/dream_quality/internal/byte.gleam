@@ -4,7 +4,7 @@
 //// offsets. These functions bridge the two: they count the UTF-8 bytes of
 //// a string, cut it at byte boundaries, and count its line breaks.
 
-import gleam/int
+import gleam/int.{clamp}
 import gleam/list
 
 /// The number of UTF-8 bytes in the string.
@@ -22,7 +22,7 @@ pub fn get_utf8_slice(
 /// The line of a byte of the source, from 1. A byte past the end is on the
 /// last line.
 pub fn get_line_number(source: String, byte: Int) -> Int {
-  let length = int.clamp(byte, min: 0, max: get_utf8_byte_count(source))
+  let length = clamp(byte, min: 0, max: get_utf8_byte_count(source))
   count_line_breaks(get_utf8_slice(source, start: 0, length:)) + 1
 }
 

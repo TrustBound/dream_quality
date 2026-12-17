@@ -1,12 +1,12 @@
 //// The rule Functions.FewPaths: a function that does more than route has few paths.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/code.{few_paths}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -16,20 +16,16 @@ pub fn tests() -> TestSuite {
       fn() {
         // Arrange
         let sample =
-          snapshots.create_kit_sample_with(
-            name: "shop",
-            kind: dream_quality.Source,
-            lines: [
-              "pub fn format_delivery(hours: Int) -> String {",
-              "  let days = hours / 24",
-              "  case days {",
-              "    0 -> \"Today\"",
-              "    1 -> \"Tomorrow\"",
-              "    _ -> \"Later\"",
-              "  }",
-              "}",
-            ],
-          )
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn format_delivery(hours: Int) -> String {",
+            "  let days = hours / 24",
+            "  case days {",
+            "    0 -> \"Today\"",
+            "    1 -> \"Tomorrow\"",
+            "    _ -> \"Later\"",
+            "  }",
+            "}",
+          ])
 
         // Act
         let problems = run_rule(sample, few_paths(max_paths: 2))
@@ -49,20 +45,16 @@ pub fn tests() -> TestSuite {
     it("accepts a function that only routes, with many branches", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn format_days(days: Int) -> String {",
-            "  case days {",
-            "    0 -> \"Today\"",
-            "    1 -> \"Tomorrow\"",
-            "    2 -> \"In two days\"",
-            "    _ -> to_text(days)",
-            "  }",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn format_days(days: Int) -> String {",
+          "  case days {",
+          "    0 -> \"Today\"",
+          "    1 -> \"Tomorrow\"",
+          "    2 -> \"In two days\"",
+          "    _ -> to_text(days)",
+          "  }",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, few_paths(max_paths: 2))
@@ -76,19 +68,15 @@ pub fn tests() -> TestSuite {
     it("accepts a function with two paths", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn load_name(id: Int) -> Result(String, Nil) {",
-            "  let key = id * 2",
-            "  case find(key) {",
-            "    Ok(user) -> Ok(user.name)",
-            "    Error(Nil) -> Error(Nil)",
-            "  }",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn load_name(id: Int) -> Result(String, Nil) {",
+          "  let key = id * 2",
+          "  case find(key) {",
+          "    Ok(user) -> Ok(user.name)",
+          "    Error(Nil) -> Error(Nil)",
+          "  }",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, few_paths(max_paths: 2))
@@ -104,15 +92,11 @@ pub fn tests() -> TestSuite {
     it("counts each && and each || as a path", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn is_open(shop: Shop) -> Bool {",
-            "  shop.open && shop.staffed || shop.online",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn is_open(shop: Shop) -> Bool {",
+          "  shop.open && shop.staffed || shop.online",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, few_paths(max_paths: 2))
@@ -131,21 +115,17 @@ pub fn tests() -> TestSuite {
     it("counts the branches of a case inside an anonymous function", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_names(users: List(User)) -> List(String) {",
-            "  map(users, fn(user) {",
-            "    case user.name {",
-            "      \"\" -> \"none\"",
-            "      \"admin\" -> \"root\"",
-            "      name -> name",
-            "    }",
-            "  })",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_names(users: List(User)) -> List(String) {",
+          "  map(users, fn(user) {",
+          "    case user.name {",
+          "      \"\" -> \"none\"",
+          "      \"admin\" -> \"root\"",
+          "      name -> name",
+          "    }",
+          "  })",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, few_paths(max_paths: 2))
@@ -164,22 +144,18 @@ pub fn tests() -> TestSuite {
     it("counts a branch with steps as work, not as routing", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn format_days(days: Int) -> String {",
-            "  case days {",
-            "    0 -> \"Today\"",
-            "    1 -> \"Tomorrow\"",
-            "    _ -> {",
-            "      let text = to_text(days)",
-            "      text <> \" days\"",
-            "    }",
-            "  }",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn format_days(days: Int) -> String {",
+          "  case days {",
+          "    0 -> \"Today\"",
+          "    1 -> \"Tomorrow\"",
+          "    _ -> {",
+          "      let text = to_text(days)",
+          "      text <> \" days\"",
+          "    }",
+          "  }",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, few_paths(max_paths: 2))
@@ -200,21 +176,17 @@ pub fn tests() -> TestSuite {
     it("counts a branch with a case as work, not as routing", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn format_days(days: Int, short: Bool) -> String {",
-            "  case days {",
-            "    0 -> \"Today\"",
-            "    _ -> case short {",
-            "      True -> \"Later\"",
-            "      False -> \"Some day\"",
-            "    }",
-            "  }",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn format_days(days: Int, short: Bool) -> String {",
+          "  case days {",
+          "    0 -> \"Today\"",
+          "    _ -> case short {",
+          "      True -> \"Later\"",
+          "      False -> \"Some day\"",
+          "    }",
+          "  }",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, few_paths(max_paths: 2))
@@ -233,18 +205,14 @@ pub fn tests() -> TestSuite {
     it("counts a case with a condition in its subject as work", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn format_state(open: Bool, staffed: Bool) -> String {",
-            "  case open && staffed {",
-            "    True -> \"Open\"",
-            "    False -> \"Closed\"",
-            "  }",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn format_state(open: Bool, staffed: Bool) -> String {",
+          "  case open && staffed {",
+          "    True -> \"Open\"",
+          "    False -> \"Closed\"",
+          "  }",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, few_paths(max_paths: 2))

@@ -1,12 +1,12 @@
 //// The rule Naming.NoGetFromStorage: a `get_` function reads no storage.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/names.{no_get_from_storage}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,17 +14,13 @@ pub fn tests() -> TestSuite {
     it("reports a get_ function that reads a file", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import simplifile",
-            "",
-            "pub fn get_config(path: String) -> Result(String, Nil) {",
-            "  simplifile.read(path)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import simplifile",
+          "",
+          "pub fn get_config(path: String) -> Result(String, Nil) {",
+          "  simplifile.read(path)",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -47,17 +43,13 @@ pub fn tests() -> TestSuite {
     it("reports a call of a module on the list", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import shop/database.{query}",
-            "",
-            "pub fn get_user(id: Int) -> User {",
-            "  id |> query",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import shop/database.{query}",
+          "",
+          "pub fn get_user(id: Int) -> User {",
+          "  id |> query",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -80,17 +72,13 @@ pub fn tests() -> TestSuite {
     it("accepts a load_ function that reads a file", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import simplifile",
-            "",
-            "pub fn load_config(path: String) -> Result(String, Nil) {",
-            "  simplifile.read(path)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import simplifile",
+          "",
+          "pub fn load_config(path: String) -> Result(String, Nil) {",
+          "  simplifile.read(path)",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -108,11 +96,11 @@ pub fn tests() -> TestSuite {
     it("accepts a get_ function that reads a field", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub fn get_name(user: User) -> String {", "  user.name", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_name(user: User) -> String {",
+          "  user.name",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -132,17 +120,13 @@ pub fn tests() -> TestSuite {
       fn() {
         // Arrange
         let sample =
-          snapshots.create_kit_sample_with(
-            name: "shop",
-            kind: dream_quality.Source,
-            lines: [
-              "import simplifile",
-              "",
-              "pub fn get_exists(path: String) -> Bool {",
-              "  simplifile.is_file(path)",
-              "}",
-            ],
-          )
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "import simplifile",
+            "",
+            "pub fn get_exists(path: String) -> Bool {",
+            "  simplifile.is_file(path)",
+            "}",
+          ])
 
         // Act
         let problems =

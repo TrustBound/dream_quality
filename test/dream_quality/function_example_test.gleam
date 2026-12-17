@@ -1,12 +1,12 @@
 //// The rule Docs.FunctionExample: the doc comment of each public function in `src` has a block of Gleam code.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/docs.{function_example}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,11 +14,12 @@ pub fn tests() -> TestSuite {
     it("reports a doc comment with no Gleam block", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["/// Gets one.", "pub fn get_one() -> Int {", "  1", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "/// Gets one.",
+          "pub fn get_one() -> Int {",
+          "  1",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, function_example())
@@ -37,11 +38,11 @@ pub fn tests() -> TestSuite {
     it("reports a function with no doc comment", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub fn get_one() -> Int {", "  1", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_one() -> Int {",
+          "  1",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, function_example())
@@ -60,20 +61,16 @@ pub fn tests() -> TestSuite {
     it("does not count a block of another language", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "/// Gets one.",
-            "///",
-            "/// ```sh",
-            "/// gleam run",
-            "/// ```",
-            "pub fn get_one() -> Int {",
-            "  1",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "/// Gets one.",
+          "///",
+          "/// ```sh",
+          "/// gleam run",
+          "/// ```",
+          "pub fn get_one() -> Int {",
+          "  1",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, function_example())
@@ -92,20 +89,16 @@ pub fn tests() -> TestSuite {
     it("accepts a doc comment with a Gleam block", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "/// Gets one.",
-            "///",
-            "/// ```gleam",
-            "/// get_one()",
-            "/// ```",
-            "pub fn get_one() -> Int {",
-            "  1",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "/// Gets one.",
+          "///",
+          "/// ```gleam",
+          "/// get_one()",
+          "/// ```",
+          "pub fn get_one() -> Int {",
+          "  1",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, function_example())
@@ -119,17 +112,13 @@ pub fn tests() -> TestSuite {
     it("accepts an internal public function with no example", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "/// Empties the cache.",
-            "@internal",
-            "pub fn reset_cache() -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "/// Empties the cache.",
+          "@internal",
+          "pub fn reset_cache() -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, function_example())
@@ -145,26 +134,22 @@ pub fn tests() -> TestSuite {
       fn() {
         // Arrange
         let sample =
-          snapshots.create_kit_sample_with(
-            name: "shop",
-            kind: dream_quality.Source,
-            lines: [
-              "/// The time in the zone.",
-              "///",
-              "/// ```gleam",
-              "/// read_clock(\"UTC\")",
-              "/// ```",
-              "@target(erlang)",
-              "pub fn read_clock(zone: String) -> String {",
-              "  zone",
-              "}",
-              "",
-              "@target(javascript)",
-              "pub fn read_clock(_zone: String) -> String {",
-              "  \"now\"",
-              "}",
-            ],
-          )
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "/// The time in the zone.",
+            "///",
+            "/// ```gleam",
+            "/// read_clock(\"UTC\")",
+            "/// ```",
+            "@target(erlang)",
+            "pub fn read_clock(zone: String) -> String {",
+            "  zone",
+            "}",
+            "",
+            "@target(javascript)",
+            "pub fn read_clock(_zone: String) -> String {",
+            "  \"now\"",
+            "}",
+          ])
 
         // Act
         let problems = run_rule(sample, function_example())

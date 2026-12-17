@@ -299,7 +299,7 @@ import dream_quality/rules/modules.{no_needless_qualification}
 import dream_quality/sample.{
   type SampleError, create_sample, get_fixed_source, run_rule,
 }
-import gleam/result
+import gleam/result.{try}
 
 /// Runs a rule on a sample, makes its fixes, and gives the new source.
 pub fn show_fixed_import() -> Result(String, SampleError) {
@@ -308,7 +308,7 @@ pub fn show_fixed_import() -> Result(String, SampleError) {
     source: "import gleam/list\n\npub fn get_count(items: List(Int)) -> Int {\n  list.length(items)\n}\n",
   )
   |> run_rule(no_needless_qualification())
-  |> result.try(get_fixed_source(_, path: "src/shop/cart.gleam"))
+  |> try(get_fixed_source(_, path: "src/shop/cart.gleam"))
 }
 ```
 
@@ -326,7 +326,7 @@ import dream_quality/sample.{
   create_expected_problem, create_sample, format_mismatch, run_rule,
   validate_problems,
 }
-import gleam/result
+import gleam/result.{map_error}
 
 /// A gleeunit test: plain `assert`, with the text of a mismatch when the
 /// rule reports something else.
@@ -343,7 +343,7 @@ pub fn reports_a_name_that_repeats_the_module_test() {
         message: "the function name starts with the module name cart: remove it, or name the module after its subject",
       ),
     ])
-    |> result.map_error(format_mismatch)
+    |> map_error(format_mismatch)
   assert outcome == Ok(Nil)
 }
 ```

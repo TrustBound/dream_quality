@@ -1,12 +1,12 @@
 //// The rule Naming.BannedFirstWords: no function name starts with a banned word.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/names.{banned_first_words}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,11 +14,11 @@ pub fn tests() -> TestSuite {
     it("reports a function that starts with a banned word", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub fn process_order(id: Int) -> Int {", "  id", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn process_order(id: Int) -> Int {",
+          "  id",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -38,11 +38,11 @@ pub fn tests() -> TestSuite {
     it("reports a private function too", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["fn handle_order(id: Int) -> Int {", "  id", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "fn handle_order(id: Int) -> Int {",
+          "  id",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -62,11 +62,11 @@ pub fn tests() -> TestSuite {
     it("accepts a name of one word", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub fn process(id: Int) -> Int {", "  id", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn process(id: Int) -> Int {",
+          "  id",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -83,11 +83,11 @@ pub fn tests() -> TestSuite {
     it("accepts a banned word later in the name", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub fn start_process(id: Int) -> Int {", "  id", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn start_process(id: Int) -> Int {",
+          "  id",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -102,11 +102,11 @@ pub fn tests() -> TestSuite {
     it("accepts a first word that only starts like a banned word", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub fn processor_count(id: Int) -> Int {", "  id", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn processor_count(id: Int) -> Int {",
+          "  id",
+          "}",
+        ])
 
       // Act
       let problems =

@@ -12,7 +12,7 @@ import dream_quality/internal/syntax/calls.{get_last_segment}
 import glance.{
   type Definition, type Import, type Span, type UnqualifiedImport, Named, Span,
 }
-import gleam/list.{any, filter, find, map, unique}
+import gleam/list.{any, count, filter, find, flatten, length, map, unique}
 import gleam/option.{Some}
 import gleam/result.{try}
 import gleam/string.{contains, ends_with, join, split_once, starts_with}
@@ -31,6 +31,17 @@ pub type QualifiedUse {
   )
 }
 
+/// What each fix of a file needs.
+type FixContext {
+  FixContext(
+    path: String,
+    source: String,
+    imports: List(Definition(Import)),
+    fixable: List(QualifiedUse),
+    written: List(String),
+  )
+}
+
 /// The fix of each use, in the order of the uses. `written` holds the
 /// module name of each name that the source writes with its module, also
 /// the uses that clash. A use has no fix when the import already holds the
@@ -46,17 +57,6 @@ pub fn create_import_fixes(
   let fixable = filter(uses, is_new_in_import(_, imports))
   let context = FixContext(path:, source:, imports:, fixable:, written:)
   map(uses, create_import_fix(_, context))
-}
-
-/// What each fix of a file needs.
-type FixContext {
-  FixContext(
-    path: String,
-    source: String,
-    imports: List(Definition(Import)),
-    fixable: List(QualifiedUse),
-    written: List(String),
-  )
 }
 
 fn create_import_fix(
@@ -83,7 +83,7 @@ fn create_import_fix(
   Ok(Fix(
     title: "Import " <> use_.name,
     safety: Safe,
-    edits: list.flatten([
+    edits: flatten([
       name_edits,
       [Edit(path: context.path, span: insert.0, text: insert.1)],
       alias_edits,
@@ -120,8 +120,7 @@ fn get_named_alias_edits(
     get_utf8_slice(context.source, start:, length: import_.location.end - start)
   let tail = " as " <> name
   let module_name = get_last_segment(import_.module)
-  let leaves_uses =
-    list.count(context.written, is_equal(_, name)) > list.length(fixed)
+  let leaves_uses = count(context.written, is_equal(_, name)) > length(fixed)
   let clashes =
     context.imports
     |> filter(is_other_import(_, import_))

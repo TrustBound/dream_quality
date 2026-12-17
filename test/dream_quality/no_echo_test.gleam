@@ -1,12 +1,12 @@
 //// The rule Lint.NoEcho: the code has no `echo`.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/code.{no_echo}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,11 +14,11 @@ pub fn tests() -> TestSuite {
     it("reports an echo of a value", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub fn get_price(size: Int) -> Int {", "  echo size", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_price(size: Int) -> Int {",
+          "  echo size",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_echo())
@@ -37,16 +37,12 @@ pub fn tests() -> TestSuite {
     it("reports an echo as a step of a pipe", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_price(size: Int) -> Int {",
-            "  size",
-            "  |> echo",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_price(size: Int) -> Int {",
+          "  size",
+          "  |> echo",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_echo())
@@ -65,17 +61,13 @@ pub fn tests() -> TestSuite {
     it("accepts output that a program means to show", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "import gleam/io",
-            "",
-            "pub fn show_price(price: String) -> Nil {",
-            "  io.println(price)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "import gleam/io",
+          "",
+          "pub fn show_price(price: String) -> Nil {",
+          "  io.println(price)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_echo())

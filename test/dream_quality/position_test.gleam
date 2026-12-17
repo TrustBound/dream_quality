@@ -1,7 +1,7 @@
 //// The position contract: byte line boundaries, a byte-sliced line prefix,
 //// and a grapheme column. Every edge the plan named gets a fixture.
 
-import dream_quality
+import dream_quality.{byte_to_position}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -13,7 +13,7 @@ pub fn tests() -> TestSuite {
       let source = "abc"
 
       // Act
-      let position = dream_quality.byte_to_position(source, 0)
+      let position = byte_to_position(source, 0)
 
       // Assert
       position
@@ -26,7 +26,7 @@ pub fn tests() -> TestSuite {
       let source = "abc"
 
       // Act
-      let position = dream_quality.byte_to_position(source, 2)
+      let position = byte_to_position(source, 2)
 
       // Assert
       position
@@ -39,7 +39,7 @@ pub fn tests() -> TestSuite {
       let source = "ab\ncd"
 
       // Act
-      let position = dream_quality.byte_to_position(source, 3)
+      let position = byte_to_position(source, 3)
 
       // Assert
       position
@@ -52,7 +52,7 @@ pub fn tests() -> TestSuite {
       let source = "ab\ncd\nef"
 
       // Act
-      let position = dream_quality.byte_to_position(source, 7)
+      let position = byte_to_position(source, 7)
 
       // Assert
       position
@@ -65,7 +65,7 @@ pub fn tests() -> TestSuite {
       let source = "café x"
 
       // Act
-      let position = dream_quality.byte_to_position(source, 6)
+      let position = byte_to_position(source, 6)
 
       // Assert
       position
@@ -78,7 +78,7 @@ pub fn tests() -> TestSuite {
       let source = "🚀x"
 
       // Act
-      let position = dream_quality.byte_to_position(source, 4)
+      let position = byte_to_position(source, 4)
 
       // Assert
       position
@@ -91,7 +91,7 @@ pub fn tests() -> TestSuite {
       let source = "e\u{301}x"
 
       // Act
-      let position = dream_quality.byte_to_position(source, 3)
+      let position = byte_to_position(source, 3)
 
       // Assert
       position
@@ -104,7 +104,7 @@ pub fn tests() -> TestSuite {
       let source = "\tx"
 
       // Act
-      let position = dream_quality.byte_to_position(source, 1)
+      let position = byte_to_position(source, 1)
 
       // Assert
       position
@@ -117,7 +117,7 @@ pub fn tests() -> TestSuite {
       let source = "ab\r\ncd"
 
       // Act
-      let position = dream_quality.byte_to_position(source, 4)
+      let position = byte_to_position(source, 4)
 
       // Assert
       position
@@ -130,7 +130,7 @@ pub fn tests() -> TestSuite {
       let source = "a\n\nb"
 
       // Act
-      let position = dream_quality.byte_to_position(source, 2)
+      let position = byte_to_position(source, 2)
 
       // Assert
       position
@@ -143,7 +143,7 @@ pub fn tests() -> TestSuite {
       let source = "a\n\nb"
 
       // Act
-      let position = dream_quality.byte_to_position(source, 3)
+      let position = byte_to_position(source, 3)
 
       // Assert
       position
@@ -156,7 +156,7 @@ pub fn tests() -> TestSuite {
       let source = "ab"
 
       // Act
-      let position = dream_quality.byte_to_position(source, 2)
+      let position = byte_to_position(source, 2)
 
       // Assert
       position
@@ -169,7 +169,7 @@ pub fn tests() -> TestSuite {
       let source = "ab"
 
       // Act
-      let position = dream_quality.byte_to_position(source, 5)
+      let position = byte_to_position(source, 5)
 
       // Assert
       position

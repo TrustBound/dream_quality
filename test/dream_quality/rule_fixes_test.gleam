@@ -13,8 +13,8 @@ import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/fix_rules.{no_float, one_to_zero_two, twice_insert, twice_one}
-import gleam/list
-import gleam/result
+import gleam/list.{length}
+import gleam/result.{map_error, try}
 import snippets/doc/sample_fixes.{show_fixed_import}
 
 pub fn tests() -> TestSuite {
@@ -30,7 +30,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, no_needless_qualification())
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -51,7 +51,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, no_needless_qualification())
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -72,7 +72,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, no_needless_qualification())
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -95,7 +95,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, no_needless_qualification())
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -116,7 +116,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, no_needless_qualification())
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -137,7 +137,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, no_needless_qualification())
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -158,7 +158,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, no_needless_qualification())
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -179,7 +179,7 @@ pub fn tests() -> TestSuite {
         // Act
         let fixed =
           run_rule(sample, no_needless_qualification())
-          |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+          |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
         // Assert
         fixed
@@ -199,7 +199,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, no_needless_qualification())
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -220,7 +220,7 @@ pub fn tests() -> TestSuite {
         // Act
         let fixed =
           run_rule(sample, no_needless_qualification())
-          |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+          |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
         // Assert
         fixed
@@ -241,7 +241,7 @@ pub fn tests() -> TestSuite {
       let edit_count =
         run_rule(sample, no_needless_qualification())
         |> result.map(get_fixes)
-        |> result.map(list.map(_, fn(found) { list.length(found.fix.edits) }))
+        |> result.map(list.map(_, fn(found) { length(found.fix.edits) }))
 
       // Assert
       edit_count
@@ -262,7 +262,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, no_needless_qualification())
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -311,7 +311,7 @@ pub fn tests() -> TestSuite {
             PrivateFunctions,
           ]),
         )
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -335,7 +335,7 @@ pub fn tests() -> TestSuite {
           sample,
           order_in_file(order: [Imports, PublicFunctions, PrivateFunctions]),
         )
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -359,7 +359,7 @@ pub fn tests() -> TestSuite {
           sample,
           order_in_file(order: [Imports, PublicFunctions, PrivateFunctions]),
         )
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -421,7 +421,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, no_needless_qualification())
-        |> result.try(get_fixed_source(_, path: "src/cart.gleam"))
+        |> try(get_fixed_source(_, path: "src/cart.gleam"))
 
       // Assert
       fixed
@@ -437,7 +437,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, twice_one())
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -453,7 +453,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, one_to_zero_two())
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -469,7 +469,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, twice_insert())
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
       // Assert
       fixed
@@ -485,9 +485,9 @@ pub fn tests() -> TestSuite {
       // Act
       let message =
         run_rule(sample, twice_one())
-        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
-        |> result.map_error(NotRun)
-        |> result.map_error(format_mismatch)
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
+        |> map_error(NotRun)
+        |> map_error(format_mismatch)
 
       // Assert
       message
@@ -505,9 +505,9 @@ pub fn tests() -> TestSuite {
       // Act
       let message =
         run_rule(sample, twice_one())
-        |> result.try(get_fixed_source(_, path: "src/cart.gleam"))
-        |> result.map_error(NotRun)
-        |> result.map_error(format_mismatch)
+        |> try(get_fixed_source(_, path: "src/cart.gleam"))
+        |> map_error(NotRun)
+        |> map_error(format_mismatch)
 
       // Assert
       message
@@ -526,7 +526,7 @@ pub fn tests() -> TestSuite {
       let count =
         run_rule(sample, twice_one())
         |> result.map(get_fixes)
-        |> result.map(list.length)
+        |> result.map(length)
 
       // Assert
       count
@@ -545,7 +545,7 @@ pub fn tests() -> TestSuite {
       // Act
       let fixed =
         run_rule(sample, no_float())
-        |> result.try(get_fixed_source(_, path: "src/shop/cart.gleam"))
+        |> try(get_fixed_source(_, path: "src/shop/cart.gleam"))
 
       // Assert
       fixed

@@ -1,12 +1,12 @@
 //// The rule Functions.NoFixedOption: no `Option` parameter gets the same kind of value from each call.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/code.{no_fixed_option}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,23 +14,19 @@ pub fn tests() -> TestSuite {
     it("reports a parameter that each call gives None", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn send_welcome(to: String) -> Nil {",
-            "  send_mail(to, None)",
-            "}",
-            "",
-            "pub fn send_reset(to: String) -> Nil {",
-            "  to |> send_mail(None)",
-            "}",
-            "",
-            "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn send_welcome(to: String) -> Nil {",
+          "  send_mail(to, None)",
+          "}",
+          "",
+          "pub fn send_reset(to: String) -> Nil {",
+          "  to |> send_mail(None)",
+          "}",
+          "",
+          "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_fixed_option())
@@ -49,19 +45,15 @@ pub fn tests() -> TestSuite {
     it("reports a parameter that each call gives Some", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn send_welcome(to: String) -> Nil {",
-            "  send_mail(to, copy_to: Some(\"team\"))",
-            "}",
-            "",
-            "fn send_mail(to: String, copy_to copy_to: Option(String)) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn send_welcome(to: String) -> Nil {",
+          "  send_mail(to, copy_to: Some(\"team\"))",
+          "}",
+          "",
+          "fn send_mail(to: String, copy_to copy_to: Option(String)) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_fixed_option())
@@ -80,23 +72,19 @@ pub fn tests() -> TestSuite {
     it("accepts calls that give both", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn send_welcome(to: String) -> Nil {",
-            "  send_mail(to, None)",
-            "}",
-            "",
-            "pub fn send_team(to: String) -> Nil {",
-            "  send_mail(to, Some(\"team\"))",
-            "}",
-            "",
-            "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn send_welcome(to: String) -> Nil {",
+          "  send_mail(to, None)",
+          "}",
+          "",
+          "pub fn send_team(to: String) -> Nil {",
+          "  send_mail(to, Some(\"team\"))",
+          "}",
+          "",
+          "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_fixed_option())
@@ -110,19 +98,15 @@ pub fn tests() -> TestSuite {
     it("accepts a call that gives a variable", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn send_welcome(to: String, copy: Option(String)) -> Nil {",
-            "  send_mail(to, copy)",
-            "}",
-            "",
-            "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn send_welcome(to: String, copy: Option(String)) -> Nil {",
+          "  send_mail(to, copy)",
+          "}",
+          "",
+          "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_fixed_option())
@@ -136,19 +120,15 @@ pub fn tests() -> TestSuite {
     it("accepts a public function, which other modules call", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
-            "  Nil",
-            "}",
-            "",
-            "pub fn send_welcome(to: String) -> Nil {",
-            "  send_mail(to, None)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
+          "  Nil",
+          "}",
+          "",
+          "pub fn send_welcome(to: String) -> Nil {",
+          "  send_mail(to, None)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_fixed_option())
@@ -162,19 +142,15 @@ pub fn tests() -> TestSuite {
     it("accepts a function that the module passes as a value", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn send_all(to: List(String)) -> Nil {",
-            "  each(to, send_mail(_, None))",
-            "}",
-            "",
-            "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn send_all(to: List(String)) -> Nil {",
+          "  each(to, send_mail(_, None))",
+          "}",
+          "",
+          "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_fixed_option())
@@ -188,15 +164,11 @@ pub fn tests() -> TestSuite {
     it("accepts a private function that nothing calls", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_fixed_option())
@@ -210,19 +182,15 @@ pub fn tests() -> TestSuite {
     it("reports a call through a pipe into a capture", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn send_welcome(to: String) -> Nil {",
-            "  to |> send_mail(_, None)",
-            "}",
-            "",
-            "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn send_welcome(to: String) -> Nil {",
+          "  to |> send_mail(_, None)",
+          "}",
+          "",
+          "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_fixed_option())
@@ -243,20 +211,16 @@ pub fn tests() -> TestSuite {
     it("reports a shorthand label that gives None", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn send_welcome(to: String) -> Nil {",
-            "  let copy_to = None",
-            "  send_mail(to, copy_to:)",
-            "}",
-            "",
-            "fn send_mail(to: String, copy_to copy_to: Option(String)) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn send_welcome(to: String) -> Nil {",
+          "  let copy_to = None",
+          "  send_mail(to, copy_to:)",
+          "}",
+          "",
+          "fn send_mail(to: String, copy_to copy_to: Option(String)) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_fixed_option())
@@ -272,23 +236,19 @@ pub fn tests() -> TestSuite {
     it("accepts a pipe into an anonymous function", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn send_welcome(to: String) -> Nil {",
-            "  to |> fn(name) { send_mail(name, None) }",
-            "}",
-            "",
-            "pub fn send_team(to: String) -> Nil {",
-            "  send_mail(to, Some(\"team\"))",
-            "}",
-            "",
-            "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn send_welcome(to: String) -> Nil {",
+          "  to |> fn(name) { send_mail(name, None) }",
+          "}",
+          "",
+          "pub fn send_team(to: String) -> Nil {",
+          "  send_mail(to, Some(\"team\"))",
+          "}",
+          "",
+          "fn send_mail(to: String, copy_to: Option(String)) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_fixed_option())

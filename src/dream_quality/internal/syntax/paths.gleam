@@ -11,9 +11,17 @@ import glance.{
   type Clause, type Expression, type Function, type Span, And, BinaryOperator,
   Block, Case, Expression, Or,
 }
-import gleam/int.{sum}
-import gleam/list.{all, any, filter_map, fold, map}
+import gleam/int.{add, sum}
+import gleam/list.{all, any, filter_map, fold, length, map}
 import gleam/result
+
+/// The part that adds the most paths: the `case` with the most branches,
+/// or, with no `case`, the first `&&` or `||`. It is the part to move into
+/// a function of its own.
+pub type Part {
+  CasePart(at: Span)
+  ConditionPart(at: Span)
+}
 
 /// Whether the function only routes: its whole body is one `case`, its
 /// subjects have no branches, and each branch is one expression with no
@@ -24,6 +32,23 @@ pub fn is_router(function: Function) -> Bool {
       all(subjects, has_no_branches) && all(clauses, is_one_expression)
     _ -> False
   }
+}
+
+/// The paths of the function: 1, plus 1 for each extra branch of a `case`,
+/// each `&&` and each `||`, also in anonymous functions inside it.
+pub fn count_paths(function: Function) -> Int {
+  walk_body_expressions(function.body)
+  |> map(count_extra_paths)
+  |> sum
+  |> add(1)
+}
+
+/// The part of the function that adds the most paths, if it has one.
+pub fn get_largest_part(function: Function) -> Result(Part, Nil) {
+  walk_body_expressions(function.body)
+  |> filter_map(get_branching_part)
+  |> fold(Error(Nil), keep_larger)
+  |> result.map(get_part)
 }
 
 fn has_no_branches(subject: Expression) -> Bool {
@@ -57,43 +82,18 @@ fn is_case(expression: Expression) -> Bool {
   }
 }
 
-/// The paths of the function: 1, plus 1 for each extra branch of a `case`,
-/// each `&&` and each `||`, also in anonymous functions inside it.
-pub fn count_paths(function: Function) -> Int {
-  walk_body_expressions(function.body)
-  |> map(count_extra_paths)
-  |> sum
-  |> int.add(1)
-}
-
 fn count_extra_paths(expression: Expression) -> Int {
   case expression {
-    Case(clauses:, ..) -> list.length(clauses) - 1
+    Case(clauses:, ..) -> length(clauses) - 1
     BinaryOperator(name: And, ..) | BinaryOperator(name: Or, ..) -> 1
     _ -> 0
   }
 }
 
-/// The part that adds the most paths: the `case` with the most branches,
-/// or, with no `case`, the first `&&` or `||`. It is the part to move into
-/// a function of its own.
-pub type Part {
-  CasePart(at: Span)
-  ConditionPart(at: Span)
-}
-
-/// The part of the function that adds the most paths, if it has one.
-pub fn get_largest_part(function: Function) -> Result(Part, Nil) {
-  walk_body_expressions(function.body)
-  |> filter_map(get_branching_part)
-  |> fold(Error(Nil), keep_larger)
-  |> result.map(get_part)
-}
-
 fn get_branching_part(expression: Expression) -> Result(#(Int, Part), Nil) {
   case expression {
     Case(clauses:, location:, ..) ->
-      Ok(#(list.length(clauses) - 1, CasePart(location)))
+      Ok(#(length(clauses) - 1, CasePart(location)))
     BinaryOperator(name: And, location:, ..)
     | BinaryOperator(name: Or, location:, ..) ->
       Ok(#(1, ConditionPart(location)))

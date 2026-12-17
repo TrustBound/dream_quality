@@ -1,12 +1,12 @@
 //// The rule Types.NoPairedOptions: two `Option` fields are not always set together.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/code.{no_paired_options}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,23 +14,19 @@ pub fn tests() -> TestSuite {
     it("reports two fields that each place sets together", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub opaque type Order {",
-            "  Order(id: Int, paid_on: Option(String), receipt: Option(String))",
-            "}",
-            "",
-            "pub fn create_open(id: Int) -> Order {",
-            "  Order(id: id, paid_on: None, receipt: None)",
-            "}",
-            "",
-            "pub fn create_paid(id: Int, day: String) -> Order {",
-            "  Order(id, Some(day), Some(\"receipt\"))",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub opaque type Order {",
+          "  Order(id: Int, paid_on: Option(String), receipt: Option(String))",
+          "}",
+          "",
+          "pub fn create_open(id: Int) -> Order {",
+          "  Order(id: id, paid_on: None, receipt: None)",
+          "}",
+          "",
+          "pub fn create_paid(id: Int, day: String) -> Order {",
+          "  Order(id, Some(day), Some(\"receipt\"))",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_paired_options())
@@ -49,19 +45,15 @@ pub fn tests() -> TestSuite {
     it("accepts a place that sets one field and leaves the other empty", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "type Order {",
-            "  Order(paid_on: Option(String), receipt: Option(String))",
-            "}",
-            "",
-            "pub fn create_orders() -> List(Order) {",
-            "  [Order(None, None), Order(Some(\"day\"), None)]",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "type Order {",
+          "  Order(paid_on: Option(String), receipt: Option(String))",
+          "}",
+          "",
+          "pub fn create_orders() -> List(Order) {",
+          "  [Order(None, None), Order(Some(\"day\"), None)]",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_paired_options())
@@ -75,23 +67,19 @@ pub fn tests() -> TestSuite {
     it("accepts a place that gives a variable", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "type Order {",
-            "  Order(paid_on: Option(String), receipt: Option(String))",
-            "}",
-            "",
-            "pub fn create_order(day: Option(String)) -> Order {",
-            "  Order(day, None)",
-            "}",
-            "",
-            "pub fn create_empty() -> Order {",
-            "  Order(None, None)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "type Order {",
+          "  Order(paid_on: Option(String), receipt: Option(String))",
+          "}",
+          "",
+          "pub fn create_order(day: Option(String)) -> Order {",
+          "  Order(day, None)",
+          "}",
+          "",
+          "pub fn create_empty() -> Order {",
+          "  Order(None, None)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_paired_options())
@@ -105,23 +93,19 @@ pub fn tests() -> TestSuite {
     it("accepts a record update that sets one of the two", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "type Order {",
-            "  Order(paid_on: Option(String), receipt: Option(String))",
-            "}",
-            "",
-            "pub fn create_empty() -> Order {",
-            "  Order(None, None)",
-            "}",
-            "",
-            "pub fn pay(order: Order) -> Order {",
-            "  Order(..order, paid_on: Some(\"day\"))",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "type Order {",
+          "  Order(paid_on: Option(String), receipt: Option(String))",
+          "}",
+          "",
+          "pub fn create_empty() -> Order {",
+          "  Order(None, None)",
+          "}",
+          "",
+          "pub fn pay(order: Order) -> Order {",
+          "  Order(..order, paid_on: Some(\"day\"))",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_paired_options())
@@ -135,19 +119,15 @@ pub fn tests() -> TestSuite {
     it("accepts a public type, which users can build", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub type Order {",
-            "  Order(paid_on: Option(String), receipt: Option(String))",
-            "}",
-            "",
-            "pub fn create_empty() -> Order {",
-            "  Order(None, None)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub type Order {",
+          "  Order(paid_on: Option(String), receipt: Option(String))",
+          "}",
+          "",
+          "pub fn create_empty() -> Order {",
+          "  Order(None, None)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_paired_options())
@@ -161,23 +141,19 @@ pub fn tests() -> TestSuite {
     it("accepts a constructor that the module passes as a value", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "type Order {",
-            "  Order(paid_on: Option(String), receipt: Option(String))",
-            "}",
-            "",
-            "pub fn create_empty() -> Order {",
-            "  Order(None, None)",
-            "}",
-            "",
-            "pub fn get_builder() -> fn(Option(String), Option(String)) -> Order {",
-            "  Order",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "type Order {",
+          "  Order(paid_on: Option(String), receipt: Option(String))",
+          "}",
+          "",
+          "pub fn create_empty() -> Order {",
+          "  Order(None, None)",
+          "}",
+          "",
+          "pub fn get_builder() -> fn(Option(String), Option(String)) -> Order {",
+          "  Order",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_paired_options())
@@ -193,23 +169,19 @@ pub fn tests() -> TestSuite {
       fn() {
         // Arrange
         let sample =
-          snapshots.create_kit_sample_with(
-            name: "shop",
-            kind: dream_quality.Source,
-            lines: [
-              "type Order {",
-              "  Order(Int, paid_on: Option(String), receipt: Option(String))",
-              "}",
-              "",
-              "pub fn create_empty() -> Order {",
-              "  Order(1, None, None)",
-              "}",
-              "",
-              "pub fn create_paid() -> Order {",
-              "  Order(2, paid_on: Some(\"day\"), receipt: Some(\"receipt\"))",
-              "}",
-            ],
-          )
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "type Order {",
+            "  Order(Int, paid_on: Option(String), receipt: Option(String))",
+            "}",
+            "",
+            "pub fn create_empty() -> Order {",
+            "  Order(1, None, None)",
+            "}",
+            "",
+            "pub fn create_paid() -> Order {",
+            "  Order(2, paid_on: Some(\"day\"), receipt: Some(\"receipt\"))",
+            "}",
+          ])
 
         // Act
         let problems = run_rule(sample, no_paired_options())

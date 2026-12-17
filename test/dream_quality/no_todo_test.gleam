@@ -1,12 +1,12 @@
 //// The rule Lint.NoTodo: the code has no `todo`.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/code.{no_todo}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,11 +14,11 @@ pub fn tests() -> TestSuite {
     it("reports a function that is not written yet", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub fn get_price() -> Int {", "  todo", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_price() -> Int {",
+          "  todo",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_todo())
@@ -37,11 +37,11 @@ pub fn tests() -> TestSuite {
     it("reports a todo with a message", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub fn get_price() -> Int {", "  todo as \"later\"", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_price() -> Int {",
+          "  todo as \"later\"",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_todo())
@@ -60,15 +60,11 @@ pub fn tests() -> TestSuite {
     it("accepts the word todo in a name and in a text", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn count_todos(todo_list: List(String)) -> String {",
-            "  \"todo\"",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn count_todos(todo_list: List(String)) -> String {",
+          "  \"todo\"",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_todo())

@@ -8,18 +8,21 @@ import dream_quality.{
   Safe, Unsafe,
 }
 import dream_quality/internal/fix/edits.{apply_edits}
-import gleam/dict.{type Dict}
+import gleam/dict.{type Dict, get, insert}
 import gleam/int.{to_string}
 import gleam/list.{
-  any, contains, filter, filter_map, flat_map, fold, group, length, map, sort,
-  unique,
+  any, append, contains, filter, filter_map, find, flat_map, fold, group, length,
+  map, partition, sort, try_each, try_map, unique,
 }
 import gleam/order.{type Order}
 import gleam/result.{try}
-import gleam/set.{type Set}
+import gleam/set.{type Set, from_list, size, union}
 import gleam/string.{join, split, starts_with, trim}
-import simplifile
-import tom
+import simplifile.{
+  type FileError, copy_directory, copy_file, create_directory_all, delete,
+  delete_all, is_directory, is_file, read, read_directory, rename, write,
+}
+import tom.{type Toml, get_string, parse}
 
 /// What the command line asks of `fix`.
 pub type FixFlags {
@@ -155,7 +158,7 @@ fn run_in_copy(
     use Nil <- try(write_files(run, rounds))
     Ok(#(rounds, proof))
   }
-  let _ = simplifile.delete(copy)
+  let _ = delete(copy)
   case result {
     Ok(#(rounds, proof)) ->
       FixOutcome(exit_code: 0, output: format_made(flags, rounds:, proof:))
@@ -200,19 +203,17 @@ fn is_allowed(candidate: ProblemFix, flags: FixFlags) -> Bool {
 /// Copies the package without its build and its Git folder, and then the
 /// downloaded packages, so the copy builds with no download.
 fn copy_package(root: String, copy: String) -> Result(Nil, FixError) {
-  use Nil <- try(map_file_error(simplifile.create_directory_all(copy), copy))
-  use entries <- try(map_file_error(simplifile.read_directory(root), root))
+  use Nil <- try(map_file_error(create_directory_all(copy), copy))
+  use entries <- try(map_file_error(read_directory(root), root))
   use _ <- try(
     entries
     |> filter(is_copied_entry)
-    |> list.try_map(copy_entry(_, root, copy)),
+    |> try_map(copy_entry(_, root, copy)),
   )
-  case
-    simplifile.is_directory(root <> "/build/packages") |> result.unwrap(False)
-  {
+  case is_directory(root <> "/build/packages") |> result.unwrap(False) {
     True ->
       map_file_error(
-        simplifile.copy_directory(
+        copy_directory(
           at: root <> "/build/packages",
           to: copy <> "/build/packages",
         ),
@@ -233,35 +234,35 @@ fn copy_entry(
 ) -> Result(Nil, FixError) {
   let from = root <> "/" <> entry
   let to = copy <> "/" <> entry
-  let copied = case simplifile.is_directory(from) |> result.unwrap(False) {
-    True -> simplifile.copy_directory(at: from, to:)
-    False -> simplifile.copy_file(at: from, to:)
+  let copied = case is_directory(from) |> result.unwrap(False) {
+    True -> copy_directory(at: from, to:)
+    False -> copy_file(at: from, to:)
   }
   map_file_error(copied, from)
 }
 
 fn map_file_error(
-  result: Result(a, simplifile.FileError),
+  result: Result(a, FileError),
   path: String,
 ) -> Result(a, FixError) {
   result.replace_error(result, CopyFailed(path))
 }
 
 fn read_package_name(copy: String) -> String {
-  simplifile.read(copy <> "/gleam.toml")
+  read(copy <> "/gleam.toml")
   |> result.replace_error(Nil)
   |> result.try(parse_package_name)
   |> result.unwrap("")
 }
 
 fn parse_package_name(text: String) -> Result(String, Nil) {
-  tom.parse(text)
+  parse(text)
   |> result.replace_error(Nil)
   |> result.try(get_toml_name)
 }
 
-fn get_toml_name(toml: Dict(String, tom.Toml)) -> Result(String, Nil) {
-  tom.get_string(toml, ["name"]) |> result.replace_error(Nil)
+fn get_toml_name(toml: Dict(String, Toml)) -> Result(String, Nil) {
+  get_string(toml, ["name"]) |> result.replace_error(Nil)
 }
 
 // --- The proofs -------------------------------------------------------------
@@ -284,7 +285,7 @@ fn build_copy(
   run: FixRun,
   error: fn(String) -> FixError,
 ) -> Result(String, FixError) {
-  let _ = simplifile.delete(run.copy <> "/build/dev/erlang/" <> run.package)
+  let _ = delete(run.copy <> "/build/dev/erlang/" <> run.package)
   let #(status, output) = run_gleam(run, ["build"])
   use <- check_status(status, error(output))
   Ok(output)
@@ -311,7 +312,7 @@ fn export_interface(run: FixRun, name: String) -> Result(String, FixError) {
   let #(status, output) =
     run_gleam(run, ["export", "package-interface", "--out", path])
   use <- check_status(status, BuildFailed(output))
-  simplifile.read(path) |> result.replace_error(BuildFailed(output))
+  read(path) |> result.replace_error(BuildFailed(output))
 }
 
 fn run_gleam(run: FixRun, arguments: List(String)) -> #(Int, String) {
@@ -349,7 +350,7 @@ fn check_result(
 /// of coverage or of a stack trace does. So the tests must pass.
 fn check_tests(run: FixRun, rounds: Rounds) -> Result(TestProof, FixError) {
   let test_module = run.copy <> "/test/" <> run.package <> "_test.gleam"
-  case rounds.made, simplifile.is_file(test_module) {
+  case rounds.made, is_file(test_module) {
     [], _ -> Ok(NothingToTest)
     _, Ok(True) -> run_tests(run)
     _, _ -> Ok(NoTestModule)
@@ -404,7 +405,7 @@ fn check_problems(
   last: List(FileOutcome),
 ) -> Result(Nil, FixError) {
   let before = count_problems(first)
-  case list.find(dict.to_list(count_problems(last)), has_risen(_, before)) {
+  case find(dict.to_list(count_problems(last)), has_risen(_, before)) {
     Ok(#(#(path, rule), _)) -> Error(ProblemsRose(path:, rule:))
     Error(Nil) -> Ok(Nil)
   }
@@ -414,7 +415,7 @@ fn has_risen(
   entry: #(#(String, String), Int),
   before: Dict(#(String, String), Int),
 ) -> Bool {
-  entry.1 > result.unwrap(dict.get(before, entry.0), 0)
+  entry.1 > result.unwrap(get(before, entry.0), 0)
 }
 
 /// The number of problems of each file and rule.
@@ -437,20 +438,20 @@ fn add_count(
   counts: Dict(#(String, String), Int),
   key: #(String, String),
 ) -> Dict(#(String, String), Int) {
-  dict.insert(counts, key, result.unwrap(dict.get(counts, key), 0) + 1)
+  insert(counts, key, result.unwrap(get(counts, key), 0) + 1)
 }
 
 /// Each changed file has the same comment lines as before, in any order.
 fn check_comments(run: FixRun, paths: List(String)) -> Result(Nil, FixError) {
-  case list.find(paths, has_other_comments(run, _)) {
+  case find(paths, has_other_comments(run, _)) {
     Ok(path) -> Error(CommentsChanged(path))
     Error(Nil) -> Ok(Nil)
   }
 }
 
 fn has_other_comments(run: FixRun, path: String) -> Bool {
-  let before = simplifile.read(run.root <> "/" <> path) |> result.unwrap("")
-  let after = simplifile.read(run.copy <> "/" <> path) |> result.unwrap("")
+  let before = read(run.root <> "/" <> path) |> result.unwrap("")
+  let after = read(run.copy <> "/" <> path) |> result.unwrap("")
   get_comment_lines(before) != get_comment_lines(after)
 }
 
@@ -493,11 +494,11 @@ fn check_new_files(run: FixRun, rounds: Rounds) -> Rounds {
     |> map(get_candidate_path)
     |> unique
     |> filter(is_new_file(_, rounds))
-    |> list.partition(is_formatted(run, _))
+    |> partition(is_formatted(run, _))
   Rounds(
     ..rounds,
-    formatted: set.union(rounds.formatted, set.from_list(formatted)),
-    held: list.append(rounds.held, map(held, hold_unformatted)),
+    formatted: union(rounds.formatted, from_list(formatted)),
+    held: append(rounds.held, map(held, hold_unformatted)),
   )
 }
 
@@ -540,24 +541,22 @@ fn run_round(
     |> group(get_candidate_path)
     |> dict.to_list
     |> map(choose_file_fixes)
-    |> list.try_map(apply_file_fixes(_, run)),
+    |> try_map(apply_file_fixes(_, run)),
   )
-  let #(written, overlapping) = list.partition(applied, is_written)
+  let #(written, overlapping) = partition(applied, is_written)
   let written = map(written, get_applied_chosen)
   let held = map(overlapping, hold_overlapping)
   let paths = map(written, get_chosen_path)
   let _ = run_gleam(run, ["format", ..paths])
   let outcomes = run.check(run.copy)
-  use Nil <- try(
-    list.try_each(written, check_removed(_, rounds.outcomes, outcomes)),
-  )
+  use Nil <- try(try_each(written, check_removed(_, rounds.outcomes, outcomes)))
   Ok(
     Rounds(
       ..rounds,
       outcomes:,
-      made: list.append(rounds.made, flat_map(written, get_made)),
-      changed: set.union(rounds.changed, set.from_list(paths)),
-      held: list.append(rounds.held, held),
+      made: append(rounds.made, flat_map(written, get_made)),
+      changed: union(rounds.changed, from_list(paths)),
+      held: append(rounds.held, held),
     ),
   )
 }
@@ -623,12 +622,10 @@ fn get_fix_edits(candidate: ProblemFix) -> List(Edit) {
 /// Writes the edits of a file in the copy.
 fn apply_file_fixes(chosen: Chosen, run: FixRun) -> Result(Applied, FixError) {
   let path = run.copy <> "/" <> chosen.path
-  use text <- try(
-    simplifile.read(path) |> result.replace_error(FileFailed(chosen.path)),
-  )
+  use text <- try(read(path) |> result.replace_error(FileFailed(chosen.path)))
   case apply_edits(text, flat_map(chosen.fixes, get_fix_edits)) {
     Ok(fixed) ->
-      simplifile.write(to: path, contents: fixed)
+      write(to: path, contents: fixed)
       |> result.replace(Written(chosen))
       |> result.replace_error(FileFailed(chosen.path))
     Error(Nil) -> Ok(Overlapping(chosen))
@@ -642,8 +639,8 @@ fn check_removed(
   after after: List(FileOutcome),
 ) -> Result(Nil, FixError) {
   let key = #(chosen.path, chosen.rule)
-  let old = dict.get(count_problems(before), key) |> result.unwrap(0)
-  let new = dict.get(count_problems(after), key) |> result.unwrap(0)
+  let old = get(count_problems(before), key) |> result.unwrap(0)
+  let new = get(count_problems(after), key) |> result.unwrap(0)
   case new < old {
     True -> Ok(Nil)
     False -> Error(FixKeptProblem(path: chosen.path, rule: chosen.rule))
@@ -682,10 +679,10 @@ fn write_files(run: FixRun, rounds: Rounds) -> Result(Nil, FixError) {
 /// written, the run removes them all, so it writes nothing. Then a rename
 /// puts each one in place.
 fn write_all(run: FixRun, paths: List(String)) -> Result(Nil, FixError) {
-  case list.try_each(paths, write_beside(run, _)) {
-    Ok(Nil) -> list.try_each(paths, put_in_place(run, _))
+  case try_each(paths, write_beside(run, _)) {
+    Ok(Nil) -> try_each(paths, put_in_place(run, _))
     Error(error) -> {
-      let _ = simplifile.delete_all(map(paths, get_beside_path(run, _)))
+      let _ = delete_all(map(paths, get_beside_path(run, _)))
       Error(error)
     }
   }
@@ -696,15 +693,12 @@ fn get_beside_path(run: FixRun, path: String) -> String {
 }
 
 fn write_beside(run: FixRun, path: String) -> Result(Nil, FixError) {
-  simplifile.copy_file(
-    at: run.copy <> "/" <> path,
-    to: get_beside_path(run, path),
-  )
+  copy_file(at: run.copy <> "/" <> path, to: get_beside_path(run, path))
   |> result.replace_error(FileFailed(path))
 }
 
 fn put_in_place(run: FixRun, path: String) -> Result(Nil, FixError) {
-  simplifile.rename(at: get_beside_path(run, path), to: run.root <> "/" <> path)
+  rename(at: get_beside_path(run, path), to: run.root <> "/" <> path)
   |> result.replace_error(FileFailed(path))
 }
 
@@ -743,7 +737,7 @@ fn format_made(
   let count =
     format_count(length(rounds.made), "problem", "problems")
     <> " in "
-    <> format_count(set.size(rounds.changed), "file", "files")
+    <> format_count(size(rounds.changed), "file", "files")
   let head = case flags.show, rounds.made {
     _, [] -> "No fix was made."
     True, _ ->
@@ -753,8 +747,8 @@ fn format_made(
     False, _ -> "Fixed " <> count <> ":"
   }
   [head, ..map(rounds.made, format_one_made)]
-  |> list.append(format_held(rounds.held))
-  |> list.append(["", ..format_proof(rounds, proof)])
+  |> append(format_held(rounds.held))
+  |> append(["", ..format_proof(rounds, proof)])
   |> join("\n")
 }
 

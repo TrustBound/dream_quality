@@ -1,12 +1,12 @@
 //// The rule Modules.InternalFolders: a hidden module is in the folder of its job.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/modules.{internal_folders}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,9 +14,9 @@ pub fn tests() -> TestSuite {
     it("reports a module directly in internal", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
+        create_kit_sample_with(
           name: "shop/internal/codec",
-          kind: dream_quality.Source,
+          kind: Source,
           lines: ["pub fn encode() -> Int {", "  0", "}"],
         )
 
@@ -37,9 +37,9 @@ pub fn tests() -> TestSuite {
     it("accepts a module in a folder of its job", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
+        create_kit_sample_with(
           name: "shop/internal/codec/price",
-          kind: dream_quality.Source,
+          kind: Source,
           lines: ["pub fn encode() -> Int {", "  0", "}"],
         )
 
@@ -55,9 +55,9 @@ pub fn tests() -> TestSuite {
     it("accepts a folder named internal deeper in the package", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
+        create_kit_sample_with(
           name: "shop/web/internal/codec",
-          kind: dream_quality.Source,
+          kind: Source,
           lines: ["pub fn encode() -> Int {", "  0", "}"],
         )
 

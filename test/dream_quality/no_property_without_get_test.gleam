@@ -1,12 +1,12 @@
 //// The rule Naming.NoPropertyWithoutGet: a function that reads a field starts with `get_`.
 
-import dream_quality
+import dream_quality.{Source, Test}
 import dream_quality/rules/names.{no_property_without_get}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,15 +14,11 @@ pub fn tests() -> TestSuite {
     it("reports a function named after the type and the field it reads", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn cookie_name(cookie: Cookie) -> String {",
-            "  cookie.name",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn cookie_name(cookie: Cookie) -> String {",
+          "  cookie.name",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_property_without_get())
@@ -41,15 +37,11 @@ pub fn tests() -> TestSuite {
     it("splits a type name of two words", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn cookie_jar_size(jar: CookieJar) -> Int {",
-            "  jar.size",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn cookie_jar_size(jar: CookieJar) -> Int {",
+          "  jar.size",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_property_without_get())
@@ -68,15 +60,11 @@ pub fn tests() -> TestSuite {
     it("accepts a name that starts with get_", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_cookie_name(cookie: Cookie) -> String {",
-            "  cookie.name",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_cookie_name(cookie: Cookie) -> String {",
+          "  cookie.name",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_property_without_get())
@@ -90,15 +78,11 @@ pub fn tests() -> TestSuite {
     it("accepts a function that does more than read the field", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn cookie_name(cookie: Cookie) -> String {",
-            "  string.uppercase(cookie.name)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn cookie_name(cookie: Cookie) -> String {",
+          "  string.uppercase(cookie.name)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_property_without_get())
@@ -112,15 +96,11 @@ pub fn tests() -> TestSuite {
     it("accepts a name that is not the type and the field", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn label(cookie: Cookie) -> String {",
-            "  cookie.name",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn label(cookie: Cookie) -> String {",
+          "  cookie.name",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_property_without_get())
@@ -136,15 +116,11 @@ pub fn tests() -> TestSuite {
     it("accepts a private function", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "fn cookie_name(cookie: Cookie) -> String {",
-            "  cookie.name",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "fn cookie_name(cookie: Cookie) -> String {",
+          "  cookie.name",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_property_without_get())
@@ -158,15 +134,11 @@ pub fn tests() -> TestSuite {
     it("accepts a test file", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop_test",
-          kind: dream_quality.Test,
-          lines: [
-            "pub fn cookie_name(cookie: Cookie) -> String {",
-            "  cookie.name",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop_test", kind: Test, lines: [
+          "pub fn cookie_name(cookie: Cookie) -> String {",
+          "  cookie.name",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_property_without_get())

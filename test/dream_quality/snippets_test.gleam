@@ -6,7 +6,7 @@ import dream_quality.{
   type LintReport, type Problem, type Rule, byte_to_position, run_rules_on_file,
   run_rules_on_file_at, validate_rules,
 }
-import dream_quality/internal/cli.{CliOutcome}
+import dream_quality/internal/cli.{CliOutcome, run_with}
 import dream_quality/rules/code.{few_parameters}
 import dream_quality/severity.{Warn}
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
@@ -14,7 +14,7 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/packages.{create_package_with}
 import fixtures/rule_sets.{get_core_rules}
-import gleam/list
+import gleam/list.{map}
 import gleam/result
 import snippets/lint_one_file.{get_rule_names_in_file}
 import snippets/no_float_total.{no_float_total}
@@ -264,7 +264,7 @@ pub fn tests() -> TestSuite {
         // Assert
         let assert Ok(report) = result
         report.problems
-        |> list.map(fn(problem) { #(problem.rule, problem.severity) })
+        |> map(fn(problem) { #(problem.rule, problem.severity) })
         |> should
         |> be_equal([#("Team.LongFunctionName", Warn)])
         |> or_fail_with("Expected one warning for the long public name")
@@ -325,7 +325,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let result = cli.run_with([root], get_standards_with_copies())
+        let result = run_with([root], get_standards_with_copies())
 
         // Assert
         result
@@ -358,7 +358,7 @@ pub fn tests() -> TestSuite {
             ])
 
           // Act
-          let result = cli.run_with([root], get_team_standards())
+          let result = run_with([root], get_team_standards())
 
           // Assert
           result
@@ -397,7 +397,7 @@ fn get_rules_and_lines_with(
       "src/" <> name <> ".gleam",
       rules,
     )
-  list.map(report.problems, get_rule_and_line(_, report.source))
+  map(report.problems, get_rule_and_line(_, report.source))
 }
 
 fn get_rule_and_line(problem: Problem, source: String) -> #(String, Int) {
@@ -406,7 +406,7 @@ fn get_rule_and_line(problem: Problem, source: String) -> #(String, Int) {
 }
 
 fn get_messages(report: LintReport) -> List(String) {
-  list.map(report.problems, get_message)
+  map(report.problems, get_message)
 }
 
 fn get_message(problem: Problem) -> String {

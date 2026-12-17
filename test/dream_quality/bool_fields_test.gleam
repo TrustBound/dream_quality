@@ -1,12 +1,12 @@
 //// The rule Types.MaxBoolFields: a constructor has few `Bool` fields.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/code.{bool_fields}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,15 +14,11 @@ pub fn tests() -> TestSuite {
     it("reports a constructor with more Bool fields than the most", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub type Order {",
-            "  Order(is_paid: Bool, is_sent: Bool, is_open: Bool)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub type Order {",
+          "  Order(is_paid: Bool, is_sent: Bool, is_open: Bool)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, bool_fields(max_fields: 2))
@@ -41,15 +37,11 @@ pub fn tests() -> TestSuite {
     it("accepts a constructor with exactly the most Bool fields", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub type Order {",
-            "  Order(id: Int, is_paid: Bool, is_sent: Bool)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub type Order {",
+          "  Order(id: Int, is_paid: Bool, is_sent: Bool)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, bool_fields(max_fields: 2))
@@ -63,16 +55,12 @@ pub fn tests() -> TestSuite {
     it("counts each constructor apart", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub type Order {",
-            "  Open(is_paid: Bool, is_sent: Bool)",
-            "  Closed(is_paid: Bool, is_sent: Bool)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub type Order {",
+          "  Open(is_paid: Bool, is_sent: Bool)",
+          "  Closed(is_paid: Bool, is_sent: Bool)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, bool_fields(max_fields: 2))
@@ -86,15 +74,11 @@ pub fn tests() -> TestSuite {
     it("does not count a Bool inside another type", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub type Order {",
-            "  Order(a: Option(Bool), b: List(Bool), c: Bool)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub type Order {",
+          "  Order(a: Option(Bool), b: List(Bool), c: Bool)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, bool_fields(max_fields: 2))

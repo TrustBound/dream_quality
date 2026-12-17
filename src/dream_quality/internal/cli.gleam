@@ -14,36 +14,45 @@
 import dream_quality.{
   type Exception, type FileOutcome, type PackageFile, type Problem, type Rule,
   type RulePackage, type RuleRun, AllFiles, CheckedFile, CheckedText, Exception,
-  Problem, UncheckedFile,
+  Problem, UncheckedFile, get_exclude, get_include, get_input, get_package_rules,
+  get_severity, get_text_paths, run_rules_on_package, set_severity,
 }
 import dream_quality/internal/cli/arguments.{type Parsed}
 import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
 import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
 }
-import dream_quality/internal/discovery
-import dream_quality/internal/exception_rules
-import dream_quality/internal/fix/runner.{type FixFlags, FixFlags}
-import dream_quality/internal/glob
-import dream_quality/internal/report/agent
-import dream_quality/internal/report/explain
-import dream_quality/internal/report/sarif
-import dream_quality/internal/report/terminal
-import dream_quality/internal/report/usage
-import dream_quality/internal/rule_changes
+import dream_quality/internal/discovery.{get_package_root}
+import dream_quality/internal/exception_rules.{unused}
+import dream_quality/internal/fix/runner.{type FixFlags, FixFlags, run_fixes}
+import dream_quality/internal/glob.{is_match}
+import dream_quality/internal/report/agent.{format_agent}
+import dream_quality/internal/report/explain.{format_rule, format_unknown_rule}
+import dream_quality/internal/report/sarif.{format_sarif}
+import dream_quality/internal/report/terminal.{format_terminal}
+import dream_quality/internal/report/usage.{format_usage}
+import dream_quality/internal/rule_changes.{get_rule_changes}
 import dream_quality/internal/rule_files
-import dream_quality/reporter.{type Reporter}
+import dream_quality/reporter.{type Reporter, create_reporter, format_result}
 import dream_quality/result.{
   type Diagnostic, type RuleResult, type RunResult, Diagnostic, RuleResult,
-} as run_result
-import dream_quality/severity
+  create_run_result, get_exit_code, set_exceptions, set_exceptions_listed,
+  set_off_rules, set_quiet, set_rule_changes, set_rules_not_run, set_timed,
+  set_warn_fails,
+} as _
+import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
-import gleam/list
+import gleam/list.{
+  any, append, count, filter, filter_map, find, flat_map, flatten, fold, reverse,
+  sort, unique,
+}
 import gleam/option.{type Option, None, Some}
-import gleam/order
-import gleam/result
-import gleam/string
-import simplifile
+import gleam/order.{type Order}
+import gleam/result.{map_error, partition, try, unwrap}
+import gleam/string.{
+  compare, concat, drop_start, join, length, starts_with, to_graphemes,
+}
+import simplifile.{is_file}
 
 /// One run's result: the process exit code and the output to print.
 pub type CliOutcome {
@@ -71,25 +80,45 @@ type Request {
   )
 }
 
-/// A request for the reporter alone, for a run that stops before it reads
-/// a file.
-fn create_plain_request(chosen: Reporter) -> Request {
-  Request(
-    reporter: chosen,
-    quiet: False,
-    timed: False,
-    exceptions: False,
-    only: [],
-    fix: None,
-  )
-}
-
 /// The lint so far: the problems, the exceptions and the diagnostics.
 type LintRun {
   LintRun(
     problems: List(Problem),
     exceptions: List(Exception),
     diagnostics: List(Diagnostic),
+  )
+}
+
+/// What every step of a run over one package shares.
+type PackageRun {
+  PackageRun(
+    root: String,
+    standards: Standards,
+    rules: List(Rule),
+    request: Request,
+  )
+}
+
+/// The files of a run, and what the run found on the way to them.
+type RunFiles {
+  RunFiles(
+    files: List(PackageFile),
+    expansion: Expansion,
+    walked: Expansion,
+    texts: TextFiles,
+    package_files: List(String),
+    checked: List(String),
+  )
+}
+
+/// The texts of the run: each as a file, the diagnostics of the texts
+/// that it cannot read, and the paths of the texts inside the paths of the
+/// run, which report problems.
+type TextFiles {
+  TextFiles(
+    files: List(PackageFile),
+    diagnostics: List(Diagnostic),
+    shown: List(String),
   )
 }
 
@@ -121,6 +150,19 @@ pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
   }
 }
 
+/// A request for the reporter alone, for a run that stops before it reads
+/// a file.
+fn create_plain_request(chosen: Reporter) -> Request {
+  Request(
+    reporter: chosen,
+    quiet: False,
+    timed: False,
+    exceptions: False,
+    only: [],
+    fix: None,
+  )
+}
+
 /// The reporter that the arguments ask for, also when they do not parse:
 /// the reporter that a `--reporter=<name>` before the separator names when
 /// the name is known, and else the terminal. So a run that stops on a wrong
@@ -131,10 +173,10 @@ fn get_requested_reporter(
 ) -> Reporter {
   let #(before, _) = arguments.parse_separator(arguments)
   before
-  |> list.filter_map(get_reporter_value)
-  |> list.filter_map(find_reporter(_, standards))
+  |> filter_map(get_reporter_value)
+  |> filter_map(find_reporter(_, standards))
   |> list.first
-  |> result.unwrap(get_terminal_reporter())
+  |> unwrap(get_terminal_reporter())
 }
 
 fn get_reporter_value(argument: String) -> Result(String, Nil) {
@@ -157,19 +199,19 @@ fn get_known_reporters(standards: Standards) -> List(Reporter) {
 }
 
 fn get_terminal_reporter() -> Reporter {
-  reporter.create_reporter(name: "terminal", format: terminal.format_terminal)
+  create_reporter(name: "terminal", format: format_terminal)
 }
 
 fn get_agent_reporter() -> Reporter {
-  reporter.create_reporter(name: "agent", format: agent.format_agent)
+  create_reporter(name: "agent", format: format_agent)
 }
 
 fn get_sarif_reporter() -> Reporter {
-  reporter.create_reporter(name: "sarif", format: sarif.format_sarif)
+  create_reporter(name: "sarif", format: format_sarif)
 }
 
 fn find_reporter(name: String, standards: Standards) -> Result(Reporter, Nil) {
-  list.find(get_known_reporters(standards), has_reporter_name(_, name))
+  find(get_known_reporters(standards), has_reporter_name(_, name))
 }
 
 fn has_reporter_name(chosen: Reporter, name: String) -> Bool {
@@ -181,7 +223,7 @@ fn has_reporter_name(chosen: Reporter, name: String) -> Bool {
 /// it resolves to.
 fn run_parsed(parsed: Parsed, standards: Standards) -> CliOutcome {
   case parsed.help, parsed.explain {
-    True, _ -> CliOutcome(exit_code: 0, output: usage.format_usage())
+    True, _ -> CliOutcome(exit_code: 0, output: format_usage())
     False, True -> run_explain(parsed.names, standards)
     False, False -> run_checked(parsed, standards)
   }
@@ -192,12 +234,12 @@ fn run_parsed(parsed: Parsed, standards: Standards) -> CliOutcome {
 /// unknown option.
 fn run_explain(names: List(String), standards: Standards) -> CliOutcome {
   let rules = standards.get_rules(standards)
-  let name = string.concat(names)
-  case list.find(rules, has_name(_, name)) {
-    Ok(rule) -> CliOutcome(exit_code: 0, output: explain.format_rule(rule))
+  let name = concat(names)
+  case find(rules, has_name(_, name)) {
+    Ok(rule) -> CliOutcome(exit_code: 0, output: format_rule(rule))
     Error(Nil) ->
       stop_run(create_plain_request(get_terminal_reporter()), standards, [
-        create_message_diagnostic(explain.format_unknown_rule(name, rules)),
+        create_message_diagnostic(format_unknown_rule(name, rules)),
       ])
   }
 }
@@ -221,13 +263,13 @@ fn run_checked(parsed: Parsed, standards: Standards) -> CliOutcome {
       fix: get_fix_flags(parsed),
     )
   let problems =
-    list.flatten([
+    flatten([
       get_rule_problems(standards),
       get_reporter_problems(standards),
       output_problems,
       get_only_problems(parsed.only, rules),
     ])
-  case problems, list.any(rules, is_checking_rule) {
+  case problems, any(rules, is_checking_rule) {
     [], True -> run_discovered(request, standards, parsed.paths)
     [], False -> stop_run(request, standards, [diagnostics.no_rule_diagnostic])
     _, _ -> stop_run(request, standards, problems)
@@ -278,7 +320,7 @@ fn resolve_reporter(
         "unknown reporter: "
         <> name
         <> ". The reporters are "
-        <> string.join(
+        <> join(
           list.map(get_known_reporters(standards), reporter.get_name),
           ", ",
         ),
@@ -292,11 +334,11 @@ fn resolve_reporter(
 /// has.
 fn get_reporter_problems(standards: Standards) -> List(Diagnostic) {
   let names = list.map(standards.get_reporters(standards), reporter.get_name)
-  list.flatten([
-    list.filter_map(names, get_reporter_name_problem),
+  flatten([
+    filter_map(names, get_reporter_name_problem),
     names
-      |> list.filter(is_repeated(_, names))
-      |> list.unique
+      |> filter(is_repeated(_, names))
+      |> unique
       |> list.map(create_repeated_reporter_diagnostic),
   ])
 }
@@ -320,7 +362,7 @@ fn get_reporter_name_problem(name: String) -> Result(Diagnostic, Nil) {
 }
 
 fn is_reporter_name(name: String) -> Bool {
-  name != "" && list.all(string.to_graphemes(name), is_reporter_character)
+  name != "" && list.all(to_graphemes(name), is_reporter_character)
 }
 
 fn is_reporter_character(character: String) -> Bool {
@@ -331,7 +373,7 @@ fn is_reporter_character(character: String) -> Bool {
 }
 
 fn is_repeated(name: String, names: List(String)) -> Bool {
-  list.count(names, is_same_text(_, name)) > 1
+  count(names, is_same_text(_, name)) > 1
 }
 
 fn is_same_text(a: String, b: String) -> Bool {
@@ -357,18 +399,18 @@ fn get_only_problems(
 }
 
 fn get_only_rule_problems(name: String, rules: List(Rule)) -> List(Diagnostic) {
-  case list.find(rules, has_name(_, name)) {
+  case find(rules, has_name(_, name)) {
     Ok(rule) -> get_off_only_problems(rule)
     Error(Nil) -> [
       create_message_diagnostic(
-        "--only names an " <> explain.format_unknown_rule(name, rules),
+        "--only names an " <> format_unknown_rule(name, rules),
       ),
     ]
   }
 }
 
 fn get_off_only_problems(rule: Rule) -> List(Diagnostic) {
-  case is_on(rule), dream_quality.get_name(rule) == exception_rules.unused {
+  case is_on(rule), dream_quality.get_name(rule) == unused {
     True, True -> [
       create_message_diagnostic(
         "--only cannot run Exceptions.Unused alone: it finds an exception that covers no problem of its rule, so that rule must run too. Run --only with the rule of the exception, and Exceptions.Unused runs with it",
@@ -410,24 +452,24 @@ fn create_result(
   lint lint: LintRun,
 ) -> RunResult {
   let all = standards.get_rules(standards)
-  run_result.create_run_result(
+  create_run_result(
     rules: rules,
     problems: lint.problems,
     diagnostics: lint.diagnostics,
   )
-  |> run_result.set_rule_changes(rule_changes.get_rule_changes(standards))
-  |> run_result.set_exceptions(lint.exceptions)
-  |> run_result.set_exceptions_listed(request.exceptions)
-  |> run_result.set_off_rules(get_off_names(all))
-  |> run_result.set_rules_not_run(get_names_not_run(all, request.only))
-  |> run_result.set_warn_fails(standards.get_warn_fails(standards))
-  |> run_result.set_quiet(request.quiet)
-  |> run_result.set_timed(request.timed)
+  |> set_rule_changes(get_rule_changes(standards))
+  |> set_exceptions(lint.exceptions)
+  |> set_exceptions_listed(request.exceptions)
+  |> set_off_rules(get_off_names(all))
+  |> set_rules_not_run(get_names_not_run(all, request.only))
+  |> set_warn_fails(standards.get_warn_fails(standards))
+  |> set_quiet(request.quiet)
+  |> set_timed(request.timed)
 }
 
 fn get_off_names(rules: List(Rule)) -> List(String) {
   rules
-  |> list.filter(is_off)
+  |> filter(is_off)
   |> list.map(dream_quality.get_name)
 }
 
@@ -438,12 +480,12 @@ fn is_off(rule: Rule) -> Bool {
 /// With `--only` for a rule that is on, each other rule that is on did
 /// not run, except the rules of the exceptions that run with it.
 fn get_names_not_run(rules: List(Rule), only: List(String)) -> List(String) {
-  case only, list.any(rules, is_on_with_name(_, only)) {
+  case only, any(rules, is_on_with_name(_, only)) {
     [name], True ->
       rules
-      |> list.filter(is_on)
+      |> filter(is_on)
       |> list.map(dream_quality.get_name)
-      |> list.filter(is_left_out(_, get_only_names(name)))
+      |> filter(is_left_out(_, get_only_names(name)))
     _, _ -> []
   }
 }
@@ -477,13 +519,13 @@ fn is_checking_rule(rule: Rule) -> Bool {
 /// The output and the exit code of a result.
 fn finish_run(run: RunResult, request: Request) -> CliOutcome {
   CliOutcome(
-    exit_code: run_result.get_exit_code(run),
-    output: reporter.format_result(request.reporter, run),
+    exit_code: get_exit_code(run),
+    output: format_result(request.reporter, run),
   )
 }
 
 fn is_on(rule: Rule) -> Bool {
-  dream_quality.get_severity(rule) != severity.Off
+  get_severity(rule) != Off
 }
 
 /// Canonicalizes the targets, finds the package, then lints every file they
@@ -499,9 +541,9 @@ fn run_discovered(
     list.map(paths, join_to_folder(folder, _)) |> list.map(get_canonical_path)
   let rules = get_run_rules(standards.get_rules(standards), request.only)
   let found = {
-    use Nil <- result.try(check_root(folder))
-    discovery.get_package_root(get_discovery_paths(paths, folder))
-    |> result.map_error(diagnostics.format_discovery_error)
+    use Nil <- try(check_root(folder))
+    get_package_root(get_discovery_paths(paths, folder))
+    |> map_error(diagnostics.format_discovery_error)
   }
   case found {
     Error(diagnostic) -> stop_run(request, standards, [diagnostic])
@@ -513,7 +555,7 @@ fn run_discovered(
 /// The root of `set_root` must be the folder of a package, with its own
 /// gleam.toml.
 fn check_root(folder: String) -> Result(Nil, Diagnostic) {
-  case folder, discovery.get_package_root([folder]) {
+  case folder, get_package_root([folder]) {
     ".", _ -> Ok(Nil)
     _, Ok(root) if root == folder -> Ok(Nil)
     _, Ok(_) -> Error(create_root_diagnostic(folder))
@@ -524,7 +566,7 @@ fn check_root(folder: String) -> Result(Nil, Diagnostic) {
 /// A path of the command line, relative to the root that `set_root` gave.
 /// An absolute path stays as it is.
 fn join_to_folder(folder: String, path: String) -> String {
-  case folder, string.starts_with(path, "/") {
+  case folder, starts_with(path, "/") {
     ".", _ | _, True -> path
     _, False -> folder <> "/" <> path
   }
@@ -558,18 +600,8 @@ fn get_run_rules(rules: List(Rule), only: List(String)) -> List(Rule) {
 fn turn_off_other(rule: Rule, run_names: List(String)) -> Rule {
   case list.contains(run_names, dream_quality.get_name(rule)) {
     True -> rule
-    False -> dream_quality.set_severity(rule, severity.Off)
+    False -> set_severity(rule, Off)
   }
-}
-
-/// What every step of a run over one package shares.
-type PackageRun {
-  PackageRun(
-    root: String,
-    standards: Standards,
-    rules: List(Rule),
-    request: Request,
-  )
 }
 
 /// Resolves the target paths, reads every file of the run, then runs the
@@ -600,7 +632,7 @@ fn run_fix(
   let run = PackageRun(..run, root:)
   let targets = list.map(targets, get_absolute_path)
   let outcome =
-    runner.run_fixes(root:, flags:, check: get_moved_outcomes(_, run, targets))
+    run_fixes(root:, flags:, check: get_moved_outcomes(_, run, targets))
   CliOutcome(exit_code: outcome.exit_code, output: outcome.output)
 }
 
@@ -623,65 +655,53 @@ fn get_moved_outcomes(
   let files =
     get_run_files(moved, list.map(targets, move_target(_, run.root, root)))
 
-  dream_quality.run_rules_on_package(files.files, run.rules).files
+  run_rules_on_package(files.files, run.rules).files
 }
 
 /// The target relative to the root `from`, under the root `to`. The run
 /// checks only targets in its package.
 fn move_target(target: String, from from: String, to to: String) -> String {
-  to <> string.drop_start(target, string.length(from))
-}
-
-/// The files of a run, and what the run found on the way to them.
-type RunFiles {
-  RunFiles(
-    files: List(PackageFile),
-    expansion: Expansion,
-    walked: Expansion,
-    texts: TextFiles,
-    package_files: List(String),
-    checked: List(String),
-  )
+  to <> drop_start(target, length(from))
 }
 
 fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
   let resolved =
     get_target_paths(run, targets)
     |> list.map(get_canonical_path)
-    |> list.unique
+    |> unique
   let expansion = files.get_target_files(resolved)
   let walked = get_walked_files(run)
   let package_files =
     walked.files
-    |> list.unique
+    |> unique
     |> list.map(get_repo_relative_path(run.root, _))
   let checked =
-    list.unique(expansion.files)
-    |> list.filter(is_in_package(_, run))
+    unique(expansion.files)
+    |> filter(is_in_package(_, run))
   let unchecked = get_unchecked_files(run, walked, checked)
   let texts = get_text_files(run, resolved)
   let files =
-    list.flatten([
+    flatten([
       list.map(checked, create_checked_file(_, run)),
       list.map(unchecked, create_unchecked_file(_, run.root)),
       texts.files,
     ])
-    |> list.sort(get_package_file_order)
+    |> sort(get_package_file_order)
   RunFiles(files:, expansion:, walked:, texts:, package_files:, checked:)
 }
 
 fn run_check(run: PackageRun, targets: List(String)) -> CliOutcome {
   let RunFiles(files:, expansion:, walked:, texts:, package_files:, checked:) =
     get_run_files(run, targets)
-  let outcome = dream_quality.run_rules_on_package(files, run.rules)
+  let outcome = run_rules_on_package(files, run.rules)
   let lint = add_outcomes(outcome.files, empty_lint)
   create_result(
     request: run.request,
     standards: run.standards,
-    rules: list.filter_map(outcome.rules, create_rule_result(_, run.rules)),
+    rules: filter_map(outcome.rules, create_rule_result(_, run.rules)),
     lint: LintRun(
       ..lint,
-      diagnostics: list.flatten([
+      diagnostics: flatten([
         expansion.diagnostics,
         walked.diagnostics,
         texts.diagnostics,
@@ -689,7 +709,7 @@ fn run_check(run: PackageRun, targets: List(String)) -> CliOutcome {
         get_coverage_diagnostics(
           run:,
           expansion:,
-          checked: list.append(checked, texts.shown),
+          checked: append(checked, texts.shown),
           package_files:,
         ),
         lint.diagnostics,
@@ -705,7 +725,7 @@ fn create_rule_result(
   rules: List(Rule),
 ) -> Result(RuleResult, Nil) {
   rules
-  |> list.find(has_name(_, work.name))
+  |> find(has_name(_, work.name))
   |> result.map(add_rule_work(_, work))
 }
 
@@ -731,7 +751,7 @@ fn join_to_root(root: String, path: String) -> String {
 /// matched against the package or a rule with the input `AllFiles` is on.
 /// Otherwise the run reads only the files that it reports on.
 fn get_walked_files(run: PackageRun) -> Expansion {
-  case has_patterns(run) || list.any(run.rules, is_all_files_rule_on) {
+  case has_patterns(run) || any(run.rules, is_all_files_rule_on) {
     True -> files.get_files(run.root)
     False -> Expansion(files: [], diagnostics: [])
   }
@@ -739,16 +759,15 @@ fn get_walked_files(run: PackageRun) -> Expansion {
 
 fn has_patterns(run: PackageRun) -> Bool {
   standards.get_exclude(run.standards) != []
-  || list.any(run.rules, has_rule_patterns)
+  || any(run.rules, has_rule_patterns)
 }
 
 fn has_rule_patterns(rule: Rule) -> Bool {
-  dream_quality.get_include(rule) != [] || dream_quality.get_exclude(rule) != []
+  get_include(rule) != [] || get_exclude(rule) != []
 }
 
 fn is_all_files_rule_on(rule: Rule) -> Bool {
-  dream_quality.get_input(rule) == AllFiles
-  && dream_quality.get_severity(rule) != severity.Off
+  get_input(rule) == AllFiles && get_severity(rule) != Off
 }
 
 /// A pattern that matches no file of the package is most likely a typo, so
@@ -758,16 +777,16 @@ fn get_pattern_diagnostics(
   run: PackageRun,
   package_files: List(String),
 ) -> List(Diagnostic) {
-  list.flatten([
+  flatten([
     get_unmatched_diagnostics(
       "exclude",
       standards.get_exclude(run.standards),
       package_files,
     ),
     run.rules
-      |> list.filter(is_on)
-      |> list.filter(has_team_patterns(_, standards.get_packages(run.standards)))
-      |> list.flat_map(get_rule_pattern_diagnostics(_, package_files)),
+      |> filter(is_on)
+      |> filter(has_team_patterns(_, standards.get_packages(run.standards)))
+      |> flat_map(get_rule_pattern_diagnostics(_, package_files)),
   ])
 }
 
@@ -776,16 +795,13 @@ fn get_pattern_diagnostics(
 /// of a package fit many packages, so a pattern of a package that matches
 /// nothing here is no typo.
 fn has_team_patterns(rule: Rule, packages: List(RulePackage)) -> Bool {
-  !list.any(
-    list.flat_map(packages, dream_quality.get_package_rules),
-    has_same_patterns(_, rule),
-  )
+  !any(flat_map(packages, get_package_rules), has_same_patterns(_, rule))
 }
 
 fn has_same_patterns(first: Rule, rule: Rule) -> Bool {
   dream_quality.get_name(first) == dream_quality.get_name(rule)
-  && dream_quality.get_include(first) == dream_quality.get_include(rule)
-  && dream_quality.get_exclude(first) == dream_quality.get_exclude(rule)
+  && get_include(first) == get_include(rule)
+  && get_exclude(first) == get_exclude(rule)
 }
 
 fn get_rule_pattern_diagnostics(
@@ -794,24 +810,16 @@ fn get_rule_pattern_diagnostics(
 ) -> List(Diagnostic) {
   let name = dream_quality.get_name(rule)
   let rule_files = get_rule_files(rule, package_files)
-  list.append(
-    get_unmatched_diagnostics(
-      name <> " include",
-      dream_quality.get_include(rule),
-      rule_files,
-    ),
-    get_unmatched_diagnostics(
-      name <> " exclude",
-      dream_quality.get_exclude(rule),
-      rule_files,
-    ),
+  append(
+    get_unmatched_diagnostics(name <> " include", get_include(rule), rule_files),
+    get_unmatched_diagnostics(name <> " exclude", get_exclude(rule), rule_files),
   )
 }
 
 /// The files that the patterns of a rule are about: the modules of the
 /// package, or the texts that the rule reads.
 fn get_rule_files(rule: Rule, package_files: List(String)) -> List(String) {
-  case dream_quality.get_text_paths(rule) {
+  case get_text_paths(rule) {
     [] -> package_files
     paths -> paths
   }
@@ -823,12 +831,12 @@ fn get_unmatched_diagnostics(
   package_files package_files: List(String),
 ) -> List(Diagnostic) {
   patterns
-  |> list.filter(is_unmatched(_, package_files))
+  |> filter(is_unmatched(_, package_files))
   |> list.map(create_unmatched_diagnostic(_, label))
 }
 
 fn is_unmatched(pattern: String, package_files: List(String)) -> Bool {
-  !list.any(package_files, glob.is_match(pattern, _))
+  !any(package_files, is_match(pattern, _))
 }
 
 fn create_unmatched_diagnostic(pattern: String, label: String) -> Diagnostic {
@@ -861,7 +869,7 @@ fn get_coverage_diagnostics(
     [], _ -> []
     _, _ ->
       run.rules
-      |> list.filter(is_uncovering_rule(
+      |> filter(is_uncovering_rule(
         rule: _,
         run: run,
         package_files: package_files,
@@ -885,10 +893,10 @@ fn is_uncovering_rule(
   run run: PackageRun,
   package_files package_files: List(String),
 ) -> Bool {
-  dream_quality.get_severity(rule) != severity.Off
+  get_severity(rule) != Off
   && has_rule_patterns(rule)
   && get_rule_pattern_diagnostics(rule, package_files) == []
-  && !list.any(get_rule_files(rule, package_files), is_covered(
+  && !any(get_rule_files(rule, package_files), is_covered(
     relative: _,
     rule: rule,
     run: run,
@@ -900,7 +908,7 @@ fn is_covered(
   rule rule: Rule,
   run run: PackageRun,
 ) -> Bool {
-  !list.any(standards.get_exclude(run.standards), glob.is_match(_, relative))
+  !any(standards.get_exclude(run.standards), is_match(_, relative))
   && !rule_files.is_skipped(rule, relative)
 }
 
@@ -916,7 +924,7 @@ fn create_uncovered_diagnostic(rule: Rule) -> Diagnostic {
 /// A file belongs to the package unless the run's `exclude` covers it.
 fn is_in_package(path: String, run: PackageRun) -> Bool {
   let relative = get_repo_relative_path(run.root, path)
-  !list.any(standards.get_exclude(run.standards), glob.is_match(_, relative))
+  !any(standards.get_exclude(run.standards), is_match(_, relative))
 }
 
 /// The files of the package that the targets left out, when a rule with
@@ -927,15 +935,15 @@ fn get_unchecked_files(
   walked walked: Expansion,
   checked checked: List(String),
 ) -> List(String) {
-  case list.any(run.rules, is_all_files_rule_on) {
+  case any(run.rules, is_all_files_rule_on) {
     False -> []
     True -> {
       let checked_relative =
         list.map(checked, get_repo_relative_path(run.root, _))
       walked.files
-      |> list.unique
-      |> list.filter(is_in_package(_, run))
-      |> list.filter(is_unlisted(_, run.root, checked_relative))
+      |> unique
+      |> filter(is_in_package(_, run))
+      |> filter(is_unlisted(_, run.root, checked_relative))
     }
   }
 }
@@ -957,27 +965,16 @@ fn is_unlisted(
 fn get_text_files(run: PackageRun, targets: List(String)) -> TextFiles {
   let #(found, diagnostics) =
     run.rules
-    |> list.filter(is_on)
-    |> list.flat_map(dream_quality.get_text_paths)
-    |> list.unique
+    |> filter(is_on)
+    |> flat_map(get_text_paths)
+    |> unique
     |> list.map(find_text_file(_, run))
-    |> result.partition
-  let found = list.reverse(found)
+    |> partition
+  let found = reverse(found)
   TextFiles(
     files: list.map(found, create_text_file(path: _, run: run, targets: targets)),
-    diagnostics: list.reverse(diagnostics),
-    shown: list.filter(found, is_shown_text(_, run:, targets:)),
-  )
-}
-
-/// The texts of the run: each as a file, the diagnostics of the texts
-/// that it cannot read, and the paths of the texts inside the paths of the
-/// run, which report problems.
-type TextFiles {
-  TextFiles(
-    files: List(PackageFile),
-    diagnostics: List(Diagnostic),
-    shown: List(String),
+    diagnostics: reverse(diagnostics),
+    shown: filter(found, is_shown_text(_, run:, targets:)),
   )
 }
 
@@ -986,12 +983,12 @@ fn is_shown_text(
   run run: PackageRun,
   targets targets: List(String),
 ) -> Bool {
-  list.any(targets, is_under(join_to_root(run.root, path), _))
+  any(targets, is_under(join_to_root(run.root, path), _))
 }
 
 fn find_text_file(path: String, run: PackageRun) -> Result(String, Diagnostic) {
   let full = join_to_root(run.root, path)
-  case simplifile.is_file(full) {
+  case is_file(full) {
     Ok(True) -> Ok(path)
     Ok(False) -> Error(create_missing_text_diagnostic(path, run))
     Error(cause) -> Error(files.create_read_diagnostic(full, cause))
@@ -1008,7 +1005,7 @@ fn create_text_file(
   CheckedText(
     read_path:,
     report_path: path,
-    skipped_rules: list.filter(run.rules, is_text_skipped(
+    skipped_rules: filter(run.rules, is_text_skipped(
       rule: _,
       path: path,
       shown: shown,
@@ -1028,30 +1025,30 @@ fn is_text_skipped(
 }
 
 fn is_under(path: String, target: String) -> Bool {
-  path == target || string.starts_with(path, target <> "/")
+  path == target || starts_with(path, target <> "/")
 }
 
 fn create_missing_text_diagnostic(path: String, run: PackageRun) -> Diagnostic {
   let names =
     run.rules
-    |> list.filter(is_on)
-    |> list.filter(names_text(_, path))
+    |> filter(is_on)
+    |> filter(names_text(_, path))
     |> list.map(dream_quality.get_name)
   Diagnostic(
     path: path,
     place: None,
     message: "no such file, and "
-      <> string.join(names, ", ")
+      <> join(names, ", ")
       <> " reads it: add the file, or change the paths of the rule",
   )
 }
 
 fn names_text(rule: Rule, path: String) -> Bool {
-  list.contains(dream_quality.get_text_paths(rule), path)
+  list.contains(get_text_paths(rule), path)
 }
 
-fn get_package_file_order(a: PackageFile, b: PackageFile) -> order.Order {
-  string.compare(a.report_path, b.report_path)
+fn get_package_file_order(a: PackageFile, b: PackageFile) -> Order {
+  compare(a.report_path, b.report_path)
 }
 
 /// A file the targets name, skipping the rules that do not cover it.
@@ -1060,7 +1057,7 @@ fn create_checked_file(path: String, run: PackageRun) -> PackageFile {
   CheckedFile(
     read_path: path,
     report_path: relative,
-    skipped_rules: list.filter(run.rules, rule_files.is_skipped(_, relative)),
+    skipped_rules: filter(run.rules, rule_files.is_skipped(_, relative)),
   )
 }
 
@@ -1074,7 +1071,7 @@ fn create_unchecked_file(path: String, root: String) -> PackageFile {
 /// Each file's problems, placed on their lines, or its diagnostic when the
 /// file could not be read or parsed.
 fn add_outcomes(outcomes: List(FileOutcome), run: LintRun) -> LintRun {
-  list.fold(outcomes, run, add_outcome)
+  fold(outcomes, run, add_outcome)
 }
 
 fn add_outcome(run: LintRun, outcome: FileOutcome) -> LintRun {
@@ -1083,11 +1080,11 @@ fn add_outcome(run: LintRun, outcome: FileOutcome) -> LintRun {
       let path = outcome.read_path
       LintRun(
         ..run,
-        problems: list.append(
+        problems: append(
           run.problems,
           list.map(report.problems, set_problem_path(_, path)),
         ),
-        exceptions: list.append(
+        exceptions: append(
           run.exceptions,
           list.map(report.exceptions, set_exception_path(_, path)),
         ),
@@ -1096,7 +1093,7 @@ fn add_outcome(run: LintRun, outcome: FileOutcome) -> LintRun {
     Error(error) ->
       LintRun(
         ..run,
-        diagnostics: list.append(run.diagnostics, [
+        diagnostics: append(run.diagnostics, [
           diagnostics.format_lint_error(error, outcome.read_path),
         ]),
       )

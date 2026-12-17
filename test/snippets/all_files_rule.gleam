@@ -4,7 +4,7 @@ import dream_quality.{
   get_module_name, set_allowed_inputs, set_input, set_severity,
 }
 import dream_quality/severity.{Warn}
-import gleam/list
+import gleam/list.{contains, filter, map}
 
 /// A rule that sees all files together: every module under `src` has a
 /// test module under `test`, so `src/app/user.gleam` needs
@@ -25,11 +25,11 @@ fn find_untested_modules(files: Files, _settings: Settings) -> List(Finding) {
   let modules = get_files(files)
   let test_names =
     modules
-    |> list.filter(is_test_module)
-    |> list.map(get_module_name)
+    |> filter(is_test_module)
+    |> map(get_module_name)
   modules
-  |> list.filter(is_untested(_, test_names))
-  |> list.map(create_untested_finding)
+  |> filter(is_untested(_, test_names))
+  |> map(create_untested_finding)
 }
 
 fn is_test_module(module: File) -> Bool {
@@ -38,7 +38,7 @@ fn is_test_module(module: File) -> Bool {
 
 fn is_untested(module: File, test_names: List(String)) -> Bool {
   case get_kind(module) {
-    Source -> !list.contains(test_names, get_module_name(module) <> "_test")
+    Source -> !contains(test_names, get_module_name(module) <> "_test")
     _ -> False
   }
 }

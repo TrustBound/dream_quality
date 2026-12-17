@@ -3,12 +3,15 @@
 
 import dream_quality.{
   type Input, type Rule, type SettingValue, AllFiles, EachFile,
+  format_setting_value, get_description, get_exclude, get_include, get_input,
+  get_link, get_name, get_setting_description, get_setting_name,
+  get_setting_values, get_severity, get_text_paths, get_why,
 }
-import dream_quality/internal/report/lines
-import dream_quality/severity.{type Severity}
-import gleam/list
-import gleam/option
-import gleam/string
+import dream_quality/internal/report/lines.{join_lines}
+import dream_quality/severity.{type Severity, Off, Warn}
+import gleam/list.{find, flatten, map}
+import gleam/option.{values}
+import gleam/string.{join, lowercase}
 
 /// The rule as the run has it, one part on each line: its name, severity
 /// and input, its description, its settings, its files, its why and its
@@ -16,29 +19,29 @@ import gleam/string
 pub fn format_rule(rule: Rule) -> String {
   [
     [
-      dream_quality.get_name(rule)
+      get_name(rule)
         <> ": "
-        <> format_severity(dream_quality.get_severity(rule))
+        <> format_severity(get_severity(rule))
         <> ", "
         <> format_rule_input(rule),
-      dream_quality.get_description(rule),
+      get_description(rule),
     ],
-    list.map(dream_quality.get_setting_values(rule), format_setting),
-    format_patterns("include", dream_quality.get_include(rule)),
-    format_patterns("exclude", dream_quality.get_exclude(rule)),
-    option.values([dream_quality.get_why(rule), dream_quality.get_link(rule)]),
+    map(get_setting_values(rule), format_setting),
+    format_patterns("include", get_include(rule)),
+    format_patterns("exclude", get_exclude(rule)),
+    values([get_why(rule), get_link(rule)]),
   ]
-  |> list.flatten
-  |> list.map(lines.join_lines)
-  |> string.join("\n")
+  |> flatten
+  |> map(join_lines)
+  |> join("\n")
 }
 
 /// What the check of the rule gets: each file, all files, or the text
 /// files that it names, such as "reads gleam.toml".
 pub fn format_rule_input(rule: Rule) -> String {
-  case dream_quality.get_text_paths(rule) {
-    [] -> format_input(dream_quality.get_input(rule))
-    paths -> "reads " <> string.join(paths, ", ")
+  case get_text_paths(rule) {
+    [] -> format_input(get_input(rule))
+    paths -> "reads " <> join(paths, ", ")
   }
 }
 
@@ -50,48 +53,48 @@ pub fn format_input(input: Input) -> String {
   }
 }
 
-fn format_setting(value: SettingValue) -> String {
-  dream_quality.get_setting_name(value)
-  <> " = "
-  <> dream_quality.format_setting_value(value)
-  <> ": "
-  <> dream_quality.get_setting_description(value)
-}
-
-fn format_patterns(label: String, patterns: List(String)) -> List(String) {
-  case patterns {
-    [] -> []
-    _ -> [label <> ": " <> string.join(patterns, ", ")]
-  }
-}
-
 /// An unknown rule name. Names tell capitals apart, so a name that differs
 /// only in capitals names the rule that the standards have.
 pub fn format_unknown_rule(name: String, rules: List(Rule)) -> String {
-  let lower = string.lowercase(name)
-  case list.find(rules, has_lowercase_name(_, lower)) {
+  let lower = lowercase(name)
+  case find(rules, has_lowercase_name(_, lower)) {
     Ok(rule) ->
       "unknown rule: "
       <> name
       <> ". The standards have "
-      <> dream_quality.get_name(rule)
+      <> get_name(rule)
       <> ", and a rule name tells capitals apart"
     Error(Nil) ->
       "unknown rule: "
       <> name
       <> ". The rules of the standards are "
-      <> string.join(list.map(rules, dream_quality.get_name), ", ")
+      <> join(map(rules, get_name), ", ")
   }
-}
-
-fn has_lowercase_name(rule: Rule, lower: String) -> Bool {
-  string.lowercase(dream_quality.get_name(rule)) == lower
 }
 
 pub fn format_severity(chosen: Severity) -> String {
   case chosen {
     severity.Error -> "error"
-    severity.Warn -> "warn"
-    severity.Off -> "off"
+    Warn -> "warn"
+    Off -> "off"
   }
+}
+
+fn format_setting(value: SettingValue) -> String {
+  get_setting_name(value)
+  <> " = "
+  <> format_setting_value(value)
+  <> ": "
+  <> get_setting_description(value)
+}
+
+fn format_patterns(label: String, patterns: List(String)) -> List(String) {
+  case patterns {
+    [] -> []
+    _ -> [label <> ": " <> join(patterns, ", ")]
+  }
+}
+
+fn has_lowercase_name(rule: Rule, lower: String) -> Bool {
+  lowercase(get_name(rule)) == lower
 }

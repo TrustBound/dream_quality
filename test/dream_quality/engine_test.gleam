@@ -1,31 +1,34 @@
 //// The engine edge: the error mapping, file linting, and running rules.
 
 import dream_errors.{Failed, Unavailable}
-import dream_quality.{type SourceFile, SourceFile, run_rules_on_sources}
+import dream_quality.{
+  type FileOutcome, type Problem, type Rule, type SourceFile, FileUnreadable,
+  SourceFile, SourceUnparseable, quality_error_to_dream_error, run_rules_on_file,
+  run_rules_on_sources,
+}
 import dream_quality/rules/code.{no_nested_case}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/golden
+import fixtures/golden.{
+  good_report, mid_path_test_report, missing_file_error, noext_report,
+  unparseable_file_error, unparseable_noext_error, valid_test_report,
+}
 import fixtures/rule_sets.{get_core_rules}
 import fixtures/rules.{always_offending_rule}
-import glance
-import gleam/list
+import glance.{UnexpectedEndOfInput}
+import gleam/list.{flat_map}
 import matchers/problem_rules.{problem_rules}
-import simplifile
+import simplifile.{Enoent}
 
 pub fn tests() -> TestSuite {
   describe("engine", [
     it("maps an unreadable file to an Unavailable error", fn() {
       // Arrange
-      let error =
-        dream_quality.FileUnreadable(
-          path: "gone.gleam",
-          cause: simplifile.Enoent,
-        )
+      let error = FileUnreadable(path: "gone.gleam", cause: Enoent)
 
       // Act
-      let mapped = dream_quality.quality_error_to_dream_error(error)
+      let mapped = quality_error_to_dream_error(error)
 
       // Assert
       mapped
@@ -36,15 +39,15 @@ pub fn tests() -> TestSuite {
     it("maps unparseable source to a Failed error", fn() {
       // Arrange
       let error =
-        dream_quality.SourceUnparseable(
+        SourceUnparseable(
           path: "bad.gleam",
           line: 2,
           column: 1,
-          cause: glance.UnexpectedEndOfInput,
+          cause: UnexpectedEndOfInput,
         )
 
       // Act
-      let mapped = dream_quality.quality_error_to_dream_error(error)
+      let mapped = quality_error_to_dream_error(error)
 
       // Assert
       mapped
@@ -57,12 +60,12 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/good.gleam"
 
       // Act
-      let result = dream_quality.run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
       |> should
-      |> be_equal(golden.good_report)
+      |> be_equal(good_report)
       |> or_fail_with("Expected exactly one problem from the fixture")
     }),
     it("treats a file under test as a test module", fn() {
@@ -70,12 +73,12 @@ pub fn tests() -> TestSuite {
       let path = "test/fixtures/valid.gleam"
 
       // Act
-      let result = dream_quality.run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
       |> should
-      |> be_equal(golden.valid_test_report)
+      |> be_equal(valid_test_report)
       |> or_fail_with("Expected the test fixture to offend once")
     }),
     it("treats a test segment mid-path as a test module", fn() {
@@ -87,12 +90,12 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/kind/test/inner.gleam"
 
       // Act
-      let result = dream_quality.run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
       |> should
-      |> be_equal(golden.mid_path_test_report)
+      |> be_equal(mid_path_test_report)
       |> or_fail_with("Expected the mid-path test file to be a test module")
     }),
     it("lints a file without the gleam extension", fn() {
@@ -100,12 +103,12 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/noext"
 
       // Act
-      let result = dream_quality.run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
       |> should
-      |> be_equal(golden.noext_report)
+      |> be_equal(noext_report)
       |> or_fail_with("Expected the extensionless fixture to offend once")
     }),
     it("reports a missing file as Unavailable", fn() {
@@ -113,12 +116,12 @@ pub fn tests() -> TestSuite {
       let path = "no_such_file.gleam"
 
       // Act
-      let result = dream_quality.run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
       |> should
-      |> be_equal(golden.missing_file_error)
+      |> be_equal(missing_file_error)
       |> or_fail_with("Expected Unavailable naming the path")
     }),
     it("reports unparseable source as Failed and keeps the path", fn() {
@@ -126,12 +129,12 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/bad.gleam"
 
       // Act
-      let result = dream_quality.run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
       |> should
-      |> be_equal(golden.unparseable_file_error)
+      |> be_equal(unparseable_file_error)
       |> or_fail_with("Expected Failed naming the path")
     }),
     it("reports an extensionless unparseable file as Failed", fn() {
@@ -139,12 +142,12 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/bad"
 
       // Act
-      let result = dream_quality.run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
       |> should
-      |> be_equal(golden.unparseable_noext_error)
+      |> be_equal(unparseable_noext_error)
       |> or_fail_with("Expected Failed naming the extensionless path")
     }),
     it("runs no rules to no problems", fn() {
@@ -190,15 +193,13 @@ fn create_one_source(source: String) -> SourceFile {
 /// The problems of each file that was read and parsed.
 fn get_source_problems(
   files: List(SourceFile),
-  rules: List(dream_quality.Rule),
-) -> List(dream_quality.Problem) {
+  rules: List(Rule),
+) -> List(Problem) {
   run_rules_on_sources(files, rules)
-  |> list.flat_map(get_outcome_problems)
+  |> flat_map(get_outcome_problems)
 }
 
-fn get_outcome_problems(
-  outcome: dream_quality.FileOutcome,
-) -> List(dream_quality.Problem) {
+fn get_outcome_problems(outcome: FileOutcome) -> List(Problem) {
   let assert Ok(report) = outcome.report
   report.problems
 }

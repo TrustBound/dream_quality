@@ -137,7 +137,7 @@ import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
   type Standards, add_package, create_standards, set_rule,
 }
-import shop_standards
+import shop_standards.{create_shop_standards, few_parameters, no_nested_case}
 
 pub fn main() -> Nil {
   run_command(get_standards())
@@ -147,9 +147,9 @@ pub fn main() -> Nil {
 /// the package is a warning, and one is off.
 pub fn get_standards() -> Standards {
   create_standards()
-  |> add_package(shop_standards.create_shop_standards())
-  |> set_rule(shop_standards.no_nested_case() |> set_severity(Warn))
-  |> set_rule(shop_standards.few_parameters() |> set_severity(Off))
+  |> add_package(create_shop_standards())
+  |> set_rule(no_nested_case() |> set_severity(Warn))
+  |> set_rule(few_parameters() |> set_severity(Off))
 }
 ```
 

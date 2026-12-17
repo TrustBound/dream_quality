@@ -9,14 +9,16 @@
 
 import dream_quality.{
   AllFiles, DuplicateRule, EachFile, InputNotAllowed, InvalidRuleName,
-  NoRuleToSet, SettingBelowMinimum, set_exclude, set_include, set_input, set_int,
-  set_name, set_severity, validate_rules,
+  NoRuleToSet, SettingBelowMinimum, get_name, set_allowed_inputs, set_exclude,
+  set_include, set_input, set_int, set_name, set_severity, validate_rules,
 }
 import dream_quality/rules/code.{few_parameters, no_nested_case}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_quality/severity.{Off, Warn}
-import dream_quality/standards
+import dream_quality/standards.{
+  add_rule, get_rules, set_rule, validate_standards,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -25,8 +27,8 @@ import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{create_package_with}
 import fixtures/rule_sets.{create_standards_with, get_core_rules}
 import fixtures/rules.{limit_rule, limit_setting, size_setting}
-import fixtures/snapshots
-import gleam/list
+import fixtures/snapshots.{create_kit_sample}
+import gleam/list.{append, map}
 import matchers/exit_code.{exit_code}
 import matchers/have_problems.{have_problems}
 import matchers/output.{output}
@@ -121,7 +123,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reports nothing when the depth covers every level", fn() {
         // Arrange
-        let snapshot = snapshots.create_kit_sample([deep_source])
+        let snapshot = create_kit_sample([deep_source])
 
         // Act
         let result =
@@ -137,7 +139,7 @@ pub fn tests() -> TestSuite {
       it("counts the levels of each function on its own", fn() {
         // Arrange: two functions, each with one case inside another.
         let snapshot =
-          snapshots.create_kit_sample([
+          create_kit_sample([
             nested_source,
             "\npub fn other(x: Int) -> Int {\n  case x {\n    1 -> case x {\n      _ -> 2\n    }\n    _ -> 3\n  }\n}\n",
           ])
@@ -158,7 +160,7 @@ pub fn tests() -> TestSuite {
       it("counts a case in the subject of a case as one level down", fn() {
         // Arrange
         let snapshot =
-          snapshots.create_kit_sample([
+          create_kit_sample([
             "pub fn pick(x: Int) -> Int {\n  case case x { _ -> x } {\n    _ -> case x { _ -> 1 }\n  }\n}\n",
           ])
 
@@ -243,7 +245,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reports nothing when the most is the count", fn() {
         // Arrange
-        let snapshot = snapshots.create_kit_sample([parameters_source])
+        let snapshot = create_kit_sample([parameters_source])
 
         // Act
         let result =
@@ -258,7 +260,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reports every unlabelled parameter when the most is 0", fn() {
         // Arrange
-        let snapshot = snapshots.create_kit_sample([parameters_source])
+        let snapshot = create_kit_sample([parameters_source])
 
         // Act
         let result =
@@ -287,7 +289,7 @@ pub fn tests() -> TestSuite {
       it("leaves a function with no parameters alone at 0", fn() {
         // Arrange
         let snapshot =
-          snapshots.create_kit_sample(["pub fn get_one() -> Int {\n  1\n}\n"])
+          create_kit_sample(["pub fn get_one() -> Int {\n  1\n}\n"])
 
         // Act
         let result =
@@ -325,7 +327,7 @@ pub fn tests() -> TestSuite {
         fn() {
           // Arrange
           let snapshot =
-            snapshots.create_kit_sample(["pub fn get_one() -> Int {\n  1\n}\n"])
+            create_kit_sample(["pub fn get_one() -> Int {\n  1\n}\n"])
 
           // Act
           let result =
@@ -354,7 +356,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          snapshots.create_kit_sample(["pub fn get_one() -> Int {\n  1\n}\n"])
+          create_kit_sample(["pub fn get_one() -> Int {\n  1\n}\n"])
           |> run_rule(rule)
 
         // Assert
@@ -526,7 +528,7 @@ pub fn tests() -> TestSuite {
         // Arrange
         let rules = [
           no_nested_case(max_depth: 1)
-          |> dream_quality.set_allowed_inputs([EachFile])
+          |> set_allowed_inputs([EachFile])
           |> set_input(AllFiles),
         ]
 
@@ -574,12 +576,8 @@ pub fn tests() -> TestSuite {
           ])
         let run =
           create_standards_with(get_core_rules())
-          |> standards.add_rule(
-            few_parameters(max_unlabelled: 2) |> set_exclude(tests),
-          )
-          |> standards.add_rule(
-            few_parameters(max_unlabelled: 4) |> set_include(tests),
-          )
+          |> add_rule(few_parameters(max_unlabelled: 2) |> set_exclude(tests))
+          |> add_rule(few_parameters(max_unlabelled: 4) |> set_include(tests))
 
         // Act
         let result =
@@ -600,7 +598,7 @@ pub fn tests() -> TestSuite {
         // nothing to replace, and it must not be added without a word.
         let run =
           create_standards_with(get_core_rules())
-          |> standards.set_rule(few_parameters(max_unlabelled: 2))
+          |> set_rule(few_parameters(max_unlabelled: 2))
 
         // Act
         let result =
@@ -620,13 +618,13 @@ pub fn tests() -> TestSuite {
         // Arrange
         let run =
           create_standards_with([no_nested_case(max_depth: 1)])
-          |> standards.set_rule(no_module_prefix())
+          |> set_rule(no_module_prefix())
 
         // Act
         let names =
           run
-          |> standards.get_rules
-          |> list.map(dream_quality.get_name)
+          |> get_rules
+          |> map(get_name)
 
         // Assert
         names
@@ -643,10 +641,10 @@ pub fn tests() -> TestSuite {
           // Arrange
           let run =
             create_standards_with([no_nested_case(max_depth: 0)])
-            |> standards.set_rule(no_module_prefix())
+            |> set_rule(no_module_prefix())
 
           // Act
-          let checked = standards.validate_standards(run)
+          let checked = validate_standards(run)
 
           // Assert
           checked
@@ -669,10 +667,10 @@ pub fn tests() -> TestSuite {
         // Arrange
         let run =
           create_standards_with(get_core_rules())
-          |> standards.set_rule(no_module_prefix() |> set_severity(Warn))
+          |> set_rule(no_module_prefix() |> set_severity(Warn))
 
         // Act
-        let checked = standards.validate_standards(run)
+        let checked = validate_standards(run)
 
         // Assert
         checked
@@ -686,10 +684,10 @@ pub fn tests() -> TestSuite {
           // Arrange
           let run =
             create_standards_with([])
-            |> standards.set_rule(no_module_prefix())
+            |> set_rule(no_module_prefix())
 
           // Act
-          let checked = standards.validate_standards(run)
+          let checked = validate_standards(run)
 
           // Assert
           checked
@@ -895,7 +893,7 @@ pub fn tests() -> TestSuite {
         // Arrange
         let rules =
           get_core_rules()
-          |> list.append([no_module_prefix() |> set_name("Lint.NoNestedCase")])
+          |> append([no_module_prefix() |> set_name("Lint.NoNestedCase")])
 
         // Act
         let result =
@@ -999,7 +997,7 @@ pub fn tests() -> TestSuite {
         let rule = few_parameters(max_unlabelled: 2)
 
         // Act
-        let name = dream_quality.get_name(rule)
+        let name = get_name(rule)
 
         // Assert
         name
@@ -1168,9 +1166,7 @@ pub fn tests() -> TestSuite {
           |> should
           |> run_cli_with_standards(
             create_standards_with(get_core_rules())
-            |> standards.set_rule(
-              no_nested_case(max_depth: 1) |> set_severity(Off),
-            ),
+            |> set_rule(no_nested_case(max_depth: 1) |> set_severity(Off)),
           )
 
         // Assert
@@ -1186,10 +1182,10 @@ pub fn tests() -> TestSuite {
         // Act
         let names =
           run
-          |> standards.add_rule(few_parameters(max_unlabelled: 2))
-          |> standards.set_rule(no_nested_case(max_depth: 2))
-          |> standards.get_rules
-          |> list.map(dream_quality.get_name)
+          |> add_rule(few_parameters(max_unlabelled: 2))
+          |> set_rule(no_nested_case(max_depth: 2))
+          |> get_rules
+          |> map(get_name)
 
         // Assert
         names
@@ -1211,7 +1207,7 @@ pub fn tests() -> TestSuite {
           ])
         let run =
           create_standards_with(get_core_rules())
-          |> standards.set_rule(no_nested_case(max_depth: 2))
+          |> set_rule(no_nested_case(max_depth: 2))
 
         // Act
         let result =

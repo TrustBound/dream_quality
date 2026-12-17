@@ -2,7 +2,7 @@
 //// writes them only when each proof passes. Each test builds a small
 //// package with no dependency, so the command can build it.
 
-import dream_quality/internal/cli
+import dream_quality/internal/cli.{run_with}
 import dream_quality/rules/modules.{
   Imports, PrivateFunctions, PublicFunctions, Types, no_needless_qualification,
   order_in_file,
@@ -22,8 +22,8 @@ import fixtures/packages.{
   get_current_directory, save_file, set_full_permissions, set_no_permissions,
 }
 import fixtures/rule_sets.{create_standards_with}
-import gleam/string
-import simplifile
+import gleam/string.{contains, starts_with}
+import simplifile.{read, set_permissions_octal}
 
 pub fn tests() -> TestSuite {
   describe("fix", [
@@ -38,7 +38,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix"], standards)
+      let outcome = run_with(["fix"], standards)
 
       // Assert
       outcome.output
@@ -63,10 +63,10 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let _ = cli.run_with(["fix"], standards)
+      let _ = run_with(["fix"], standards)
 
       // Assert
-      simplifile.read(root <> "/src/shop.gleam")
+      read(root <> "/src/shop.gleam")
       |> should
       |> be_equal(Ok(
         "import shop/price.{get_price}\n\npub fn get_total() -> Int {\n  get_price()\n}\n",
@@ -93,12 +93,12 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix"], standards)
+      let outcome = run_with(["fix"], standards)
 
       // Assert
       Ok(outcome.output <> "\n")
       |> should
-      |> be_equal(simplifile.read("test/snippets/output/fix.txt"))
+      |> be_equal(read("test/snippets/output/fix.txt"))
       |> or_fail_with("Expected the fix and the proof of the docs")
     }),
     it("fixes a file where a crash names its place in the source", fn() {
@@ -116,10 +116,10 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let _ = cli.run_with(["fix", "--allow-uncommitted"], standards)
+      let _ = run_with(["fix", "--allow-uncommitted"], standards)
 
       // Assert
-      simplifile.read(root <> "/src/shop.gleam")
+      read(root <> "/src/shop.gleam")
       |> should
       |> be_equal(Ok(
         "import shop/price.{get_price}\n\npub fn get_total() -> Int {\n  get_price()\n}\n\npub fn get_first(totals: List(Int)) -> Int {\n  let assert [first, ..] = totals as \"no total\"\n  first\n}\n",
@@ -150,10 +150,10 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let _ = cli.run_with(["fix"], standards)
+      let _ = run_with(["fix"], standards)
 
       // Assert
-      simplifile.read(root <> "/src/shop.gleam")
+      read(root <> "/src/shop.gleam")
       |> should
       |> be_equal(Ok(
         "//// The shop.\n\nimport shop/price.{get_price}\n\npub type Cart {\n  Cart(total: Int)\n}\n\n// The total.\n/// Gives the total.\npub fn get_total() -> Int {\n  double(get_price())\n}\n\n/// Doubles.\nfn double(value: Int) -> Int {\n  value * 2\n}\n",
@@ -174,10 +174,10 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let _ = cli.run_with(["fix", "--show"], standards)
+      let _ = run_with(["fix", "--show"], standards)
 
       // Assert
-      simplifile.read(root <> "/src/shop.gleam")
+      read(root <> "/src/shop.gleam")
       |> should
       |> be_equal(Ok(source))
       |> or_fail_with("Expected the file as it was")
@@ -193,7 +193,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix", "--show", "--unsafe"], standards)
+      let outcome = run_with(["fix", "--show", "--unsafe"], standards)
 
       // Assert
       outcome.output
@@ -222,10 +222,10 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let _ = cli.run_with(["fix", "src/shop.gleam"], standards)
+      let _ = run_with(["fix", "src/shop.gleam"], standards)
 
       // Assert
-      simplifile.read(root <> "/src/shop/other.gleam")
+      read(root <> "/src/shop/other.gleam")
       |> should
       |> be_equal(Ok(other))
       |> or_fail_with("Expected the file outside the paths as it was")
@@ -246,10 +246,10 @@ pub fn tests() -> TestSuite {
         |> set_root(get_current_directory() <> "/" <> root)
 
       // Act
-      let _ = cli.run_with(["fix"], standards)
+      let _ = run_with(["fix"], standards)
 
       // Assert
-      simplifile.read(root <> "/src/shop.gleam")
+      read(root <> "/src/shop.gleam")
       |> should
       |> be_equal(Ok(
         "import shop/price.{get_price}\n\npub fn get_total() -> Int {\n  get_price()\n}\n",
@@ -263,7 +263,7 @@ pub fn tests() -> TestSuite {
         |> set_root(".")
 
       // Act
-      let outcome = cli.run_with(["fix"], standards)
+      let outcome = run_with(["fix"], standards)
 
       // Assert
       outcome.output
@@ -288,7 +288,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix"], standards)
+      let outcome = run_with(["fix"], standards)
 
       // Assert
       outcome.output
@@ -315,7 +315,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix"], standards)
+      let outcome = run_with(["fix"], standards)
 
       // Assert
       outcome.output
@@ -340,7 +340,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix"], standards)
+      let outcome = run_with(["fix"], standards)
 
       // Assert
       outcome.output
@@ -365,10 +365,10 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let _ = cli.run_with(["fix", "--allow-uncommitted"], standards)
+      let _ = run_with(["fix", "--allow-uncommitted"], standards)
 
       // Assert
-      simplifile.read(root <> "/src/shop.gleam")
+      read(root <> "/src/shop.gleam")
       |> should
       |> be_equal(Ok(
         "import shop/price.{get_price}\n\npub fn get_total() -> Int {\n  get_price()\n}\n",
@@ -390,7 +390,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
 
       // Assert
       outcome.output
@@ -411,7 +411,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
 
       // Assert
       outcome.output
@@ -432,7 +432,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
 
       // Assert
       outcome.output
@@ -453,7 +453,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
 
       // Assert
       outcome.output
@@ -474,7 +474,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
 
       // Assert
       outcome.output
@@ -495,7 +495,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
 
       // Assert
       outcome.output
@@ -521,7 +521,7 @@ pub fn tests() -> TestSuite {
           |> set_root(root)
 
         // Act
-        let outcome = cli.run_with(["fix", "--allow-uncommitted"], standards)
+        let outcome = run_with(["fix", "--allow-uncommitted"], standards)
 
         // Assert
         outcome.output
@@ -545,11 +545,10 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let _ =
-        cli.run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+      let _ = run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
 
       // Assert
-      simplifile.read(root <> "/src/shop.gleam")
+      read(root <> "/src/shop.gleam")
       |> should
       |> be_equal(Ok("pub fn get_total() -> Int {\n  1\n}\n"))
       |> or_fail_with("Expected the source that the tests need")
@@ -570,15 +569,15 @@ pub fn tests() -> TestSuite {
 
       // Act
       let outcome =
-        cli.run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
 
       // Assert
       #(
-        string.starts_with(
+        starts_with(
           outcome.output,
           "fix wrote nothing: the tests fail after the fixes.",
         ),
-        string.contains(outcome.output, "the total grew"),
+        contains(outcome.output, "the total grew"),
         outcome.exit_code,
       )
       |> should
@@ -597,7 +596,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let outcome =
-        cli.run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
 
       // Assert
       outcome.output
@@ -618,11 +617,10 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let _ =
-        cli.run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+      let _ = run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
 
       // Assert
-      simplifile.read(root <> "/src/shop.gleam")
+      read(root <> "/src/shop.gleam")
       |> should
       |> be_equal(Ok("pub fn get_total() -> Int {\n  2\n}\n"))
       |> or_fail_with("Expected the unsafe fix")
@@ -639,7 +637,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let outcome =
-        cli.run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
 
       // Assert
       outcome.output
@@ -660,7 +658,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
 
       // Assert
       outcome.output
@@ -684,7 +682,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let _ =
-        cli.run_with(
+        run_with(
           [
             "fix", "--rule=Imports.NoNeedlessQualification",
             "--allow-uncommitted",
@@ -693,7 +691,7 @@ pub fn tests() -> TestSuite {
         )
 
       // Assert
-      simplifile.read(root <> "/src/shop/price.gleam")
+      read(root <> "/src/shop/price.gleam")
       |> should
       |> be_equal(Ok("pub fn get_price() -> Int {\n  1\n}\n"))
       |> or_fail_with("Expected no fix of the other rule")
@@ -709,7 +707,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
 
       // Assert
       outcome.output
@@ -730,7 +728,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
 
       // Assert
       outcome.output
@@ -751,7 +749,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
 
       // Assert
       outcome.output
@@ -775,7 +773,7 @@ pub fn tests() -> TestSuite {
         |> set_root(root)
 
       // Act
-      let outcome = cli.run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
 
       // Assert
       outcome.output
@@ -797,7 +795,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let outcome =
-        cli.run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
       set_full_permissions(root <> "/notes.txt")
 
       // Assert
@@ -812,15 +810,14 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "read-only", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let assert Ok(Nil) =
-        simplifile.set_permissions_octal(root <> "/src", 0o555)
+      let assert Ok(Nil) = set_permissions_octal(root <> "/src", 0o555)
       let standards =
         create_standards_with([unsafe_one_to_two()])
         |> set_root(root)
 
       // Act
       let outcome =
-        cli.run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
       set_full_permissions(root <> "/src")
 
       // Assert
@@ -836,7 +833,7 @@ pub fn tests() -> TestSuite {
       let standards = create_standards_with([no_new()])
 
       // Act
-      let outcome = cli.run_with(["--unsafe"], standards)
+      let outcome = run_with(["--unsafe"], standards)
 
       // Assert
       outcome.output
@@ -851,7 +848,7 @@ pub fn tests() -> TestSuite {
       let standards = create_standards_with([no_new()])
 
       // Act
-      let outcome = cli.run_with(["fix", "--rule", "Modules.Order"], standards)
+      let outcome = run_with(["fix", "--rule", "Modules.Order"], standards)
 
       // Assert
       outcome.output
@@ -866,7 +863,7 @@ pub fn tests() -> TestSuite {
       let standards = create_standards_with([no_new()])
 
       // Act
-      let outcome = cli.run_with(["fix", "--rule="], standards)
+      let outcome = run_with(["fix", "--rule="], standards)
 
       // Assert
       outcome.output
@@ -881,7 +878,7 @@ pub fn tests() -> TestSuite {
       let standards = create_standards_with([no_new()])
 
       // Act
-      let outcome = cli.run_with(["fix", "--only=Modules.Order"], standards)
+      let outcome = run_with(["fix", "--only=Modules.Order"], standards)
 
       // Assert
       outcome.output

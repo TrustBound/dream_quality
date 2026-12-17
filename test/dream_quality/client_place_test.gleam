@@ -1,12 +1,12 @@
 //// The rule Functions.ClientPlace: a client is the first parameter, or the last one without a label.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/code.{client_place}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,15 +14,11 @@ pub fn tests() -> TestSuite {
     it("reports a connection between two plain parameters", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn save_order(id: Int, connection: Connection, order: Order) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn save_order(id: Int, connection: Connection, order: Order) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, client_place(types: ["Connection"]))
@@ -41,15 +37,11 @@ pub fn tests() -> TestSuite {
     it("reports a connection with a label", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn save_order(order: Order, on connection: Connection) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn save_order(order: Order, on connection: Connection) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, client_place(types: ["Connection"]))
@@ -68,15 +60,11 @@ pub fn tests() -> TestSuite {
     it("accepts a connection that is the subject", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn close(connection: Connection, timeout: Int) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn close(connection: Connection, timeout: Int) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, client_place(types: ["Connection"]))
@@ -92,15 +80,11 @@ pub fn tests() -> TestSuite {
       fn() {
         // Arrange
         let sample =
-          snapshots.create_kit_sample_with(
-            name: "shop",
-            kind: dream_quality.Source,
-            lines: [
-              "pub fn save_order(order: Order, connection: Connection, by person: User) -> Nil {",
-              "  Nil",
-              "}",
-            ],
-          )
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn save_order(order: Order, connection: Connection, by person: User) -> Nil {",
+            "  Nil",
+            "}",
+          ])
 
         // Act
         let problems = run_rule(sample, client_place(types: ["Connection"]))
@@ -115,15 +99,11 @@ pub fn tests() -> TestSuite {
     it("accepts a function with two connections", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn copy_order(id: Int, from: Connection, to: Connection) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn copy_order(id: Int, from: Connection, to: Connection) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, client_place(types: ["Connection"]))
@@ -137,15 +117,11 @@ pub fn tests() -> TestSuite {
     it("accepts parameters with no type", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn save_order(id, connection, order) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn save_order(id, connection, order) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, client_place(types: ["Connection"]))

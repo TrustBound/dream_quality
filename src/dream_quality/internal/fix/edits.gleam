@@ -2,9 +2,9 @@
 
 import dream_quality.{type Edit}
 import dream_quality/internal/byte.{get_utf8_byte_count, get_utf8_slice}
-import gleam/int
+import gleam/int.{compare}
 import gleam/list.{fold, reverse, sort, unique}
-import gleam/order.{type Order}
+import gleam/order.{type Order, Eq}
 
 /// The text with the edits. Two fixes can share an edit, such as the names
 /// that they add to one import, so the same edit counts once. Returns an
@@ -19,8 +19,8 @@ pub fn apply_edits(text: String, edits: List(Edit)) -> Result(String, Nil) {
 }
 
 fn compare_edits(a: Edit, b: Edit) -> Order {
-  case int.compare(a.span.start, b.span.start) {
-    order.Eq -> int.compare(a.span.end, b.span.end)
+  case compare(a.span.start, b.span.start) {
+    Eq -> compare(a.span.end, b.span.end)
     other -> other
   }
 }

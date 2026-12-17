@@ -13,11 +13,13 @@ import glance.{
   type Statement, type Type, Assert, Assignment, Expression, Todo, Use,
 }
 import gleam/int.{to_string}
-import gleam/list.{filter, first, index_map, last, map, try_map}
-import gleam/option
+import gleam/list.{
+  filter, first, index_map, key_find, last, length, map, try_map,
+}
+import gleam/option.{to_result}
 import gleam/result.{try}
 import gleam/string.{join}
-import glexer.{type Position}
+import glexer.{type Position, discard_comments, discard_whitespace, lex, new}
 import glexer/token.{type Token, Colon, Dot, Name}
 
 /// The shape of a function: the count of its parameters, of the statements
@@ -27,13 +29,20 @@ pub type Shape {
   Shape(parameters: Int, statements: Int, expressions: Int)
 }
 
+/// What the previous token was, for the choice of the next name: a name
+/// after `.` is a field or a function of a module.
+type Previous {
+  Space
+  AfterDot
+}
+
 /// The shape of the function, from its syntax tree alone.
 pub fn get_shape(definition: Definition(Function)) -> Shape {
   let function = definition.definition
   Shape(
-    parameters: list.length(function.parameters),
-    statements: list.length(function.body),
-    expressions: list.length(walk_body_expressions(function.body)),
+    parameters: length(function.parameters),
+    statements: length(function.body),
+    expressions: length(walk_body_expressions(function.body)),
   )
 }
 
@@ -48,7 +57,7 @@ pub fn get_copy_key(
   use <- guard_not_external(definition)
   use <- guard_written(function.body)
   use types <- try(try_map(function.parameters, get_parameter_type))
-  use result_type <- try(option.to_result(function.return, Nil))
+  use result_type <- try(to_result(function.return, Nil))
   use body <- try(get_body_span(function.body))
   let parameter_names = map(function.parameters, get_parameter_text)
   let signature =
@@ -84,7 +93,7 @@ fn guard_written(
 }
 
 fn get_parameter_type(parameter: FunctionParameter) -> Result(Type, Nil) {
-  option.to_result(parameter.type_, Nil)
+  to_result(parameter.type_, Nil)
 }
 
 fn get_parameter_text(parameter: FunctionParameter) -> String {
@@ -122,10 +131,10 @@ fn get_span_text(source: String, span: Span) -> String {
 
 fn get_body_tokens(text: String) -> List(Token) {
   text
-  |> glexer.new
-  |> glexer.discard_whitespace
-  |> glexer.discard_comments
-  |> glexer.lex
+  |> new
+  |> discard_whitespace
+  |> discard_comments
+  |> lex
   |> map(get_token)
   |> filter(is_code_token)
 }
@@ -136,13 +145,6 @@ fn get_token(pair: #(Token, Position)) -> Token {
 
 fn is_code_token(token: Token) -> Bool {
   token != token.EndOfFile
-}
-
-/// What the previous token was, for the choice of the next name: a name
-/// after `.` is a field or a function of a module.
-type Previous {
-  Space
-  AfterDot
 }
 
 fn write_body(
@@ -181,7 +183,7 @@ fn write_name(
 fn find_index(names: List(String), name: String) -> Result(Int, Nil) {
   names
   |> index_map(pair_with_index)
-  |> list.key_find(name)
+  |> key_find(name)
 }
 
 fn pair_with_index(name: String, index: Int) -> #(String, Int) {

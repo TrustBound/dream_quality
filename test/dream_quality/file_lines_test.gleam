@@ -1,12 +1,12 @@
 //// The rule Files.MaxLines: a file has few lines.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/code.{file_lines}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,18 +14,14 @@ pub fn tests() -> TestSuite {
     it("reports a file with more lines than the most", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_one() -> Int {",
-            "  1",
-            "}",
-            "pub fn get_two() -> Int {",
-            "  2",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_one() -> Int {",
+          "  1",
+          "}",
+          "pub fn get_two() -> Int {",
+          "  2",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, file_lines(max_lines: 3))
@@ -46,11 +42,11 @@ pub fn tests() -> TestSuite {
     it("accepts a file with exactly the most lines", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub fn get_one() -> Int {", "  1", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_one() -> Int {",
+          "  1",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, file_lines(max_lines: 3))
@@ -64,11 +60,13 @@ pub fn tests() -> TestSuite {
     it("does not count the empty lines at the end", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub fn get_one() -> Int {", "  1", "}", "", ""],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_one() -> Int {",
+          "  1",
+          "}",
+          "",
+          "",
+        ])
 
       // Act
       let problems = run_rule(sample, file_lines(max_lines: 3))

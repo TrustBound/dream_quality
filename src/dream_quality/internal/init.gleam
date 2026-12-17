@@ -2,19 +2,32 @@
 //// package. It starts blank, or from a rule package. It never changes a
 //// file that exists.
 
-import dream_quality
+import dream_quality.{byte_to_position}
 import dream_quality/internal/byte
 import dream_quality/internal/cli.{type CliOutcome, CliOutcome}
-import glance.{type Definition, type Function, type Import, type Module}
+import glance.{
+  type Definition, type Function, type Import, type Module,
+  type UnqualifiedImport, Discarded, Named, NamedType, Public,
+  UnexpectedEndOfInput, UnexpectedToken,
+}
 import gleam/dict.{type Dict}
-import gleam/int
-import gleam/list
-import gleam/option.{type Option, None, Some}
-import gleam/order
-import gleam/result
-import gleam/string
-import simplifile
-import tom.{type Toml}
+import gleam/int.{to_string}
+import gleam/list.{
+  append, contains, filter, filter_map, find, flat_map, flatten, fold, reverse,
+  sort,
+}
+import gleam/option.{type Option, None, Some, then, unwrap, values}
+import gleam/order.{type Order}
+import gleam/result.{map_error, replace_error, try}
+import gleam/string.{drop_start, length, replace, split, starts_with}
+import simplifile.{
+  type FileError, Enoent, create_directory_all, describe_error, exists, is_file,
+  read, write,
+}
+import tom.{
+  type GetError, type ParseError, type Toml, KeyAlreadyInUse, NotFound,
+  Unexpected, WrongType, as_table, get_array, get_string, parse,
+}
 
 /// What the arguments after `init` ask for.
 type Request {
@@ -28,14 +41,14 @@ type InitError {
   NoPackageAtRoot(root: String)
   FileExists
   NoManifest
-  ManifestUnparseable(cause: tom.ParseError)
-  ManifestWrongShape(cause: tom.GetError)
+  ManifestUnparseable(cause: ParseError)
+  ManifestWrongShape(cause: GetError)
   NotDependency(package: String)
-  FileUnreadable(path: String, cause: simplifile.FileError)
+  FileUnreadable(path: String, cause: FileError)
   PackageUnparseable(path: String, line: Int, column: Int)
   NoPackageFunction(path: String)
   ManyPackageFunctions(path: String, names: List(String))
-  NotWritten(path: String, cause: simplifile.FileError)
+  NotWritten(path: String, cause: FileError)
 }
 
 /// What the file starts from: nothing, or a rule package with the name of
@@ -62,13 +75,13 @@ fn write_start(
   arguments: List(String),
   folder: String,
 ) -> Result(String, InitError) {
-  use request <- result.try(parse_request(arguments, Request(None, None)))
-  use _ <- result.try(check_package(folder, NoPackageHere))
-  use _ <- result.try(check_root(folder, request.root))
-  use _ <- result.try(check_target(folder))
-  use start <- result.try(find_start(folder, request.package))
+  use request <- try(parse_request(arguments, Request(None, None)))
+  use _ <- try(check_package(folder, NoPackageHere))
+  use _ <- try(check_root(folder, request.root))
+  use _ <- try(check_target(folder))
+  use start <- try(find_start(folder, request.package))
   let exclude = get_project_exclude(folder, request.root)
-  use _ <- result.try(write_target(
+  use _ <- try(write_target(
     folder,
     format_source(start:, root: request.root, exclude:),
   ))
@@ -91,7 +104,7 @@ fn parse_request(
 
 fn check_package(folder: String, missing: InitError) -> Result(Nil, InitError) {
   let path = join(folder, "gleam.toml")
-  case simplifile.is_file(path) {
+  case is_file(path) {
     Ok(True) -> Ok(Nil)
     Ok(False) -> Error(missing)
     Error(cause) -> Error(FileUnreadable(path:, cause:))
@@ -107,7 +120,7 @@ fn check_root(folder: String, root: Option(String)) -> Result(Nil, InitError) {
 
 fn check_target(folder: String) -> Result(Nil, InitError) {
   let path = join(folder, target)
-  case simplifile.exists(filepath: path, follow_links: False) {
+  case exists(filepath: path, follow_links: False) {
     Ok(False) -> Ok(Nil)
     Ok(True) -> Error(FileExists)
     Error(cause) -> Error(FileUnreadable(path:, cause:))
@@ -128,15 +141,15 @@ fn find_package_start(
   folder: String,
   name: String,
 ) -> Result(Start, InitError) {
-  use directory <- result.try(find_package_directory(folder, name))
+  use directory <- try(find_package_directory(folder, name))
   let path = join(directory, "src/" <> name <> ".gleam")
-  use source <- result.try(
-    simplifile.read(join(folder, path))
-    |> result.map_error(FileUnreadable(path, _)),
+  use source <- try(
+    read(join(folder, path))
+    |> map_error(FileUnreadable(path, _)),
   )
-  use module <- result.try(
+  use module <- try(
     glance.module(source)
-    |> result.map_error(create_unparseable(_, path:, source:)),
+    |> map_error(create_unparseable(_, path:, source:)),
   )
   find_package_function(module, package: name, path: path)
 }
@@ -147,10 +160,10 @@ fn create_unparseable(
   source source: String,
 ) -> InitError {
   let byte = case error {
-    glance.UnexpectedToken(position:, ..) -> position.byte_offset
-    glance.UnexpectedEndOfInput -> byte.get_utf8_byte_count(source)
+    UnexpectedToken(position:, ..) -> position.byte_offset
+    UnexpectedEndOfInput -> byte.get_utf8_byte_count(source)
   }
-  let #(line, column) = dream_quality.byte_to_position(source, byte)
+  let #(line, column) = byte_to_position(source, byte)
   PackageUnparseable(path:, line:, column:)
 }
 
@@ -160,36 +173,34 @@ fn find_package_directory(
   folder: String,
   name: String,
 ) -> Result(String, InitError) {
-  use text <- result.try(read_manifest(folder))
-  use manifest <- result.try(
-    tom.parse(text) |> result.map_error(ManifestUnparseable),
-  )
-  use packages <- result.try(
-    tom.get_array(manifest, ["packages"])
-    |> result.map_error(ManifestWrongShape),
+  use text <- try(read_manifest(folder))
+  use manifest <- try(parse(text) |> map_error(ManifestUnparseable))
+  use packages <- try(
+    get_array(manifest, ["packages"])
+    |> map_error(ManifestWrongShape),
   )
   packages
-  |> list.filter_map(tom.as_table)
-  |> list.find(has_package_name(_, name))
-  |> result.replace_error(NotDependency(name))
+  |> filter_map(as_table)
+  |> find(has_package_name(_, name))
+  |> replace_error(NotDependency(name))
   |> result.map(get_source_directory(_, name))
 }
 
 fn read_manifest(folder: String) -> Result(String, InitError) {
   let path = join(folder, "manifest.toml")
-  case simplifile.read(path) {
+  case read(path) {
     Ok(text) -> Ok(text)
-    Error(simplifile.Enoent) -> Error(NoManifest)
+    Error(Enoent) -> Error(NoManifest)
     Error(cause) -> Error(FileUnreadable(path:, cause:))
   }
 }
 
 fn has_package_name(entry: Dict(String, Toml), name: String) -> Bool {
-  tom.get_string(entry, ["name"]) == Ok(name)
+  get_string(entry, ["name"]) == Ok(name)
 }
 
 fn get_source_directory(entry: Dict(String, Toml), name: String) -> String {
-  case tom.get_string(entry, ["source"]), tom.get_string(entry, ["path"]) {
+  case get_string(entry, ["source"]), get_string(entry, ["path"]) {
     Ok("local"), Ok(path) -> path
     _, _ -> "build/packages/" <> name
   }
@@ -204,16 +215,16 @@ fn find_package_function(
 ) -> Result(Start, InitError) {
   let functions =
     list.map(module.functions, get_definition)
-    |> list.sort(compare_places)
+    |> sort(compare_places)
   let package_type = get_type_names(module.imports, "RulePackage")
   let rule_type = get_type_names(module.imports, "Rule")
-  case list.filter(functions, gives_type(_, package_type)) {
+  case filter(functions, gives_type(_, package_type)) {
     [function] ->
       Ok(FromPackage(
         package:,
         function: function.name,
         rules: functions
-          |> list.filter(gives_type(_, rule_type))
+          |> filter(gives_type(_, rule_type))
           |> list.map(get_function_name),
       ))
     [] -> Error(NoPackageFunction(path))
@@ -221,7 +232,7 @@ fn find_package_function(
   }
 }
 
-fn compare_places(a: Function, b: Function) -> order.Order {
+fn compare_places(a: Function, b: Function) -> Order {
   int.compare(a.location.start, b.location.start)
 }
 
@@ -242,8 +253,8 @@ fn get_type_names(
 ) -> List(#(Option(String), String)) {
   imports
   |> list.map(get_definition_import)
-  |> list.filter(is_tool_import)
-  |> list.flat_map(get_import_type_names(_, name))
+  |> filter(is_tool_import)
+  |> flat_map(get_import_type_names(_, name))
 }
 
 fn get_definition_import(definition: Definition(Import)) -> Import {
@@ -260,24 +271,22 @@ fn get_import_type_names(
 ) -> List(#(Option(String), String)) {
   let qualified = case import_.alias {
     None -> [#(Some("dream_quality"), name)]
-    Some(glance.Named(alias)) -> [#(Some(alias), name)]
-    Some(glance.Discarded(_)) -> []
+    Some(Named(alias)) -> [#(Some(alias), name)]
+    Some(Discarded(_)) -> []
   }
   let unqualified =
     import_.unqualified_types
-    |> list.filter(is_import_of(_, name))
+    |> filter(is_import_of(_, name))
     |> list.map(get_local_type_name)
-  list.append(qualified, unqualified)
+  append(qualified, unqualified)
 }
 
-fn is_import_of(item: glance.UnqualifiedImport, name: String) -> Bool {
+fn is_import_of(item: UnqualifiedImport, name: String) -> Bool {
   item.name == name
 }
 
-fn get_local_type_name(
-  item: glance.UnqualifiedImport,
-) -> #(Option(String), String) {
-  #(None, option.unwrap(item.alias, item.name))
+fn get_local_type_name(item: UnqualifiedImport) -> #(Option(String), String) {
+  #(None, unwrap(item.alias, item.name))
 }
 
 fn gives_type(
@@ -285,10 +294,8 @@ fn gives_type(
   names: List(#(Option(String), String)),
 ) -> Bool {
   case function.publicity, function.parameters, function.return {
-    glance.Public,
-      [],
-      Some(glance.NamedType(name:, module:, parameters: [], ..))
-    -> list.contains(names, #(module, name))
+    Public, [], Some(NamedType(name:, module:, parameters: [], ..)) ->
+      contains(names, #(module, name))
     _, _, _ -> False
   }
 }
@@ -297,11 +304,11 @@ fn gives_type(
 /// folder: its files belong to the project of the standards, and not to
 /// the package that the standards check.
 fn get_project_exclude(folder: String, root: Option(String)) -> Option(String) {
-  use root <- option.then(root)
+  use root <- then(root)
   let here = get_absolute_path(folder)
   let package = get_absolute_path(join(folder, root))
-  case string.starts_with(here, package <> "/") {
-    True -> Some(string.drop_start(here, string.length(package) + 1) <> "/**")
+  case starts_with(here, package <> "/") {
+    True -> Some(drop_start(here, length(package) + 1) <> "/**")
     False -> None
   }
 }
@@ -311,15 +318,15 @@ fn get_cwd() -> String
 
 /// The path from the root of the file system, with no `.` or `..` part.
 fn get_absolute_path(path: String) -> String {
-  let full = case string.starts_with(path, "/") {
+  let full = case starts_with(path, "/") {
     True -> path
     False -> get_cwd() <> "/" <> path
   }
   "/"
   <> {
-    string.split(full, "/")
-    |> list.fold([], add_path_part)
-    |> list.reverse
+    split(full, "/")
+    |> fold([], add_path_part)
+    |> reverse
     |> string.join("/")
   }
 }
@@ -345,7 +352,7 @@ fn format_source(
       #("dream_quality/command", ["run_command"]),
       #(
         "dream_quality/standards",
-        list.flatten([
+        flatten([
           get_start_names(start),
           ["create_standards"],
           get_option_names(exclude, "set_exclude"),
@@ -354,17 +361,17 @@ fn format_source(
       ),
       ..get_start_import(start)
     ]
-    |> list.sort(compare_imports)
+    |> sort(compare_imports)
     |> list.map(format_import)
   let steps =
-    list.flatten([
+    flatten([
       get_start_steps(start),
-      option.values([
+      values([
         option.map(root, format_root_step),
         option.map(exclude, format_exclude_step),
       ]),
     ])
-  list.flatten([
+  flatten([
     imports,
     ["", "pub fn main() -> Nil {", "  create_standards()"],
     steps,
@@ -404,14 +411,14 @@ fn get_start_steps(start: Start) -> List(String) {
 fn compare_imports(
   a: #(String, List(String)),
   b: #(String, List(String)),
-) -> order.Order {
+) -> Order {
   string.compare(a.0, b.0)
 }
 
 fn format_import(import_: #(String, List(String))) -> String {
   let #(module, names) = import_
   let line = "import " <> module <> ".{" <> string.join(names, ", ") <> "}"
-  case string.length(line) <= 80 {
+  case length(line) <= 80 {
     True -> line
     False ->
       "import " <> module <> ".{\n  " <> string.join(names, ", ") <> ",\n}"
@@ -424,7 +431,7 @@ fn format_root_step(root: String) -> String {
 
 fn format_exclude_step(pattern: String) -> String {
   let line = "  |> set_exclude([" <> format_string(pattern) <> "])"
-  case string.length(line) <= 80 {
+  case length(line) <= 80 {
     True -> line
     False -> "  |> set_exclude([\n    " <> format_string(pattern) <> ",\n  ])"
   }
@@ -433,7 +440,7 @@ fn format_exclude_step(pattern: String) -> String {
 /// One step of the pipe, with one argument.
 fn format_step(name: String, argument: String) -> String {
   let line = "  |> " <> name <> "(" <> argument <> ")"
-  case string.length(line) <= 80 {
+  case length(line) <= 80 {
     True -> line
     False -> "  |> " <> name <> "(\n    " <> argument <> ",\n  )"
   }
@@ -443,8 +450,8 @@ fn format_string(text: String) -> String {
   "\""
   <> {
     text
-    |> string.replace("\\", "\\\\")
-    |> string.replace("\"", "\\\"")
+    |> replace("\\", "\\\\")
+    |> replace("\"", "\\\"")
   }
   <> "\""
 }
@@ -452,12 +459,12 @@ fn format_string(text: String) -> String {
 fn write_target(folder: String, source: String) -> Result(Nil, InitError) {
   let directory = join(folder, "dev")
   let path = join(folder, target)
-  use _ <- result.try(
-    simplifile.create_directory_all(directory)
-    |> result.map_error(NotWritten(directory, _)),
+  use _ <- try(
+    create_directory_all(directory)
+    |> map_error(NotWritten(directory, _)),
   )
-  simplifile.write(to: path, contents: source)
-  |> result.map_error(NotWritten(path, _))
+  write(to: path, contents: source)
+  |> map_error(NotWritten(path, _))
 }
 
 /// What `init` prints after it wrote the file: what it wrote, and the
@@ -467,7 +474,7 @@ fn format_next_steps(
   root root: Option(String),
   exclude exclude: Option(String),
 ) -> String {
-  list.flatten([
+  flatten([
     ["Wrote " <> target <> "."],
     get_root_lines(root, exclude),
     [""],
@@ -507,7 +514,7 @@ fn get_start_lines(start: Start) -> List(String) {
       "Until you add a rule, the run says that no rule is on, and stops with exit code 2.",
     ]
     FromPackage(package:, rules:, ..) ->
-      list.flatten([
+      flatten([
         [
           "All rules of " <> package <> " are on. Next:",
           "1. Run the checks: gleam run -m our_standards",
@@ -569,13 +576,13 @@ fn format_error(error: InitError) -> String {
       <> package
       <> " in a project of its own, then run init again"
     FileUnreadable(path:, cause:) ->
-      "could not read " <> path <> ": " <> simplifile.describe_error(cause)
+      "could not read " <> path <> ": " <> describe_error(cause)
     PackageUnparseable(path:, line:, column:) ->
       path
       <> " does not parse at line "
-      <> int.to_string(line)
+      <> to_string(line)
       <> ", column "
-      <> int.to_string(column)
+      <> to_string(column)
       <> ", so init wrote nothing"
     NoPackageFunction(path:) ->
       path
@@ -588,23 +595,23 @@ fn format_error(error: InitError) -> String {
       <> target
       <> " yourself, with the one that you want"
     NotWritten(path:, cause:) ->
-      "could not write " <> path <> ": " <> simplifile.describe_error(cause)
+      "could not write " <> path <> ": " <> describe_error(cause)
   }
 }
 
-fn format_parse_error(error: tom.ParseError) -> String {
+fn format_parse_error(error: ParseError) -> String {
   case error {
-    tom.Unexpected(got:, expected:) ->
+    Unexpected(got:, expected:) ->
       "found " <> got <> " where " <> expected <> " must be"
-    tom.KeyAlreadyInUse(key:) ->
+    KeyAlreadyInUse(key:) ->
       "the key " <> string.join(key, ".") <> " is there two times"
   }
 }
 
-fn format_get_error(error: tom.GetError) -> String {
+fn format_get_error(error: GetError) -> String {
   case error {
-    tom.NotFound(key:) -> "no key " <> string.join(key, ".")
-    tom.WrongType(key:, expected:, got:) ->
+    NotFound(key:) -> "no key " <> string.join(key, ".")
+    WrongType(key:, expected:, got:) ->
       "the key "
       <> string.join(key, ".")
       <> " is "
@@ -617,7 +624,7 @@ fn format_get_error(error: tom.GetError) -> String {
 /// The path inside the folder. A path from the root of the file system
 /// stays as it is.
 fn join(folder: String, path: String) -> String {
-  case folder, string.starts_with(path, "/") {
+  case folder, starts_with(path, "/") {
     _, True | ".", False -> path
     _, False -> folder <> "/" <> path
   }

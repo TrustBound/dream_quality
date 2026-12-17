@@ -6,7 +6,7 @@
 import dream_quality.{
   type Problem, type Rule, set_exclude, set_include, set_name,
 }
-import dream_quality/internal/cli
+import dream_quality/internal/cli.{run_with}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }
@@ -24,11 +24,11 @@ import dream_test/unit.{describe, it}
 import fixtures/packages.{create_package_with}
 import fixtures/rule_sets.{create_standards_with}
 import fixtures/rules.{every_module_rule, unimported_module_rule}
-import gleam/int
-import gleam/list
-import gleam/order
-import gleam/result
-import gleam/string
+import gleam/int.{parse, to_string}
+import gleam/list.{any, append, filter, find, fold, sort}
+import gleam/order.{Eq}
+import gleam/result.{map_error, replace_error, unwrap}
+import gleam/string.{contains, replace, split, starts_with}
 
 /// One case: a name for the package, the files, and the rule.
 type Case {
@@ -39,7 +39,7 @@ pub fn tests() -> TestSuite {
   describe(
     "the test kit and the command",
     list.map(get_cases(), create_parity_test)
-      |> list.append([
+      |> append([
         it("gives the same text for a file that does not parse", fn() {
           // Arrange
           let files = [
@@ -54,7 +54,7 @@ pub fn tests() -> TestSuite {
             create_files_sample(files)
             |> run_rule(no_module_prefix())
             |> validate_problems([])
-            |> result.map_error(format_mismatch)
+            |> map_error(format_mismatch)
 
           // Assert
           kit
@@ -70,7 +70,7 @@ pub fn tests() -> TestSuite {
           let cases = get_cases()
 
           // Act
-          let empty = list.filter(cases, has_no_kit_problem)
+          let empty = filter(cases, has_no_kit_problem)
 
           // Assert
           empty
@@ -211,14 +211,14 @@ fn run_command(
   rule rule: Rule,
 ) -> String {
   let root = create_package_with(name, files)
-  cli.run_with([root], create_standards_with([rule])).output
-  |> string.replace(root <> "/", "")
+  run_with([root], create_standards_with([rule])).output
+  |> replace(root <> "/", "")
 }
 
 fn create_files_sample(files: List(#(String, String))) -> Sample {
   case files {
     [#(path, source), ..rest] ->
-      list.fold(rest, create_sample(path:, source:), add_sample_file)
+      fold(rest, create_sample(path:, source:), add_sample_file)
     [] -> create_sample(path: "src/empty.gleam", source: "")
   }
 }
@@ -232,7 +232,7 @@ fn get_kit_lines(case_: Case) -> Result(List(String), Nil) {
   |> run_rule(case_.rule)
   |> result.map(get_problems)
   |> result.map(list.map(_, format_problem))
-  |> result.replace_error(Nil)
+  |> replace_error(Nil)
 }
 
 fn has_no_kit_problem(case_: Case) -> Bool {
@@ -246,9 +246,9 @@ fn get_case_name(case_: Case) -> String {
 fn format_problem(problem: Problem) -> String {
   problem.path
   <> ":"
-  <> int.to_string(problem.line)
+  <> to_string(problem.line)
   <> ":"
-  <> int.to_string(problem.column)
+  <> to_string(problem.column)
   <> ": ["
   <> problem.rule
   <> "] "
@@ -262,17 +262,17 @@ fn get_problem_lines(
   files: List(#(String, String)),
 ) -> List(String) {
   output
-  |> string.split("\n")
-  |> list.filter(is_problem_line(_, files))
-  |> list.sort(compare_problem_lines)
+  |> split("\n")
+  |> filter(is_problem_line(_, files))
+  |> sort(compare_problem_lines)
 }
 
 fn is_problem_line(line: String, files: List(#(String, String))) -> Bool {
-  string.contains(line, ": [") && list.any(files, starts_with_path(line, _))
+  contains(line, ": [") && any(files, starts_with_path(line, _))
 }
 
 fn starts_with_path(line: String, file: #(String, String)) -> Bool {
-  string.starts_with(line, file.0 <> ":")
+  starts_with(line, file.0 <> ":")
 }
 
 fn compare_problem_lines(a: String, b: String) {
@@ -281,7 +281,7 @@ fn compare_problem_lines(a: String, b: String) {
 }
 
 fn get_line_key(line: String) -> #(String, Int, Int) {
-  case string.split(line, ":") {
+  case split(line, ":") {
     [path, line_number, column, ..] -> #(
       path,
       parse_number(line_number),
@@ -292,7 +292,7 @@ fn get_line_key(line: String) -> #(String, Int, Int) {
 }
 
 fn parse_number(text: String) -> Int {
-  int.parse(text) |> result.unwrap(0)
+  parse(text) |> unwrap(0)
 }
 
 fn compare_keys(a: #(String, Int, Int), b: #(String, Int, Int)) {
@@ -303,14 +303,14 @@ fn compare_keys(a: #(String, Int, Int), b: #(String, Int, Int)) {
 
 fn order_then(first, second) {
   case first {
-    order.Eq -> second
+    Eq -> second
     _ -> first
   }
 }
 
 fn get_line_of(output: String, start: String) -> String {
   output
-  |> string.split("\n")
-  |> list.find(string.starts_with(_, start))
-  |> result.unwrap("")
+  |> split("\n")
+  |> find(starts_with(_, start))
+  |> unwrap("")
 }

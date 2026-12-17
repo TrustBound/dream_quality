@@ -2,8 +2,8 @@
 
 import dream_quality.{type Problem}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
-import glance
-import gleam/list
+import glance.{type Span}
+import gleam/list.{map}
 
 /// Pass on the span of each problem, in order.
 ///
@@ -18,10 +18,9 @@ import gleam/list
 /// ```
 pub fn problem_spans(
   result: MatchResult(List(Problem)),
-) -> MatchResult(List(glance.Span)) {
+) -> MatchResult(List(Span)) {
   case result {
     MatchFailed(failure) -> MatchFailed(failure)
-    MatchOk(problems) ->
-      MatchOk(list.map(problems, fn(problem) { problem.span }))
+    MatchOk(problems) -> MatchOk(map(problems, fn(problem) { problem.span }))
   }
 }

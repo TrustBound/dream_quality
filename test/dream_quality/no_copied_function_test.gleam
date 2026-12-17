@@ -1,12 +1,12 @@
 //// The rule Lint.NoCopiedFunction: no two functions have the same types and the same body.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/code.{no_copied_function}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,19 +14,15 @@ pub fn tests() -> TestSuite {
     it("reports a copy with other names for the parameters", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_total(order: Order, rate: Int) -> Int {",
-            "  order.price + order.price * rate / 100",
-            "}",
-            "",
-            "pub fn get_sum(cart: Order, tax: Int) -> Int {",
-            "  cart.price + cart.price * tax / 100",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_total(order: Order, rate: Int) -> Int {",
+          "  order.price + order.price * rate / 100",
+          "}",
+          "",
+          "pub fn get_sum(cart: Order, tax: Int) -> Int {",
+          "  cart.price + cart.price * tax / 100",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_copied_function())
@@ -45,19 +41,15 @@ pub fn tests() -> TestSuite {
     it("accepts two bodies that call different functions", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn load_user(id: Int) -> Result(User, Nil) {",
-            "  find_user(id)",
-            "}",
-            "",
-            "pub fn load_admin(id: Int) -> Result(User, Nil) {",
-            "  find_admin(id)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn load_user(id: Int) -> Result(User, Nil) {",
+          "  find_user(id)",
+          "}",
+          "",
+          "pub fn load_admin(id: Int) -> Result(User, Nil) {",
+          "  find_admin(id)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_copied_function())
@@ -73,19 +65,15 @@ pub fn tests() -> TestSuite {
     it("accepts the same body with other parameter types", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_price(order: Order) -> Int {",
-            "  order.price",
-            "}",
-            "",
-            "pub fn get_cost(item: Item) -> Int {",
-            "  item.price",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_price(order: Order) -> Int {",
+          "  order.price",
+          "}",
+          "",
+          "pub fn get_cost(item: Item) -> Int {",
+          "  item.price",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_copied_function())
@@ -99,19 +87,15 @@ pub fn tests() -> TestSuite {
     it("accepts the same body with other labels in a call", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn create_order(id: Int) -> Order {",
-            "  Order(id: id, paid: False)",
-            "}",
-            "",
-            "pub fn create_cart(id: Int) -> Order {",
-            "  Order(cart: id, paid: False)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn create_order(id: Int) -> Order {",
+          "  Order(id: id, paid: False)",
+          "}",
+          "",
+          "pub fn create_cart(id: Int) -> Order {",
+          "  Order(cart: id, paid: False)",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_copied_function())
@@ -125,19 +109,15 @@ pub fn tests() -> TestSuite {
     it("accepts functions with no type on a parameter", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_price(order) -> Int {",
-            "  order.price",
-            "}",
-            "",
-            "pub fn get_cost(order) -> Int {",
-            "  order.price",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_price(order) -> Int {",
+          "  order.price",
+          "}",
+          "",
+          "pub fn get_cost(order) -> Int {",
+          "  order.price",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_copied_function())
@@ -153,19 +133,15 @@ pub fn tests() -> TestSuite {
     it("accepts the same field of another value", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_price(order: Order, other: Order) -> Int {",
-            "  order.price",
-            "}",
-            "",
-            "pub fn get_other_price(order: Order, other: Order) -> Int {",
-            "  other.price",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_price(order: Order, other: Order) -> Int {",
+          "  order.price",
+          "}",
+          "",
+          "pub fn get_other_price(order: Order, other: Order) -> Int {",
+          "  other.price",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_copied_function())
@@ -179,21 +155,17 @@ pub fn tests() -> TestSuite {
     it("reports a copy whose body starts with a let", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_total(price: Int) -> Int {",
-            "  let tax = price / 5",
-            "  price + tax",
-            "}",
-            "",
-            "pub fn get_sum(cost: Int) -> Int {",
-            "  let tax = cost / 5",
-            "  cost + tax",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_total(price: Int) -> Int {",
+          "  let tax = price / 5",
+          "  price + tax",
+          "}",
+          "",
+          "pub fn get_sum(cost: Int) -> Int {",
+          "  let tax = cost / 5",
+          "  cost + tax",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_copied_function())
@@ -212,20 +184,16 @@ pub fn tests() -> TestSuite {
     it("accepts an external function with the same Gleam body", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_size(items: List(Int)) -> Int {",
-            "  0",
-            "}",
-            "",
-            "@external(erlang, \"erlang\", \"length\")",
-            "pub fn get_length(items: List(Int)) -> Int {",
-            "  0",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_size(items: List(Int)) -> Int {",
+          "  0",
+          "}",
+          "",
+          "@external(erlang, \"erlang\", \"length\")",
+          "pub fn get_length(items: List(Int)) -> Int {",
+          "  0",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_copied_function())
@@ -241,19 +209,15 @@ pub fn tests() -> TestSuite {
     it("accepts two functions whose bodies are only todo", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "fn load_invoice(id: Int) -> Nil {",
-            "  todo",
-            "}",
-            "",
-            "fn approve_invoice(id: Int) -> Nil {",
-            "  todo",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "fn load_invoice(id: Int) -> Nil {",
+          "  todo",
+          "}",
+          "",
+          "fn approve_invoice(id: Int) -> Nil {",
+          "  todo",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_copied_function())
@@ -269,19 +233,15 @@ pub fn tests() -> TestSuite {
       fn() {
         // Arrange
         let sample =
-          snapshots.create_kit_sample_with(
-            name: "shop",
-            kind: dream_quality.Source,
-            lines: [
-              "fn load_invoice(id: Int) -> Nil {",
-              "  todo as \"later\"",
-              "}",
-              "",
-              "fn approve_invoice(id: Int) -> Nil {",
-              "  todo as \"later\"",
-              "}",
-            ],
-          )
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "fn load_invoice(id: Int) -> Nil {",
+            "  todo as \"later\"",
+            "}",
+            "",
+            "fn approve_invoice(id: Int) -> Nil {",
+            "  todo as \"later\"",
+            "}",
+          ])
 
         // Act
         let problems = run_rule(sample, no_copied_function())
@@ -296,25 +256,21 @@ pub fn tests() -> TestSuite {
     it("reports a copy with a todo after other code", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "fn load_invoice(id: Int) -> Nil {",
-            "  log(id)",
-            "  todo",
-            "}",
-            "",
-            "fn approve_invoice(id: Int) -> Nil {",
-            "  log(id)",
-            "  todo",
-            "}",
-            "",
-            "fn log(id: Int) -> Nil {",
-            "  Nil",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "fn load_invoice(id: Int) -> Nil {",
+          "  log(id)",
+          "  todo",
+          "}",
+          "",
+          "fn approve_invoice(id: Int) -> Nil {",
+          "  log(id)",
+          "  todo",
+          "}",
+          "",
+          "fn log(id: Int) -> Nil {",
+          "  Nil",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_copied_function())
@@ -335,21 +291,17 @@ pub fn tests() -> TestSuite {
     it("accepts the same body in a definition for each target", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "@target(erlang)",
-            "fn read_clock(zone: String) -> String {",
-            "  zone <> \"!\"",
-            "}",
-            "",
-            "@target(javascript)",
-            "fn read_clock(zone: String) -> String {",
-            "  zone <> \"!\"",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "@target(erlang)",
+          "fn read_clock(zone: String) -> String {",
+          "  zone <> \"!\"",
+          "}",
+          "",
+          "@target(javascript)",
+          "fn read_clock(zone: String) -> String {",
+          "  zone <> \"!\"",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_copied_function())

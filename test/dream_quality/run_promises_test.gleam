@@ -7,7 +7,7 @@ import dream_quality.{
   create_rule, set_exclude, set_include, set_input, set_link, set_name,
   set_severity, set_why, validate_rules,
 }
-import dream_quality/internal/cli.{type CliOutcome}
+import dream_quality/internal/cli.{type CliOutcome, run_with}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{Off}
 import dream_quality/standards.{add_rule, create_standards}
@@ -17,9 +17,9 @@ import dream_test/unit.{describe, group, it}
 import fixtures/golden_files.{parse_sarif, read_golden_sarif}
 import fixtures/packages.{create_package_with}
 import fixtures/rules.{message_rule, span_rule}
-import gleam/int
-import gleam/list
-import gleam/string
+import gleam/int.{to_string}
+import gleam/list.{index_map, length}
+import gleam/string.{split}
 
 const clean = "pub fn get_one() -> Int {\n  1\n}\n"
 
@@ -42,7 +42,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_exit_code
 
         // Assert
@@ -67,7 +67,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_output
 
         // Assert
@@ -92,7 +92,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_output
 
         // Assert
@@ -119,7 +119,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_exit_code
 
         // Assert
@@ -142,7 +142,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root <> "/docs"], standards)
+          run_with([root <> "/docs"], standards)
           |> get_output
 
         // Assert
@@ -161,7 +161,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_exit_code
 
         // Assert
@@ -183,7 +183,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_output
 
         // Assert
@@ -211,7 +211,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_exit_code
 
         // Assert
@@ -235,7 +235,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root <> "/src/a.gleam"], standards)
+          run_with([root <> "/src/a.gleam"], standards)
           |> get_output
 
         // Assert
@@ -264,7 +264,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_output
 
         // Assert
@@ -285,7 +285,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_output
 
         // Assert
@@ -313,7 +313,7 @@ pub fn tests() -> TestSuite {
           ":no-scheme",
           "ht tp://example.com",
         ]
-        let rules = list.index_map(links, create_linked_rule)
+        let rules = index_map(links, create_linked_rule)
 
         // Act
         let result = validate_rules(rules)
@@ -321,7 +321,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(Error(list.index_map(links, create_link_problem)))
+        |> be_equal(Error(index_map(links, create_link_problem)))
         |> or_fail_with("Expected every link to be refused")
       }),
       it("accepts each link that is a URI", fn() {
@@ -333,7 +333,7 @@ pub fn tests() -> TestSuite {
           "urn:isbn:0451450523",
           "https://example.com/(a)!$'*+,;=@~",
         ]
-        let rules = list.index_map(links, create_linked_rule)
+        let rules = index_map(links, create_linked_rule)
 
         // Act
         let result = validate_rules(rules)
@@ -353,7 +353,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let outcome = cli.run_with(["src"], standards)
+        let outcome = run_with(["src"], standards)
 
         // Assert
         #(outcome.exit_code, outcome.output)
@@ -479,7 +479,7 @@ pub fn tests() -> TestSuite {
             )
 
           // Act
-          let result = cli.run_with(["src"], standards) |> get_output
+          let result = run_with(["src"], standards) |> get_output
 
           // Assert
           result
@@ -497,7 +497,7 @@ pub fn tests() -> TestSuite {
           |> add_rule(span_rule(start: 0, end: 0) |> set_name("LongName"))
 
         // Act
-        let result = cli.run_with(["src"], standards) |> get_output
+        let result = run_with(["src"], standards) |> get_output
 
         // Assert
         result
@@ -520,7 +520,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_output
 
         // Assert
@@ -546,7 +546,7 @@ pub fn tests() -> TestSuite {
 
           // Act
           let result =
-            cli.run_with([root], standards)
+            run_with([root], standards)
             |> get_output
 
           // Assert
@@ -572,7 +572,7 @@ pub fn tests() -> TestSuite {
 
           // Act
           let result =
-            cli.run_with(["--reporter=agent", root], standards)
+            run_with(["--reporter=agent", root], standards)
             |> get_output
 
           // Assert
@@ -597,7 +597,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_output
 
         // Assert
@@ -621,7 +621,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_output
 
         // Assert
@@ -645,7 +645,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_output
 
         // Assert
@@ -669,7 +669,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_output
 
         // Assert
@@ -693,7 +693,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with(["--reporter=sarif", root], standards)
+          run_with(["--reporter=sarif", root], standards)
           |> get_output
 
         // Assert
@@ -715,7 +715,7 @@ pub fn tests() -> TestSuite {
 
           // Act
           let result =
-            cli.run_with([root], standards)
+            run_with([root], standards)
             |> get_output
 
           // Assert
@@ -741,10 +741,10 @@ pub fn tests() -> TestSuite {
 
           // Act
           let result =
-            cli.run_with([root], standards)
+            run_with([root], standards)
             |> get_output
-            |> string.split("\n")
-            |> list.length
+            |> split("\n")
+            |> length
 
           // Assert
           result
@@ -767,7 +767,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with(["explain", "Test.Explain"], standards)
+          run_with(["explain", "Test.Explain"], standards)
           |> get_output
 
         // Assert
@@ -790,7 +790,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with([root], standards)
+          run_with([root], standards)
           |> get_output
 
         // Assert
@@ -815,10 +815,10 @@ fn get_output(outcome: CliOutcome) -> String {
 
 fn create_linked_rule(link: String, index: Int) -> Rule {
   span_rule(start: 0, end: 0)
-  |> set_name("Test.Link" <> int.to_string(index))
+  |> set_name("Test.Link" <> to_string(index))
   |> set_link(link)
 }
 
 fn create_link_problem(link: String, index: Int) -> RuleProblem {
-  InvalidLink(rule: "Test.Link" <> int.to_string(index), link: link)
+  InvalidLink(rule: "Test.Link" <> to_string(index), link: link)
 }

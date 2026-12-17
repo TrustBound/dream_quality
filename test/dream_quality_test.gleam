@@ -74,7 +74,9 @@ import dream_test/coverage.{
 }
 import dream_test/reporters/bdd
 import dream_test/reporters/progress
-import dream_test/runner.{exit_on_failure, progress_reporter, results_reporters}
+import dream_test/runner.{
+  default_timeout_ms, exit_on_failure, progress_reporter, results_reporters, run,
+}
 import team/long_function_name_test
 
 pub fn main() {
@@ -149,7 +151,7 @@ pub fn main() {
     snippets_test.tests(),
     text_rule_test.tests(),
   ])
-  |> runner.default_timeout_ms(60_000)
+  |> default_timeout_ms(60_000)
   |> progress_reporter(progress.new())
   |> results_reporters([bdd.new()])
   |> runner.coverage(
@@ -163,5 +165,5 @@ pub fn main() {
     |> json_path("build/coverage/coverage.json"),
   )
   |> exit_on_failure()
-  |> runner.run()
+  |> run()
 }

@@ -1,12 +1,12 @@
 //// The rule Tests.NoComparedBool: no matcher of `Bool` gets a comparison.
 
-import dream_quality
+import dream_quality.{Test}
 import dream_quality/rules/tests.{no_compared_bool}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,19 +14,15 @@ pub fn tests() -> TestSuite {
     it("reports a comparison that goes into be_true", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop_test",
-          kind: dream_quality.Test,
-          lines: [
-            "import my_test/matchers.{be_true, should}",
-            "",
-            "pub fn adds() -> Outcome {",
-            "  { 1 + 1 == 2 }",
-            "  |> should",
-            "  |> be_true",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop_test", kind: Test, lines: [
+          "import my_test/matchers.{be_true, should}",
+          "",
+          "pub fn adds() -> Outcome {",
+          "  { 1 + 1 == 2 }",
+          "  |> should",
+          "  |> be_true",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -52,19 +48,15 @@ pub fn tests() -> TestSuite {
     it("reports comparisons joined in a block", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop_test",
-          kind: dream_quality.Test,
-          lines: [
-            "import my_test/matchers",
-            "",
-            "pub fn trims() -> Outcome {",
-            "  { trim(\" a \") == \"a\" && trim(\"\") == \"\" }",
-            "  |> matchers.should",
-            "  |> matchers.be_false",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop_test", kind: Test, lines: [
+          "import my_test/matchers",
+          "",
+          "pub fn trims() -> Outcome {",
+          "  { trim(\" a \") == \"a\" && trim(\"\") == \"\" }",
+          "  |> matchers.should",
+          "  |> matchers.be_false",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -90,19 +82,15 @@ pub fn tests() -> TestSuite {
     it("accepts a function that gives a Bool", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop_test",
-          kind: dream_quality.Test,
-          lines: [
-            "import my_test/matchers.{be_true, should}",
-            "",
-            "pub fn opens() -> Outcome {",
-            "  is_open(shop)",
-            "  |> should",
-            "  |> be_true",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop_test", kind: Test, lines: [
+          "import my_test/matchers.{be_true, should}",
+          "",
+          "pub fn opens() -> Outcome {",
+          "  is_open(shop)",
+          "  |> should",
+          "  |> be_true",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -123,20 +111,16 @@ pub fn tests() -> TestSuite {
     it("accepts a comparison that a step that is not listed changes", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop_test",
-          kind: dream_quality.Test,
-          lines: [
-            "import my_test/matchers.{be_true, should}",
-            "",
-            "pub fn opens() -> Outcome {",
-            "  { 1 == 2 }",
-            "  |> bool.negate",
-            "  |> should",
-            "  |> be_true",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop_test", kind: Test, lines: [
+          "import my_test/matchers.{be_true, should}",
+          "",
+          "pub fn opens() -> Outcome {",
+          "  { 1 == 2 }",
+          "  |> bool.negate",
+          "  |> should",
+          "  |> be_true",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -157,19 +141,15 @@ pub fn tests() -> TestSuite {
     it("accepts a comparison that goes into be_equal", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop_test",
-          kind: dream_quality.Test,
-          lines: [
-            "import my_test/matchers.{be_equal, should}",
-            "",
-            "pub fn adds() -> Outcome {",
-            "  { 1 + 1 == 2 }",
-            "  |> should",
-            "  |> be_equal(True)",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop_test", kind: Test, lines: [
+          "import my_test/matchers.{be_equal, should}",
+          "",
+          "pub fn adds() -> Outcome {",
+          "  { 1 + 1 == 2 }",
+          "  |> should",
+          "  |> be_equal(True)",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -192,21 +172,17 @@ pub fn tests() -> TestSuite {
       fn() {
         // Arrange
         let sample =
-          snapshots.create_kit_sample_with(
-            name: "shop_test",
-            kind: dream_quality.Test,
-            lines: [
-              "import gleam/bool",
-              "import my_test/matchers.{be_true, should}",
-              "",
-              "pub fn opens() -> Outcome {",
-              "  { 1 == 2 }",
-              "  |> bool.negate",
-              "  |> should",
-              "  |> be_true",
-              "}",
-            ],
-          )
+          create_kit_sample_with(name: "shop_test", kind: Test, lines: [
+            "import gleam/bool",
+            "import my_test/matchers.{be_true, should}",
+            "",
+            "pub fn opens() -> Outcome {",
+            "  { 1 == 2 }",
+            "  |> bool.negate",
+            "  |> should",
+            "  |> be_true",
+            "}",
+          ])
 
         // Act
         let problems =

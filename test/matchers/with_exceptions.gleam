@@ -7,7 +7,7 @@ import dream_quality.{
 }
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 import fixtures/snapshots.{type Sample}
-import gleam/list
+import gleam/list.{flat_map}
 
 pub fn with_exceptions(
   result: MatchResult(Sample),
@@ -22,7 +22,7 @@ pub fn with_exceptions(
 fn run_rules_on_sample(sample: Sample, rules: List(Rule)) -> List(Problem) {
   [SourceFile(path: sample.path, source: sample.source, skipped_rules: [])]
   |> run_rules_on_sources(rules)
-  |> list.flat_map(get_outcome_problems)
+  |> flat_map(get_outcome_problems)
 }
 
 fn get_outcome_problems(outcome: FileOutcome) -> List(Problem) {

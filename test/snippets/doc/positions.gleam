@@ -1,9 +1,9 @@
 import dream_quality.{type LintReport, type Problem, byte_to_position}
-import gleam/list
+import gleam/list.{map}
 
 /// Gives the line and the column of each problem in a report.
 pub fn get_positions(report: LintReport) -> List(#(Int, Int)) {
-  list.map(report.problems, get_position(_, report.source))
+  map(report.problems, get_position(_, report.source))
 }
 
 fn get_position(problem: Problem, source: String) -> #(Int, Int) {

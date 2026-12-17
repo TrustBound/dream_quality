@@ -1,12 +1,12 @@
 //// The rule Tests.OneMatcherPerFile: a file has one matcher.
 
-import dream_quality
+import dream_quality.{Test}
 import dream_quality/rules/tests.{one_matcher_per_file}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,21 +14,17 @@ pub fn tests() -> TestSuite {
     it("reports a second matcher in a file", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "matchers/first",
-          kind: dream_quality.Test,
-          lines: [
-            "import my_test/types.{type MatchResult}",
-            "",
-            "pub fn extract_first(result: MatchResult(List(a))) -> MatchResult(a) {",
-            "  todo",
-            "}",
-            "",
-            "pub fn extract_last(result: MatchResult(List(a))) -> MatchResult(a) {",
-            "  todo",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "matchers/first", kind: Test, lines: [
+          "import my_test/types.{type MatchResult}",
+          "",
+          "pub fn extract_first(result: MatchResult(List(a))) -> MatchResult(a) {",
+          "  todo",
+          "}",
+          "",
+          "pub fn extract_last(result: MatchResult(List(a))) -> MatchResult(a) {",
+          "  todo",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -51,21 +47,17 @@ pub fn tests() -> TestSuite {
     it("finds the type through the name of its module", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "matchers/first",
-          kind: dream_quality.Test,
-          lines: [
-            "import my_test/types",
-            "",
-            "pub fn extract_first(result: types.MatchResult(List(a))) -> types.MatchResult(a) {",
-            "  todo",
-            "}",
-            "",
-            "pub fn extract_last(result: types.MatchResult(List(a))) -> types.MatchResult(a) {",
-            "  todo",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "matchers/first", kind: Test, lines: [
+          "import my_test/types",
+          "",
+          "pub fn extract_first(result: types.MatchResult(List(a))) -> types.MatchResult(a) {",
+          "  todo",
+          "}",
+          "",
+          "pub fn extract_last(result: types.MatchResult(List(a))) -> types.MatchResult(a) {",
+          "  todo",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -88,21 +80,17 @@ pub fn tests() -> TestSuite {
     it("accepts a matcher and another public function", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "matchers/first",
-          kind: dream_quality.Test,
-          lines: [
-            "import my_test/types.{type MatchResult}",
-            "",
-            "pub fn extract_first(result: MatchResult(List(a))) -> MatchResult(a) {",
-            "  todo",
-            "}",
-            "",
-            "pub fn describe_first(items: List(a)) -> String {",
-            "  todo",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "matchers/first", kind: Test, lines: [
+          "import my_test/types.{type MatchResult}",
+          "",
+          "pub fn extract_first(result: MatchResult(List(a))) -> MatchResult(a) {",
+          "  todo",
+          "}",
+          "",
+          "pub fn describe_first(items: List(a)) -> String {",
+          "  todo",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -120,21 +108,17 @@ pub fn tests() -> TestSuite {
     it("accepts a type of the same name from another module", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "matchers/first",
-          kind: dream_quality.Test,
-          lines: [
-            "import other/types.{type MatchResult}",
-            "",
-            "pub fn extract_first(result: MatchResult(List(a))) -> MatchResult(a) {",
-            "  todo",
-            "}",
-            "",
-            "pub fn extract_last(result: MatchResult(List(a))) -> MatchResult(a) {",
-            "  todo",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "matchers/first", kind: Test, lines: [
+          "import other/types.{type MatchResult}",
+          "",
+          "pub fn extract_first(result: MatchResult(List(a))) -> MatchResult(a) {",
+          "  todo",
+          "}",
+          "",
+          "pub fn extract_last(result: MatchResult(List(a))) -> MatchResult(a) {",
+          "  todo",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -152,21 +136,17 @@ pub fn tests() -> TestSuite {
     it("accepts a private second function", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "matchers/first",
-          kind: dream_quality.Test,
-          lines: [
-            "import my_test/types.{type MatchResult}",
-            "",
-            "pub fn extract_first(result: MatchResult(List(a))) -> MatchResult(a) {",
-            "  todo",
-            "}",
-            "",
-            "fn fail(result: MatchResult(List(a))) -> MatchResult(a) {",
-            "  todo",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "matchers/first", kind: Test, lines: [
+          "import my_test/types.{type MatchResult}",
+          "",
+          "pub fn extract_first(result: MatchResult(List(a))) -> MatchResult(a) {",
+          "  todo",
+          "}",
+          "",
+          "fn fail(result: MatchResult(List(a))) -> MatchResult(a) {",
+          "  todo",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -184,22 +164,18 @@ pub fn tests() -> TestSuite {
     it("finds the type through an alias of its module", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "matchers/first",
-          kind: dream_quality.Test,
-          lines: [
-            "import my_test/types as kinds",
-            "import other/types",
-            "",
-            "pub fn extract_first(result: kinds.MatchResult(List(a))) -> kinds.MatchResult(a) {",
-            "  todo",
-            "}",
-            "",
-            "pub fn extract_last(size, result: kinds.MatchResult(List(a))) -> kinds.MatchResult(a) {",
-            "  todo",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "matchers/first", kind: Test, lines: [
+          "import my_test/types as kinds",
+          "import other/types",
+          "",
+          "pub fn extract_first(result: kinds.MatchResult(List(a))) -> kinds.MatchResult(a) {",
+          "  todo",
+          "}",
+          "",
+          "pub fn extract_last(size, result: kinds.MatchResult(List(a))) -> kinds.MatchResult(a) {",
+          "  todo",
+          "}",
+        ])
 
       // Act
       let problems =

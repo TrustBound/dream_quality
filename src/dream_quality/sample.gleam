@@ -9,23 +9,29 @@ import dream_errors.{type Error as DreamError, cause}
 import dream_quality.{
   type Edit, type FileOutcome, type LintReport, type Problem, type ProblemFix,
   type QualityError, type Rule, type RuleProblem, Problem, SourceFile,
-  byte_to_position, get_name, get_severity, run_rules_on_sources, validate_rules,
+  byte_to_position, get_name, get_severity, get_text_paths, run_rules_on_sources,
+  validate_rules,
 }
-import dream_quality/internal/byte
-import dream_quality/internal/cli/diagnostics
-import dream_quality/internal/exception_rules
+import dream_quality/internal/byte.{get_utf8_byte_count}
+import dream_quality/internal/cli/diagnostics.{
+  format_lint_error, format_rule_problem,
+}
+import dream_quality/internal/exception_rules.{names}
 import dream_quality/internal/fix/edits.{apply_edits}
-import dream_quality/internal/report/lines
-import dream_quality/internal/rule_files
-import dream_quality/rules/exceptions
+import dream_quality/internal/report/lines.{format_diagnostic, join_lines}
+import dream_quality/internal/rule_files.{is_skipped}
+import dream_quality/rules/exceptions.{get_exception_rules}
 import dream_quality/severity.{Off}
 import glance.{Span}
-import gleam/int
-import gleam/list
+import gleam/int.{to_string}
+import gleam/list.{
+  all, any, append, drop, filter, find, flat_map, reverse, sort, try_each,
+  try_map,
+}
 import gleam/option.{type Option, None, Some}
-import gleam/order
-import gleam/result
-import gleam/string
+import gleam/order.{type Order, break_tie}
+import gleam/result.{map_error, partition, replace_error, try}
+import gleam/string.{drop_end, drop_start, ends_with, join, split, split_once}
 
 /// Sample code for a test: one file, or several files that a rule sees
 /// together. A sample always has a first file, so a test can never run a
@@ -177,7 +183,7 @@ pub fn add_file(
   path path: String,
   source source: String,
 ) -> Sample {
-  Sample(..sample, rest: list.append(sample.rest, [SampleFile(path:, source:)]))
+  Sample(..sample, rest: append(sample.rest, [SampleFile(path:, source:)]))
 }
 
 /// Runs one rule on the sample, the same way as a run of the command with
@@ -216,28 +222,28 @@ pub fn add_file(
 /// }
 /// ```
 pub fn run_rule(sample: Sample, rule: Rule) -> Result(SampleRun, SampleError) {
-  let files = list.sort([sample.first, ..sample.rest], compare_files)
-  use _ <- result.try(list.try_each(files, validate_path))
-  use _ <- result.try(validate_unique_paths(files))
-  use _ <- result.try(result.map_error(validate_rules([rule]), InvalidRule))
-  use _ <- result.try(validate_rule_on(rule))
-  use _ <- result.try(validate_covered(rule, files))
+  let files = sort([sample.first, ..sample.rest], compare_files)
+  use _ <- try(try_each(files, validate_path))
+  use _ <- try(validate_unique_paths(files))
+  use _ <- try(map_error(validate_rules([rule]), InvalidRule))
+  use _ <- try(validate_rule_on(rule))
+  use _ <- try(validate_covered(rule, files))
   let outcomes =
     run_rules_on_sources(
       list.map(files, create_source_file(_, rule)),
       get_run_rules(rule),
     )
-  case result.partition(list.map(outcomes, get_outcome_report)) {
+  case partition(list.map(outcomes, get_outcome_report)) {
     #(reports, []) ->
       Ok(SampleRun(
         rule:,
         files:,
         problems: reports
-          |> list.flat_map(get_report_problems)
-          |> list.sort(compare_problems),
-        fixes: list.flat_map(reports, get_report_fixes),
+          |> flat_map(get_report_problems)
+          |> sort(compare_problems),
+        fixes: flat_map(reports, get_report_fixes),
       ))
-    #(_, errors) -> Error(BrokenFiles(list.reverse(errors)))
+    #(_, errors) -> Error(BrokenFiles(reverse(errors)))
   }
 }
 
@@ -265,7 +271,7 @@ pub fn get_fixes(run: SampleRun) -> List(ProblemFix) {
 /// import dream_quality/sample.{
 ///   type SampleError, create_sample, get_fixed_source, run_rule,
 /// }
-/// import gleam/result
+/// import gleam/result.{try}
 ///
 /// /// Runs a rule on a sample, makes its fixes, and gives the new source.
 /// pub fn show_fixed_import() -> Result(String, SampleError) {
@@ -274,34 +280,22 @@ pub fn get_fixes(run: SampleRun) -> List(ProblemFix) {
 ///     source: "import gleam/list\n\npub fn get_count(items: List(Int)) -> Int {\n  list.length(items)\n}\n",
 ///   )
 ///   |> run_rule(no_needless_qualification())
-///   |> result.try(get_fixed_source(_, path: "src/shop/cart.gleam"))
+///   |> try(get_fixed_source(_, path: "src/shop/cart.gleam"))
 /// }
 /// ```
 pub fn get_fixed_source(
   run: SampleRun,
   path path: String,
 ) -> Result(String, SampleError) {
-  use file <- result.try(
-    list.find(run.files, has_sample_path(_, path))
-    |> result.replace_error(NoSuchFile(path)),
+  use file <- try(
+    find(run.files, has_sample_path(_, path))
+    |> replace_error(NoSuchFile(path)),
   )
   run.fixes
-  |> list.flat_map(get_fix_edits)
-  |> list.filter(is_edit_of(_, path))
+  |> flat_map(get_fix_edits)
+  |> filter(is_edit_of(_, path))
   |> apply_edits(file.source, _)
-  |> result.replace_error(EditsOverlap(path))
-}
-
-fn has_sample_path(file: SampleFile, path: String) -> Bool {
-  file.path == path
-}
-
-fn get_fix_edits(problem_fix: ProblemFix) -> List(Edit) {
-  problem_fix.fix.edits
-}
-
-fn is_edit_of(edit: Edit, path: String) -> Bool {
-  edit.path == path
+  |> replace_error(EditsOverlap(path))
 }
 
 /// Gives the problems of a run on a sample.
@@ -317,7 +311,7 @@ fn is_edit_of(edit: Edit, path: String) -> Bool {
 /// import dream_quality/sample.{
 ///   type SampleError, create_sample, format_problems, get_problems, run_rule,
 /// }
-/// import gleam/result
+/// import gleam/result.{map}
 ///
 /// /// Runs a rule on a sample and shows what it reported.
 /// pub fn show_nested_case() -> Result(String, SampleError) {
@@ -326,8 +320,8 @@ fn is_edit_of(edit: Edit, path: String) -> Bool {
 ///     source: "pub fn get_total(a, b) {\n  case a {\n    _ -> case b { _ -> 1 }\n  }\n}\n",
 ///   )
 ///   |> run_rule(no_nested_case(max_depth: 1))
-///   |> result.map(get_problems)
-///   |> result.map(format_problems)
+///   |> map(get_problems)
+///   |> map(format_problems)
 /// }
 /// ```
 pub fn get_problems(run: SampleRun) -> List(Problem) {
@@ -423,7 +417,7 @@ pub fn set_path(expected: ExpectedProblem, path: String) -> ExpectedProblem {
 ///   create_expected_problem, create_sample, format_mismatch, run_rule,
 ///   validate_problems,
 /// }
-/// import gleam/result
+/// import gleam/result.{map_error}
 ///
 /// /// A gleeunit test: plain `assert`, with the text of a mismatch when the
 /// /// rule reports something else.
@@ -440,7 +434,7 @@ pub fn set_path(expected: ExpectedProblem, path: String) -> ExpectedProblem {
 ///         message: "the function name starts with the module name cart: remove it, or name the module after its subject",
 ///       ),
 ///     ])
-///     |> result.map_error(format_mismatch)
+///     |> map_error(format_mismatch)
 ///   assert outcome == Ok(Nil)
 /// }
 /// ```
@@ -448,9 +442,9 @@ pub fn validate_problems(
   run: Result(SampleRun, SampleError),
   expected: List(ExpectedProblem),
 ) -> Result(Nil, Mismatch) {
-  use run <- result.try(result.map_error(run, NotRun))
-  use placed <- result.try(list.try_map(expected, place_expected(_, run)))
-  let placed = list.sort(placed, compare_problems)
+  use run <- try(map_error(run, NotRun))
+  use placed <- try(try_map(expected, place_expected(_, run)))
+  let placed = sort(placed, compare_problems)
   case
     list.map(placed, get_problem_key) == list.map(run.problems, get_problem_key)
   {
@@ -473,7 +467,7 @@ pub fn validate_problems(
 ///   create_expected_problem, create_sample, format_mismatch, run_rule,
 ///   validate_problems,
 /// }
-/// import gleam/result
+/// import gleam/result.{map_error}
 ///
 /// /// A gleeunit test: plain `assert`, with the text of a mismatch when the
 /// /// rule reports something else.
@@ -490,7 +484,7 @@ pub fn validate_problems(
 ///         message: "the function name starts with the module name cart: remove it, or name the module after its subject",
 ///       ),
 ///     ])
-///     |> result.map_error(format_mismatch)
+///     |> map_error(format_mismatch)
 ///   assert outcome == Ok(Nil)
 /// }
 /// ```
@@ -512,9 +506,9 @@ pub fn format_mismatch(mismatch: Mismatch) -> String {
       <> "\""
       <> format_in_path(path)
       <> " "
-      <> int.to_string(list.length(places))
+      <> to_string(list.length(places))
       <> " times: at "
-      <> string.join(list.map(places, format_text_place), ", ")
+      <> join(list.map(places, format_text_place), ", ")
       <> ". Write a longer text, or name the file with set_path.\nReported:\n"
       <> format_problems(reported)
     OtherProblems(expected:, reported:) ->
@@ -538,7 +532,7 @@ pub fn format_mismatch(mismatch: Mismatch) -> String {
 /// import dream_quality/sample.{
 ///   type SampleError, create_sample, format_problems, get_problems, run_rule,
 /// }
-/// import gleam/result
+/// import gleam/result.{map}
 ///
 /// /// Runs a rule on a sample and shows what it reported.
 /// pub fn show_nested_case() -> Result(String, SampleError) {
@@ -547,35 +541,43 @@ pub fn format_mismatch(mismatch: Mismatch) -> String {
 ///     source: "pub fn get_total(a, b) {\n  case a {\n    _ -> case b { _ -> 1 }\n  }\n}\n",
 ///   )
 ///   |> run_rule(no_nested_case(max_depth: 1))
-///   |> result.map(get_problems)
-///   |> result.map(format_problems)
+///   |> map(get_problems)
+///   |> map(format_problems)
 /// }
 /// ```
 pub fn format_problems(problems: List(Problem)) -> String {
   case problems {
     [] -> "no problems"
-    _ -> string.join(list.map(problems, format_problem), "\n")
+    _ -> join(list.map(problems, format_problem), "\n")
   }
+}
+
+fn has_sample_path(file: SampleFile, path: String) -> Bool {
+  file.path == path
+}
+
+fn get_fix_edits(problem_fix: ProblemFix) -> List(Edit) {
+  problem_fix.fix.edits
+}
+
+fn is_edit_of(edit: Edit, path: String) -> Bool {
+  edit.path == path
 }
 
 fn format_problem(problem: Problem) -> String {
   problem.path
   <> ":"
-  <> int.to_string(problem.line)
+  <> to_string(problem.line)
   <> ":"
-  <> int.to_string(problem.column)
+  <> to_string(problem.column)
   <> "  "
-  <> string.drop_start(problem.code, problem.column - 1)
+  <> drop_start(problem.code, problem.column - 1)
   <> "\n    "
-  <> lines.join_lines(problem.message)
+  <> join_lines(problem.message)
 }
 
 fn format_text_place(place: TextPlace) -> String {
-  place.path
-  <> ":"
-  <> int.to_string(place.line)
-  <> ":"
-  <> int.to_string(place.column)
+  place.path <> ":" <> to_string(place.line) <> ":" <> to_string(place.column)
 }
 
 fn format_in_path(path: Option(String)) -> String {
@@ -595,9 +597,9 @@ fn format_sample_error(error: SampleError) -> String {
       "the sample has two files at " <> path <> ": give each file its own path"
     InvalidRule(problems:) ->
       problems
-      |> list.map(diagnostics.format_rule_problem)
-      |> list.map(lines.format_diagnostic)
-      |> string.join("; ")
+      |> list.map(format_rule_problem)
+      |> list.map(format_diagnostic)
+      |> join("; ")
     RuleOff(rule:) ->
       rule <> " is off: give it the severity Error or Warn to test it"
     NoFileCovered(rule:) ->
@@ -614,15 +616,12 @@ fn format_sample_error(error: SampleError) -> String {
     BrokenFiles(errors:) ->
       errors
       |> list.map(format_file_error)
-      |> string.join("; ")
+      |> join("; ")
   }
 }
 
 fn format_file_error(error: DreamError(QualityError)) -> String {
-  lines.format_diagnostic(diagnostics.format_lint_error(
-    error,
-    get_error_path(error),
-  ))
+  format_diagnostic(format_lint_error(error, get_error_path(error)))
 }
 
 /// The path that each error of a file names. An error of the kit always
@@ -638,7 +637,7 @@ fn get_cause_path(error: QualityError) -> String {
   error.path
 }
 
-fn compare_files(a: SampleFile, b: SampleFile) -> order.Order {
+fn compare_files(a: SampleFile, b: SampleFile) -> Order {
   string.compare(a.path, b.path)
 }
 
@@ -652,12 +651,12 @@ fn validate_path(file: SampleFile) -> Result(Nil, SampleError) {
 /// A relative path with no empty, `.` or `..` part and no backslash. A
 /// module needs a name before `.gleam`.
 fn is_sample_path(path: String) -> Bool {
-  let parts = string.split(path, "/")
-  !string.contains(path, "\\") && !list.any(parts, is_bad_path_part)
+  let parts = split(path, "/")
+  !string.contains(path, "\\") && !any(parts, is_bad_path_part)
 }
 
 fn is_module_path(path: String) -> Bool {
-  string.ends_with(path, ".gleam")
+  ends_with(path, ".gleam")
 }
 
 fn is_bad_path_part(part: String) -> Bool {
@@ -686,7 +685,7 @@ fn validate_covered(
   rule: Rule,
   files: List(SampleFile),
 ) -> Result(Nil, SampleError) {
-  case list.all(files, is_skipped_file(_, rule)) {
+  case all(files, is_skipped_file(_, rule)) {
     True -> Error(NoFileCovered(get_name(rule)))
     False -> Ok(Nil)
   }
@@ -696,11 +695,11 @@ fn validate_covered(
 /// texts, a text that the rule does not name, or a file that its include
 /// or exclude leave out.
 fn is_skipped_file(file: SampleFile, rule: Rule) -> Bool {
-  case dream_quality.get_text_paths(rule) {
+  case get_text_paths(rule) {
     [] -> !is_module_path(file.path)
     paths -> !list.contains(paths, file.path) || is_module_path(file.path)
   }
-  || rule_files.is_skipped(rule, file.path)
+  || is_skipped(rule, file.path)
 }
 
 fn create_source_file(
@@ -710,16 +709,16 @@ fn create_source_file(
   SourceFile(
     path: file.path,
     source: file.source,
-    skipped_rules: list.filter([rule], rule_files.is_skipped(_, file.path)),
+    skipped_rules: filter([rule], is_skipped(_, file.path)),
   )
 }
 
 /// The rule and the four rules of the exceptions, as `--only` runs them.
 /// A rule of the exceptions runs alone.
 fn get_run_rules(rule: Rule) -> List(Rule) {
-  case list.contains(exception_rules.names, get_name(rule)) {
+  case list.contains(names, get_name(rule)) {
     True -> [rule]
-    False -> [rule, ..exceptions.get_exception_rules()]
+    False -> [rule, ..get_exception_rules()]
   }
 }
 
@@ -747,10 +746,10 @@ fn get_problem_key(problem: Problem) -> #(String, Int, String) {
 /// message, then by rule. A problem is compared by its path, its start and
 /// its message; the rule and the severity of an expected problem come
 /// from the run.
-fn compare_problems(a: Problem, b: Problem) -> order.Order {
+fn compare_problems(a: Problem, b: Problem) -> Order {
   string.compare(a.path, b.path)
-  |> order.break_tie(int.compare(a.span.start, b.span.start))
-  |> order.break_tie(string.compare(a.message, b.message))
+  |> break_tie(int.compare(a.span.start, b.span.start))
+  |> break_tie(string.compare(a.message, b.message))
 }
 
 /// The expected problem at the one place of its text, as a problem of the
@@ -761,8 +760,8 @@ fn place_expected(
 ) -> Result(Problem, Mismatch) {
   let places =
     run.files
-    |> list.filter(is_named_file(_, expected.path))
-    |> list.flat_map(get_text_starts(_, expected.at))
+    |> filter(is_named_file(_, expected.path))
+    |> flat_map(get_text_starts(_, expected.at))
   case expected.at, places {
     "", _ -> Error(create_unclear_place(expected, places: [], run:))
     _, [#(file, start)] ->
@@ -814,19 +813,15 @@ fn walk_text_starts(
   text text: String,
   offset offset: Int,
 ) -> List(Int) {
-  case string.split_once(source, text) {
+  case split_once(source, text) {
     Error(Nil) -> []
     Ok(#(before, _)) -> {
-      let from = string.drop_start(source, string.length(before))
-      let start = offset + byte.get_utf8_byte_count(before)
+      let from = drop_start(source, string.length(before))
+      let start = offset + get_utf8_byte_count(before)
       let step = get_first_grapheme_bytes(from)
       [
         start,
-        ..walk_text_starts(
-          string.drop_start(from, 1),
-          text:,
-          offset: start + step,
-        )
+        ..walk_text_starts(drop_start(from, 1), text:, offset: start + step)
       ]
     }
   }
@@ -836,7 +831,7 @@ fn get_first_grapheme_bytes(text: String) -> Int {
   text
   |> string.first
   |> result.unwrap("")
-  |> byte.get_utf8_byte_count
+  |> get_utf8_byte_count
 }
 
 fn create_placed_problem(
@@ -850,7 +845,7 @@ fn create_placed_problem(
     path: file.path,
     rule: get_name(rule),
     severity: get_severity(rule),
-    span: Span(start: start, end: start + byte.get_utf8_byte_count(expected.at)),
+    span: Span(start: start, end: start + get_utf8_byte_count(expected.at)),
     line: line,
     column: column,
     message: expected.message,
@@ -862,12 +857,12 @@ fn create_placed_problem(
 fn get_line_code(source: String, line: Int) -> String {
   let text =
     source
-    |> string.split("\n")
-    |> list.drop(line - 1)
+    |> split("\n")
+    |> drop(line - 1)
     |> list.first
     |> result.unwrap("")
-  case string.ends_with(text, "\r") {
-    True -> string.drop_end(text, 1)
+  case ends_with(text, "\r") {
+    True -> drop_end(text, 1)
     False -> text
   }
 }

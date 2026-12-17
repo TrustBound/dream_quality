@@ -30,8 +30,8 @@ import dream_quality.{
 }
 import dream_quality/severity.{Warn}
 import glance.{type Definition, type Function, Public}
-import gleam/list
-import gleam/string
+import gleam/list.{filter, flat_map, map}
+import gleam/string.{length}
 
 /// A rule with a setting, as a warning: a public function name has at most
 /// `max_length` characters. The setting is a labelled argument, and the check reads the
@@ -57,13 +57,13 @@ fn max_length_setting() -> IntSetting {
 
 fn find_long_names(files: Files, settings: Settings) -> List(Finding) {
   let max_length = get_int(settings, max_length_setting())
-  list.flat_map(get_files(files), find_long_names_in_file(_, max_length))
+  flat_map(get_files(files), find_long_names_in_file(_, max_length))
 }
 
 fn find_long_names_in_file(file: File, max_length: Int) -> List(Finding) {
   get_syntax(file).functions
-  |> list.filter(is_long_public_name(_, max_length))
-  |> list.map(create_long_name_finding(file, _))
+  |> filter(is_long_public_name(_, max_length))
+  |> map(create_long_name_finding(file, _))
 }
 
 fn is_long_public_name(
@@ -71,7 +71,7 @@ fn is_long_public_name(
   max_length: Int,
 ) -> Bool {
   let function = definition.definition
-  function.publicity == Public && string.length(function.name) > max_length
+  function.publicity == Public && length(function.name) > max_length
 }
 
 fn create_long_name_finding(
@@ -104,7 +104,7 @@ import dream_quality.{
   get_module_name, set_allowed_inputs, set_input, set_severity,
 }
 import dream_quality/severity.{Warn}
-import gleam/list
+import gleam/list.{contains, filter, map}
 
 /// A rule that sees all files together: every module under `src` has a
 /// test module under `test`, so `src/app/user.gleam` needs
@@ -125,11 +125,11 @@ fn find_untested_modules(files: Files, _settings: Settings) -> List(Finding) {
   let modules = get_files(files)
   let test_names =
     modules
-    |> list.filter(is_test_module)
-    |> list.map(get_module_name)
+    |> filter(is_test_module)
+    |> map(get_module_name)
   modules
-  |> list.filter(is_untested(_, test_names))
-  |> list.map(create_untested_finding)
+  |> filter(is_untested(_, test_names))
+  |> map(create_untested_finding)
 }
 
 fn is_test_module(module: File) -> Bool {
@@ -138,7 +138,7 @@ fn is_test_module(module: File) -> Bool {
 
 fn is_untested(module: File, test_names: List(String)) -> Bool {
   case get_kind(module) {
-    Source -> !list.contains(test_names, get_module_name(module) <> "_test")
+    Source -> !contains(test_names, get_module_name(module) <> "_test")
     _ -> False
   }
 }

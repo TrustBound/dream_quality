@@ -1,12 +1,12 @@
 //// The rule Docs.ConstantDoc: each public constant in `src` has a doc comment.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/docs.{constant_doc}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,11 +14,9 @@ pub fn tests() -> TestSuite {
     it("reports a public constant with no doc comment", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub const tax_rate = 20"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub const tax_rate = 20",
+        ])
 
       // Act
       let problems = run_rule(sample, constant_doc())
@@ -37,11 +35,10 @@ pub fn tests() -> TestSuite {
     it("accepts a constant with a doc comment", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["/// The tax in percent.", "pub const tax_rate = 20"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "/// The tax in percent.",
+          "pub const tax_rate = 20",
+        ])
 
       // Act
       let problems = run_rule(sample, constant_doc())
@@ -55,11 +52,9 @@ pub fn tests() -> TestSuite {
     it("accepts a private constant", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["const tax_rate = 20"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "const tax_rate = 20",
+        ])
 
       // Act
       let problems = run_rule(sample, constant_doc())
@@ -73,14 +68,10 @@ pub fn tests() -> TestSuite {
     it("accepts an internal public constant with no doc comment", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "@internal",
-            "pub const limit = 10",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "@internal",
+          "pub const limit = 10",
+        ])
 
       // Act
       let problems = run_rule(sample, constant_doc())
@@ -96,18 +87,14 @@ pub fn tests() -> TestSuite {
       fn() {
         // Arrange
         let sample =
-          snapshots.create_kit_sample_with(
-            name: "shop",
-            kind: dream_quality.Source,
-            lines: [
-              "/// The most items.",
-              "@target(erlang)",
-              "pub const limit = 10",
-              "",
-              "@target(javascript)",
-              "pub const limit = 20",
-            ],
-          )
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "/// The most items.",
+            "@target(erlang)",
+            "pub const limit = 10",
+            "",
+            "@target(javascript)",
+            "pub const limit = 20",
+          ])
 
         // Act
         let problems = run_rule(sample, constant_doc())
@@ -124,17 +111,13 @@ pub fn tests() -> TestSuite {
       fn() {
         // Arrange
         let sample =
-          snapshots.create_kit_sample_with(
-            name: "shop",
-            kind: dream_quality.Source,
-            lines: [
-              "@target(erlang)",
-              "pub const limit = 10",
-              "",
-              "@target(javascript)",
-              "pub const limit = 20",
-            ],
-          )
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "@target(erlang)",
+            "pub const limit = 10",
+            "",
+            "@target(javascript)",
+            "pub const limit = 20",
+          ])
 
         // Act
         let problems = run_rule(sample, constant_doc())

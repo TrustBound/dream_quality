@@ -1,12 +1,12 @@
 //// The rule Lint.NoHiddenUnusedParameter: a private function that the module only calls has no `_` parameter.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/code.{no_hidden_unused_parameter}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -16,19 +16,15 @@ pub fn tests() -> TestSuite {
       fn() {
         // Arrange
         let sample =
-          snapshots.create_kit_sample_with(
-            name: "shop",
-            kind: dream_quality.Source,
-            lines: [
-              "pub fn get_total(order: Order) -> Int {",
-              "  add_tax(order.total, 20)",
-              "}",
-              "",
-              "fn add_tax(total: Int, _rate: Int) -> Int {",
-              "  total",
-              "}",
-            ],
-          )
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn get_total(order: Order) -> Int {",
+            "  add_tax(order.total, 20)",
+            "}",
+            "",
+            "fn add_tax(total: Int, _rate: Int) -> Int {",
+            "  total",
+            "}",
+          ])
 
         // Act
         let problems = run_rule(sample, no_hidden_unused_parameter())
@@ -48,19 +44,15 @@ pub fn tests() -> TestSuite {
     it("reports a hidden parameter of a function that a pipe calls", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_total(order: Order) -> Int {",
-            "  order.total |> add_tax(20)",
-            "}",
-            "",
-            "fn add_tax(total: Int, _rate: Int) -> Int {",
-            "  total",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_total(order: Order) -> Int {",
+          "  order.total |> add_tax(20)",
+          "}",
+          "",
+          "fn add_tax(total: Int, _rate: Int) -> Int {",
+          "  total",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_hidden_unused_parameter())
@@ -79,19 +71,15 @@ pub fn tests() -> TestSuite {
     it("accepts a function that the module passes as a value", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_totals(orders: List(Int)) -> List(Int) {",
-            "  fold(orders, [], add_total)",
-            "}",
-            "",
-            "fn add_total(totals: List(Int), _total: Int) -> List(Int) {",
-            "  totals",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_totals(orders: List(Int)) -> List(Int) {",
+          "  fold(orders, [], add_total)",
+          "}",
+          "",
+          "fn add_total(totals: List(Int), _total: Int) -> List(Int) {",
+          "  totals",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_hidden_unused_parameter())
@@ -105,19 +93,15 @@ pub fn tests() -> TestSuite {
     it("accepts a function that a capture uses", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn get_totals(orders: List(Int)) -> List(Int) {",
-            "  map(orders, add_tax(_, 20))",
-            "}",
-            "",
-            "fn add_tax(total: Int, _rate: Int) -> Int {",
-            "  total",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_totals(orders: List(Int)) -> List(Int) {",
+          "  map(orders, add_tax(_, 20))",
+          "}",
+          "",
+          "fn add_tax(total: Int, _rate: Int) -> Int {",
+          "  total",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_hidden_unused_parameter())
@@ -131,15 +115,11 @@ pub fn tests() -> TestSuite {
     it("accepts a public function, which other modules can use", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn add_tax(total: Int, _rate: Int) -> Int {",
-            "  total",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn add_tax(total: Int, _rate: Int) -> Int {",
+          "  total",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_hidden_unused_parameter())
@@ -153,21 +133,17 @@ pub fn tests() -> TestSuite {
     it("accepts a function that a constant names", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "const handler = add_tax",
-            "",
-            "pub fn get_total(order: Order) -> Int {",
-            "  add_tax(order.total, 20)",
-            "}",
-            "",
-            "fn add_tax(total: Int, _rate: Int) -> Int {",
-            "  total",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "const handler = add_tax",
+          "",
+          "pub fn get_total(order: Order) -> Int {",
+          "  add_tax(order.total, 20)",
+          "}",
+          "",
+          "fn add_tax(total: Int, _rate: Int) -> Int {",
+          "  total",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_hidden_unused_parameter())
@@ -181,18 +157,14 @@ pub fn tests() -> TestSuite {
     it("accepts an external function that the module only calls", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn save(key: String) -> Nil {",
-            "  put_term(key, 1)",
-            "}",
-            "",
-            "@external(erlang, \"persistent_term\", \"put\")",
-            "fn put_term(key: String, _value: Int) -> Nil",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn save(key: String) -> Nil {",
+          "  put_term(key, 1)",
+          "}",
+          "",
+          "@external(erlang, \"persistent_term\", \"put\")",
+          "fn put_term(key: String, _value: Int) -> Nil",
+        ])
 
       // Act
       let problems = run_rule(sample, no_hidden_unused_parameter())
@@ -208,25 +180,21 @@ pub fn tests() -> TestSuite {
     it("accepts a parameter that the definition for another target uses", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn show_time() -> String {",
-            "  read_clock(\"UTC\")",
-            "}",
-            "",
-            "@target(erlang)",
-            "fn read_clock(zone: String) -> String {",
-            "  zone",
-            "}",
-            "",
-            "@target(javascript)",
-            "fn read_clock(_zone: String) -> String {",
-            "  \"now\"",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn show_time() -> String {",
+          "  read_clock(\"UTC\")",
+          "}",
+          "",
+          "@target(erlang)",
+          "fn read_clock(zone: String) -> String {",
+          "  zone",
+          "}",
+          "",
+          "@target(javascript)",
+          "fn read_clock(_zone: String) -> String {",
+          "  \"now\"",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_hidden_unused_parameter())

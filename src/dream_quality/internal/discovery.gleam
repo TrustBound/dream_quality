@@ -1,15 +1,15 @@
 //// Finds the package of a run: the nearest folder with a gleam.toml, at or
 //// above each path. One run lints one package.
 
-import gleam/list
-import gleam/result
-import gleam/string
-import simplifile
+import gleam/list.{append, drop, length, take}
+import gleam/result.{try}
+import gleam/string.{join, split, starts_with}
+import simplifile.{type FileError, describe_error, exists, is_directory}
 
 /// What can stop the run from finding its package.
 pub type DiscoveryError {
   /// A gleam.toml could not be checked.
-  Unreadable(path: String, cause: simplifile.FileError)
+  Unreadable(path: String, cause: FileError)
   /// No gleam.toml was found at or above the path.
   NoPackage(path: String)
   /// Command-line paths that belong to different packages.
@@ -23,8 +23,8 @@ pub fn get_package_root(paths: List(String)) -> Result(String, DiscoveryError) {
   case paths {
     [] -> get_repo_root(".")
     [first, ..rest] -> {
-      use root <- result.try(get_repo_root(first))
-      use _ <- result.try(validate_same_package(root, rest))
+      use root <- try(get_repo_root(first))
+      use _ <- try(validate_same_package(root, rest))
       Ok(root)
     }
   }
@@ -35,7 +35,7 @@ pub fn format_error(error: DiscoveryError) -> #(String, String) {
   case error {
     Unreadable(path, cause) -> #(
       path,
-      "could not read: " <> simplifile.describe_error(cause),
+      "could not read: " <> describe_error(cause),
     )
     NoPackage(path) -> #(
       path,
@@ -59,7 +59,7 @@ fn get_repo_root(path: String) -> Result(String, DiscoveryError) {
 /// The candidate directories, nearest first. A stat that fails on the path
 /// itself leaves the candidates to the ancestors.
 fn get_root_candidates(path: String) -> List(String) {
-  case simplifile.is_directory(path) {
+  case is_directory(path) {
     Ok(True) -> [path, ..get_ancestor_directories(path)]
     Ok(False) -> get_ancestor_directories(path)
     // nolint:Lint.NoErrorDiscard -- the walk stats the same path again and reports this failure with its reason
@@ -92,25 +92,25 @@ fn get_root_or_next(
   }
 }
 
-fn has_gleam_toml(directory: String) -> Result(Bool, simplifile.FileError) {
-  simplifile.exists(filepath: directory <> "/gleam.toml", follow_links: False)
+fn has_gleam_toml(directory: String) -> Result(Bool, FileError) {
+  exists(filepath: directory <> "/gleam.toml", follow_links: False)
 }
 
 fn get_ancestor_directories(path: String) -> List(String) {
-  case string.starts_with(path, "/") {
+  case starts_with(path, "/") {
     True -> get_absolute_ancestors(path)
     False -> get_relative_ancestors(path)
   }
 }
 
 fn get_relative_ancestors(path: String) -> List(String) {
-  let segments = string.split(path, "/")
+  let segments = split(path, "/")
   case segments {
     [_only] -> ["."]
     _ -> {
-      let directory_segments = list.take(segments, list.length(segments) - 1)
-      list.append(
-        [string.join(directory_segments, "/")],
+      let directory_segments = take(segments, length(segments) - 1)
+      append(
+        [join(directory_segments, "/")],
         get_relative_parent_ancestors(directory_segments),
       )
     }
@@ -118,36 +118,36 @@ fn get_relative_ancestors(path: String) -> List(String) {
 }
 
 fn get_relative_parent_ancestors(segments: List(String)) -> List(String) {
-  case list.length(segments) {
+  case length(segments) {
     1 -> ["."]
     _ -> {
-      let parent = list.take(segments, list.length(segments) - 1)
-      [string.join(parent, "/"), ..get_relative_parent_ancestors(parent)]
+      let parent = take(segments, length(segments) - 1)
+      [join(parent, "/"), ..get_relative_parent_ancestors(parent)]
     }
   }
 }
 
 fn get_absolute_ancestors(path: String) -> List(String) {
-  let segments = list.drop(string.split(path, "/"), 1)
+  let segments = drop(split(path, "/"), 1)
   // A leading slash splits into an empty first segment; the directory part
   // is everything but the last segment, which is empty at the root.
-  let directory_segments = list.take(segments, list.length(segments) - 1)
+  let directory_segments = take(segments, length(segments) - 1)
   case directory_segments {
     [] -> ["/"]
     _ ->
-      list.append(
-        ["/" <> string.join(directory_segments, "/")],
+      append(
+        ["/" <> join(directory_segments, "/")],
         get_absolute_parent_ancestors(directory_segments),
       )
   }
 }
 
 fn get_absolute_parent_ancestors(segments: List(String)) -> List(String) {
-  case list.length(segments) {
+  case length(segments) {
     1 -> ["/"]
     _ -> {
-      let parent = list.take(segments, list.length(segments) - 1)
-      ["/" <> string.join(parent, "/"), ..get_absolute_parent_ancestors(parent)]
+      let parent = take(segments, length(segments) - 1)
+      ["/" <> join(parent, "/"), ..get_absolute_parent_ancestors(parent)]
     }
   }
 }
@@ -159,7 +159,7 @@ fn validate_same_package(
   case paths {
     [] -> Ok(Nil)
     [first, ..rest] -> {
-      use other <- result.try(get_repo_root(first))
+      use other <- try(get_repo_root(first))
       validate_same_root(root, first, other, rest)
     }
   }

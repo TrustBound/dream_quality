@@ -1,12 +1,12 @@
 //// The rule Lint.NoAnonymousLogic: the body of an anonymous function is one call.
 
-import dream_quality
+import dream_quality.{Source}
 import dream_quality/rules/code.{no_anonymous_logic}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,15 +14,11 @@ pub fn tests() -> TestSuite {
     it("reports an anonymous function that computes a value", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn format_labels(ids: List(Int)) -> List(String) {",
-            "  map(ids, fn(id) { \"#\" <> to_string(id) })",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn format_labels(ids: List(Int)) -> List(String) {",
+          "  map(ids, fn(id) { \"#\" <> to_string(id) })",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_anonymous_logic())
@@ -43,18 +39,14 @@ pub fn tests() -> TestSuite {
     it("reports an anonymous function with two steps", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn start_counter(limit: Int) -> Pid {",
-            "  spawn(fn() {",
-            "    let doubled = limit * 2",
-            "    send_count(doubled)",
-            "  })",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn start_counter(limit: Int) -> Pid {",
+          "  spawn(fn() {",
+          "    let doubled = limit * 2",
+          "    send_count(doubled)",
+          "  })",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_anonymous_logic())
@@ -73,11 +65,11 @@ pub fn tests() -> TestSuite {
     it("reports an anonymous function that only gives a value", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["pub fn get_default() -> fn() -> Int {", "  fn() { 0 }", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn get_default() -> fn() -> Int {",
+          "  fn() { 0 }",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_anonymous_logic())
@@ -96,15 +88,11 @@ pub fn tests() -> TestSuite {
     it("accepts one call to a named function", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn start_counter(result: Subject(Int), limit: Int) -> Pid {",
-            "  spawn(fn() { send_count(result, limit) })",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn start_counter(result: Subject(Int), limit: Int) -> Pid {",
+          "  spawn(fn() { send_count(result, limit) })",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_anonymous_logic())
@@ -118,15 +106,11 @@ pub fn tests() -> TestSuite {
     it("accepts one call through the name of a module", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn start_counter(limit: Int) -> Pid {",
-            "  process.spawn(fn() { counter.send_count(limit) })",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn start_counter(limit: Int) -> Pid {",
+          "  process.spawn(fn() { counter.send_count(limit) })",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_anonymous_logic())
@@ -140,15 +124,11 @@ pub fn tests() -> TestSuite {
     it("accepts one call written as a pipe", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn clean_names(names: List(String)) -> List(String) {",
-            "  map(names, fn(name) { name |> trim })",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn clean_names(names: List(String)) -> List(String) {",
+          "  map(names, fn(name) { name |> trim })",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_anonymous_logic())
@@ -162,15 +142,11 @@ pub fn tests() -> TestSuite {
     it("accepts a call whose arguments hold calls", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn start_counter(limit: Int) -> Pid {",
-            "  spawn(fn() { send_count(double(limit)) })",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn start_counter(limit: Int) -> Pid {",
+          "  spawn(fn() { send_count(double(limit)) })",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_anonymous_logic())
@@ -184,17 +160,13 @@ pub fn tests() -> TestSuite {
     it("accepts use, which is not an anonymous function", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "pub fn load_receipt(id: Int) -> Result(Receipt, Nil) {",
-            "  use order <- try(load_order(id))",
-            "  let total = order.total * 2",
-            "  Ok(Receipt(total))",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "pub fn load_receipt(id: Int) -> Result(Receipt, Nil) {",
+          "  use order <- try(load_order(id))",
+          "  let total = order.total * 2",
+          "  Ok(Receipt(total))",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, no_anonymous_logic())

@@ -1,18 +1,20 @@
 //// The nolint exceptions: a comment at the end of a line, the honesty rules, and the
 //// token-based scan that keeps string content and doc comments out.
 
-import dream_quality
+import dream_quality.{Source, run_rules_on_file, set_severity}
 import dream_quality/rules/code.{no_nested_case}
-import dream_quality/rules/exceptions
+import dream_quality/rules/exceptions.{no_reason, unknown_rule, unused}
 import dream_quality/severity.{Off, Warn}
 import dream_test/matchers.{be_empty, be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/golden
+import fixtures/golden.{
+  discard_message, get_nolint_fixture_report, nested_message,
+}
 import fixtures/rule_sets.{get_checked_rules, get_core_rules}
 import fixtures/rules.{host_no_todo_rule}
-import fixtures/snapshots
-import gleam/list
+import fixtures/snapshots.{create_snapshot, create_snapshot_with}
+import gleam/list.{append}
 import matchers/problem_messages.{problem_messages}
 import matchers/problem_rules.{problem_rules}
 import matchers/problem_severities.{problem_severities}
@@ -31,7 +33,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ]
-          |> snapshots.create_snapshot()
+          |> create_snapshot()
 
         // Act
         let problems =
@@ -56,10 +58,10 @@ pub fn tests() -> TestSuite {
           "  1",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
       let rules =
-        list.append(get_core_rules(), [
-          exceptions.unused() |> dream_quality.set_severity(Off),
+        append(get_core_rules(), [
+          unused() |> set_severity(Off),
         ])
 
       // Act
@@ -82,10 +84,10 @@ pub fn tests() -> TestSuite {
           "  1",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
       let rules =
-        list.append(get_core_rules(), [
-          exceptions.unused() |> dream_quality.set_severity(Warn),
+        append(get_core_rules(), [
+          unused() |> set_severity(Warn),
         ])
 
       // Act
@@ -109,8 +111,8 @@ pub fn tests() -> TestSuite {
           "  1",
           "}",
         ]
-        |> snapshots.create_snapshot()
-      let rules = list.append(get_core_rules(), [exceptions.no_reason()])
+        |> create_snapshot()
+      let rules = append(get_core_rules(), [no_reason()])
 
       // Act
       let problems =
@@ -137,7 +139,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -161,7 +163,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -178,7 +180,7 @@ pub fn tests() -> TestSuite {
       // Arrange: the shape gleam format leaves, the directive above the
       // clause it covers.
       let snapshot =
-        snapshots.create_snapshot([
+        create_snapshot([
           "pub fn f(result: Result(Int, String)) -> Int {",
           "  case load(result) {",
           "    Ok(value) -> value",
@@ -203,7 +205,7 @@ pub fn tests() -> TestSuite {
     it("skips blank lines and comments to reach the covered code", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot([
+        create_snapshot([
           "pub fn f(result: Result(Int, String)) -> Int {",
           "  case load(result) {",
           "    Ok(value) -> value",
@@ -230,17 +232,13 @@ pub fn tests() -> TestSuite {
     it("covers a function from above its doc comment", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
-          name: "pool",
-          kind: dream_quality.Source,
-          lines: [
-            "// nolint:Naming.NoModulePrefix -- the old API keeps its name",
-            "/// Opens the pool.",
-            "pub fn pool_open(size: Int) -> Int {",
-            "  size",
-            "}",
-          ],
-        )
+        create_snapshot_with(name: "pool", kind: Source, lines: [
+          "// nolint:Naming.NoModulePrefix -- the old API keeps its name",
+          "/// Opens the pool.",
+          "pub fn pool_open(size: Int) -> Int {",
+          "  size",
+          "}",
+        ])
 
       // Act
       let problems =
@@ -258,7 +256,7 @@ pub fn tests() -> TestSuite {
       // Arrange: the directive covers the Ok clause, the discard sits one
       // line further down.
       let snapshot =
-        snapshots.create_snapshot([
+        create_snapshot([
           "pub fn f(result: Result(Int, String)) -> Int {",
           "  case load(result) {",
           "    // nolint:Lint.NoErrorDiscard -- aimed one line too high",
@@ -278,7 +276,7 @@ pub fn tests() -> TestSuite {
       problems
       |> problem_messages()
       |> be_equal([
-        golden.discard_message,
+        discard_message,
         "this exception covers no problem of Lint.NoErrorDiscard on line 4: remove it",
       ])
       |> or_fail_with(
@@ -289,7 +287,7 @@ pub fn tests() -> TestSuite {
       // Arrange: the directive trails the Ok clause, so it does not reach
       // the discard on the next line.
       let snapshot =
-        snapshots.create_snapshot([
+        create_snapshot([
           "pub fn f(result: Result(Int, String)) -> Int {",
           "  case load(result) {",
           "    Ok(value) -> value // nolint:Lint.NoErrorDiscard -- wrong line",
@@ -308,7 +306,7 @@ pub fn tests() -> TestSuite {
       problems
       |> problem_messages()
       |> be_equal([
-        golden.discard_message,
+        discard_message,
         "this exception covers no problem of Lint.NoErrorDiscard on line 3: remove it",
       ])
       |> or_fail_with(
@@ -319,7 +317,7 @@ pub fn tests() -> TestSuite {
       // Arrange: the string ends on the directive's line, so the directive
       // trails code and does not reach the discard below.
       let snapshot =
-        snapshots.create_snapshot([
+        create_snapshot([
           "pub fn f(result: Result(String, String)) -> String {",
           "  case load(result) {",
           "    Ok(value) -> value <> \"first",
@@ -339,7 +337,7 @@ pub fn tests() -> TestSuite {
       problems
       |> problem_messages()
       |> be_equal([
-        golden.discard_message,
+        discard_message,
         "this exception covers no problem of Lint.NoErrorDiscard on line 4: remove it",
       ])
       |> or_fail_with(
@@ -351,7 +349,7 @@ pub fn tests() -> TestSuite {
       fn() {
         // Arrange
         let snapshot =
-          snapshots.create_snapshot([
+          create_snapshot([
             "pub fn f(result: Result(Int, String)) -> Int {",
             "  case load(result) {",
             "    Ok(value) -> value",
@@ -393,7 +391,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -405,8 +403,8 @@ pub fn tests() -> TestSuite {
       problems
       |> problem_messages()
       |> be_equal([
-        golden.nested_message,
-        golden.discard_message,
+        nested_message,
+        discard_message,
         "this exception covers no problem of Lint.NoErrorDiscard on line 3: remove it",
       ])
       |> or_fail_with(
@@ -427,7 +425,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -439,7 +437,7 @@ pub fn tests() -> TestSuite {
       problems
       |> problem_messages()
       |> be_equal([
-        golden.nested_message,
+        nested_message,
         "this exception covers no problem of Lint.NoNestedCase on line 1: remove it",
       ])
       |> or_fail_with(
@@ -455,7 +453,7 @@ pub fn tests() -> TestSuite {
           "  1 // nolint:Lint.NoErrorDiscard -- nothing here",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -477,7 +475,7 @@ pub fn tests() -> TestSuite {
           "  1 // nolint:Lint.NoErrorDiscard -- nothing here",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -501,7 +499,7 @@ pub fn tests() -> TestSuite {
           "  1 // nolint:Lint.Nope -- reason",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -525,7 +523,7 @@ pub fn tests() -> TestSuite {
           "  1 // nolint:Lint.NoErrorDiscard",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let result =
@@ -549,7 +547,7 @@ pub fn tests() -> TestSuite {
           "  1 // nolint:Lint.NoErrorDiscard -- ",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let result =
@@ -578,7 +576,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -603,7 +601,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -633,7 +631,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -660,7 +658,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -671,7 +669,7 @@ pub fn tests() -> TestSuite {
       // Assert
       problems
       |> problem_messages()
-      |> be_equal([golden.discard_message])
+      |> be_equal([discard_message])
       |> or_fail_with("Expected only the discard, the string is data")
     }),
     it("keeps the problem under a nolint word that has no colon", fn() {
@@ -688,7 +686,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -699,7 +697,7 @@ pub fn tests() -> TestSuite {
       // Assert
       problems
       |> problem_messages()
-      |> be_equal([golden.discard_message])
+      |> be_equal([discard_message])
       |> or_fail_with("Expected the discard, and no nolint problem")
     }),
     it("ignores nolint in a doc comment", fn() {
@@ -715,7 +713,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -726,7 +724,7 @@ pub fn tests() -> TestSuite {
       // Assert
       problems
       |> problem_messages()
-      |> be_equal([golden.discard_message])
+      |> be_equal([discard_message])
       |> or_fail_with(
         "Expected only the discard, the doc comment is not a site",
       )
@@ -744,7 +742,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -755,7 +753,7 @@ pub fn tests() -> TestSuite {
       // Assert
       problems
       |> problem_messages()
-      |> be_equal([golden.discard_message])
+      |> be_equal([discard_message])
       |> or_fail_with(
         "Expected only the discard, the module comment is not a site",
       )
@@ -772,7 +770,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -799,7 +797,7 @@ pub fn tests() -> TestSuite {
           "}",
           "// nolint:Lint.NoErrorDiscard -- last line",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -811,7 +809,7 @@ pub fn tests() -> TestSuite {
       problems
       |> problem_messages()
       |> be_equal([
-        golden.discard_message,
+        discard_message,
         "this exception covers no problem of Lint.NoErrorDiscard on line 7: remove it",
       ])
       |> or_fail_with("Expected the discard and the unused last-line directive")
@@ -826,7 +824,7 @@ pub fn tests() -> TestSuite {
           "  1",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -855,7 +853,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -880,7 +878,7 @@ pub fn tests() -> TestSuite {
           "  1 // nolint:Host.NoTodo -- the host's own rule",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -906,7 +904,7 @@ pub fn tests() -> TestSuite {
           "  }",
           "}",
         ]
-        |> snapshots.create_snapshot()
+        |> create_snapshot()
 
       // Act
       let problems =
@@ -914,7 +912,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> with_exceptions([
           no_nested_case(max_depth: 1),
-          exceptions.unknown_rule(),
+          unknown_rule(),
         ])
 
       // Assert
@@ -931,12 +929,12 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/nolint.gleam"
 
       // Act
-      let result = dream_quality.run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
       |> should
-      |> be_equal(golden.get_nolint_fixture_report())
+      |> be_equal(get_nolint_fixture_report())
       |> or_fail_with("Expected the fixture's nolint to cover its finding")
     }),
   ])

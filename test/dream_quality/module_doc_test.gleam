@@ -1,12 +1,12 @@
 //// The rule Docs.ModuleDoc: each module in `src` has a `////` comment.
 
-import dream_quality
+import dream_quality.{Source, Test}
 import dream_quality/rules/docs.{module_doc}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/snapshots
+import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
@@ -14,11 +14,12 @@ pub fn tests() -> TestSuite {
     it("reports a module with no module comment", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: ["/// The total.", "pub fn get_total() -> Int {", "  0", "}"],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "/// The total.",
+          "pub fn get_total() -> Int {",
+          "  0",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, module_doc())
@@ -37,17 +38,13 @@ pub fn tests() -> TestSuite {
     it("accepts a module with a module comment", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop",
-          kind: dream_quality.Source,
-          lines: [
-            "//// Sums the prices of a cart.",
-            "",
-            "pub fn get_total() -> Int {",
-            "  0",
-            "}",
-          ],
-        )
+        create_kit_sample_with(name: "shop", kind: Source, lines: [
+          "//// Sums the prices of a cart.",
+          "",
+          "pub fn get_total() -> Int {",
+          "  0",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, module_doc())
@@ -61,9 +58,9 @@ pub fn tests() -> TestSuite {
     it("checks a hidden module too", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
+        create_kit_sample_with(
           name: "shop/internal/codec/price",
-          kind: dream_quality.Source,
+          kind: Source,
           lines: ["pub fn get_total() -> Int {", "  0", "}"],
         )
 
@@ -84,11 +81,11 @@ pub fn tests() -> TestSuite {
     it("accepts a test file", fn() {
       // Arrange
       let sample =
-        snapshots.create_kit_sample_with(
-          name: "shop_test",
-          kind: dream_quality.Test,
-          lines: ["pub fn tests() -> Int {", "  0", "}"],
-        )
+        create_kit_sample_with(name: "shop_test", kind: Test, lines: [
+          "pub fn tests() -> Int {",
+          "  0",
+          "}",
+        ])
 
       // Act
       let problems = run_rule(sample, module_doc())

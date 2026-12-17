@@ -7,9 +7,22 @@ import dream_test/matchers.{
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/golden
+import fixtures/golden.{
+  cli_walk, create_config_package_walk, create_locked_manifest, cycle_skipped,
+  diagnostics_sorted, expand_target_follow, format_warn_only_off, help_sarif,
+  help_warn_fails, missing_path, non_gleam_file, not_a_directory, parent_walk,
+  parse_and_continue, pkgmix_stat_failure, pool_human, repo_walk, root_target,
+  same_line_pair, single_dash_option, twin_unused, unknown_option, usage_line,
+}
 import fixtures/golden_files.{read_golden_sarif}
-import fixtures/packages
+import fixtures/packages.{
+  create_config_package, create_cycle, create_expand_target,
+  create_locked_directory, create_long_name_target, create_notdir,
+  create_package_with, create_pkgmix, create_warn_package, get_current_directory,
+  remove_cycle, remove_double_locked, remove_expand_target, remove_locked_tree,
+  remove_long_name, remove_notdir, remove_paths, remove_pkgmix,
+  set_full_permissions,
+}
 import fixtures/standards_sets.{
   get_kitchen_sink_standards, get_warning_standards,
 }
@@ -18,7 +31,7 @@ import matchers/output.{output}
 import matchers/run_cli.{run_cli}
 import matchers/run_cli_with.{run_cli_with_standards}
 import matchers/sarif_value.{sarif_value}
-import our_standards
+import our_standards.{get_standards}
 
 pub fn tests() -> TestSuite {
   describe("cli", [
@@ -83,7 +96,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.pool_human)
+      |> be_equal(pool_human)
       |> or_fail_with("Expected the human form, line by line, then the summary")
     }),
     it("sorts problems by file, then by place in the file", fn() {
@@ -158,7 +171,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.parse_and_continue)
+      |> be_equal(parse_and_continue)
       |> or_fail_with("Expected the diagnostic and the continued run")
     }),
     it("walks a directory for Gleam files and skips the rest", fn() {
@@ -179,7 +192,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.cli_walk)
+      |> be_equal(cli_walk)
       |> or_fail_with(
         "Expected the walked files in path order, with the grapheme column for the emoji clause",
       )
@@ -197,7 +210,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.missing_path)
+      |> be_equal(missing_path)
       |> or_fail_with("Expected the read diagnostic and the summary")
     }),
     it("treats an unknown option as an error", fn() {
@@ -229,7 +242,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.unknown_option)
+      |> be_equal(unknown_option)
       |> or_fail_with("Expected the unknown option to be named")
     }),
     it("prints the usage with --help", fn() {
@@ -261,7 +274,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> contain_string(golden.usage_line)
+      |> contain_string(usage_line)
       |> or_fail_with("Expected the usage line")
     }),
     it("names SARIF, the OASIS standard, in the usage", fn() {
@@ -277,7 +290,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> contain_string(golden.help_sarif)
+      |> contain_string(help_sarif)
       |> or_fail_with("Expected the SARIF reporter in the usage")
     }),
     it("names warn_fails in the usage", fn() {
@@ -293,7 +306,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> contain_string(golden.help_warn_fails)
+      |> contain_string(help_warn_fails)
       |> or_fail_with("Expected warn_fails in the usage")
     }),
     it("treats -h as a synonym for --help", fn() {
@@ -325,7 +338,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.single_dash_option)
+      |> be_equal(single_dash_option)
       |> or_fail_with("Expected the single-dash option to be an error")
     }),
     it(
@@ -376,7 +389,7 @@ pub fn tests() -> TestSuite {
       // The target is absolute; the leading slash must survive the canonical
       // form.
       let arguments = [
-        packages.get_current_directory() <> "/fixtures/cli/clean.gleam",
+        get_current_directory() <> "/fixtures/cli/clean.gleam",
       ]
 
       // Act
@@ -406,14 +419,14 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.root_target)
+      |> be_equal(root_target)
       |> or_fail_with("Expected the root target's no-package diagnostic")
     }),
     it("lints an absolute directory target", fn() {
       // Arrange
       // The problems carry the absolute target's spelling, and the run sees
       // the same files the relative target does.
-      let arguments = [packages.get_current_directory() <> "/fixtures/cli"]
+      let arguments = [get_current_directory() <> "/fixtures/cli"]
 
       // Act
       let result =
@@ -429,7 +442,7 @@ pub fn tests() -> TestSuite {
     }),
     it("keeps an absolute target's spelling in the problems", fn() {
       // Arrange
-      let arguments = [packages.get_current_directory() <> "/fixtures/cli"]
+      let arguments = [get_current_directory() <> "/fixtures/cli"]
 
       // Act
       let result =
@@ -441,13 +454,13 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> contain_string(
-        packages.get_current_directory() <> "/fixtures/cli/pool.gleam:1:1:",
+        get_current_directory() <> "/fixtures/cli/pool.gleam:1:1:",
       )
       |> or_fail_with("Expected the absolute path in the problem")
     }),
     it("sees the same files the relative target does", fn() {
       // Arrange
-      let arguments = [packages.get_current_directory() <> "/fixtures/cli"]
+      let arguments = [get_current_directory() <> "/fixtures/cli"]
 
       // Act
       let result =
@@ -477,7 +490,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.diagnostics_sorted)
+      |> be_equal(diagnostics_sorted)
       |> or_fail_with("Expected the diagnostics sorted by path")
     }),
     it("keeps both diagnostics of a doubly-targeted locked directory", fn() {
@@ -488,7 +501,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let ran = [dir, dir <> "/sub"] |> should |> run_cli()
-      packages.remove_double_locked()
+      remove_double_locked()
 
       // Assert
       ran
@@ -499,7 +512,7 @@ pub fn tests() -> TestSuite {
     it("exits 0 for a warning-only run by default", fn() {
       // Arrange
       // A package whose only problem is a warning.
-      let root = packages.create_warn_package("off-exit")
+      let root = create_warn_package("off-exit")
 
       // Act
       let result =
@@ -515,7 +528,7 @@ pub fn tests() -> TestSuite {
     }),
     it("shows the warning in the human form of a warning-only run", fn() {
       // Arrange
-      let root = packages.create_warn_package("off-output")
+      let root = create_warn_package("off-output")
 
       // Act
       let result =
@@ -526,13 +539,13 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.format_warn_only_off("off-output"))
+      |> be_equal(format_warn_only_off("off-output"))
       |> or_fail_with("Expected the warning in the output")
     }),
     it("exits 1 for a warning-only run when warn_fails is on", fn() {
       // Arrange
       // The same package with warn_fails on.
-      let root = packages.create_warn_package("on")
+      let root = create_warn_package("on")
 
       // Act
       let result =
@@ -567,7 +580,7 @@ pub fn tests() -> TestSuite {
       // Arrange
       // The module prefix is a warning, the error discard is off, and the
       // nested case is an error.
-      let root = packages.create_config_package("severities")
+      let root = create_config_package("severities")
 
       // Act
       let result =
@@ -586,7 +599,7 @@ pub fn tests() -> TestSuite {
       // Arrange
       // The rule exclude covers src/named, so the module prefix of pool_open
       // does not fire; the nested case does.
-      let root = packages.create_config_package("exclude")
+      let root = create_config_package("exclude")
 
       // Act
       let result =
@@ -605,7 +618,7 @@ pub fn tests() -> TestSuite {
       // Arrange
       // The walk covers three files; the run's exclude leaves out
       // whole_file.gleam.
-      let root = packages.create_config_package("walk-exit")
+      let root = create_config_package("walk-exit")
 
       // Act
       let result =
@@ -621,7 +634,7 @@ pub fn tests() -> TestSuite {
     }),
     it("keeps the excluded file out of the walked package", fn() {
       // Arrange
-      let root = packages.create_config_package("walk-output")
+      let root = create_config_package("walk-output")
 
       // Act
       let result =
@@ -632,7 +645,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.create_config_package_walk("walk-output"))
+      |> be_equal(create_config_package_walk("walk-output"))
       |> or_fail_with("Expected the excluded file to stay out")
     }),
     it("walks the repo root when the target is the current directory", fn() {
@@ -646,12 +659,12 @@ pub fn tests() -> TestSuite {
       let result =
         arguments
         |> should
-        |> run_cli_with_standards(our_standards.get_standards())
+        |> run_cli_with_standards(get_standards())
 
       // Assert
       result
       |> output()
-      |> be_equal(golden.repo_walk)
+      |> be_equal(repo_walk)
       |> or_fail_with("Expected the repo walk under the repo's config")
     }),
     it("passes its own code with the rules of its own standards", fn() {
@@ -665,7 +678,7 @@ pub fn tests() -> TestSuite {
       let result =
         arguments
         |> should
-        |> run_cli_with_standards(our_standards.get_standards())
+        |> run_cli_with_standards(get_standards())
 
       // Assert
       result
@@ -695,16 +708,16 @@ pub fn tests() -> TestSuite {
       // Arrange
       // A plain file stands where a directory should be, so the manifest
       // stat fails with not-a-directory.
-      let file = packages.create_notdir()
+      let file = create_notdir()
 
       // Act
       let ran = [file <> "/x.gleam"] |> should |> run_cli()
-      packages.remove_notdir()
+      remove_notdir()
 
       // Assert
       ran
       |> output()
-      |> be_equal(golden.not_a_directory)
+      |> be_equal(not_a_directory)
       |> or_fail_with("Expected the not-a-directory diagnostic")
     }),
     it("puts two problems of one place in the groups of their rules", fn() {
@@ -712,7 +725,7 @@ pub fn tests() -> TestSuite {
       // scan makes the unused problem first; the sort puts the duplicate,
       // whose message sorts first, before it.
       let root =
-        packages.create_package_with("same-place", [
+        create_package_with("same-place", [
           #(
             "src/twice.gleam",
             "pub fn twice() -> Int {\n"
@@ -753,7 +766,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.twin_unused)
+      |> be_equal(twin_unused)
       |> or_fail_with("Expected both unused exceptions at the same spot")
     }),
     it("reports a target it cannot stat as a diagnostic", fn() {
@@ -761,12 +774,12 @@ pub fn tests() -> TestSuite {
       // Discovery stats the package manifest inside the target's directory
       // first, so the stat failure surfaces there.
       let locked = "build/locked-target"
-      packages.create_locked_directory(locked)
+      create_locked_directory(locked)
 
       // Act
       let ran = [locked <> "/x.gleam"] |> should |> run_cli()
-      packages.set_full_permissions(locked)
-      packages.remove_paths([locked])
+      set_full_permissions(locked)
+      remove_paths([locked])
 
       // Assert
       ran
@@ -779,17 +792,17 @@ pub fn tests() -> TestSuite {
       // Discovery stats the package manifest inside the locked directory,
       // and the stat failure is the diagnostic.
       let locked = "build/locked-stat"
-      packages.create_locked_directory(locked)
+      create_locked_directory(locked)
 
       // Act
       let ran = [locked <> "/x.gleam"] |> should |> run_cli()
-      packages.set_full_permissions(locked)
-      packages.remove_paths([locked])
+      set_full_permissions(locked)
+      remove_paths([locked])
 
       // Assert
       ran
       |> output()
-      |> be_equal(golden.create_locked_manifest("locked-stat"))
+      |> be_equal(create_locked_manifest("locked-stat"))
       |> or_fail_with("Expected the manifest stat failure as the diagnostic")
     }),
     it("reports a target whose name is too long as a diagnostic", fn() {
@@ -797,11 +810,11 @@ pub fn tests() -> TestSuite {
       // A component past the filesystem's name limit makes the target's own
       // stat fail with too-long-name, while the ancestor stats for discovery
       // stay short and succeed.
-      let target = packages.create_long_name_target()
+      let target = create_long_name_target()
 
       // Act
       let ran = [target] |> should |> run_cli()
-      packages.remove_long_name()
+      remove_long_name()
 
       // Assert
       ran
@@ -815,17 +828,17 @@ pub fn tests() -> TestSuite {
       // directory makes its manifest stat fail, and the failure is the
       // diagnostic, not an empty walk.
       let locked = "build/locked-walk"
-      packages.create_locked_directory(locked)
+      create_locked_directory(locked)
 
       // Act
       let ran = [locked] |> should |> run_cli()
-      packages.set_full_permissions(locked)
-      packages.remove_paths([locked])
+      set_full_permissions(locked)
+      remove_paths([locked])
 
       // Assert
       ran
       |> output()
-      |> be_equal(golden.create_locked_manifest("locked-walk"))
+      |> be_equal(create_locked_manifest("locked-walk"))
       |> or_fail_with("Expected the locked manifest as the diagnostic")
     }),
     it("diagnoses the entries whose stat fails inside a walked directory", fn() {
@@ -840,7 +853,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let ran = [dir] |> should |> run_cli()
-      packages.remove_locked_tree()
+      remove_locked_tree()
 
       // Assert
       ran
@@ -864,7 +877,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.non_gleam_file)
+      |> be_equal(non_gleam_file)
       |> or_fail_with("Expected the not-a-Gleam-file diagnostic")
     }),
     it("reports a package root it cannot check, and walks on", fn() {
@@ -873,16 +886,16 @@ pub fn tests() -> TestSuite {
       // anything inside it fails. Its gen/ entry asks whether the directory
       // is a package root; that check fails and is reported, and the entry
       // is walked as source, which then fails its own stat.
-      let dir = packages.create_pkgmix()
+      let dir = create_pkgmix()
 
       // Act
       let ran = [dir] |> should |> run_cli()
-      packages.remove_pkgmix()
+      remove_pkgmix()
 
       // Assert
       ran
       |> output()
-      |> be_equal(golden.pkgmix_stat_failure)
+      |> be_equal(pkgmix_stat_failure)
       |> or_fail_with("Expected the stat failure inside the locked directory")
     }),
     it("skips a symlink cycle instead of following it forever", fn() {
@@ -890,16 +903,16 @@ pub fn tests() -> TestSuite {
       // A directory whose symlink points back at itself. The walk records
       // each directory's fingerprint and skips a directory it has already
       // walked.
-      let dir = packages.create_cycle()
+      let dir = create_cycle()
 
       // Act
       let ran = [dir] |> should |> run_cli()
-      packages.remove_cycle()
+      remove_cycle()
 
       // Assert
       ran
       |> output()
-      |> be_equal(golden.cycle_skipped)
+      |> be_equal(cycle_skipped)
       |> or_fail_with("Expected the cycle to be skipped without looping")
     }),
     it("judges the files under a parent target by their package", fn() {
@@ -919,7 +932,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.parent_walk)
+      |> be_equal(parent_walk)
       |> or_fail_with("Expected the parent walk with root-relative snapshots")
     }),
     it("orders the same-line problems by column", fn() {
@@ -935,18 +948,18 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.same_line_pair)
+      |> be_equal(same_line_pair)
       |> or_fail_with("Expected the problems ordered by column")
     }),
     it("reports a target whose stat follows into a locked directory", fn() {
       // Arrange
       // A symlink stands where the target is given; the symlink exists, but
       // following it into the locked directory fails.
-      let link = packages.create_expand_target("exit")
+      let link = create_expand_target("exit")
 
       // Act
       let ran = [link] |> should |> run_cli()
-      packages.remove_expand_target("exit")
+      remove_expand_target("exit")
 
       // Assert
       ran
@@ -956,16 +969,16 @@ pub fn tests() -> TestSuite {
     }),
     it("names the followed stat failure of the expand target", fn() {
       // Arrange
-      let link = packages.create_expand_target("diagnostic")
+      let link = create_expand_target("diagnostic")
 
       // Act
       let ran = [link] |> should |> run_cli()
-      packages.remove_expand_target("diagnostic")
+      remove_expand_target("diagnostic")
 
       // Assert
       ran
       |> output()
-      |> contain_string(golden.expand_target_follow)
+      |> contain_string(expand_target_follow)
       |> or_fail_with("Expected the followed stat failure to be a diagnostic")
     }),
   ])

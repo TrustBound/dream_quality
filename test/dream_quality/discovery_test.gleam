@@ -4,16 +4,19 @@
 
 import dream_quality.{set_include, set_severity}
 import dream_quality/severity.{Off}
-import dream_quality/standards
+import dream_quality/standards.{set_exclude, set_paths}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/expected.{format_nested_problem, nested_source, no_problems}
-import fixtures/packages.{create_package_with}
+import fixtures/packages.{
+  create_locked_directory, create_package, create_package_with, fixture_root,
+  remove_paths, save_file, set_full_permissions,
+}
 import fixtures/rule_sets.{create_standards_with, get_core_rules}
 import fixtures/rules.{always_offending_rule}
 import fixtures/standards_sets.{get_excluding_standards}
-import gleam/list
+import gleam/list.{map}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
 import matchers/run_cli_with.{run_cli_with_standards}
@@ -100,16 +103,16 @@ pub fn tests() -> TestSuite {
     }),
     it("reports a package manifest it cannot check", fn() {
       // Arrange
-      let locked = packages.fixture_root <> "/locked-manifest"
-      packages.create_locked_directory(locked)
+      let locked = fixture_root <> "/locked-manifest"
+      create_locked_directory(locked)
 
       // Act
       let result =
         [locked <> "/src/main.gleam"]
         |> should
         |> run_cli()
-      packages.set_full_permissions(locked)
-      packages.remove_paths([locked])
+      set_full_permissions(locked)
+      remove_paths([locked])
 
       // Assert
       result
@@ -121,8 +124,8 @@ pub fn tests() -> TestSuite {
     }),
     it("checks a package that holds only gleam.toml and src", fn() {
       // Arrange
-      let root = packages.create_package("plain-package")
-      packages.save_file(root <> "/src/grade.gleam", nested_source)
+      let root = create_package("plain-package")
+      save_file(root <> "/src/grade.gleam", nested_source)
 
       // Act
       let result =
@@ -184,7 +187,7 @@ pub fn tests() -> TestSuite {
         ])
       let run =
         create_standards_with(get_core_rules())
-        |> standards.set_paths(["src"])
+        |> set_paths(["src"])
 
       // Act
       let result =
@@ -209,10 +212,10 @@ pub fn tests() -> TestSuite {
         create_standards_with([
           always_offending_rule()
             |> set_include(["src/dream_quality/severity.gleam"]),
-          ..list.map(get_core_rules(), set_severity(_, Off))
+          ..map(get_core_rules(), set_severity(_, Off))
         ])
-        |> standards.set_paths([])
-        |> standards.set_exclude([
+        |> set_paths([])
+        |> set_exclude([
           "fixtures/bad.gleam",
           "fixtures/cli/broken.gleam",
         ])

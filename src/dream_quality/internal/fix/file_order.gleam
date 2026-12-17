@@ -9,12 +9,12 @@ import dream_quality/internal/byte.{
   get_line_number, get_utf8_byte_count, get_utf8_slice,
 }
 import glance.{type Span, Span}
-import gleam/dict.{type Dict}
-import gleam/int
-import gleam/list.{all, fold, index_map, map, reverse, sort, zip}
+import gleam/dict.{type Dict, from_list, get}
+import gleam/int.{compare, max}
+import gleam/list.{all, drop, fold, index_map, map, reverse, sort, try_map, zip}
 import gleam/order.{type Order}
-import gleam/result.{try}
-import gleam/string.{starts_with, trim}
+import gleam/result.{or, try, unwrap}
+import gleam/string.{split, starts_with, trim}
 
 /// One definition of a file: its bytes, the rank of its part in the order,
 /// or none for a part that can be anywhere, and whether it is an import.
@@ -48,7 +48,7 @@ pub fn create_order_fix(
   use chunks <- try(
     zip(sorted, ranks)
     |> index_map(pair_index)
-    |> list.try_map(create_chunk(_, source, lines)),
+    |> try_map(create_chunk(_, source, lines)),
   )
   use Nil <- try(check_gaps(source, chunks))
   let ordered = list.sort(chunks, compare_ranks)
@@ -61,19 +61,19 @@ pub fn create_order_fix(
         path:,
         span: Span(first.start, last.end),
         text: get_text(source, head)
-          <> write_after(source, previous: head, rest: list.drop(ordered, 1)),
+          <> write_after(source, previous: head, rest: drop(ordered, 1)),
       ),
     ]),
   )
 }
 
 fn compare_places(a: Placed, b: Placed) -> Order {
-  int.compare(a.span.start, b.span.start)
+  compare(a.span.start, b.span.start)
 }
 
 /// The sort keeps the order of two chunks of one rank.
 fn compare_ranks(a: Chunk, b: Chunk) -> Order {
-  int.compare(a.rank, b.rank)
+  compare(a.rank, b.rank)
 }
 
 fn pair_index(pair: #(Placed, Int), index: Int) -> #(Int, #(Placed, Int)) {
@@ -87,28 +87,28 @@ fn fill_ranks(sorted: List(Placed)) -> Result(List(Int), Nil) {
   let next = fold(reverse(sorted), #(Error(Nil), []), add_next_rank).1
   let previous = fold(sorted, Error(Nil), keep_rank)
   use last <- try(previous)
-  Ok(map(next, result.unwrap(_, last)))
+  Ok(map(next, unwrap(_, last)))
 }
 
 fn add_next_rank(
   state: #(Result(Int, Nil), List(Result(Int, Nil))),
   placed: Placed,
 ) -> #(Result(Int, Nil), List(Result(Int, Nil))) {
-  let rank = result.or(placed.rank, state.0)
+  let rank = or(placed.rank, state.0)
   #(rank, [rank, ..state.1])
 }
 
 fn keep_rank(found: Result(Int, Nil), placed: Placed) -> Result(Int, Nil) {
-  result.or(placed.rank, found)
+  or(placed.rank, found)
 }
 
 fn create_lines(source: String) -> Dict(Int, Line) {
-  string.split(source, "\n")
+  split(source, "\n")
   |> fold(#(0, []), add_line)
   |> get_lines
   |> reverse
   |> index_map(pair_line_index)
-  |> dict.from_list
+  |> from_list
 }
 
 fn add_line(state: #(Int, List(Line)), text: String) -> #(Int, List(Line)) {
@@ -135,8 +135,8 @@ fn create_chunk(
   let #(index, #(placed, rank)) = item
   let first = get_line_number(source, placed.span.start) - 1
   let last = get_line_number(source, placed.span.end) - 1
-  use first_line <- try(dict.get(lines, first))
-  use last_line <- try(dict.get(lines, last))
+  use first_line <- try(get(lines, first))
+  use last_line <- try(get(lines, last))
   let before =
     slice(source, first_line.start, placed.span.start - first_line.start)
   let after_start = placed.span.end
@@ -149,7 +149,7 @@ fn create_chunk(
   case trim(before) == "", is_line_end(trim(after)) {
     True, True -> {
       let start_line = find_attached_start(lines, first)
-      use start <- try(dict.get(lines, start_line))
+      use start <- try(get(lines, start_line))
       Ok(Chunk(
         index:,
         start: start.start,
@@ -169,7 +169,7 @@ fn is_line_end(text: String) -> Bool {
 /// The first line of the block of comments and attributes right above the
 /// line. A `////` comment is about the module, so it stays.
 fn find_attached_start(lines: Dict(Int, Line), line: Int) -> Int {
-  case result.map(dict.get(lines, line - 1), is_attached) {
+  case result.map(get(lines, line - 1), is_attached) {
     Ok(True) -> find_attached_start(lines, line - 1)
     Ok(False) | Error(Nil) -> line
   }
@@ -199,7 +199,7 @@ fn get_gaps(source: String, chunks: List(Chunk)) -> List(String) {
 /// The text between two chunks. A chunk ends on its own line, and the
 /// lines that attach to the next chunk start after it, so none overlap.
 fn get_gap(source: String, from a: Chunk, to b: Chunk) -> String {
-  slice(source, a.end, int.max(0, b.start - a.end))
+  slice(source, a.end, max(0, b.start - a.end))
 }
 
 fn is_blank(text: String) -> Bool {

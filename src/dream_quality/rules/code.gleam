@@ -40,14 +40,38 @@ import glance.{
   LetAssert, Named, NamedType, Panic, PatternDiscard, PatternString, Pipe,
   Private, RecordUpdate, ShorthandField, Todo, UnlabelledVariantField, Variable,
 }
-import gleam/int.{to_string}
+import gleam/int.{add, compare, to_string}
 import gleam/list.{
-  append, contains, filter, filter_map, flat_map, index_map, map,
+  all, append, contains, drop, filter, filter_map, flat_map, flatten, index_map,
+  key_find, length, map, sort, take,
 }
-import gleam/option.{None, Some}
-import gleam/order
+import gleam/option.{None, Some, to_result, unwrap}
+import gleam/order.{type Order}
 import gleam/result.{try}
-import gleam/string
+import gleam/string.{trim_end}
+
+/// How the module uses each name: every `Variable`, and the ones in the
+/// place of the function of a call. It also keeps the functions of the
+/// module, to find two definitions with one name.
+type UseCount {
+  UseCount(
+    variables: List(String),
+    called: List(String),
+    functions: List(Definition(Function)),
+  )
+}
+
+/// What a place that builds a value gives one field.
+type Given {
+  GivenSome
+  GivenNone
+  GivenOther
+}
+
+/// One place that builds the constructor: what it gives each field.
+type Build {
+  Build(given: List(#(String, Given)))
+}
 
 /// Makes the rule `Lint.NoNestedCase`: a `case` inside another `case` goes into
 /// a function of its own, with a name that says what the inner choice is about.
@@ -84,30 +108,6 @@ pub fn no_nested_case(max_depth max_depth: Int) -> Rule {
   |> set_int(max_depth_setting(), max_depth)
 }
 
-fn max_depth_setting() -> IntSetting {
-  create_int_setting(
-    name: "max_depth",
-    description: "The most levels of case inside one another.",
-    default: 1,
-    minimum: 1,
-  )
-}
-
-fn find_nested_cases(files: Files, settings: Settings) -> List(Finding) {
-  let max_depth = get_int(settings, max_depth_setting())
-  list.flat_map(get_files(files), find_nested_cases_in_file(_, max_depth))
-}
-
-fn find_nested_cases_in_file(file: File, max_depth: Int) -> List(Finding) {
-  walk_case_sites(get_syntax(file))
-  |> get_nested_case_spans(max_depth)
-  |> list.map(create_finding(
-    file,
-    at: _,
-    message: "case nested inside case, factor it into a helper",
-  ))
-}
-
 /// Makes the rule `Lint.NoErrorDiscard`: a `case` directly on a call names the
 /// reason of each `Error`, and does not write `Error(_)`. When the call gives
 /// no reason, the code writes `Error(Nil)`.
@@ -140,19 +140,6 @@ pub fn no_error_discard() -> Rule {
     description: "A case directly on a call names the reason of each Error.",
     check: OnModules(find_dropped_reasons),
   )
-}
-
-fn find_dropped_reasons(files: Files, _settings: Settings) -> List(Finding) {
-  list.flat_map(get_files(files), find_dropped_reasons_in_file)
-}
-
-fn find_dropped_reasons_in_file(file: File) -> List(Finding) {
-  get_dropped_reason_spans(get_syntax(file))
-  |> list.map(create_finding(
-    file,
-    at: _,
-    message: "This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.",
-  ))
 }
 
 /// Makes the rule `Functions.FewParameters`: a function with more parameters
@@ -192,6 +179,549 @@ pub fn few_parameters(max_unlabelled max_unlabelled: Int) -> Rule {
   |> set_int(max_unlabelled_setting(), max_unlabelled)
 }
 
+/// Makes the rule `Lint.NoPanic`: the code has no `panic`.
+///
+/// Returns the rule. It has no setting. It reports each `panic` in the files
+/// that it checks, so pick the files with `set_include`, such as `src/**`.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_panic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_panic}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Lint.NoPanic`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_panic())
+/// }
+/// ```
+pub fn no_panic() -> Rule {
+  create_rule(
+    name: "Lint.NoPanic",
+    description: "The code has no panic.",
+    check: OnModules(find_panics),
+  )
+}
+
+/// Makes the rule `Lint.NoTodo`: the code has no `todo`.
+///
+/// Returns the rule. It has no setting. It reports each `todo` in the files
+/// that it checks.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_todo.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_todo}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Lint.NoTodo`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_todo())
+/// }
+/// ```
+pub fn no_todo() -> Rule {
+  create_rule(
+    name: "Lint.NoTodo",
+    description: "The code has no todo.",
+    check: OnModules(find_todos),
+  )
+}
+
+/// Makes the rule `Lint.NoEcho`: the code has no `echo`.
+///
+/// Returns the rule. It has no setting. It reports each `echo` in the files
+/// that it checks.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_echo.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_echo}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Lint.NoEcho`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_echo())
+/// }
+/// ```
+pub fn no_echo() -> Rule {
+  create_rule(
+    name: "Lint.NoEcho",
+    description: "The code has no echo.",
+    check: OnModules(find_echoes),
+  )
+}
+
+/// Makes the rule `Lint.NoLetAssert`: the code has no `let assert`.
+///
+/// Returns the rule. It has no setting. It reports each `let assert` in the
+/// files that it checks.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_let_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_let_assert}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Lint.NoLetAssert`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_let_assert())
+/// }
+/// ```
+pub fn no_let_assert() -> Rule {
+  create_rule(
+    name: "Lint.NoLetAssert",
+    description: "The code has no let assert.",
+    check: OnModules(find_let_asserts),
+  )
+}
+
+/// Makes the rule `Lint.NoAssert`: the code has no `assert`.
+///
+/// Returns the rule. It has no setting. It reports each `assert` in the
+/// files that it checks. A `let assert` is the rule `Lint.NoLetAssert`.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_assert}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Lint.NoAssert`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_assert())
+/// }
+/// ```
+pub fn no_assert() -> Rule {
+  create_rule(
+    name: "Lint.NoAssert",
+    description: "The code has no assert.",
+    check: OnModules(find_asserts),
+  )
+}
+
+/// Makes the rule `Lint.NoAnonymousLogic`: the body of an anonymous
+/// function is one call, such as `fn() { send_count(result, limit) }`.
+///
+/// Returns the rule. It has no setting. It reports an anonymous function
+/// whose body has more than one statement, or one expression that is not a
+/// call. It does not look into the arguments of the call, so
+/// `fn(x) { f(g(x)) }` passes. A `use` is not an anonymous function here.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_anonymous_logic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_anonymous_logic}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Lint.NoAnonymousLogic`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_anonymous_logic())
+/// }
+/// ```
+pub fn no_anonymous_logic() -> Rule {
+  create_rule(
+    name: "Lint.NoAnonymousLogic",
+    description: "The body of an anonymous function is one call.",
+    check: OnModules(find_anonymous_logic),
+  )
+}
+
+/// Makes the rule `Lint.NoKeptCapture`: a capture such as
+/// `discount(_, percent)` goes straight to a function. It is not returned,
+/// and no `let` keeps it.
+///
+/// Returns the rule. It has no setting. A capture is returned when it is the
+/// last expression of a function, also in a branch of a `case` or a block
+/// there.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_kept_capture.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_kept_capture}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Lint.NoKeptCapture`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_kept_capture())
+/// }
+/// ```
+pub fn no_kept_capture() -> Rule {
+  create_rule(
+    name: "Lint.NoKeptCapture",
+    description: "A capture goes straight to a function.",
+    check: OnModules(find_kept_captures),
+  )
+}
+
+/// Makes the rule `Lint.NoHiddenUnusedParameter`: a private function has no
+/// parameter that `_` hides, when each use of the function is a call.
+///
+/// Returns the rule. It has no setting. It reports a parameter such as
+/// `_reason` of a private function when the module only calls the
+/// function. When the module passes the function as a value, an interface
+/// can need the parameter, so the rule says nothing. When the module has a
+/// definition of the function for each `@target`, the calls are the same
+/// for each one, so the rule says nothing.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_hidden_unused_parameter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_hidden_unused_parameter}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Lint.NoHiddenUnusedParameter`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_hidden_unused_parameter())
+/// }
+/// ```
+pub fn no_hidden_unused_parameter() -> Rule {
+  create_rule(
+    name: "Lint.NoHiddenUnusedParameter",
+    description: "A private function that the module only calls has no _ parameter.",
+    check: OnModules(find_hidden_unused_parameters),
+  )
+}
+
+/// Makes the rule `Functions.FewPaths`: a function that does more than route
+/// has at most `max_paths` paths.
+///
+/// Returns the rule with the setting `max_paths`, at least 1. A path is the
+/// function itself, plus one for each extra branch of a `case`, each `&&`
+/// and each `||`, also in anonymous functions inside it. A function only
+/// routes when its whole body is one `case`, its subject has no branches,
+/// and each branch is one expression with no `case` in it and no block with
+/// steps. Such a function can have any number of branches.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/few_paths.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{few_paths}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Functions.FewPaths`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(few_paths(max_paths: 3))
+/// }
+/// ```
+pub fn few_paths(max_paths max_paths: Int) -> Rule {
+  create_rule(
+    name: "Functions.FewPaths",
+    description: "A function that does more than route has few paths.",
+    check: OnModules(find_many_paths),
+  )
+  |> set_int(max_paths_setting(), max_paths)
+}
+
+/// Makes the rule `Functions.MaxLines`: a function has at most `max_lines`
+/// lines.
+///
+/// Returns the rule with the setting `max_lines`, at least 1. The lines go
+/// from `fn` or `pub fn` to the closing `}`, also the empty ones. The doc
+/// comment does not count.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/function_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{function_lines}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Functions.MaxLines`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(function_lines(max_lines: 5))
+/// }
+/// ```
+pub fn function_lines(max_lines max_lines: Int) -> Rule {
+  create_rule(
+    name: "Functions.MaxLines",
+    description: "A function has few lines.",
+    check: OnModules(find_long_functions),
+  )
+  |> set_int(max_lines_setting(), max_lines)
+}
+
+/// Makes the rule `Files.MaxLines`: a file has at most `max_lines` lines.
+///
+/// Returns the rule with the setting `max_lines`, at least 1. Every line
+/// counts, also the empty ones and the comments. The report is on the
+/// first line over the limit.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/file_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{file_lines}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Files.MaxLines`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(file_lines(max_lines: 12))
+/// }
+/// ```
+pub fn file_lines(max_lines max_lines: Int) -> Rule {
+  create_rule(
+    name: "Files.MaxLines",
+    description: "A file has few lines.",
+    check: OnModules(find_long_files),
+  )
+  |> set_int(max_lines_setting(), max_lines)
+}
+
+/// Makes the rule `Lint.BannedCalls`: the code calls no function on the
+/// list `calls`.
+///
+/// Returns the rule with the setting `calls`. An entry is a Gleam function,
+/// `gleam/erlang/process.sleep`, all functions of a module,
+/// `gleam/erlang/process`, or a function that an external function names,
+/// in the form `persistent_term:put`. The rule reports a call through an
+/// import, and an external function that names a function on the list. It
+/// does not read Erlang or JavaScript files.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/banned_calls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{banned_calls}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Lint.BannedCalls`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(banned_calls(calls: ["gleam/io", "gleam/string.inspect"]))
+/// }
+/// ```
+pub fn banned_calls(calls calls: List(String)) -> Rule {
+  create_rule(
+    name: "Lint.BannedCalls",
+    description: "The code calls no function on the list.",
+    check: OnModules(find_banned_calls),
+  )
+  |> set_texts(calls_setting(), calls)
+}
+
+/// Makes the rule `Lint.NoCopiedFunction`: no two functions of a module have
+/// the same parameter types, the same result type and the same body.
+///
+/// Returns the rule. It has no setting. Other names for the parameters do
+/// not hide a copy. The rule compares only functions with a type on each
+/// parameter and a result type, and only in one module, because the same
+/// name can mean another function in another module. It reports the
+/// second function. A body of only `todo` holds no code yet, so it is no
+/// copy. Two definitions of one name, each for its own `@target`, are no
+/// copy. Two functions with a small body, such as two defaults that are
+/// both `10`, can state two different facts, so the rule fits a team that
+/// wants a person to look at each such pair.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_copied_function.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_copied_function}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Lint.NoCopiedFunction`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_copied_function())
+/// }
+/// ```
+pub fn no_copied_function() -> Rule {
+  create_rule(
+    name: "Lint.NoCopiedFunction",
+    description: "No two functions have the same types and the same body.",
+    check: OnModules(find_copied_functions),
+  )
+}
+
+/// Makes the rule `Types.MaxBoolFields`: a constructor of a type has at most
+/// `max_fields` fields of the type `Bool`.
+///
+/// Returns the rule with the setting `max_fields`, at least 0. It counts the
+/// fields of each constructor apart.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/bool_fields.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{bool_fields}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Types.MaxBoolFields`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(bool_fields(max_fields: 2))
+/// }
+/// ```
+pub fn bool_fields(max_fields max_fields: Int) -> Rule {
+  create_rule(
+    name: "Types.MaxBoolFields",
+    description: "A constructor has few Bool fields.",
+    check: OnModules(find_bool_fields),
+  )
+  |> set_int(max_fields_setting(), max_fields)
+}
+
+/// Makes the rule `Types.NoPairedOptions`: two `Option` fields of an opaque
+/// or private type are not both set or both empty at each place that builds
+/// it.
+///
+/// Returns the rule. It has no setting. Only the module can build an opaque
+/// or a private type, so the rule sees each place. A place that gives a
+/// variable, or a record update that sets one of the two fields, can be
+/// either, so the rule then says nothing about the pair.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_paired_options.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_paired_options}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Types.NoPairedOptions`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_paired_options())
+/// }
+/// ```
+pub fn no_paired_options() -> Rule {
+  create_rule(
+    name: "Types.NoPairedOptions",
+    description: "Two Option fields are not always set together.",
+    check: OnModules(find_paired_options),
+  )
+}
+
+/// Makes the rule `Functions.NoFixedOption`: each call of a private function
+/// does not give the same kind of value to an `Option` parameter.
+///
+/// Returns the rule. It has no setting. It reports a parameter with the type
+/// `Option` when each call gives `Some`, or each call gives `None`. Only
+/// the module can call a private function, so the rule sees each call. When
+/// the module passes the function as a value, or has a definition of it for
+/// each `@target`, the rule says nothing.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_fixed_option.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_fixed_option}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Functions.NoFixedOption`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_fixed_option())
+/// }
+/// ```
+pub fn no_fixed_option() -> Rule {
+  create_rule(
+    name: "Functions.NoFixedOption",
+    description: "No Option parameter gets the same kind of value from each call.",
+    check: OnModules(find_fixed_options),
+  )
+}
+
+/// Makes the rule `Functions.NoFixedText`: a private function with a `case`
+/// on a parameter does not get a fixed text for it from each call.
+///
+/// Returns the rule. It has no setting. It reports a parameter when each
+/// call of the private function gives a string literal for it, and the
+/// function uses it only as the subject of a `case` whose patterns are
+/// texts or `_`. Such a text only picks a branch, and a typo in it compiles.
+/// A text that the function also writes, such as a label for people, is
+/// not reported. When the module passes the function as a value, or has
+/// another definition with its name, the rule says nothing.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_fixed_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_fixed_text}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Functions.NoFixedText`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_fixed_text())
+/// }
+/// ```
+pub fn no_fixed_text() -> Rule {
+  create_rule(
+    name: "Functions.NoFixedText",
+    description: "No parameter that only picks a branch of a case gets a fixed text from each call.",
+    check: OnModules(find_fixed_texts),
+  )
+}
+
+/// Makes the rule `Functions.ClientPlace`: a parameter of a type on the list
+/// `types`, such as a connection, is the first parameter, or the last one
+/// without a label.
+///
+/// Returns the rule with the setting `types`: the names of the types, such
+/// as `Connection`. The rule checks a function with exactly one parameter
+/// of such a type, and only a parameter with a type written on it.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/client_place.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{client_place}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Functions.ClientPlace`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(client_place(types: ["Connection"]))
+/// }
+/// ```
+pub fn client_place(types types: List(String)) -> Rule {
+  create_rule(
+    name: "Functions.ClientPlace",
+    description: "A client is the first parameter, or the last one without a label.",
+    check: OnModules(find_client_places),
+  )
+  |> set_texts(types_setting(), types)
+}
+
+fn max_depth_setting() -> IntSetting {
+  create_int_setting(
+    name: "max_depth",
+    description: "The most levels of case inside one another.",
+    default: 1,
+    minimum: 1,
+  )
+}
+
+fn find_nested_cases(files: Files, settings: Settings) -> List(Finding) {
+  let max_depth = get_int(settings, max_depth_setting())
+  list.flat_map(get_files(files), find_nested_cases_in_file(_, max_depth))
+}
+
+fn find_nested_cases_in_file(file: File, max_depth: Int) -> List(Finding) {
+  walk_case_sites(get_syntax(file))
+  |> get_nested_case_spans(max_depth)
+  |> list.map(create_finding(
+    file,
+    at: _,
+    message: "case nested inside case, factor it into a helper",
+  ))
+}
+
+fn find_dropped_reasons(files: Files, _settings: Settings) -> List(Finding) {
+  list.flat_map(get_files(files), find_dropped_reasons_in_file)
+}
+
+fn find_dropped_reasons_in_file(file: File) -> List(Finding) {
+  get_dropped_reason_spans(get_syntax(file))
+  |> list.map(create_finding(
+    file,
+    at: _,
+    message: "This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.",
+  ))
+}
+
 fn max_unlabelled_setting() -> IntSetting {
   create_int_setting(
     name: "max_unlabelled",
@@ -217,7 +747,7 @@ fn find_unlabelled_parameters_in_file(
   max_unlabelled: Int,
 ) -> List(Finding) {
   get_syntax(file).functions
-  |> list.sort(compare_locations)
+  |> sort(compare_locations)
   |> list.filter_map(find_unlabelled_parameters_in_function(
     file: file,
     definition: _,
@@ -228,8 +758,8 @@ fn find_unlabelled_parameters_in_file(
 fn compare_locations(
   a: Definition(Function),
   b: Definition(Function),
-) -> order.Order {
-  int.compare(a.definition.location.start, b.definition.location.start)
+) -> Order {
+  compare(a.definition.location.start, b.definition.location.start)
 }
 
 fn find_unlabelled_parameters_in_function(
@@ -267,31 +797,6 @@ fn format_unlabelled_message(
   <> ": label them, or take a record"
 }
 
-/// Makes the rule `Lint.NoPanic`: the code has no `panic`.
-///
-/// Returns the rule. It has no setting. It reports each `panic` in the files
-/// that it checks, so pick the files with `set_include`, such as `src/**`.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_panic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{no_panic}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Lint.NoPanic`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(no_panic())
-/// }
-/// ```
-pub fn no_panic() -> Rule {
-  create_rule(
-    name: "Lint.NoPanic",
-    description: "The code has no panic.",
-    check: OnModules(find_panics),
-  )
-}
-
 fn find_panics(files: Files, _settings: Settings) -> List(Finding) {
   flat_map(get_files(files), find_expressions(
     _,
@@ -305,31 +810,6 @@ fn get_panic_span(expression: Expression) -> Result(Span, Nil) {
     Panic(location:, ..) -> Ok(location)
     _ -> Error(Nil)
   }
-}
-
-/// Makes the rule `Lint.NoTodo`: the code has no `todo`.
-///
-/// Returns the rule. It has no setting. It reports each `todo` in the files
-/// that it checks.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_todo.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{no_todo}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Lint.NoTodo`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(no_todo())
-/// }
-/// ```
-pub fn no_todo() -> Rule {
-  create_rule(
-    name: "Lint.NoTodo",
-    description: "The code has no todo.",
-    check: OnModules(find_todos),
-  )
 }
 
 fn find_todos(files: Files, _settings: Settings) -> List(Finding) {
@@ -347,31 +827,6 @@ fn get_todo_span(expression: Expression) -> Result(Span, Nil) {
   }
 }
 
-/// Makes the rule `Lint.NoEcho`: the code has no `echo`.
-///
-/// Returns the rule. It has no setting. It reports each `echo` in the files
-/// that it checks.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_echo.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{no_echo}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Lint.NoEcho`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(no_echo())
-/// }
-/// ```
-pub fn no_echo() -> Rule {
-  create_rule(
-    name: "Lint.NoEcho",
-    description: "The code has no echo.",
-    check: OnModules(find_echoes),
-  )
-}
-
 fn find_echoes(files: Files, _settings: Settings) -> List(Finding) {
   flat_map(get_files(files), find_expressions(
     _,
@@ -387,31 +842,6 @@ fn get_echo_span(expression: Expression) -> Result(Span, Nil) {
   }
 }
 
-/// Makes the rule `Lint.NoLetAssert`: the code has no `let assert`.
-///
-/// Returns the rule. It has no setting. It reports each `let assert` in the
-/// files that it checks.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_let_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{no_let_assert}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Lint.NoLetAssert`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(no_let_assert())
-/// }
-/// ```
-pub fn no_let_assert() -> Rule {
-  create_rule(
-    name: "Lint.NoLetAssert",
-    description: "The code has no let assert.",
-    check: OnModules(find_let_asserts),
-  )
-}
-
 fn find_let_asserts(files: Files, _settings: Settings) -> List(Finding) {
   flat_map(get_files(files), find_statements(
     _,
@@ -425,31 +855,6 @@ fn get_let_assert_span(statement: Statement) -> Result(Span, Nil) {
     Assignment(location:, kind: LetAssert(..), ..) -> Ok(location)
     _ -> Error(Nil)
   }
-}
-
-/// Makes the rule `Lint.NoAssert`: the code has no `assert`.
-///
-/// Returns the rule. It has no setting. It reports each `assert` in the
-/// files that it checks. A `let assert` is the rule `Lint.NoLetAssert`.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{no_assert}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Lint.NoAssert`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(no_assert())
-/// }
-/// ```
-pub fn no_assert() -> Rule {
-  create_rule(
-    name: "Lint.NoAssert",
-    description: "The code has no assert.",
-    check: OnModules(find_asserts),
-  )
 }
 
 fn find_asserts(files: Files, _settings: Settings) -> List(Finding) {
@@ -489,34 +894,6 @@ fn find_statements(
   |> map(create_finding(file, at: _, message:))
 }
 
-/// Makes the rule `Lint.NoAnonymousLogic`: the body of an anonymous
-/// function is one call, such as `fn() { send_count(result, limit) }`.
-///
-/// Returns the rule. It has no setting. It reports an anonymous function
-/// whose body has more than one statement, or one expression that is not a
-/// call. It does not look into the arguments of the call, so
-/// `fn(x) { f(g(x)) }` passes. A `use` is not an anonymous function here.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_anonymous_logic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{no_anonymous_logic}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Lint.NoAnonymousLogic`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(no_anonymous_logic())
-/// }
-/// ```
-pub fn no_anonymous_logic() -> Rule {
-  create_rule(
-    name: "Lint.NoAnonymousLogic",
-    description: "The body of an anonymous function is one call.",
-    check: OnModules(find_anonymous_logic),
-  )
-}
-
 fn find_anonymous_logic(files: Files, _settings: Settings) -> List(Finding) {
   flat_map(get_files(files), find_expressions(
     _,
@@ -551,34 +928,6 @@ fn is_one_call(expression: Expression) -> Bool {
     | BinaryOperator(name: Pipe, right: FnCapture(..), ..) -> True
     _ -> False
   }
-}
-
-/// Makes the rule `Lint.NoKeptCapture`: a capture such as
-/// `discount(_, percent)` goes straight to a function. It is not returned,
-/// and no `let` keeps it.
-///
-/// Returns the rule. It has no setting. A capture is returned when it is the
-/// last expression of a function, also in a branch of a `case` or a block
-/// there.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_kept_capture.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{no_kept_capture}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Lint.NoKeptCapture`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(no_kept_capture())
-/// }
-/// ```
-pub fn no_kept_capture() -> Rule {
-  create_rule(
-    name: "Lint.NoKeptCapture",
-    description: "A capture goes straight to a function.",
-    check: OnModules(find_kept_captures),
-  )
 }
 
 fn find_kept_captures(files: Files, _settings: Settings) -> List(Finding) {
@@ -650,36 +999,6 @@ fn get_let_capture(statement: Statement) -> Result(Span, Nil) {
   }
 }
 
-/// Makes the rule `Lint.NoHiddenUnusedParameter`: a private function has no
-/// parameter that `_` hides, when each use of the function is a call.
-///
-/// Returns the rule. It has no setting. It reports a parameter such as
-/// `_reason` of a private function when the module only calls the
-/// function. When the module passes the function as a value, an interface
-/// can need the parameter, so the rule says nothing. When the module has a
-/// definition of the function for each `@target`, the calls are the same
-/// for each one, so the rule says nothing.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_hidden_unused_parameter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{no_hidden_unused_parameter}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Lint.NoHiddenUnusedParameter`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(no_hidden_unused_parameter())
-/// }
-/// ```
-pub fn no_hidden_unused_parameter() -> Rule {
-  create_rule(
-    name: "Lint.NoHiddenUnusedParameter",
-    description: "A private function that the module only calls has no _ parameter.",
-    check: OnModules(find_hidden_unused_parameters),
-  )
-}
-
 fn find_hidden_unused_parameters(
   files: Files,
   _settings: Settings,
@@ -693,17 +1012,6 @@ fn find_hidden_unused_parameters_in_file(file: File) -> List(Finding) {
   module.functions
   |> filter(is_only_called(_, uses))
   |> flat_map(create_hidden_parameter_findings(file, _))
-}
-
-/// How the module uses each name: every `Variable`, and the ones in the
-/// place of the function of a call. It also keeps the functions of the
-/// module, to find two definitions with one name.
-type UseCount {
-  UseCount(
-    variables: List(String),
-    called: List(String),
-    functions: List(Definition(Function)),
-  )
 }
 
 fn create_use_count(module: Module) -> UseCount {
@@ -777,37 +1085,6 @@ fn create_hidden_parameter_finding(
   )
 }
 
-/// Makes the rule `Functions.FewPaths`: a function that does more than route
-/// has at most `max_paths` paths.
-///
-/// Returns the rule with the setting `max_paths`, at least 1. A path is the
-/// function itself, plus one for each extra branch of a `case`, each `&&`
-/// and each `||`, also in anonymous functions inside it. A function only
-/// routes when its whole body is one `case`, its subject has no branches,
-/// and each branch is one expression with no `case` in it and no block with
-/// steps. Such a function can have any number of branches.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/few_paths.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{few_paths}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Functions.FewPaths`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(few_paths(max_paths: 3))
-/// }
-/// ```
-pub fn few_paths(max_paths max_paths: Int) -> Rule {
-  create_rule(
-    name: "Functions.FewPaths",
-    description: "A function that does more than route has few paths.",
-    check: OnModules(find_many_paths),
-  )
-  |> set_int(max_paths_setting(), max_paths)
-}
-
 fn max_paths_setting() -> IntSetting {
   create_int_setting(
     name: "max_paths",
@@ -877,34 +1154,6 @@ fn get_line(file: File, byte: Int) -> Int {
   get_line_number(get_source(file), byte)
 }
 
-/// Makes the rule `Functions.MaxLines`: a function has at most `max_lines`
-/// lines.
-///
-/// Returns the rule with the setting `max_lines`, at least 1. The lines go
-/// from `fn` or `pub fn` to the closing `}`, also the empty ones. The doc
-/// comment does not count.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/function_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{function_lines}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Functions.MaxLines`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(function_lines(max_lines: 5))
-/// }
-/// ```
-pub fn function_lines(max_lines max_lines: Int) -> Rule {
-  create_rule(
-    name: "Functions.MaxLines",
-    description: "A function has few lines.",
-    check: OnModules(find_long_functions),
-  )
-  |> set_int(max_lines_setting(), max_lines)
-}
-
 fn max_lines_setting() -> IntSetting {
   create_int_setting(
     name: "max_lines",
@@ -937,7 +1186,7 @@ fn find_long_function(
       length: function.location.end - function.location.start,
     )
     |> count_line_breaks
-    |> int.add(1)
+    |> add(1)
   case count > most {
     True ->
       Ok(create_finding(
@@ -954,33 +1203,6 @@ fn find_long_function(
   }
 }
 
-/// Makes the rule `Files.MaxLines`: a file has at most `max_lines` lines.
-///
-/// Returns the rule with the setting `max_lines`, at least 1. Every line
-/// counts, also the empty ones and the comments. The report is on the
-/// first line over the limit.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/file_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{file_lines}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Files.MaxLines`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(file_lines(max_lines: 12))
-/// }
-/// ```
-pub fn file_lines(max_lines max_lines: Int) -> Rule {
-  create_rule(
-    name: "Files.MaxLines",
-    description: "A file has few lines.",
-    check: OnModules(find_long_files),
-  )
-  |> set_int(max_lines_setting(), max_lines)
-}
-
 fn find_long_files(files: Files, settings: Settings) -> List(Finding) {
   let most = get_int(settings, max_lines_setting())
   filter_map(get_files(files), find_long_file(_, most))
@@ -989,9 +1211,9 @@ fn find_long_files(files: Files, settings: Settings) -> List(Finding) {
 fn find_long_file(file: File, most: Int) -> Result(Finding, Nil) {
   let count =
     get_source(file)
-    |> string.trim_end
+    |> trim_end
     |> count_line_breaks
-    |> int.add(1)
+    |> add(1)
   case count > most {
     True ->
       Ok(create_line_finding(
@@ -1005,37 +1227,6 @@ fn find_long_file(file: File, most: Int) -> Result(Finding, Nil) {
       ))
     False -> Error(Nil)
   }
-}
-
-/// Makes the rule `Lint.BannedCalls`: the code calls no function on the
-/// list `calls`.
-///
-/// Returns the rule with the setting `calls`. An entry is a Gleam function,
-/// `gleam/erlang/process.sleep`, all functions of a module,
-/// `gleam/erlang/process`, or a function that an external function names,
-/// in the form `persistent_term:put`. The rule reports a call through an
-/// import, and an external function that names a function on the list. It
-/// does not read Erlang or JavaScript files.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/banned_calls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{banned_calls}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Lint.BannedCalls`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(banned_calls(calls: ["gleam/io", "gleam/string.inspect"]))
-/// }
-/// ```
-pub fn banned_calls(calls calls: List(String)) -> Rule {
-  create_rule(
-    name: "Lint.BannedCalls",
-    description: "The code calls no function on the list.",
-    check: OnModules(find_banned_calls),
-  )
-  |> set_texts(calls_setting(), calls)
 }
 
 fn calls_setting() -> TextsSetting {
@@ -1110,39 +1301,6 @@ fn create_external_finding(
   )
 }
 
-/// Makes the rule `Lint.NoCopiedFunction`: no two functions of a module have
-/// the same parameter types, the same result type and the same body.
-///
-/// Returns the rule. It has no setting. Other names for the parameters do
-/// not hide a copy. The rule compares only functions with a type on each
-/// parameter and a result type, and only in one module, because the same
-/// name can mean another function in another module. It reports the
-/// second function. A body of only `todo` holds no code yet, so it is no
-/// copy. Two definitions of one name, each for its own `@target`, are no
-/// copy. Two functions with a small body, such as two defaults that are
-/// both `10`, can state two different facts, so the rule fits a team that
-/// wants a person to look at each such pair.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_copied_function.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{no_copied_function}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Lint.NoCopiedFunction`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(no_copied_function())
-/// }
-/// ```
-pub fn no_copied_function() -> Rule {
-  create_rule(
-    name: "Lint.NoCopiedFunction",
-    description: "No two functions have the same types and the same body.",
-    check: OnModules(find_copied_functions),
-  )
-}
-
 fn find_copied_functions(files: Files, _settings: Settings) -> List(Finding) {
   flat_map(get_files(files), find_copied_functions_in_file)
 }
@@ -1153,7 +1311,7 @@ fn find_copied_functions_in_file(file: File) -> List(Finding) {
   let shapes = map(functions, get_shape)
   functions
   |> filter(has_shared_shape(_, shapes))
-  |> list.sort(compare_locations)
+  |> sort(compare_locations)
   |> filter_map(get_keyed_function(source, _))
   |> find_copies(file, [], _)
 }
@@ -1205,7 +1363,7 @@ fn find_copy(
   key key: String,
   function function: Function,
 ) -> List(Finding) {
-  case list.key_find(seen, key) {
+  case key_find(seen, key) {
     Ok(original) if original.name != function.name -> [
       create_copy_finding(file, function, original),
     ]
@@ -1228,33 +1386,6 @@ fn create_copy_finding(
       <> get_line_text(file, original.location)
       <> ": keep one of them",
   )
-}
-
-/// Makes the rule `Types.MaxBoolFields`: a constructor of a type has at most
-/// `max_fields` fields of the type `Bool`.
-///
-/// Returns the rule with the setting `max_fields`, at least 0. It counts the
-/// fields of each constructor apart.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/bool_fields.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{bool_fields}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Types.MaxBoolFields`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(bool_fields(max_fields: 2))
-/// }
-/// ```
-pub fn bool_fields(max_fields max_fields: Int) -> Rule {
-  create_rule(
-    name: "Types.MaxBoolFields",
-    description: "A constructor has few Bool fields.",
-    check: OnModules(find_bool_fields),
-  )
-  |> set_int(max_fields_setting(), max_fields)
 }
 
 fn max_fields_setting() -> IntSetting {
@@ -1318,35 +1449,6 @@ fn is_bool_field(field: VariantField) -> Bool {
     NamedType(name: "Bool", module: None, parameters: [], ..) -> True
     _ -> False
   }
-}
-
-/// Makes the rule `Types.NoPairedOptions`: two `Option` fields of an opaque
-/// or private type are not both set or both empty at each place that builds
-/// it.
-///
-/// Returns the rule. It has no setting. Only the module can build an opaque
-/// or a private type, so the rule sees each place. A place that gives a
-/// variable, or a record update that sets one of the two fields, can be
-/// either, so the rule then says nothing about the pair.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_paired_options.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{no_paired_options}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Types.NoPairedOptions`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(no_paired_options())
-/// }
-/// ```
-pub fn no_paired_options() -> Rule {
-  create_rule(
-    name: "Types.NoPairedOptions",
-    description: "Two Option fields are not always set together.",
-    check: OnModules(find_paired_options),
-  )
 }
 
 fn find_paired_options(files: Files, _settings: Settings) -> List(Finding) {
@@ -1431,18 +1533,6 @@ fn pair_with(first: item, second: item) -> #(item, item) {
   #(first, second)
 }
 
-/// What a place that builds a value gives one field.
-type Given {
-  GivenSome
-  GivenNone
-  GivenOther
-}
-
-/// One place that builds the constructor: what it gives each field.
-type Build {
-  Build(given: List(#(String, Given)))
-}
-
 /// Each place that builds the constructor, or an error when a use of the
 /// name is not a call: then the rule cannot see what each place gives.
 fn get_builds(
@@ -1457,7 +1547,7 @@ fn get_builds(
   let updates = filter_map(expressions, get_update_build(_, name))
   let uses =
     list.count(filter_map(expressions, get_variable_name), is_text(_, name))
-  case uses == list.length(calls) {
+  case uses == length(calls) {
     True -> Ok(append(map(calls, get_call_build(_, labels)), updates))
     False -> Error(Nil)
   }
@@ -1511,7 +1601,7 @@ fn get_update_build(
 }
 
 fn get_update_given(field: RecordUpdateField(Expression)) -> #(String, Given) {
-  #(field.label, get_given(option.to_result(field.item, Nil)))
+  #(field.label, get_given(to_result(field.item, Nil)))
 }
 
 fn is_paired(
@@ -1519,11 +1609,11 @@ fn is_paired(
   builds: List(Build),
 ) -> Bool {
   let #(#(first, _), #(second, _)) = pair
-  list.all(builds, gives_same(_, first, second))
+  all(builds, gives_same(_, first, second))
 }
 
 fn gives_same(build: Build, first: String, second second: String) -> Bool {
-  case list.key_find(build.given, first), list.key_find(build.given, second) {
+  case key_find(build.given, first), key_find(build.given, second) {
     Ok(GivenSome), Ok(GivenSome) | Ok(GivenNone), Ok(GivenNone) -> True
     _, _ -> False
   }
@@ -1546,35 +1636,6 @@ fn create_paired_finding(
       <> " and "
       <> second
       <> ", or leaves both empty: put them together in one Option of a type of their own",
-  )
-}
-
-/// Makes the rule `Functions.NoFixedOption`: each call of a private function
-/// does not give the same kind of value to an `Option` parameter.
-///
-/// Returns the rule. It has no setting. It reports a parameter with the type
-/// `Option` when each call gives `Some`, or each call gives `None`. Only
-/// the module can call a private function, so the rule sees each call. When
-/// the module passes the function as a value, or has a definition of it for
-/// each `@target`, the rule says nothing.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_fixed_option.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{no_fixed_option}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Functions.NoFixedOption`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(no_fixed_option())
-/// }
-/// ```
-pub fn no_fixed_option() -> Rule {
-  create_rule(
-    name: "Functions.NoFixedOption",
-    description: "No Option parameter gets the same kind of value from each call.",
-    check: OnModules(find_fixed_options),
   )
 }
 
@@ -1622,7 +1683,7 @@ fn find_fixed_arguments(
 }
 
 fn get_parameter_label(parameter: FunctionParameter) -> String {
-  option.unwrap(parameter.label, "")
+  unwrap(parameter.label, "")
 }
 
 fn get_parameter_arguments(
@@ -1660,10 +1721,7 @@ fn find_fixed_option(
   use <- guard_option_type(parameter)
   let given = map(arguments, get_given)
   let name = get_assignment_text(parameter.name)
-  case
-    list.all(given, is_given(_, GivenNone)),
-    list.all(given, is_given(_, GivenSome))
-  {
+  case all(given, is_given(_, GivenNone)), all(given, is_given(_, GivenSome)) {
     True, _ ->
       Ok(
         "each call of "
@@ -1689,7 +1747,7 @@ fn get_parameter_at(
   index: Int,
 ) -> Result(FunctionParameter, Nil) {
   function.parameters
-  |> list.drop(index)
+  |> drop(index)
   |> list.first
 }
 
@@ -1707,37 +1765,6 @@ fn is_given(given: Given, expected: Given) -> Bool {
   given == expected
 }
 
-/// Makes the rule `Functions.NoFixedText`: a private function with a `case`
-/// on a parameter does not get a fixed text for it from each call.
-///
-/// Returns the rule. It has no setting. It reports a parameter when each
-/// call of the private function gives a string literal for it, and the
-/// function uses it only as the subject of a `case` whose patterns are
-/// texts or `_`. Such a text only picks a branch, and a typo in it compiles.
-/// A text that the function also writes, such as a label for people, is
-/// not reported. When the module passes the function as a value, or has
-/// another definition with its name, the rule says nothing.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_fixed_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{no_fixed_text}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Functions.NoFixedText`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(no_fixed_text())
-/// }
-/// ```
-pub fn no_fixed_text() -> Rule {
-  create_rule(
-    name: "Functions.NoFixedText",
-    description: "No parameter that only picks a branch of a case gets a fixed text from each call.",
-    check: OnModules(find_fixed_texts),
-  )
-}
-
 fn find_fixed_texts(files: Files, _settings: Settings) -> List(Finding) {
   flat_map(get_files(files), find_fixed_arguments_in_file(
     _,
@@ -1753,8 +1780,7 @@ fn find_fixed_text(
   use parameter <- try(get_parameter_at(function, index))
   let name = get_assignment_text(parameter.name)
   case
-    list.all(arguments, is_string_literal)
-    && is_only_case_subject(function, name)
+    all(arguments, is_string_literal) && is_only_case_subject(function, name)
   {
     True ->
       Ok(
@@ -1786,8 +1812,8 @@ fn is_only_case_subject(function: Function, name: String) -> Bool {
   let expressions = walk_body_expressions(function.body)
   let cases = filter_map(expressions, get_case_patterns(_, name))
   cases != []
-  && count_uses(expressions, name) == list.length(cases)
-  && list.all(list.flatten(cases), is_compared_pattern)
+  && count_uses(expressions, name) == length(cases)
+  && all(flatten(cases), is_compared_pattern)
 }
 
 fn get_case_patterns(
@@ -1798,7 +1824,7 @@ fn get_case_patterns(
     Case(subjects:, clauses:, ..) ->
       subjects
       |> index_map(pair_subject_index)
-      |> list.key_find(Ok(name))
+      |> key_find(Ok(name))
       |> result.map(get_clauses_patterns(clauses, _))
     _ -> Error(Nil)
   }
@@ -1823,8 +1849,8 @@ fn get_alternatives(clause: Clause) -> List(List(Pattern)) {
 
 fn get_pattern_at(patterns: List(Pattern), index: Int) -> List(Pattern) {
   patterns
-  |> list.drop(index)
-  |> list.take(1)
+  |> drop(index)
+  |> take(1)
 }
 
 fn is_compared_pattern(pattern: Pattern) -> Bool {
@@ -1869,35 +1895,6 @@ fn get_update_shorthand(
 
 fn is_variable(expression: Expression, name: String) -> Bool {
   get_variable_name(expression) == Ok(name)
-}
-
-/// Makes the rule `Functions.ClientPlace`: a parameter of a type on the list
-/// `types`, such as a connection, is the first parameter, or the last one
-/// without a label.
-///
-/// Returns the rule with the setting `types`: the names of the types, such
-/// as `Connection`. The rule checks a function with exactly one parameter
-/// of such a type, and only a parameter with a type written on it.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/client_place.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/code.{client_place}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Functions.ClientPlace`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(client_place(types: ["Connection"]))
-/// }
-/// ```
-pub fn client_place(types types: List(String)) -> Rule {
-  create_rule(
-    name: "Functions.ClientPlace",
-    description: "A client is the first parameter, or the last one without a label.",
-    check: OnModules(find_client_places),
-  )
-  |> set_texts(types_setting(), types)
 }
 
 fn types_setting() -> TextsSetting {

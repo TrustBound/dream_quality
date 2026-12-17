@@ -20,10 +20,18 @@ import glance.{
   type Constant, type CustomType, type Definition, type Function, type Module,
   type Span, type TypeAlias, Public,
 }
-import gleam/int
-import gleam/list.{append, filter, filter_map, flat_map, map}
+import gleam/int.{compare}
+import gleam/list.{
+  append, filter, filter_map, flat_map, fold, map, reverse, sort,
+}
 import gleam/order.{type Order}
-import gleam/string
+import gleam/string.{split}
+
+/// A file with its tokens and the spans of its definitions, read once for
+/// the search of doc comments.
+type DocFile {
+  DocFile(file: File, module: Module, tokens: Tokens, spans: List(Span))
+}
 
 /// Makes the rule `Docs.ModuleDoc`: each module in `src` has a `////`
 /// comment.
@@ -49,32 +57,6 @@ pub fn module_doc() -> Rule {
     description: "Each module in src has a //// comment.",
     check: OnModules(find_modules_without_doc),
   )
-}
-
-fn find_modules_without_doc(
-  files: Files,
-  _settings: Settings,
-) -> List(Finding) {
-  files
-  |> get_files
-  |> filter(is_source)
-  |> filter_map(find_module_without_doc)
-}
-
-fn is_source(file: File) -> Bool {
-  get_kind(file) == Source
-}
-
-fn find_module_without_doc(file: File) -> Result(Finding, Nil) {
-  case has_module_comment(create_tokens(get_source(file))) {
-    True -> Error(Nil)
-    False ->
-      Ok(create_line_finding(
-        file,
-        line: 1,
-        message: "this module has no //// comment: add one that says what the module is for",
-      ))
-  }
 }
 
 /// Makes the rule `Docs.FunctionDoc`: each public function in `src` has a
@@ -105,6 +87,145 @@ pub fn function_doc() -> Rule {
   )
 }
 
+/// Makes the rule `Docs.TypeDoc`: each public type and type alias in `src`
+/// has a doc comment.
+///
+/// Returns the rule. It has no setting. It skips the modules under
+/// `<package>/internal/`, and a type with `@internal`, which is not in the
+/// docs.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/type_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/docs.{type_doc}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Docs.TypeDoc`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(type_doc())
+/// }
+/// ```
+pub fn type_doc() -> Rule {
+  create_rule(
+    name: "Docs.TypeDoc",
+    description: "Each public type in src has a doc comment.",
+    check: OnModules(find_types_without_doc),
+  )
+}
+
+/// Makes the rule `Docs.ConstructorDoc`: each constructor of a public type
+/// in `src` has a doc comment.
+///
+/// Returns the rule. It has no setting. Nobody outside the module sees the
+/// constructors of an opaque type, so the rule skips it. It skips the
+/// modules under `<package>/internal/`, and a type with `@internal`, which
+/// is not in the docs. A doc comment on a field does not count for the
+/// constructor.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/constructor_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/docs.{constructor_doc}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Docs.ConstructorDoc`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(constructor_doc())
+/// }
+/// ```
+pub fn constructor_doc() -> Rule {
+  create_rule(
+    name: "Docs.ConstructorDoc",
+    description: "Each constructor of a public type in src has a doc comment.",
+    check: OnModules(find_constructors_without_doc),
+  )
+}
+
+/// Makes the rule `Docs.ConstantDoc`: each public constant in `src` has a
+/// doc comment.
+///
+/// Returns the rule. It has no setting. It skips the modules under
+/// `<package>/internal/`, and a constant with `@internal`, which is not in
+/// the docs. One doc comment for the name of a constant with a definition
+/// for each `@target` is enough.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/constant_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/docs.{constant_doc}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Docs.ConstantDoc`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(constant_doc())
+/// }
+/// ```
+pub fn constant_doc() -> Rule {
+  create_rule(
+    name: "Docs.ConstantDoc",
+    description: "Each public constant in src has a doc comment.",
+    check: OnModules(find_constants_without_doc),
+  )
+}
+
+/// Makes the rule `Docs.FunctionExample`: the doc comment of each public
+/// function in `src` has a block of Gleam code.
+///
+/// Returns the rule. It has no setting. A function with no doc comment also
+/// has no example, so this rule reports it too. It skips the modules under
+/// `<package>/internal/`, and a function with `@internal`, which is not in
+/// the docs. One example for the name of a function with a definition for
+/// each `@target` is enough.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/function_example.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/docs.{function_example}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Docs.FunctionExample`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(function_example())
+/// }
+/// ```
+pub fn function_example() -> Rule {
+  create_rule(
+    name: "Docs.FunctionExample",
+    description: "The doc comment of each public function in src has a Gleam example.",
+    check: OnModules(find_functions_without_example),
+  )
+}
+
+fn find_modules_without_doc(
+  files: Files,
+  _settings: Settings,
+) -> List(Finding) {
+  files
+  |> get_files
+  |> filter(is_source)
+  |> filter_map(find_module_without_doc)
+}
+
+fn is_source(file: File) -> Bool {
+  get_kind(file) == Source
+}
+
+fn find_module_without_doc(file: File) -> Result(Finding, Nil) {
+  case has_module_comment(create_tokens(get_source(file))) {
+    True -> Error(Nil)
+    False ->
+      Ok(create_line_finding(
+        file,
+        line: 1,
+        message: "this module has no //// comment: add one that says what the module is for",
+      ))
+  }
+}
+
 fn find_functions_without_doc(
   files: Files,
   _settings: Settings,
@@ -121,16 +242,10 @@ fn get_public_files(files: Files) -> List(File) {
 }
 
 fn is_public_module(file: File) -> Bool {
-  case string.split(get_module_name(file), "/") {
+  case split(get_module_name(file), "/") {
     [_, "internal", ..] -> False
     _ -> True
   }
-}
-
-/// A file with its tokens and the spans of its definitions, read once for
-/// the search of doc comments.
-type DocFile {
-  DocFile(file: File, module: Module, tokens: Tokens, spans: List(Span))
 }
 
 fn create_doc_file(file: File) -> DocFile {
@@ -174,16 +289,16 @@ fn keep_first_of_each_name(
   functions: List(Definition(Function)),
 ) -> List(Definition(Function)) {
   functions
-  |> list.sort(compare_function_places)
-  |> list.fold([], add_new_name)
-  |> list.reverse
+  |> sort(compare_function_places)
+  |> fold([], add_new_name)
+  |> reverse
 }
 
 fn compare_function_places(
   a: Definition(Function),
   b: Definition(Function),
 ) -> Order {
-  int.compare(a.definition.location.start, b.definition.location.start)
+  compare(a.definition.location.start, b.definition.location.start)
 }
 
 fn add_new_name(
@@ -233,33 +348,6 @@ fn find_missing_doc(
     Ok(_) -> Error(Nil)
     Error(Nil) -> Ok(create_finding(doc_file.file, at: span, message:))
   }
-}
-
-/// Makes the rule `Docs.TypeDoc`: each public type and type alias in `src`
-/// has a doc comment.
-///
-/// Returns the rule. It has no setting. It skips the modules under
-/// `<package>/internal/`, and a type with `@internal`, which is not in the
-/// docs.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/type_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/docs.{type_doc}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Docs.TypeDoc`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(type_doc())
-/// }
-/// ```
-pub fn type_doc() -> Rule {
-  create_rule(
-    name: "Docs.TypeDoc",
-    description: "Each public type in src has a doc comment.",
-    check: OnModules(find_types_without_doc),
-  )
 }
 
 fn find_types_without_doc(files: Files, _settings: Settings) -> List(Finding) {
@@ -314,35 +402,6 @@ fn format_type_message(name: String) -> String {
   <> " has no doc comment: add one that says what it holds"
 }
 
-/// Makes the rule `Docs.ConstructorDoc`: each constructor of a public type
-/// in `src` has a doc comment.
-///
-/// Returns the rule. It has no setting. Nobody outside the module sees the
-/// constructors of an opaque type, so the rule skips it. It skips the
-/// modules under `<package>/internal/`, and a type with `@internal`, which
-/// is not in the docs. A doc comment on a field does not count for the
-/// constructor.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/constructor_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/docs.{constructor_doc}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Docs.ConstructorDoc`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(constructor_doc())
-/// }
-/// ```
-pub fn constructor_doc() -> Rule {
-  create_rule(
-    name: "Docs.ConstructorDoc",
-    description: "Each constructor of a public type in src has a doc comment.",
-    check: OnModules(find_constructors_without_doc),
-  )
-}
-
 fn find_constructors_without_doc(
   files: Files,
   _settings: Settings,
@@ -392,34 +451,6 @@ fn create_constructor_finding(
   )
 }
 
-/// Makes the rule `Docs.ConstantDoc`: each public constant in `src` has a
-/// doc comment.
-///
-/// Returns the rule. It has no setting. It skips the modules under
-/// `<package>/internal/`, and a constant with `@internal`, which is not in
-/// the docs. One doc comment for the name of a constant with a definition
-/// for each `@target` is enough.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/constant_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/docs.{constant_doc}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Docs.ConstantDoc`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(constant_doc())
-/// }
-/// ```
-pub fn constant_doc() -> Rule {
-  create_rule(
-    name: "Docs.ConstantDoc",
-    description: "Each public constant in src has a doc comment.",
-    check: OnModules(find_constants_without_doc),
-  )
-}
-
 fn find_constants_without_doc(
   files: Files,
   _settings: Settings,
@@ -436,9 +467,9 @@ fn find_constants_without_doc_in_file(file: File) -> List(Finding) {
     |> map(get_constant_name)
   constants
   |> filter(is_unknown_constant(_, documented))
-  |> list.sort(compare_constant_places)
-  |> list.fold([], add_new_constant)
-  |> list.reverse
+  |> sort(compare_constant_places)
+  |> fold([], add_new_constant)
+  |> reverse
   |> filter_map(find_constant_without_doc(doc_file, _))
 }
 
@@ -471,7 +502,7 @@ fn compare_constant_places(
   a: Definition(Constant),
   b: Definition(Constant),
 ) -> Order {
-  int.compare(a.definition.location.start, b.definition.location.start)
+  compare(a.definition.location.start, b.definition.location.start)
 }
 
 fn add_new_constant(
@@ -502,35 +533,6 @@ fn find_constant_without_doc(
     "the public constant "
       <> constant.name
       <> " has no doc comment: add one that says what it is",
-  )
-}
-
-/// Makes the rule `Docs.FunctionExample`: the doc comment of each public
-/// function in `src` has a block of Gleam code.
-///
-/// Returns the rule. It has no setting. A function with no doc comment also
-/// has no example, so this rule reports it too. It skips the modules under
-/// `<package>/internal/`, and a function with `@internal`, which is not in
-/// the docs. One example for the name of a function with a definition for
-/// each `@target` is enough.
-///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/function_example.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/rules/docs.{function_example}
-/// import dream_quality/standards.{type Standards, add_rule, create_standards}
-///
-/// /// The standards of a team with the rule `Docs.FunctionExample`.
-/// pub fn get_standards() -> Standards {
-///   create_standards()
-///   |> add_rule(function_example())
-/// }
-/// ```
-pub fn function_example() -> Rule {
-  create_rule(
-    name: "Docs.FunctionExample",
-    description: "The doc comment of each public function in src has a Gleam example.",
-    check: OnModules(find_functions_without_example),
   )
 }
 

@@ -6,11 +6,11 @@ type TimeUnit {
   Microsecond
 }
 
-@external(erlang, "erlang", "monotonic_time")
-fn get_monotonic_time(unit: TimeUnit) -> Int
-
 /// The time of a clock that only goes forward, in microseconds. Only the
 /// difference of two readings has a meaning.
 pub fn get_microseconds() -> Int {
   get_monotonic_time(Microsecond)
 }
+
+@external(erlang, "erlang", "monotonic_time")
+fn get_monotonic_time(unit: TimeUnit) -> Int

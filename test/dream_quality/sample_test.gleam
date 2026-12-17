@@ -3,11 +3,11 @@
 //// the problems that it expects. Each failure must name its cause.
 
 import dream_quality.{
-  EachFile, SettingBelowMinimum, set_exclude, set_include, set_input, set_name,
-  set_severity,
+  type Problem, EachFile, SettingBelowMinimum, set_exclude, set_include,
+  set_input, set_name, set_severity,
 }
 import dream_quality/rules/code.{no_nested_case}
-import dream_quality/rules/exceptions
+import dream_quality/rules/exceptions.{no_reason}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{
   type ExpectedProblem, type SampleError, type SampleRun, InvalidRule, add_file,
@@ -22,7 +22,7 @@ import dream_test/unit.{describe, group, it}
 import fixtures/rules.{every_module_rule, line_rule}
 import gleam/list
 import gleam/option.{Some}
-import gleam/result
+import gleam/result.{is_error, map_error}
 import matchers/have_problems.{have_problems}
 
 const cart_message =
@@ -265,7 +265,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let names =
-          run_rule(sample, exceptions.no_reason())
+          run_rule(sample, no_reason())
           |> result.map(get_problems)
           |> result.map(get_rules)
 
@@ -353,7 +353,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         outcome
-        |> result.is_error
+        |> is_error
         |> should
         |> be_equal(True)
         |> or_fail_with("Expected a wrong message to fail")
@@ -371,7 +371,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         outcome
-        |> result.is_error
+        |> is_error
         |> should
         |> be_equal(True)
         |> or_fail_with(
@@ -395,7 +395,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         outcome
-        |> result.is_error
+        |> is_error
         |> should
         |> be_equal(True)
         |> or_fail_with(
@@ -790,14 +790,14 @@ fn get_mismatch_text(
   run: Result(SampleRun, SampleError),
   expected: List(ExpectedProblem),
 ) -> Result(Nil, String) {
-  validate_problems(run, expected) |> result.map_error(format_mismatch)
+  validate_problems(run, expected) |> map_error(format_mismatch)
 }
 
-fn get_rules(problems: List(dream_quality.Problem)) -> List(String) {
+fn get_rules(problems: List(Problem)) -> List(String) {
   list.map(problems, get_rule)
 }
 
-fn get_rule(problem: dream_quality.Problem) -> String {
+fn get_rule(problem: Problem) -> String {
   problem.rule
 }
 

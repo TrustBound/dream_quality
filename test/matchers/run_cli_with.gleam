@@ -2,7 +2,7 @@
 //// test gives them.
 
 import dream_quality.{type Rule}
-import dream_quality/internal/cli.{type CliOutcome}
+import dream_quality/internal/cli.{type CliOutcome, run_with}
 import dream_quality/standards.{type Standards}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 import fixtures/rule_sets.{create_standards_with}
@@ -48,6 +48,6 @@ pub fn run_cli_with_standards(
 ) -> MatchResult(CliOutcome) {
   case result {
     MatchFailed(failure) -> MatchFailed(failure)
-    MatchOk(arguments) -> MatchOk(cli.run_with(arguments, standards))
+    MatchOk(arguments) -> MatchOk(run_with(arguments, standards))
   }
 }

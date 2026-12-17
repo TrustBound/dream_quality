@@ -2,8 +2,8 @@ import dream_quality.{
   type Finding, type Rule, type Settings, type TextFile, OnTexts, create_rule,
   create_text_finding, get_text, get_text_path, get_text_paths,
 }
-import gleam/list
-import gleam/string
+import gleam/list.{filter_map}
+import gleam/string.{starts_with}
 
 /// Reports a LICENCE file whose first line does not name the licence.
 pub fn licence_named() -> Rule {
@@ -14,12 +14,17 @@ pub fn licence_named() -> Rule {
   )
 }
 
+/// The files that the rule reads: ["LICENCE"].
+pub fn get_licence_paths() -> List(String) {
+  get_text_paths(licence_named())
+}
+
 fn find_unnamed(files: List(TextFile), _settings: Settings) -> List(Finding) {
-  list.filter_map(files, check_first_line)
+  filter_map(files, check_first_line)
 }
 
 fn check_first_line(file: TextFile) -> Result(Finding, Nil) {
-  case string.starts_with(get_text(file), "Apache License") {
+  case starts_with(get_text(file), "Apache License") {
     True -> Error(Nil)
     False ->
       Ok(create_text_finding(
@@ -28,9 +33,4 @@ fn check_first_line(file: TextFile) -> Result(Finding, Nil) {
         message: get_text_path(file) <> " does not start with Apache License",
       ))
   }
-}
-
-/// The files that the rule reads: ["LICENCE"].
-pub fn get_licence_paths() -> List(String) {
-  get_text_paths(licence_named())
 }

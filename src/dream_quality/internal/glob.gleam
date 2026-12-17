@@ -7,8 +7,10 @@
 //// Every failed (pattern, path) state is memoized, so several `**` segments
 //// cannot backtrack exponentially.
 
-import gleam/list
-import gleam/string
+import gleam/list.{contains, drop, is_empty, prepend, reverse}
+import gleam/string.{
+  ends_with, join, length, slice, split, split_once, starts_with,
+}
 
 /// One matching state: the pattern segments left and the path segments left.
 /// A state that failed once is remembered and never walked again.
@@ -18,7 +20,7 @@ type State {
 
 /// Does the pattern match the path? Both are slash-separated relative paths.
 pub fn is_match(pattern: String, path: String) -> Bool {
-  match_with_memo(string.split(pattern, "/"), string.split(path, "/"), []).0
+  match_with_memo(split(pattern, "/"), split(path, "/"), []).0
 }
 
 /// The match and the memo grown along the way: a state already known to fail
@@ -28,7 +30,7 @@ fn match_with_memo(
   path path: List(String),
   memo memo: List(State),
 ) -> #(Bool, List(State)) {
-  case list.contains(memo, State(pattern:, path:)) {
+  case contains(memo, State(pattern:, path:)) {
     True -> #(False, memo)
     False -> match_state(pattern, path, memo)
   }
@@ -43,7 +45,7 @@ fn match_state(
   memo memo: List(State),
 ) -> #(Bool, List(State)) {
   case pattern {
-    [] -> #(list.is_empty(path), memo)
+    [] -> #(is_empty(path), memo)
     [first, ..rest] -> match_segment_kind(first, pattern, rest, path, memo)
   }
 }
@@ -132,7 +134,7 @@ fn match_consumed(
   path_rest path_rest: List(String),
   memo memo: List(State),
 ) -> #(Bool, List(State)) {
-  case match_with_memo(list.prepend(rest, "**"), path_rest, memo) {
+  case match_with_memo(prepend(rest, "**"), path_rest, memo) {
     #(True, memo_after) -> #(True, memo_after)
     #(False, memo_after) -> #(False, [
       State(pattern: pattern, path: path),
@@ -148,7 +150,7 @@ fn match_consumed(
 /// after the last star ends it, and the parts between occur in order in the
 /// region between them.
 fn is_segment_match(pattern: String, segment: String) -> Bool {
-  case string.split_once(pattern, "*") {
+  case split_once(pattern, "*") {
     Error(Nil) -> segment == pattern
     Ok(#(first, rest)) -> is_anchored_match(first, rest, segment)
   }
@@ -162,7 +164,7 @@ fn is_anchored_match(
   rest rest: String,
   segment segment: String,
 ) -> Bool {
-  case string.split_once(rest, "*") {
+  case split_once(rest, "*") {
     Error(Nil) -> is_anchors_fit(first, [], rest, segment)
     Ok(#(middle, tail)) ->
       is_anchored_with_middles(first, [middle], tail, segment)
@@ -177,8 +179,8 @@ fn is_anchored_with_middles(
   tail tail: String,
   segment segment: String,
 ) -> Bool {
-  case string.split_once(tail, "*") {
-    Error(Nil) -> is_anchors_fit(first, list.reverse(middles), tail, segment)
+  case split_once(tail, "*") {
+    Error(Nil) -> is_anchors_fit(first, reverse(middles), tail, segment)
     Ok(#(middle, next_tail)) ->
       is_anchored_with_middles(first, [middle, ..middles], next_tail, segment)
   }
@@ -193,8 +195,8 @@ fn is_anchors_fit(
   segment segment: String,
 ) -> Bool {
   case
-    string.starts_with(segment, first),
-    string.ends_with(segment, last),
+    starts_with(segment, first),
+    ends_with(segment, last),
     get_region_between(first, last, segment)
   {
     True, True, Ok(region) -> is_in_order(middles, region)
@@ -210,15 +212,10 @@ fn get_region_between(
   last last: String,
   segment segment: String,
 ) -> Result(String, Nil) {
-  let middle_length =
-    string.length(segment) - string.length(first) - string.length(last)
+  let middle_length = length(segment) - length(first) - length(last)
   case middle_length >= 0 {
     True ->
-      Ok(string.slice(
-        from: segment,
-        at_index: string.length(first),
-        length: middle_length,
-      ))
+      Ok(slice(from: segment, at_index: length(first), length: middle_length))
     False -> Error(Nil)
   }
 }
@@ -237,10 +234,10 @@ fn is_rest_in_order(
   rest rest: List(String),
   region region: String,
 ) -> Bool {
-  case string.split(region, first) {
+  case split(region, first) {
     // The part does not occur at all.
     [_only] -> False
     // Everything after the first occurrence continues the match.
-    more -> is_in_order(rest, string.join(list.drop(more, 1), first))
+    more -> is_in_order(rest, join(drop(more, 1), first))
   }
 }

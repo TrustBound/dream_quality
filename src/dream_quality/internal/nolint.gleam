@@ -10,11 +10,11 @@
 //// comments: that is the place `gleam format` leaves alone. A comment after
 //// code covers the line that it shares with the code.
 
-import dream_quality/internal/byte
-import gleam/int
-import gleam/list
-import gleam/string
-import glexer
+import dream_quality/internal/byte.{get_utf8_byte_count, get_utf8_slice}
+import gleam/int.{to_string}
+import gleam/list.{append, contains, drop, length}
+import gleam/string.{split, split_once, trim}
+import glexer.{type Position, Position, lex, new}
 import glexer/token.{type Token, CommentDoc, CommentModule, CommentNormal, Space}
 
 /// One parsed nolint directive: the rule it covers, the byte the
@@ -70,7 +70,7 @@ type Cursor {
 /// comment can carry several directives: `// nolint:A -- x nolint:B -- y`
 /// covers both rules, and a repeated rule in one comment is a duplicate.
 pub fn parse_exceptions(source: String, known_rules: List(String)) -> Scan {
-  let tokens = glexer.lex(glexer.new(source))
+  let tokens = lex(new(source))
   let comments =
     get_comments(source, tokens, Cursor(line: 1, byte: 0, last_code_line: 0))
   parse_comments(comments, known_rules, Scan(exceptions: [], problems: []))
@@ -99,7 +99,7 @@ fn parse_comment(
   known_rules known_rules: List(String),
   scan scan: Scan,
 ) -> Scan {
-  let segments = list.drop(string.split(comment.text, "nolint:"), 1)
+  let segments = drop(split(comment.text, "nolint:"), 1)
   parse_segments(segments, comment, known_rules, scan)
 }
 
@@ -126,12 +126,12 @@ fn parse_segments(
 /// syntax is `//`.
 fn get_comments(
   source source: String,
-  tokens tokens: List(#(Token, glexer.Position)),
+  tokens tokens: List(#(Token, Position)),
   cursor cursor: Cursor,
 ) -> List(RawComment) {
   case tokens {
     [] -> []
-    [#(token, glexer.Position(byte_offset:)), ..rest] -> {
+    [#(token, Position(byte_offset:)), ..rest] -> {
       let here = set_cursor(source, cursor, byte_offset)
       add_token(source, token, byte_offset, rest, here)
     }
@@ -142,7 +142,7 @@ fn add_token(
   source source: String,
   token token: Token,
   byte_offset byte_offset: Int,
-  rest rest: List(#(Token, glexer.Position)),
+  rest rest: List(#(Token, Position)),
   cursor cursor: Cursor,
 ) -> List(RawComment) {
   case token {
@@ -163,7 +163,7 @@ fn add_token(
 /// covers the next line with code, or its own line when no code follows.
 fn get_covered_line(
   source source: String,
-  rest rest: List(#(Token, glexer.Position)),
+  rest rest: List(#(Token, Position)),
   cursor cursor: Cursor,
 ) -> Int {
   case cursor.last_code_line == cursor.line {
@@ -174,13 +174,13 @@ fn get_covered_line(
 
 fn get_next_code_line(
   source source: String,
-  tokens tokens: List(#(Token, glexer.Position)),
+  tokens tokens: List(#(Token, Position)),
   cursor cursor: Cursor,
   fallback fallback: Int,
 ) -> Int {
   case tokens {
     [] -> fallback
-    [#(token, glexer.Position(byte_offset:)), ..rest] ->
+    [#(token, Position(byte_offset:)), ..rest] ->
       get_code_line_or_next(
         source,
         token,
@@ -194,7 +194,7 @@ fn get_next_code_line(
 fn get_code_line_or_next(
   source source: String,
   token token: Token,
-  rest rest: List(#(Token, glexer.Position)),
+  rest rest: List(#(Token, Position)),
   cursor cursor: Cursor,
   fallback fallback: Int,
 ) -> Int {
@@ -211,8 +211,7 @@ fn set_cursor(
   cursor cursor: Cursor,
   byte_offset byte_offset: Int,
 ) -> Cursor {
-  let between =
-    byte.get_utf8_slice(source, cursor.byte, byte_offset - cursor.byte)
+  let between = get_utf8_slice(source, cursor.byte, byte_offset - cursor.byte)
   Cursor(
     ..cursor,
     line: cursor.line + get_newline_count(between),
@@ -228,7 +227,7 @@ fn set_cursor_after_token(
   token token: Token,
   cursor cursor: Cursor,
 ) -> Cursor {
-  let after = cursor.byte + byte.get_utf8_byte_count(token.to_source(token))
+  let after = cursor.byte + get_utf8_byte_count(token.to_source(token))
   let moved = set_cursor(source, cursor, after)
   case is_code(token) {
     True -> Cursor(..moved, last_code_line: moved.line)
@@ -237,7 +236,7 @@ fn set_cursor_after_token(
 }
 
 fn get_newline_count(text: String) -> Int {
-  list.length(string.split(text, "\n")) - 1
+  length(split(text, "\n")) - 1
 }
 
 /// Whitespace and comments of every kind are not code.
@@ -255,7 +254,7 @@ fn add_directive(
   comment comment: RawComment,
 ) -> Scan {
   let #(rule, reason) = parse_reason(segment)
-  case list.contains(known_rules, rule) {
+  case contains(known_rules, rule) {
     False ->
       add_problem(
         scan,
@@ -318,13 +317,13 @@ fn add_exception(scan: Scan, exception: ExceptionComment) -> Scan {
           message: "this exception repeats one for "
             <> exception.rule
             <> " on line "
-            <> int.to_string(exception.line)
+            <> to_string(exception.line)
             <> ": remove one of them",
         ),
       )
     False ->
       Scan(
-        exceptions: list.append(scan.exceptions, [exception]),
+        exceptions: append(scan.exceptions, [exception]),
         problems: scan.problems,
       )
   }
@@ -345,21 +344,15 @@ fn has_exception(
 }
 
 fn add_problem(scan: Scan, problem: CommentProblem) -> Scan {
-  Scan(
-    exceptions: scan.exceptions,
-    problems: list.append(scan.problems, [problem]),
-  )
+  Scan(exceptions: scan.exceptions, problems: append(scan.problems, [problem]))
 }
 
 /// The directive body splits at the first `--`: the rule before it, the
 /// reason after. No `--` means no reason, which is a problem, not a rule
 /// named the whole rest.
 fn parse_reason(segment: String) -> #(String, String) {
-  case string.split_once(segment, "--") {
-    Ok(#(rule_part, reason_part)) -> #(
-      string.trim(rule_part),
-      string.trim(reason_part),
-    )
-    Error(Nil) -> #(string.trim(segment), "")
+  case split_once(segment, "--") {
+    Ok(#(rule_part, reason_part)) -> #(trim(rule_part), trim(reason_part))
+    Error(Nil) -> #(trim(segment), "")
   }
 }

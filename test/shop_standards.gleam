@@ -6,7 +6,7 @@ import dream_quality.{
   type Rule, type RulePackage, create_package, set_exclude, set_link, set_why,
 }
 import dream_quality/rules/code
-import dream_quality/rules/imports
+import dream_quality/rules/imports.{dependency_levels}
 
 /// All rules of the shop team. A team that adds the package gets each one.
 pub fn create_shop_standards() -> RulePackage {
@@ -42,7 +42,7 @@ pub fn few_parameters() -> Rule {
 
 /// The packages of the shop ship only with packages at a lower level.
 pub fn dependencies_point_down() -> Rule {
-  imports.dependency_levels(from_lowest: [
+  dependency_levels(from_lowest: [
     ["shop_money"],
     ["shop_cart", "shop_tax"],
     ["shop_web"],
