@@ -1,0 +1,318 @@
+//// `check` and a full run in a branch with a rule that reads types: the
+//// old side gets its own export of the commit where the branch began, and
+//// only when a problem must be judged.
+
+import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, it}
+import fixtures/commands.{
+  BaselineStandards, Printed, TypedBaselineStandards, run_in_vm,
+}
+import fixtures/git_branches.{commit_all, start_branch, start_repository}
+import fixtures/init_folders.{save_nested}
+import fixtures/packages.{create_package_with}
+import simplifile.{delete}
+
+/// A module with no problem of the rules that read types.
+const good_source = "pub fn charge() -> Int {\n  1\n}\n"
+
+/// A module with one problem of `Api.NoTextError`, in `fn charge`.
+const text_error_source =
+  "pub fn charge() -> Result(Int, String) {\n  Ok(1)\n}\n"
+
+/// A second function with one problem of `Api.NoTextError`.
+const refund_source = "\npub fn refund() -> Result(Int, String) {\n  Ok(2)\n}\n"
+
+/// A second function with no problem.
+const price_source = "\npub fn price() -> Int {\n  2\n}\n"
+
+/// A module that parses and does not compile.
+const mismatch_source = "pub fn total() -> Int {\n  \"one\"\n}\n"
+
+/// A module that does not parse.
+const unparsed_source = "pub fn total( -> Int {\n"
+
+/// A package named `shop` with these files and an up-to-date baseline,
+/// then a Git repository with one commit.
+fn create_shop(folder: String, files: List(#(String, String))) -> String {
+  let root =
+    create_package_with(folder, [#("src/shop.gleam", good_source), ..files])
+  save_nested(root <> "/gleam.toml", "name = \"shop\"\n")
+  let _ = run_in_vm(arguments: [], standards: TypedBaselineStandards(root:))
+  start_repository(root)
+  root
+}
+
+/// Saves these files, commits them, and starts the branch `feature`.
+fn start_feature(root: String, files: List(#(String, String))) -> Nil {
+  save_all(root, files)
+  commit_all(root)
+  start_branch(root, "feature")
+}
+
+/// Saves these files and commits them on the branch.
+fn commit_files(root: String, files: List(#(String, String))) -> Nil {
+  save_all(root, files)
+  commit_all(root)
+}
+
+fn save_all(root: String, files: List(#(String, String))) -> Nil {
+  case files {
+    [] -> Nil
+    [#(path, text), ..rest] -> {
+      save_nested(root <> "/" <> path, text)
+      save_all(root, rest)
+    }
+  }
+}
+
+pub fn tests() -> TestSuite {
+  describe("check with a rule that reads types", [
+    it("passes a problem of the base branch in a file that changed", fn() {
+      // Arrange
+      let root = create_shop("typed_old", [])
+      start_feature(root, [#("src/shop.gleam", text_error_source)])
+      commit_files(root, [
+        #("src/shop.gleam", text_error_source <> price_source),
+      ])
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["check"],
+          standards: TypedBaselineStandards(root:),
+        )
+
+      let _ = delete(root)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Printed(
+        exit_code: 0,
+        output: "Before this branch: 1 problem of Api.NoTextError with no line in the baseline. They do not fail this branch.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+        errors: "",
+      ))
+      |> or_fail_with("Expected the problem of main to pass")
+    }),
+    it("fails a problem that the branch added", fn() {
+      // Arrange
+      let root = create_shop("typed_new", [])
+      start_feature(root, [#("src/shop.gleam", text_error_source)])
+      commit_files(root, [
+        #("src/shop.gleam", text_error_source <> refund_source),
+      ])
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["check"],
+          standards: TypedBaselineStandards(root:),
+        )
+
+      let _ = delete(root)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Printed(
+        exit_code: 1,
+        output: "Api.NoTextError, 1 error\nbuild/test-cli-typed_new/src/shop.gleam:5:1: [Api.NoTextError] refund returns a Result with a String error: give the error a type with one constructor for each case\n\nBefore this branch: 1 problem of Api.NoTextError with no line in the baseline. They do not fail this branch.\n1 problem. standards_baseline/rules.jsonl is up to date.",
+        errors: "",
+      ))
+      |> or_fail_with("Expected the new problem to fail")
+    }),
+    it(
+      "passes a problem of the base branch that came back after a repair",
+      fn() {
+        // Arrange
+        let root = create_shop("typed_back", [])
+        start_feature(root, [#("src/shop.gleam", text_error_source)])
+        commit_files(root, [#("src/shop.gleam", good_source)])
+        commit_files(root, [#("src/shop.gleam", text_error_source)])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check"],
+            standards: TypedBaselineStandards(root:),
+          )
+
+        let _ = delete(root)
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Before this branch: 1 problem of Api.NoTextError with no line in the baseline. They do not fail this branch.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the old problem to pass")
+      },
+    ),
+    it(
+      "fails a function that a moved type made wrong in a file that did not change",
+      fn() {
+        // Arrange
+        let root =
+          create_shop("typed_moved", [
+            #(
+              "src/shop/order.gleam",
+              "pub type Order {\n  Order(total: Int)\n}\n\npub fn create(total: Int) -> Order {\n  Order(total:)\n}\n",
+            ),
+          ])
+        start_feature(root, [
+          #(
+            "src/shop.gleam",
+            "import shop/order.{type Order}\n\npub fn open() -> Order {\n  order.create(0)\n}\n",
+          ),
+        ])
+        commit_files(root, [
+          #(
+            "src/shop/internal/kind.gleam",
+            "pub type Order {\n  Order(total: Int)\n}\n",
+          ),
+          #(
+            "src/shop/order.gleam",
+            "import shop/internal/kind\n\npub type Order =\n  kind.Order\n\npub fn create(total: Int) -> Order {\n  kind.Order(total:)\n}\n",
+          ),
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check"],
+            standards: TypedBaselineStandards(root:),
+          )
+
+        let _ = delete(root)
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Api.NoHiddenType, 3 errors\nbuild/test-cli-typed_moved/src/shop.gleam:3:1: [Api.NoHiddenType] open shows the hidden type shop/internal/kind.Order: declare the type in a public module, or keep the item out of the public API\nbuild/test-cli-typed_moved/src/shop/order.gleam:3:1: [Api.NoHiddenType] the type alias Order shows the hidden type shop/internal/kind.Order: declare the type in a public module, or keep the item out of the public API\nbuild/test-cli-typed_moved/src/shop/order.gleam:6:1: [Api.NoHiddenType] create shows the hidden type shop/internal/kind.Order: declare the type in a public module, or keep the item out of the public API\n\n3 problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the problem in the file that did not change")
+      },
+    ),
+    it(
+      "stops when a problem must be judged and the base branch does not compile",
+      fn() {
+        // Arrange
+        let root = create_shop("typed_broken", [])
+        start_feature(root, [#("src/total.gleam", mismatch_source)])
+        commit_files(root, [
+          #("src/total.gleam", good_source),
+          #("src/shop.gleam", text_error_source),
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check"],
+            standards: TypedBaselineStandards(root:),
+          )
+
+        let _ = delete(root)
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 2,
+          output: "the same rules stop on the commit where the branch began: gleam export package-interface stopped with exit code 1, so the rules that read types did not run: error: Type mismatch at src/total.gleam:2:3\n\nApi.NoTextError, 1 error\nbuild/test-cli-typed_broken/src/shop.gleam:1:1: [Api.NoTextError] charge returns a Result with a String error: give the error a type with one constructor for each case\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 1 problem.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the run to stop and name the old commit")
+      },
+    ),
+    it(
+      "passes a branch with no problem when the base branch does not compile",
+      fn() {
+        // Arrange
+        let root = create_shop("typed_repair", [])
+        start_feature(root, [#("src/total.gleam", mismatch_source)])
+        commit_files(root, [#("src/total.gleam", good_source)])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check"],
+            standards: TypedBaselineStandards(root:),
+          )
+
+        let _ = delete(root)
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "No problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the repair to pass")
+      },
+    ),
+    it(
+      "passes a full run with no problem when the base branch does not compile",
+      fn() {
+        // Arrange
+        let root = create_shop("typed_full", [])
+        start_feature(root, [#("src/total.gleam", mismatch_source)])
+        commit_files(root, [#("src/total.gleam", good_source)])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: TypedBaselineStandards(root:))
+        let _ = delete(root)
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "No problems. standards_baseline is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the full run to pass")
+      },
+    ),
+    it(
+      "passes a branch with no problem when a file of the base branch does not parse",
+      fn() {
+        // Arrange
+        let root =
+          create_package_with("typed_parse", [
+            #("src/shop.gleam", "//// The shop.\n\n" <> good_source),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_feature(root, [#("src/total.gleam", unparsed_source)])
+        commit_files(root, [
+          #("src/total.gleam", "//// The total.\n\n" <> good_source),
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+        let _ = delete(root)
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the repair to pass")
+      },
+    ),
+  ])
+}

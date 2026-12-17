@@ -35,6 +35,7 @@ import dream_quality/rule_api_test
 import dream_quality/rule_examples_test
 import dream_quality/rule_fixes_test
 import dream_quality/rule_package_test
+import dream_quality/rules/api_test
 import dream_quality/rules/checklist_test as checklist_rules_test
 import dream_quality/rules/code_test
 import dream_quality/rules/docs_test
@@ -54,6 +55,8 @@ import dream_quality/standards_document_test
 import dream_quality/standards_test
 import dream_quality/text_exceptions_test
 import dream_quality/text_rule_test
+import dream_quality/types_check_test
+import dream_quality/types_run_test
 import dream_test/coverage.{
   exclude_with_reason, json_path, minimum_percent, show_missing,
 }
@@ -118,6 +121,9 @@ pub fn main() {
     markdown_test.tests(),
     markdown_rules_test.tests(),
     text_exceptions_test.tests(),
+    api_test.tests(),
+    types_run_test.tests(),
+    types_check_test.tests(),
   ])
   |> max_concurrency(8)
   |> default_timeout_ms(60_000)

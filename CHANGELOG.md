@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- Rules that read types: the check `OnTypes(find)` gets the types of the
+  public API from `gleam export package-interface`, in the module
+  `dream_quality/types`. The run asks the compiler only when such a rule
+  is on, and stops with exit code 2 and the error of the compiler when the
+  package does not compile. `check` asks it for the commit where the
+  branch began only when a problem must be judged. The test kit compiles
+  the sample of such a rule. `run_typed_rules_on_package`,
+  `run_typed_rules_on_sources` and `is_types_check` are the same run in
+  the library.
+- The rules `Api.NoFunctionResult`, `Api.NoTextError`, `Api.NoNilError`,
+  `Api.NoHiddenType` and `Api.SharedError`, in `dream_quality/rules/api`.
 - The baseline: `standards.set_baseline` names a folder that holds the
   problems that a team accepts. A run fails only when a file, place and
   rule have more problems than lines. A full run writes the folder when

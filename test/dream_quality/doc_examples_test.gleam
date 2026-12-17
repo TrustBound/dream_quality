@@ -61,6 +61,9 @@ import snippets/doc/sample_run.{validate_cart_total}
 import snippets/doc/sample_two_files.{
   create_cart_and_test_sample, expect_source_problem,
 }
+import snippets/doc/sample_types.{
+  create_untyped_total_sample, expect_untyped_total_problem,
+}
 import snippets/doc/standards_root.{get_checked_folder}
 import snippets/doc/standards_settings.{get_standards_settings}
 import snippets/doc/strict_rule.{can_have_exceptions, get_strict_discard_rule}
@@ -70,6 +73,7 @@ import snippets/doc/team_reporter.{
 }
 import snippets/doc/team_with_package.{get_package_names, get_team_standards}
 import snippets/doc/try_reporter.{try_count_reporter}
+import snippets/doc/typed_rule.{no_float_total_result}
 
 const nested_source =
   "pub fn grade(score: Int) -> String {
@@ -644,6 +648,22 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(Ok(Nil))
         |> or_fail_with("Expected the problem of the source module only")
+      }),
+      it("passes the problem of a rule that reads types", fn() {
+        // Arrange
+        let sample = create_untyped_total_sample()
+
+        // Act
+        let outcome =
+          sample
+          |> run_rule(no_float_total_result())
+          |> validate_problems([expect_untyped_total_problem()])
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected the problem of the typed total")
       }),
       it("shows the problems of a run", fn() {
         // Arrange

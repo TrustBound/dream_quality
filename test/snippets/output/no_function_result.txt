@@ -1,0 +1,4 @@
+Api.NoFunctionResult, 1 error
+src/no_function_result.gleam:2:1: [Api.NoFunctionResult] add_tax returns a function: return a value, and take what the function needs as parameters
+
+1 problem.

@@ -63,6 +63,11 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Tests.NoComparedBool`](#testsnocomparedbool) | A matcher of `Bool` that gets a comparison, as `a == b` | `matchers` and `steps`, functions |
 | [`Tests.OneMatcherPerFile`](#testsonematcherperfile) | A second matcher in a file | `type_name`, the result type of a matcher |
 | [`Tests.TestFileForModule`](#teststestfileformodule) | A public module with a public function and no test file of the same name | None |
+| [`Api.NoFunctionResult`](#apinofunctionresult) | A public function that returns a function | None |
+| [`Api.NoTextError`](#apinotexterror) | A public function that returns a `Result` with a `String` error | None |
+| [`Api.NoNilError`](#apinonilerror) | A public function that returns a `Result` with a `Nil` error | None |
+| [`Api.NoHiddenType`](#apinohiddentype) | A public function, constant, type alias or field that names a type of a hidden module | None |
+| [`Api.SharedError`](#apisharederror) | An error type of the package that no public function maps to the shared error type | `shared_type` and `packages` |
 
 These four rules are on from the start. Each one reports a `nolint` comment that a reviewer cannot trust:
 
@@ -2056,6 +2061,210 @@ src/shop/cart.gleam:1:1: [Tests.TestFileForModule] this module has a public func
 ```
 
 The rule reads all files at one time, so its input is always all files, and the paths of the run must hold the tests. A module under `<package>/internal/` is hidden, and a module with only types or constants has nothing to call, so they need no test file. A function with `@internal` is not in the docs, so it does not count as a public function.
+
+## The rules that read types
+
+These rules read the types of the public API. They ask the compiler for them with `gleam export package-interface`, so the package must compile, and the run ends with exit code 2 and the error of the compiler when it does not. The compiler is asked only when such a rule is on.
+
+The compiler gives the public API only: a function, type or constant of a hidden module, or with `@internal`, is not checked. It gives one target, the `target` of `gleam.toml`, which is `erlang` when there is none. A function with `@target` for the other target is not checked. A rule reports at the definition of the item in its module. The rules cover only the modules of `src`, so a rule with an include of only other files checks nothing, and the run says so.
+
+## Api.NoFunctionResult
+
+- **Turn it on when** a user of your package must get values, and pass what a function needs as its parameters.
+- **Leave it off when** your package builds functions for its users, such as a parser library that gives parsers.
+- **Add it:** `no_function_result()`, from `dream_quality/rules/api`
+
+### A function that returns a function, and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_function_result.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: the caller gets a function, and calls it again for the price.
+pub fn add_tax(rate: Int) -> fn(Int) -> Int {
+  fn(price) { price + price * rate / 100 }
+}
+
+/// Passes: the function takes what it needs, and gives the price.
+pub fn get_taxed_price(price: Int, rate rate: Int) -> Int {
+  price + price * rate / 100
+}
+```
+
+### The report for the function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_function_result.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Api.NoFunctionResult, 1 error
+src/no_function_result.gleam:2:1: [Api.NoFunctionResult] add_tax returns a function: return a value, and take what the function needs as parameters
+
+1 problem.
+```
+
+The rule reads the type that the compiler gives, so it also sees a function type that nobody wrote and a type alias of a function type. A function inside another type, such as `Result(fn() -> Int, Nil)`, is not reported.
+
+## Api.NoTextError
+
+- **Turn it on when** a user of your package must be able to tell the errors apart and act on each one.
+- **Leave it off when** your package only shows errors to a person, such as a script.
+- **Add it:** `no_text_error()`, from `dream_quality/rules/api`
+
+### A text error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_text_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: the caller can show the text, but cannot tell the cases apart.
+pub fn parse_amount(text: String) -> Result(Int, String) {
+  case text {
+    "" -> Error("the amount is empty")
+    _ -> Ok(1)
+  }
+}
+
+/// The cases of an amount that cannot be read.
+pub type AmountError {
+  EmptyAmount
+}
+
+/// Passes: the error has a type with one constructor for each case.
+pub fn read_amount(text: String) -> Result(Int, AmountError) {
+  case text {
+    "" -> Error(EmptyAmount)
+    _ -> Ok(1)
+  }
+}
+```
+
+### The report for the text error <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_text_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Api.NoTextError, 1 error
+src/no_text_error.gleam:2:1: [Api.NoTextError] parse_amount returns a Result with a String error: give the error a type with one constructor for each case
+
+1 problem.
+```
+
+Only the `String` of the prelude counts: a type with the name `String` in a module of the package is not reported.
+
+## Api.NoNilError
+
+- **Turn it on when** an error must say what went wrong, and a value that is not there is an `Option`.
+- **Leave it off when** your team uses `Result(a, Nil)` for a value that is not there, as `list.key_find` does.
+- **Add it:** `no_nil_error()`, from `dream_quality/rules/api`
+
+### A Nil error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_nil_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/option.{type Option, None, Some}
+
+/// Flagged: `Error(Nil)` does not say what went wrong.
+pub fn find_price(name: String) -> Result(Int, Nil) {
+  case name {
+    "tea" -> Ok(3)
+    _ -> Error(Nil)
+  }
+}
+
+/// Passes: a price that is not there is not an error, so it is an Option.
+pub fn get_price(name: String) -> Option(Int) {
+  case name {
+    "tea" -> Some(3)
+    _ -> None
+  }
+}
+```
+
+### The report for the Nil error <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_nil_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Api.NoNilError, 1 error
+src/no_nil_error.gleam:4:1: [Api.NoNilError] find_price returns a Result with a Nil error: give an Option when nothing is found, or an error type
+
+1 problem.
+```
+
+Only the `Nil` of the prelude counts.
+
+## Api.NoHiddenType
+
+- **Turn it on when** your package hides modules under `internal`, and a user must be able to name each type of the public API.
+- **Leave it off when** never. A user cannot write the type of a value that the rule reports.
+- **Add it:** `no_hidden_type()`, from `dream_quality/rules/api`
+
+### A hidden type in a public function: `src/shop.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_hidden_type.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import shop/internal/money.{type Money, Money}
+
+/// Flagged: a user cannot import `Money`, so cannot name what this gives.
+pub fn get_total(cents: Int) -> Money {
+  Money(cents:)
+}
+
+/// Passes: the function gives a type that each user can name.
+pub fn get_total_cents(cents: Int) -> Int {
+  cents
+}
+```
+
+### The hidden module: `src/shop/internal/money.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_hidden_type_money.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// An amount of money. The module is hidden, under `internal`.
+pub type Money {
+  Money(cents: Int)
+}
+```
+
+### The report for the hidden type <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_hidden_type.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Api.NoHiddenType, 1 error
+src/shop.gleam:4:1: [Api.NoHiddenType] get_total shows the hidden type shop/internal/money.Money: declare the type in a public module, or keep the item out of the public API
+
+1 problem.
+```
+
+The rule checks the parameters and the return type of each public function, the type of each public constant, the type of each public type alias, and each field of a public constructor. A type of the package is hidden when the public API does not have it: it is in a hidden module, as the `internal_modules` of `gleam.toml` says, or it has `@internal`. A hidden type of another package is not reported. An opaque type shows no constructors, so its fields are not checked. The example imports a hidden module, so it is in a text file.
+
+## Api.SharedError
+
+- **Turn it on when** the packages of your team share one error type, and each package must give a way to reach it.
+- **Leave it off when** each package of your team keeps its own errors.
+- **Add it:** `shared_error(module:, name:, packages:)`, from `dream_quality/rules/api`
+
+### An error type that does not reach the shared type: `src/shop.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shared_error.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// The cases of a cart that cannot be paid.
+pub type PayError {
+  EmptyCart
+}
+
+/// Flagged: no public function of the package maps `PayError` to the
+/// shared error type.
+pub fn pay(items: Int) -> Result(Int, PayError) {
+  case items {
+    0 -> Error(EmptyCart)
+    _ -> Ok(items)
+  }
+}
+```
+
+### The shared error type: `src/errors.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shared_error_problem.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// The error type that each package of the team shares.
+pub type Problem {
+  Problem(message: String)
+}
+```
+
+### The report for the error type <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/shared_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Api.SharedError, 1 error
+src/shop.gleam:8:1: [Api.SharedError] pay returns the error type shop.PayError, and no public function of the package gives errors.Problem: add a public function that maps the error to it
+
+1 problem.
+```
+
+The fix is a public function whose return type has the shared type, such as `pub fn to_problem(error: PayError) -> errors.Problem`. A return type has the shared type when it has it anywhere, as in `fn(PayError) -> Problem` or `Result(Int, Problem)`. Whether each case maps to the right constructor is for a reader. `packages` names the packages that must share the type. When it is not empty, the rule finds nothing in another package, so an app can keep its own errors. The example is run with `shared_error(module: "errors", name: "Problem", packages: [])`, and it is in a text file because it imports the module `errors`.
 
 ## The rules of the exceptions
 

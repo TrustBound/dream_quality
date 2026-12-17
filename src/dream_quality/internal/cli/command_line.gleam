@@ -1129,7 +1129,7 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
 fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   let found = find_problems(run, targets)
   let written = write_run_documents(run, found.diagnostics)
-  let setup = get_baseline_setup(run, diagnostics: found.diagnostics, targets:)
+  let setup = get_baseline_setup(run, found:, targets:)
   let baseline =
     apply_baseline(
       run.standards,
@@ -1247,22 +1247,53 @@ fn find_problems(run: PackageRun, targets: List(String)) -> Found {
 /// that commit.
 fn get_baseline_setup(
   run: PackageRun,
-  diagnostics diagnostics: List(Diagnostic),
+  found found: Found,
   targets targets: List(String),
 ) -> BaselineSetup {
-  get_baseline_mode(run.request, diagnostics:, targets:)
-  |> choose_baseline_setup(run, diagnostics:, mode: _)
+  get_baseline_mode(run.request, diagnostics: found.diagnostics, targets:)
+  |> choose_baseline_setup(run, found:, mode: _)
 }
 
 fn choose_baseline_setup(
   run: PackageRun,
-  diagnostics diagnostics: List(Diagnostic),
+  found found: Found,
   mode mode: BaselineMode,
 ) -> BaselineSetup {
-  case is_branch_check(run, diagnostics), is_branch_writing(run, mode) {
-    True, _ -> get_check_setup(run)
-    False, True -> get_write_setup(run)
+  case is_branch_check(run, found.diagnostics), is_branch_writing(run, mode) {
+    True, _ -> get_check_setup(run, unjudged: is_unjudged(run, found.lint))
+    False, True -> get_write_setup(run, unjudged: is_unjudged(run, found.lint))
     False, False -> BaselineSetup(mode:, diagnostics: [], copy: None)
+  }
+}
+
+/// The start of the branch judges each problem: a problem with a line can
+/// be one that the branch brought back, when the line had no problem at
+/// the start. It also judges each line with no problem. A run with no
+/// problem and no such line has nothing for it to judge, so its result is
+/// the same whatever the start has.
+fn is_unjudged(run: PackageRun, lint: LintRun) -> Bool {
+  let trial =
+    apply_baseline(
+      run.standards,
+      root: run.root,
+      problems: lint.problems,
+      exceptions: lint.exceptions,
+      mode: CheckOnBaseBranch,
+      ran: list.filter(run.rules, is_on) |> list.map(dream_quality.get_name),
+      old_files: NoOldFiles,
+    )
+  lint.problems == [] && trial.stale == [] && trial.gone == []
+}
+
+/// When the same rules stop on the start of the branch, a run with nothing
+/// to judge does not need them: it is complete, as with no problem there.
+fn accept_unjudged(
+  found: Result(List(Problem), String),
+  unjudged unjudged: Bool,
+) -> Result(List(Problem), String) {
+  case found, unjudged {
+    Error(_message), True -> Ok([])
+    _, _ -> found
   }
 }
 
@@ -1277,13 +1308,13 @@ fn is_branch_writing(run: PackageRun, mode: BaselineMode) -> Bool {
   && standards.get_baseline(run.standards) != None
 }
 
-fn get_check_setup(run: PackageRun) -> BaselineSetup {
+fn get_check_setup(run: PackageRun, unjudged unjudged: Bool) -> BaselineSetup {
   case get_branch_start(run, "check") {
     Error(message) -> create_check_stop(message)
     Ok(OnBaseBranch) -> BaselineSetup(CheckOnBaseBranch, [], None)
     Ok(StartedAt(commit:, repository:)) ->
       copy_start(commit, repository:, who: "check")
-      |> create_check_branch_setup(run, _)
+      |> create_check_branch_setup(run, copy: _, unjudged:)
   }
 }
 
@@ -1302,12 +1333,12 @@ fn get_branch_start(
 /// A full run in a branch. With no Git or no base commit, it does not
 /// stop: each problem with no line fails, as on the base branch, and the
 /// run says why. A Git folder from the command line must be right.
-fn get_write_setup(run: PackageRun) -> BaselineSetup {
+fn get_write_setup(run: PackageRun, unjudged unjudged: Bool) -> BaselineSetup {
   case get_branch_start(run, "The run"), run.request.git {
     Ok(OnBaseBranch), _ -> BaselineSetup(WriteWhenRecorded(None), [], None)
     Ok(StartedAt(commit:, repository:)), _ ->
       copy_start(commit, repository:, who: "The run")
-      |> create_write_branch_setup(run, _)
+      |> create_write_branch_setup(run, copy: _, unjudged:)
     Error(message), Some(_given) -> create_check_stop(message)
     Error(message), None -> create_noted_setup(message, None)
   }
@@ -1332,7 +1363,8 @@ fn copy_start(
 
 fn create_check_branch_setup(
   run: PackageRun,
-  copy: StartCopy,
+  copy copy: StartCopy,
+  unjudged unjudged: Bool,
 ) -> BaselineSetup {
   case copy.root {
     Error(message) ->
@@ -1341,7 +1373,7 @@ fn create_check_branch_setup(
         [create_check_diagnostic(message)],
         Some(copy.folder),
       )
-    Ok(root) -> choose_check_mode(run, root:, folder: copy.folder)
+    Ok(root) -> choose_check_mode(run, root:, folder: copy.folder, unjudged:)
   }
 }
 
@@ -1349,10 +1381,14 @@ fn choose_check_mode(
   run: PackageRun,
   root root: String,
   folder folder: String,
+  unjudged unjudged: Bool,
 ) -> BaselineSetup {
   case is_rules_change(run.root, start: root) {
     True -> BaselineSetup(CheckStrict, [], Some(folder))
-    False -> run_on_copy(run, root:) |> create_check_mode(root:, folder:)
+    False ->
+      run_on_copy(run, root:)
+      |> accept_unjudged(unjudged:)
+      |> create_check_mode(root:, folder:)
   }
 }
 
@@ -1375,11 +1411,12 @@ fn create_check_mode(
 
 fn create_write_branch_setup(
   run: PackageRun,
-  copy: StartCopy,
+  copy copy: StartCopy,
+  unjudged unjudged: Bool,
 ) -> BaselineSetup {
   case copy.root {
     Error(message) -> create_noted_setup(message, Some(copy.folder))
-    Ok(root) -> choose_write_mode(run, root:, folder: copy.folder)
+    Ok(root) -> choose_write_mode(run, root:, folder: copy.folder, unjudged:)
   }
 }
 
@@ -1387,10 +1424,14 @@ fn choose_write_mode(
   run: PackageRun,
   root root: String,
   folder folder: String,
+  unjudged unjudged: Bool,
 ) -> BaselineSetup {
   case is_rules_change(run.root, start: root) {
     True -> BaselineSetup(WriteStrict, [], Some(folder))
-    False -> run_on_copy(run, root:) |> create_write_mode(root:, folder:)
+    False ->
+      run_on_copy(run, root:)
+      |> accept_unjudged(unjudged:)
+      |> create_write_mode(root:, folder:)
   }
 }
 

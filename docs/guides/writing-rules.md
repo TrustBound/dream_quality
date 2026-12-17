@@ -10,6 +10,7 @@ Your team has standards that the optional rules do not check. A public function 
 - [Give a finding a fix](#give-a-finding-a-fix)
 - [Write a rule of messages](#write-a-rule-of-messages)
 - [Write an item of the checklist](#write-an-item-of-the-checklist)
+- [Write a rule that reads types](#write-a-rule-that-reads-types)
 - [Add your rules to your standards](#add-your-rules-to-your-standards)
 - [How a rule works](#how-a-rule-works)
 - [What an AllFiles rule sees](#what-an-allfiles-rule-sees)
@@ -424,6 +425,80 @@ pub fn get_answers() -> #(String, String) {
 - **The rest is the same.** `explain` shows the steps, and `STANDARDS.md` shows them under "How to check". The examples of the rule are for the reader: the run does not check them. A tick is the promise of the author: the tool never says that it checked an item.
 
 The CI job that reads the pull request must also run when somebody edits the text of the pull request. Else a new tick starts no check. On GitHub, that is the event `edited` of `pull_request`.
+
+## Write a rule that reads types
+
+The syntax tree has only the types that the code writes. A rule that must know a type that the compiler infers, or a type of another module, reads the types of the public API. The compiler gives them, so such a rule sees `pub fn get_total() { price.get_price() *. 2.0 }` as a function that returns a `Float`.
+
+1. Put this module next to the others.
+
+### A rule that reads types <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/typed_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{
+  type File, type Files, type Finding, type Rule, type Settings, OnTypes,
+  create_finding, create_rule, get_files, get_module_name, get_syntax,
+}
+import dream_quality/types.{type PublicTypes, get_function, is_prelude_type}
+import glance.{type Definition, type Function}
+import gleam/list.{filter, flat_map, map}
+import gleam/option.{None, Some}
+import gleam/string.{ends_with}
+
+/// A rule that reads types: a public function whose name ends in `_total`
+/// does not return a `Float`. The compiler gives the type that the
+/// function returns also when the code does not write it.
+pub fn no_float_total_result() -> Rule {
+  create_rule(
+    name: "Shop.NoFloatTotalResult",
+    description: "A function that gives a total does not return a Float.",
+    check: OnTypes(find_float_results),
+  )
+}
+
+fn find_float_results(
+  files: Files,
+  types types: PublicTypes,
+  settings _settings: Settings,
+) -> List(Finding) {
+  flat_map(get_files(files), find_in_file(_, types))
+}
+
+fn find_in_file(file: File, types: PublicTypes) -> List(Finding) {
+  get_syntax(file).functions
+  |> filter(returns_float_total(_, file:, types:))
+  |> map(create_float_finding(_, file))
+}
+
+/// A private function is not in the types, so it is never reported.
+fn returns_float_total(
+  function: Definition(Function),
+  file file: File,
+  types types: PublicTypes,
+) -> Bool {
+  let name = function.definition.name
+  case get_function(types, module: get_module_name(file), name:) {
+    Some(public) ->
+      ends_with(name, "_total") && is_prelude_type(public.return, "Float")
+    None -> False
+  }
+}
+
+fn create_float_finding(function: Definition(Function), file: File) -> Finding {
+  create_finding(
+    file,
+    at: function.definition.location,
+    message: function.definition.name
+      <> " returns a Float: give the cents as an Int",
+  )
+}
+```
+
+2. Note the check `OnTypes(find)`. The function `find` gets the `Files`, the `PublicTypes` of the package and the `Settings`. The module `dream_quality/types` reads them: `get_function`, `get_functions`, `get_custom_types`, `get_aliases` and `get_constants` give the items of one module, `has_public_type` says whether the public API has a type, and `walk_named_types` gives each named type inside a type.
+3. Find the place of a finding in the syntax tree, as other rules do. `get_module_name` gives the module, and the module is the key of the types.
+4. Test it with a sample that compiles, as [the testing rules guide](testing-rules.md#test-a-rule-that-reads-types) shows.
+
+The types are only those of the public API. A private function, a hidden module and an item with `@internal` are not in them, so the rule cannot check them. The types are those of one target, the `target` of `gleam.toml`. The run asks the compiler only when a rule that reads types is on. When the package does not compile, the run stops with exit code 2 and the error of the compiler, and such a rule does not run. `validate_rules` does not run the examples of such a rule, because a lone example is not a package.
 
 ## Add your rules to your standards
 

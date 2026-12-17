@@ -22,7 +22,9 @@ import dream_quality/types.{
   is_prelude_type, walk_named_types,
 }
 import glance.{type Span}
+import gleam/int
 import gleam/list.{any, contains, filter, filter_map, flat_map, map, unique}
+import gleam/option.{None, Some}
 import gleam/result.{map as map_result}
 import gleam/string.{join}
 
@@ -173,11 +175,12 @@ pub fn no_hidden_type() -> Rule {
 /// /// `dream_errors.Error`.
 /// pub fn get_standards() -> Standards {
 ///   create_standards()
-///   |> add_rule(shared_error(
-///     module: "dream_errors",
-///     name: "Error",
-///     packages: ["shop", "shop_store"],
-///   ))
+///   |> add_rule(
+///     shared_error(module: "dream_errors", name: "Error", packages: [
+///       "shop",
+///       "shop_store",
+///     ]),
+///   )
 /// }
 /// ```
 pub fn shared_error(
@@ -343,7 +346,10 @@ fn find_hidden_types_in_file(file: File, types: PublicTypes) -> List(Finding) {
         map(get_functions(types, module), get_function_hidden_problem(_, types)),
         map(get_constants(types, module), get_constant_hidden_problem(_, types)),
         map(get_aliases(types, module), get_alias_hidden_problem(_, types)),
-        map(get_custom_types(types, module), get_fields_hidden_problem(_, types)),
+        flat_map(get_custom_types(types, module), get_fields_hidden_problems(
+          _,
+          types,
+        )),
       ]
       |> list.flatten
       |> filter_map(create_hidden_problem)
@@ -393,20 +399,70 @@ fn get_alias_hidden_problem(alias: PublicAlias, types: PublicTypes) -> Hidden {
   )
 }
 
-fn get_fields_hidden_problem(
+/// One item for each field of each public constructor. The field has no
+/// place of its own in the syntax tree, so the problem is at the type.
+fn get_fields_hidden_problems(
   custom_type: PublicType,
   types: PublicTypes,
-) -> Hidden {
-  Hidden(
-    CustomTypeItem,
-    custom_type.name,
-    "a constructor of " <> custom_type.name,
-    get_hidden_names(flat_map(custom_type.constructors, get_field_types), types),
+) -> List(Hidden) {
+  flat_map(custom_type.constructors, get_constructor_hidden_problems(
+    _,
+    type_name: custom_type.name,
+    types:,
+  ))
+}
+
+fn get_constructor_hidden_problems(
+  constructor: Constructor,
+  type_name type_name: String,
+  types types: PublicTypes,
+) -> List(Hidden) {
+  create_field_hiddens(
+    constructor.fields,
+    place: 1,
+    constructor: constructor.name,
+    type_name:,
+    types:,
   )
 }
 
-fn get_field_types(constructor: Constructor) -> List(Type) {
-  map(constructor.fields, get_parameter_type)
+fn create_field_hiddens(
+  fields: List(Parameter),
+  place place: Int,
+  constructor constructor: String,
+  type_name type_name: String,
+  types types: PublicTypes,
+) -> List(Hidden) {
+  case fields {
+    [] -> []
+    [field, ..rest] -> [
+      Hidden(
+        CustomTypeItem,
+        type_name,
+        "the field "
+          <> format_field_name(field, place)
+          <> " of the constructor "
+          <> constructor,
+        get_hidden_names([field.type_], types),
+      ),
+      ..create_field_hiddens(
+        rest,
+        place: place + 1,
+        constructor:,
+        type_name:,
+        types:,
+      )
+    ]
+  }
+}
+
+/// A field with a label is named by it, a field without one by its place,
+/// counted from 1.
+fn format_field_name(field: Parameter, place: Int) -> String {
+  case field.label {
+    Some(label) -> label
+    None -> int.to_string(place)
+  }
 }
 
 fn get_parameter_type(parameter: Parameter) -> Type {

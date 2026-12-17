@@ -6,7 +6,7 @@ import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
-  MissingFilesRule, NoModulePrefixOff, NoNestedCase, RulesStandards,
+  MissingFilesRule, NoModulePrefixOff, NoNestedCase, RulesStandards, SharedError,
   TestedModule,
 }
 import fixtures/golden_files.{read_golden_sarif}
@@ -143,6 +143,27 @@ pub fn tests() -> TestSuite {
         <> "Every module under src has a test module under test.",
       )
       |> or_fail_with("Expected the warning and the input of all files")
+    }),
+    it("says that a rule reads the types, and shows an empty list", fn() {
+      // Arrange
+      let rules = [SharedError]
+
+      // Act
+      let result =
+        ["explain", "Api.SharedError"]
+        |> should
+        |> run_cli_in(RulesStandards(rules:))
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(
+        "Api.SharedError: error, each file, with the types of the public API from the compiler\n"
+        <> "Each error type of a package reaches the shared error type.\n"
+        <> "shared_type = errors.Problem: The shared error type, as module.Name.\n"
+        <> "packages = (an empty list): The packages that must share it. Empty means each package.",
+      )
+      |> or_fail_with("Expected the input of the types and the empty list")
     }),
     it("does not know a rule that is not in the run", fn() {
       // Arrange: the parameter rule is not one of the core rules of the run.

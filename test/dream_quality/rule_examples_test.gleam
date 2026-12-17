@@ -2,6 +2,9 @@
 //// docs show.
 
 import dream_quality.{set_include}
+import dream_quality/rules/api.{
+  no_function_result, no_hidden_type, no_nil_error, no_text_error, shared_error,
+}
 import dream_quality/rules/code.{
   banned_calls, bool_fields, client_place, few_paths, file_lines, function_lines,
   no_anonymous_logic, no_assert, no_copied_function, no_echo, no_fixed_option,
@@ -28,7 +31,9 @@ import dream_quality/rules/tests.{
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/rule_examples.{get_example_report, get_shown_report}
+import fixtures/rule_examples.{
+  get_example_report, get_shown_report, get_typed_example_report,
+}
 
 pub fn tests() -> TestSuite {
   describe("the examples of the rules", [
@@ -762,6 +767,108 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(get_shown_report("test_file_for_module", 1))
       |> or_fail_with("Expected test_file_for_module.txt with exit code 1")
+    }),
+    it("shows the report of the example of Api.NoFunctionResult", fn() {
+      // Arrange
+      let rule = no_function_result()
+
+      // Act
+      let report =
+        get_typed_example_report(
+          "no_function_result",
+          files: [
+            #("src/no_function_result.gleam", "no_function_result.gleam"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_function_result", 1))
+      |> or_fail_with("Expected no_function_result.txt with exit code 1")
+    }),
+    it("shows the report of the example of Api.NoTextError", fn() {
+      // Arrange
+      let rule = no_text_error()
+
+      // Act
+      let report =
+        get_typed_example_report(
+          "no_text_error",
+          files: [
+            #("src/no_text_error.gleam", "no_text_error.gleam"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_text_error", 1))
+      |> or_fail_with("Expected no_text_error.txt with exit code 1")
+    }),
+    it("shows the report of the example of Api.NoNilError", fn() {
+      // Arrange
+      let rule = no_nil_error()
+
+      // Act
+      let report =
+        get_typed_example_report(
+          "no_nil_error",
+          files: [
+            #("src/no_nil_error.gleam", "no_nil_error.gleam"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_nil_error", 1))
+      |> or_fail_with("Expected no_nil_error.txt with exit code 1")
+    }),
+    it("shows the report of the example of Api.NoHiddenType", fn() {
+      // Arrange
+      let rule = no_hidden_type()
+
+      // Act
+      let report =
+        get_typed_example_report(
+          "no_hidden_type",
+          files: [
+            #("src/shop.gleam", "no_hidden_type.gleam.txt"),
+            #("src/shop/internal/money.gleam", "no_hidden_type_money.gleam.txt"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_hidden_type", 1))
+      |> or_fail_with("Expected no_hidden_type.txt with exit code 1")
+    }),
+    it("shows the report of the example of Api.SharedError", fn() {
+      // Arrange
+      let rule = shared_error(module: "errors", name: "Problem", packages: [])
+
+      // Act
+      let report =
+        get_typed_example_report(
+          "shared_error",
+          files: [
+            #("src/shop.gleam", "shared_error.gleam.txt"),
+            #("src/errors.gleam", "shared_error_problem.gleam.txt"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("shared_error", 1))
+      |> or_fail_with("Expected shared_error.txt with exit code 1")
     }),
   ])
 }

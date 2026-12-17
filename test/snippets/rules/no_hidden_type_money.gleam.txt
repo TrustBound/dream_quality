@@ -1,0 +1,4 @@
+/// An amount of money. The module is hidden, under `internal`.
+pub type Money {
+  Money(cents: Int)
+}

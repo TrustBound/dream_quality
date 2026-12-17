@@ -10,6 +10,7 @@ import dream_quality.{
 }
 import dream_quality/command.{run_command, run_standards}
 import dream_quality/reporter.{type Reporter, create_reporter}
+import dream_quality/rules/api.{no_hidden_type, no_text_error, shared_error}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }
@@ -111,6 +112,9 @@ pub type TestStandards {
   /// The standards of the snippet `baseline_standards`, with the baseline
   /// in `standards_baseline` of the package at `root`.
   BaselineStandards(root: String)
+  /// The rules `Api.NoTextError` and `Api.NoHiddenType`, with the baseline
+  /// in `standards_baseline` of the package at `root`.
+  TypedBaselineStandards(root: String)
   /// The standards of `BaselineStandards`, which compare with the branch
   /// `base_branch` in `check`.
   BranchStandards(root: String, base_branch: String)
@@ -169,6 +173,12 @@ pub type LimitSetting {
 /// A rule of the tests, by name.
 pub type TestRule {
   NoNestedCase(max_depth: Int)
+  /// `Api.NoTextError`, which reads the types of the public API.
+  NoTextError
+  /// `Api.NoTextError` with this include.
+  NoTextErrorIn(include: List(String))
+  /// `Api.SharedError` with the type `errors.Problem` and no package.
+  SharedError
   /// `Naming.NoModulePrefix`, off, with these files.
   NoModulePrefixOff(include: List(String), exclude: List(String))
   TestedModule
@@ -373,6 +383,12 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     KitchenSinkStandards -> get_kitchen_sink_standards()
     DocumentedStandards(root:) -> get_documented_standards(root)
     BaselineStandards(root:) -> get_baseline_standards(root)
+    TypedBaselineStandards(root:) ->
+      create_standards()
+      |> add_rule(no_text_error())
+      |> add_rule(no_hidden_type())
+      |> standards.set_baseline("standards_baseline")
+      |> standards.set_root(root)
     BranchStandards(root:, base_branch:) ->
       get_baseline_standards(root) |> set_base_branch(base_branch)
     MessageStandards(root:) ->
@@ -416,6 +432,9 @@ fn create_test_standards(standards: TestStandards) -> Standards {
 fn create_test_rule(rule: TestRule) -> Rule {
   case rule {
     NoNestedCase(max_depth:) -> no_nested_case(max_depth:)
+    NoTextError -> no_text_error()
+    SharedError -> shared_error(module: "errors", name: "Problem", packages: [])
+    NoTextErrorIn(include:) -> no_text_error() |> set_include(include)
     NoModulePrefixOff(include:, exclude:) ->
       no_module_prefix()
       |> set_severity(Off)
