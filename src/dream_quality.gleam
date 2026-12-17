@@ -22,6 +22,7 @@ import dream_quality/internal/exceptions/text_comments.{parse_text_exceptions}
 import dream_quality/internal/files/glob
 import dream_quality/internal/syntax/byte
 import dream_quality/severity.{type Severity}
+import dream_quality/types.{type PublicTypes, has_module}
 import glance.{
   type Constant, type CustomType, type Definition, type Function, type Import,
   type Module, type Span, type TypeAlias, Span, UnexpectedEndOfInput,
@@ -159,6 +160,18 @@ pub type Check {
     /// Gets the files of one call and the settings of the rule, and gives
     /// one finding for each problem.
     find: fn(Files, Settings) -> List(Finding),
+  )
+  /// The check reads Gleam modules with their syntax, and the types of the
+  /// public API of the package, as `gleam export package-interface` gives
+  /// them. A run calls the compiler one time, and only when a rule with
+  /// this check is on. When the compiler stops, the run is incomplete,
+  /// with exit code 2. The types hold only the public API: private
+  /// functions, items with `@internal`, hidden modules and tests are not
+  /// in them, so the check finds nothing about them.
+  OnTypes(
+    /// Gets the files of one call, the types and the settings of the rule,
+    /// and gives one finding for each problem.
+    find: fn(Files, PublicTypes, Settings) -> List(Finding),
   )
   /// The check reads files as text, such as `gleam.toml` or `docs/**/*.md`.
   /// The run reads each file that `paths` names, relative to the root of
@@ -3062,6 +3075,18 @@ pub fn is_text_check(rule: Rule) -> Bool {
   is_text_rule(rule)
 }
 
+/// Checks whether the check of a rule reads the types of the public API,
+/// `OnTypes`.
+///
+/// Returns `True` for a rule with the check `OnTypes`. The command asks the
+/// compiler for the types only when such a rule is on.
+pub fn is_types_check(rule: Rule) -> Bool {
+  case rule.check {
+    OnTypes(..) -> True
+    OnModules(..) | OnTexts(..) | OnMessages(..) | ByReader(..) -> False
+  }
+}
+
 /// Gets the paths that a rule reads as text.
 ///
 /// Returns the paths of a rule with the check `OnTexts`, and an empty list
@@ -3111,7 +3136,7 @@ pub fn is_text_check(rule: Rule) -> Bool {
 pub fn get_text_paths(rule: Rule) -> List(String) {
   case rule.check {
     OnTexts(paths:, ..) -> paths
-    OnModules(..) | OnMessages(..) | ByReader(..) -> []
+    OnModules(..) | OnTypes(..) | OnMessages(..) | ByReader(..) -> []
   }
 }
 
@@ -3253,7 +3278,7 @@ pub fn create_message_finding(
 pub fn is_reader_check(rule: Rule) -> Bool {
   case rule.check {
     ByReader(..) -> True
-    OnModules(..) | OnTexts(..) | OnMessages(..) -> False
+    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) -> False
   }
 }
 
@@ -3333,7 +3358,7 @@ pub fn is_reader_check(rule: Rule) -> Bool {
 pub fn get_reader_steps(rule: Rule) -> List(String) {
   case rule.check {
     ByReader(steps:, ..) -> steps
-    OnModules(..) | OnTexts(..) | OnMessages(..) -> []
+    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) -> []
   }
 }
 
@@ -3414,7 +3439,7 @@ pub fn get_reader_steps(rule: Rule) -> List(String) {
 pub fn get_reader_good(rule: Rule) -> String {
   case rule.check {
     ByReader(good:, ..) -> good
-    OnModules(..) | OnTexts(..) | OnMessages(..) -> ""
+    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) -> ""
   }
 }
 
@@ -3495,7 +3520,7 @@ pub fn get_reader_good(rule: Rule) -> String {
 pub fn get_reader_fix(rule: Rule) -> String {
   case rule.check {
     ByReader(fix:, ..) -> fix
-    OnModules(..) | OnTexts(..) | OnMessages(..) -> ""
+    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) -> ""
   }
 }
 
@@ -3555,7 +3580,7 @@ pub fn get_reader_fix(rule: Rule) -> String {
 pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
   case rule.check {
     OnMessages(kinds:, ..) -> kinds
-    OnModules(..) | OnTexts(..) | ByReader(..) -> []
+    OnModules(..) | OnTypes(..) | OnTexts(..) | ByReader(..) -> []
   }
 }
 
@@ -3770,14 +3795,13 @@ pub fn run_rules_on_file_at(
     snapshot,
     running,
     running
-      |> list.map(
-        run_check(
-          rule: _,
-          all: [file],
-          checked: [#(file, running)],
-          texts: #([], []),
-        ),
-      )
+      |> list.map(run_check(
+        rule: _,
+        all: [file],
+        checked: [#(file, running)],
+        texts: #([], []),
+        types: None,
+      ))
       |> flat_map(get_check_findings),
     get_known_names(rules),
   )
@@ -3829,12 +3853,38 @@ pub fn run_rules_on_package(
   files: List(PackageFile),
   rules: List(Rule),
 ) -> PackageOutcome {
+  run_package_files(files, rules, types: None)
+}
+
+/// Reads and parses every file, then runs the rules over them with the
+/// types of the public API of the package.
+///
+/// Returns the same outcome as `run_rules_on_package`. A rule with the
+/// check `OnTypes` gets the types, and counts as files that it looked at
+/// only the modules under `src` that the types have. `run_rules_on_package`
+/// runs no such rule: it looks at no file and finds nothing. The command
+/// gets the types from `gleam export package-interface`, and the test kit
+/// does the same for a sample.
+pub fn run_typed_rules_on_package(
+  files: List(PackageFile),
+  rules: List(Rule),
+  types types: PublicTypes,
+) -> PackageOutcome {
+  run_package_files(files, rules, types: Some(types))
+}
+
+fn run_package_files(
+  files: List(PackageFile),
+  rules: List(Rule),
+  types types: Option(PublicTypes),
+) -> PackageOutcome {
   let read = filter(files, is_read_file)
   run_loaded_files(
     read,
     loaded: list.map(read, load_package_file),
     rules:,
     paths: get_package_paths(files),
+    types:,
   )
 }
 
@@ -3866,6 +3916,30 @@ pub fn run_rules_on_sources(
   files: List(SourceFile),
   rules: List(Rule),
 ) -> List(FileOutcome) {
+  run_source_files(files, rules, types: None)
+}
+
+/// Parses each file of code in memory, then runs the rules over them with
+/// the types of the public API, the same way as
+/// `run_typed_rules_on_package`.
+///
+/// Returns the same outcome as `run_rules_on_sources`. The types must come
+/// from the same code: the test kit writes a sample to a folder and asks
+/// the compiler. With types of other code, a rule can find the wrong
+/// things.
+pub fn run_typed_rules_on_sources(
+  files: List(SourceFile),
+  rules: List(Rule),
+  types types: PublicTypes,
+) -> List(FileOutcome) {
+  run_source_files(files, rules, types: Some(types))
+}
+
+fn run_source_files(
+  files: List(SourceFile),
+  rules: List(Rule),
+  types types: Option(PublicTypes),
+) -> List(FileOutcome) {
   let package_files = list.map(files, source_to_package_file)
   let outcome =
     run_loaded_files(
@@ -3873,6 +3947,7 @@ pub fn run_rules_on_sources(
       loaded: list.map(files, parse_source_file),
       rules:,
       paths: get_package_paths(package_files),
+      types:,
     )
   outcome.files
 }
@@ -4000,7 +4075,7 @@ fn get_text_path_problems(rule: Rule) -> List(RuleProblem) {
       paths
       |> filter(is_bad_text_path)
       |> list.map(InvalidTextPath(rule.name, _))
-    OnModules(..) | OnMessages(..) | ByReader(..) -> []
+    OnModules(..) | OnTypes(..) | OnMessages(..) | ByReader(..) -> []
   }
 }
 
@@ -4031,14 +4106,15 @@ fn get_example_problem(rule: Rule, example: Example) -> List(RuleProblem) {
 }
 
 /// No check ran on an example. A reader reads the examples of a rule that
-/// a reader checks, so they are no problem. For another rule, the example
-/// does not parse.
+/// a reader checks, so they are no problem. The examples of a rule that
+/// reads types need the compiler, so the test kit runs them, and they are
+/// no problem here. For another rule, the example does not parse.
 fn get_unchecked_example_problems(
   rule: Rule,
   path: String,
 ) -> List(RuleProblem) {
   case rule.check {
-    ByReader(..) -> []
+    ByReader(..) | OnTypes(..) -> []
     OnModules(..) | OnTexts(..) | OnMessages(..) -> [
       ExampleUnparseable(rule: rule.name, path:),
     ]
@@ -4102,7 +4178,7 @@ fn run_check_on_example(
         find(parse_example_message(source, kinds), rule.settings)
         |> list.map(create_example_finding(_, path)),
       )
-    ByReader(..) -> Error(Nil)
+    OnTypes(..) | ByReader(..) -> Error(Nil)
   }
 }
 
@@ -4339,15 +4415,17 @@ fn is_on(rule: Rule) -> Bool {
 /// `AllFiles`, and one checked file in each call for `EachFile`. `all` is
 /// empty when the package could not be read whole, and then no `AllFiles`
 /// check runs. A check of texts runs once, with each text that it reports
-/// in, and not at all when there is none.
+/// in, and not at all when there is none. A check of types runs as a check
+/// of modules, and not at all when the run has no types.
 fn run_check(
   rule rule: Rule,
   all all: List(File),
   checked checked: List(#(File, List(Rule))),
   texts texts: #(List(#(TextFile, List(Rule))), List(String)),
+  types types: Option(PublicTypes),
 ) -> CheckRun {
   let start = get_microseconds()
-  let #(files, findings) = run_find(rule:, all:, checked:, texts:)
+  let #(files, findings) = run_find(rule:, all:, checked:, texts:, types:)
   let microseconds = get_microseconds() - start
   CheckRun(
     work: RuleRun(name: rule.name, files:, microseconds:),
@@ -4362,19 +4440,59 @@ fn run_find(
   all all: List(File),
   checked checked: List(#(File, List(Rule))),
   texts texts: #(List(#(TextFile, List(Rule))), List(String)),
+  types types: Option(PublicTypes),
 ) -> #(Int, List(Finding)) {
-  case rule.check {
-    OnModules(find:) ->
+  case rule.check, types {
+    OnModules(find:), _ ->
       run_find_on_modules(get_check_batches(rule, all, checked), find:, rule:)
-    OnTexts(find:, ..) ->
+    OnTypes(find:), Some(types) ->
+      run_find_on_types(
+        get_check_batches(rule, all, checked),
+        find:,
+        rule:,
+        types:,
+      )
+    OnTexts(find:, ..), _ ->
       run_find_on_texts(
         filter_map(texts.0, get_text_for(_, rule)),
         find:,
         rule:,
         paths: texts.1,
       )
-    OnMessages(..) | ByReader(..) -> #(0, [])
+    OnTypes(..), None | OnMessages(..), _ | ByReader(..), _ -> #(0, [])
   }
+}
+
+/// A check of types counts only the files that are in the public API, so a
+/// rule that covers only tests or hidden modules looks at nothing.
+fn run_find_on_types(
+  batches: List(List(File)),
+  find find: fn(Files, PublicTypes, Settings) -> List(Finding),
+  rule rule: Rule,
+  types types: PublicTypes,
+) -> #(Int, List(Finding)) {
+  #(
+    batches |> flatten |> filter(is_public_file(_, types)) |> list.length,
+    flat_map(batches, run_find_on_typed_files(
+      _,
+      find:,
+      types:,
+      settings: rule.settings,
+    )),
+  )
+}
+
+fn is_public_file(file: File, types: PublicTypes) -> Bool {
+  file.snapshot.kind == Source && has_module(types, file.snapshot.name)
+}
+
+fn run_find_on_typed_files(
+  files: List(File),
+  find find: fn(Files, PublicTypes, Settings) -> List(Finding),
+  types types: PublicTypes,
+  settings settings: Settings,
+) -> List(Finding) {
+  find(Files(files), types, settings)
 }
 
 fn run_find_on_modules(
@@ -4766,6 +4884,7 @@ fn run_loaded_files(
   loaded loaded: List(Result(Loaded, DreamError(QualityError))),
   rules rules: List(Rule),
   paths paths: List(String),
+  types types: Option(PublicTypes),
 ) -> PackageOutcome {
   let modules = filter_map(loaded, get_loaded_module)
   let all = case list.all(loaded, is_text_or_parsed) {
@@ -4776,10 +4895,13 @@ fn run_loaded_files(
   let checked = get_checked_files(files, loaded, running)
   let texts = get_checked_texts(loaded, running)
   let checks =
-    list.map(
-      running,
-      run_check(rule: _, all:, checked:, texts: #(texts, paths)),
-    )
+    list.map(running, run_check(
+      rule: _,
+      all:,
+      checked:,
+      texts: #(texts, paths),
+      types:,
+    ))
   let findings = flat_map(checks, get_check_findings)
   PackageOutcome(
     files: append(
@@ -5030,7 +5152,7 @@ fn is_text_rule_for(rule: Rule, skipped_rules: List(Rule)) -> Bool {
 fn is_text_rule(rule: Rule) -> Bool {
   case rule.check {
     OnTexts(..) -> True
-    OnModules(..) | OnMessages(..) | ByReader(..) -> False
+    OnModules(..) | OnTypes(..) | OnMessages(..) | ByReader(..) -> False
   }
 }
 
@@ -5545,7 +5667,7 @@ fn get_message_check(
   case rule.check {
     OnMessages(kinds:, find:) ->
       keep_kind(MessageCheck(rule:, find:), kinds:, kind:)
-    OnModules(..) | OnTexts(..) | ByReader(..) -> Error(Nil)
+    OnModules(..) | OnTypes(..) | OnTexts(..) | ByReader(..) -> Error(Nil)
   }
 }
 

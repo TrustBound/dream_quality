@@ -12,12 +12,13 @@
 //// system, so this module turns typed errors into text.
 
 import dream_quality.{
-  type Exception, type FileOutcome, type PackageFile, type Problem, type Rule,
-  type RulePackage, type RuleRun, type SourceMessage, AllFiles, CheckedFile,
-  CheckedText, Exception, FileOutcome, ListedFile, Problem, UncheckedFile,
-  get_exclude, get_include, get_input, get_message_kinds, get_package_rules,
-  get_severity, get_text_paths, is_text_check, run_rules_on_messages,
-  run_rules_on_package, set_severity,
+  type Exception, type FileOutcome, type PackageFile, type PackageOutcome,
+  type Problem, type Rule, type RulePackage, type RuleRun, type SourceMessage,
+  AllFiles, CheckedFile, CheckedText, Exception, FileOutcome, ListedFile,
+  Problem, UncheckedFile, get_exclude, get_include, get_input, get_message_kinds,
+  get_package_rules, get_severity, get_text_paths, is_text_check,
+  run_rules_on_messages, run_rules_on_package, run_typed_rules_on_package,
+  set_severity,
 }
 import dream_quality/internal/baseline/baseline_update.{
   type BaselineMode, CheckBranch, CheckOnBaseBranch, CheckStrict, CompareOnly,
@@ -41,6 +42,10 @@ import dream_quality/internal/cli/files.{
 }
 import dream_quality/internal/cli/hooks.{run_hook_command}
 import dream_quality/internal/cli/saved_result.{save_result}
+import dream_quality/internal/cli/type_run.{
+  type RunTypes, NoTypedRule, TypesMissing, TypesReady, copy_dependencies,
+  get_types_diagnostics, has_typed_rule, load_run_types,
+}
 import dream_quality/internal/document/document_files.{
   compare_documents, write_documents,
 }
@@ -1028,7 +1033,7 @@ fn get_moved_outcomes(
   let files =
     get_run_files(moved, list.map(targets, move_target(_, run.root, root)))
 
-  run_rules_on_package(files.files, run.rules).files
+  run_package(files.files, run.rules, types: load_run_types(root, run.rules)).files
   |> apply_file_exceptions(
     files: files.files,
     exceptions: standards.get_file_exceptions(run.standards),
@@ -1189,7 +1194,8 @@ fn find_problems(run: PackageRun, targets: List(String)) -> Found {
     checked:,
     targets: resolved,
   ) = get_run_files(run, targets)
-  let outcome = run_rules_on_package(files, run.rules)
+  let run_types = load_run_types(run.root, run.rules)
+  let outcome = run_package(files, run.rules, types: run_types)
   let #(found, missing) = partition_outcomes(outcome.files, files)
   let gone =
     get_gone_outcomes(
@@ -1222,6 +1228,7 @@ fn find_problems(run: PackageRun, targets: List(String)) -> Found {
       walked.diagnostics,
       texts.diagnostics,
       get_pattern_diagnostics(run, package_files),
+      get_types_diagnostics(run_types, rules: run.rules, files: package_files),
       get_coverage_diagnostics(
         run:,
         expansion:,
@@ -1409,6 +1416,7 @@ fn run_on_copy(
 ) -> Result(List(Problem), String) {
   let request =
     Request(..run.request, writes: False, check: False, record: None)
+  copy_dependencies(run.rules, from: run.root, to: root)
   let found = find_problems(PackageRun(..run, root:, request:), [])
   case found.diagnostics {
     [] -> Ok(found.lint.problems)
@@ -1417,6 +1425,19 @@ fn run_on_copy(
         "the same rules stop on the commit where the branch began: "
         <> first.message,
       )
+  }
+}
+
+/// The rules with the types, when the run has them. Without them, a rule
+/// that reads types looks at nothing, and the diagnostics say why.
+fn run_package(
+  files: List(PackageFile),
+  rules: List(Rule),
+  types run_types: RunTypes,
+) -> PackageOutcome {
+  case run_types {
+    TypesReady(types) -> run_typed_rules_on_package(files, rules, types)
+    NoTypedRule | TypesMissing(..) -> run_rules_on_package(files, rules)
   }
 }
 
@@ -1563,10 +1584,12 @@ fn get_walked_files(run: PackageRun) -> Expansion {
   }
 }
 
-/// Whether the run must walk the package: a rule has patterns, or reads all
-/// files.
+/// Whether the run must walk the package: a rule has patterns, reads all
+/// files, or reads types and must say when it covers no public module.
 fn needs_walk(run: PackageRun) -> Bool {
-  has_patterns(run) || any(run.rules, is_all_files_rule_on)
+  has_patterns(run)
+  || any(run.rules, is_all_files_rule_on)
+  || has_typed_rule(run.rules)
 }
 
 fn has_patterns(run: PackageRun) -> Bool {
