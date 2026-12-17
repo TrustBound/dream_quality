@@ -41,6 +41,7 @@ import snippets/doc/lint_copy.{get_problem_paths}
 import snippets/doc/lint_package.{lint_with_unchecked}
 import snippets/doc/lint_sources.{lint_unsaved}
 import snippets/doc/list_settings.{list_settings}
+import snippets/doc/markdown_fences.{get_example_lines}
 import snippets/doc/max_lines.{max_lines}
 import snippets/doc/necessary_file.{is_necessary_files_text_check}
 import snippets/doc/no_dev_modules.{no_dev_modules}
@@ -735,6 +736,19 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(expected)
         |> or_fail_with("Expected LICENCE")
+      }),
+      it("finds the fence of a guide that names no language", fn() {
+        // Arrange
+        let expected = [7]
+
+        // Act
+        let lines = get_example_lines()
+
+        // Assert
+        lines
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the fence on line 7")
       }),
       it("calls a check with no path a check of texts", fn() {
         // Arrange

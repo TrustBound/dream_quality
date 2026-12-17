@@ -214,6 +214,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of patterns that names no file, and a text that is not UTF-8, has a zero
   byte or has more than 1,000,000 bytes stop the run with exit code 2.
   `get_text_paths` gives the paths of a rule.
+- `dream_quality/markdown`: `parse_markdown` gives the headings, code
+  fences, HTML comments and other lines of a Markdown text, each with its
+  line. It knows a fence inside a longer fence, tildes, an indent and
+  Windows line ends.
 - The test kit compares a problem about a whole file with
   `create_expected_file_problem(path:, message:)`.
 - `TextsSetting`, with `create_texts_setting`, `set_texts` and

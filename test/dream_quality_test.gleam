@@ -13,6 +13,7 @@ import dream_quality/failure_message_test
 import dream_quality/fix_command_test
 import dream_quality/init_test
 import dream_quality/input_test
+import dream_quality/markdown_test
 import dream_quality/position_test
 import dream_quality/reporter_test
 import dream_quality/reporters_test
@@ -86,6 +87,7 @@ pub fn main() {
     snippets_test.tests(),
     standards_test.tests(),
     text_rule_test.tests(),
+    markdown_test.tests(),
   ])
   |> default_timeout_ms(60_000)
   |> progress_reporter(progress.new())
