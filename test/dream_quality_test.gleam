@@ -30,6 +30,7 @@ import dream_quality/module_doc_test
 import dream_quality/name_words_test
 import dream_quality/no_anonymous_logic_test
 import dream_quality/no_assert_test
+import dream_quality/no_compared_bool_test
 import dream_quality/no_copied_function_test
 import dream_quality/no_echo_test
 import dream_quality/no_error_discard_test
@@ -39,6 +40,7 @@ import dream_quality/no_get_from_storage_test
 import dream_quality/no_hidden_unused_parameter_test
 import dream_quality/no_kept_capture_test
 import dream_quality/no_let_assert_test
+import dream_quality/no_lost_assertion_test
 import dream_quality/no_module_and_folder_test
 import dream_quality/no_module_prefix_test
 import dream_quality/no_needless_qualification_test
@@ -48,6 +50,7 @@ import dream_quality/no_panic_test
 import dream_quality/no_property_without_get_test
 import dream_quality/no_todo_test
 import dream_quality/nolint_test
+import dream_quality/one_matcher_per_file_test
 import dream_quality/order_in_file_test
 import dream_quality/position_test
 import dream_quality/reporters_test
@@ -61,6 +64,7 @@ import dream_quality/sample_test
 import dream_quality/sarif_test
 import dream_quality/settings_test
 import dream_quality/snippets_test
+import dream_quality/test_file_for_module_test
 import dream_quality/text_rule_test
 import dream_quality/type_doc_test
 import dream_test/coverage.{
@@ -75,6 +79,10 @@ pub fn main() {
   runner.new([
     cli_test.tests(),
     rule_examples_test.tests(),
+    test_file_for_module_test.tests(),
+    one_matcher_per_file_test.tests(),
+    no_compared_bool_test.tests(),
+    no_lost_assertion_test.tests(),
     forbidden_imports_test.tests(),
     no_needless_qualification_test.tests(),
     internal_folders_test.tests(),

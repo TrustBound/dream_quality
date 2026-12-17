@@ -21,6 +21,10 @@ import dream_quality/rules/names.{
   banned_first_words, banned_words, name_words, no_get_from_storage,
   no_property_without_get,
 }
+import dream_quality/rules/tests.{
+  no_compared_bool, no_lost_assertion, one_matcher_per_file,
+  test_file_for_module,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -669,6 +673,95 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(get_shown_report("forbidden_imports", 1))
       |> or_fail_with("Expected forbidden_imports.txt with exit code 1")
+    }),
+    it("shows the report of the example of Tests.NoLostAssertion", fn() {
+      // Arrange
+      let rule =
+        no_lost_assertion(assertions: ["dream_test/matchers.or_fail_with"])
+
+      // Act
+      let report =
+        get_example_report(
+          "no_lost_assertion",
+          files: [
+            #(
+              "test/no_lost_assertion_test.gleam",
+              "no_lost_assertion.gleam.txt",
+            ),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_lost_assertion", 1))
+      |> or_fail_with("Expected no_lost_assertion.txt with exit code 1")
+    }),
+    it("shows the report of the example of Tests.NoComparedBool", fn() {
+      // Arrange
+      let rule =
+        no_compared_bool(matchers: ["dream_test/matchers.be_true"], steps: [
+          "dream_test/matchers.should",
+        ])
+
+      // Act
+      let report =
+        get_example_report(
+          "no_compared_bool",
+          files: [
+            #("test/no_compared_bool_test.gleam", "no_compared_bool.gleam"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_compared_bool", 1))
+      |> or_fail_with("Expected no_compared_bool.txt with exit code 1")
+    }),
+    it("shows the report of the example of Tests.OneMatcherPerFile", fn() {
+      // Arrange
+      let rule = one_matcher_per_file(type_name: "dream_test/types.MatchResult")
+
+      // Act
+      let report =
+        get_example_report(
+          "one_matcher_per_file",
+          files: [#("test/matchers/first.gleam", "one_matcher_per_file.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("one_matcher_per_file", 1))
+      |> or_fail_with("Expected one_matcher_per_file.txt with exit code 1")
+    }),
+    it("shows the report of the example of Tests.TestFileForModule", fn() {
+      // Arrange
+      let rule = test_file_for_module()
+
+      // Act
+      let report =
+        get_example_report(
+          "test_file_for_module",
+          files: [
+            #("src/shop/cart.gleam", "test_file_for_module.gleam"),
+            #(
+              "test/shop/price_test.gleam",
+              "test_file_for_module_price_test.gleam",
+            ),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("test_file_for_module", 1))
+      |> or_fail_with("Expected test_file_for_module.txt with exit code 1")
     }),
   ])
 }

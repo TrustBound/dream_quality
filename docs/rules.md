@@ -46,6 +46,10 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Modules.InternalFolders`](#modulesinternalfolders) | A module directly in `<package>/internal/` | None |
 | [`Imports.NoNeedlessQualification`](#importsnoneedlessqualification) | A name written with its module, as `list.map`, when no other name clashes | None |
 | [`Imports.Forbidden`](#importsforbidden) | An import of a module that matches a pattern of `modules` | `modules`, patterns of module names |
+| [`Tests.NoLostAssertion`](#testsnolostassertion) | An assertion whose result a test throws away | `assertions`, the functions that end an assertion |
+| [`Tests.NoComparedBool`](#testsnocomparedbool) | A matcher of `Bool` that gets a comparison, as `a == b` | `matchers` and `steps`, functions |
+| [`Tests.OneMatcherPerFile`](#testsonematcherperfile) | A second matcher in a file | `type_name`, the result type of a matcher |
+| [`Tests.TestFileForModule`](#teststestfileformodule) | A public module with a public function and no test file of the same name | None |
 
 These four rules are on from the start. Each one reports a `nolint` comment that a reviewer cannot trust:
 
@@ -1633,6 +1637,164 @@ test/shop/cart_test.gleam:2:1: [Imports.Forbidden] this file imports shop/intern
 ```
 
 In a pattern, `*` stands for one part of the name and `**` for any number of parts, also none. So `*/internal/**` matches `shop/internal` and `shop/internal/codec/price`. Give the rule an include to say which files it checks. The example is in a text file, because its modules do not exist.
+
+## Tests.NoLostAssertion
+
+- **Turn it on when** your test package gives the result of an assertion as a value, so that a lost result can never fail.
+- **Leave it off when** your assertions crash on failure, so a result is never lost.
+- **Add it:** `no_lost_assertion(assertions: ["dream_test/matchers.or_fail_with"])`, from `dream_quality/rules/tests`
+
+### A lost assertion <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_lost_assertion.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/types.{type AssertionResult}
+
+/// Flagged: the first result is thrown away, so it can never fail.
+pub fn adds() -> Result(AssertionResult, String) {
+  1 + 1
+  |> should
+  |> be_equal(2)
+  |> or_fail_with("Expected 2")
+  2 + 2
+  |> should
+  |> be_equal(4)
+  |> or_fail_with("Expected 4")
+}
+```
+
+### The report for the lost assertion <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_lost_assertion.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Tests.NoLostAssertion, 1 error
+test/no_lost_assertion_test.gleam:6:3: [Tests.NoLostAssertion] the result of this assertion is thrown away, so it can never fail the test: make it the last line of the test, and move the other check into a test of its own
+
+1 problem.
+```
+
+An assertion is lost when a line follows it in the same block, or when `let _` takes it. Gleam warns about the first form when the result is a `Result`, so the example is in a text file. It does not warn about `let _`, or when a team does not read the warnings. The rule finds the function of the list through the module name, an alias, an imported name, and a step of a pipe. An assertion that a `let` keeps with a name gets no report.
+
+## Tests.NoComparedBool
+
+- **Turn it on when** your team wants a failed test to show both values.
+- **Leave it off when** your test package has no matchers that compare values.
+- **Add it:** `no_compared_bool(matchers: ["dream_test/matchers.be_true"], steps: ["dream_test/matchers.should"])`, from `dream_quality/rules/tests`
+
+### A compared Bool and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_compared_bool.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_test/matchers.{be_equal, be_true, or_fail_with, should}
+import dream_test/types.{type AssertionResult}
+
+/// Flagged: on failure, the test shows only False.
+pub fn adds() -> Result(AssertionResult, String) {
+  { 1 + 1 == 2 }
+  |> should
+  |> be_true
+  |> or_fail_with("Expected 2")
+}
+
+/// Passes: on failure, the test shows the value.
+pub fn adds_with_values() -> Result(AssertionResult, String) {
+  1 + 1
+  |> should
+  |> be_equal(2)
+  |> or_fail_with("Expected 2")
+}
+```
+
+### The report for the compared Bool <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_compared_bool.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Tests.NoComparedBool, 1 error
+test/no_compared_bool_test.gleam:6:3: [Tests.NoComparedBool] be_true gets a comparison, so a failure shows only True or False: give the values to a matcher that compares them, and that shows both
+
+1 problem.
+```
+
+`matchers` are the matchers of `Bool`. `steps` are the functions that pass the value on to the matcher. The rule follows the pipe back through the steps, and reports a comparison at its start: `==`, `!=`, `<`, `>`, `<=` or `>=`, alone or joined with `&&` or `||`. A function that gives a `Bool` gets no report, because the test has no other values to show.
+
+## Tests.OneMatcherPerFile
+
+- **Turn it on when** your team keeps each custom matcher in a file of its own, so that other tests find it.
+- **Leave it off when** your team keeps related matchers together.
+- **Add it:** `one_matcher_per_file(type_name: "dream_test/types.MatchResult")`, from `dream_quality/rules/tests`
+
+### Two matchers in one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/one_matcher_per_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
+
+/// The first item of a list.
+pub fn extract_first(result: MatchResult(List(Int))) -> MatchResult(Int) {
+  case result {
+    MatchOk([first, ..]) -> MatchOk(first)
+    MatchOk([]) -> MatchOk(0)
+    MatchFailed(failure) -> MatchFailed(failure)
+  }
+}
+
+/// Flagged: a second matcher in the file.
+pub fn extract_second(result: MatchResult(List(Int))) -> MatchResult(Int) {
+  case result {
+    MatchOk([_, second, ..]) -> MatchOk(second)
+    MatchOk(_) -> MatchOk(0)
+    MatchFailed(failure) -> MatchFailed(failure)
+  }
+}
+```
+
+### The report for the second matcher <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/one_matcher_per_file.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Tests.OneMatcherPerFile, 1 error
+test/matchers/first.gleam:13:1: [Tests.OneMatcherPerFile] this file has the matcher extract_first at line 4 already: move extract_second into a file of its own
+
+1 problem.
+```
+
+A matcher is a public function that takes the type and returns it. The rule finds the type through its module, so a type with the same name from another module does not count. It reports each matcher after the first one.
+
+## Tests.TestFileForModule
+
+- **Turn it on when** your team tests each module in a file of the same name, so that a reader finds the tests.
+- **Leave it off when** your team groups tests by behavior, not by module.
+- **Add it:** `test_file_for_module()`, from `dream_quality/rules/tests`
+
+### A module with no test file: `src/shop/cart.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/test_file_for_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: no file test/shop/cart_test.gleam.
+pub fn get_total(prices: List(Int)) -> Int {
+  case prices {
+    [] -> 0
+    [price, ..rest] -> price + get_total(rest)
+  }
+}
+```
+
+### A module with no test file: `test/shop/price_test.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/test_file_for_module_price_test.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn main() -> Nil {
+  Nil
+}
+```
+
+### The report for the module <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/test_file_for_module.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Tests.TestFileForModule, 1 error
+src/shop/cart.gleam:1:1: [Tests.TestFileForModule] this module has a public function, and no test file test/shop/cart_test.gleam: add the tests of the module there
+
+1 problem.
+```
+
+The rule reads all files at one time, so its input is always all files, and the paths of the run must hold the tests. A module under `<package>/internal/` is hidden, and a module with only types or constants has nothing to call, so they need no test file.
+
+## The rules of the exceptions
+
+These four rules check the `nolint` comments, and each new standards has them. An exception hides a problem, so each one must name a real rule, give its reason, and still cover a problem. Each rule is a rule like all others: change one with `set_rule`, such as `set_rule(unused() |> set_severity(Warn))`, or turn it off with `set_severity(Off)`, as [the configuration guide](guides/configuration.md#the-rules-of-the-exceptions) shows. [The exceptions guide](guides/exceptions.md#when-an-exception-is-a-problem) shows the message of each rule.
 
 ## Exceptions.NoReason
 

@@ -1,0 +1,4 @@
+Tests.TestFileForModule, 1 error
+src/shop/cart.gleam:1:1: [Tests.TestFileForModule] this module has a public function, and no test file test/shop/cart_test.gleam: add the tests of the module there
+
+1 problem.

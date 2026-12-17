@@ -1,0 +1,14 @@
+import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/types.{type AssertionResult}
+
+/// Flagged: the first result is thrown away, so it can never fail.
+pub fn adds() -> Result(AssertionResult, String) {
+  1 + 1
+  |> should
+  |> be_equal(2)
+  |> or_fail_with("Expected 2")
+  2 + 2
+  |> should
+  |> be_equal(4)
+  |> or_fail_with("Expected 4")
+}
