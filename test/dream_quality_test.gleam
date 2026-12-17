@@ -53,6 +53,7 @@ import dream_quality/sample_parity_test
 import dream_quality/sample_test
 import dream_quality/sarif_test
 import dream_quality/settings_test
+import dream_quality/skipped_folders_test
 import dream_quality/snippets_test
 import dream_quality/standards_document_test
 import dream_quality/standards_test
@@ -100,6 +101,7 @@ pub fn main() {
     exclude_pattern_test.tests(),
     imports_test.tests(),
     local_time_test.tests(),
+    skipped_folders_test.tests(),
     init_test.tests(),
     exceptions_test.tests(),
     git_test.tests(),

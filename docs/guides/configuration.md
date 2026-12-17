@@ -153,6 +153,8 @@ A rule of the exceptions reports only on a file that it covers, and only when it
 
 Patterns are relative to the package root. `*` matches within one folder name, and `**` matches any number of folders, also none.
 
+The tool never reads the folders of outputs and dependencies: `build`, `_build`, `ebin`, `gen`, `deps`, `node_modules` and `.git`, at any depth, except under the folders `src`, `test` and `dev` beside a `gleam.toml`, where Gleam compiles each module. It does not follow a link to a folder. A path that you give to `set_paths` or on the command line is read, also inside such a folder, but the walk below it skips them again.
+
 ### What the run checks first
 
 The compiler cannot check everything. Before it reads a file, the run checks the rules. Each problem is a diagnostic with exit code 2:

@@ -52,6 +52,7 @@ import dream_quality/internal/exceptions/file_exceptions.{
 import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files
+import dream_quality/internal/files/skipped_folders.{Read, Skipped, get_place}
 import dream_quality/internal/files/text_walk.{walk_package}
 import dream_quality/internal/fix/runner.{type FixFlags, FixFlags, run_fixes}
 import dream_quality/internal/messages/commit_exceptions.{
@@ -1140,7 +1141,7 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
     get_target_paths(run, targets)
     |> list.map(get_canonical_path)
     |> unique
-  let expansion = files.get_target_files(resolved)
+  let expansion = files.get_target_files(resolved, root: run.root)
   let walked = get_walked_files(run)
   let package_files =
     walked.files
@@ -1301,7 +1302,10 @@ fn find_problems(run: PackageRun, targets: List(String)) -> Found {
         package_files:,
       ),
       lint.diagnostics,
-    ]),
+    ])
+      // The walk of the Gleam files and the walk of the texts can each
+      // meet the same path that they cannot read.
+      |> unique,
     rules: filter_map(outcome.rules, create_rule_result(_, run.rules)),
   )
 }
@@ -1630,7 +1634,7 @@ fn join_to_root(root: String, path: String) -> String {
 /// Otherwise the run reads only the files that it reports on.
 fn get_walked_files(run: PackageRun) -> Expansion {
   case needs_walk(run) {
-    True -> files.get_files(run.root)
+    True -> files.get_files(run.root, root: run.root)
     False -> Expansion(files: [], diagnostics: [])
   }
 }
@@ -2075,10 +2079,33 @@ fn create_missing_text_diagnostic(path: String, run: PackageRun) -> Diagnostic {
   Diagnostic(
     path: path,
     place: None,
-    message: "no such file, and "
-      <> join(names, ", ")
-      <> " reads it: add the file, or change the paths of the rule",
+    message: get_missing_text_message(path, run:, names: join(names, ", ")),
   )
+}
+
+/// A file in a folder of outputs or dependencies is there, but the tool
+/// never reads it, so the message names the folder.
+fn get_missing_text_message(
+  path: String,
+  run run: PackageRun,
+  names names: String,
+) -> String {
+  case get_place(root: run.root, folders: drop_last(string.split(path, "/"))) {
+    Skipped(folder) ->
+      "the tool never reads the folders of outputs and dependencies, such as "
+      <> folder
+      <> ", and "
+      <> names
+      <> " reads this file: move the file, or change the paths of the rule"
+    Read(_) ->
+      "no such file, and "
+      <> names
+      <> " reads it: add the file, or change the paths of the rule"
+  }
+}
+
+fn drop_last(segments: List(String)) -> List(String) {
+  list.take(segments, list.length(segments) - 1)
 }
 
 fn names_text(rule: Rule, path: String) -> Bool {

@@ -1,10 +1,13 @@
 //// The files of a package for the checks of texts: each file under the
 //// root, also in hidden folders, except in the folders of outputs and of
-//// dependencies. A link to a folder is not followed, so a circle cannot
+//// dependencies that `skipped_folders` names. A link to a folder is not followed, so a circle cannot
 //// happen. The tool does not read `.gitignore`, so the same folder gives
 //// the same files with Git and without it.
 
-import gleam/list.{append, contains, fold, map, sort}
+import dream_quality/internal/files/skipped_folders.{
+  is_package_root, is_skipped_folder, is_source_folder, needs_root_check,
+}
+import gleam/list.{append, fold, map, sort}
 import gleam/result.{map as map_result, unwrap}
 import gleam/string.{compare}
 import simplifile.{
@@ -12,38 +15,48 @@ import simplifile.{
   is_file, link_info, read_directory,
 }
 
-/// The folders that a walk never enters, at any depth: outputs and
-/// dependencies.
-const never_folders = [
-  "build", "ebin", "gen", "_build", "deps", "node_modules", ".git",
-]
-
 /// The files that a walk found, as paths relative to the root, and each
 /// folder that it could not read, with the reason.
 pub type Walked {
   Walked(paths: List(String), unread: List(#(String, FileError)))
 }
 
-/// One entry of a folder: where it is, its path from the root, and its
-/// name.
+/// One entry of a folder: where it is, its path from the root, its name,
+/// and whether it is in a source folder of the package.
 type Entry {
-  Entry(full: String, path: String, name: String)
+  Entry(full: String, path: String, name: String, in_source: Bool)
+}
+
+/// A folder of the walk: where it is, its path from the root, and whether
+/// it is in a source folder of the package.
+type Folder {
+  Folder(full: String, relative: String, in_source: Bool)
 }
 
 /// Walks the package from its root. The paths are in order.
 pub fn walk_package(root: String) -> Walked {
-  let walked = walk_folder(root, relative: "")
+  let walked = walk_folder(Folder(full: root, relative: "", in_source: False))
   Walked(..walked, paths: sort(walked.paths, compare))
 }
 
-fn walk_folder(folder: String, relative relative: String) -> Walked {
-  case read_directory(at: folder) {
-    Ok(entries) ->
-      entries
-      |> map(walk_entry(_, folder:, relative:))
-      |> fold(Walked([], []), add_walked)
-    Error(cause) -> Walked([], [#(folder, cause)])
+fn walk_folder(folder: Folder) -> Walked {
+  case read_directory(at: folder.full) {
+    Ok(entries) -> walk_entries(folder, entries)
+    Error(cause) -> Walked([], [#(folder.full, cause)])
   }
+}
+
+/// The entries of a folder. When an entry is named `src`, `test` or
+/// `dev`, the walk checks for a `gleam.toml` first; a check that fails is
+/// an unread file, and the folder counts as no package root.
+fn walk_entries(folder: Folder, entries: List(String)) -> Walked {
+  let #(is_root, unread) = case needs_root_check(entries, folder.in_source) {
+    False -> #(False, [])
+    True -> check_root(folder.full)
+  }
+  entries
+  |> map(walk_entry(_, folder:, is_root:))
+  |> fold(Walked([], unread), add_walked)
 }
 
 fn add_walked(total: Walked, walked: Walked) -> Walked {
@@ -53,13 +66,27 @@ fn add_walked(total: Walked, walked: Walked) -> Walked {
   )
 }
 
+fn check_root(folder: String) -> #(Bool, List(#(String, FileError))) {
+  case is_package_root(folder) {
+    Ok(is_root) -> #(is_root, [])
+    Error(cause) -> #(False, [#(folder <> "/gleam.toml", cause)])
+  }
+}
+
 fn walk_entry(
   name: String,
-  folder folder: String,
-  relative relative: String,
+  folder folder: Folder,
+  is_root is_root: Bool,
 ) -> Walked {
-  let full = folder <> "/" <> name
-  let entry = Entry(full:, path: join_relative(relative, name), name:)
+  let full = folder.full <> "/" <> name
+  let in_source =
+    is_source_folder(
+      name,
+      parent_in_source: folder.in_source,
+      parent_is_root: is_root,
+    )
+  let entry =
+    Entry(full:, path: join_relative(folder.relative, name), name:, in_source:)
   link_info(full)
   |> map_result(file_info_type)
   |> unwrap(Other)
@@ -79,9 +106,14 @@ fn walk_kind(kind: FileType, entry: Entry) -> Walked {
 }
 
 fn walk_child_folder(entry: Entry) -> Walked {
-  case contains(never_folders, entry.name) {
+  case is_skipped_folder(entry.name, in_source: entry.in_source) {
     True -> Walked([], [])
-    False -> walk_folder(entry.full, relative: entry.path)
+    False ->
+      walk_folder(Folder(
+        full: entry.full,
+        relative: entry.path,
+        in_source: entry.in_source,
+      ))
   }
 }
 

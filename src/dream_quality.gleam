@@ -2924,7 +2924,8 @@ pub fn get_text_files(texts: Texts) -> List(TextFile) {
 /// of files that the check does not read, such as images.
 ///
 /// Returns each path one time, in order. The run never looks in `build`,
-/// `ebin`, `gen`, `_build`, `deps`, `node_modules` or `.git`.
+/// `ebin`, `gen`, `_build`, `deps`, `node_modules` or `.git`, except
+/// under the folders `src`, `test` and `dev` beside a `gleam.toml`.
 ///
 /// ### Report a file that does not exist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/necessary_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///

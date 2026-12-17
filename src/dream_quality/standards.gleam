@@ -257,6 +257,12 @@ pub fn validate_standards(
 /// Returns the standards with the new paths, relative to the package root.
 /// Paths on the command line replace them.
 ///
+/// The tool never reads the folders of outputs and dependencies: `build`,
+/// `_build`, `ebin`, `gen`, `deps`, `node_modules` and `.git`, except under
+/// the folders `src`, `test` and `dev` beside a `gleam.toml`. A path that
+/// you give here is read, also inside such a folder, but the walk below it
+/// skips them again.
+///
 /// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam

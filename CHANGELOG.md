@@ -394,3 +394,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Git.PullRequestLabel` check the title and the headings of a commit,
   the prefix of a branch and the labels of a pull request. `Message` has
   the new field `labels`, which the file of `--pull-request` fills.
+- Each search for files, of Gleam files, Erlang files and texts, skips
+  the same folders of outputs and dependencies: `build`, `_build`,
+  `ebin`, `gen`, `deps`, `node_modules` and `.git`, at any depth, except
+  under `src`, `test` and `dev` beside a `gleam.toml`. No walk follows a
+  link to a folder.
