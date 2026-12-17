@@ -607,6 +607,126 @@ pub fn tests() -> TestSuite {
         |> be_equal(Error(NoPublicFile("Api.NoTextError")))
         |> or_fail_with("Expected the kit to say that the rule saw nothing")
       }),
+      it("names the message of a sample with no public module", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "test/shop_test.gleam",
+            source: "pub fn charge() -> Result(Int, String) {\n  Ok(1)\n}\n",
+          )
+
+        // Act
+        let result =
+          run_rule(sample, no_text_error())
+          |> map(fn(_run) { "ran" })
+          |> map_error(fn(error) { format_mismatch(NotRun(error)) })
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: Api.NoTextError reads the types of the public API, and no file of the sample that it covers is a public module under src: put the code in a public module",
+        ))
+        |> or_fail_with("Expected the message of NoPublicFile")
+      }),
+      it("compiles a sample whose two packages need the same package", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop.gleam",
+            source: "import gleam/json\nimport gleam/option.{type Option}\n\npub fn encode(count: Option(Int)) -> json.Json {\n  json.nullable(count, json.int)\n}\n\npub fn find() -> Result(Int, Nil) {\n  Error(Nil)\n}\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, no_nil_error())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn find",
+            message: "find returns a Result with a Nil error: give an Option when nothing is found, or an error type",
+          ),
+        ])
+        |> or_fail_with("Expected the problem of find")
+      }),
+    ]),
+    // The places of a hidden type that the other groups do not reach.
+    group("more places of a hidden type", [
+      it("names a field with no label by its place", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop.gleam",
+            source: "import shop/internal/money\n\npub type Order {\n  Order(Int, money.Money)\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/money.gleam",
+            source: "pub type Money {\n  Money(cents: Int)\n}\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, no_hidden_type())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub type Order",
+            message: "the field 2 of the constructor Order shows the hidden type shop/internal/money.Money: declare the type in a public module, or keep the item out of the public API",
+          ),
+        ])
+        |> or_fail_with("Expected the field 2 of Order")
+      }),
+      it(
+        "reports a type with @internal in a module that has a type alias",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "src/shop.gleam",
+              source: "pub type Count =\n  Int\n\n@internal\npub type Secret {\n  Secret(code: Int)\n}\n\npub fn reveal() -> Secret {\n  Secret(1)\n}\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, no_hidden_type())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "pub fn reveal",
+              message: "reveal shows the hidden type shop.Secret: declare the type in a public module, or keep the item out of the public API",
+            ),
+          ])
+          |> or_fail_with("Expected the type with @internal")
+        },
+      ),
+      it("reports a function with another attribute than @target", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop.gleam",
+            source: "@deprecated(\"use read\")\npub fn parse(text: String) -> Result(Int, String) {\n  Ok(1)\n}\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, no_text_error())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn parse",
+            message: "parse returns a Result with a String error: give the error a type with one constructor for each case",
+          ),
+        ])
+        |> or_fail_with("Expected the deprecated function")
+      }),
     ]),
   ])
 }

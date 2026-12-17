@@ -17,9 +17,9 @@ import dream_quality/internal/types/definitions.{
 import dream_quality/types.{
   type Constructor, type Parameter, type PublicAlias, type PublicConstant,
   type PublicFunction, type PublicType, type PublicTypes, type Type, Function,
-  Named, get_aliases, get_constants, get_custom_types, get_functions,
-  get_modules, get_package_name, get_target, has_module, has_public_type,
-  is_prelude_type, walk_named_types,
+  Named, Tuple, Variable, get_aliases, get_constants, get_custom_types,
+  get_functions, get_modules, get_package_name, get_target, has_module,
+  has_public_type, is_prelude_type,
 }
 import glance.{type Span}
 import gleam/int
@@ -488,29 +488,39 @@ fn create_hidden_problem(hidden: Hidden) -> Result(ItemProblem, Nil) {
 /// have, each one time, as `module.Name`.
 fn get_hidden_names(all: List(Type), types: PublicTypes) -> List(String) {
   all
-  |> flat_map(walk_named_types)
+  |> flat_map(get_named_parts)
   |> filter(is_hidden(_, types))
-  |> map(format_type_name)
+  |> map(format_named_part)
   |> unique
 }
 
-fn is_hidden(type_: Type, types: PublicTypes) -> Bool {
+/// A named type inside a type, with its package.
+type NamedPart {
+  NamedPart(package: String, module: String, name: String)
+}
+
+/// Each named type inside a type, the type itself first.
+fn get_named_parts(type_: Type) -> List(NamedPart) {
   case type_ {
-    Named(package:, module:, name:, ..) ->
-      package == get_package_name(types)
-      && !has_public_type(types, module:, name:)
-    _ -> False
+    Named(package:, module:, name:, parameters:) -> [
+      NamedPart(package:, module:, name:),
+      ..flat_map(parameters, get_named_parts)
+    ]
+    Function(parameters:, return:) ->
+      flat_map([return, ..parameters], get_named_parts)
+    Tuple(elements:) -> flat_map(elements, get_named_parts)
+    Variable(..) -> []
   }
 }
 
-fn format_type_name(type_: Type) -> String {
-  case type_ {
-    Named(module:, name:, ..) -> module <> "." <> name
-    _ -> ""
-  }
+fn is_hidden(part: NamedPart, types: PublicTypes) -> Bool {
+  part.package == get_package_name(types)
+  && !has_public_type(types, module: part.module, name: part.name)
 }
 
-// --- Api.SharedError --------------------------------------------------------
+fn format_named_part(part: NamedPart) -> String {
+  part.module <> "." <> part.name
+}
 
 fn find_unshared_errors(
   files: Files,
@@ -545,8 +555,8 @@ fn gives_shared(types: PublicTypes, shared: List(String)) -> Bool {
 
 fn returns_shared(function: PublicFunction, shared: List(String)) -> Bool {
   function.return
-  |> walk_named_types
-  |> map(format_type_name)
+  |> get_named_parts
+  |> map(format_named_part)
   |> any(contains(shared, _))
 }
 
@@ -557,13 +567,15 @@ fn get_own_error_problem(
 ) -> Result(ItemProblem, Nil) {
   let own = get_package_name(types)
   case get_error_type(function.return) {
-    Ok(Named(package:, ..) as error) if package == own ->
+    Ok(Named(package:, module:, name:, ..)) if package == own ->
       Ok(ItemProblem(
         FunctionItem,
         function.name,
         function.name
           <> " returns the error type "
-          <> format_type_name(error)
+          <> module
+          <> "."
+          <> name
           <> ", and no public function of the package gives "
           <> join(shared, ", ")
           <> ": add a public function that maps the error to it",

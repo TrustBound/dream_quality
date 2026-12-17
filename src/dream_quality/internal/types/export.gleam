@@ -2,6 +2,7 @@
 //// that it writes. The file goes into the `build` folder of the package
 //// under a name that no other run uses, and the reader deletes it.
 
+import dream_quality/internal/cli/files.{get_canonical_path}
 import dream_quality/internal/types/interface_file.{parse_interface}
 import dream_quality/types.{
   type PublicTypes, type TypesError, ExportFailed, ExportUnreadable,
@@ -55,8 +56,7 @@ fn remove_root(error: TypesError, root: String) -> TypesError {
 fn get_full_path(root: String) -> String {
   case root {
     "/" <> _ -> root
-    "." -> get_cwd()
-    _ -> get_cwd() <> "/" <> root
+    _ -> get_canonical_path(get_cwd() <> "/" <> root)
   }
 }
 
