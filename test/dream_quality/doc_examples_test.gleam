@@ -9,6 +9,8 @@ import dream_quality.{
 }
 import dream_quality/internal/cli
 import dream_quality/reporter
+import dream_quality/rules/names.{no_module_prefix}
+import dream_quality/sample.{get_problems, run_rule, validate_problems}
 import dream_quality/severity.{Warn}
 import dream_quality/standards
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
@@ -30,6 +32,7 @@ import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/few_modules.{few_modules}
 import snippets/doc/lint_copy.{get_problem_paths}
 import snippets/doc/lint_package.{lint_with_context}
+import snippets/doc/lint_sources.{lint_unsaved}
 import snippets/doc/list_settings.{list_settings}
 import snippets/doc/max_lines.{max_lines}
 import snippets/doc/no_dev_modules.{no_dev_modules}
@@ -38,6 +41,13 @@ import snippets/doc/pick_rules.{get_rules}
 import snippets/doc/positions.{get_positions}
 import snippets/doc/rule_copy.{get_parameter_rules}
 import snippets/doc/rule_run_settings.{get_rule_run_settings}
+import snippets/doc/sample_assert.{reports_a_name_that_repeats_the_module_test}
+import snippets/doc/sample_one_file.{create_cart_sample}
+import snippets/doc/sample_problems.{show_nested_case}
+import snippets/doc/sample_run.{validate_cart_total}
+import snippets/doc/sample_two_files.{
+  create_cart_and_test_sample, expect_source_problem,
+}
 import snippets/doc/standards_settings.{get_standards_settings}
 import snippets/doc/strict_standards.{get_strict_standards}
 import snippets/doc/team_reporter.{
@@ -548,6 +558,96 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal("count")
         |> or_fail_with("Expected the name count")
+      }),
+    ]),
+    group("testing a rule", [
+      it("lints code that is not saved", fn() {
+        // Arrange
+        let text =
+          "pub fn get_total(a, b) {\n  case a {\n    _ -> case b { _ -> 1 }\n  }\n}\n"
+
+        // Act
+        let names = list.flat_map(lint_unsaved(text), get_outcome_rule_names)
+
+        // Assert
+        names
+        |> should
+        |> be_equal(["Lint.NoNestedCase"])
+        |> or_fail_with("Expected the nested case of the text")
+      }),
+      it("passes the example of a sample with its problem", fn() {
+        // Arrange
+        let check = validate_cart_total
+
+        // Act
+        let outcome = check()
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected the example to pass")
+      }),
+      it("passes the expected problem of one of two files", fn() {
+        // Arrange
+        let sample = create_cart_and_test_sample()
+
+        // Act
+        let outcome =
+          sample
+          |> run_rule(no_module_prefix())
+          |> validate_problems([expect_source_problem()])
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected the problem of the source module only")
+      }),
+      it("shows the problems of a run", fn() {
+        // Arrange
+        let show = show_nested_case
+
+        // Act
+        let text = show()
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Ok(
+          "src/shop/cart.gleam:3:10  case b { _ -> 1 }\n    case nested inside case, factor it into a helper",
+        ))
+        |> or_fail_with("Expected the place, the code and the message")
+      }),
+      it("passes the example with plain assert", fn() {
+        // Arrange
+        let test_function = reports_a_name_that_repeats_the_module_test
+
+        // Act
+        let outcome = test_function()
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Nil)
+        |> or_fail_with("Expected the assert to hold")
+      }),
+      it("makes a sample of one file", fn() {
+        // Arrange
+        let sample = create_cart_sample()
+
+        // Act
+        let outcome =
+          sample
+          |> run_rule(no_module_prefix())
+          |> result.map(get_problems)
+          |> result.map(list.length)
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Ok(1))
+        |> or_fail_with("Expected the one problem of the sample")
       }),
     ]),
   ])

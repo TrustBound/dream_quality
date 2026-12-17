@@ -16,11 +16,11 @@ import fixtures/packages.{create_package_with}
 import fixtures/rule_sets.{get_core_rules}
 import gleam/list
 import gleam/result
-import snippets/custom_rule.{long_function_name}
 import snippets/lint_one_file.{get_rule_names_in_file}
 import snippets/no_float_total.{no_float_total}
 import snippets/rule_copies.{get_standards_with_copies}
 import snippets/team_command.{get_team_standards}
+import team/long_function_name.{long_function_name}
 
 const nested_source =
   "pub fn grade(score: Int) -> String {

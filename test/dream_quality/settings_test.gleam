@@ -14,6 +14,7 @@ import dream_quality.{
 }
 import dream_quality/rules/code.{few_parameters, no_nested_case}
 import dream_quality/rules/names.{no_module_prefix}
+import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -27,9 +28,8 @@ import fixtures/rules.{limit_rule, limit_setting, size_setting}
 import fixtures/snapshots
 import gleam/list
 import matchers/exit_code.{exit_code}
-import matchers/lint_with.{lint_with}
+import matchers/have_problems.{have_problems}
 import matchers/output.{output}
-import matchers/problem_messages.{problem_messages}
 import matchers/run_cli_with.{run_cli_with, run_cli_with_standards}
 import matchers/sarif_value.{sarif_value}
 import snippets/all_files_rule.{tested_module}
@@ -121,24 +121,23 @@ pub fn tests() -> TestSuite {
       }),
       it("reports nothing when the depth covers every level", fn() {
         // Arrange
-        let snapshot = snapshots.create_snapshot([deep_source])
+        let snapshot = snapshots.create_kit_sample([deep_source])
 
         // Act
         let result =
           snapshot
-          |> should
-          |> lint_with([no_nested_case(max_depth: 3)])
+          |> run_rule(no_nested_case(max_depth: 3))
 
         // Assert
         result
-        |> problem_messages()
-        |> be_equal([])
+        |> should
+        |> have_problems([])
         |> or_fail_with("Expected three levels to pass a depth of 3")
       }),
       it("counts the levels of each function on its own", fn() {
         // Arrange: two functions, each with one case inside another.
         let snapshot =
-          snapshots.create_snapshot([
+          snapshots.create_kit_sample([
             nested_source,
             "\npub fn other(x: Int) -> Int {\n  case x {\n    1 -> case x {\n      _ -> 2\n    }\n    _ -> 3\n  }\n}\n",
           ])
@@ -146,13 +145,12 @@ pub fn tests() -> TestSuite {
         // Act
         let result =
           snapshot
-          |> should
-          |> lint_with([no_nested_case(max_depth: 2)])
+          |> run_rule(no_nested_case(max_depth: 2))
 
         // Assert
         result
-        |> problem_messages()
-        |> be_equal([])
+        |> should
+        |> have_problems([])
         |> or_fail_with(
           "Expected the depth of one function not to add to the other's",
         )
@@ -160,20 +158,19 @@ pub fn tests() -> TestSuite {
       it("counts a case in the subject of a case as one level down", fn() {
         // Arrange
         let snapshot =
-          snapshots.create_snapshot([
+          snapshots.create_kit_sample([
             "pub fn pick(x: Int) -> Int {\n  case case x { _ -> x } {\n    _ -> case x { _ -> 1 }\n  }\n}\n",
           ])
 
         // Act
         let result =
           snapshot
-          |> should
-          |> lint_with([no_nested_case(max_depth: 2)])
+          |> run_rule(no_nested_case(max_depth: 2))
 
         // Assert
         result
-        |> problem_messages()
-        |> be_equal([])
+        |> should
+        |> have_problems([])
         |> or_fail_with("Expected the subject and the clause each at level 2")
       }),
       it("refuses a depth of 0 before it reads a file", fn() {
@@ -246,55 +243,61 @@ pub fn tests() -> TestSuite {
       }),
       it("reports nothing when the most is the count", fn() {
         // Arrange
-        let snapshot = snapshots.create_snapshot([parameters_source])
+        let snapshot = snapshots.create_kit_sample([parameters_source])
 
         // Act
         let result =
           snapshot
-          |> should
-          |> lint_with([few_parameters(max_unlabelled: 3)])
+          |> run_rule(few_parameters(max_unlabelled: 3))
 
         // Assert
         result
-        |> problem_messages()
-        |> be_equal([])
+        |> should
+        |> have_problems([])
         |> or_fail_with("Expected 3 unlabelled parameters to pass a most of 3")
       }),
       it("reports every unlabelled parameter when the most is 0", fn() {
         // Arrange
-        let snapshot = snapshots.create_snapshot([parameters_source])
+        let snapshot = snapshots.create_kit_sample([parameters_source])
 
         // Act
         let result =
           snapshot
-          |> should
-          |> lint_with([few_parameters(max_unlabelled: 0)])
+          |> run_rule(few_parameters(max_unlabelled: 0))
 
         // Assert
         result
-        |> problem_messages()
-        |> be_equal([
-          "add has 3 parameters without a label, the most is 0: label them, or take a record",
-          "add_labelled has 1 parameters without a label, the most is 0: label them, or take a record",
-          "add_private has 3 parameters without a label, the most is 0: label them, or take a record",
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn add(a: Int, b: Int, c: Int) -> Int {",
+            message: "add has 3 parameters without a label, the most is 0: label them, or take a record",
+          ),
+          create_expected_problem(
+            at: "pub fn add_labelled(a: Int, to b: Int, and c: Int) -> Int {",
+            message: "add_labelled has 1 parameters without a label, the most is 0: label them, or take a record",
+          ),
+          create_expected_problem(
+            at: "fn add_private(a: Int, b: Int, c: Int) -> Int {",
+            message: "add_private has 3 parameters without a label, the most is 0: label them, or take a record",
+          ),
         ])
         |> or_fail_with("Expected the one unlabelled parameter to count at 0")
       }),
       it("leaves a function with no parameters alone at 0", fn() {
         // Arrange
         let snapshot =
-          snapshots.create_snapshot(["pub fn get_one() -> Int {\n  1\n}\n"])
+          snapshots.create_kit_sample(["pub fn get_one() -> Int {\n  1\n}\n"])
 
         // Act
         let result =
           snapshot
-          |> should
-          |> lint_with([few_parameters(max_unlabelled: 0)])
+          |> run_rule(few_parameters(max_unlabelled: 0))
 
         // Assert
         result
-        |> problem_messages()
-        |> be_equal([])
+        |> should
+        |> have_problems([])
         |> or_fail_with("Expected no problem for no parameters")
       }),
       it("refuses a negative most before it reads a file", fn() {
@@ -322,18 +325,22 @@ pub fn tests() -> TestSuite {
         fn() {
           // Arrange
           let snapshot =
-            snapshots.create_snapshot(["pub fn get_one() -> Int {\n  1\n}\n"])
+            snapshots.create_kit_sample(["pub fn get_one() -> Int {\n  1\n}\n"])
 
           // Act
           let result =
             snapshot
-            |> should
-            |> lint_with([limit_rule()])
+            |> run_rule(limit_rule())
 
           // Assert
           result
-          |> problem_messages()
-          |> be_equal(["limit 7, size 1"])
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "pub fn get_one() -> Int {",
+              message: "limit 7, size 1",
+            ),
+          ])
           |> or_fail_with("Expected the defaults of both settings")
         },
       ),
@@ -347,14 +354,18 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          snapshots.create_snapshot(["pub fn get_one() -> Int {\n  1\n}\n"])
-          |> should
-          |> lint_with([rule])
+          snapshots.create_kit_sample(["pub fn get_one() -> Int {\n  1\n}\n"])
+          |> run_rule(rule)
 
         // Assert
         result
-        |> problem_messages()
-        |> be_equal(["limit 5, size 4"])
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_one() -> Int {",
+            message: "limit 5, size 4",
+          ),
+        ])
         |> or_fail_with("Expected the last value of the limit")
       }),
       it("shows a setting set twice once, with the value the check reads", fn() {

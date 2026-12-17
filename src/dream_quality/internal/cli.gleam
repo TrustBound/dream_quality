@@ -28,6 +28,7 @@ import dream_quality/internal/report/explain
 import dream_quality/internal/report/sarif
 import dream_quality/internal/report/terminal
 import dream_quality/internal/report/usage
+import dream_quality/internal/rule_files
 import dream_quality/reporter.{type Reporter}
 import dream_quality/result.{
   type Diagnostic, type RuleResult, type RunResult, Diagnostic, RuleResult,
@@ -724,7 +725,7 @@ fn is_covered(
   run run: PackageRun,
 ) -> Bool {
   !list.any(standards.get_exclude(run.standards), glob.is_match(_, relative))
-  && !is_rule_out_of_scope(rule, relative)
+  && !rule_files.is_skipped(rule, relative)
 }
 
 fn create_uncovered_diagnostic(rule: Rule) -> Diagnostic {
@@ -784,16 +785,8 @@ fn create_checked_file(path: String, run: PackageRun) -> PackageFile {
   CheckedFile(
     read_path: path,
     report_path: relative,
-    skipped_rules: list.filter(run.rules, is_rule_out_of_scope(_, relative)),
+    skipped_rules: list.filter(run.rules, rule_files.is_skipped(_, relative)),
   )
-}
-
-/// A rule skips a file that its `exclude` covers, or that its `include`
-/// leaves out.
-fn is_rule_out_of_scope(rule: Rule, relative: String) -> Bool {
-  let include = dream_quality.get_include(rule)
-  list.any(dream_quality.get_exclude(rule), glob.is_match(_, relative))
-  || { include != [] && !list.any(include, glob.is_match(_, relative)) }
 }
 
 fn create_context_file(path: String, root: String) -> PackageFile {

@@ -28,6 +28,7 @@ pages = [
   { title = "All rules", path = "rules.html", source = "./docs/rules.md" },
   { title = "Choose the rules of your team", path = "choosing-rules.html", source = "./docs/guides/choosing-rules.md" },
   { title = "Writing rules", path = "writing-rules.html", source = "./docs/guides/writing-rules.md" },
+  { title = "Testing rules", path = "testing-rules.html", source = "./docs/guides/testing-rules.md" },
   { title = "Configuration", path = "configuration.html", source = "./docs/guides/configuration.md" },
   { title = "Exceptions", path = "exceptions.html", source = "./docs/guides/exceptions.md" },
 ]

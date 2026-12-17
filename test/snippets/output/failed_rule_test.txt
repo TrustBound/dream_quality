@@ -1,0 +1,11 @@
+Team.LongFunctionName
+  ✗ reports a public name one character past the limit
+    have_problems
+      Message: Expected get_totals only
+      Diff (- expected, + actual):
+          src/shop/cart.gleam:2:1  pub fn get_totals() { 2 }
+        -     get_totals is too long
+        +     shorten the function name
+    Run it alone: gleam test -- --only "Team.LongFunctionName/reports a public name one character past the limit"
+
+Summary: 1 run, 1 failed, 0 passed

@@ -9,6 +9,7 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **Optional rules, all off until you add them**: nested `case` (`Lint.NoNestedCase`), dropped error reasons (`Lint.NoErrorDiscard`), module names in function names (`Naming.NoModulePrefix`), and parameters without labels (`Functions.FewParameters`)
 - **Only certain reports**: a rule claims less when correct code could get a report
 - **Rules as Gleam values**: a rule of your own runs with the same engine as the optional rules
+- **A test kit for rules**: `dream_quality/sample` runs one rule on sample code in memory, the same way as the command, and a test states the exact problems by the code where each one starts. A rule that did not run fails the test. The guide "Testing rules" shows it with real output.
 - **Examples that are checked**: a rule carries a bad and a good source, and each run first checks that the rule gets both right
 - **No empty run**: a run with no rule that checks the code stops with exit code 2. So does a run with no Gleam file to check, or with a rule that covers no file
 - **Each file, or all files together**: the scope of a rule says whether its check gets one file at a time or every file of the package
@@ -60,6 +61,8 @@ fn get_rule(problem: Problem) -> String {
 - `dream_quality`: `Scope` (`EachFile` or `AllFiles`) and `ModuleKind` (`Source`, `Test` or `Dev`)
 - `dream_quality`: `LintReport` with its `Exception`s, `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile`, `PackageOutcome`, `FileOutcome` and `RuleRun`, and `byte_to_position`
 - `dream_quality/result`: `RunResult` with `create_run_result`, its `set_` and `get_` functions, `is_quiet`, `is_timed`, `is_exceptions_listed`, `is_checked` and `get_exit_code`, and `Diagnostic`, `Place` and `RuleResult`
+- `dream_quality`: `SourceFile` and `run_rules_on_sources`, for code in memory
+- `dream_quality/sample`: the test kit, with `Sample`, `create_sample`, `add_file`, `run_rule`, `SampleRun`, `get_problems`, `SampleError`, `ExpectedProblem`, `create_expected_problem`, `set_path`, `validate_problems`, `Mismatch`, `TextPlace`, `format_mismatch` and `format_problems`
 - `dream_quality/reporter`: `Reporter`, `create_reporter`, `get_name` and `format_result`
 - `dream_quality/rules/code`: `no_nested_case`, `no_error_discard` and `few_parameters`
 - `dream_quality/rules/names`: `no_module_prefix`
@@ -100,9 +103,10 @@ gleam add --dev dream_quality
 
 - [dream_quality](https://hexdocs.pm/dream_quality) - v0.1.0
 - [README](https://github.com/TrustBound/dream_quality/blob/main/README.md)
-- [All optional rules](https://github.com/TrustBound/dream_quality/blob/main/docs/rules.md)
+- [All rules](https://github.com/TrustBound/dream_quality/blob/main/docs/rules.md)
 - [Choose the rules of your team](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/choosing-rules.md)
 - [Writing rules](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/writing-rules.md)
+- [Testing rules](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/testing-rules.md)
 - [Configuration and the command line](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/configuration.md)
 - [Exceptions](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/exceptions.md)
 - [Changelog](https://github.com/TrustBound/dream_quality/blob/main/CHANGELOG.md)

@@ -11,17 +11,21 @@ import dream_quality/rules/code.{
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/standards.{type Standards, add_rule, create_standards}
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
+import dream_test/reporters/bdd
+import dream_test/runner
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/golden_files.{parse_sarif}
 import fixtures/packages.{create_package_with}
 import gleam/dynamic.{type Dynamic}
 import gleam/list
+import gleam/regexp
 import gleam/result.{map, try}
 import gleam/string
 import simplifile.{type FileError, read}
 import snippets/one_rule
 import snippets/team_command.{get_team_standards}
+import team/long_function_name_failure
 
 const deep_source =
   "pub fn get_price(size: Int, color: Int, is_sale: Bool) -> Int {
@@ -113,6 +117,24 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(get_expected("wrong_argument", 2))
         |> or_fail_with("Expected wrong_argument.txt with exit code 2")
+      }),
+      it("shows a failed test of a rule as Dream Test reports it", fn() {
+        // Arrange
+        let suite = long_function_name_failure.tests()
+
+        // Act
+        let report =
+          runner.new([suite])
+          |> runner.silent
+          |> runner.run
+          |> bdd.format
+          |> remove_times
+
+        // Assert
+        Ok(#(1, report))
+        |> should
+        |> be_equal(get_expected("failed_rule_test", 1))
+        |> or_fail_with("Expected failed_rule_test.txt")
       }),
       it("shows a run with no rule", fn() {
         // Arrange
@@ -368,6 +390,14 @@ fn get_expected_log(
   #(exit_code, parse_sarif(text))
 }
 
+/// The report without the times, which change from run to run.
+fn remove_times(report: String) -> String {
+  let assert Ok(times) = regexp.from_string(" (\\(\\d+ms\\)|in \\d+ms)")
+  report
+  |> regexp.replace(each: times, in: _, with: "")
+  |> string.trim_end
+}
+
 fn get_expected(
   name: String,
   exit_code: Int,
@@ -376,8 +406,6 @@ fn get_expected(
   #(exit_code, string.trim_end(text))
 }
 
-/// The names that `create_rule` gets in the modules of the optional rules.
-/// The name of a rule has a dot, and the name of a setting has none.
 /// The names of the optional rules, written in their modules, and the
 /// names of the four rules of the exceptions, kept as constants.
 fn get_rule_names_in_src() -> Result(List(String), FileError) {

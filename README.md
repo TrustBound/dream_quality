@@ -56,10 +56,11 @@ You can trust what it reports. The optional rules report only what they can know
 | 🧪 **Examples that are checked** | A rule carries a bad and a good source. Before each run, the rule must report the bad one and accept the good one. |
 | 📍 **Places that are checked** | A finding at a place outside its file stops the run for that file, so a broken rule cannot hide. |
 | 💬 **A why and a link** | A rule can say why it exists and link to a page of your team. |
+| ✅ **A test kit** | A test runs your rule on sample code in memory, the same way as the command, and states the exact problems. [The testing rules guide](docs/guides/testing-rules.md) shows it from the first test to a test that fails. |
 
 ### Optional rules to pick from
 
-Dream Quality comes with some rules that are ready to use. Each one is off until your team adds it, and you can use Dream Quality with none of them. [The list of all optional rules](docs/rules.md) shows what each one reports, when a team wants it, and when a team does not.
+Dream Quality comes with some rules that are ready to use. Each one is off until your team adds it, and you can use Dream Quality with none of them. [The list of all rules](docs/rules.md) shows what each one reports, when a team wants it, and when a team does not.
 
 | Feature | What you get |
 | --- | --- |
@@ -136,6 +137,7 @@ Then write [the standards module of your package](docs/guides/configuration.md) 
 - [All rules](docs/rules.md): every rule that comes with Dream Quality, on one page.
 - [Choose the rules of your team](docs/guides/choosing-rules.md): try one rule on your code as a warning, then decide.
 - [Writing rules](docs/guides/writing-rules.md): write a rule with a setting, and a rule that sees all files.
+- [Testing rules](docs/guides/testing-rules.md): test a rule on sample code, and read a test that fails.
 - [Configuration and the command line](docs/guides/configuration.md): write the standards of your package, run them in CI, and read the text and SARIF output.
 - [Exceptions](docs/guides/exceptions.md): turn off one rule on one line, with a reason, and list the exceptions of a run.
 
