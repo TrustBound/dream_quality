@@ -22,13 +22,13 @@
 
 Your team agrees on coding standards, and then a review misses one. Each reviewer remembers the standards a little differently, and nobody wants to argue about a nested case again. Dream Quality checks your Gleam code against your standards on every run. It tells you the file, the line and the rule of each problem, and how to fix it.
 
-You write the rules and their settings in Gleam, so the compiler checks them too. Dream Quality comes with rules from the Dream standards, and a rule that your team writes runs the same way.
+You write the rules and their settings in Gleam, so the compiler checks them too. Dream Quality comes with general rules, such as no nested case and no dropped error reason. Your team picks the rules that it uses and their settings. A rule that your team writes runs the same way.
 
 You can trust what it reports. A rule reports only what it can know for certain. When correct code could get a report, the rule claims less. The tests give each rule the code that it must report, the code that it must accept, and the edges between them. Dream Quality checks its own code with every rule on, and finds nothing.
 
 ## Features
 
-### Rules from the Dream standards
+### Built-in rules
 
 [The rules guide](docs/guides/rules.md) finds and fixes the offenses in a file, and shows what each rule reports and what passes.
 

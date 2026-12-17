@@ -184,7 +184,7 @@ A check always reads a list of files, so it never expects exactly one file. A ru
 
 The scope says which files one call of the check gets:
 
-- **`EachFile`**: one call for each file, with that one file. The four built-in rules use it.
+- **`EachFile`**: one call for each file, with that one file. The built-in rules use it.
 - **`AllFiles`**: one call, with every file of the package. Use it for a check that needs them all, such as public code that nothing uses, or a module with no test.
 
 Each `FileFinding` names the `File` that it belongs to. So the line, the column, the severity, the excludes and the `nolint` comments work the same for both scopes. Only a run makes `Files` or a `File`, so a finding can only name a file that the check got.

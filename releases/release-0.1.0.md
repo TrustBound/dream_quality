@@ -2,11 +2,11 @@
 
 **Release Date:** Unreleased
 
-This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team, and it comes with rules from the Dream standards. It reports each offense with its file, line, column, rule and severity.
+This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It comes with general rules, and each team picks the rules that it uses and their settings. It reports each offense with its file, line, column, rule and severity.
 
 ## Key Highlights
 
-- **Four rules from the Dream standards**: `Lint.NoNestedCase`, `Lint.NoErrorDiscard` and `Naming.NoModulePrefix` by default, and `Functions.FewParameters` for a package to add
+- **General rules**: no nested `case` (`Lint.NoNestedCase`), no dropped error reason (`Lint.NoErrorDiscard`), no module name at the start of a function name (`Naming.NoModulePrefix`), and labels on many parameters (`Functions.FewParameters`)
 - **Only certain reports**: a rule claims less when correct code could get a report
 - **Rules as Gleam values**: a rule of your own runs with the same engine as the built-in rules
 - **Each file, or all files together**: the scope of a rule says whether its check gets one file at a time or every file of the package
@@ -48,7 +48,7 @@ fn get_rule(offense: Offense) -> String {
 - `dream_quality`: the opaque `Rule` with `create_rule`, `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`, `set_exclude`, `set_name`, `set_int` and the `get_` functions
 - `dream_quality`: `IntSetting`, `create_int_setting`, `Settings`, `get_int` and `SettingValue`
 - `dream_quality`: `Scope` (`EachFile` or `AllFiles`), `Files`, `File`, `Finding`, `FileFinding`, `Offense`, `ModuleSnapshot`, `get_files`, `get_snapshot` and `get_file_findings`
-- `dream_quality`: the four rules and `default_rules`, `RuleProblem` and `validate_rules`, and `ModuleKind` (`Source`, `Test` or `Dev`)
+- `dream_quality`: the built-in rules and `default_rules`, `RuleProblem` and `validate_rules`, and `ModuleKind` (`Source`, `Test` or `Dev`)
 - `dream_quality`: `run_rules`, `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile` and `FileOutcome`, and `byte_to_position`
 - `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `validate_standards` and the `get_` functions
 - `dream_quality/severity`: `Error`, `Warn` and `Off`
@@ -65,7 +65,7 @@ fn get_rule(offense: Offense) -> String {
 
 - 379 tests, 0 failed, 100% line coverage of `src` (814 of 814 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
-- A corpus of the examples in the Dream standards checks that each rule reports the bad examples and accepts the good ones
+- A corpus of code examples checks that each rule reports the bad examples and accepts the good ones
 - Dream Quality runs on its own code with every rule on, and finds no offense
 - The tests also run each code block of the README, the guides and the doc comments
 

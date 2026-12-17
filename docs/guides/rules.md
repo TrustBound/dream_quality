@@ -1,11 +1,11 @@
 # Rules
 
-Your package has code that breaks the Dream standards, and you want to find it before a review does. This guide runs the built-in rules on one file, reads each report, and fixes the code. Then it shows each rule: the code that gets a report, the code that passes, and the settings.
+Your package has code that is hard to read or that loses the reason of an error, and you want to find it before a review does. This guide runs the built-in rules on one file, reads each report, and fixes the code. Then it shows each rule: the code that gets a report, the code that passes, and the settings.
 
 ## Contents
 
 - [Find and fix the offenses in a file](#find-and-fix-the-offenses-in-a-file)
-- [The four rules](#the-four-rules)
+- [The built-in rules](#the-built-in-rules)
 - [Lint.NoNestedCase](#lintnonestedcase)
 - [Lint.NoErrorDiscard](#lintnoerrordiscard)
 - [Naming.NoModulePrefix](#namingnomoduleprefix)
@@ -52,9 +52,9 @@ fn get_rule(offense: Offense) -> String {
 
 To check the whole package from the command line, run `gleam run -m dream_quality`. The [configuration guide](configuration.md) shows the command and its output.
 
-## The four rules
+## The built-in rules
 
-Dream Quality has four rules. Each rule checks one part of the [Dream coding standards](https://github.com/TrustBound/dream/tree/main/docs). The first three are in `default_rules()`, on at error severity. The fourth has a number that each team picks, so a package adds it to its [standards](configuration.md). The standards can also make any rule a warning, turn it off, or change its settings.
+Each built-in rule checks one thing that makes code easier to read or safer to change. Each rule also carries a link to a page that explains it. Today these links go to the docs of Dream. The first three are in `default_rules()`, on at error severity. The fourth has a number that each team picks, so a package adds it to its [standards](configuration.md). The standards can also make any rule a warning, turn it off, or change its settings.
 
 | Rule | Settings | What it reports |
 | --- | --- | --- |
