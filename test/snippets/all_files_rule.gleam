@@ -1,7 +1,7 @@
 import dream_quality.{
   type File, type Files, type Finding, type Rule, type Settings, AllFiles,
   OnModules, Source, Test, create_line_finding, create_rule, get_files, get_kind,
-  get_module_name, set_allowed_scopes, set_scope, set_severity,
+  get_module_name, set_allowed_inputs, set_input, set_severity,
 }
 import dream_quality/severity.{Warn}
 import gleam/list
@@ -9,15 +9,15 @@ import gleam/list
 /// A rule that sees all files together: every module under `src` has a
 /// test module under `test`, so `src/app/user.gleam` needs
 /// `test/app/user_test.gleam`. One file alone cannot answer that, so the
-/// rule allows only the scope `AllFiles`. It is a warning.
+/// rule allows only the input `AllFiles`. It is a warning.
 pub fn tested_module() -> Rule {
   create_rule(
     name: "Team.TestedModule",
     description: "Every module under src has a test module under test.",
     check: OnModules(find_untested_modules),
   )
-  |> set_scope(AllFiles)
-  |> set_allowed_scopes([AllFiles])
+  |> set_input(AllFiles)
+  |> set_allowed_inputs([AllFiles])
   |> set_severity(Warn)
 }
 

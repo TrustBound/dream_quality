@@ -1,6 +1,6 @@
 import dream_quality.{
   type Files, type Finding, type Rule, type Settings, AllFiles, OnModules,
-  create_line_finding, create_rule, get_files, set_allowed_scopes, set_scope,
+  create_line_finding, create_rule, get_files, set_allowed_inputs, set_input,
 }
 import gleam/list
 
@@ -12,8 +12,8 @@ pub fn few_modules() -> Rule {
     description: "The package has at most 50 modules.",
     check: OnModules(find_too_many_modules),
   )
-  |> set_scope(AllFiles)
-  |> set_allowed_scopes([AllFiles])
+  |> set_input(AllFiles)
+  |> set_allowed_inputs([AllFiles])
 }
 
 fn find_too_many_modules(files: Files, _settings: Settings) -> List(Finding) {

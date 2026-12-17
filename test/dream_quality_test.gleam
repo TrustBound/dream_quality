@@ -11,6 +11,7 @@ import dream_quality/explain_test
 import dream_quality/failure_message_test
 import dream_quality/imports_test
 import dream_quality/init_test
+import dream_quality/input_test
 import dream_quality/no_error_discard_test
 import dream_quality/no_module_prefix_test
 import dream_quality/no_nested_case_test
@@ -24,7 +25,6 @@ import dream_quality/run_promises_test
 import dream_quality/sample_parity_test
 import dream_quality/sample_test
 import dream_quality/sarif_test
-import dream_quality/scope_test
 import dream_quality/settings_test
 import dream_quality/snippets_test
 import dream_quality/text_rule_test
@@ -51,7 +51,7 @@ pub fn main() {
     no_error_discard_test.tests(),
     no_module_prefix_test.tests(),
     nolint_test.tests(),
-    scope_test.tests(),
+    input_test.tests(),
     no_nested_case_test.tests(),
     position_test.tests(),
     rule_api_test.tests(),

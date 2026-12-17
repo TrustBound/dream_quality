@@ -165,7 +165,7 @@ pub fn get_licence_paths() -> List(String) {
 }
 ```
 
-When a file of `OnTexts` is not in the package, the run stops with exit code 2 and names the file. A `nolint` comment does not work in a text file. To leave a file out, a team uses `set_exclude` on the rule.
+`explain`, `--times` and the SARIF log name the files of such a rule. When a file of `OnTexts` is not in the package, the run stops with exit code 2 and names the file. A `nolint` comment does not work in a text file. To leave a file out, a team uses `set_exclude` on the rule.
 
 A rule with a list setting uses a `TextsSetting`. A team gives its own list with `set_texts`.
 

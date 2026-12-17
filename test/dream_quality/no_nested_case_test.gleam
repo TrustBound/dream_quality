@@ -267,7 +267,7 @@ pub fn tests() -> TestSuite {
     }),
     it("reports a case inside an anonymous function inside a clause", fn() {
       // Arrange
-      // the traversal context does not reset at the anonymous
+      // the depth of the walk does not reset at the anonymous
       // function boundary, so this is nested.
       let snapshot =
         snapshots.create_kit_sample([

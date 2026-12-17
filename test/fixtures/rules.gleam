@@ -1,13 +1,13 @@
 //// The rule values the suites run: the inline rule the engine suite runs
 //// beside the core rules, the host rule the nolint suite runs alone, and the
-//// rule that sees all files, which the scope suite runs, and the rule with
+//// rule that sees all files, which the input suite runs, and the rule with
 //// two settings, which the settings suite runs.
 
 import dream_quality.{
   type File, type Files, type Finding, type IntSetting, type Rule, type Settings,
   AllFiles, Dev, OnModules, Source, Test, create_finding, create_int_setting,
   create_line_finding, create_rule, get_files, get_int, get_kind,
-  get_module_name, get_path, get_source, get_syntax, set_scope,
+  get_module_name, get_path, get_source, get_syntax, set_input,
 }
 import glance
 import gleam/int
@@ -44,7 +44,7 @@ pub fn every_module_rule() -> Rule {
     description: "Offends once in every module of the package.",
     check: OnModules(get_every_module_findings),
   )
-  |> set_scope(AllFiles)
+  |> set_input(AllFiles)
 }
 
 fn get_always_file_findings(
@@ -133,7 +133,7 @@ pub fn module_names_rule() -> Rule {
     description: "Names the module and the kind of each file.",
     check: OnModules(get_module_name_findings),
   )
-  |> set_scope(AllFiles)
+  |> set_input(AllFiles)
 }
 
 fn get_module_name_findings(
@@ -160,7 +160,7 @@ pub fn unimported_module_rule() -> Rule {
     description: "Every source module is imported somewhere.",
     check: OnModules(get_unimported_findings),
   )
-  |> set_scope(AllFiles)
+  |> set_input(AllFiles)
 }
 
 fn get_unimported_findings(files: Files, _settings: Settings) -> List(Finding) {

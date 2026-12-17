@@ -13,8 +13,8 @@
 
 import dream_quality.{
   type Exception, type FileOutcome, type PackageFile, type Problem, type Rule,
-  type RulePackage, type RuleRun, AllFiles, CheckedFile, CheckedText,
-  ContextFile, Exception, Problem,
+  type RulePackage, type RuleRun, AllFiles, CheckedFile, CheckedText, Exception,
+  Problem, UncheckedFile,
 }
 import dream_quality/internal/cli/arguments.{type Parsed}
 import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
@@ -99,7 +99,7 @@ const empty_lint = LintRun(problems: [], exceptions: [], diagnostics: [])
 ///
 /// Before it reads a file, the run checks the command line, the rules and
 /// the reporters, and it stops with exit code 2 when no rule that checks
-/// the code is on. When a rule with the scope `AllFiles` is on, the run
+/// the code is on. When a rule with the input `AllFiles` is on, the run
 /// reads every Gleam file of the package that the `exclude` of the run does
 /// not cover. The paths of the run choose only which files report problems.
 pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
@@ -184,7 +184,7 @@ fn run_parsed(parsed: Parsed, standards: Standards) -> CliOutcome {
   }
 }
 
-/// The rule as the run has it: its severity, scope, files and settings, its
+/// The rule as the run has it: its severity, input, files and settings, its
 /// description, its why and its link. An unknown name is an error, like an
 /// unknown option.
 fn run_explain(names: List(String), standards: Standards) -> CliOutcome {
@@ -557,7 +557,7 @@ type PackageRun {
 /// Resolves the target paths, reads every file of the run, then runs the
 /// rules. Command line paths replace the paths of the standards; with
 /// neither, the package root is the target. The files that the targets
-/// expand to report problems. When a rule with the scope `AllFiles` is on,
+/// expand to report problems. When a rule with the input `AllFiles` is on,
 /// the rest of the package is read too, so that the rule sees every module;
 /// those files report nothing. Every path pattern must match a file of the
 /// package.
@@ -578,12 +578,12 @@ fn run_package(
   let checked =
     list.unique(expansion.files)
     |> list.filter(is_in_package(_, run))
-  let context = get_context_files(run, walked, checked)
+  let unchecked = get_unchecked_files(run, walked, checked)
   let texts = get_text_files(run, resolved)
   let files =
     list.flatten([
       list.map(checked, create_checked_file(_, run)),
-      list.map(context, create_context_file(_, run.root)),
+      list.map(unchecked, create_unchecked_file(_, run.root)),
       texts.files,
     ])
     |> list.sort(get_package_file_order)
@@ -642,7 +642,7 @@ fn join_to_root(root: String, path: String) -> String {
 }
 
 /// Every Gleam file under the package root, when a path pattern must be
-/// matched against the package or a rule with the scope `AllFiles` is on.
+/// matched against the package or a rule with the input `AllFiles` is on.
 /// Otherwise the run reads only the files that it reports on.
 fn get_walked_files(run: PackageRun) -> Expansion {
   case has_patterns(run) || list.any(run.rules, is_all_files_rule_on) {
@@ -661,7 +661,7 @@ fn has_rule_patterns(rule: Rule) -> Bool {
 }
 
 fn is_all_files_rule_on(rule: Rule) -> Bool {
-  dream_quality.get_scope(rule) == AllFiles
+  dream_quality.get_input(rule) == AllFiles
   && dream_quality.get_severity(rule) != severity.Off
 }
 
@@ -834,9 +834,9 @@ fn is_in_package(path: String, run: PackageRun) -> Bool {
 }
 
 /// The files of the package that the targets left out, when a rule with
-/// the scope `AllFiles` is on: the walked package, without the excluded
+/// the input `AllFiles` is on: the walked package, without the excluded
 /// files and the files that the targets already name.
-fn get_context_files(
+fn get_unchecked_files(
   run run: PackageRun,
   walked walked: Expansion,
   checked checked: List(String),
@@ -863,7 +863,7 @@ fn is_unlisted(
 }
 
 /// The package files in the order of their paths in the package, so a
-/// rule with the scope `AllFiles` sees the modules in the same order on
+/// rule with the input `AllFiles` sees the modules in the same order on
 /// every run.
 /// The text files that the rules with the check `OnTexts` read, each one
 /// time. A file outside the paths of the run reports nothing. A file that
@@ -978,8 +978,11 @@ fn create_checked_file(path: String, run: PackageRun) -> PackageFile {
   )
 }
 
-fn create_context_file(path: String, root: String) -> PackageFile {
-  ContextFile(read_path: path, report_path: get_repo_relative_path(root, path))
+fn create_unchecked_file(path: String, root: String) -> PackageFile {
+  UncheckedFile(
+    read_path: path,
+    report_path: get_repo_relative_path(root, path),
+  )
 }
 
 /// Each file's problems, placed on their lines, or its diagnostic when the

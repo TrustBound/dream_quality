@@ -1,16 +1,16 @@
 //// Rule settings are the labelled arguments of the function that makes the
 //// rule. The check reads the same value that `explain` and SARIF show.
 //// What the compiler cannot catch, a value out of range, two rules with
-//// one name, a scope the rule does not allow or a pattern that matches no
+//// one name, an input the rule does not allow or a pattern that matches no
 //// file, stops the run with exit code 2.
 ////
 //// A setting of the wrong type, a misspelled setting and a setting of
 //// another rule do not compile, so no test here can state them.
 
 import dream_quality.{
-  AllFiles, DuplicateRule, EachFile, InvalidRuleName, NoRuleToSet,
-  ScopeNotAllowed, SettingBelowMinimum, set_exclude, set_include, set_int,
-  set_name, set_scope, set_severity, validate_rules,
+  AllFiles, DuplicateRule, EachFile, InputNotAllowed, InvalidRuleName,
+  NoRuleToSet, SettingBelowMinimum, set_exclude, set_include, set_input, set_int,
+  set_name, set_severity, validate_rules,
 }
 import dream_quality/rules/code.{few_parameters, no_nested_case}
 import dream_quality/rules/names.{no_module_prefix}
@@ -481,7 +481,7 @@ pub fn tests() -> TestSuite {
       it("lists every problem of the rules at once, in order", fn() {
         // Arrange
         let rules = [
-          tested_module() |> set_scope(EachFile),
+          tested_module() |> set_input(EachFile),
           few_parameters(max_unlabelled: -2),
           few_parameters(max_unlabelled: 1),
         ]
@@ -501,14 +501,14 @@ pub fn tests() -> TestSuite {
               value: -2,
               minimum: 0,
             ),
-            ScopeNotAllowed(rule: "Team.TestedModule", scope: EachFile),
+            InputNotAllowed(rule: "Team.TestedModule", input: EachFile),
           ]),
         )
-        |> or_fail_with("Expected the duplicate, the value and the scope")
+        |> or_fail_with("Expected the duplicate, the value and the input")
       }),
-      it("refuses a scope that the rule does not allow", fn() {
+      it("refuses an input that the rule does not allow", fn() {
         // Arrange
-        let rules = [tested_module() |> set_scope(EachFile)]
+        let rules = [tested_module() |> set_input(EachFile)]
 
         // Act
         let result =
@@ -519,15 +519,15 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> output()
-        |> be_equal("Team.TestedModule does not allow the scope each file")
-        |> or_fail_with("Expected the scope the rule does not allow")
+        |> be_equal("Team.TestedModule does not allow the input each file")
+        |> or_fail_with("Expected the input the rule does not allow")
       }),
-      it("names the scope of all files the same way", fn() {
+      it("names the input of all files the same way", fn() {
         // Arrange
         let rules = [
           no_nested_case(max_depth: 1)
-          |> dream_quality.set_allowed_scopes([EachFile])
-          |> set_scope(AllFiles),
+          |> dream_quality.set_allowed_inputs([EachFile])
+          |> set_input(AllFiles),
         ]
 
         // Act
@@ -539,8 +539,8 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> output()
-        |> be_equal("Lint.NoNestedCase does not allow the scope all files")
-        |> or_fail_with("Expected the scope of all files to be named")
+        |> be_equal("Lint.NoNestedCase does not allow the input all files")
+        |> or_fail_with("Expected the input of all files to be named")
       }),
       it("checks the rules even when the rule with the problem is off", fn() {
         // Arrange

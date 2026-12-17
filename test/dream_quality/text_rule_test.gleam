@@ -468,7 +468,7 @@ pub fn tests() -> TestSuite {
           ])
         set_no_permissions(root <> "/NOTES.md")
         let all_files =
-          line_rule(1) |> dream_quality.set_scope(dream_quality.AllFiles)
+          line_rule(1) |> dream_quality.set_input(dream_quality.AllFiles)
 
         // Act
         let text =

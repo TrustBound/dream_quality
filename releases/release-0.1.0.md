@@ -12,7 +12,7 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **A test kit for rules**: `dream_quality/sample` runs one rule on sample code in memory, the same way as the command, and a test states the exact problems by the code where each one starts. A rule that did not run fails the test. The guide "Testing rules" shows it with real output.
 - **Examples that are checked**: a rule carries a bad and a good source, and each run first checks that the rule gets both right
 - **No empty run**: a run with no rule that checks the code stops with exit code 2. So does a run with no Gleam file to check, or with a rule that covers no file
-- **Each file, or all files together**: the scope of a rule says whether its check gets one file at a time or every file of the package
+- **Each file, or all files together**: the input of a rule says whether its check gets one file at a time or every file of the package
 - **Your standards in `dev/`**: `run_command(standards)` gives your own module the whole command
 - **Settings in Gleam**: the settings of a rule are the labelled arguments of its function, such as `no_nested_case(max_depth: 2)`, so a typo does not compile
 - **Exceptions with a reason**: `// nolint:Rule -- reason`. Four rules check them: `Exceptions.Unused`, `Exceptions.UnknownRule`, `Exceptions.NoReason` and `Exceptions.Repeated`. They are rules like all others: on in each new standards, and a team can change or turn off each one.
@@ -56,12 +56,12 @@ fn get_rule(problem: Problem) -> String {
 
 ### The library
 
-- `dream_quality`: the opaque `Rule` with `create_rule`, `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`, `set_exclude`, `set_name`, `set_int`, `set_link`, `set_why`, `set_examples` and the `get_` functions
+- `dream_quality`: the opaque `Rule` with `create_rule`, `set_severity`, `set_input`, `set_allowed_inputs`, `set_include`, `set_exclude`, `set_name`, `set_int`, `set_link`, `set_why`, `set_examples` and the `get_` functions
 - `dream_quality`: `Check` (`OnModules`), `Files`, `File` with `get_path`, `get_module_name`, `get_kind`, `get_source` and `get_syntax`, and `get_files`
 - `dream_quality`: the opaque `Finding` with `create_finding` and `create_line_finding`, and `Problem` with its place and line of code
 - `dream_quality`: `Example` and `create_example`, `RuleProblem` and `validate_rules`
 - `dream_quality`: `IntSetting`, `create_int_setting`, `Settings`, `get_int` and `SettingValue`
-- `dream_quality`: `Scope` (`EachFile` or `AllFiles`) and `ModuleKind` (`Source`, `Test` or `Dev`)
+- `dream_quality`: `Input` (`EachFile` or `AllFiles`) and `ModuleKind` (`Source`, `Test` or `Dev`)
 - `dream_quality`: `LintReport` with its `Exception`s, `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile`, `PackageOutcome`, `FileOutcome` and `RuleRun`, and `byte_to_position`
 - `dream_quality/result`: `RunResult` with `create_run_result`, its `set_` and `get_` functions, `is_quiet`, `is_timed`, `is_exceptions_listed`, `is_checked` and `get_exit_code`, and `Diagnostic`, `Place` and `RuleResult`
 - `dream_quality`: `SourceFile` and `run_rules_on_sources`, for code in memory

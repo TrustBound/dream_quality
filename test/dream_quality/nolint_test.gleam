@@ -1,4 +1,4 @@
-//// The nolint exceptions: trailing scope, the honesty rules, and the
+//// The nolint exceptions: a comment at the end of a line, the honesty rules, and the
 //// token-based scan that keeps string content and doc comments out.
 
 import dream_quality

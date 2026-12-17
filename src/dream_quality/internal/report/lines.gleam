@@ -247,8 +247,17 @@ fn format_rule_time(rule_result: RuleResult) -> String {
     <> ": "
     <> format_milliseconds(rule_result.microseconds)
     <> ", "
-    <> format_count(rule_result.files, "file", "files"),
+    <> format_count(rule_result.files, "file", "files")
+    <> format_text_paths(rule_result.rule),
   )
+}
+
+/// The files that a rule of texts reads, after the count of its files.
+fn format_text_paths(rule: dream_quality.Rule) -> String {
+  case dream_quality.get_text_paths(rule) {
+    [] -> ""
+    paths -> ", reads " <> string.join(paths, ", ")
+  }
 }
 
 /// Microseconds as milliseconds with one decimal, rounded down.

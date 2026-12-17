@@ -370,18 +370,20 @@ pub fn tests() -> TestSuite {
         |> be_equal(names)
         |> or_fail_with("Expected a section in docs/rules.md for each rule")
       }),
-      it("has one table row for each rule in src", fn() {
+      it("has one line of the table for each rule in src", fn() {
         // Arrange
         let names = get_rule_names_in_src()
 
         // Act
-        let rows = get_rule_names_in_list("| [`", "`]")
+        let lines = get_rule_names_in_list("| [`", "`]")
 
         // Assert
-        rows
+        lines
         |> should
         |> be_equal(names)
-        |> or_fail_with("Expected a row in docs/rules.md for each rule")
+        |> or_fail_with(
+          "Expected a line of the table in docs/rules.md for each rule",
+        )
       }),
       it("compares with a real list of rules", fn() {
         // Arrange

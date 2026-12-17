@@ -1,6 +1,6 @@
 //// The engine: rules, the files that a check gets, and the functions that run
 //// the rules. A rule is a Gleam value with a name, a description, a severity,
-//// a scope, its files, its settings and a check. The check gets files and
+//// an input, its files, its settings and a check. The check gets files and
 //// returns findings. The tool holds no rule set of its own: a team picks the
 //// optional rules of `dream_quality/rules/code` and `dream_quality/rules/names`,
 //// and writes its own rules with `create_rule`. The four rules of
@@ -208,7 +208,7 @@ pub fn create_line_finding(
 }
 
 /// A rule: a name, a description, a check and its settings, with the severity,
-/// the scope and the files that it covers. Make one with `create_rule`, and
+/// the input and the files that it covers. Make one with `create_rule`, and
 /// change it with the `set_` functions.
 pub opaque type Rule {
   Rule(
@@ -218,8 +218,8 @@ pub opaque type Rule {
     why: Option(String),
     examples: List(Example),
     severity: Severity,
-    scope: Scope,
-    allowed_scopes: List(Scope),
+    input: Input,
+    allowed_inputs: List(Input),
     include: List(String),
     exclude: List(String),
     settings: Settings,
@@ -344,8 +344,8 @@ pub fn create_example(
 
 /// Makes a rule with a name, a description and a check.
 ///
-/// Returns the rule with the severity `Error`, the scope `EachFile`, both
-/// scopes allowed, no file patterns, no settings, no link, no why and no
+/// Returns the rule with the severity `Error`, the input `EachFile`, both
+/// inputs allowed, no file patterns, no settings, no link, no why and no
 /// examples. The name is the name that reports and `nolint` comments use.
 ///
 /// ### Make a rule of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/create_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -402,8 +402,8 @@ pub fn create_rule(
     why: None,
     examples: [],
     severity: severity.Error,
-    scope: EachFile,
-    allowed_scopes: [EachFile, AllFiles],
+    input: EachFile,
+    allowed_inputs: [EachFile, AllFiles],
     include: [],
     exclude: [],
     settings: Settings([]),
@@ -667,7 +667,7 @@ pub fn set_examples(rule: Rule, examples: List(Example)) -> Rule {
 /// gave it.
 ///
 /// Returns the rule with the new name. Use it to run the same rule more than
-/// once, each copy with its own settings, severity, scope and files.
+/// once, each copy with its own settings, severity, input and files.
 /// Reports, `nolint` comments, `explain` and SARIF use the name.
 /// When two copies cover the same file, both run and both report. A run
 /// reports a name that does not have the form `Department.Name`, and two
@@ -732,7 +732,7 @@ pub fn set_severity(rule: Rule, severity: Severity) -> Rule {
 
 /// Sets which files one call of the check gets.
 ///
-/// Returns the rule with the new scope. A run reports a scope that the rule
+/// Returns the rule with the new input. A run reports an input that the rule
 /// does not allow, with exit code 2.
 ///
 /// ### Check all files in one call <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/no_dev_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -740,7 +740,7 @@ pub fn set_severity(rule: Rule, severity: Severity) -> Rule {
 /// ```gleam
 /// import dream_quality.{
 ///   type File, type Files, type Finding, type Rule, type Settings, AllFiles, Dev,
-///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_scope,
+///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_input,
 /// }
 /// import gleam/list
 ///
@@ -751,7 +751,7 @@ pub fn set_severity(rule: Rule, severity: Severity) -> Rule {
 ///     description: "The package has no modules under dev.",
 ///     check: OnModules(find_dev_modules),
 ///   )
-///   |> set_scope(AllFiles)
+///   |> set_input(AllFiles)
 /// }
 ///
 /// fn find_dev_modules(files: Files, _settings: Settings) -> List(Finding) {
@@ -764,22 +764,22 @@ pub fn set_severity(rule: Rule, severity: Severity) -> Rule {
 ///   get_kind(file) == Dev
 /// }
 /// ```
-pub fn set_scope(rule: Rule, scope: Scope) -> Rule {
-  Rule(..rule, scope: scope)
+pub fn set_input(rule: Rule, input: Input) -> Rule {
+  Rule(..rule, input: input)
 }
 
-/// Sets the scopes that the rule allows.
+/// Sets the inputs that the rule allows.
 ///
 /// Returns the rule with the new list. A rule such as "nothing uses this
-/// function" allows only `AllFiles`. A run reports a rule whose scope is not
+/// function" allows only `AllFiles`. A run reports a rule whose input is not
 /// in the list, with exit code 2.
 ///
-/// ### Allow only one scope <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/few_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Allow only one input <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/few_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
 ///   type Files, type Finding, type Rule, type Settings, AllFiles, OnModules,
-///   create_line_finding, create_rule, get_files, set_allowed_scopes, set_scope,
+///   create_line_finding, create_rule, get_files, set_allowed_inputs, set_input,
 /// }
 /// import gleam/list
 ///
@@ -791,8 +791,8 @@ pub fn set_scope(rule: Rule, scope: Scope) -> Rule {
 ///     description: "The package has at most 50 modules.",
 ///     check: OnModules(find_too_many_modules),
 ///   )
-///   |> set_scope(AllFiles)
-///   |> set_allowed_scopes([AllFiles])
+///   |> set_input(AllFiles)
+///   |> set_allowed_inputs([AllFiles])
 /// }
 ///
 /// fn find_too_many_modules(files: Files, _settings: Settings) -> List(Finding) {
@@ -805,8 +805,8 @@ pub fn set_scope(rule: Rule, scope: Scope) -> Rule {
 ///   }
 /// }
 /// ```
-pub fn set_allowed_scopes(rule: Rule, scopes: List(Scope)) -> Rule {
-  Rule(..rule, allowed_scopes: scopes)
+pub fn set_allowed_inputs(rule: Rule, inputs: List(Input)) -> Rule {
+  Rule(..rule, allowed_inputs: inputs)
 }
 
 /// Sets the files that the rule reports on, as path patterns relative to the
@@ -845,7 +845,7 @@ pub fn set_include(rule: Rule, patterns: List(String)) -> Rule {
 /// Sets the files that the rule does not report on, as path patterns
 /// relative to the package root.
 ///
-/// Returns the rule with the new patterns. A rule with the scope `AllFiles`
+/// Returns the rule with the new patterns. A rule with the input `AllFiles`
 /// still sees these files. A run reports a pattern that matches no file of
 /// the package, with exit code 2.
 ///
@@ -1060,44 +1060,44 @@ pub fn get_why(rule: Rule) -> Option(String) {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Rule, type Scope, get_exclude, get_include, get_scope, get_severity,
+///   type Input, type Rule, get_exclude, get_include, get_input, get_severity,
 /// }
 /// import dream_quality/severity.{type Severity}
 ///
-/// /// Reads back how a rule runs: its severity, its scope, the files that it
+/// /// Reads back how a rule runs: its severity, its input, the files that it
 /// /// reports on, and the files that it skips.
 /// pub fn get_rule_run_settings(
 ///   rule: Rule,
-/// ) -> #(Severity, Scope, List(String), List(String)) {
-///   #(get_severity(rule), get_scope(rule), get_include(rule), get_exclude(rule))
+/// ) -> #(Severity, Input, List(String), List(String)) {
+///   #(get_severity(rule), get_input(rule), get_include(rule), get_exclude(rule))
 /// }
 /// ```
 pub fn get_severity(rule: Rule) -> Severity {
   rule.severity
 }
 
-/// Gets the scope of the rule.
+/// Gets the input of the rule.
 ///
-/// Returns `EachFile`, unless `set_scope` changed it.
+/// Returns `EachFile`, unless `set_input` changed it.
 ///
 /// ### Read how a rule runs <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_run_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Rule, type Scope, get_exclude, get_include, get_scope, get_severity,
+///   type Input, type Rule, get_exclude, get_include, get_input, get_severity,
 /// }
 /// import dream_quality/severity.{type Severity}
 ///
-/// /// Reads back how a rule runs: its severity, its scope, the files that it
+/// /// Reads back how a rule runs: its severity, its input, the files that it
 /// /// reports on, and the files that it skips.
 /// pub fn get_rule_run_settings(
 ///   rule: Rule,
-/// ) -> #(Severity, Scope, List(String), List(String)) {
-///   #(get_severity(rule), get_scope(rule), get_include(rule), get_exclude(rule))
+/// ) -> #(Severity, Input, List(String), List(String)) {
+///   #(get_severity(rule), get_input(rule), get_include(rule), get_exclude(rule))
 /// }
 /// ```
-pub fn get_scope(rule: Rule) -> Scope {
-  rule.scope
+pub fn get_input(rule: Rule) -> Input {
+  rule.input
 }
 
 /// Gets the path patterns of the files that the rule reports on.
@@ -1108,16 +1108,16 @@ pub fn get_scope(rule: Rule) -> Scope {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Rule, type Scope, get_exclude, get_include, get_scope, get_severity,
+///   type Input, type Rule, get_exclude, get_include, get_input, get_severity,
 /// }
 /// import dream_quality/severity.{type Severity}
 ///
-/// /// Reads back how a rule runs: its severity, its scope, the files that it
+/// /// Reads back how a rule runs: its severity, its input, the files that it
 /// /// reports on, and the files that it skips.
 /// pub fn get_rule_run_settings(
 ///   rule: Rule,
-/// ) -> #(Severity, Scope, List(String), List(String)) {
-///   #(get_severity(rule), get_scope(rule), get_include(rule), get_exclude(rule))
+/// ) -> #(Severity, Input, List(String), List(String)) {
+///   #(get_severity(rule), get_input(rule), get_include(rule), get_exclude(rule))
 /// }
 /// ```
 pub fn get_include(rule: Rule) -> List(String) {
@@ -1132,16 +1132,16 @@ pub fn get_include(rule: Rule) -> List(String) {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Rule, type Scope, get_exclude, get_include, get_scope, get_severity,
+///   type Input, type Rule, get_exclude, get_include, get_input, get_severity,
 /// }
 /// import dream_quality/severity.{type Severity}
 ///
-/// /// Reads back how a rule runs: its severity, its scope, the files that it
+/// /// Reads back how a rule runs: its severity, its input, the files that it
 /// /// reports on, and the files that it skips.
 /// pub fn get_rule_run_settings(
 ///   rule: Rule,
-/// ) -> #(Severity, Scope, List(String), List(String)) {
-///   #(get_severity(rule), get_scope(rule), get_include(rule), get_exclude(rule))
+/// ) -> #(Severity, Input, List(String), List(String)) {
+///   #(get_severity(rule), get_input(rule), get_include(rule), get_exclude(rule))
 /// }
 /// ```
 pub fn get_exclude(rule: Rule) -> List(String) {
@@ -1661,7 +1661,7 @@ pub fn format_setting_value(value: SettingValue) -> String {
 /// One part of a rule that is not the same as in the form that its rule
 /// package gave.
 pub type SettingChange {
-  /// A part with a short value: the severity, the scope, the include, the
+  /// A part with a short value: the severity, the input, the include, the
   /// exclude or a setting.
   ValueChange(
     /// The name of the part, such as `severity` or `max_depth`.
@@ -1672,7 +1672,7 @@ pub type SettingChange {
     after: String,
   )
   /// A part with no short value: the description, the why, the link, the
-  /// examples, the allowed scopes or the check.
+  /// examples, the allowed inputs or the check.
   OtherChange(
     /// The name of the part, such as `why` or `check`.
     part: String,
@@ -1682,8 +1682,8 @@ pub type SettingChange {
 /// Compares a rule with the form that its rule package gave.
 ///
 /// Returns each part that is not the same, in this order: the severity, the
-/// scope, the include, the exclude, the settings, the description, the why,
-/// the link, the examples, the allowed scopes and the check. The list is
+/// input, the include, the exclude, the settings, the description, the why,
+/// the link, the examples, the allowed inputs and the check. The list is
 /// empty when the rule is the same. The run shows these changes, so a team
 /// sees what it changed in a rule package.
 ///
@@ -1714,9 +1714,9 @@ pub fn get_setting_changes(
       format_severity(rule.severity),
     ),
     get_value_change(
-      "scope",
-      format_scope(first.scope),
-      format_scope(rule.scope),
+      "input",
+      format_input(first.input),
+      format_input(rule.input),
     ),
     get_value_change(
       "include",
@@ -1734,8 +1734,8 @@ pub fn get_setting_changes(
     get_other_change("link", first.link == rule.link),
     get_other_change("examples", first.examples == rule.examples),
     get_other_change(
-      "allowed scopes",
-      first.allowed_scopes == rule.allowed_scopes,
+      "allowed inputs",
+      first.allowed_inputs == rule.allowed_inputs,
     ),
     get_other_change("check", first.check == rule.check),
   ])
@@ -1767,8 +1767,8 @@ fn format_severity(chosen: Severity) -> String {
   }
 }
 
-fn format_scope(scope: Scope) -> String {
-  case scope {
+fn format_input(input: Input) -> String {
+  case input {
     EachFile -> "each file"
     AllFiles -> "all files"
   }
@@ -1841,12 +1841,12 @@ pub type RuleProblem {
     /// The least value of the setting.
     minimum: Int,
   )
-  /// The rule's scope is not one that the rule allows.
-  ScopeNotAllowed(
+  /// The rule's input is not one that the rule allows.
+  InputNotAllowed(
     /// The name of the rule.
     rule: String,
-    /// The scope that the rule has.
-    scope: Scope,
+    /// The input that the rule has.
+    input: Input,
   )
   /// The link of a rule is not a URI, as RFC 3986 defines one: a scheme
   /// such as `https`, a `:`, and then only the characters that a URI
@@ -1905,7 +1905,7 @@ pub type RuleProblem {
 ///
 /// Returns `Ok(Nil)` when the rules can run. Otherwise returns `Error` with
 /// every problem: first each bad name, then each duplicate name, then each
-/// setting below its minimum, then each scope that a rule does not allow, then
+/// setting below its minimum, then each input that a rule does not allow, then
 /// each link that is not a URI, then each wrong example. In each group, the problems come in the order of the
 /// rules.
 ///
@@ -1932,7 +1932,7 @@ fn get_rule_problems(rules: List(Rule)) -> List(RuleProblem) {
     list.filter_map(rules, get_name_problem),
     get_duplicate_problems(rules, []),
     list.flat_map(rules, get_setting_problems),
-    list.flat_map(rules, get_scope_problems),
+    list.flat_map(rules, get_input_problems),
     list.filter_map(rules, get_link_problem),
     list.flat_map(rules, get_text_path_problems),
     list.flat_map(rules, get_example_problems),
@@ -2148,15 +2148,15 @@ fn get_setting_problem(
   }
 }
 
-fn get_scope_problems(rule: Rule) -> List(RuleProblem) {
-  case list.contains(rule.allowed_scopes, rule.scope) {
+fn get_input_problems(rule: Rule) -> List(RuleProblem) {
+  case list.contains(rule.allowed_inputs, rule.input) {
     True -> []
-    False -> [ScopeNotAllowed(rule: rule.name, scope: rule.scope)]
+    False -> [InputNotAllowed(rule: rule.name, input: rule.input)]
   }
 }
 
 /// Which files one call of a rule's check gets.
-pub type Scope {
+pub type Input {
   /// The check runs once for each file, and gets a `Files` that holds that
   /// one file.
   EachFile
@@ -2166,8 +2166,8 @@ pub type Scope {
 }
 
 /// The files that one call of a check gets: one file or many, as the
-/// rule's scope says. A check reads them with `get_files`, so the same check
-/// works for either scope. Only a run makes one, so a check sees exactly the
+/// rule's input says. A check reads them with `get_files`, so the same check
+/// works for either input. Only a run makes one, so a check sees exactly the
 /// files that were read.
 pub opaque type Files {
   Files(files: List(File))
@@ -2235,7 +2235,7 @@ pub fn get_path(file: File) -> String {
 /// import dream_quality.{
 ///   type File, type Files, type Finding, type Rule, type Settings, AllFiles,
 ///   OnModules, Source, Test, create_line_finding, create_rule, get_files, get_kind,
-///   get_module_name, set_allowed_scopes, set_scope, set_severity,
+///   get_module_name, set_allowed_inputs, set_input, set_severity,
 /// }
 /// import dream_quality/severity.{Warn}
 /// import gleam/list
@@ -2243,15 +2243,15 @@ pub fn get_path(file: File) -> String {
 /// /// A rule that sees all files together: every module under `src` has a
 /// /// test module under `test`, so `src/app/user.gleam` needs
 /// /// `test/app/user_test.gleam`. One file alone cannot answer that, so the
-/// /// rule allows only the scope `AllFiles`. It is a warning.
+/// /// rule allows only the input `AllFiles`. It is a warning.
 /// pub fn tested_module() -> Rule {
 ///   create_rule(
 ///     name: "Team.TestedModule",
 ///     description: "Every module under src has a test module under test.",
 ///     check: OnModules(find_untested_modules),
 ///   )
-///   |> set_scope(AllFiles)
-///   |> set_allowed_scopes([AllFiles])
+///   |> set_input(AllFiles)
+///   |> set_allowed_inputs([AllFiles])
 ///   |> set_severity(Warn)
 /// }
 ///
@@ -2299,7 +2299,7 @@ pub fn get_module_name(file: File) -> String {
 /// ```gleam
 /// import dream_quality.{
 ///   type File, type Files, type Finding, type Rule, type Settings, AllFiles, Dev,
-///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_scope,
+///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_input,
 /// }
 /// import gleam/list
 ///
@@ -2310,7 +2310,7 @@ pub fn get_module_name(file: File) -> String {
 ///     description: "The package has no modules under dev.",
 ///     check: OnModules(find_dev_modules),
 ///   )
-///   |> set_scope(AllFiles)
+///   |> set_input(AllFiles)
 /// }
 ///
 /// fn find_dev_modules(files: Files, _settings: Settings) -> List(Finding) {
@@ -2455,8 +2455,8 @@ pub fn get_syntax(file: File) -> Module {
 
 /// Gets the files of one call of a check.
 ///
-/// Returns one file for a rule with the scope `EachFile`. Returns every file
-/// of the package for a rule with the scope `AllFiles`, in the order of the
+/// Returns one file for a rule with the input `EachFile`. Returns every file
+/// of the package for a rule with the input `AllFiles`, in the order of the
 /// run.
 ///
 /// ### Check all files in one call <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/no_dev_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -2464,7 +2464,7 @@ pub fn get_syntax(file: File) -> Module {
 /// ```gleam
 /// import dream_quality.{
 ///   type File, type Files, type Finding, type Rule, type Settings, AllFiles, Dev,
-///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_scope,
+///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_input,
 /// }
 /// import gleam/list
 ///
@@ -2475,7 +2475,7 @@ pub fn get_syntax(file: File) -> Module {
 ///     description: "The package has no modules under dev.",
 ///     check: OnModules(find_dev_modules),
 ///   )
-///   |> set_scope(AllFiles)
+///   |> set_input(AllFiles)
 /// }
 ///
 /// fn find_dev_modules(files: Files, _settings: Settings) -> List(Finding) {
@@ -2695,7 +2695,7 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
   }
 }
 
-/// One file of a package run. A rule with the scope `AllFiles` sees both
+/// One file of a package run. A rule with the input `AllFiles` sees both
 /// kinds; only a checked file reports problems.
 pub type PackageFile {
   /// A file that reports the problems of the run's rules, except
@@ -2710,9 +2710,9 @@ pub type PackageFile {
     /// The rules that do not report in this file.
     skipped_rules: List(Rule),
   )
-  /// A file that a rule with the scope `AllFiles` sees and that reports
+  /// A file that a rule with the input `AllFiles` sees and that reports
   /// nothing, such as a file outside the paths of the run.
-  ContextFile(
+  UncheckedFile(
     /// Where the run reads the file.
     read_path: String,
     /// The path that the module carries.
@@ -2733,7 +2733,7 @@ pub type PackageFile {
 
 /// What a package run found in one file, named by the path it was read
 /// from: the report, or the error that stopped the file being read or
-/// parsed. A context file's report has no problems.
+/// parsed. an unchecked file's report has no problems.
 pub type FileOutcome {
   /// The outcome of one file.
   FileOutcome(
@@ -2764,8 +2764,8 @@ pub type RuleRun {
   RuleRun(
     /// The name of the rule.
     name: String,
-    /// The number of files that the check looked at. A rule with the scope
-    /// `AllFiles` looks at every file of the package, a rule with the scope
+    /// The number of files that the check looked at. A rule with the input
+    /// `AllFiles` looks at every file of the package, a rule with the input
     /// `EachFile` at each checked file that runs it.
     files: Int,
     /// The time that the check took, in microseconds.
@@ -2944,7 +2944,7 @@ type CheckRun {
 }
 
 /// Runs the check of one rule, and times it. A check of modules runs once
-/// for each batch of files: all files in one call for a rule with the scope
+/// for each batch of files: all files in one call for a rule with the input
 /// `AllFiles`, and one checked file in each call for `EachFile`. `all` is
 /// empty when the package could not be read whole, and then no `AllFiles`
 /// check runs. A check of texts runs once, with each text that it reports
@@ -3009,7 +3009,7 @@ fn get_check_batches(
   all all: List(File),
   checked checked: List(#(File, List(Rule))),
 ) -> List(List(File)) {
-  case rule.scope, all {
+  case rule.input, all {
     AllFiles, [] -> []
     AllFiles, _ -> [all]
     EachFile, _ ->
@@ -3327,13 +3327,13 @@ pub fn run_rules_on_file_at(
 /// Reads and parses every file, then runs the rules over them.
 ///
 /// Returns one `FileOutcome` for each file, in the order of the files. A
-/// rule with the scope `EachFile` runs on each checked file that does not
-/// skip it. A rule with the scope `AllFiles` runs once, over every file,
-/// context files included, in the order of the files. Each checked file
+/// rule with the input `EachFile` runs on each checked file that does not
+/// skip it. A rule with the input `AllFiles` runs once, over every file,
+/// unchecked files included, in the order of the files. Each checked file
 /// reports the problems of the rules that it does not skip, with its
 /// `nolint` comments applied. A `nolint` comment can name any rule of the
-/// run, so a comment for a rule that the file skips does nothing. A context
-/// file reports no problem.
+/// run, so a comment for a rule that the file skips does nothing. An
+/// unchecked file reports no problem.
 ///
 /// When a file cannot be read or parsed, its outcome is the error, and no
 /// `AllFiles` check runs, because it would see only a part of the package.
@@ -3341,25 +3341,25 @@ pub fn run_rules_on_file_at(
 /// place that is not in a file, the outcome of that file is the error
 /// `PlaceOutsideFile`.
 ///
-/// ### Lint a file with a context file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/lint_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Lint a file with an unchecked file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/lint_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type FileOutcome, CheckedFile, ContextFile, run_rules_on_package,
+///   type FileOutcome, CheckedFile, UncheckedFile, run_rules_on_package,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 ///
-/// /// Lints one file. A rule with the scope `AllFiles` also sees a second
+/// /// Lints one file. A rule with the input `AllFiles` also sees a second
 /// /// file, which reports nothing.
-/// pub fn lint_with_context(
+/// pub fn lint_with_unchecked(
 ///   checked: String,
-///   context: String,
+///   unchecked: String,
 /// ) -> List(FileOutcome) {
 ///   let outcome =
 ///     run_rules_on_package(
 ///       [
 ///         CheckedFile(read_path: checked, report_path: checked, skipped_rules: []),
-///         ContextFile(read_path: context, report_path: context),
+///         UncheckedFile(read_path: unchecked, report_path: unchecked),
 ///       ],
 ///       [no_nested_case(max_depth: 1)],
 ///     )
@@ -3392,7 +3392,7 @@ pub type SourceFile {
 /// same way as `run_rules_on_package`.
 ///
 /// Returns one `FileOutcome` for each file, in the order of the files,
-/// named by its path. Each file reports problems, so a rule with the scope
+/// named by its path. Each file reports problems, so a rule with the input
 /// `AllFiles` sees every file. The errors are the errors of
 /// `run_rules_on_package`, except `FileUnreadable`, because nothing is read.
 /// The test kit in `dream_quality/sample` runs on it, and so can an editor
@@ -3504,7 +3504,7 @@ fn get_loaded_module(
   }
 }
 
-/// A file that the rules of the scope `AllFiles` do not miss: a module that
+/// A file that the rules of the input `AllFiles` do not miss: a module that
 /// parsed, or a text. A text that the run cannot read does not stop them.
 fn is_text_or_parsed(loaded: Result(Loaded, DreamError(QualityError))) -> Bool {
   case loaded {

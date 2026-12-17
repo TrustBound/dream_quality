@@ -2,7 +2,7 @@
 //// other texts share.
 
 import dream_quality.{
-  type Rule, type Scope, type SettingValue, AllFiles, EachFile,
+  type Input, type Rule, type SettingValue, AllFiles, EachFile,
 }
 import dream_quality/internal/report/lines
 import dream_quality/severity.{type Severity}
@@ -11,7 +11,7 @@ import gleam/option
 import gleam/string
 
 /// The rule as the run has it, one part on each line: its name, severity
-/// and scope, its description, its settings, its files, its why and its
+/// and input, its description, its settings, its files, its why and its
 /// link.
 pub fn format_rule(rule: Rule) -> String {
   [
@@ -20,7 +20,7 @@ pub fn format_rule(rule: Rule) -> String {
         <> ": "
         <> format_severity(dream_quality.get_severity(rule))
         <> ", "
-        <> format_scope(dream_quality.get_scope(rule)),
+        <> format_rule_input(rule),
       dream_quality.get_description(rule),
     ],
     list.map(dream_quality.get_setting_values(rule), format_setting),
@@ -33,8 +33,18 @@ pub fn format_rule(rule: Rule) -> String {
   |> string.join("\n")
 }
 
-pub fn format_scope(scope: Scope) -> String {
-  case scope {
+/// What the check of the rule gets: each file, all files, or the text
+/// files that it names, such as "reads gleam.toml".
+pub fn format_rule_input(rule: Rule) -> String {
+  case dream_quality.get_text_paths(rule) {
+    [] -> format_input(dream_quality.get_input(rule))
+    paths -> "reads " <> string.join(paths, ", ")
+  }
+}
+
+/// The name of an input: "each file" or "all files".
+pub fn format_input(input: Input) -> String {
+  case input {
     EachFile -> "each file"
     AllFiles -> "all files"
   }

@@ -257,7 +257,7 @@ pub fn set_paths(standards: Standards, paths: List(String)) -> Standards {
 /// relative to the package root.
 ///
 /// Returns the standards with the new patterns. No rule reads these files,
-/// also not a rule with the scope `AllFiles`. Use it for files such as
+/// also not a rule with the input `AllFiles`. Use it for files such as
 /// fixtures that do not parse. A run reports a pattern that matches no file,
 /// with exit code 2.
 ///

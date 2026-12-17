@@ -1,5 +1,5 @@
 //// Walks a glance module once and finds every `case` expression, with the
-//// context that the rules need.
+//// facts that the rules need.
 ////
 //// Rules read the case sites instead of writing their own recursion. A
 //// site is nested when the case sits inside another case: in a clause
@@ -113,7 +113,7 @@ fn walk_statement(statement: Statement, depth: Int) -> List(CaseSite) {
 fn walk_expression(expression: Expression, depth: Int) -> List(CaseSite) {
   case expression {
     // Subjects and clauses are part of the case machinery: a case found in
-    // either sits inside a case, whatever context the outer case came from.
+    // either sits inside a case, wherever the outer case came from.
     // That is what makes `case case x { ... } { ... }` report the inner case
     // even at the top of a function.
     Case(location, subjects, clauses) -> [

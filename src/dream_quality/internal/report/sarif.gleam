@@ -17,7 +17,7 @@
 //// - A path is a URI reference: each byte that is not a letter, a digit,
 ////   `-`, `.`, `_`, `~` or `/` is percent-encoded, and an absolute path is
 ////   a `file://` URI.
-//// - What SARIF has no field for is in property bags: the scope, the file
+//// - What SARIF has no field for is in property bags: the input, the file
 ////   patterns, the number of files and the time of a rule, the line of
 ////   code of a problem, and the version of these bags.
 ////
@@ -204,19 +204,24 @@ fn create_ran_descriptor(ran: RuleResult) -> Descriptor {
           ),
           #(
             "properties",
-            json.object([
-              #("scope", json.string(get_scope_name(rule))),
-              #(
-                "include",
-                json.array(dream_quality.get_include(rule), json.string),
-              ),
-              #(
-                "exclude",
-                json.array(dream_quality.get_exclude(rule), json.string),
-              ),
-              #("files", json.int(ran.files)),
-              #("microseconds", json.int(ran.microseconds)),
-            ]),
+            json.object(
+              list.flatten([
+                [#("input", json.string(get_input_name(rule)))],
+                get_text_path_properties(rule),
+                [
+                  #(
+                    "include",
+                    json.array(dream_quality.get_include(rule), json.string),
+                  ),
+                  #(
+                    "exclude",
+                    json.array(dream_quality.get_exclude(rule), json.string),
+                  ),
+                  #("files", json.int(ran.files)),
+                  #("microseconds", json.int(ran.microseconds)),
+                ],
+              ]),
+            ),
           ),
         ],
       ]),
@@ -224,10 +229,21 @@ fn create_ran_descriptor(ran: RuleResult) -> Descriptor {
   )
 }
 
-fn get_scope_name(rule: dream_quality.Rule) -> String {
-  case dream_quality.get_scope(rule) {
-    dream_quality.EachFile -> "each_file"
-    dream_quality.AllFiles -> "all_files"
+/// The files that a rule of texts reads. A rule of modules has none.
+fn get_text_path_properties(rule: dream_quality.Rule) -> List(#(String, Json)) {
+  case dream_quality.get_text_paths(rule) {
+    [] -> []
+    paths -> [#("textPaths", json.array(paths, json.string))]
+  }
+}
+
+/// The input of the rule: "each_file", "all_files", or "text_files" for a
+/// rule of texts, whose files are in "textPaths".
+fn get_input_name(rule: dream_quality.Rule) -> String {
+  case dream_quality.get_text_paths(rule), dream_quality.get_input(rule) {
+    [_, ..], _ -> "text_files"
+    [], dream_quality.EachFile -> "each_file"
+    [], dream_quality.AllFiles -> "all_files"
   }
 }
 

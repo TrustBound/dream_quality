@@ -3,9 +3,9 @@
 //// stops working fails here.
 
 import dream_quality.{
-  type FileOutcome, type Problem, type Rule, AllFiles, CheckedFile, ContextFile,
-  DuplicateRule, EachFile, NoRuleToSet, ValueChange, get_name, run_rules_on_file,
-  run_rules_on_package,
+  type FileOutcome, type Problem, type Rule, AllFiles, CheckedFile,
+  DuplicateRule, EachFile, NoRuleToSet, UncheckedFile, ValueChange, get_name,
+  run_rules_on_file, run_rules_on_package,
 }
 import dream_quality/internal/cli
 import dream_quality/reporter
@@ -35,7 +35,7 @@ import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/few_modules.{few_modules}
 import snippets/doc/licence_rule.{get_licence_paths, licence_named}
 import snippets/doc/lint_copy.{get_problem_paths}
-import snippets/doc/lint_package.{lint_with_context}
+import snippets/doc/lint_package.{lint_with_unchecked}
 import snippets/doc/lint_sources.{lint_unsaved}
 import snippets/doc/list_settings.{list_settings}
 import snippets/doc/max_lines.{max_lines}
@@ -215,7 +215,7 @@ pub fn tests() -> TestSuite {
         let path = root <> "/src/app.gleam"
         let files = [
           CheckedFile(path, "src/app.gleam", []),
-          ..list.repeat(ContextFile(path, "src/other.gleam"), 50)
+          ..list.repeat(UncheckedFile(path, "src/other.gleam"), 50)
         ]
 
         // Act
@@ -235,7 +235,7 @@ pub fn tests() -> TestSuite {
         let path = root <> "/src/app.gleam"
         let files = [
           CheckedFile(path, "src/app.gleam", []),
-          ..list.repeat(ContextFile(path, "src/other.gleam"), 49)
+          ..list.repeat(UncheckedFile(path, "src/other.gleam"), 49)
         ]
 
         // Act
@@ -250,7 +250,7 @@ pub fn tests() -> TestSuite {
       }),
       it("lets the module count rule run only over all files", fn() {
         // Arrange
-        let rule = few_modules() |> dream_quality.set_scope(EachFile)
+        let rule = few_modules() |> dream_quality.set_input(EachFile)
 
         // Act
         let result = dream_quality.validate_rules([rule])
@@ -259,7 +259,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_error()
-        |> be_equal([dream_quality.ScopeNotAllowed("Team.FewModules", EachFile)])
+        |> be_equal([dream_quality.InputNotAllowed("Team.FewModules", EachFile)])
         |> or_fail_with("Expected EachFile to be refused")
       }),
     ]),
@@ -324,7 +324,7 @@ pub fn tests() -> TestSuite {
         ])
         |> or_fail_with("Expected two names")
       }),
-      it("reads the scope that the dev module rule set", fn() {
+      it("reads the input that the dev module rule set", fn() {
         // Arrange
         let rule = no_dev_modules()
 
@@ -478,17 +478,17 @@ pub fn tests() -> TestSuite {
         |> be_equal([#(3, 10)])
         |> or_fail_with("Expected line 3, column 10")
       }),
-      it("reports the checked file and nothing in the context file", fn() {
+      it("reports the checked file and nothing in the unchecked file", fn() {
         // Arrange
         let root =
-          create_package_with("doc-context", [
+          create_package_with("doc-unchecked", [
             #("src/a.gleam", nested_source),
             #("src/b.gleam", nested_source),
           ])
 
         // Act
         let result =
-          lint_with_context(root <> "/src/a.gleam", root <> "/src/b.gleam")
+          lint_with_unchecked(root <> "/src/a.gleam", root <> "/src/b.gleam")
           |> list.map(get_outcome_rule_names)
 
         // Assert

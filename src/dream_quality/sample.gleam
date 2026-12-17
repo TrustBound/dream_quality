@@ -1,7 +1,7 @@
 //// The test kit for a rule. A test puts sample code in memory, runs one
 //// rule on it, and states the exact problems that it expects. The rule
 //// runs the same way as in a run of the command: the same check of the
-//// rule, the same include and exclude, the same scope, and the same
+//// rule, the same include and exclude, the same input, and the same
 //// `nolint` comments with the four rules of the exceptions. The kit needs
 //// no test framework.
 
@@ -53,7 +53,7 @@ pub type SampleError {
   /// Two files of the sample have the same path.
   DuplicatePath(path: String)
   /// The rule has a problem that stops a real run, such as a setting below
-  /// its least value or a scope that it does not allow.
+  /// its least value or an input that it does not allow.
   InvalidRule(problems: List(RuleProblem))
   /// The severity of the rule is `Off`, so a real run does not run it.
   RuleOff(rule: String)
@@ -132,7 +132,7 @@ pub fn create_sample(path path: String, source source: String) -> Sample {
 /// Adds a file to a sample, for a rule that compares files.
 ///
 /// Returns the sample with the new file after the others. Each file of a
-/// sample reports problems, and a rule with the scope `AllFiles` sees them
+/// sample reports problems, and a rule with the input `AllFiles` sees them
 /// all.
 ///
 /// ### Make a sample of two files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_two_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>

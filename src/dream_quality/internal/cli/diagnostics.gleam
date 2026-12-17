@@ -5,9 +5,9 @@
 import dream_errors.{type Error as DreamError, cause, message}
 import dream_quality.{
   type QualityError, type RuleProblem, BadExampleNotReported, DuplicateRule,
-  ExampleUnparseable, FileUnreadable, GoodExampleReported, InvalidLink,
-  InvalidRuleName, InvalidTextPath, NoRuleToSet, NoTextPath, PlaceOutsideFile,
-  ScopeNotAllowed, SettingBelowMinimum, SourceUnparseable,
+  ExampleUnparseable, FileUnreadable, GoodExampleReported, InputNotAllowed,
+  InvalidLink, InvalidRuleName, InvalidTextPath, NoRuleToSet, NoTextPath,
+  PlaceOutsideFile, SettingBelowMinimum, SourceUnparseable,
 }
 import dream_quality/internal/cli/files
 import dream_quality/internal/discovery
@@ -68,8 +68,8 @@ pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
       "set_rule found no rule named "
       <> name
       <> " to replace: add a new rule or a copy with add_rule"
-    ScopeNotAllowed(rule:, scope:) ->
-      rule <> " does not allow the scope " <> explain.format_scope(scope)
+    InputNotAllowed(rule:, input:) ->
+      rule <> " does not allow the input " <> explain.format_input(input)
     ExampleUnparseable(rule:, path:) ->
       rule <> ": the example " <> path <> " does not parse"
     BadExampleNotReported(rule:, path:) ->

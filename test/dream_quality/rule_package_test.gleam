@@ -6,7 +6,7 @@
 import dream_quality.{
   AllFiles, DuplicateRule, OtherChange, ValueChange, create_example,
   create_package, get_package_name, get_package_rules, get_setting_changes,
-  set_examples, set_exclude, set_include, set_int, set_link, set_name, set_scope,
+  set_examples, set_exclude, set_include, set_input, set_int, set_link, set_name,
   set_severity, set_why,
 }
 import dream_quality/internal/cli
@@ -184,6 +184,53 @@ pub fn tests() -> TestSuite {
         |> should
         |> contain_string("\nChanged: Lint.NoNestedCase (why changed)\n")
         |> or_fail_with("Expected the part with no value")
+      }),
+      it("names the file of a rule of texts in explain", fn() {
+        // Arrange
+        let standards =
+          create_standards() |> add_package(create_shop_standards())
+
+        // Act
+        let text =
+          cli.run_with(["explain", "Imports.DependencyLevels"], standards).output
+
+        // Assert
+        text
+        |> should
+        |> contain_string("Imports.DependencyLevels: error, reads gleam.toml\n")
+        |> or_fail_with("Expected the file that the rule reads")
+      }),
+      it("names the file of a rule of texts in the times", fn() {
+        // Arrange
+        let root = create_shop_package("package-times")
+        let standards =
+          create_standards() |> add_package(create_shop_standards())
+
+        // Act
+        let text = cli.run_with(["--times", root], standards).output
+
+        // Assert
+        text
+        |> should
+        |> contain_string(" ms, 1 file, reads gleam.toml\n")
+        |> or_fail_with("Expected the file that the rule read")
+      }),
+      it("names the file of a rule of texts in the SARIF log", fn() {
+        // Arrange
+        let root = create_shop_package("package-sarif-input")
+        let standards =
+          create_standards() |> add_package(create_shop_standards())
+
+        // Act
+        let text = cli.run_with(["--reporter=sarif", root], standards).output
+
+        // Assert
+        text
+        |> should
+        |> contain_string(
+          "\"properties\":{\"input\":\"text_files\",\"textPaths\":[\"gleam.toml\"],",
+        )
+        |> or_fail_with("Expected the input and the file of the rule")
       }),
       it("runs a changed limit of the team", fn() {
         // Arrange
@@ -443,7 +490,7 @@ pub fn tests() -> TestSuite {
         let rule =
           first
           |> set_severity(Warn)
-          |> set_scope(AllFiles)
+          |> set_input(AllFiles)
           |> set_include(["src/**", "dev/**"])
           |> set_exclude([])
           |> set_int(code_limit_setting(), 5)
@@ -456,7 +503,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal([
           ValueChange(part: "severity", before: "error", after: "warn"),
-          ValueChange(part: "scope", before: "each file", after: "all files"),
+          ValueChange(part: "input", before: "each file", after: "all files"),
           ValueChange(part: "include", before: "none", after: "src/**, dev/**"),
           ValueChange(part: "exclude", before: "test/**", after: "none"),
           ValueChange(part: "max_unlabelled", before: "2", after: "5"),
@@ -472,7 +519,7 @@ pub fn tests() -> TestSuite {
           |> set_examples([
             create_example(path: "src/a.gleam", bad: "x", good: "y"),
           ])
-          |> dream_quality.set_allowed_scopes([dream_quality.EachFile])
+          |> dream_quality.set_allowed_inputs([dream_quality.EachFile])
 
         // Act
         let changes = get_setting_changes(rule, from: first)
@@ -486,7 +533,7 @@ pub fn tests() -> TestSuite {
           OtherChange("why"),
           OtherChange("link"),
           OtherChange("examples"),
-          OtherChange("allowed scopes"),
+          OtherChange("allowed inputs"),
           OtherChange("check"),
         ])
         |> or_fail_with("Expected each part without a value")

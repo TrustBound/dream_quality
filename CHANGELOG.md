@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - The engine: the opaque `Rule`, made by `create_rule(name:, description:,
-  check:)`. `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`,
+  check:)`. `set_severity`, `set_input`, `set_allowed_inputs`, `set_include`,
   `set_exclude` and `set_name` change it. `set_name` gives a copy of a rule
   a name of its own, so a package can run one rule more than once with
   different settings, severities and files.
@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `explain` and SARIF show the value that the check uses.
   `create_int_setting` describes a setting: its name, description, default
   and least value.
-- Rule scope: `EachFile` or `AllFiles`. `run_rules_on_package` reads and
+- Rule input: `EachFile` or `AllFiles`. `run_rules_on_package` reads and
   parses every file first, then runs the rules. It returns a
   `PackageOutcome`: the `FileOutcome` of each file, and a `RuleRun` for
   each rule that is on, with the files that its check looked at and its
@@ -60,7 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for the module of a package in `dev/`.
 - `validate_rules`: two rules with the same name, a name that does not
   have the form `Department.Name`, a setting below its least value, a
-  scope that the rule does not allow, a link that is not a URI of RFC
+  input that the rule does not allow, a link that is not a URI of RFC
   3986, and an example that the rule gets wrong, checked before the run reads a file. The command reports each
   one, and a pattern that matches no file of the package, with exit code 2.
 - A run that checks nothing does not look clean. No Gleam file to check,
