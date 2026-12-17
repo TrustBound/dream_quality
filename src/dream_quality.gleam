@@ -4421,7 +4421,12 @@ fn run_exceptions(
     False -> Applied(problems: problems, exceptions: [])
     True ->
       apply_exceptions(
-        scan_module(source, ast:, known_names:),
+        scan_module(
+          source,
+          ast:,
+          known_names:,
+          strict_names: get_rule_names(filter(ran_rules, is_forbidding)),
+        ),
         source:,
         path:,
         problems:,
@@ -4434,11 +4439,13 @@ fn scan_module(
   source: String,
   ast ast: Module,
   known_names known_names: List(String),
+  strict_names strict_names: List(String),
 ) -> Scan {
   parse_exceptions(
     source,
     ScanFile(
       known_rules: known_names,
+      strict_rules: strict_names,
       definitions: get_definition_lines(source, ast),
       line_count: list.length(split(source, "\n")),
       syntax: GleamComments,
@@ -4460,7 +4467,12 @@ fn run_text_exceptions(
     False -> Applied(problems: problems, exceptions: [])
     True ->
       apply_exceptions(
-        parse_text_exceptions(source, path:, known_rules: known_names),
+        parse_text_exceptions(
+          source,
+          path:,
+          known_rules: known_names,
+          strict_rules: get_rule_names(filter(ran_rules, is_forbidding)),
+        ),
         source:,
         path:,
         problems:,

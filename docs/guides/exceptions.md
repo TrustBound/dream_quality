@@ -138,6 +138,7 @@ pub fn get_generated_exceptions() -> List(FileException) {
 The exception covers each problem of the rule in the file, as `nolint-file:` does. `--exceptions` lists each covered problem with the reason of the standards, and `fix` makes no fix for it.
 
 - When the rule runs on the file and finds nothing, `Exceptions.Unused` reports it on line 1 of the file: `the exception of the standards for Lint.NoNestedCase covers no problem in this file: remove its add_exception`.
+- When the package has no file at the path, `Exceptions.Unused` reports it for the whole file, with no line: `the exception of the standards for Lint.NoNestedCase names a file that the package does not have: correct the path, or remove its add_exception`. A file that was moved, removed or named with a wrong letter gets this report. It needs a run that covers the path, with the rule of the exception and `Exceptions.Unused` both on. A run with other paths, or with `--only` for another rule, gives no report. A file that exists, but that the rule skips, gets no report.
 - A file that the run does not check, or that the rule skips, gives no such problem.
 - The run stops with exit code 2 before it reads a file when an exception names a rule that the standards do not have, has an empty reason, has a path that is not relative to the root, or repeats an exception for the same rule and file. `validate_standards` gives the same problems.
 
@@ -165,6 +166,7 @@ pub fn can_have_exceptions(rule: Rule) -> Bool {
 ```
 
 - A `nolint` comment of any level for the rule hides nothing. The problem stays, and the comment is a problem of the rule itself, at its severity: `Lint.NoErrorDiscard allows no exception in these standards, so this comment hides nothing: remove it, and change the code`.
+- The rule reports each comment, also a line comment inside a file comment. Such a comment covers nothing, so it repeats nothing, and `Exceptions.Repeated` does not report it.
 - The rule itself reports the comment, so a team that turns off the rules of the exceptions still sees it.
 - `add_exception` for the rule stops the run with exit code 2.
 

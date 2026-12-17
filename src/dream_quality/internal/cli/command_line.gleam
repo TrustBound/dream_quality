@@ -24,7 +24,9 @@ import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
 }
 import dream_quality/internal/exceptions/exception_rules.{unused}
-import dream_quality/internal/exceptions/file_exceptions.{apply_file_exceptions}
+import dream_quality/internal/exceptions/file_exceptions.{
+  apply_file_exceptions, get_gone_outcomes,
+}
 import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files
@@ -777,6 +779,17 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   ) = get_run_files(run, targets)
   let outcome = run_rules_on_package(files, run.rules)
   let #(found, missing) = partition_outcomes(outcome.files, files)
+  let gone =
+    get_gone_outcomes(
+      standards.get_file_exceptions(run.standards),
+      known: append(
+        get_all_paths(run, texts.paths),
+        list.map(missing, get_outcome_read_path),
+      ),
+      rules: run.rules,
+    )
+    |> filter(is_shown_outcome(_, run:, targets: resolved))
+    |> list.map(move_to_root(_, run.root))
   let missing =
     missing
     |> filter(is_shown_outcome(_, run:, targets: resolved))
@@ -788,6 +801,7 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
       exceptions: standards.get_file_exceptions(run.standards),
       rules: run.rules,
     )
+    |> append(gone)
     |> add_outcomes(empty_lint)
   create_result(
     request: run.request,
@@ -850,6 +864,20 @@ fn create_missing_file(outcome: FileOutcome, root: String) -> PackageFile {
     report_path: get_repo_relative_path(root, outcome.read_path),
     skipped_rules: [],
   )
+}
+
+/// Every path of the package, from the walk of the texts when the run
+/// made one. A run with no exception of the standards needs none.
+fn get_all_paths(run: PackageRun, text_paths: List(String)) -> List(String) {
+  case standards.get_file_exceptions(run.standards), text_paths {
+    [], _ -> []
+    _, [] -> walk_package(run.root).paths
+    _, paths -> paths
+  }
+}
+
+fn get_outcome_read_path(outcome: FileOutcome) -> String {
+  outcome.read_path
 }
 
 fn create_listed_file(path: String, root: String) -> PackageFile {

@@ -9,11 +9,11 @@ import dream_quality.{
   get_severity,
 }
 import dream_quality/internal/exceptions/exception_rules.{unused}
-import dream_quality/severity.{Off}
+import dream_quality/severity.{type Severity, Off}
 import dream_quality/standards.{type FileException}
 import glance.{Span}
 import gleam/list.{
-  any, append, contains, filter, filter_map, find, map, partition,
+  any, append, contains, filter, filter_map, find, map, partition, unique,
 }
 import gleam/result.{try}
 import gleam/string.{split_once}
@@ -32,6 +32,70 @@ pub fn apply_file_exceptions(
     [] -> outcomes
     _ -> map(outcomes, apply_to_outcome(_, files:, exceptions:, rules:))
   }
+}
+
+/// An outcome for each path of an exception of the standards that is not
+/// a file of the package, with a problem of `Exceptions.Unused` for each
+/// exception of that path whose rule is on. The read path of each outcome
+/// is the path of the exception, from the root.
+pub fn get_gone_outcomes(
+  exceptions: List(FileException),
+  known known: List(String),
+  rules rules: List(Rule),
+) -> List(FileOutcome) {
+  exceptions
+  |> filter(is_gone(_, known:, rules:))
+  |> map(get_exception_path)
+  |> unique
+  |> filter_map(create_gone_outcome(_, exceptions:, rules:))
+}
+
+fn is_gone(
+  exception: FileException,
+  known known: List(String),
+  rules rules: List(Rule),
+) -> Bool {
+  !contains(known, exception.path) && any(rules, is_running(_, exception.rule))
+}
+
+fn get_exception_path(exception: FileException) -> String {
+  exception.path
+}
+
+fn create_gone_outcome(
+  path: String,
+  exceptions exceptions: List(FileException),
+  rules rules: List(Rule),
+) -> Result(FileOutcome, Nil) {
+  use rule <- result.map(find(rules, is_running(_, unused)))
+  let problems =
+    exceptions
+    |> filter(has_path(_, path))
+    |> map(create_gone_problem(_, severity: get_severity(rule)))
+  FileOutcome(
+    read_path: path,
+    report: Ok(LintReport(source: "", problems:, exceptions: [], fixes: [])),
+  )
+}
+
+/// A problem of `Exceptions.Unused` for the whole file, which has no
+/// line because the file does not exist.
+fn create_gone_problem(
+  exception: FileException,
+  severity severity: Severity,
+) -> Problem {
+  Problem(
+    path: exception.path,
+    rule: unused,
+    severity:,
+    span: Span(start: 0, end: 0),
+    line: 0,
+    column: 0,
+    message: "the exception of the standards for "
+      <> exception.rule
+      <> " names a file that the package does not have: correct the path, or remove its add_exception",
+    code: "",
+  )
 }
 
 fn apply_to_outcome(

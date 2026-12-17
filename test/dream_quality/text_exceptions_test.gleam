@@ -539,6 +539,40 @@ pub fn tests() -> TestSuite {
         )
         |> or_fail_with("Expected the exception to apply as written")
       }),
+      it("reports each comment of a strict rule in Markdown", fn() {
+        // Arrange
+        let root =
+          create_package_with("tx-md-strict-both", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #(
+              "README.md",
+              "<!-- nolint-file:Test.Words -- a plan -->\n\n<!-- nolint:Test.Words -- a plan -->\nTODO\n",
+            ),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([
+            create_words_rule(["README.md"]) |> set_exceptions_allowed(False),
+          ])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Words, 3 errors\n"
+          <> root
+          <> "/README.md:1:1: [Test.Words] Test.Words allows no exception in these standards, so this comment hides nothing: remove it, and change the code\n"
+          <> root
+          <> "/README.md:3:1: [Test.Words] Test.Words allows no exception in these standards, so this comment hides nothing: remove it, and change the code\n"
+          <> root
+          <> "/README.md:4:1: [Test.Words] TODO\n\n3 problems.",
+        )
+        |> or_fail_with("Expected the rule to report both comments")
+      }),
     ]),
     group("files with # comments", [
       it("covers the next line in TOML", fn() {

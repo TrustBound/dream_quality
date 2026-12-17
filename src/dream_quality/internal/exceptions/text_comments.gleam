@@ -35,10 +35,12 @@ pub fn parse_text_exceptions(
   source: String,
   path path: String,
   known_rules known_rules: List(String),
+  strict_rules strict_rules: List(String),
 ) -> Scan {
   case get_syntax(path) {
-    Ok(MarkdownComments) -> parse_markdown_exceptions(source, known_rules)
-    Ok(_) -> parse_hash_exceptions(source, known_rules)
+    Ok(MarkdownComments) ->
+      parse_markdown_exceptions(source, known_rules, strict_rules:)
+    Ok(_) -> parse_hash_exceptions(source, known_rules, strict_rules:)
     Error(Nil) -> Scan(exceptions: [], problems: [])
   }
 }
@@ -67,6 +69,7 @@ fn get_base_name(path: String) -> String {
 fn parse_markdown_exceptions(
   source: String,
   known_rules: List(String),
+  strict_rules strict_rules: List(String),
 ) -> Scan {
   let lines = create_source_lines(split(source, "\n"), number: 1, byte: 0)
   let blocks = parse_markdown(source)
@@ -74,6 +77,7 @@ fn parse_markdown_exceptions(
     get_markdown_comments(blocks, lines:, heading: 0),
     ScanFile(
       known_rules:,
+      strict_rules:,
       definitions: get_sections(blocks, line_count: length(lines)),
       line_count: length(lines),
       syntax: MarkdownComments,
@@ -81,12 +85,17 @@ fn parse_markdown_exceptions(
   )
 }
 
-fn parse_hash_exceptions(source: String, known_rules: List(String)) -> Scan {
+fn parse_hash_exceptions(
+  source: String,
+  known_rules: List(String),
+  strict_rules strict_rules: List(String),
+) -> Scan {
   let lines = create_source_lines(split(source, "\n"), number: 1, byte: 0)
   parse_comment_list(
     get_hash_comments(lines),
     ScanFile(
       known_rules:,
+      strict_rules:,
       definitions: [],
       line_count: length(lines),
       syntax: HashComments,

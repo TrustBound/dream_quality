@@ -4,13 +4,16 @@
 import dream_quality.{
   DuplicateRule, ExceptionForUnknownRule, ExceptionNotAllowed,
   ExceptionWithoutReason, InvalidExceptionPath, NoRuleToSet, RepeatedException,
-  get_name, set_exceptions_allowed,
+  get_name, set_exceptions_allowed, set_severity,
 }
 import dream_quality/command.{run_standards}
 import dream_quality/result.{get_diagnostics, get_exceptions, get_problems}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }
+import dream_quality/rules/exceptions.{unused}
+import dream_quality/rules/modules.{necessary_files}
+import dream_quality/severity.{Off}
 import dream_quality/standards.{
   add_exception, add_rule, create_standards, get_exclude, get_paths, get_root,
   get_rules, get_warn_fails, set_exclude, set_paths, set_root, set_rule,
@@ -659,11 +662,6 @@ pub fn tests() -> TestSuite {
         let standards =
           create_excepted_standards(root)
           |> add_exception(
-            "Lint.NoNestedCase",
-            file: "src/shop/missing.gleam",
-            reason: "a tool writes it",
-          )
-          |> add_exception(
             "Lint.NoErrorDiscard",
             file: "src/shop/grade.gleam",
             reason: "a tool writes it",
@@ -685,10 +683,219 @@ pub fn tests() -> TestSuite {
             "the exception of the standards for Lint.NoErrorDiscard covers no problem in this file: remove its add_exception",
           ),
         ])
+        |> or_fail_with("Expected the unused exception on line 1 of its file")
+      }),
+      it("reports an exception for a file that the package does not have", fn() {
+        // Arrange
+        let root = create_excepted_package("gone-file")
+        let standards =
+          create_excepted_standards(root)
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/gone.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_problems
+        |> filter(is_unused_problem)
+        |> map(get_problem_place(_, root))
+        |> should
+        |> be_equal([
+          #(
+            "src/shop/gone.gleam",
+            0,
+            "the exception of the standards for Lint.NoNestedCase names a file that the package does not have: correct the path, or remove its add_exception",
+          ),
+        ])
         |> or_fail_with(
-          "Expected the unused exception on line 1 of its file, and nothing for a file that is not there",
+          "Expected the exception of a gone file under Exceptions.Unused",
         )
       }),
+      it(
+        "reports each exception of one file that the package does not have",
+        fn() {
+          // Arrange
+          let root = create_excepted_package("gone-file-two")
+          let standards =
+            create_excepted_standards(root)
+            |> add_exception(
+              "Lint.NoNestedCase",
+              file: "src/shop/gone.gleam",
+              reason: "a tool writes it",
+            )
+            |> add_exception(
+              "Lint.NoErrorDiscard",
+              file: "src/shop/gone.gleam",
+              reason: "a tool writes it",
+            )
+
+          // Act
+          let run = run_standards(standards)
+
+          // Assert
+          run
+          |> get_problems
+          |> filter(is_unused_problem)
+          |> map(get_problem_place(_, root))
+          |> should
+          |> be_equal([
+            #(
+              "src/shop/gone.gleam",
+              0,
+              "the exception of the standards for Lint.NoErrorDiscard names a file that the package does not have: correct the path, or remove its add_exception",
+            ),
+            #(
+              "src/shop/gone.gleam",
+              0,
+              "the exception of the standards for Lint.NoNestedCase names a file that the package does not have: correct the path, or remove its add_exception",
+            ),
+          ])
+          |> or_fail_with(
+            "Expected one problem for each exception of the gone file",
+          )
+        },
+      ),
+      it("reports an exception for a path with a wrong case", fn() {
+        // Arrange
+        let root = create_excepted_package("gone-file-case")
+        let standards =
+          create_excepted_standards(root)
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/Grade.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_problems
+        |> filter(is_unused_problem)
+        |> map(get_problem_place(_, root))
+        |> should
+        |> be_equal([
+          #(
+            "src/shop/Grade.gleam",
+            0,
+            "the exception of the standards for Lint.NoNestedCase names a file that the package does not have: correct the path, or remove its add_exception",
+          ),
+        ])
+        |> or_fail_with("Expected a path that differs in case to name no file")
+      }),
+      it("reports nothing for a gone file outside the paths of the run", fn() {
+        // Arrange
+        let root = create_excepted_package("gone-file-paths")
+        let standards =
+          create_excepted_standards(root)
+          |> set_paths(["src/shop/grade.gleam"])
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/gone.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_problems
+        |> filter(is_unused_problem)
+        |> map(get_problem_place(_, root))
+        |> should
+        |> be_equal([])
+        |> or_fail_with(
+          "Expected no report for a file that the run does not cover",
+        )
+      }),
+      it("reports nothing for a gone file of a rule that is off", fn() {
+        // Arrange
+        let root = create_excepted_package("gone-file-off")
+        let standards =
+          create_excepted_standards(root)
+          |> set_rule(no_nested_case(max_depth: 1) |> set_severity(Off))
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/gone.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_problems
+        |> filter(is_unused_problem)
+        |> map(get_problem_place(_, root))
+        |> should
+        |> be_equal([])
+        |> or_fail_with(
+          "Expected no report for an exception whose rule does not run",
+        )
+      }),
+      it("reports nothing for a gone file when Exceptions.Unused is off", fn() {
+        // Arrange
+        let root = create_excepted_package("gone-file-unused-off")
+        let standards =
+          create_excepted_standards(root)
+          |> set_rule(unused() |> set_severity(Off))
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/gone.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_problems
+        |> filter(is_unused_problem)
+        |> map(get_problem_place(_, root))
+        |> should
+        |> be_equal([])
+        |> or_fail_with(
+          "Expected no report when Exceptions.Unused does not run",
+        )
+      }),
+      it(
+        "reports nothing for an exception that covers the problem of a missing file",
+        fn() {
+          // Arrange
+          let root = create_excepted_package("gone-file-necessary")
+          let standards =
+            create_excepted_standards(root)
+            |> add_rule(necessary_files(["LICENSE"]))
+            |> add_exception(
+              "Files.Necessary",
+              file: "LICENSE",
+              reason: "a tool writes it",
+            )
+
+          // Act
+          let run = run_standards(standards)
+
+          // Assert
+          run
+          |> get_problems
+          |> filter(is_unused_problem)
+          |> map(get_problem_place(_, root))
+          |> should
+          |> be_equal([])
+          |> or_fail_with(
+            "Expected the exception to cover the missing file, and not to be unused",
+          )
+        },
+      ),
       it("reports nothing for an exception whose rule skips the file", fn() {
         // Arrange
         let root =

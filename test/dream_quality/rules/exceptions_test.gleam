@@ -1725,6 +1725,64 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the rule itself to report the comment")
       },
     ),
+    it(
+      "reports each comment of a strict rule, also one inside a file exception",
+      fn() {
+        // Arrange
+        let snapshot =
+          create_snapshot([
+            "// nolint-file:Lint.NoNestedCase -- please",
+            "",
+            "// nolint-definition:Lint.NoNestedCase -- please",
+            ..get_nested_function("parse")
+          ])
+        let rules = [
+          no_nested_case(max_depth: 1) |> set_exceptions_allowed(False),
+          ..get_exception_rules()
+        ]
+
+        // Act
+        let problems =
+          snapshot
+          |> should
+          |> with_exceptions(rules)
+
+        // Assert
+        problems
+        |> problem_rules()
+        |> be_equal([
+          "Lint.NoNestedCase",
+          "Lint.NoNestedCase",
+          "Lint.NoNestedCase",
+        ])
+        |> or_fail_with(
+          "Expected the rule to report the code and both comments, and no repeat",
+        )
+      },
+    ),
+    it("still reports a repeat for a rule that allows exceptions", fn() {
+      // Arrange
+      let snapshot =
+        create_snapshot([
+          "// nolint-file:Lint.NoNestedCase -- please",
+          "",
+          "// nolint-definition:Lint.NoNestedCase -- please",
+          ..get_nested_function("parse")
+        ])
+      let rules = [no_nested_case(max_depth: 1), ..get_exception_rules()]
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(rules)
+
+      // Assert
+      problems
+      |> problem_rules()
+      |> be_equal(["Exceptions.Repeated"])
+      |> or_fail_with("Expected an allowed rule to still report the repeat")
+    }),
     it("reports a forbidden exception at the severity of its rule", fn() {
       // Arrange
       let snapshot =

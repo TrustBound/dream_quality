@@ -93,6 +93,7 @@ pub type Scan {
 pub type ScanFile {
   ScanFile(
     known_rules: List(String),
+    strict_rules: List(String),
     definitions: List(DefinitionLines),
     line_count: Int,
     syntax: CommentSyntax,
@@ -456,6 +457,7 @@ fn add_placed_directive(
           rule:,
           reason:,
         ),
+        strict_rules: file.strict_rules,
       )
     Error(Nil) ->
       add_problem(
@@ -571,7 +573,20 @@ fn get_coverable_lines(
   }
 }
 
-fn add_exception(scan: Scan, exception: ExceptionComment) -> Scan {
+/// A comment for a rule that allows no exception covers nothing, so it
+/// repeats nothing: each one stays, and the rule reports each one.
+fn add_exception(
+  scan: Scan,
+  exception: ExceptionComment,
+  strict_rules strict_rules: List(String),
+) -> Scan {
+  case contains(strict_rules, exception.rule) {
+    True -> Scan(..scan, exceptions: append(scan.exceptions, [exception]))
+    False -> add_allowed_exception(scan, exception)
+  }
+}
+
+fn add_allowed_exception(scan: Scan, exception: ExceptionComment) -> Scan {
   case find(scan.exceptions, is_overlapping(_, exception)) {
     Ok(earlier) ->
       Scan(

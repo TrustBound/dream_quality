@@ -142,8 +142,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exception in the standards, for a file that cannot hold a comment.
   `get_file_exceptions` reads them. `validate_standards` refuses an
   unknown rule, an empty reason, a path outside the root and a repeat.
+  `Exceptions.Unused` reports an exception for a file that the package
+  does not have, when the run covers its path.
 - `set_exceptions_allowed(rule, False)`: the rule allows no exception. A
   comment for it is a problem of the rule itself, and it hides nothing.
+  The rule reports each such comment, and `Exceptions.Repeated` none.
   `is_exceptions_allowed` reads the choice.
 - `dream_quality/rules/exceptions`: the four rules of the exceptions,
   `no_reason`, `unknown_rule`, `repeated` and `unused`, as rules like all
