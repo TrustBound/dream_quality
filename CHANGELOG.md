@@ -214,6 +214,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of patterns that names no file, and a text that is not UTF-8, has a zero
   byte or has more than 1,000,000 bytes stop the run with exit code 2.
   `get_text_paths` gives the paths of a rule.
+- `Imports.NoPathDependency` (`no_path_dependencies()`),
+  `Imports.NoGitDependency` (`no_git_dependencies()`) and
+  `Imports.AllowedDependencies` (`allowed_dependencies(names)`): a
+  dependency in `gleam.toml`, also for development, with a `path`, with a
+  `git` address, or not on the list of the team.
 - Exceptions in text files: `<!-- nolint: -->`, `<!-- nolint-section: -->`
   and `<!-- nolint-file: -->` in Markdown, and `# nolint:` and
   `# nolint-file:` in TOML, YAML, shell, a `Makefile` and a `Dockerfile`.

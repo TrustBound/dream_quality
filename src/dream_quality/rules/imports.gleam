@@ -14,25 +14,37 @@ import gleam/list.{
   any, append, contains, filter, filter_map, find, flat_map, index_map, map_fold,
   sort,
 }
-import gleam/result.{or, unwrap}
+import gleam/result.{is_ok, or, unwrap}
 import gleam/string.{
   compare, drop_end, drop_start, ends_with, join, split, split_once, starts_with,
   trim,
 }
 import tom.{
-  type ParseError, type Toml, KeyAlreadyInUse, Unexpected, get_string, get_table,
-  parse,
+  type ParseError, type Toml, KeyAlreadyInUse, Unexpected, get, get_string,
+  get_table, parse,
 }
 
 /// What the rules read in `gleam.toml`: the name of the package, the
 /// names of its dependencies, and the names of its development
 /// dependencies.
+/// The tables of `gleam.toml` that hold dependencies.
+const dependency_tables = [
+  "dependencies",
+  "dev-dependencies",
+  "dev_dependencies",
+]
+
 type Config {
   Config(name: String, dependencies: List(String), development: List(String))
 }
 
 /// One line of `gleam.toml`, trimmed, with the table that it is in and its
 /// number.
+/// One dependency: the table that holds it, and its name.
+type Dependency {
+  Dependency(table: String, name: String)
+}
+
 type ConfigLine {
   ConfigLine(table: String, text: String, number: Int)
 }
@@ -141,11 +153,232 @@ pub fn forbidden_development_dependencies(
   |> set_texts(forbidden_setting(), list.map(packages, format_forbidden_entry))
 }
 
+/// Makes the rule `Imports.NoPathDependency`: a dependency in `gleam.toml`
+/// has a `path`. A package on Hex depends only on Hex packages, also for
+/// its tests. The rule reads `[dependencies]`, `[dev-dependencies]` and
+/// `[dev_dependencies]`.
+///
+/// Returns the rule. It has no setting. Turn it on only for a package that
+/// you publish: an application can use a path dependency.
+///
+/// ### Rules for a package on Hex <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/dependencies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/imports.{
+///   allowed_dependencies, no_git_dependencies, no_path_dependencies,
+/// }
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a package that a shop publishes on Hex, with the
+/// /// packages that it can use.
+/// pub fn get_hex_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_path_dependencies())
+///   |> add_rule(no_git_dependencies())
+///   |> add_rule(
+///     allowed_dependencies(["gleam_stdlib", "shop_money", "dream_test"]),
+///   )
+/// }
+/// ```
+pub fn no_path_dependencies() -> Rule {
+  create_rule(
+    name: "Imports.NoPathDependency",
+    description: "A package on Hex has no dependency with a path.",
+    check: OnTexts(paths: ["gleam.toml"], find: find_path_problems),
+  )
+}
+
+/// Makes the rule `Imports.NoGitDependency`: a dependency in `gleam.toml`
+/// has a `git` address. It reads the same tables as
+/// `Imports.NoPathDependency`.
+///
+/// Returns the rule. It has no setting.
+///
+/// ### Rules for a package on Hex <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/dependencies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/imports.{
+///   allowed_dependencies, no_git_dependencies, no_path_dependencies,
+/// }
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a package that a shop publishes on Hex, with the
+/// /// packages that it can use.
+/// pub fn get_hex_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_path_dependencies())
+///   |> add_rule(no_git_dependencies())
+///   |> add_rule(
+///     allowed_dependencies(["gleam_stdlib", "shop_money", "dream_test"]),
+///   )
+/// }
+/// ```
+pub fn no_git_dependencies() -> Rule {
+  create_rule(
+    name: "Imports.NoGitDependency",
+    description: "A package on Hex has no dependency with a Git address.",
+    check: OnTexts(paths: ["gleam.toml"], find: find_git_problems),
+  )
+}
+
+/// Makes the rule `Imports.AllowedDependencies`: a dependency in
+/// `gleam.toml`, also for development, that is not on the list of the
+/// team.
+///
+/// Returns the rule with the setting `allowed`: the names of the packages
+/// that the package can use.
+///
+/// ### Rules for a package on Hex <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/dependencies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/imports.{
+///   allowed_dependencies, no_git_dependencies, no_path_dependencies,
+/// }
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a package that a shop publishes on Hex, with the
+/// /// packages that it can use.
+/// pub fn get_hex_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_path_dependencies())
+///   |> add_rule(no_git_dependencies())
+///   |> add_rule(
+///     allowed_dependencies(["gleam_stdlib", "shop_money", "dream_test"]),
+///   )
+/// }
+/// ```
+pub fn allowed_dependencies(allowed: List(String)) -> Rule {
+  create_rule(
+    name: "Imports.AllowedDependencies",
+    description: "A package uses only the packages on the list of the team.",
+    check: OnTexts(paths: ["gleam.toml"], find: find_unallowed_problems),
+  )
+  |> set_texts(allowed_setting(), allowed)
+}
+
 fn levels_setting() -> TextsSetting {
   create_texts_setting(
     name: "levels",
     description: "The package names of each level, from the lowest.",
     default: [],
+  )
+}
+
+fn allowed_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "allowed",
+    description: "The names of the packages that the package can use.",
+    default: [],
+  )
+}
+
+fn find_path_problems(texts: Texts, _settings: Settings) -> List(Finding) {
+  flat_map(get_text_files(texts), find_source_problems(_, key: "path"))
+}
+
+fn find_git_problems(texts: Texts, _settings: Settings) -> List(Finding) {
+  flat_map(get_text_files(texts), find_source_problems(_, key: "git"))
+}
+
+/// The dependencies of the file whose value has the key, such as `path`.
+fn find_source_problems(file: TextFile, key key: String) -> List(Finding) {
+  case parse_toml(file) {
+    Error(finding) -> [finding]
+    Ok(toml) ->
+      get_all_dependencies(toml)
+      |> filter(has_source_key(_, toml:, key:))
+      |> list.map(create_source_finding(file:, key:, dependency: _))
+  }
+}
+
+fn has_source_key(
+  dependency: Dependency,
+  toml toml: Dict(String, Toml),
+  key key: String,
+) -> Bool {
+  get(toml, [dependency.table, dependency.name, key])
+  |> is_ok
+}
+
+fn create_source_finding(
+  file file: TextFile,
+  key key: String,
+  dependency dependency: Dependency,
+) -> Finding {
+  create_text_finding(
+    file,
+    line: get_dependency_line(file, dependency),
+    message: dependency.name
+      <> " in ["
+      <> dependency.table
+      <> "] has "
+      <> get_source_words(key)
+      <> ": a package on Hex depends only on Hex packages, so depend on a version from Hex",
+  )
+}
+
+fn get_source_words(key: String) -> String {
+  case key {
+    "git" -> "a Git address"
+    _ -> "a path"
+  }
+}
+
+fn find_unallowed_problems(texts: Texts, settings: Settings) -> List(Finding) {
+  let allowed = get_texts(settings, allowed_setting())
+  flat_map(get_text_files(texts), find_unallowed_in_file(_, allowed))
+}
+
+fn find_unallowed_in_file(
+  file: TextFile,
+  allowed: List(String),
+) -> List(Finding) {
+  case parse_toml(file) {
+    Error(finding) -> [finding]
+    Ok(toml) ->
+      get_all_dependencies(toml)
+      |> filter(is_unallowed(_, allowed))
+      |> list.map(create_unallowed_finding(file:, dependency: _))
+  }
+}
+
+fn is_unallowed(dependency: Dependency, allowed: List(String)) -> Bool {
+  !contains(allowed, dependency.name)
+}
+
+fn create_unallowed_finding(
+  file file: TextFile,
+  dependency dependency: Dependency,
+) -> Finding {
+  create_text_finding(
+    file,
+    line: get_dependency_line(file, dependency),
+    message: dependency.name
+      <> " in ["
+      <> dependency.table
+      <> "] is not on the list of allowed dependencies: remove it, or add it to the list of the rule",
+  )
+}
+
+/// Each dependency of the file, from `[dependencies]`, then from the two
+/// tables of development dependencies.
+fn get_all_dependencies(toml: Dict(String, Toml)) -> List(Dependency) {
+  flat_map(dependency_tables, get_table_dependencies(toml, _))
+}
+
+fn get_table_dependencies(
+  toml: Dict(String, Toml),
+  table: String,
+) -> List(Dependency) {
+  get_table_keys(toml, table)
+  |> list.map(Dependency(table:, name: _))
+}
+
+fn get_dependency_line(file: TextFile, dependency: Dependency) -> Int {
+  find_key_line(
+    get_text(file),
+    tables: [dependency.table],
+    key: dependency.name,
   )
 }
 
@@ -314,6 +547,13 @@ fn create_forbidden_finding(
 /// The config of the file, or a finding at line 1 that says why the rule
 /// cannot read it.
 fn parse_config(file: TextFile) -> Result(Config, Finding) {
+  parse_toml(file)
+  |> result.map(create_config)
+}
+
+/// The parsed file, or a finding at line 1 that says why the rule cannot
+/// read it.
+fn parse_toml(file: TextFile) -> Result(Dict(String, Toml), Finding) {
   case parse(get_text(file)) {
     Error(error) ->
       Error(create_text_finding(
@@ -322,16 +562,19 @@ fn parse_config(file: TextFile) -> Result(Config, Finding) {
         message: "the rule cannot read gleam.toml, so it cannot check it: "
           <> format_parse_error(error),
       ))
-    Ok(toml) ->
-      Ok(Config(
-        name: get_string(toml, ["name"]) |> unwrap(""),
-        dependencies: get_table_keys(toml, "dependencies"),
-        development: append(
-          get_table_keys(toml, "dev-dependencies"),
-          get_table_keys(toml, "dev_dependencies"),
-        ),
-      ))
+    Ok(toml) -> Ok(toml)
   }
+}
+
+fn create_config(toml: Dict(String, Toml)) -> Config {
+  Config(
+    name: get_string(toml, ["name"]) |> unwrap(""),
+    dependencies: get_table_keys(toml, "dependencies"),
+    development: append(
+      get_table_keys(toml, "dev-dependencies"),
+      get_table_keys(toml, "dev_dependencies"),
+    ),
+  )
 }
 
 fn format_parse_error(error: ParseError) -> String {

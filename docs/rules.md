@@ -12,6 +12,9 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Naming.NoModulePrefix`](#namingnomoduleprefix) | A public function whose name starts with the name of its module | None |
 | [`Imports.DependencyLevels`](#importsdependencylevels) | A dependency in `gleam.toml` at the same level or higher | `levels`, the packages of each level |
 | [`Imports.ForbiddenDevelopmentDependencies`](#importsforbiddendevelopmentdependencies) | A development dependency in `gleam.toml` that a package must not have | `forbidden`, the packages and their lists |
+| [`Imports.NoPathDependency`](#importsnopathdependency) | A dependency in `gleam.toml` with a `path` | None |
+| [`Imports.NoGitDependency`](#importsnogitdependency) | A dependency in `gleam.toml` with a `git` address | None |
+| [`Imports.AllowedDependencies`](#importsalloweddependencies) | A dependency in `gleam.toml` that is not on the list `allowed` | `allowed`, the package names |
 | [`Lint.NoPanic`](#lintnopanic) | A `panic` | None |
 | [`Lint.NoTodo`](#lintnotodo) | A `todo` | None |
 | [`Lint.NoEcho`](#lintnoecho) | An `echo` | None |
@@ -395,6 +398,80 @@ The lists come from your team, as the levels example above shows. Each entry nam
 The rule reads the `[dev_dependencies]` and `[dev-dependencies]` tables of `gleam.toml`, because Gleam accepts both. It does not read `[dependencies]`: `Imports.DependencyLevels` checks those. A package that is on no list gets no report.
 
 To check a package with a tool that the package itself must not depend on, run the tool from a project of its own. [The start guide](guides/getting-started.md#standards-in-a-project-of-their-own) shows how.
+
+## Imports.NoPathDependency
+
+- **Turn it on when** you publish the package on Hex. Hex has only packages from Hex, so a package with a path dependency cannot build for its users.
+- **Leave it off when** the package is an application that you do not publish, such as a web server with its packages in one repository.
+- **Add it:** `no_path_dependencies()`, from `dream_quality/rules/imports`
+
+### The rules of a package on Hex <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/dependencies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/rules/imports.{
+  allowed_dependencies, no_git_dependencies, no_path_dependencies,
+}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The standards of a package that a shop publishes on Hex, with the
+/// packages that it can use.
+pub fn get_hex_standards() -> Standards {
+  create_standards()
+  |> add_rule(no_path_dependencies())
+  |> add_rule(no_git_dependencies())
+  |> add_rule(
+    allowed_dependencies(["gleam_stdlib", "shop_money", "dream_test"]),
+  )
+}
+```
+
+### A gleam.toml with a path, a Git address and a package that is not on the list <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_web.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```toml
+name = "shop_web"
+version = "1.0.0"
+
+[dependencies]
+gleam_stdlib = ">= 0.44.0 and < 2.0.0"
+shop_money = { path = "../shop_money" }
+shop_tax = { git = "https://example.com/shop_tax.git", ref = "1a2b3c" }
+
+[dev_dependencies]
+dream_test = ">= 2.0.0 and < 3.0.0"
+```
+
+### The report for the dependencies <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/dependencies.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Imports.AllowedDependencies, 1 error
+gleam.toml:7:1: [Imports.AllowedDependencies] shop_tax in [dependencies] is not on the list of allowed dependencies: remove it, or add it to the list of the rule
+
+Imports.NoGitDependency, 1 error
+gleam.toml:7:1: [Imports.NoGitDependency] shop_tax in [dependencies] has a Git address: a package on Hex depends only on Hex packages, so depend on a version from Hex
+
+Imports.NoPathDependency, 1 error
+gleam.toml:6:1: [Imports.NoPathDependency] shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex
+
+3 problems.
+```
+
+The rule reads the `gleam.toml` at the root of the package: the tables `[dependencies]`, `[dev-dependencies]` and `[dev_dependencies]`. A development dependency counts too. A table such as `[tools.shop_money]` with a `path` key is not a dependency, and gets no report. When the rule cannot read `gleam.toml`, it reports that on line 1, with the reason.
+
+## Imports.NoGitDependency
+
+- **Turn it on when** you publish the package on Hex, as for `Imports.NoPathDependency`.
+- **Leave it off when** the package is an application that uses a package from a Git repository on purpose.
+- **Add it:** `no_git_dependencies()`, from `dream_quality/rules/imports`
+
+The rule reads the same tables as `Imports.NoPathDependency`, and reports a dependency with a `git` key. The example of `Imports.NoPathDependency` shows its report. A dependency with a `path` is not a Git dependency, so each rule reports one thing.
+
+## Imports.AllowedDependencies
+
+- **Turn it on when** your team decides which packages each package can use, such as a package that must stay small.
+- **Leave it off when** a package can use any package that the team reviews in a pull request.
+- **Add it:** `allowed_dependencies(names)`, from `dream_quality/rules/imports`
+
+The list comes from your team: the rule has no list of its own, and an empty list reports each dependency. It reads the same tables as `Imports.NoPathDependency`, so a development dependency must be on the list too. The example of `Imports.NoPathDependency` shows its report.
 
 ## Lint.NoPanic
 

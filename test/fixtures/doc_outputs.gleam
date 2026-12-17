@@ -16,6 +16,7 @@ import gleam/regexp.{from_string}
 import gleam/result.{map, try}
 import gleam/string.{compare, contains, split, split_once, trim_end}
 import simplifile.{type FileError, get_files, read}
+import snippets/rules/dependencies.{get_hex_standards}
 import snippets/rules/levels.{get_shop_standards}
 
 pub const new_package_test =
@@ -67,6 +68,20 @@ pub fn run_toml_output(name: String) -> Result(#(Int, String), FileError) {
       #("src/" <> name <> ".gleam", "pub fn total() -> Int {\n  0\n}\n"),
     ],
     standards: get_shop_standards(),
+  )
+}
+
+/// Runs the standards of a package on Hex in a package with the
+/// gleam.toml of shop_web.
+pub fn run_dependencies_output() -> Result(#(Int, String), FileError) {
+  use config <- try(read("test/snippets/rules/shop_web.toml"))
+  run_package_output(
+    "example-dependencies",
+    files: [
+      #("gleam.toml", config),
+      #("src/shop_web.gleam", "pub fn total() -> Int {\n  0\n}\n"),
+    ],
+    standards: get_hex_standards(),
   )
 }
 
