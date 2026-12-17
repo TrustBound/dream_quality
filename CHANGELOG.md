@@ -57,6 +57,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--module=<name>` names another module of the standards. `hook remove`
   deletes only the files that `hook install` wrote. See the guide
   "Git hooks".
+- Each package of a repository keeps its own hooks: a commit checks the
+  packages that have a staged file, and the rules of messages of each
+  package. The checklists show together, with one question. `pre-push`
+  checks each pushed branch with its name on the remote, from the start of
+  the branch. `hook remove` removes only its package, and the last one
+  removes the hooks and the private folders.
+- `--head=<commit>` judges another commit than `HEAD`, and `message
+  --tree=<id>` reads the staged files from a tree.
+- A later commit can cover a problem of an earlier commit with
+  `Nolint: Rule <commit> -- reason`.
+- The first commit of a repository is checked as a run with no base
+  commit. With no branch checked out, a full run leaves out the rules of
+  the branch name, and a note says so: `result.get_notes`.
 - `--save-result=<file>` writes the files of the standards that a complete
   run wrote, so that a hook knows that the run gave an answer.
 - Rules of messages: `OnMessages(kinds, find)` checks commits, merge

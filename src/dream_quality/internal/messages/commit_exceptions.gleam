@@ -258,7 +258,7 @@ fn check_exception(
   rules rules: List(Rule),
 ) -> List(Problem) {
   find_fault(exception, problems:, commits:, rules:)
-  |> try(create_fault_problem(_, exception, rules))
+  |> try(create_fault_problem(_, exception: exception, rules: rules))
   |> result.map(wrap)
   |> unwrap([])
 }
@@ -334,8 +334,8 @@ fn create_no_reason_text(exception: CommitException) -> String {
 
 fn create_fault_problem(
   fault: #(String, String),
-  exception: CommitException,
-  rules: List(Rule),
+  exception exception: CommitException,
+  rules rules: List(Rule),
 ) -> Result(Problem, Nil) {
   use rule <- result.map(find(rules, has_name(_, fault.0)))
   Problem(
