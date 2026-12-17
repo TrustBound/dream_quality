@@ -9,12 +9,12 @@ import dream_quality.{
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
   type RuleResult, type RunResult, type StaleLines, DocumentConflicted,
-  DocumentKept, DocumentNotCompared, DocumentOutOfDate, DocumentUnread,
-  DocumentUpToDate, DocumentWritten, GoneFile, GoneItem, Place, get_diagnostics,
-  get_document_states, get_exceptions, get_gone_places, get_old_problems,
-  get_problems, get_recorded_problems, get_rule_changes, get_rules,
-  get_rules_not_run, get_stale_lines, is_checked, is_exceptions_listed, is_quiet,
-  is_strict, is_timed,
+  DocumentKept, DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
+  DocumentUnread, DocumentUpToDate, DocumentWritten, GoneFile, GoneItem, Place,
+  get_diagnostics, get_document_states, get_exceptions, get_gone_places,
+  get_old_problems, get_problems, get_recorded_problems, get_rule_changes,
+  get_rules, get_rules_not_run, get_stale_lines, is_checked,
+  is_exceptions_listed, is_quiet, is_strict, is_timed,
 }
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
@@ -370,6 +370,7 @@ fn format_document(state: DocumentState) -> String {
       <> " has the conflict signs of Git, as it had at the start of this branch. A full run reads both sides and writes it."
     DocumentNotCompared(path: _, reason:) ->
       reason <> ". So each problem with no line fails, as on the base branch."
+    DocumentTypesNotCompared(path: _, reason:) -> reason
     DocumentUnread(path:, problems: _) ->
       path
       <> " could not be read, so the run does not show these problems: correct the baseline, and run again."

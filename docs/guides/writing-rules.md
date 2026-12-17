@@ -438,6 +438,7 @@ The syntax tree has only the types that the code writes. A rule that must know a
 import dream_quality.{
   type File, type Files, type Finding, type Rule, type Settings, OnTypes,
   create_finding, create_rule, get_files, get_module_name, get_syntax,
+  is_types_check,
 }
 import dream_quality/types.{type PublicTypes, get_function, is_prelude_type}
 import glance.{type Definition, type Function}
@@ -454,6 +455,12 @@ pub fn no_float_total_result() -> Rule {
     description: "A function that gives a total does not return a Float.",
     check: OnTypes(find_float_results),
   )
+}
+
+/// True: the command asks the compiler for the types only when such a rule
+/// is on.
+pub fn is_float_total_types_check() -> Bool {
+  is_types_check(no_float_total_result())
 }
 
 fn find_float_results(

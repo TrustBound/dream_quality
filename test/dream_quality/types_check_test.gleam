@@ -11,6 +11,7 @@ import fixtures/commands.{
 import fixtures/git_branches.{commit_all, start_branch, start_repository}
 import fixtures/init_folders.{save_nested}
 import fixtures/packages.{create_package_with}
+import gleam/string.{contains}
 import simplifile.{delete}
 
 /// A module with no problem of the rules that read types.
@@ -22,6 +23,15 @@ const text_error_source =
 
 /// A second function with one problem of `Api.NoTextError`.
 const refund_source = "\npub fn refund() -> Result(Int, String) {\n  Ok(2)\n}\n"
+
+/// A module with one problem of `Lint.NoNestedCase`, a rule that reads no
+/// types.
+const nested_source =
+  "pub fn price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n"
+
+/// The same function with no problem.
+const flat_source =
+  "pub fn price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n"
 
 /// A second function with no problem.
 const price_source = "\npub fn price() -> Int {\n  2\n}\n"
@@ -200,7 +210,7 @@ pub fn tests() -> TestSuite {
       },
     ),
     it(
-      "stops when a problem must be judged and the base branch does not compile",
+      "stops for a problem with no line when the base branch does not compile",
       fn() {
         // Arrange
         let root = create_shop("typed_broken", [])
@@ -314,5 +324,126 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the repair to pass")
       },
     ),
+    it(
+      "passes a problem with its line that came back when the base branch does not compile, and says why",
+      fn() {
+        // Arrange
+        let root =
+          create_shop("typed_back_broken", [
+            #("src/shop.gleam", text_error_source),
+          ])
+        record_rule(root, "Api.NoTextError")
+        start_feature(root, [
+          #("src/shop.gleam", good_source),
+          #("src/total.gleam", mismatch_source),
+        ])
+        commit_files(root, [
+          #("src/total.gleam", good_source),
+          #("src/shop.gleam", text_error_source),
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check"],
+            standards: TypedBaselineStandards(root:),
+          )
+
+        let _ = delete(root)
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Baseline: 1 problem in 1 file\nNo problems. standards_baseline/rules.jsonl is up to date. The rules that read types were not compared with the commit where the branch began, so each of their problems that has its line counts as old. At that commit, gleam export package-interface stopped with exit code 1, so the rules that read types did not run: error: Type mismatch at src/total.gleam:2:3",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the repair to pass, with the note")
+      },
+    ),
+    it(
+      "passes a full run with a problem with its line when the base branch does not compile, and says why",
+      fn() {
+        // Arrange
+        let root =
+          create_shop("typed_back_full", [
+            #("src/shop.gleam", text_error_source),
+          ])
+        record_rule(root, "Api.NoTextError")
+        start_feature(root, [
+          #("src/shop.gleam", good_source),
+          #("src/total.gleam", mismatch_source),
+        ])
+        commit_files(root, [
+          #("src/total.gleam", good_source),
+          #("src/shop.gleam", text_error_source),
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: TypedBaselineStandards(root:))
+
+        let _ = delete(root)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "At that commit, gleam export package-interface stopped with exit code 1",
+          ),
+        )
+        |> should
+        |> be_equal(#(0, True))
+        |> or_fail_with("Expected the full run to pass, with the note")
+      },
+    ),
+    it(
+      "still fails a problem that came back of a rule that reads no types when the base branch does not compile",
+      fn() {
+        // Arrange
+        let root =
+          create_shop("typed_untyped_back", [
+            #("src/price.gleam", nested_source),
+          ])
+        record_rule(root, "Lint.NoNestedCase")
+        start_feature(root, [
+          #("src/price.gleam", flat_source),
+          #("src/total.gleam", mismatch_source),
+        ])
+        commit_files(root, [
+          #("src/total.gleam", good_source),
+          #("src/price.gleam", nested_source),
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check"],
+            standards: TypedBaselineStandards(root:),
+          )
+
+        let _ = delete(root)
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(1)
+        |> or_fail_with("Expected the problem that came back to fail")
+      },
+    ),
   ])
+}
+
+/// Writes the line of each problem of `rule`, then the rest of the
+/// baseline with a full run.
+fn record_rule(root: String, rule: String) -> Nil {
+  let _ =
+    run_in_vm(
+      arguments: ["baseline", "record", rule],
+      standards: TypedBaselineStandards(root:),
+    )
+  let _ = run_in_vm(arguments: [], standards: TypedBaselineStandards(root:))
+  Nil
 }

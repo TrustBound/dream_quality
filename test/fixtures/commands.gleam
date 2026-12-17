@@ -404,6 +404,7 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       create_standards()
       |> add_rule(no_text_error())
       |> add_rule(no_hidden_type())
+      |> add_rule(no_nested_case(max_depth: 1))
       |> standards.set_baseline("standards_baseline")
       |> standards.set_root(root)
     BranchStandards(root:, base_branch:) ->

@@ -16,7 +16,7 @@ import dream_quality.{
   type Problem, type Rule, type RulePackage, type RuleRun, type SourceMessage,
   AllFiles, CheckedFile, CheckedText, Exception, FileOutcome, ListedFile,
   Problem, UncheckedFile, get_exclude, get_include, get_input, get_message_kinds,
-  get_package_rules, get_severity, get_text_paths, is_text_check,
+  get_package_rules, get_severity, get_text_paths, is_text_check, is_types_check,
   run_rules_on_messages, run_rules_on_package, run_typed_rules_on_package,
   set_severity,
 }
@@ -71,10 +71,11 @@ import dream_quality/reporter.{
 }
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type RuleResult, type RunResult,
-  Diagnostic, RuleResult, create_run_result, get_exit_code, set_document_states,
-  set_exceptions, set_exceptions_listed, set_gone_places, set_off_rules,
-  set_old_problems, set_quiet, set_recorded_problems, set_rule_changes,
-  set_rules_not_run, set_stale_lines, set_strict, set_timed, set_warn_fails,
+  Diagnostic, DocumentTypesNotCompared, RuleResult, create_run_result,
+  get_exit_code, set_document_states, set_exceptions, set_exceptions_listed,
+  set_gone_places, set_off_rules, set_old_problems, set_quiet,
+  set_recorded_problems, set_rule_changes, set_rules_not_run, set_stale_lines,
+  set_strict, set_timed, set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -148,7 +149,26 @@ type BaselineSetup {
     mode: BaselineMode,
     diagnostics: List(Diagnostic),
     copy: Option(String),
+    note: Option(String),
   )
+}
+
+/// What the start of the branch must judge in the problems of this run.
+type Judging {
+  Judging(
+    /// Nothing to judge: no problem, and no line with no problem.
+    unjudged: Bool,
+    /// The problems of the rules that read types that have their line.
+    lined: List(Problem),
+    /// The problems of the rules that read types that have no line.
+    unlined: List(Problem),
+  )
+}
+
+/// The problems of the same rules at the start of the branch, and why the
+/// rules that read types were not compared with it, when they were not.
+type OldSide {
+  OldSide(problems: List(Problem), kept: List(Problem), note: Option(String))
 }
 
 /// The lint so far: the problems, the exceptions and the diagnostics.
@@ -1158,12 +1178,29 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
       ]),
     ),
   )
-  |> set_document_states(append(written.0, baseline.states))
+  |> set_document_states(
+    flatten([written.0, baseline.states, create_types_note(run, setup.note)]),
+  )
   |> set_recorded_problems(baseline.recorded)
   |> set_gone_places(baseline.gone)
   |> set_old_problems(baseline.old)
   |> set_stale_lines(baseline.stale)
   |> set_strict(baseline.strict)
+}
+
+/// The note of a run whose rules that read types were not compared with
+/// the start of the branch.
+fn create_types_note(
+  run: PackageRun,
+  note: Option(String),
+) -> List(DocumentState) {
+  case note, standards.get_baseline(run.standards) {
+    Some(reason), Some(folder) -> [
+      DocumentTypesNotCompared(path: folder, reason:),
+    ]
+    Some(reason), None -> [DocumentTypesNotCompared(path: "", reason:)]
+    None, _ -> []
+  }
 }
 
 /// Where the proof of a move reads the old files: the copy of the start of
@@ -1260,9 +1297,10 @@ fn choose_baseline_setup(
   mode mode: BaselineMode,
 ) -> BaselineSetup {
   case is_branch_check(run, found.diagnostics), is_branch_writing(run, mode) {
-    True, _ -> get_check_setup(run, unjudged: is_unjudged(run, found.lint))
-    False, True -> get_write_setup(run, unjudged: is_unjudged(run, found.lint))
-    False, False -> BaselineSetup(mode:, diagnostics: [], copy: None)
+    True, _ -> get_check_setup(run, judging: get_judging(run, found.lint))
+    False, True -> get_write_setup(run, judging: get_judging(run, found.lint))
+    False, False ->
+      BaselineSetup(mode:, diagnostics: [], copy: None, note: None)
   }
 }
 
@@ -1271,7 +1309,7 @@ fn choose_baseline_setup(
 /// the start. It also judges each line with no problem. A run with no
 /// problem and no such line has nothing for it to judge, so its result is
 /// the same whatever the start has.
-fn is_unjudged(run: PackageRun, lint: LintRun) -> Bool {
+fn get_judging(run: PackageRun, lint: LintRun) -> Judging {
   let trial =
     apply_baseline(
       run.standards,
@@ -1282,19 +1320,92 @@ fn is_unjudged(run: PackageRun, lint: LintRun) -> Bool {
       ran: list.filter(run.rules, is_on) |> list.map(dream_quality.get_name),
       old_files: NoOldFiles,
     )
-  lint.problems == [] && trial.stale == [] && trial.gone == []
+  let typed = get_typed_names(run.rules)
+  Judging(
+    unjudged: lint.problems == [] && trial.stale == [] && trial.gone == [],
+    lined: list.filter(trial.recorded, is_problem_of(_, typed)),
+    unlined: list.filter(trial.failing, is_problem_of(_, typed)),
+  )
 }
 
-/// When the same rules stop on the start of the branch, a run with nothing
-/// to judge does not need them: it is complete, as with no problem there.
-fn accept_unjudged(
-  found: Result(List(Problem), String),
-  unjudged unjudged: Bool,
-) -> Result(List(Problem), String) {
-  case found, unjudged {
-    Error(_message), True -> Ok([])
-    _, _ -> found
+fn get_typed_names(rules: List(Rule)) -> List(String) {
+  rules
+  |> list.filter(is_types_check)
+  |> list.map(dream_quality.get_name)
+}
+
+fn is_problem_of(problem: Problem, names: List(String)) -> Bool {
+  list.contains(names, problem.rule)
+}
+
+/// The problems of the same rules at the start of the branch. When they
+/// stop there, the rules that read no types run alone. If that works and
+/// each problem of a rule that reads types has its line, those problems
+/// count as old, and the note says why: a run must never stop the repair
+/// of a start that does not compile. A run with nothing to judge does not
+/// need the start at all.
+fn run_old_side(
+  run: PackageRun,
+  root root: String,
+  judging judging: Judging,
+) -> Result(OldSide, String) {
+  case judging.unjudged {
+    True -> Ok(OldSide(problems: [], kept: [], note: None))
+    False -> run_judged_old_side(run, root:, judging:)
   }
+}
+
+fn run_judged_old_side(
+  run: PackageRun,
+  root root: String,
+  judging judging: Judging,
+) -> Result(OldSide, String) {
+  case run_on_copy(run, root:) {
+    Ok(problems) -> Ok(OldSide(problems:, kept: [], note: None))
+    Error(message) ->
+      run_old_side_without_types(run, root:, judging:, message:)
+      |> result.map_error(add_start_words)
+  }
+}
+
+fn run_old_side_without_types(
+  run: PackageRun,
+  root root: String,
+  judging judging: Judging,
+  message message: String,
+) -> Result(OldSide, String) {
+  let untyped =
+    PackageRun(..run, rules: list.filter(run.rules, is_not_types_check))
+  case has_typed_rule(run.rules), judging.unlined {
+    True, [] ->
+      run_on_copy(untyped, root:)
+      |> result.map(add_lined(_, judging:, message:))
+      |> result.replace_error(message)
+    _, _ -> Error(message)
+  }
+}
+
+fn add_start_words(message: String) -> String {
+  "the same rules stop on the commit where the branch began: " <> message
+}
+
+fn is_not_types_check(rule: Rule) -> Bool {
+  !is_types_check(rule)
+}
+
+fn add_lined(
+  problems: List(Problem),
+  judging judging: Judging,
+  message message: String,
+) -> OldSide {
+  OldSide(
+    problems:,
+    kept: judging.lined,
+    note: Some(
+      "The rules that read types were not compared with the commit where the branch began, so each of their problems that has its line counts as old. At that commit, "
+      <> message,
+    ),
+  )
 }
 
 fn is_branch_check(run: PackageRun, diagnostics: List(Diagnostic)) -> Bool {
@@ -1308,13 +1419,13 @@ fn is_branch_writing(run: PackageRun, mode: BaselineMode) -> Bool {
   && standards.get_baseline(run.standards) != None
 }
 
-fn get_check_setup(run: PackageRun, unjudged unjudged: Bool) -> BaselineSetup {
+fn get_check_setup(run: PackageRun, judging judging: Judging) -> BaselineSetup {
   case get_branch_start(run, "check") {
     Error(message) -> create_check_stop(message)
-    Ok(OnBaseBranch) -> BaselineSetup(CheckOnBaseBranch, [], None)
+    Ok(OnBaseBranch) -> BaselineSetup(CheckOnBaseBranch, [], None, None)
     Ok(StartedAt(commit:, repository:)) ->
       copy_start(commit, repository:, who: "check")
-      |> create_check_branch_setup(run, copy: _, unjudged:)
+      |> create_check_branch_setup(run, copy: _, judging:)
   }
 }
 
@@ -1333,19 +1444,20 @@ fn get_branch_start(
 /// A full run in a branch. With no Git or no base commit, it does not
 /// stop: each problem with no line fails, as on the base branch, and the
 /// run says why. A Git folder from the command line must be right.
-fn get_write_setup(run: PackageRun, unjudged unjudged: Bool) -> BaselineSetup {
+fn get_write_setup(run: PackageRun, judging judging: Judging) -> BaselineSetup {
   case get_branch_start(run, "The run"), run.request.git {
-    Ok(OnBaseBranch), _ -> BaselineSetup(WriteWhenRecorded(None), [], None)
+    Ok(OnBaseBranch), _ ->
+      BaselineSetup(WriteWhenRecorded(None), [], None, None)
     Ok(StartedAt(commit:, repository:)), _ ->
       copy_start(commit, repository:, who: "The run")
-      |> create_write_branch_setup(run, copy: _, unjudged:)
+      |> create_write_branch_setup(run, copy: _, judging:)
     Error(message), Some(_given) -> create_check_stop(message)
     Error(message), None -> create_noted_setup(message, None)
   }
 }
 
 fn create_noted_setup(message: String, copy: Option(String)) -> BaselineSetup {
-  BaselineSetup(WriteWhenRecorded(Some(message)), [], copy)
+  BaselineSetup(WriteWhenRecorded(Some(message)), [], copy, None)
 }
 
 fn copy_start(
@@ -1364,7 +1476,7 @@ fn copy_start(
 fn create_check_branch_setup(
   run: PackageRun,
   copy copy: StartCopy,
-  unjudged unjudged: Bool,
+  judging judging: Judging,
 ) -> BaselineSetup {
   case copy.root {
     Error(message) ->
@@ -1372,8 +1484,9 @@ fn create_check_branch_setup(
         CompareOnly,
         [create_check_diagnostic(message)],
         Some(copy.folder),
+        None,
       )
-    Ok(root) -> choose_check_mode(run, root:, folder: copy.folder, unjudged:)
+    Ok(root) -> choose_check_mode(run, root:, folder: copy.folder, judging:)
   }
 }
 
@@ -1381,30 +1494,35 @@ fn choose_check_mode(
   run: PackageRun,
   root root: String,
   folder folder: String,
-  unjudged unjudged: Bool,
+  judging judging: Judging,
 ) -> BaselineSetup {
   case is_rules_change(run.root, start: root) {
-    True -> BaselineSetup(CheckStrict, [], Some(folder))
+    True -> BaselineSetup(CheckStrict, [], Some(folder), None)
     False ->
-      run_on_copy(run, root:)
-      |> accept_unjudged(unjudged:)
+      run_old_side(run, root:, judging:)
       |> create_check_mode(root:, folder:)
   }
 }
 
 fn create_check_mode(
-  found: Result(List(Problem), String),
+  found: Result(OldSide, String),
   root root: String,
   folder folder: String,
 ) -> BaselineSetup {
   case found {
-    Ok(problems) ->
-      BaselineSetup(CheckBranch(root:, problems:), [], Some(folder))
+    Ok(OldSide(problems:, kept:, note:)) ->
+      BaselineSetup(
+        CheckBranch(root:, problems:, kept:),
+        [],
+        Some(folder),
+        note,
+      )
     Error(message) ->
       BaselineSetup(
         CompareOnly,
         [create_check_diagnostic(message)],
         Some(folder),
+        None,
       )
   }
 }
@@ -1412,11 +1530,11 @@ fn create_check_mode(
 fn create_write_branch_setup(
   run: PackageRun,
   copy copy: StartCopy,
-  unjudged unjudged: Bool,
+  judging judging: Judging,
 ) -> BaselineSetup {
   case copy.root {
     Error(message) -> create_noted_setup(message, Some(copy.folder))
-    Ok(root) -> choose_write_mode(run, root:, folder: copy.folder, unjudged:)
+    Ok(root) -> choose_write_mode(run, root:, folder: copy.folder, judging:)
   }
 }
 
@@ -1424,25 +1542,29 @@ fn choose_write_mode(
   run: PackageRun,
   root root: String,
   folder folder: String,
-  unjudged unjudged: Bool,
+  judging judging: Judging,
 ) -> BaselineSetup {
   case is_rules_change(run.root, start: root) {
-    True -> BaselineSetup(WriteStrict, [], Some(folder))
+    True -> BaselineSetup(WriteStrict, [], Some(folder), None)
     False ->
-      run_on_copy(run, root:)
-      |> accept_unjudged(unjudged:)
+      run_old_side(run, root:, judging:)
       |> create_write_mode(root:, folder:)
   }
 }
 
 fn create_write_mode(
-  found: Result(List(Problem), String),
+  found: Result(OldSide, String),
   root root: String,
   folder folder: String,
 ) -> BaselineSetup {
   case found {
-    Ok(problems) ->
-      BaselineSetup(WriteInBranch(root:, problems:), [], Some(folder))
+    Ok(OldSide(problems:, kept:, note:)) ->
+      BaselineSetup(
+        WriteInBranch(root:, problems:, kept:),
+        [],
+        Some(folder),
+        note,
+      )
     Error(message) -> create_noted_setup(message, Some(folder))
   }
 }
@@ -1461,11 +1583,7 @@ fn run_on_copy(
   let found = find_problems(PackageRun(..run, root:, request:), [])
   case found.diagnostics {
     [] -> Ok(found.lint.problems)
-    [first, ..] ->
-      Error(
-        "the same rules stop on the commit where the branch began: "
-        <> first.message,
-      )
+    [first, ..] -> Error(first.message)
   }
 }
 
@@ -1483,7 +1601,7 @@ fn run_package(
 }
 
 fn create_check_stop(message: String) -> BaselineSetup {
-  BaselineSetup(CompareOnly, [create_check_diagnostic(message)], None)
+  BaselineSetup(CompareOnly, [create_check_diagnostic(message)], None, None)
 }
 
 fn create_check_diagnostic(message: String) -> Diagnostic {
