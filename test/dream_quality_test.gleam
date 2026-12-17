@@ -43,6 +43,7 @@ import dream_quality/rules/exceptions_test
 import dream_quality/rules/git_test
 import dream_quality/rules/hidden_modules_test
 import dream_quality/rules/imports_test
+import dream_quality/rules/local_time_test
 import dream_quality/rules/markdown_rules_test
 import dream_quality/rules/modules_test
 import dream_quality/rules/names_test
@@ -98,6 +99,7 @@ pub fn main() {
     failure_message_test.tests(),
     exclude_pattern_test.tests(),
     imports_test.tests(),
+    local_time_test.tests(),
     init_test.tests(),
     exceptions_test.tests(),
     git_test.tests(),
