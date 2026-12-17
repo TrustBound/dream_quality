@@ -2,8 +2,9 @@
 //// runs on samples of a README, a guide or a release note.
 
 import dream_quality/rules/docs.{
-  fence_language, link_target, link_text, readme_extra_sections,
-  readme_section_order, readme_sections, release_note_sections,
+  fence_language, guide_contents, guide_example, link_target, link_text,
+  readme_extra_sections, readme_section_order, readme_sections,
+  release_note_sections,
 }
 import dream_quality/rules/modules.{necessary_files}
 import dream_quality/sample.{
@@ -785,6 +786,154 @@ pub fn tests() -> TestSuite {
           create_expected_file_problem(
             path: "releases/release-*.md",
             message: "releases/release-*.md is not in the package: add it",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+    ]),
+    group("Docs.GuideExample", [
+      it("reports a guide with only a text block", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/cart.md",
+            source: "# Cart\n```text\ncart\n```\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_example(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_file_problem(
+            path: "docs/guides/cart.md",
+            message: "this guide has no gleam code fence: show the code of the task in a gleam block",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("passes a guide with a gleam block", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/cart.md",
+            source: "# Cart\n```gleam\nlet a = 1\n```\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_example(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reports a guide whose gleam block is inside another fence", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/cart.md",
+            source: "````md\n```gleam\nlet a = 1\n```\n````\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_example(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_file_problem(
+            path: "docs/guides/cart.md",
+            message: "this guide has no gleam code fence: show the code of the task in a gleam block",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+    ]),
+    group("Docs.GuideContents", [
+      it("reports a guide with no link to a heading", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/cart.md",
+            source: "# Cart\n[shop](../shop.md)\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_contents(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_file_problem(
+            path: "docs/guides/cart.md",
+            message: "this guide has no link to one of its own headings: add a list of contents with links to its sections",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("passes a guide with a link to one of its headings", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/cart.md",
+            source: "# Cart\n- [Install](#install)\n## Install\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_contents(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reports a guide whose heading link is in a code fence", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/cart.md",
+            source: "```md\n[Install](#install)\n```\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_contents(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_file_problem(
+            path: "docs/guides/cart.md",
+            message: "this guide has no link to one of its own headings: add a list of contents with links to its sections",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reports a guide that links to a heading of another file", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/cart.md",
+            source: "[Install](start.md#install)\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_contents(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_file_problem(
+            path: "docs/guides/cart.md",
+            message: "this guide has no link to one of its own headings: add a list of contents with links to its sections",
           ),
         ])
         |> or_fail_with("Expected the problems of the rule")

@@ -216,7 +216,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `get_text_paths` gives the paths of a rule.
 - Rules for Markdown: `Docs.FenceLanguage`, `Docs.ReadmeMissingSection`,
   `Docs.ReadmeExtraSection`, `Docs.ReadmeSectionOrder`,
-  `Docs.ReleaseNoteMissingSection`, `Docs.LinkText` and `Docs.LinkTarget`,
+  `Docs.ReleaseNoteMissingSection`, `Docs.LinkText`, `Docs.LinkTarget`,
+  `Docs.GuideExample` and `Docs.GuideContents`,
   in `dream_quality/rules/docs`. `Files.Necessary`
   (`necessary_files(paths)`), in `dream_quality/rules/modules`, reports a
   file, a folder or a pattern that the package does not have.

@@ -27,6 +27,7 @@ import glance.{
   type Constant, type CustomType, type Definition, type Function, type Module,
   type Span, type TypeAlias, Public,
 }
+import gleam/bool.{negate}
 import gleam/int.{compare}
 import gleam/list.{
   any, append, contains, drop, filter, filter_map, find, flat_map, fold,
@@ -228,8 +229,9 @@ pub fn function_example() -> Rule {
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
-///   fence_language, link_target, link_text, readme_extra_sections,
-///   readme_section_order, readme_sections, release_note_sections,
+///   fence_language, guide_contents, guide_example, link_target, link_text,
+///   readme_extra_sections, readme_section_order, readme_sections,
+///   release_note_sections,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -252,6 +254,8 @@ pub fn function_example() -> Rule {
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
 ///   |> add_rule(link_target())
+///   |> add_rule(guide_example(["docs/guides/*.md"]))
+///   |> add_rule(guide_contents(["docs/guides/*.md"]))
 /// }
 /// ```
 pub fn fence_language() -> Rule {
@@ -273,8 +277,9 @@ pub fn fence_language() -> Rule {
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
-///   fence_language, link_target, link_text, readme_extra_sections,
-///   readme_section_order, readme_sections, release_note_sections,
+///   fence_language, guide_contents, guide_example, link_target, link_text,
+///   readme_extra_sections, readme_section_order, readme_sections,
+///   release_note_sections,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -297,6 +302,8 @@ pub fn fence_language() -> Rule {
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
 ///   |> add_rule(link_target())
+///   |> add_rule(guide_example(["docs/guides/*.md"]))
+///   |> add_rule(guide_contents(["docs/guides/*.md"]))
 /// }
 /// ```
 pub fn readme_sections(sections: List(String)) -> Rule {
@@ -319,8 +326,9 @@ pub fn readme_sections(sections: List(String)) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
-///   fence_language, link_target, link_text, readme_extra_sections,
-///   readme_section_order, readme_sections, release_note_sections,
+///   fence_language, guide_contents, guide_example, link_target, link_text,
+///   readme_extra_sections, readme_section_order, readme_sections,
+///   release_note_sections,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -343,6 +351,8 @@ pub fn readme_sections(sections: List(String)) -> Rule {
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
 ///   |> add_rule(link_target())
+///   |> add_rule(guide_example(["docs/guides/*.md"]))
+///   |> add_rule(guide_contents(["docs/guides/*.md"]))
 /// }
 /// ```
 pub fn readme_extra_sections(sections: List(String)) -> Rule {
@@ -365,8 +375,9 @@ pub fn readme_extra_sections(sections: List(String)) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
-///   fence_language, link_target, link_text, readme_extra_sections,
-///   readme_section_order, readme_sections, release_note_sections,
+///   fence_language, guide_contents, guide_example, link_target, link_text,
+///   readme_extra_sections, readme_section_order, readme_sections,
+///   release_note_sections,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -389,6 +400,8 @@ pub fn readme_extra_sections(sections: List(String)) -> Rule {
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
 ///   |> add_rule(link_target())
+///   |> add_rule(guide_example(["docs/guides/*.md"]))
+///   |> add_rule(guide_contents(["docs/guides/*.md"]))
 /// }
 /// ```
 pub fn readme_section_order(sections: List(String)) -> Rule {
@@ -410,8 +423,9 @@ pub fn readme_section_order(sections: List(String)) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
-///   fence_language, link_target, link_text, readme_extra_sections,
-///   readme_section_order, readme_sections, release_note_sections,
+///   fence_language, guide_contents, guide_example, link_target, link_text,
+///   readme_extra_sections, readme_section_order, readme_sections,
+///   release_note_sections,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -434,6 +448,8 @@ pub fn readme_section_order(sections: List(String)) -> Rule {
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
 ///   |> add_rule(link_target())
+///   |> add_rule(guide_example(["docs/guides/*.md"]))
+///   |> add_rule(guide_contents(["docs/guides/*.md"]))
 /// }
 /// ```
 pub fn release_note_sections(sections: List(String)) -> Rule {
@@ -455,8 +471,9 @@ pub fn release_note_sections(sections: List(String)) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
-///   fence_language, link_target, link_text, readme_extra_sections,
-///   readme_section_order, readme_sections, release_note_sections,
+///   fence_language, guide_contents, guide_example, link_target, link_text,
+///   readme_extra_sections, readme_section_order, readme_sections,
+///   release_note_sections,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -479,6 +496,8 @@ pub fn release_note_sections(sections: List(String)) -> Rule {
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
 ///   |> add_rule(link_target())
+///   |> add_rule(guide_example(["docs/guides/*.md"]))
+///   |> add_rule(guide_contents(["docs/guides/*.md"]))
 /// }
 /// ```
 pub fn link_text(texts: List(String)) -> Rule {
@@ -501,8 +520,9 @@ pub fn link_text(texts: List(String)) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
-///   fence_language, link_target, link_text, readme_extra_sections,
-///   readme_section_order, readme_sections, release_note_sections,
+///   fence_language, guide_contents, guide_example, link_target, link_text,
+///   readme_extra_sections, readme_section_order, readme_sections,
+///   release_note_sections,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -525,6 +545,8 @@ pub fn link_text(texts: List(String)) -> Rule {
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
 ///   |> add_rule(link_target())
+///   |> add_rule(guide_example(["docs/guides/*.md"]))
+///   |> add_rule(guide_contents(["docs/guides/*.md"]))
 /// }
 /// ```
 pub fn link_target() -> Rule {
@@ -532,6 +554,101 @@ pub fn link_target() -> Rule {
     name: "Docs.LinkTarget",
     description: "Each relative link names a file of the package.",
     check: OnTexts(paths: ["**/*.md"], find: find_missing_targets),
+  )
+}
+
+/// Makes the rule `Docs.GuideExample`: a guide has no `gleam` code fence.
+/// A guide shows how to do a task, so it shows code.
+///
+/// Returns the rule. Give the paths of the guides, such as
+/// `docs/guides/*.md`.
+///
+/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/docs.{
+///   fence_language, guide_contents, guide_example, link_target, link_text,
+///   readme_extra_sections, readme_section_order, readme_sections,
+///   release_note_sections,
+/// }
+/// import dream_quality/rules/modules.{necessary_files}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The sections of the README of each package of the shop, in order.
+/// const readme = ["What is *?", "Features", "Installation", "License"]
+///
+/// /// The standards of the docs of a shop.
+/// pub fn get_docs_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(
+///     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
+///   )
+///   |> add_rule(readme_sections(readme))
+///   |> add_rule(readme_extra_sections(readme))
+///   |> add_rule(readme_section_order(readme))
+///   |> add_rule(
+///     release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+///   )
+///   |> add_rule(fence_language())
+///   |> add_rule(link_text(["click here", "here", "read more"]))
+///   |> add_rule(link_target())
+///   |> add_rule(guide_example(["docs/guides/*.md"]))
+///   |> add_rule(guide_contents(["docs/guides/*.md"]))
+/// }
+/// ```
+pub fn guide_example(paths: List(String)) -> Rule {
+  create_rule(
+    name: "Docs.GuideExample",
+    description: "Each guide has a Gleam code block.",
+    check: OnTexts(paths:, find: find_guides_with_no_example),
+  )
+}
+
+/// Makes the rule `Docs.GuideContents`: a guide has no link to a heading
+/// of its own, such as a list of contents. Any link that starts with `#`
+/// counts, so the rule does not check where the link goes.
+///
+/// Returns the rule. Give the paths of the guides, such as
+/// `docs/guides/*.md`.
+///
+/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/docs.{
+///   fence_language, guide_contents, guide_example, link_target, link_text,
+///   readme_extra_sections, readme_section_order, readme_sections,
+///   release_note_sections,
+/// }
+/// import dream_quality/rules/modules.{necessary_files}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The sections of the README of each package of the shop, in order.
+/// const readme = ["What is *?", "Features", "Installation", "License"]
+///
+/// /// The standards of the docs of a shop.
+/// pub fn get_docs_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(
+///     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
+///   )
+///   |> add_rule(readme_sections(readme))
+///   |> add_rule(readme_extra_sections(readme))
+///   |> add_rule(readme_section_order(readme))
+///   |> add_rule(
+///     release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+///   )
+///   |> add_rule(fence_language())
+///   |> add_rule(link_text(["click here", "here", "read more"]))
+///   |> add_rule(link_target())
+///   |> add_rule(guide_example(["docs/guides/*.md"]))
+///   |> add_rule(guide_contents(["docs/guides/*.md"]))
+/// }
+/// ```
+pub fn guide_contents(paths: List(String)) -> Rule {
+  create_rule(
+    name: "Docs.GuideContents",
+    description: "Each guide links to its own headings.",
+    check: OnTexts(paths:, find: find_guides_with_no_contents),
   )
 }
 
@@ -1323,4 +1440,60 @@ fn resolve_path(
 /// A file of the package, or a folder that holds one.
 fn is_package_path(path: String, paths: List(String)) -> Bool {
   contains(paths, path) || any(paths, starts_with(_, path <> "/"))
+}
+
+fn find_guides_with_no_example(
+  texts: Texts,
+  _settings: Settings,
+) -> List(Finding) {
+  get_text_files(texts)
+  |> filter(has_no_example)
+  |> map(create_no_example_finding)
+}
+
+fn has_no_example(file: TextFile) -> Bool {
+  get_text(file)
+  |> parse_markdown
+  |> any(is_gleam_fence)
+  |> negate
+}
+
+fn is_gleam_fence(block: Block) -> Bool {
+  case block {
+    Fence(language: "gleam", ..) -> True
+    _ -> False
+  }
+}
+
+fn create_no_example_finding(file: TextFile) -> Finding {
+  create_file_finding(
+    get_text_path(file),
+    message: "this guide has no gleam code fence: show the code of the task in a gleam block",
+  )
+}
+
+fn find_guides_with_no_contents(
+  texts: Texts,
+  _settings: Settings,
+) -> List(Finding) {
+  get_text_files(texts)
+  |> filter(has_no_heading_link)
+  |> map(create_no_contents_finding)
+}
+
+fn has_no_heading_link(file: TextFile) -> Bool {
+  get_file_links(file)
+  |> any(is_heading_link)
+  |> negate
+}
+
+fn is_heading_link(link: #(Link, Int)) -> Bool {
+  starts_with(get_link_target(link.0), "#")
+}
+
+fn create_no_contents_finding(file: TextFile) -> Finding {
+  create_file_finding(
+    get_text_path(file),
+    message: "this guide has no link to one of its own headings: add a list of contents with links to its sections",
+  )
 }

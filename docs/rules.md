@@ -51,6 +51,8 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Docs.ReleaseNoteMissingSection`](#docsreleasenotemissingsection) | A section of the list with no `##` heading in a release note in `releases/` | `sections`, the names |
 | [`Docs.LinkText`](#docslinktext) | A link in a Markdown file whose whole text is on the list `texts` | `texts`, such as `click here` |
 | [`Docs.LinkTarget`](#docslinktarget) | A relative link or image in a Markdown file to a file that the package does not have | None |
+| [`Docs.GuideExample`](#docsguideexample) | A guide with no `gleam` code fence | The paths of the guides |
+| [`Docs.GuideContents`](#docsguidecontents) | A guide with no link to one of its own headings | The paths of the guides |
 | [`Files.Necessary`](#filesnecessary) | A path of the list `paths` that the package does not have | `paths`, files, folders and patterns |
 | [`Modules.Order`](#modulesorder) | A part of a file that comes after a part that the list `order` puts later | `order`, the parts of a file |
 | [`Modules.NoModuleAndFolder`](#modulesnomoduleandfolder) | A name that is a public module and also a folder of public modules | None |
@@ -1564,8 +1566,9 @@ The doc comment passes when it holds a line that starts a Gleam block, with thre
 
 ```gleam
 import dream_quality/rules/docs.{
-  fence_language, link_target, link_text, readme_extra_sections,
-  readme_section_order, readme_sections, release_note_sections,
+  fence_language, guide_contents, guide_example, link_target, link_text,
+  readme_extra_sections, readme_section_order, readme_sections,
+  release_note_sections,
 }
 import dream_quality/rules/modules.{necessary_files}
 import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -1588,10 +1591,12 @@ pub fn get_docs_standards() -> Standards {
   |> add_rule(fence_language())
   |> add_rule(link_text(["click here", "here", "read more"]))
   |> add_rule(link_target())
+  |> add_rule(guide_example(["docs/guides/*.md"]))
+  |> add_rule(guide_contents(["docs/guides/*.md"]))
 }
 ```
 
-### A README with nine problems <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_readme.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A README with five problems <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_readme.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```markdown
 # Shop
@@ -1612,6 +1617,9 @@ Run `gleam add shop` in your project.
 ### The report for the docs <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/docs.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
+Docs.GuideContents, 1 error
+docs/guides/checkout.md: [Docs.GuideContents] this guide has no link to one of its own headings: add a list of contents with links to its sections
+
 Docs.LinkTarget, 1 error
 README.md:5:1: [Docs.LinkTarget] docs/guides/cart.md is not a file of the package: correct the link, or add the file
 
@@ -1630,15 +1638,14 @@ README.md:7:1: [Docs.ReadmeSectionOrder] ## Installation comes before ## Feature
 Docs.ReleaseNoteMissingSection, 1 error
 releases/release-1.0.0.md: [Docs.ReleaseNoteMissingSection] no ## heading is "Upgrading": add the section
 
-Files.Necessary, 3 errors
+Files.Necessary, 2 errors
 CHANGELOG.md: [Files.Necessary] CHANGELOG.md is not in the package: add it
 LICENSE: [Files.Necessary] LICENSE is not in the package: add it
-docs/guides: [Files.Necessary] docs/guides/ is not in the package: add it
 
 9 problems.
 ```
 
-The package of the example also has `releases/release-1.0.0.md` with the sections Key Highlights and What's New, and no `LICENSE`, `CHANGELOG.md` or `docs/guides/`.
+The package of the example also has `releases/release-1.0.0.md` with the sections Key Highlights and What's New, a guide `docs/guides/checkout.md` with one `gleam` block and no list of contents, and no `LICENSE` or `CHANGELOG.md`.
 
 The README of the example has no code fence, so this rule gives it no report. In a fence that starts with three backticks and nothing after them, the rule reports the line of the fence. The rule reads each Markdown file of the package, with the paths `**/*.md`. A fence inside a longer fence is code of the outer fence, so it needs no language. The rule does not read a fence inside a list or a quote. Leave out a file with `set_exclude`.
 
@@ -1689,6 +1696,22 @@ The rule reports a link whose whole text is on the list, in any case. A text tha
 - **Add it:** `link_target()`, from `dream_quality/rules/docs`
 
 The rule reads each relative link and image of each Markdown file, from the folder of the file. A link to a folder needs a file in the folder. The part after `#` or `?` does not count. These targets get no report, because the rule cannot know if they exist: a web address, a `mailto:` address, a heading of the same file, an `.html` page that HexDocs makes, a target with `%`, a target that starts with `/`, and a target above the root. The rule reads no link in code, in a line with an indent of four or more, or in HTML. The example of `Docs.FenceLanguage` shows the report.
+
+## Docs.GuideExample
+
+- **Turn it on when** each guide of your docs shows how to do a task in code.
+- **Leave it off when** some guides explain ideas and have no code.
+- **Add it:** `guide_example(paths)`, from `dream_quality/rules/docs`
+
+Give the paths of the guides, such as `docs/guides/*.md`. The rule reports a guide with no code fence whose language is `gleam`. A `gleam` fence inside a longer fence is code of the outer fence, so it does not count. The example of `Docs.FenceLanguage` has a guide with a `gleam` block, so this rule gives it no report.
+
+## Docs.GuideContents
+
+- **Turn it on when** each guide must let a reader go to its sections, with a list of contents.
+- **Leave it off when** your guides are short.
+- **Add it:** `guide_contents(paths)`, from `dream_quality/rules/docs`
+
+Give the paths of the guides. The rule reports a guide with no link that starts with `#`. It does not check that the link names a heading that exists, because the rules that make the name of a heading differ between hosts. A link to a heading of another file does not count. The example of `Docs.FenceLanguage` shows the report.
 
 ## Files.Necessary
 

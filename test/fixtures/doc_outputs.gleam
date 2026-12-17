@@ -87,7 +87,7 @@ pub fn run_dependencies_output() -> Result(#(Int, String), FileError) {
 }
 
 /// Runs the standards of the docs of a shop in a package with the README
-/// of the example and one release note.
+/// of the example, one guide and one release note.
 pub fn run_docs_output() -> Result(#(Int, String), FileError) {
   use readme <- try(read("test/snippets/rules/shop_readme.md"))
   run_package_output(
@@ -95,6 +95,10 @@ pub fn run_docs_output() -> Result(#(Int, String), FileError) {
     files: [
       #("README.md", readme),
       #("releases/release-1.0.0.md", "## Key Highlights\n\n## What's New\n"),
+      #(
+        "docs/guides/checkout.md",
+        "# Checkout\n\n```gleam\nlet total = shop.total()\n```\n",
+      ),
       #("src/shop.gleam", "pub fn total() -> Int {\n  0\n}\n"),
     ],
     standards: get_docs_standards(),

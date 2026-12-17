@@ -1,3 +1,6 @@
+Docs.GuideContents, 1 error
+docs/guides/checkout.md: [Docs.GuideContents] this guide has no link to one of its own headings: add a list of contents with links to its sections
+
 Docs.LinkTarget, 1 error
 README.md:5:1: [Docs.LinkTarget] docs/guides/cart.md is not a file of the package: correct the link, or add the file
 
@@ -16,9 +19,8 @@ README.md:7:1: [Docs.ReadmeSectionOrder] ## Installation comes before ## Feature
 Docs.ReleaseNoteMissingSection, 1 error
 releases/release-1.0.0.md: [Docs.ReleaseNoteMissingSection] no ## heading is "Upgrading": add the section
 
-Files.Necessary, 3 errors
+Files.Necessary, 2 errors
 CHANGELOG.md: [Files.Necessary] CHANGELOG.md is not in the package: add it
 LICENSE: [Files.Necessary] LICENSE is not in the package: add it
-docs/guides: [Files.Necessary] docs/guides/ is not in the package: add it
 
 9 problems.
