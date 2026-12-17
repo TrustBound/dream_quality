@@ -151,6 +151,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code that the Erlang build leaves out, and needs the Erlang target.
   It writes nothing when a file changed after the copy.
 - The fixes of `Modules.Order` and `Imports.NoNeedlessQualification`.
+- `fix` keeps each fix that passes when another fails: it tries the groups
+  of files in halves, writes the groups that pass, and lists each group
+  that fails with its reason, its rules, places and titles, and says that
+  a failed fix is a fault of its rule. Then it exits with code 1.
+- `Suggestion`, a fix that a person picks: `fix` lists the suggestions,
+  and `fix --choose=PATH:LINE:NUMBER` makes one. `fix --recorded` also
+  fixes the problems that the baseline records.
+- A fix can change a text file. A safe fix of Markdown changes only the
+  text outside its code, and a fix of `gleam.toml` must be unsafe. A fix
+  of a finding at a line or on a whole file, such as a finding of a text
+  rule, is kept.
+- `RunResult` carries the fixes of its problems: `result.get_fixes`. A run
+  says how many problems have a fix and which command makes it, and the
+  agent reporter shows each fix.
+- The word `changed` checks only the files that differ from the commit
+  where the branch began, inside the paths of the standards.
+- The guide "Editors", for the quickfix list of Neovim.
 - `get_fixes` and `get_fixed_source` in the test kit, and the sample errors
   `NoSuchFile` and `EditsOverlap`.
 - A link, a why and examples on a rule: `set_link`, `set_why` and
