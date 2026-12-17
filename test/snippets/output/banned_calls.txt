@@ -1,0 +1,5 @@
+Lint.BannedCalls, 2 errors
+src/banned_calls.gleam:7:3: [Lint.BannedCalls] this code calls gleam/io.println, which your standards ban: remove the call
+src/banned_calls.gleam:7:14: [Lint.BannedCalls] this code calls gleam/string.inspect, which your standards ban: remove the call
+
+2 problems.

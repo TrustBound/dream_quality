@@ -1,4 +1,4 @@
-//// The run settings that the command suites give `cli.run_with`, as Gleam
+//// The run settings that the command suites give `command_line.run_with`, as Gleam
 //// values: what a package's own `main` would set.
 
 import dream_quality.{set_exclude, set_severity}

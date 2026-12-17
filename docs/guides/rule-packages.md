@@ -40,7 +40,7 @@ import dream_quality.{
   type Rule, type RulePackage, create_package, set_exclude, set_link, set_why,
 }
 import dream_quality/rules/code
-import dream_quality/rules/imports
+import dream_quality/rules/imports.{dependency_levels}
 
 /// All rules of the shop team. A team that adds the package gets each one.
 pub fn create_shop_standards() -> RulePackage {
@@ -76,7 +76,7 @@ pub fn few_parameters() -> Rule {
 
 /// The packages of the shop ship only with packages at a lower level.
 pub fn dependencies_point_down() -> Rule {
-  imports.dependency_levels(from_lowest: [
+  dependency_levels(from_lowest: [
     ["shop_money"],
     ["shop_cart", "shop_tax"],
     ["shop_web"],
@@ -107,16 +107,16 @@ An `include` or `exclude` pattern of your package can match no file in a package
 
 ```gleam
 import dream_quality.{get_name, get_package_name, get_package_rules}
-import gleam/list
-import gleam/string
+import gleam/list.{map}
+import gleam/string.{join}
 import shop_standards.{create_shop_standards}
 
 /// The name of a rule package, and the names of its rules in their order:
 /// "shop_standards: Lint.NoNestedCase, Lint.NoErrorDiscard, ...".
 pub fn describe_package() -> String {
   let package = create_shop_standards()
-  let names = list.map(get_package_rules(package), get_name)
-  get_package_name(package) <> ": " <> string.join(names, ", ")
+  let names = map(get_package_rules(package), get_name)
+  get_package_name(package) <> ": " <> join(names, ", ")
 }
 ```
 
@@ -131,8 +131,8 @@ import dream_quality.{
   type Finding, type Rule, type Settings, type TextFile, OnTexts, create_rule,
   create_text_finding, get_text, get_text_path, get_text_paths,
 }
-import gleam/list
-import gleam/string
+import gleam/list.{filter_map}
+import gleam/string.{starts_with}
 
 /// Reports a LICENCE file whose first line does not name the licence.
 pub fn licence_named() -> Rule {
@@ -143,12 +143,17 @@ pub fn licence_named() -> Rule {
   )
 }
 
+/// The files that the rule reads: ["LICENCE"].
+pub fn get_licence_paths() -> List(String) {
+  get_text_paths(licence_named())
+}
+
 fn find_unnamed(files: List(TextFile), _settings: Settings) -> List(Finding) {
-  list.filter_map(files, check_first_line)
+  filter_map(files, check_first_line)
 }
 
 fn check_first_line(file: TextFile) -> Result(Finding, Nil) {
-  case string.starts_with(get_text(file), "Apache License") {
+  case starts_with(get_text(file), "Apache License") {
     True -> Error(Nil)
     False ->
       Ok(create_text_finding(
@@ -157,11 +162,6 @@ fn check_first_line(file: TextFile) -> Result(Finding, Nil) {
         message: get_text_path(file) <> " does not start with Apache License",
       ))
   }
-}
-
-/// The files that the rule reads: ["LICENCE"].
-pub fn get_licence_paths() -> List(String) {
-  get_text_paths(licence_named())
 }
 ```
 
@@ -177,8 +177,8 @@ import dream_quality.{
   OnTexts, create_rule, create_text_finding, create_texts_setting, get_text,
   get_texts, set_texts,
 }
-import gleam/list
-import gleam/string
+import gleam/list.{append, filter, flat_map, map}
+import gleam/string.{contains, split}
 
 /// The words that README.md must not use. A team gives its own list.
 pub fn words_setting() -> TextsSetting {
@@ -204,12 +204,12 @@ fn find_banned_words(
   settings: Settings,
 ) -> List(Finding) {
   let words = get_texts(settings, words_setting())
-  list.flat_map(files, find_in_file(_, words))
+  flat_map(files, find_in_file(_, words))
 }
 
 fn find_in_file(file: TextFile, words: List(String)) -> List(Finding) {
   get_text(file)
-  |> string.split("\n")
+  |> split("\n")
   |> find_in_lines(file:, words:, number: 1)
 }
 
@@ -222,9 +222,9 @@ fn find_in_lines(
   case lines {
     [] -> []
     [line, ..rest] ->
-      list.filter(words, string.contains(line, _))
-      |> list.map(create_text_finding(file, line: number, message: _))
-      |> list.append(find_in_lines(rest, file:, words:, number: number + 1))
+      filter(words, contains(line, _))
+      |> map(create_text_finding(file, line: number, message: _))
+      |> append(find_in_lines(rest, file:, words:, number: number + 1))
   }
 }
 ```

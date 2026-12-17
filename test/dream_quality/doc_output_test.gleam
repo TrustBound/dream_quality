@@ -4,7 +4,7 @@
 //// in the docs is compared with the rules in src.
 
 import dream_quality.{type Rule}
-import dream_quality/internal/cli
+import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }
@@ -13,22 +13,22 @@ import dream_quality/standards.{
   type Standards, add_package, add_rule, create_standards,
 }
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
-import dream_test/reporters/bdd
-import dream_test/runner
+import dream_test/reporters/bdd.{format}
+import dream_test/runner.{new, run, silent}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/golden_files.{parse_sarif}
 import fixtures/packages.{create_package_with}
 import gleam/dynamic.{type Dynamic}
-import gleam/list
-import gleam/regexp
+import gleam/list.{append, drop, filter, filter_map, flat_map, sort, try_map}
+import gleam/regexp.{from_string}
 import gleam/result.{map, try}
-import gleam/string
+import gleam/string.{compare, split, split_once, trim_end}
 import shop_standards.{create_shop_standards}
-import simplifile.{type FileError, read}
+import simplifile.{type FileError, get_files, read}
 import snippets/init/package_changed
 import snippets/one_rule
-import snippets/rules/levels
+import snippets/rules/levels.{get_shop_standards}
 import snippets/team_command.{get_team_standards}
 import team/long_function_name_failure
 
@@ -129,10 +129,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let report =
-          runner.new([suite])
-          |> runner.silent
-          |> runner.run
-          |> bdd.format
+          new([suite])
+          |> silent
+          |> run
+          |> format
           |> remove_times
 
         // Assert
@@ -425,7 +425,7 @@ fn get_toml_output(name: String) -> Result(#(Int, String), FileError) {
       #("gleam.toml", config),
       #("src/" <> name <> ".gleam", "pub fn total() -> Int {\n  0\n}\n"),
     ],
-    standards: levels.get_shop_standards(),
+    standards: get_shop_standards(),
   )
 }
 
@@ -485,7 +485,7 @@ fn get_run_output(
   standards standards: Standards,
 ) -> Result(#(Int, String), FileError) {
   let root = create_package_with("doc-output-" <> name, files)
-  let outcome = cli.run_with(list.append(arguments, [root]), standards)
+  let outcome = run_with(append(arguments, [root]), standards)
   Ok(#(outcome.exit_code, string.replace(outcome.output, root <> "/", "")))
 }
 
@@ -505,10 +505,10 @@ fn get_expected_log(
 
 /// The report without the times, which change from run to run.
 fn remove_times(report: String) -> String {
-  let assert Ok(times) = regexp.from_string(" (\\(\\d+ms\\)|in \\d+ms)")
+  let assert Ok(times) = from_string(" (\\(\\d+ms\\)|in \\d+ms)")
   report
   |> regexp.replace(each: times, in: _, with: "")
-  |> string.trim_end
+  |> trim_end
 }
 
 fn get_expected(
@@ -516,20 +516,22 @@ fn get_expected(
   exit_code: Int,
 ) -> Result(#(Int, String), FileError) {
   use text <- map(read("test/snippets/output/" <> name <> ".txt"))
-  #(exit_code, string.trim_end(text))
+  #(exit_code, trim_end(text))
 }
 
 /// The names of the optional rules, written in their modules, and the
 /// names of the four rules of the exceptions, kept as constants.
 fn get_rule_names_in_src() -> Result(List(String), FileError) {
-  use files <- try(simplifile.get_files("src/dream_quality/rules"))
-  use sources <- try(list.try_map(files, read))
-  use constants <- map(read("src/dream_quality/internal/exception_rules.gleam"))
+  use files <- try(get_files("src/dream_quality/rules"))
+  use sources <- try(try_map(files, read))
+  use constants <- map(read(
+    "src/dream_quality/internal/exceptions/exception_rules.gleam",
+  ))
   sources
-  |> list.flat_map(get_texts_between(_, before: "\n    name: \"", after: "\""))
-  |> list.append(get_texts_between(constants, before: " = \"", after: "\""))
-  |> list.filter(string.contains(_, "."))
-  |> list.sort(string.compare)
+  |> flat_map(get_texts_between(_, before: "\n    name: \"", after: "\""))
+  |> append(get_texts_between(constants, before: " = \"", after: "\""))
+  |> filter(string.contains(_, "."))
+  |> sort(compare)
 }
 
 fn get_rule_names_in_list(
@@ -539,8 +541,8 @@ fn get_rule_names_in_list(
   use page <- map(read("docs/rules.md"))
   page
   |> get_texts_between(before: "\n" <> before, after: after)
-  |> list.filter(string.contains(_, "."))
-  |> list.sort(string.compare)
+  |> filter(string.contains(_, "."))
+  |> sort(compare)
 }
 
 fn get_texts_between(
@@ -549,13 +551,13 @@ fn get_texts_between(
   after after: String,
 ) -> List(String) {
   text
-  |> string.split(before)
-  |> list.drop(1)
-  |> list.filter_map(get_text_before(_, after))
+  |> split(before)
+  |> drop(1)
+  |> filter_map(get_text_before(_, after))
 }
 
 fn get_text_before(text: String, after: String) -> Result(String, Nil) {
-  string.split_once(text, after)
+  split_once(text, after)
   |> map(get_first)
 }
 

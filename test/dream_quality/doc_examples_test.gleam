@@ -3,11 +3,12 @@
 //// stops working fails here.
 
 import dream_quality.{
-  type FileOutcome, type Problem, type Rule, AllFiles, CheckedFile,
-  DuplicateRule, EachFile, NoRuleToSet, UncheckedFile, ValueChange, get_name,
-  run_rules_on_file, run_rules_on_package,
+  type FileOutcome, type PackageFile, type Problem, type Rule, AllFiles,
+  CheckedFile, DuplicateRule, EachFile, InputNotAllowed, NoRuleToSet,
+  UncheckedFile, ValueChange, format_setting_value, get_name, get_setting_values,
+  run_rules_on_file, run_rules_on_package, set_input, validate_rules,
 }
-import dream_quality/internal/cli
+import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/reporter
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{get_problems, run_rule, validate_problems}
@@ -18,9 +19,9 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/packages.{create_package_with}
 import fixtures/rule_sets.{get_core_rules}
-import gleam/list
+import gleam/list.{flat_map, length, map, repeat, take}
 import gleam/result
-import gleam/string
+import gleam/string.{inspect}
 import matchers/have_problems.{have_problems}
 import snippets/doc/allowed_words_rule.{banned_words}
 import snippets/doc/check_rules.{check_twin_rules}
@@ -215,12 +216,11 @@ pub fn tests() -> TestSuite {
         let path = root <> "/src/app.gleam"
         let files = [
           CheckedFile(path, "src/app.gleam", []),
-          ..list.repeat(UncheckedFile(path, "src/other.gleam"), 50)
+          ..repeat(UncheckedFile(path, "src/other.gleam"), 50)
         ]
 
         // Act
-        let result =
-          get_package_rule_names(files, [few_modules()]) |> list.take(1)
+        let result = get_package_rule_names(files, [few_modules()]) |> take(1)
 
         // Assert
         result
@@ -235,12 +235,11 @@ pub fn tests() -> TestSuite {
         let path = root <> "/src/app.gleam"
         let files = [
           CheckedFile(path, "src/app.gleam", []),
-          ..list.repeat(UncheckedFile(path, "src/other.gleam"), 49)
+          ..repeat(UncheckedFile(path, "src/other.gleam"), 49)
         ]
 
         // Act
-        let result =
-          get_package_rule_names(files, [few_modules()]) |> list.take(1)
+        let result = get_package_rule_names(files, [few_modules()]) |> take(1)
 
         // Assert
         result
@@ -250,16 +249,16 @@ pub fn tests() -> TestSuite {
       }),
       it("lets the module count rule run only over all files", fn() {
         // Arrange
-        let rule = few_modules() |> dream_quality.set_input(EachFile)
+        let rule = few_modules() |> set_input(EachFile)
 
         // Act
-        let result = dream_quality.validate_rules([rule])
+        let result = validate_rules([rule])
 
         // Assert
         result
         |> should
         |> be_error()
-        |> be_equal([dream_quality.InputNotAllowed("Team.FewModules", EachFile)])
+        |> be_equal([InputNotAllowed("Team.FewModules", EachFile)])
         |> or_fail_with("Expected EachFile to be refused")
       }),
     ]),
@@ -297,7 +296,7 @@ pub fn tests() -> TestSuite {
         let rules = get_parameter_rules()
 
         // Act
-        let result = list.map(rules, get_rule_run_settings)
+        let result = map(rules, get_rule_run_settings)
 
         // Assert
         result
@@ -313,7 +312,7 @@ pub fn tests() -> TestSuite {
         let rules = get_parameter_rules()
 
         // Act
-        let result = list.map(rules, get_name)
+        let result = map(rules, get_name)
 
         // Assert
         result
@@ -342,7 +341,7 @@ pub fn tests() -> TestSuite {
         let rules = get_rules()
 
         // Act
-        let result = list.map(rules, get_name)
+        let result = map(rules, get_name)
 
         // Assert
         result
@@ -422,8 +421,8 @@ pub fn tests() -> TestSuite {
         // Act
         let result =
           standards.get_rules(strict)
-          |> list.flat_map(dream_quality.get_setting_values)
-          |> list.map(dream_quality.format_setting_value)
+          |> flat_map(get_setting_values)
+          |> map(format_setting_value)
 
         // Assert
         result
@@ -489,7 +488,7 @@ pub fn tests() -> TestSuite {
         // Act
         let result =
           lint_with_unchecked(root <> "/src/a.gleam", root <> "/src/b.gleam")
-          |> list.map(get_outcome_rule_names)
+          |> map(get_outcome_rule_names)
 
         // Assert
         result
@@ -546,7 +545,7 @@ pub fn tests() -> TestSuite {
         let standards = get_counted_standards()
 
         // Act
-        let outcome = cli.run_with(["--reporter=count", root], standards)
+        let outcome = run_with(["--reporter=count", root], standards)
 
         // Assert
         outcome.output
@@ -575,7 +574,7 @@ pub fn tests() -> TestSuite {
           "pub fn get_total(a, b) {\n  case a {\n    _ -> case b { _ -> 1 }\n  }\n}\n"
 
         // Act
-        let names = list.flat_map(lint_unsaved(text), get_outcome_rule_names)
+        let names = flat_map(lint_unsaved(text), get_outcome_rule_names)
 
         // Assert
         names
@@ -649,7 +648,7 @@ pub fn tests() -> TestSuite {
           sample
           |> run_rule(no_module_prefix())
           |> result.map(get_problems)
-          |> result.map(list.length)
+          |> result.map(length)
 
         // Assert
         outcome
@@ -819,21 +818,21 @@ fn get_rule(problem: Problem) -> String {
 
 fn get_rule_names(path: String, rules: List(Rule)) -> List(String) {
   case run_rules_on_file(path, rules) {
-    Ok(report) -> list.map(report.problems, get_rule)
-    Error(error) -> [string.inspect(error)]
+    Ok(report) -> map(report.problems, get_rule)
+    Error(error) -> [inspect(error)]
   }
 }
 
 fn get_package_rule_names(
-  files: List(dream_quality.PackageFile),
+  files: List(PackageFile),
   rules: List(Rule),
 ) -> List(List(String)) {
-  list.map(run_rules_on_package(files, rules).files, get_outcome_rule_names)
+  map(run_rules_on_package(files, rules).files, get_outcome_rule_names)
 }
 
 fn get_outcome_rule_names(outcome: FileOutcome) -> List(String) {
   case outcome.report {
-    Ok(report) -> list.map(report.problems, get_rule)
-    Error(error) -> [string.inspect(error)]
+    Ok(report) -> map(report.problems, get_rule)
+    Error(error) -> [inspect(error)]
   }
 }

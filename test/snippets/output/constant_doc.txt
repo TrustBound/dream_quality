@@ -1,0 +1,4 @@
+Docs.ConstantDoc, 1 error
+src/constant_doc.gleam:6:1: [Docs.ConstantDoc] the public constant book_tax has no doc comment: add one that says what it is
+
+1 problem.

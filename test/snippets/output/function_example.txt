@@ -1,0 +1,4 @@
+Docs.FunctionExample, 1 error
+src/function_example.gleam:4:1: [Docs.FunctionExample] the doc comment of get_total has no Gleam example: add one with its imports
+
+1 problem.

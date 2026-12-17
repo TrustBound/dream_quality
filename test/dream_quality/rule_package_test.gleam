@@ -4,12 +4,13 @@
 //// run shows what the team changed.
 
 import dream_quality.{
-  AllFiles, DuplicateRule, OtherChange, ValueChange, create_example,
-  create_package, get_package_name, get_package_rules, get_setting_changes,
+  AllFiles, DuplicateRule, EachFile, OtherChange, ValueChange, create_example,
+  create_int_setting, create_package, create_texts_setting, get_name,
+  get_package_name, get_package_rules, get_setting_changes, set_allowed_inputs,
   set_examples, set_exclude, set_include, set_input, set_int, set_link, set_name,
-  set_severity, set_why,
+  set_severity, set_texts, set_why,
 }
-import dream_quality/internal/cli
+import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/rules/code.{few_parameters}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
@@ -20,44 +21,11 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/packages.{create_package_with}
-import gleam/json
-import gleam/list
+import gleam/json.{object, preprocessed_array, string, to_string}
+import gleam/list.{map}
 import shop_standards.{
   create_shop_standards, dependencies_point_down, no_error_discard,
   no_nested_case,
-}
-
-const nested_source =
-  "pub fn grade(score: Int) -> String {
-  case score {
-    1 -> case score {
-      _ -> \"low\"
-    }
-    _ -> \"high\"
-  }
-}
-"
-
-const three_source =
-  "pub fn add(a: Int, b: Int, c: Int) -> Int {
-  a + b + c
-}
-"
-
-fn create_shop_package(name: String) -> String {
-  create_package_with(name, [
-    #(
-      "gleam.toml",
-      "name = \"shop_cart\"\n\n[dependencies]\nshop_web = \"1.0.0\"\n",
-    ),
-    #("src/grade.gleam", nested_source),
-    #("src/add.gleam", three_source),
-    #("test/add_test.gleam", three_source),
-  ])
-}
-
-fn run_text(root: String, standards: standards.Standards) -> String {
-  cli.run_with([root], standards).output
 }
 
 pub fn tests() -> TestSuite {
@@ -192,7 +160,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let text =
-          cli.run_with(["explain", "Imports.DependencyLevels"], standards).output
+          run_with(["explain", "Imports.DependencyLevels"], standards).output
 
         // Assert
         text
@@ -207,7 +175,7 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_package(create_shop_standards())
 
         // Act
-        let text = cli.run_with(["--times", root], standards).output
+        let text = run_with(["--times", root], standards).output
 
         // Assert
         text
@@ -222,7 +190,7 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_package(create_shop_standards())
 
         // Act
-        let text = cli.run_with(["--reporter=sarif", root], standards).output
+        let text = run_with(["--reporter=sarif", root], standards).output
 
         // Assert
         text
@@ -285,7 +253,7 @@ pub fn tests() -> TestSuite {
           |> set_rule(no_nested_case() |> set_severity(Warn))
 
         // Act
-        let text = cli.run_with(["--reporter=agent", root], standards).output
+        let text = run_with(["--reporter=agent", root], standards).output
 
         // Assert
         text
@@ -306,25 +274,25 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let text = cli.run_with(["--reporter=sarif", root], standards).output
+        let text = run_with(["--reporter=sarif", root], standards).output
 
         // Assert
         text
         |> should
         |> contain_string(
-          json.to_string(
-            json.object([
-              #("rule", json.string("Lint.NoNestedCase")),
-              #("package", json.string("shop_standards")),
+          to_string(
+            object([
+              #("rule", string("Lint.NoNestedCase")),
+              #("package", string("shop_standards")),
               #(
                 "changes",
-                json.preprocessed_array([
-                  json.object([
-                    #("part", json.string("severity")),
-                    #("before", json.string("error")),
-                    #("after", json.string("warn")),
+                preprocessed_array([
+                  object([
+                    #("part", string("severity")),
+                    #("before", string("error")),
+                    #("after", string("warn")),
                   ]),
-                  json.object([#("part", json.string("why"))]),
+                  object([#("part", string("why"))]),
                 ]),
               ),
             ]),
@@ -377,7 +345,7 @@ pub fn tests() -> TestSuite {
           |> add_package(other)
 
         // Act
-        let names = list.map(get_packages(standards), get_package_name)
+        let names = map(get_packages(standards), get_package_name)
 
         // Assert
         names
@@ -390,7 +358,7 @@ pub fn tests() -> TestSuite {
         let package = create_shop_standards()
 
         // Act
-        let names = list.map(get_package_rules(package), dream_quality.get_name)
+        let names = map(get_package_rules(package), get_name)
 
         // Assert
         names
@@ -413,7 +381,7 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_package(create_shop_standards())
 
         // Act
-        let code = cli.run_with([root], standards).exit_code
+        let code = run_with([root], standards).exit_code
 
         // Assert
         code
@@ -461,7 +429,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let code = cli.run_with([root], standards).exit_code
+        let code = run_with([root], standards).exit_code
 
         // Assert
         code
@@ -519,7 +487,7 @@ pub fn tests() -> TestSuite {
           |> set_examples([
             create_example(path: "src/a.gleam", bad: "x", good: "y"),
           ])
-          |> dream_quality.set_allowed_inputs([dream_quality.EachFile])
+          |> set_allowed_inputs([EachFile])
 
         // Act
         let changes = get_setting_changes(rule, from: first)
@@ -559,8 +527,8 @@ pub fn tests() -> TestSuite {
         let first = dependencies_point_down()
         let rule =
           shop_standards.dependencies_point_down()
-          |> dream_quality.set_texts(
-            setting: dream_quality.create_texts_setting(
+          |> set_texts(
+            setting: create_texts_setting(
               name: "levels",
               description: "",
               default: [],
@@ -587,8 +555,41 @@ pub fn tests() -> TestSuite {
   ])
 }
 
+const nested_source =
+  "pub fn grade(score: Int) -> String {
+  case score {
+    1 -> case score {
+      _ -> \"low\"
+    }
+    _ -> \"high\"
+  }
+}
+"
+
+const three_source =
+  "pub fn add(a: Int, b: Int, c: Int) -> Int {
+  a + b + c
+}
+"
+
+fn create_shop_package(name: String) -> String {
+  create_package_with(name, [
+    #(
+      "gleam.toml",
+      "name = \"shop_cart\"\n\n[dependencies]\nshop_web = \"1.0.0\"\n",
+    ),
+    #("src/grade.gleam", nested_source),
+    #("src/add.gleam", three_source),
+    #("test/add_test.gleam", three_source),
+  ])
+}
+
+fn run_text(root: String, standards: standards.Standards) -> String {
+  run_with([root], standards).output
+}
+
 fn code_limit_setting() {
-  dream_quality.create_int_setting(
+  create_int_setting(
     name: "max_unlabelled",
     description: "The most parameters without a label.",
     default: 0,

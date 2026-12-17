@@ -3,8 +3,8 @@ import dream_quality/result.{
   type RuleChange, type RunResult, RuleChange, create_run_result,
   get_rule_changes, set_rule_changes,
 }
-import gleam/int
-import gleam/list
+import gleam/int.{to_string}
+import gleam/list.{length, map}
 
 /// A run in which the team made a rule of a package a warning.
 pub fn create_changed_run() -> RunResult {
@@ -19,7 +19,7 @@ pub fn create_changed_run() -> RunResult {
 /// One line for each changed rule: "Lint.NoNestedCase of shop_standards,
 /// 1 change".
 pub fn describe_changes(run: RunResult) -> List(String) {
-  list.map(get_rule_changes(run), describe_change)
+  map(get_rule_changes(run), describe_change)
 }
 
 fn describe_change(change: RuleChange) -> String {
@@ -27,6 +27,6 @@ fn describe_change(change: RuleChange) -> String {
   <> " of "
   <> change.package
   <> ", "
-  <> int.to_string(list.length(change.changes))
+  <> to_string(length(change.changes))
   <> " change"
 }

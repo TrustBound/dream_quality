@@ -1,0 +1,4 @@
+Naming.MaxWords, 1 error
+src/name_words.gleam:2:1: [Naming.MaxWords] get_order_total_price has 4 words, the most is 3: leave out what the context already says
+
+1 problem.

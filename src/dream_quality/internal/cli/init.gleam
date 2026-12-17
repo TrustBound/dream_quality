@@ -1,0 +1,672 @@
+//// The word `init`: writes the first `dev/our_standards.gleam` of a
+//// package. It starts blank, or from a rule package. It never changes a
+//// file that exists.
+
+import dream_quality.{byte_to_position}
+import dream_quality/internal/cli/command_line.{type CliOutcome, CliOutcome}
+import dream_quality/internal/syntax/byte
+import glance.{
+  type AssignmentName, type Definition, type Function, type Import, type Module,
+  type UnqualifiedImport, Discarded, Named, NamedType, Public,
+  UnexpectedEndOfInput, UnexpectedToken,
+}
+import gleam/dict.{type Dict}
+import gleam/int.{to_string}
+import gleam/list.{
+  append, contains, filter, filter_map, find, flat_map, flatten, fold, reverse,
+  sort,
+}
+import gleam/option.{type Option, None, Some, then, unwrap, values}
+import gleam/order.{type Order}
+import gleam/result.{map_error, replace_error, try}
+import gleam/string.{drop_start, length, replace, split, starts_with}
+import simplifile.{
+  type FileError, Enoent, create_directory_all, describe_error, exists, is_file,
+  read, write,
+}
+import tom.{
+  type GetError, type ParseError, type Toml, KeyAlreadyInUse, NotFound,
+  Unexpected, WrongType, as_table, get_array, get_string, parse,
+}
+
+/// What the arguments after `init` ask for.
+type Request {
+  Request(package: Option(String), root: Option(String))
+}
+
+/// What stops `init`, with what the person can do.
+type InitError {
+  WrongArgument(argument: String)
+  NoPackageHere
+  NoPackageAtRoot(root: String)
+  FileExists
+  NoManifest
+  ManifestUnparseable(cause: ParseError)
+  ManifestWrongShape(cause: GetError)
+  NotDependency(package: String)
+  FileUnreadable(path: String, cause: FileError)
+  PackageUnparseable(path: String, line: Int, column: Int)
+  NoPackageFunction(path: String)
+  ManyPackageFunctions(path: String, names: List(String))
+  NotWritten(path: String, cause: FileError)
+}
+
+/// What the file starts from: nothing, or a rule package with the name of
+/// its module, its function that gives the package, and the names of its
+/// functions that give a rule.
+type Start {
+  Blank
+  FromPackage(package: String, function: String, rules: List(String))
+}
+
+const target = "dev/our_standards.gleam"
+
+/// Runs `init` in `folder`, the folder of the package, with the arguments
+/// after the word. Returns exit code 0 and the next steps when it wrote the
+/// file, and exit code 2 and the reason when it wrote nothing.
+pub fn run_init(arguments: List(String), folder: String) -> CliOutcome {
+  case write_start(arguments, folder) {
+    Ok(text) -> CliOutcome(exit_code: 0, output: text)
+    Error(error) -> CliOutcome(exit_code: 2, output: format_error(error))
+  }
+}
+
+fn write_start(
+  arguments: List(String),
+  folder: String,
+) -> Result(String, InitError) {
+  use request <- try(parse_request(arguments, Request(None, None)))
+  use _ <- try(check_package(folder, NoPackageHere))
+  use _ <- try(check_root(folder, request.root))
+  use _ <- try(check_target(folder))
+  use start <- try(find_start(folder, request.package))
+  let exclude = get_project_exclude(folder, request.root)
+  use _ <- try(write_target(
+    folder,
+    format_source(start:, root: request.root, exclude:),
+  ))
+  Ok(format_next_steps(start:, root: request.root, exclude:))
+}
+
+fn parse_request(
+  arguments: List(String),
+  request: Request,
+) -> Result(Request, InitError) {
+  case arguments {
+    [] -> Ok(request)
+    ["--package=" <> name, ..rest] if name != "" ->
+      parse_request(rest, Request(..request, package: Some(name)))
+    ["--root=" <> root, ..rest] if root != "" ->
+      parse_request(rest, Request(..request, root: Some(root)))
+    [argument, ..] -> Error(WrongArgument(argument))
+  }
+}
+
+fn check_package(folder: String, missing: InitError) -> Result(Nil, InitError) {
+  let path = join(folder, "gleam.toml")
+  judge_package_file(is_file(path), path:, missing:)
+}
+
+fn judge_package_file(
+  found: Result(Bool, FileError),
+  path path: String,
+  missing missing: InitError,
+) -> Result(Nil, InitError) {
+  case found {
+    Ok(True) -> Ok(Nil)
+    Ok(False) -> Error(missing)
+    Error(cause) -> Error(FileUnreadable(path:, cause:))
+  }
+}
+
+fn check_root(folder: String, root: Option(String)) -> Result(Nil, InitError) {
+  case root {
+    None -> Ok(Nil)
+    Some(root) -> check_package(join(folder, root), NoPackageAtRoot(root))
+  }
+}
+
+fn check_target(folder: String) -> Result(Nil, InitError) {
+  let path = join(folder, target)
+  judge_target(exists(filepath: path, follow_links: False), path:)
+}
+
+fn judge_target(
+  found: Result(Bool, FileError),
+  path path: String,
+) -> Result(Nil, InitError) {
+  case found {
+    Ok(False) -> Ok(Nil)
+    Ok(True) -> Error(FileExists)
+    Error(cause) -> Error(FileUnreadable(path:, cause:))
+  }
+}
+
+fn find_start(
+  folder: String,
+  package: Option(String),
+) -> Result(Start, InitError) {
+  case package {
+    None -> Ok(Blank)
+    Some(name) -> find_package_start(folder, name)
+  }
+}
+
+fn find_package_start(
+  folder: String,
+  name: String,
+) -> Result(Start, InitError) {
+  use directory <- try(find_package_directory(folder, name))
+  let path = join(directory, "src/" <> name <> ".gleam")
+  use source <- try(
+    read(join(folder, path))
+    |> map_error(FileUnreadable(path, _)),
+  )
+  use module <- try(
+    glance.module(source)
+    |> map_error(create_unparseable(_, path:, source:)),
+  )
+  find_package_function(module, package: name, path: path)
+}
+
+fn create_unparseable(
+  error: glance.Error,
+  path path: String,
+  source source: String,
+) -> InitError {
+  let byte = case error {
+    UnexpectedToken(position:, ..) -> position.byte_offset
+    UnexpectedEndOfInput -> byte.get_utf8_byte_count(source)
+  }
+  let #(line, column) = byte_to_position(source, byte)
+  PackageUnparseable(path:, line:, column:)
+}
+
+/// Where the source of a dependency is: its path for a local dependency,
+/// and else the folder where Gleam downloaded it.
+fn find_package_directory(
+  folder: String,
+  name: String,
+) -> Result(String, InitError) {
+  use text <- try(read_manifest(folder))
+  use manifest <- try(parse(text) |> map_error(ManifestUnparseable))
+  use packages <- try(
+    get_array(manifest, ["packages"])
+    |> map_error(ManifestWrongShape),
+  )
+  packages
+  |> filter_map(as_table)
+  |> find(has_package_name(_, name))
+  |> replace_error(NotDependency(name))
+  |> result.map(get_source_directory(_, name))
+}
+
+fn read_manifest(folder: String) -> Result(String, InitError) {
+  let path = join(folder, "manifest.toml")
+  judge_manifest(read(path), path:)
+}
+
+fn judge_manifest(
+  read: Result(String, FileError),
+  path path: String,
+) -> Result(String, InitError) {
+  case read {
+    Ok(text) -> Ok(text)
+    Error(Enoent) -> Error(NoManifest)
+    Error(cause) -> Error(FileUnreadable(path:, cause:))
+  }
+}
+
+fn has_package_name(entry: Dict(String, Toml), name: String) -> Bool {
+  get_string(entry, ["name"]) == Ok(name)
+}
+
+fn get_source_directory(entry: Dict(String, Toml), name: String) -> String {
+  case get_string(entry, ["source"]), get_string(entry, ["path"]) {
+    Ok("local"), Ok(path) -> path
+    _, _ -> "build/packages/" <> name
+  }
+}
+
+/// The one public function of the module with no parameter that gives a
+/// `RulePackage` of Dream Quality.
+fn find_package_function(
+  module: Module,
+  package package: String,
+  path path: String,
+) -> Result(Start, InitError) {
+  let functions =
+    list.map(module.functions, get_definition)
+    |> sort(compare_places)
+  let package_type = get_type_names(module.imports, "RulePackage")
+  let rule_type = get_type_names(module.imports, "Rule")
+  choose_package_function(
+    filter(functions, gives_type(_, package_type)),
+    rules: functions
+      |> filter(gives_type(_, rule_type))
+      |> list.map(get_function_name),
+    package:,
+    path:,
+  )
+}
+
+/// The start from the one function that gives the rule package. An error
+/// when the module has none, or more than one.
+fn choose_package_function(
+  candidates: List(Function),
+  rules rules: List(String),
+  package package: String,
+  path path: String,
+) -> Result(Start, InitError) {
+  case candidates {
+    [function] -> Ok(FromPackage(package:, function: function.name, rules:))
+    [] -> Error(NoPackageFunction(path))
+    many -> Error(ManyPackageFunctions(path, list.map(many, get_function_name)))
+  }
+}
+
+fn compare_places(a: Function, b: Function) -> Order {
+  int.compare(a.location.start, b.location.start)
+}
+
+fn get_definition(definition: Definition(Function)) -> Function {
+  definition.definition
+}
+
+fn get_function_name(function: Function) -> String {
+  function.name
+}
+
+/// The ways that the module can write a type of Dream Quality: `#(None,
+/// name)` for an unqualified import, and `#(Some(alias), name)` for the
+/// module `dream_quality` under its alias.
+fn get_type_names(
+  imports: List(Definition(Import)),
+  name: String,
+) -> List(#(Option(String), String)) {
+  imports
+  |> list.map(get_definition_import)
+  |> filter(is_tool_import)
+  |> flat_map(get_import_type_names(_, name))
+}
+
+fn get_definition_import(definition: Definition(Import)) -> Import {
+  definition.definition
+}
+
+fn is_tool_import(import_: Import) -> Bool {
+  import_.module == "dream_quality"
+}
+
+fn get_import_type_names(
+  import_: Import,
+  name: String,
+) -> List(#(Option(String), String)) {
+  let qualified = get_qualified_type_names(import_.alias, name)
+  let unqualified =
+    import_.unqualified_types
+    |> filter(is_import_of(_, name))
+    |> list.map(get_local_type_name)
+  append(qualified, unqualified)
+}
+
+/// The type written with the name of its module, as `dream_quality.Rule`.
+fn get_qualified_type_names(
+  alias: Option(AssignmentName),
+  name: String,
+) -> List(#(Option(String), String)) {
+  case alias {
+    None -> [#(Some("dream_quality"), name)]
+    Some(Named(alias)) -> [#(Some(alias), name)]
+    Some(Discarded(_)) -> []
+  }
+}
+
+fn is_import_of(item: UnqualifiedImport, name: String) -> Bool {
+  item.name == name
+}
+
+fn get_local_type_name(item: UnqualifiedImport) -> #(Option(String), String) {
+  #(None, unwrap(item.alias, item.name))
+}
+
+fn gives_type(
+  function: Function,
+  names: List(#(Option(String), String)),
+) -> Bool {
+  case function.publicity, function.parameters, function.return {
+    Public, [], Some(NamedType(name:, module:, parameters: [], ..)) ->
+      contains(names, #(module, name))
+    _, _, _ -> False
+  }
+}
+
+/// With `--root`, when this folder is inside the root, a pattern for this
+/// folder: its files belong to the project of the standards, and not to
+/// the package that the standards check.
+fn get_project_exclude(folder: String, root: Option(String)) -> Option(String) {
+  use root <- then(root)
+  let here = get_absolute_path(folder)
+  let package = get_absolute_path(join(folder, root))
+  case starts_with(here, package <> "/") {
+    True -> Some(drop_start(here, length(package) + 1) <> "/**")
+    False -> None
+  }
+}
+
+@external(erlang, "dream_quality_main", "get_cwd")
+fn get_cwd() -> String
+
+/// The path from the root of the file system, with no `.` or `..` part.
+fn get_absolute_path(path: String) -> String {
+  let full = case starts_with(path, "/") {
+    True -> path
+    False -> get_cwd() <> "/" <> path
+  }
+  "/"
+  <> {
+    split(full, "/")
+    |> fold([], add_path_part)
+    |> reverse
+    |> string.join("/")
+  }
+}
+
+fn add_path_part(parts: List(String), part: String) -> List(String) {
+  case part, parts {
+    "", _ | ".", _ -> parts
+    "..", [_, ..rest] -> rest
+    "..", [] -> []
+    _, _ -> [part, ..parts]
+  }
+}
+
+/// The text of the file, as `gleam format` writes it: the imports in order
+/// of their modules, and a line longer than 80 characters broken in two.
+fn format_source(
+  start start: Start,
+  root root: Option(String),
+  exclude exclude: Option(String),
+) -> String {
+  let imports =
+    [
+      #("dream_quality/command", ["run_command"]),
+      #(
+        "dream_quality/standards",
+        flatten([
+          get_start_names(start),
+          ["create_standards"],
+          get_option_names(exclude, "set_exclude"),
+          get_option_names(root, "set_root"),
+        ]),
+      ),
+      ..get_start_import(start)
+    ]
+    |> sort(compare_imports)
+    |> list.map(format_import)
+  let steps =
+    flatten([
+      get_start_steps(start),
+      values([
+        option.map(root, format_root_step),
+        option.map(exclude, format_exclude_step),
+      ]),
+    ])
+  flatten([
+    imports,
+    ["", "pub fn main() -> Nil {", "  create_standards()"],
+    steps,
+    ["  |> run_command", "}", ""],
+  ])
+  |> string.join("\n")
+}
+
+fn get_start_names(start: Start) -> List(String) {
+  case start {
+    Blank -> []
+    FromPackage(..) -> ["add_package"]
+  }
+}
+
+fn get_option_names(value: Option(String), name: String) -> List(String) {
+  case value {
+    Some(_) -> [name]
+    None -> []
+  }
+}
+
+fn get_start_import(start: Start) -> List(#(String, List(String))) {
+  case start {
+    Blank -> []
+    FromPackage(package:, function:, ..) -> [#(package, [function])]
+  }
+}
+
+fn get_start_steps(start: Start) -> List(String) {
+  case start {
+    Blank -> []
+    FromPackage(function:, ..) -> [format_step("add_package", function <> "()")]
+  }
+}
+
+fn compare_imports(
+  a: #(String, List(String)),
+  b: #(String, List(String)),
+) -> Order {
+  string.compare(a.0, b.0)
+}
+
+fn format_import(import_: #(String, List(String))) -> String {
+  let #(module, names) = import_
+  let line = "import " <> module <> ".{" <> string.join(names, ", ") <> "}"
+  case length(line) <= 80 {
+    True -> line
+    False ->
+      "import " <> module <> ".{\n  " <> string.join(names, ", ") <> ",\n}"
+  }
+}
+
+fn format_root_step(root: String) -> String {
+  format_step("set_root", format_string(root))
+}
+
+fn format_exclude_step(pattern: String) -> String {
+  let line = "  |> set_exclude([" <> format_string(pattern) <> "])"
+  case length(line) <= 80 {
+    True -> line
+    False -> "  |> set_exclude([\n    " <> format_string(pattern) <> ",\n  ])"
+  }
+}
+
+/// One step of the pipe, with one argument.
+fn format_step(name: String, argument: String) -> String {
+  let line = "  |> " <> name <> "(" <> argument <> ")"
+  case length(line) <= 80 {
+    True -> line
+    False -> "  |> " <> name <> "(\n    " <> argument <> ",\n  )"
+  }
+}
+
+fn format_string(text: String) -> String {
+  "\""
+  <> {
+    text
+    |> replace("\\", "\\\\")
+    |> replace("\"", "\\\"")
+  }
+  <> "\""
+}
+
+fn write_target(folder: String, source: String) -> Result(Nil, InitError) {
+  let directory = join(folder, "dev")
+  let path = join(folder, target)
+  use _ <- try(
+    create_directory_all(directory)
+    |> map_error(NotWritten(directory, _)),
+  )
+  write(to: path, contents: source)
+  |> map_error(NotWritten(path, _))
+}
+
+/// What `init` prints after it wrote the file: what it wrote, and the
+/// next steps.
+fn format_next_steps(
+  start start: Start,
+  root root: Option(String),
+  exclude exclude: Option(String),
+) -> String {
+  flatten([
+    ["Wrote " <> target <> "."],
+    get_root_lines(root, exclude),
+    [""],
+    get_start_lines(start),
+  ])
+  |> string.join("\n")
+}
+
+fn get_root_lines(
+  root: Option(String),
+  exclude: Option(String),
+) -> List(String) {
+  case root, exclude {
+    None, _ -> []
+    Some(root), None -> [
+      "It checks the package in the folder \""
+      <> root
+      <> "\". Run it from this folder.",
+    ]
+    Some(root), Some(pattern) -> [
+      "It checks the package in the folder \""
+      <> root
+      <> "\". Run it from this folder. It leaves out "
+      <> pattern
+      <> ", the files of this project.",
+    ]
+  }
+}
+
+fn get_start_lines(start: Start) -> List(String) {
+  case start {
+    Blank -> [
+      "No rule is on yet. Next:",
+      "1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html",
+      "2. Add each one to the file with add_rule. The guide shows how: https://hexdocs.pm/dream_quality/choosing-rules.html",
+      "3. Run the checks: gleam run -m our_standards",
+      "Until you add a rule, the run says that no rule is on, and stops with exit code 2.",
+    ]
+    FromPackage(package:, rules:, ..) ->
+      flatten([
+        [
+          "All rules of " <> package <> " are on. Next:",
+          "1. Run the checks: gleam run -m our_standards",
+        ],
+        get_change_lines(package, rules),
+        ["Each run shows what you changed."],
+      ])
+  }
+}
+
+fn get_change_lines(package: String, rules: List(String)) -> List(String) {
+  case rules {
+    [] -> [
+      "2. Change a rule with set_rule, and give it your form of the rule.",
+      "3. Turn a rule off with set_rule and set_severity(Off).",
+    ]
+    [first, ..] -> [
+      "2. Change a rule with set_rule, and give it your form of the rule. Import set_rule from dream_quality/standards, set_severity from dream_quality, and Warn from dream_quality/severity:",
+      "   |> set_rule("
+        <> package
+        <> "."
+        <> first
+        <> "() |> set_severity(Warn))",
+      "3. Turn a rule off in the same way, with Off in place of Warn.",
+    ]
+  }
+}
+
+fn format_error(error: InitError) -> String {
+  case error {
+    WrongArgument(argument:) ->
+      "unknown argument of init: "
+      <> argument
+      <> ". init takes --package=NAME and --root=FOLDER"
+    NoPackageHere ->
+      "this folder has no gleam.toml: run init in the folder of a Gleam package, or make one with gleam new"
+    NoPackageAtRoot(root:) ->
+      "the folder "
+      <> root
+      <> " of --root has no gleam.toml: give the folder of the package that the standards check, relative to this folder"
+    FileExists ->
+      target
+      <> " is there already, and init never changes a file. Change it yourself, or remove it and run init again"
+    NoManifest ->
+      "this package has no manifest.toml yet: add the rule package with gleam add, then run init again"
+    ManifestUnparseable(cause:) ->
+      "manifest.toml does not parse: "
+      <> format_parse_error(cause)
+      <> ". Remove it, and let gleam write it again"
+    ManifestWrongShape(cause:) ->
+      "manifest.toml has no list of packages: "
+      <> format_get_error(cause)
+      <> ". Remove it, and let gleam write it again"
+    NotDependency(package:) ->
+      package
+      <> " is not a dependency of this package: add it with gleam add --dev "
+      <> package
+      <> ", or with gleam add "
+      <> package
+      <> " in a project of its own, then run init again"
+    FileUnreadable(path:, cause:) ->
+      "could not read " <> path <> ": " <> describe_error(cause)
+    PackageUnparseable(path:, line:, column:) ->
+      path
+      <> " does not parse at line "
+      <> to_string(line)
+      <> ", column "
+      <> to_string(column)
+      <> ", so init wrote nothing"
+    NoPackageFunction(path:) ->
+      path
+      <> " has no public function without parameters that gives a RulePackage, so init wrote nothing. A rule package has one, such as pub fn create_my_standards() -> RulePackage"
+    ManyPackageFunctions(path:, names:) ->
+      path
+      <> " has more than one public function that gives a RulePackage: "
+      <> string.join(names, ", ")
+      <> ". init cannot choose, so it wrote nothing. Write "
+      <> target
+      <> " yourself, with the one that you want"
+    NotWritten(path:, cause:) ->
+      "could not write " <> path <> ": " <> describe_error(cause)
+  }
+}
+
+fn format_parse_error(error: ParseError) -> String {
+  case error {
+    Unexpected(got:, expected:) ->
+      "found " <> got <> " where " <> expected <> " must be"
+    KeyAlreadyInUse(key:) ->
+      "the key " <> string.join(key, ".") <> " is there two times"
+  }
+}
+
+fn format_get_error(error: GetError) -> String {
+  case error {
+    NotFound(key:) -> "no key " <> string.join(key, ".")
+    WrongType(key:, expected:, got:) ->
+      "the key "
+      <> string.join(key, ".")
+      <> " is "
+      <> got
+      <> ", not "
+      <> expected
+  }
+}
+
+/// The path inside the folder. A path from the root of the file system
+/// stays as it is.
+fn join(folder: String, path: String) -> String {
+  case folder, starts_with(path, "/") {
+    _, True | ".", False -> path
+    _, False -> folder <> "/" <> path
+  }
+}

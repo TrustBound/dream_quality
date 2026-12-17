@@ -1,0 +1,4 @@
+Naming.NoGetFromStorage, 1 error
+src/no_get_from_storage.gleam:4:1: [Naming.NoGetFromStorage] get_config calls simplifile.read, which is on your list of storage: start the name with the verb that your standards give for storage
+
+1 problem.

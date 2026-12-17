@@ -10,6 +10,7 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 - [The run](#the-run)
 - [What the run checks first](#what-the-run-checks-first)
 - [The command line](#the-command-line)
+- [Fix problems](#fix-problems)
 - [The terminal reporter](#the-terminal-reporter)
 - [The agent reporter](#the-agent-reporter)
 - [A reporter of your team](#a-reporter-of-your-team)
@@ -187,6 +188,53 @@ Give `--only` and `--reporter` one time each, with `=`. A name that is empty, wr
 
 To read a rule as the run has it, use the word `explain`: `gleam run -m our_standards -- explain Lint.NoNestedCase`. It prints the name, severity and input, then the description and the settings. Then come the include and the exclude patterns, the why and the link, each when the rule has it. Each part is one line. `explain` takes one rule name, and no flag or path.
 
+### Fix problems
+
+Some rules give a fix with each problem: `Modules.Order` and `Imports.NoNeedlessQualification` of the optional rules, and each rule of your team that calls `add_fix`. The word `fix` makes these fixes.
+
+### Make the fixes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/fix.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```bash
+gleam run -m our_standards -- fix
+```
+
+The tool does not change your files until it has proof. It copies the package to a temporary folder, and makes the fixes there, in rounds. In the copy only, each path dependency of `gleam.toml` and `manifest.toml` names its real folder, so the copy builds as the package does. In each round, each file gets the fixes of one rule. A fix can change more than one file: each edit goes to the file that it names, and the tool writes all the edits of a fix or none. Then the tool formats the changed files and runs the rules again. Each fix must remove its problem. The rounds stop when a run finds no fix to make, or after 20 rounds.
+
+Then the tool builds the copy and compares it with the package before the fixes:
+
+- The code compiles, with no new warning.
+- The compiled code of each module is the same. The tool reads the Erlang forms that Gleam writes, in any order, with no line numbers. A crash, such as a failed `let assert`, holds the place of its code in the source, and the tool also leaves out these places: a longer import moves them.
+- The public interface, from `gleam export package-interface`, is the same. A new name for a label of a public function gives the same compiled code, but each caller that writes the label no longer compiles.
+- No rule has more problems in a file than before.
+- Each changed file has the same comment lines.
+- The tests pass: the tool runs `gleam test` in the copy. A test can read a line number or the text of a file, so the same compiled code is not enough. When the package has no `test/<package>_test.gleam`, Gleam has no tests to run, and the output says so.
+
+The proofs build the package for Erlang. So the package must have the Erlang target, and the tool holds the fixes of a file when the Erlang build leaves out some of its code: a function or a constant with `@target(javascript)`, or the Gleam body of a function with `@external(erlang, ...)`. A fix there can change the JavaScript code while the Erlang code stays the same.
+
+When each proof passes, the tool writes the changed files. Before it writes, it compares each file of the package with the text that it copied. When one has changed, as when you saved it while `fix` worked, it writes nothing, and says so. When one proof fails, it writes nothing and says why, with exit code 2. A run without the word `fix` never writes a file.
+
+In this package, `src/shop.gleam` writes `price.get_price()` on line 4, and no other name of the file is `get_price`. The fix adds `get_price` to `import shop/price`, and writes `get_price()`:
+
+### What fix says <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/fix.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Fixed 1 problem in 1 file:
+  src/shop.gleam:4  Imports.NoNeedlessQualification  Import get_price
+
+In a copy, the tool proved: the code compiles with no new warning, the tests pass, the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make.
+The compiled code and the public interface are the same.
+```
+
+- `--show` makes the fixes in the copy and proves them, lists them, and writes nothing.
+- `--rule=RULE` makes only the fixes of one rule. `fix` takes it in place of `--only`.
+- `--unsafe` also makes the unsafe fixes. A rule makes a fix unsafe when the fix can change what the code does. Then the tool does not prove that the compiled code and the public interface are the same. The other proofs still run.
+- `--allow-uncommitted` also writes to a file that Git has not committed. Without it, the tool writes nothing when a file to change has changes that Git has not committed, or when Git ignores it, or when the package is not in a Git repository. So you can always see the changes of a fix with `git diff`, and undo them. The tool asks Git about the files of the fixes before it copies the package, and about the changed files again before it writes.
+- Paths after `fix` choose the files that get fixes, as for a run.
+
+The tool holds the fixes of a file, and says so, under `Not fixed:`, when the file is not formatted, because the formatter would change other lines too. It also holds them when two fixes change the same place, and when the Erlang build leaves out some code of the file. A fix that changes a held file waits too, whichever file its problem is in.
+
+When the tests fail after the fixes, `fix` writes nothing and prints the output of `gleam test`. Run the tests without the fixes first. When they pass there, a fix changed something that a test reads, such as a fixture whose line numbers a test checks, or a file whose imports a test compares. Leave that file out of the rule with `set_exclude`, and run `fix` again.
+
 ### The terminal reporter
 
 The terminal reporter puts the problems in groups by rule, in the order of the rule names. Each group starts with the rule, the count and the severity. Then comes the why of the rule, one time, when the rule has one. Then each problem has one line: the file, the line, the column, the rule in brackets, and the message. Diagnostics come before the groups, and the count comes last. A line break in a message, a path or a pattern shows as a space. The text has no color codes, so a pipe or a file gets plain text.
@@ -259,8 +307,8 @@ A reporter is a name and a function from the result of the run to text. Make one
 ```gleam
 import dream_quality/reporter.{type Reporter, create_reporter}
 import dream_quality/result.{type RunResult, get_problems}
-import gleam/int
-import gleam/list
+import gleam/int.{to_string}
+import gleam/list.{length}
 
 /// A reporter that prints only the number of problems, for a script that
 /// counts them. `--reporter=count` chooses it.
@@ -271,8 +319,8 @@ pub fn count_reporter() -> Reporter {
 fn format_count(run: RunResult) -> String {
   run
   |> get_problems
-  |> list.length
-  |> int.to_string
+  |> length
+  |> to_string
 }
 ```
 
@@ -285,6 +333,8 @@ A name holds only letters, digits, `_` and `-`. The names `terminal`, `agent` an
 | 0 | Each rule of the run ran, and found no problem, or only warnings with `warn_fails` off |
 | 1 | A problem at error severity, or a warning with `warn_fails` on |
 | 2 | Something did not run: no rule that checks the code, a problem of the rules, a reporter or a pattern, no file to check, a rule that covers no file, a read or parse failure, a place outside a file, or a bad argument |
+
+`fix` exits with 0 when it wrote its fixes, or had none to make, and with 2 when it wrote nothing because a proof failed. It does not give 1, because it does not report the problems: run the rules again to see the problems that are left.
 
 With `--only`, the rules of the run are the one rule and the rules of the exceptions. Exit code 0 tells you that this rule found nothing. It does not tell you that the standards pass, and the `Not run:` line says so.
 

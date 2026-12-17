@@ -6,7 +6,7 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 
 ## Key Highlights
 
-- **Optional rules, all off until you add them**: nested `case` (`Lint.NoNestedCase`), dropped error reasons (`Lint.NoErrorDiscard`), module names in function names (`Naming.NoModulePrefix`), parameters without labels (`Functions.FewParameters`), and the levels and development dependencies of packages (`Imports.DependencyLevels`, `Imports.ForbiddenDevelopmentDependencies`)
+- **Optional rules, all off until you add them**: nested `case` (`Lint.NoNestedCase`), dropped error reasons (`Lint.NoErrorDiscard`), module names in function names (`Naming.NoModulePrefix`), parameters without labels (`Functions.FewParameters`), and the levels and development dependencies of packages (`Imports.DependencyLevels`, `Imports.ForbiddenDevelopmentDependencies`). Also rules for crashes and debug output (`panic`, `todo`, `echo`, `let assert`, `assert`), anonymous logic, kept captures, hidden unused parameters, paths, lines, banned calls, copied functions, `Bool` fields, paired and fixed options, fixed texts, the place of a client, names, doc comments, the order of a file, modules and folders, imports, and tests. [The list of all rules](https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/rules.md) shows each one
 - **Only certain reports**: a rule claims less when correct code could get a report
 - **Rules as Gleam values**: a rule of your own runs with the same engine as the optional rules
 - **A test kit for rules**: `dream_quality/sample` runs one rule on sample code in memory, the same way as the command, and a test states the exact problems by the code where each one starts. A rule that did not run fails the test. The guide "Testing rules" shows it with real output.
@@ -22,6 +22,7 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **One rule at a time**: `--only=RULE` runs one rule with the rules of the exceptions and names the rules that did not run, `--quiet` leaves out the why, and `--times` shows the time of each rule
 - **Exit codes for CI**: 0 when each rule of the run ran and found nothing new, 1 for a problem, and 2 when something did not run
 - **`explain RULE`**: what a rule checks, and its settings in your run
+- **`fix`, with proof**: the tool makes the fixes in a copy of the package, and writes them only when the copy compiles with no new warning, with the same compiled code and the same public interface, and passes its tests. It proves on the Erlang build, so it holds a file with code for JavaScript only. `Modules.Order` and `Imports.NoNeedlessQualification` give fixes, and so can each rule of your team, with `add_fix`
 - **Rule packages**: one package gives the same rules to each package of a team. The team can change each rule or turn it off, and each run shows what it changed
 - **`init`**: `gleam run -m dream_quality -- init` writes the first standards of a package, blank or from a rule package. It never changes a file
 - **Rules for other files**: a rule with `OnTexts` reads files such as `gleam.toml`. Two optional rules check the levels and the development dependencies of the packages of a team
@@ -67,8 +68,11 @@ fn get_rule(problem: Problem) -> String {
 - `dream_quality`: `SourceFile` and `run_rules_on_sources`, for code in memory
 - `dream_quality/sample`: the test kit, with `Sample`, `create_sample`, `add_file`, `run_rule`, `SampleRun`, `get_problems`, `SampleError`, `ExpectedProblem`, `create_expected_problem`, `set_path`, `validate_problems`, `Mismatch`, `TextPlace`, `format_mismatch` and `format_problems`
 - `dream_quality/reporter`: `Reporter`, `create_reporter`, `get_name` and `format_result`
-- `dream_quality/rules/code`: `no_nested_case`, `no_error_discard` and `few_parameters`
-- `dream_quality/rules/names`: `no_module_prefix`
+- `dream_quality/rules/code`: `no_nested_case`, `no_error_discard`, `few_parameters`, `no_panic`, `no_todo`, `no_echo`, `no_let_assert`, `no_assert`, `no_anonymous_logic`, `no_kept_capture`, `no_hidden_unused_parameter`, `few_paths`, `function_lines`, `file_lines`, `banned_calls`, `no_copied_function`, `bool_fields`, `no_paired_options`, `no_fixed_option`, `no_fixed_text` and `client_place`
+- `dream_quality/rules/names`: `no_module_prefix`, `no_property_without_get`, `banned_words`, `banned_first_words`, `no_get_from_storage` and `name_words`
+- `dream_quality/rules/docs`: `module_doc`, `function_doc`, `type_doc`, `constructor_doc`, `constant_doc` and `function_example`
+- `dream_quality/rules/modules`: `FilePart`, `order_in_file`, `no_module_and_folder`, `internal_folders`, `no_needless_qualification` and `forbidden_imports`
+- `dream_quality/rules/tests`: `no_lost_assertion`, `no_compared_bool`, `one_matcher_per_file` and `test_file_for_module`
 - `dream_quality/rules/exceptions`: `no_reason`, `unknown_rule`, `repeated`, `unused` and `get_exception_rules`, on in each new standards
 - `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `add_reporter`, `validate_standards` and the `get_` functions
 - `dream_quality/command`: `run_command`, the whole command for your own module
@@ -90,9 +94,9 @@ fn get_rule(problem: Problem) -> String {
 
 ## Testing
 
-- 769 tests, 0 failed, 100% line coverage of `src` (1894 of 1894 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
+- 1158 tests, 0 failed, 100% line coverage of `src` (3860 of 3860 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
-- Dream Quality runs on its own code with every rule on, and finds no problem
+- Dream Quality runs on its own code with the rules of its own standards, and finds no problem
 - The tests compare the output in the docs with the real output
 - The tests compare the list of optional rules with the rules in `src`
 - The tests check each SARIF log against the schema of OASIS. The schema is in the tests, with its source and notice

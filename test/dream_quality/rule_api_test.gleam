@@ -3,12 +3,12 @@
 
 import dream_errors.{Failed}
 import dream_quality.{
-  type Problem, BadExampleNotReported, DuplicateRule, ExampleUnparseable,
-  GoodExampleReported, InvalidRuleName, PlaceOutsideFile, create_example,
-  quality_error_to_dream_error, run_rules_on_file, set_examples, set_name,
-  set_severity, validate_rules,
+  type LintReport, type Problem, BadExampleNotReported, DuplicateRule,
+  ExampleUnparseable, GoodExampleReported, InvalidRuleName, PlaceOutsideFile,
+  create_example, quality_error_to_dream_error, run_rules_on_file, set_examples,
+  set_name, set_severity, validate_rules,
 }
-import dream_quality/internal/cli
+import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{Off}
 import dream_quality/standards.{add_rule, create_standards}
@@ -20,9 +20,9 @@ import fixtures/packages.{
   create_directory_if_missing, create_package_with, save_file,
 }
 import fixtures/rules.{bad_word_rule, line_rule, module_names_rule, span_rule}
-import glance
-import gleam/int
-import gleam/list
+import glance.{type Span, Span}
+import gleam/int.{to_string}
+import gleam/list.{map}
 import gleam/result
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 
@@ -254,7 +254,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_ok()
-        |> be_equal([glance.Span(start: 24, end: 25)])
+        |> be_equal([Span(start: 24, end: 25)])
         |> or_fail_with("Expected the last byte to be in the file")
       }),
       it("reports an empty span at the end of the file", fn() {
@@ -270,7 +270,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_ok()
-        |> be_equal([glance.Span(start: 25, end: 25)])
+        |> be_equal([Span(start: 25, end: 25)])
         |> or_fail_with("Expected the end of the file to be in the file")
       }),
       it("refuses a span that ends past the file", fn() {
@@ -366,7 +366,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_ok()
-        |> be_equal([glance.Span(start: 0, end: 19)])
+        |> be_equal([Span(start: 0, end: 19)])
         |> or_fail_with("Expected the bytes of line 1 without its line end")
       }),
       it("gives a line finding the bytes of a middle line", fn() {
@@ -382,7 +382,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_ok()
-        |> be_equal([glance.Span(start: 20, end: 23)])
+        |> be_equal([Span(start: 20, end: 23)])
         |> or_fail_with("Expected the bytes of line 2")
       }),
       it("gives a line finding the bytes of the last line", fn() {
@@ -398,7 +398,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_ok()
-        |> be_equal([glance.Span(start: 24, end: 25)])
+        |> be_equal([Span(start: 24, end: 25)])
         |> or_fail_with("Expected the bytes of line 3")
       }),
       it(
@@ -416,7 +416,7 @@ pub fn tests() -> TestSuite {
           result
           |> should
           |> be_ok()
-          |> be_equal([glance.Span(start: 6, end: 11)])
+          |> be_equal([Span(start: 6, end: 11)])
           |> or_fail_with("Expected byte counts, not character counts")
         },
       ),
@@ -506,7 +506,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let result = cli.run_with([root], create_standards()).exit_code
+        let result = run_with([root], create_standards()).exit_code
 
         // Assert
         result
@@ -519,7 +519,7 @@ pub fn tests() -> TestSuite {
         let root = create_package_with("api-empty-text", [])
 
         // Act
-        let result = cli.run_with([root], create_standards()).output
+        let result = run_with([root], create_standards()).output
 
         // Assert
         result
@@ -536,7 +536,7 @@ pub fn tests() -> TestSuite {
           |> add_rule(no_nested_case(max_depth: 1) |> set_severity(Off))
 
         // Act
-        let result = cli.run_with(["src"], standards).exit_code
+        let result = run_with(["src"], standards).exit_code
 
         // Assert
         result
@@ -549,7 +549,7 @@ pub fn tests() -> TestSuite {
         let arguments = ["--reporter=sarif", "src"]
 
         // Act
-        let result = cli.run_with(arguments, create_standards()).output
+        let result = run_with(arguments, create_standards()).output
 
         // Assert
         result
@@ -563,7 +563,7 @@ pub fn tests() -> TestSuite {
         let arguments = ["--help"]
 
         // Act
-        let result = cli.run_with(arguments, create_standards()).exit_code
+        let result = run_with(arguments, create_standards()).exit_code
 
         // Assert
         result
@@ -578,7 +578,7 @@ pub fn tests() -> TestSuite {
           |> add_rule(bad_word_rule() |> set_name("") |> set_severity(Off))
 
         // Act
-        let result = cli.run_with(["src"], standards).output
+        let result = run_with(["src"], standards).output
 
         // Assert
         result
@@ -602,7 +602,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let result = cli.run_with(["src"], standards).output
+        let result = run_with(["src"], standards).output
 
         // Assert
         result
@@ -624,7 +624,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let result = cli.run_with(["src"], standards).output
+        let result = run_with(["src"], standards).output
 
         // Assert
         result
@@ -646,7 +646,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let result = cli.run_with(["src"], standards).output
+        let result = run_with(["src"], standards).output
 
         // Assert
         result
@@ -661,7 +661,7 @@ pub fn tests() -> TestSuite {
         let standards = create_standards() |> add_rule(line_rule(9))
 
         // Act
-        let result = cli.run_with([root], standards).output
+        let result = run_with([root], standards).output
 
         // Assert
         result
@@ -681,7 +681,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with(["explain", "Lint.NoNestedCase"], standards).output
+          run_with(["explain", "Lint.NoNestedCase"], standards).output
 
         // Assert
         result
@@ -705,7 +705,7 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_rule(no_nested_case_of_the_team())
 
         // Act
-        let result = cli.run_with(["--reporter=sarif", root], standards).output
+        let result = run_with(["--reporter=sarif", root], standards).output
 
         // Assert
         result
@@ -720,8 +720,7 @@ pub fn tests() -> TestSuite {
 
 fn save_sample(source: String) -> String {
   create_directory_if_missing("build/test-api")
-  let path =
-    "build/test-api/" <> int.to_string(get_unique_integer()) <> ".gleam"
+  let path = "build/test-api/" <> to_string(get_unique_integer()) <> ".gleam"
   save_file(path, source)
   path
 }
@@ -729,10 +728,10 @@ fn save_sample(source: String) -> String {
 @external(erlang, "erlang", "unique_integer")
 fn get_unique_integer() -> Int
 
-fn get_spans(report: dream_quality.LintReport) -> List(glance.Span) {
-  list.map(report.problems, get_span)
+fn get_spans(report: LintReport) -> List(Span) {
+  map(report.problems, get_span)
 }
 
-fn get_span(problem: Problem) -> glance.Span {
+fn get_span(problem: Problem) -> Span {
   problem.span
 }

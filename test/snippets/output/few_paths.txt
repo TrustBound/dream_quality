@@ -1,0 +1,4 @@
+Functions.FewPaths, 1 error
+src/few_paths.gleam:3:1: [Functions.FewPaths] format_delivery has 4 paths and does more than route, the most is 3: move the case at line 5 into a function of its own
+
+1 problem.

@@ -5,7 +5,9 @@ import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/golden_files.{read_golden_sarif}
-import fixtures/packages.{create_package_with, discard_source}
+import fixtures/packages.{
+  create_package_with, discard_source, set_full_permissions, set_no_permissions,
+}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
 import matchers/sarif_value.{sarif_value}
@@ -124,14 +126,14 @@ pub fn tests() -> TestSuite {
           #("src/closed.gleam", "pub fn closed() -> Int {\n  1\n}\n"),
           #("src/open.gleam", discard_source),
         ])
-      packages.set_no_permissions(root <> "/src/closed.gleam")
+      set_no_permissions(root <> "/src/closed.gleam")
 
       // Act
       let result =
         [root]
         |> should
         |> run_cli()
-      packages.set_full_permissions(root <> "/src/closed.gleam")
+      set_full_permissions(root <> "/src/closed.gleam")
 
       // Assert
       result

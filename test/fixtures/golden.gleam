@@ -315,6 +315,7 @@ pub const good_report =
         ),
       ],
       exceptions: [],
+      fixes: [],
     ),
   )
 
@@ -347,6 +348,7 @@ pub const valid_test_report =
         ),
       ],
       exceptions: [],
+      fixes: [],
     ),
   )
 
@@ -357,7 +359,14 @@ pub const mid_path_test_source =
 /// The report of the mid-path test file: a test module, so the module prefix
 /// rule does not report inner_probe.
 pub const mid_path_test_report =
-  Ok(LintReport(source: mid_path_test_source, problems: [], exceptions: []))
+  Ok(
+    LintReport(
+      source: mid_path_test_source,
+      problems: [],
+      exceptions: [],
+      fixes: [],
+    ),
+  )
 
 /// The source of fixtures/noext, byte for byte.
 pub const noext_source =
@@ -387,6 +396,7 @@ pub const noext_report =
         ),
       ],
       exceptions: [],
+      fixes: [],
     ),
   )
 
@@ -435,20 +445,25 @@ pub const unparseable_noext_error =
 pub fn get_nolint_fixture_report() -> Result(LintReport, a) {
   let assert Ok(source) = simplifile.read("fixtures/nolint.gleam")
   Ok(
-    LintReport(source: source, problems: [], exceptions: [
-      dream_quality.Exception(
-        problem: dream_quality.Problem(
-          path: "fixtures/nolint.gleam",
-          rule: "Naming.NoModulePrefix",
-          severity: severity.Error,
-          span: glance.Span(start: 65, end: 116),
-          line: 2,
-          column: 1,
-          message: "the function name starts with the module name nolint: remove it, or name the module after its subject",
-          code: "pub fn nolint_open(config: Int) -> Int {",
+    LintReport(
+      source: source,
+      problems: [],
+      exceptions: [
+        dream_quality.Exception(
+          problem: dream_quality.Problem(
+            path: "fixtures/nolint.gleam",
+            rule: "Naming.NoModulePrefix",
+            severity: severity.Error,
+            span: glance.Span(start: 65, end: 116),
+            line: 2,
+            column: 1,
+            message: "the function name starts with the module name nolint: remove it, or name the module after its subject",
+            code: "pub fn nolint_open(config: Int) -> Int {",
+          ),
+          reason: "the legacy API keeps its name",
         ),
-        reason: "the legacy API keeps its name",
-      ),
-    ]),
+      ],
+      fixes: [],
+    ),
   )
 }

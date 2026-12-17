@@ -1,0 +1,4 @@
+Naming.BannedWords, 1 error
+src/banned_words.gleam:2:1: [Naming.BannedWords] the name read_req has the word req, which your standards ban: rename it
+
+1 problem.

@@ -4,10 +4,15 @@
 //// cannot be read is a diagnostic, and the walk goes on.
 
 import dream_quality/result.{type Diagnostic, Diagnostic}
-import gleam/list
+import gleam/list.{any, append, contains, filter, sort}
 import gleam/option.{None}
-import gleam/string
-import simplifile
+import gleam/string.{
+  compare, drop_start, ends_with, join, length, split, starts_with,
+}
+import simplifile.{
+  type FileError, type FileInfo, Directory, describe_error, exists, file_info,
+  file_info_type, is_directory, read_directory,
+}
 
 /// The files a set of targets expands to, and what went wrong on the way.
 pub type Expansion {
@@ -18,6 +23,13 @@ pub type Expansion {
 /// already walked.
 type Walk {
   Walk(files: List(String), diagnostics: List(Diagnostic), stamps: List(Stamp))
+}
+
+/// A walked directory's fingerprint: the device and inode its stat reports.
+/// Two paths with the same fingerprint are the same directory; walking it
+/// twice would follow a symlink cycle forever.
+type Stamp {
+  Stamp(device: Int, inode: Int)
 }
 
 /// The directories a walk never enters: build artifacts and version
@@ -31,8 +43,8 @@ pub fn get_target_files(targets: List(String)) -> Expansion {
       let here = get_files(first)
       let others = get_target_files(rest)
       Expansion(
-        files: list.append(here.files, others.files),
-        diagnostics: list.append(here.diagnostics, others.diagnostics),
+        files: append(here.files, others.files),
+        diagnostics: append(here.diagnostics, others.diagnostics),
       )
     }
   }
@@ -42,14 +54,47 @@ pub fn get_target_files(targets: List(String)) -> Expansion {
 /// and the single dots, joined with slashes. "." stays ".", ".." stays, and
 /// an absolute path keeps its leading slash.
 pub fn get_canonical_path(path: String) -> String {
-  let absolute = string.starts_with(path, "/")
+  let absolute = starts_with(path, "/")
   let segments =
     path
-    |> string.split("/")
-    |> list.filter(is_path_segment)
+    |> split("/")
+    |> filter(is_path_segment)
   case segments {
     [] -> get_empty_target(absolute)
     _ -> segments_to_path(absolute, segments)
+  }
+}
+
+/// Expands one target path into the files it stands for. A file is itself,
+/// a directory is walked, and a path that is neither is a diagnostic.
+pub fn get_files(target: String) -> Expansion {
+  case exists(filepath: target, follow_links: False) {
+    Error(cause) -> Expansion([], [create_read_diagnostic(target, cause)])
+    Ok(False) ->
+      Expansion([], [
+        Diagnostic(path: target, place: None, message: "no such file or folder"),
+      ])
+    Ok(True) -> get_existing_files(target)
+  }
+}
+
+pub fn create_read_diagnostic(target: String, cause: FileError) -> Diagnostic {
+  Diagnostic(
+    path: target,
+    place: None,
+    message: "could not read: " <> describe_error(cause),
+  )
+}
+
+/// The path relative to the repo root: the root and its slash dropped from
+/// the front. The root "." leaves the path as it is. Every linted path
+/// starts with the root: discovery finds the root at the target or among its
+/// ancestors, and every file is the target joined with walked entries, so
+/// the strip always lands on the root's boundary.
+pub fn get_repo_relative_path(root: String, path: String) -> String {
+  case root {
+    "." -> path
+    _ -> drop_start(path, length(root) + 1)
   }
 }
 
@@ -66,32 +111,16 @@ fn get_empty_target(absolute: Bool) -> String {
 
 fn segments_to_path(absolute: Bool, segments: List(String)) -> String {
   case absolute {
-    True -> "/" <> string.join(segments, "/")
-    False -> string.join(segments, "/")
-  }
-}
-
-/// Expands one target path into the files it stands for. A file is itself,
-/// a directory is walked, and a path that is neither is a diagnostic.
-pub fn get_files(target: String) -> Expansion {
-  case simplifile.exists(filepath: target, follow_links: False) {
-    Error(cause) -> Expansion([], [create_read_diagnostic(target, cause)])
-    Ok(False) ->
-      Expansion([], [
-        Diagnostic(path: target, place: None, message: "no such file or folder"),
-      ])
-    Ok(True) -> get_existing_files(target)
+    True -> "/" <> join(segments, "/")
+    False -> join(segments, "/")
   }
 }
 
 /// A path that exists is a directory to walk or a file to lint; a stat that
 /// fails is a diagnostic carrying the path.
 fn get_existing_files(target: String) -> Expansion {
-  case simplifile.is_directory(target) {
-    Ok(True) -> {
-      let walk = walk_directory(target, [])
-      Expansion(files: walk.files, diagnostics: walk.diagnostics)
-    }
+  case is_directory(target) {
+    Ok(True) -> get_directory_files(target)
     Ok(False) -> get_file(target)
     Error(cause) -> Expansion([], [create_read_diagnostic(target, cause)])
   }
@@ -100,7 +129,7 @@ fn get_existing_files(target: String) -> Expansion {
 /// An explicit file target is a Gleam file to lint or a diagnostic: the tool
 /// lints Gleam source, and a file named otherwise is not linted.
 fn get_file(target: String) -> Expansion {
-  case string.ends_with(target, ".gleam") {
+  case ends_with(target, ".gleam") {
     True -> Expansion([target], [])
     False ->
       Expansion([], [
@@ -109,25 +138,7 @@ fn get_file(target: String) -> Expansion {
   }
 }
 
-pub fn create_read_diagnostic(
-  target: String,
-  cause: simplifile.FileError,
-) -> Diagnostic {
-  Diagnostic(
-    path: target,
-    place: None,
-    message: "could not read: " <> simplifile.describe_error(cause),
-  )
-}
-
-/// A walked directory's fingerprint: the device and inode its stat reports.
-/// Two paths with the same fingerprint are the same directory; walking it
-/// twice would follow a symlink cycle forever.
-type Stamp {
-  Stamp(device: Int, inode: Int)
-}
-
-fn get_stamp(info: simplifile.FileInfo) -> Stamp {
+fn get_stamp(info: FileInfo) -> Stamp {
   Stamp(device: info.dev, inode: info.inode)
 }
 
@@ -139,7 +150,7 @@ fn get_stamp(info: simplifile.FileInfo) -> Stamp {
 /// directory whose stamp appears again is a symlink cycle, and the walk
 /// skips it.
 fn walk_directory(directory: String, stamps: List(Stamp)) -> Walk {
-  case simplifile.read_directory(at: directory) {
+  case read_directory(at: directory) {
     Error(cause) -> Walk([], [create_read_diagnostic(directory, cause)], stamps)
     Ok(entries) -> walk_entries(directory, entries, stamps)
   }
@@ -154,7 +165,7 @@ fn walk_entries(
   entries entries: List(String),
   stamps stamps: List(Stamp),
 ) -> Walk {
-  case list.any(entries, list.contains(skipped_directories, _)) {
+  case any(entries, contains(skipped_directories, _)) {
     False -> walk_sorted(directory, entries, False, Walk([], [], stamps))
     True -> walk_with_root_check(directory, entries, stamps)
   }
@@ -183,7 +194,7 @@ fn walk_sorted(
   walk walk: Walk,
 ) -> Walk {
   let walked = add_entries(directory, entries, is_root, walk)
-  Walk(..walked, files: list.sort(walked.files, string.compare))
+  Walk(..walked, files: sort(walked.files, compare))
 }
 
 fn add_entries(
@@ -201,8 +212,8 @@ fn add_entries(
         rest,
         is_root,
         Walk(
-          files: list.append(walk.files, found.files),
-          diagnostics: list.append(walk.diagnostics, found.diagnostics),
+          files: append(walk.files, found.files),
+          diagnostics: append(walk.diagnostics, found.diagnostics),
           stamps: found.stamps,
         ),
       )
@@ -225,25 +236,37 @@ fn get_entry_path(directory: String, entry: String) -> String {
 /// build artifacts are skipped only at a package root, where build, ebin,
 /// gen, _build, and deps are the package's own artifacts; a directory with
 /// an artifact name elsewhere is source like any other.
+fn get_directory_files(target: String) -> Expansion {
+  let walk = walk_directory(target, [])
+  Expansion(files: walk.files, diagnostics: walk.diagnostics)
+}
+
 fn add_entry(
   directory directory: String,
   entry entry: String,
   is_root is_root: Bool,
   stamps stamps: List(Stamp),
 ) -> Walk {
-  case
-    string.starts_with(entry, ".")
-    || { is_root && list.contains(skipped_directories, entry) }
-  {
+  case is_skipped_entry(entry, is_root:) {
     True -> Walk([], [], stamps)
     False -> walk_entry(get_entry_path(directory, entry), entry, stamps)
   }
 }
 
+/// A hidden entry, or a folder at the root that holds no source, such as
+/// build.
+fn is_skipped_entry(entry: String, is_root is_root: Bool) -> Bool {
+  starts_with(entry, ".") || is_skipped_root_entry(entry, is_root:)
+}
+
+fn is_skipped_root_entry(entry: String, is_root is_root: Bool) -> Bool {
+  is_root && contains(skipped_directories, entry)
+}
+
 /// Whether the directory holds a gleam.toml. A check that fails is passed
 /// up, so the walk reports it instead of guessing.
-fn is_package_root(directory: String) -> Result(Bool, simplifile.FileError) {
-  simplifile.exists(filepath: directory <> "/gleam.toml", follow_links: False)
+fn is_package_root(directory: String) -> Result(Bool, FileError) {
+  exists(filepath: directory <> "/gleam.toml", follow_links: False)
 }
 
 /// A kept entry is a directory to walk or a Gleam file to keep; a stat that
@@ -254,7 +277,7 @@ fn walk_entry(
   entry entry: String,
   stamps stamps: List(Stamp),
 ) -> Walk {
-  case simplifile.file_info(path) {
+  case file_info(path) {
     Error(cause) -> Walk([], [create_read_diagnostic(path, cause)], stamps)
     Ok(info) -> walk_entry_info(path, entry, info, stamps)
   }
@@ -263,11 +286,11 @@ fn walk_entry(
 fn walk_entry_info(
   path path: String,
   entry entry: String,
-  info info: simplifile.FileInfo,
+  info info: FileInfo,
   stamps stamps: List(Stamp),
 ) -> Walk {
-  case simplifile.file_info_type(info) {
-    simplifile.Directory -> walk_subdirectory(path, get_stamp(info), stamps)
+  case file_info_type(info) {
+    Directory -> walk_subdirectory(path, get_stamp(info), stamps)
     _ -> Walk(get_gleam_file(path, entry), [], stamps)
   }
 }
@@ -280,27 +303,15 @@ fn walk_subdirectory(
   stamp stamp: Stamp,
   stamps stamps: List(Stamp),
 ) -> Walk {
-  case list.contains(stamps, stamp) {
+  case contains(stamps, stamp) {
     True -> Walk([], [], stamps)
     False -> walk_directory(path, [stamp, ..stamps])
   }
 }
 
 fn get_gleam_file(path: String, entry: String) -> List(String) {
-  case string.ends_with(entry, ".gleam") {
+  case ends_with(entry, ".gleam") {
     True -> [path]
     False -> []
-  }
-}
-
-/// The path relative to the repo root: the root and its slash dropped from
-/// the front. The root "." leaves the path as it is. Every linted path
-/// starts with the root: discovery finds the root at the target or among its
-/// ancestors, and every file is the target joined with walked entries, so
-/// the strip always lands on the root's boundary.
-pub fn get_repo_relative_path(root: String, path: String) -> String {
-  case root {
-    "." -> path
-    _ -> string.drop_start(path, string.length(root) + 1)
   }
 }

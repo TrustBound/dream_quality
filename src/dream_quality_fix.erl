@@ -1,0 +1,109 @@
+%%% What the command `fix` needs from the system: a folder for the copy of
+%%% the package, a program that runs in a folder, and the compiled code of
+%%% a package in a form that does not depend on lines or on the order of
+%%% the definitions.
+
+-module(dream_quality_fix).
+-export([run_program/3, get_temp_folder/0, get_compiled_code/1]).
+
+%% Runs a program found on the PATH in the folder, and gives its exit code
+%% and its output, with the errors in the output. env finds the program, and
+%% exits with 127 when the PATH has none.
+run_program(Program, Arguments, Folder) ->
+    Port = open_port({spawn_executable, "/usr/bin/env"},
+                     [{args, [Program | Arguments]}, {cd, Folder}, exit_status,
+                      binary, stderr_to_stdout, hide]),
+    collect(Port, []).
+
+collect(Port, Parts) ->
+    receive
+        {Port, {data, Data}} ->
+            collect(Port, [Data | Parts]);
+        {Port, {exit_status, Status}} ->
+            {Status, iolist_to_binary(lists:reverse(Parts))}
+    end.
+
+%% A path in the folder for temporary files that no other run uses.
+get_temp_folder() ->
+    Base = os:getenv("TMPDIR", "/tmp"),
+    Name = io_lib:format("dream_quality_fix_~s_~b",
+                         [os:getpid(), erlang:unique_integer([positive])]),
+    unicode:characters_to_binary(filename:join(Base, lists:flatten(Name))).
+
+%% For each compiled module of the folder, its name and a hash of its code.
+%% Each line is 0, the names of an export are sorted, and the forms are
+%% sorted, so that moving a definition gives the same hash. The doc and the
+%% spec of a function stay with the function. The compiler numbers the
+%% type variables in the order that it infers the types, so a change in one
+%% module can give another module new names. Each form gets the names V1,
+%% V2 and on, in the order of their first place in the form: the same
+%% variables keep the same meaning. The error of a crash, a map with the
+%% key gleam_error, holds the place of the code in the source: its line
+%% and its byte offsets. A fix that moves code or makes an import longer
+%% moves them, as it moves the lines, so each one is 0.
+get_compiled_code(Folder) ->
+    Files = filelib:wildcard(binary_to_list(Folder) ++ "/*.abstr"),
+    lists:sort([{unicode:characters_to_binary(filename:basename(File, ".abstr")),
+                 get_code_hash(File)}
+                || File <- Files]).
+
+get_code_hash(File) ->
+    {ok, Binary} = file:read_file(File),
+    Forms = [rename_variables(drop_places(erl_parse:map_anno(fun(_) -> erl_anno:new(0) end, Form), false))
+             || Form <- binary_to_term(Binary)],
+    Grouped = group_forms(Forms, [], []),
+    binary:encode_hex(erlang:md5(term_to_binary(lists:sort(Grouped)))).
+
+group_forms([], Waiting, Done) ->
+    [{waiting, lists:sort(Waiting)} | Done];
+group_forms([{attribute, _, Kind, _} = Form | Rest], Waiting, Done)
+  when Kind =:= doc; Kind =:= spec ->
+    group_forms(Rest, [Form | Waiting], Done);
+group_forms([{attribute, _, file, _} | Rest], Waiting, Done) ->
+    group_forms(Rest, Waiting, Done);
+group_forms([{function, _, _, _, _} = Form | Rest], Waiting, Done) ->
+    group_forms(Rest, [], [{Form, lists:sort(Waiting)} | Done]);
+group_forms([{attribute, Anno, Kind, Names} | Rest], Waiting, Done)
+  when Kind =:= export; Kind =:= export_type ->
+    group_forms(Rest, Waiting, [{attribute, Anno, Kind, lists:sort(Names)} | Done]);
+group_forms([Form | Rest], Waiting, Done) ->
+    group_forms(Rest, Waiting, [Form | Done]).
+
+rename_variables(Form) ->
+    {Renamed, _} = rename_term(Form, #{}),
+    Renamed.
+
+rename_term({var, Anno, Name}, Names) when Name =/= '_' ->
+    case Names of
+        #{Name := New} ->
+            {{var, Anno, New}, Names};
+        _ ->
+            New = list_to_atom("V" ++ integer_to_list(map_size(Names) + 1)),
+            {{var, Anno, New}, Names#{Name => New}}
+    end;
+rename_term(Tuple, Names) when is_tuple(Tuple) ->
+    {List, Next} = rename_term(tuple_to_list(Tuple), Names),
+    {list_to_tuple(List), Next};
+rename_term([Head | Rest], Names) ->
+    {NewHead, AfterHead} = rename_term(Head, Names),
+    {NewRest, AfterRest} = rename_term(Rest, AfterHead),
+    {[NewHead | NewRest], AfterRest};
+rename_term(Other, Names) ->
+    {Other, Names}.
+
+%% Each place of the source in the error of a crash becomes 0. In is true
+%% inside a map with the key gleam_error, and in the maps that it holds.
+drop_places({map, Anno, Fields}, In) ->
+    InError = In orelse [Key || {map_field_assoc, _, {atom, _, gleam_error} = Key, _} <- Fields] =/= [],
+    {map, Anno, [drop_places(Field, InError) || Field <- Fields]};
+drop_places({map_field_assoc, Anno, {atom, _, Key} = Name, {integer, IntAnno, _}}, true)
+  when Key =:= line; Key =:= start; Key =:= 'end';
+       Key =:= pattern_start; Key =:= pattern_end;
+       Key =:= expression_start; Key =:= expression_end ->
+    {map_field_assoc, Anno, Name, {integer, IntAnno, 0}};
+drop_places(Tuple, In) when is_tuple(Tuple) ->
+    list_to_tuple(drop_places(tuple_to_list(Tuple), In));
+drop_places(List, In) when is_list(List) ->
+    [drop_places(Item, In) || Item <- List];
+drop_places(Other, _) ->
+    Other.

@@ -1,0 +1,4 @@
+Naming.BannedFirstWords, 1 error
+src/banned_first_words.gleam:2:1: [Naming.BannedFirstWords] process_order starts with process, which your standards ban as a first word: start it with a verb that names the job
+
+1 problem.

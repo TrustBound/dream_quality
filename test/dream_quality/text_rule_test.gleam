@@ -2,12 +2,14 @@
 //// gets only the files that it names, no rule of modules gets a text, and
 //// the command reads each text from the root of the package.
 
-import dream_errors
+import dream_errors.{cause}
 import dream_quality.{
-  BadExampleNotReported, FileOutcome, GoodExampleReported, InvalidTextPath,
-  NoTextPath, OnTexts, PlaceOutsideFile, SourceFile, create_example, create_rule,
-  create_texts_setting, get_text_paths, get_texts, run_rules_on_sources,
-  set_examples, set_texts, validate_rules,
+  AllFiles, BadExampleNotReported, FileOutcome, GoodExampleReported,
+  InvalidTextPath, NoTextPath, OnTexts, PlaceOutsideFile, SourceFile,
+  create_example, create_int_setting, create_rule, create_text_finding,
+  create_texts_setting, get_setting_description, get_setting_values, get_text,
+  get_text_paths, get_texts, run_rules_on_sources, set_examples, set_exclude,
+  set_input, set_int, set_name, set_severity, set_texts, validate_rules,
 }
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/sample.{
@@ -25,13 +27,14 @@ import fixtures/packages.{
 }
 import fixtures/rules.{line_rule}
 import fixtures/text_rules.{line_one_text_rule, outside_text_rule}
-import gleam/list
-import gleam/option
-import gleam/string
+import gleam/list.{filter, flat_map, index_map, map}
+import gleam/option.{None, Some}
+import gleam/string.{contains, split}
 import matchers/exit_code.{exit_code}
 import matchers/have_problems.{have_problems}
 import matchers/output.{output}
-import matchers/run_cli_with.{run_cli_with, run_cli_with_standards}
+import matchers/run_cli_with.{run_cli_with}
+import matchers/run_cli_with_standards.{run_cli_with_standards}
 
 pub fn tests() -> TestSuite {
   describe("rules that read texts", [
@@ -124,10 +127,10 @@ pub fn tests() -> TestSuite {
 
         // Assert
         outcomes
-        |> list.map(get_error_cause)
+        |> map(get_error_cause)
         |> should
         |> be_equal([
-          option.Some(PlaceOutsideFile(path: "gleam.toml", rule: "Test.Outside")),
+          Some(PlaceOutsideFile(path: "gleam.toml", rule: "Test.Outside")),
         ])
         |> or_fail_with("Expected the place to be outside the text")
       }),
@@ -160,7 +163,7 @@ pub fn tests() -> TestSuite {
         |> be_equal(Error([NoTextPath("Test.LineOne")]))
         |> or_fail_with("Expected a rule that reads nothing to be refused")
       }),
-      ..list.map(
+      ..map(
         ["", "/etc/hosts", "a/../b", "./gleam.toml", "a//b", "src/a.gleam", "."],
         create_bad_path_test,
       )
@@ -251,10 +254,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let descriptions =
-          list.map(
-            dream_quality.get_setting_values(rule),
-            dream_quality.get_setting_description,
-          )
+          map(get_setting_values(rule), get_setting_description)
 
         // Assert
         descriptions
@@ -325,8 +325,8 @@ pub fn tests() -> TestSuite {
         // Arrange
         let rule =
           create_words_rule([])
-          |> dream_quality.set_int(
-            setting: dream_quality.create_int_setting(
+          |> set_int(
+            setting: create_int_setting(
               name: "words",
               description: "A number with the same name.",
               default: 0,
@@ -412,7 +412,7 @@ pub fn tests() -> TestSuite {
         let root = create_package_with("texts-exclude", [#("NOTES.md", "a\n")])
         let rule =
           line_one_text_rule(["gleam.toml", "NOTES.md"])
-          |> dream_quality.set_exclude(["NOTES.md"])
+          |> set_exclude(["NOTES.md"])
 
         // Act
         let text = [root] |> should |> run_cli_with([rule]) |> output()
@@ -431,7 +431,7 @@ pub fn tests() -> TestSuite {
         let root = create_package_with("texts-typo", [])
         let rule =
           line_one_text_rule(["gleam.toml"])
-          |> dream_quality.set_exclude(["gleam.tom"])
+          |> set_exclude(["gleam.tom"])
 
         // Act
         let code = [root] |> should |> run_cli_with([rule]) |> exit_code()
@@ -467,8 +467,7 @@ pub fn tests() -> TestSuite {
             #("src/a.gleam", "pub fn a() { 1 }\n"),
           ])
         set_no_permissions(root <> "/NOTES.md")
-        let all_files =
-          line_rule(1) |> dream_quality.set_input(dream_quality.AllFiles)
+        let all_files = line_rule(1) |> set_input(AllFiles)
 
         // Act
         let text =
@@ -548,7 +547,7 @@ pub fn tests() -> TestSuite {
           |> add_rule(line_one_text_rule(["MISSING.md"]))
           |> set_rule(
             line_one_text_rule(["MISSING.md"])
-            |> dream_quality.set_severity(Off),
+            |> set_severity(Off),
           )
 
         // Act
@@ -583,8 +582,8 @@ fn create_bad_path_test(path: String) {
 fn get_error_cause(outcome: dream_quality.FileOutcome) {
   let FileOutcome(report:, ..) = outcome
   case report {
-    Ok(_) -> option.None
-    Error(error) -> dream_errors.cause(error)
+    Ok(_) -> None
+    Error(error) -> cause(error)
   }
 }
 
@@ -607,14 +606,14 @@ fn create_words_rule(paths: List(String)) {
     description: "Reports the words.",
     check: OnTexts(paths:, find: fn(files, settings) {
       let words = get_texts(settings, words_setting())
-      list.flat_map(files, fn(file) {
-        string.split(dream_quality.get_text(file), "\n")
-        |> list.index_map(fn(line, index) { #(line, index + 1) })
-        |> list.flat_map(fn(line) {
+      flat_map(files, fn(file) {
+        split(get_text(file), "\n")
+        |> index_map(fn(line, index) { #(line, index + 1) })
+        |> flat_map(fn(line) {
           words
-          |> list.filter(string.contains(line.0, _))
-          |> list.map(fn(word) {
-            dream_quality.create_text_finding(file, line: line.1, message: word)
+          |> filter(contains(line.0, _))
+          |> map(fn(word) {
+            create_text_finding(file, line: line.1, message: word)
           })
         })
       })
@@ -624,7 +623,7 @@ fn create_words_rule(paths: List(String)) {
 
 fn create_word_rule() {
   create_words_rule([])
-  |> dream_quality.set_name("Test.Word")
+  |> set_name("Test.Word")
 }
 
 fn create_word_example() {

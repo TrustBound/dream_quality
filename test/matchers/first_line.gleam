@@ -1,7 +1,7 @@
 //// A matcher that keeps the first line of a text.
 
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
-import gleam/string
+import gleam/string.{split_once}
 
 /// Pass on the text up to its first line break, or the whole text when it
 /// has none.
@@ -25,7 +25,7 @@ pub fn first_line(result: MatchResult(String)) -> MatchResult(String) {
 }
 
 fn get_first_line(text: String) -> String {
-  case string.split_once(text, "\n") {
+  case split_once(text, "\n") {
     Ok(#(line, _rest)) -> line
     Error(Nil) -> text
   }

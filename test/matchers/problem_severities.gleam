@@ -3,7 +3,7 @@
 import dream_quality.{type Problem}
 import dream_quality/severity.{type Severity}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
-import gleam/list
+import gleam/list.{map}
 
 /// Pass on the severity of each problem, in order.
 ///
@@ -21,7 +21,7 @@ pub fn problem_severities(
 ) -> MatchResult(List(Severity)) {
   case result {
     MatchFailed(failure) -> MatchFailed(failure)
-    MatchOk(problems) -> MatchOk(list.map(problems, get_severity))
+    MatchOk(problems) -> MatchOk(map(problems, get_severity))
   }
 }
 

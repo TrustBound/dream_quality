@@ -1,0 +1,4 @@
+Docs.ModuleDoc, 1 error
+src/module_doc.gleam:1:1: [Docs.ModuleDoc] this module has no //// comment: add one that says what the module is for
+
+1 problem.

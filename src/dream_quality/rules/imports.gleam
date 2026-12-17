@@ -8,12 +8,34 @@ import dream_quality.{
   OnTexts, create_rule, create_text_finding, create_texts_setting, get_text,
   get_texts, set_texts,
 }
-import gleam/dict.{type Dict}
-import gleam/int
-import gleam/list
-import gleam/result
-import gleam/string
-import tom.{type Toml}
+import gleam/dict.{type Dict, keys}
+import gleam/int.{to_string}
+import gleam/list.{
+  any, append, contains, filter, filter_map, find, flat_map, index_map, map_fold,
+  sort,
+}
+import gleam/result.{or, unwrap}
+import gleam/string.{
+  compare, drop_end, drop_start, ends_with, join, split, split_once, starts_with,
+  trim,
+}
+import tom.{
+  type ParseError, type Toml, KeyAlreadyInUse, Unexpected, get_string, get_table,
+  parse,
+}
+
+/// What the rules read in `gleam.toml`: the name of the package, the
+/// names of its dependencies, and the names of its development
+/// dependencies.
+type Config {
+  Config(name: String, dependencies: List(String), development: List(String))
+}
+
+/// One line of `gleam.toml`, trimmed, with the table that it is in and its
+/// number.
+type ConfigLine {
+  ConfigLine(table: String, text: String, number: Int)
+}
 
 /// Makes the rule `Imports.DependencyLevels`: a package ships only with
 /// packages at a lower level. These are the packages under `[dependencies]`
@@ -64,107 +86,7 @@ pub fn dependency_levels(from_lowest levels: List(List(String))) -> Rule {
     description: "A package ships only with packages at a lower level.",
     check: OnTexts(paths: ["gleam.toml"], find: find_level_problems),
   )
-  |> set_texts(levels_setting(), list.map(levels, string.join(_, ", ")))
-}
-
-fn levels_setting() -> TextsSetting {
-  create_texts_setting(
-    name: "levels",
-    description: "The package names of each level, from the lowest.",
-    default: [],
-  )
-}
-
-fn find_level_problems(
-  files: List(TextFile),
-  settings: Settings,
-) -> List(Finding) {
-  let levels =
-    get_texts(settings, levels_setting())
-    |> list.map(split_names)
-  list.flat_map(files, find_level_problems_in_file(_, levels))
-}
-
-fn find_level_problems_in_file(
-  file: TextFile,
-  levels: List(List(String)),
-) -> List(Finding) {
-  case parse_config(file) {
-    Error(finding) -> [finding]
-    Ok(config) ->
-      get_level(levels, config.name)
-      |> result.map(find_high_dependencies(file:, config:, levels:, level: _))
-      |> result.unwrap([])
-  }
-}
-
-fn find_high_dependencies(
-  file file: TextFile,
-  config config: Config,
-  levels levels: List(List(String)),
-  level level: Int,
-) -> List(Finding) {
-  config.dependencies
-  |> list.filter_map(get_dependency_level(_, levels))
-  |> list.filter(is_at_or_above(_, level))
-  |> list.map(create_level_finding(file:, config:, level:, high: _))
-}
-
-fn get_dependency_level(
-  name: String,
-  levels: List(List(String)),
-) -> Result(#(String, Int), Nil) {
-  get_level(levels, name)
-  |> result.map(pair_with_name(name, _))
-}
-
-fn pair_with_name(name: String, level: Int) -> #(String, Int) {
-  #(name, level)
-}
-
-fn is_at_or_above(dependency: #(String, Int), level: Int) -> Bool {
-  dependency.1 >= level
-}
-
-fn create_level_finding(
-  file file: TextFile,
-  config config: Config,
-  level level: Int,
-  high high: #(String, Int),
-) -> Finding {
-  let #(name, high_level) = high
-  create_text_finding(
-    file,
-    line: find_key_line(get_text(file), tables: ["dependencies"], key: name),
-    message: config.name
-      <> " is at level "
-      <> int.to_string(level)
-      <> " and ships with "
-      <> name
-      <> " at level "
-      <> int.to_string(high_level)
-      <> ": a package ships only with packages at a lower level",
-  )
-}
-
-/// The lowest level that holds the name, counted from 0.
-fn get_level(levels: List(List(String)), name: String) -> Result(Int, Nil) {
-  levels
-  |> list.index_map(pair_level)
-  |> list.find(holds_name(_, name))
-  |> result.map(get_pair_level)
-}
-
-fn pair_level(names: List(String), index: Int) -> #(List(String), Int) {
-  #(names, index)
-}
-
-fn holds_name(level: #(List(String), Int), name: String) -> Bool {
-  list.contains(level.0, name)
-}
-
-fn get_pair_level(level: #(List(String), Int)) -> Int {
-  level.1
+  |> set_texts(levels_setting(), list.map(levels, join(_, ", ")))
 }
 
 /// Makes the rule `Imports.ForbiddenDevelopmentDependencies`: some packages
@@ -219,6 +141,106 @@ pub fn forbidden_development_dependencies(
   |> set_texts(forbidden_setting(), list.map(packages, format_forbidden_entry))
 }
 
+fn levels_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "levels",
+    description: "The package names of each level, from the lowest.",
+    default: [],
+  )
+}
+
+fn find_level_problems(
+  files: List(TextFile),
+  settings: Settings,
+) -> List(Finding) {
+  let levels =
+    get_texts(settings, levels_setting())
+    |> list.map(split_names)
+  flat_map(files, find_level_problems_in_file(_, levels))
+}
+
+fn find_level_problems_in_file(
+  file: TextFile,
+  levels: List(List(String)),
+) -> List(Finding) {
+  case parse_config(file) {
+    Error(finding) -> [finding]
+    Ok(config) ->
+      get_level(levels, config.name)
+      |> result.map(find_high_dependencies(file:, config:, levels:, level: _))
+      |> unwrap([])
+  }
+}
+
+fn find_high_dependencies(
+  file file: TextFile,
+  config config: Config,
+  levels levels: List(List(String)),
+  level level: Int,
+) -> List(Finding) {
+  config.dependencies
+  |> filter_map(get_dependency_level(_, levels))
+  |> filter(is_at_or_above(_, level))
+  |> list.map(create_level_finding(file:, config:, level:, high: _))
+}
+
+fn get_dependency_level(
+  name: String,
+  levels: List(List(String)),
+) -> Result(#(String, Int), Nil) {
+  get_level(levels, name)
+  |> result.map(pair_with_name(name, _))
+}
+
+fn pair_with_name(name: String, level: Int) -> #(String, Int) {
+  #(name, level)
+}
+
+fn is_at_or_above(dependency: #(String, Int), level: Int) -> Bool {
+  dependency.1 >= level
+}
+
+fn create_level_finding(
+  file file: TextFile,
+  config config: Config,
+  level level: Int,
+  high high: #(String, Int),
+) -> Finding {
+  let #(name, high_level) = high
+  create_text_finding(
+    file,
+    line: find_key_line(get_text(file), tables: ["dependencies"], key: name),
+    message: config.name
+      <> " is at level "
+      <> to_string(level)
+      <> " and ships with "
+      <> name
+      <> " at level "
+      <> to_string(high_level)
+      <> ": a package ships only with packages at a lower level",
+  )
+}
+
+/// The lowest level that holds the name, counted from 0.
+fn get_level(levels: List(List(String)), name: String) -> Result(Int, Nil) {
+  levels
+  |> index_map(pair_level)
+  |> find(holds_name(_, name))
+  |> result.map(get_pair_level)
+}
+
+fn pair_level(names: List(String), index: Int) -> #(List(String), Int) {
+  #(names, index)
+}
+
+fn holds_name(level: #(List(String), Int), name: String) -> Bool {
+  contains(level.0, name)
+}
+
+fn get_pair_level(level: #(List(String), Int)) -> Int {
+  level.1
+}
+
 fn forbidden_setting() -> TextsSetting {
   create_texts_setting(
     name: "forbidden",
@@ -228,7 +250,7 @@ fn forbidden_setting() -> TextsSetting {
 }
 
 fn format_forbidden_entry(entry: #(String, List(String))) -> String {
-  entry.0 <> ": " <> string.join(entry.1, ", ")
+  entry.0 <> ": " <> join(entry.1, ", ")
 }
 
 fn find_forbidden_problems(
@@ -238,13 +260,13 @@ fn find_forbidden_problems(
   let entries =
     get_texts(settings, forbidden_setting())
     |> list.map(parse_forbidden_entry)
-  list.flat_map(files, find_forbidden_problems_in_file(_, entries))
+  flat_map(files, find_forbidden_problems_in_file(_, entries))
 }
 
 fn parse_forbidden_entry(entry: String) -> #(String, List(String)) {
-  case string.split_once(entry, ":") {
-    Ok(#(package, names)) -> #(string.trim(package), split_names(names))
-    Error(Nil) -> #(string.trim(entry), [])
+  case split_once(entry, ":") {
+    Ok(#(package, names)) -> #(trim(package), split_names(names))
+    Error(Nil) -> #(trim(entry), [])
   }
 }
 
@@ -257,10 +279,10 @@ fn find_forbidden_problems_in_file(
     Ok(config) -> {
       let forbidden =
         entries
-        |> list.filter(is_entry_of(_, config.name))
-        |> list.flat_map(get_entry_names)
+        |> filter(is_entry_of(_, config.name))
+        |> flat_map(get_entry_names)
       config.development
-      |> list.filter(list.contains(forbidden, _))
+      |> filter(contains(forbidden, _))
       |> list.map(create_forbidden_finding(file:, config:, name: _))
     }
   }
@@ -295,17 +317,10 @@ fn create_forbidden_finding(
   )
 }
 
-/// What the rules read in `gleam.toml`: the name of the package, the
-/// names of its dependencies, and the names of its development
-/// dependencies.
-type Config {
-  Config(name: String, dependencies: List(String), development: List(String))
-}
-
 /// The config of the file, or a finding at line 1 that says why the rule
 /// cannot read it.
 fn parse_config(file: TextFile) -> Result(Config, Finding) {
-  case tom.parse(get_text(file)) {
+  case parse(get_text(file)) {
     Error(error) ->
       Error(create_text_finding(
         file,
@@ -315,9 +330,9 @@ fn parse_config(file: TextFile) -> Result(Config, Finding) {
       ))
     Ok(toml) ->
       Ok(Config(
-        name: tom.get_string(toml, ["name"]) |> result.unwrap(""),
+        name: get_string(toml, ["name"]) |> unwrap(""),
         dependencies: get_table_keys(toml, "dependencies"),
-        development: list.append(
+        development: append(
           get_table_keys(toml, "dev-dependencies"),
           get_table_keys(toml, "dev_dependencies"),
         ),
@@ -325,27 +340,27 @@ fn parse_config(file: TextFile) -> Result(Config, Finding) {
   }
 }
 
-fn format_parse_error(error: tom.ParseError) -> String {
+fn format_parse_error(error: ParseError) -> String {
   case error {
-    tom.Unexpected(got:, expected:) ->
+    Unexpected(got:, expected:) ->
       "found " <> got <> " where " <> expected <> " must be"
-    tom.KeyAlreadyInUse(key:) ->
-      "the key " <> string.join(key, ".") <> " is there two times"
+    KeyAlreadyInUse(key:) ->
+      "the key " <> join(key, ".") <> " is there two times"
   }
 }
 
 fn get_table_keys(toml: Dict(String, Toml), table: String) -> List(String) {
-  tom.get_table(toml, [table])
-  |> result.map(dict.keys)
-  |> result.unwrap([])
-  |> list.sort(string.compare)
+  get_table(toml, [table])
+  |> result.map(keys)
+  |> unwrap([])
+  |> sort(compare)
 }
 
 fn split_names(text: String) -> List(String) {
   text
-  |> string.split(",")
-  |> list.map(string.trim)
-  |> list.filter(is_not_empty)
+  |> split(",")
+  |> list.map(trim)
+  |> filter(is_not_empty)
 }
 
 fn is_not_empty(text: String) -> Bool {
@@ -363,21 +378,15 @@ fn find_key_line(
   key key: String,
 ) -> Int {
   let lines =
-    string.split(text, "\n")
-    |> list.map_fold("", get_line_table)
+    split(text, "\n")
+    |> map_fold("", get_line_table)
     |> pair_second
-    |> list.index_map(create_config_line)
+    |> index_map(create_config_line)
   lines
-  |> list.find(is_key_line(_, tables:, key:))
-  |> result.or(list.find(lines, is_table_header(_, tables)))
+  |> find(is_key_line(_, tables:, key:))
+  |> or(find(lines, is_table_header(_, tables)))
   |> result.map(get_line_number)
-  |> result.unwrap(1)
-}
-
-/// One line of `gleam.toml`, trimmed, with the table that it is in and its
-/// number.
-type ConfigLine {
-  ConfigLine(table: String, text: String, number: Int)
+  |> unwrap(1)
 }
 
 fn pair_second(
@@ -392,7 +401,7 @@ fn get_line_table(
   current: String,
   line: String,
 ) -> #(String, #(String, String)) {
-  let text = string.trim(line)
+  let text = trim(line)
   case get_header(text) {
     Ok(table) -> #(table, #(table, text))
     Error(Nil) -> #(current, #(current, text))
@@ -400,9 +409,8 @@ fn get_line_table(
 }
 
 fn get_header(text: String) -> Result(String, Nil) {
-  case string.starts_with(text, "["), string.ends_with(text, "]") {
-    True, True ->
-      Ok(text |> string.drop_start(1) |> string.drop_end(1) |> string.trim)
+  case starts_with(text, "["), ends_with(text, "]") {
+    True, True -> Ok(text |> drop_start(1) |> drop_end(1) |> trim)
     _, _ -> Error(Nil)
   }
 }
@@ -417,12 +425,28 @@ fn is_key_line(
   key key: String,
 ) -> Bool {
   let names = [key, "\"" <> key <> "\""]
-  case get_header(line.text) {
-    Ok(header) -> list.any(tables, is_key_header(_, header:, names:))
-    Error(Nil) ->
-      list.contains(tables, line.table)
-      && list.contains(names, get_key_name(line.text))
+  is_key_line_of(line, header: get_header(line.text), tables:, names:)
+}
+
+fn is_key_line_of(
+  line: ConfigLine,
+  header header: Result(String, Nil),
+  tables tables: List(String),
+  names names: List(String),
+) -> Bool {
+  case header {
+    Ok(header) -> any(tables, is_key_header(_, header:, names:))
+    Error(Nil) -> is_table_key(line, tables:, names:)
   }
+}
+
+/// A key line of one of the tables, with one of the names.
+fn is_table_key(
+  line: ConfigLine,
+  tables tables: List(String),
+  names names: List(String),
+) -> Bool {
+  contains(tables, line.table) && contains(names, get_key_name(line.text))
 }
 
 fn is_key_header(
@@ -430,23 +454,22 @@ fn is_key_header(
   header header: String,
   names names: List(String),
 ) -> Bool {
-  case string.split_once(header, ".") {
-    Ok(#(first, rest)) ->
-      string.trim(first) == table && list.contains(names, string.trim(rest))
+  case split_once(header, ".") {
+    Ok(#(first, rest)) -> trim(first) == table && contains(names, trim(rest))
     Error(Nil) -> False
   }
 }
 
 fn get_key_name(text: String) -> String {
-  case string.split_once(text, "=") {
-    Ok(#(name, _value)) -> string.trim(name)
+  case split_once(text, "=") {
+    Ok(#(name, _value)) -> trim(name)
     Error(Nil) -> ""
   }
 }
 
 fn is_table_header(line: ConfigLine, tables: List(String)) -> Bool {
   case get_header(line.text) {
-    Ok(header) -> list.contains(tables, header)
+    Ok(header) -> contains(tables, header)
     Error(Nil) -> False
   }
 }

@@ -9,13 +9,13 @@ import dream_quality.{
   InvalidLink, InvalidRuleName, InvalidTextPath, NoRuleToSet, NoTextPath,
   PlaceOutsideFile, SettingBelowMinimum, SourceUnparseable,
 }
-import dream_quality/internal/cli/files
-import dream_quality/internal/discovery
-import dream_quality/internal/report/explain
+import dream_quality/internal/cli/files.{create_read_diagnostic}
+import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
+import dream_quality/internal/report/explain.{format_input}
 import dream_quality/result.{type Diagnostic, Diagnostic, Place}
-import glance
-import gleam/int
-import gleam/option.{None, Some}
+import glance.{UnexpectedEndOfInput, UnexpectedToken}
+import gleam/int.{to_string}
+import gleam/option.{None, Some, map, unwrap}
 import glexer/token
 
 pub fn create_message_diagnostic(message: String) -> Diagnostic {
@@ -32,7 +32,31 @@ pub const no_rule_diagnostic =
   )
 
 pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
-  let message = case problem {
+  Diagnostic(path: "", place: None, message: get_rule_problem_message(problem))
+}
+
+/// A diagnostic from the engine's error. The typed cause says what went
+/// wrong; the path is the one the target named, so the diagnostic matches
+/// the problems of the same file. Every error the engine returns carries
+/// its cause, and the shared error's own message is the fallback.
+pub fn format_lint_error(
+  error: DreamError(QualityError),
+  path: String,
+) -> Diagnostic {
+  cause(error)
+  |> map(format_standards_error(_, path))
+  |> unwrap(Diagnostic(path: path, place: None, message: message(error)))
+}
+
+/// A diagnostic from an error in finding the package, with the path that
+/// the error names.
+pub fn format_discovery_error(error: DiscoveryError) -> Diagnostic {
+  let #(path, text) = format_error(error)
+  Diagnostic(path: path, place: None, message: text)
+}
+
+fn get_rule_problem_message(problem: RuleProblem) -> String {
+  case problem {
     DuplicateRule(name:) ->
       "two rules are named "
       <> name
@@ -61,15 +85,15 @@ pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
       <> ": "
       <> setting
       <> " is "
-      <> int.to_string(value)
+      <> to_string(value)
       <> ", the least it can be is "
-      <> int.to_string(minimum)
+      <> to_string(minimum)
     NoRuleToSet(name:) ->
       "set_rule found no rule named "
       <> name
       <> " to replace: add a new rule or a copy with add_rule"
     InputNotAllowed(rule:, input:) ->
-      rule <> " does not allow the input " <> explain.format_input(input)
+      rule <> " does not allow the input " <> format_input(input)
     ExampleUnparseable(rule:, path:) ->
       rule <> ": the example " <> path <> " does not parse"
     BadExampleNotReported(rule:, path:) ->
@@ -83,25 +107,11 @@ pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
       <> path
       <> ": correct the check or the example"
   }
-  Diagnostic(path: "", place: None, message: message)
-}
-
-/// A diagnostic from the engine's error. The typed cause says what went
-/// wrong; the path is the one the target named, so the diagnostic matches
-/// the problems of the same file. Every error the engine returns carries
-/// its cause, and the shared error's own message is the fallback.
-pub fn format_lint_error(
-  error: DreamError(QualityError),
-  path: String,
-) -> Diagnostic {
-  cause(error)
-  |> option.map(format_standards_error(_, path))
-  |> option.unwrap(Diagnostic(path: path, place: None, message: message(error)))
 }
 
 fn format_standards_error(error: QualityError, path: String) -> Diagnostic {
   case error {
-    FileUnreadable(cause:, ..) -> files.create_read_diagnostic(path, cause)
+    FileUnreadable(cause:, ..) -> create_read_diagnostic(path, cause)
     SourceUnparseable(line:, column:, cause:, ..) ->
       Diagnostic(
         path: path,
@@ -120,15 +130,8 @@ fn format_standards_error(error: QualityError, path: String) -> Diagnostic {
 
 fn format_parse_error(error: glance.Error) -> String {
   case error {
-    glance.UnexpectedToken(token:, ..) ->
+    UnexpectedToken(token:, ..) ->
       "unexpected token \"" <> token.to_source(token) <> "\""
-    glance.UnexpectedEndOfInput -> "unexpected end of file"
+    UnexpectedEndOfInput -> "unexpected end of file"
   }
-}
-
-/// A diagnostic from an error in finding the package, with the path that
-/// the error names.
-pub fn format_discovery_error(error: discovery.DiscoveryError) -> Diagnostic {
-  let #(path, text) = discovery.format_error(error)
-  Diagnostic(path: path, place: None, message: text)
 }

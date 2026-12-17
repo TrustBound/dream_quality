@@ -1,0 +1,4 @@
+Types.NoPairedOptions, 1 error
+src/no_paired_options.gleam:4:1: [Types.NoPairedOptions] each place that builds Order sets both paid_on and receipt, or leaves both empty: put them together in one Option of a type of their own
+
+1 problem.

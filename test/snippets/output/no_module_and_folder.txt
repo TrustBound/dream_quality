@@ -1,0 +1,4 @@
+Modules.NoModuleAndFolder, 1 error
+src/shop/http.gleam:1:1: [Modules.NoModuleAndFolder] shop/http is a public module, and shop/http/ is a folder of public modules: give the module or the folder another name
+
+1 problem.

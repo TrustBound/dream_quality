@@ -19,7 +19,7 @@ get_cwd() ->
 main() ->
     case get_arguments() of
         [<<"init">> | Rest] ->
-            finish('dream_quality@internal@init':run_init(Rest, <<".">>));
+            finish('dream_quality@internal@cli@init':run_init(Rest, <<".">>));
         _ ->
             run_command('dream_quality@standards':create_standards())
     end.
@@ -27,7 +27,7 @@ main() ->
 %% The command with the standards that the caller gives, for a package with
 %% rules of its own.
 run_command(Standards) ->
-    finish('dream_quality@internal@cli':run_with(get_arguments(), Standards)).
+    finish('dream_quality@internal@cli@command_line':run_with(get_arguments(), Standards)).
 
 get_arguments() ->
     [unicode:characters_to_binary(Charlist)

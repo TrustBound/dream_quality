@@ -3,7 +3,7 @@ import dream_quality/sample.{
   create_expected_problem, create_sample, format_mismatch, run_rule,
   validate_problems,
 }
-import gleam/result
+import gleam/result.{map_error}
 
 /// A gleeunit test: plain `assert`, with the text of a mismatch when the
 /// rule reports something else.
@@ -20,6 +20,6 @@ pub fn reports_a_name_that_repeats_the_module_test() {
         message: "the function name starts with the module name cart: remove it, or name the module after its subject",
       ),
     ])
-    |> result.map_error(format_mismatch)
+    |> map_error(format_mismatch)
   assert outcome == Ok(Nil)
 }

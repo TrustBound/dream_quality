@@ -7,6 +7,7 @@ Your team has standards that the optional rules do not check. A public function 
 - [Write a rule with a setting](#write-a-rule-with-a-setting)
 - [Write a rule that sees all files](#write-a-rule-that-sees-all-files)
 - [Give a rule examples, a why and a link](#give-a-rule-examples-a-why-and-a-link)
+- [Give a finding a fix](#give-a-finding-a-fix)
 - [Add your rules to your standards](#add-your-rules-to-your-standards)
 - [How a rule works](#how-a-rule-works)
 - [What an AllFiles rule sees](#what-an-allfiles-rule-sees)
@@ -29,8 +30,8 @@ import dream_quality.{
 }
 import dream_quality/severity.{Warn}
 import glance.{type Definition, type Function, Public}
-import gleam/list
-import gleam/string
+import gleam/list.{filter, flat_map, map}
+import gleam/string.{length}
 
 /// A rule with a setting, as a warning: a public function name has at most
 /// `max_length` characters. The setting is a labelled argument, and the check reads the
@@ -56,13 +57,13 @@ fn max_length_setting() -> IntSetting {
 
 fn find_long_names(files: Files, settings: Settings) -> List(Finding) {
   let max_length = get_int(settings, max_length_setting())
-  list.flat_map(get_files(files), find_long_names_in_file(_, max_length))
+  flat_map(get_files(files), find_long_names_in_file(_, max_length))
 }
 
 fn find_long_names_in_file(file: File, max_length: Int) -> List(Finding) {
   get_syntax(file).functions
-  |> list.filter(is_long_public_name(_, max_length))
-  |> list.map(create_long_name_finding(file, _))
+  |> filter(is_long_public_name(_, max_length))
+  |> map(create_long_name_finding(file, _))
 }
 
 fn is_long_public_name(
@@ -70,7 +71,7 @@ fn is_long_public_name(
   max_length: Int,
 ) -> Bool {
   let function = definition.definition
-  function.publicity == Public && string.length(function.name) > max_length
+  function.publicity == Public && length(function.name) > max_length
 }
 
 fn create_long_name_finding(
@@ -103,7 +104,7 @@ import dream_quality.{
   get_module_name, set_allowed_inputs, set_input, set_severity,
 }
 import dream_quality/severity.{Warn}
-import gleam/list
+import gleam/list.{contains, filter, map}
 
 /// A rule that sees all files together: every module under `src` has a
 /// test module under `test`, so `src/app/user.gleam` needs
@@ -124,11 +125,11 @@ fn find_untested_modules(files: Files, _settings: Settings) -> List(Finding) {
   let modules = get_files(files)
   let test_names =
     modules
-    |> list.filter(is_test_module)
-    |> list.map(get_module_name)
+    |> filter(is_test_module)
+    |> map(get_module_name)
   modules
-  |> list.filter(is_untested(_, test_names))
-  |> list.map(create_untested_finding)
+  |> filter(is_untested(_, test_names))
+  |> map(create_untested_finding)
 }
 
 fn is_test_module(module: File) -> Bool {
@@ -137,7 +138,7 @@ fn is_test_module(module: File) -> Bool {
 
 fn is_untested(module: File, test_names: List(String)) -> Bool {
   case get_kind(module) {
-    Source -> !list.contains(test_names, get_module_name(module) <> "_test")
+    Source -> !contains(test_names, get_module_name(module) <> "_test")
     _ -> False
   }
 }
@@ -237,6 +238,39 @@ fn create_total_finding(type_: Definition(CustomType), file: File) -> Finding {
 3. Run `gleam run -m our_standards -- explain Shop.NoFloatTotal`. It shows the description, then the why. A rule with `set_link` also shows its link.
 
 The path of an example decides its module name and its kind, as for a file of the package. So an example for a rule that skips tests uses a path under `src`.
+
+## Give a finding a fix
+
+A finding can carry a fix: a title, a safety, and the edits of the source. Each edit puts a text in place of the bytes of a span of the file at its path. An empty span inserts the text. The command `fix` makes the fix, as [Fix problems](configuration.md#fix-problems) shows.
+
+### A finding with a fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/fix/count_cents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{
+  type File, type Finding, Edit, Fix, Unsafe, add_fix, create_finding, get_path,
+}
+import glance.{type Span}
+
+/// A finding on a `Float` total, with a fix that makes the type `Int`. The
+/// fix changes the API, so it runs only with `fix --unsafe`.
+pub fn create_float_finding(file: File, type_: Span) -> Finding {
+  create_finding(file, at: type_, message: "this total is a Float")
+  |> add_fix(
+    Fix(
+      title: "Count cents",
+      safety: Unsafe(because: "the type of the field changes"),
+      edits: [Edit(path: get_path(file), span: type_, text: "Int")],
+    ),
+  )
+}
+```
+
+- **`Safe`** says that the fix changes no compiled code and no public interface, as a new place for a definition. `fix` proves this before it writes the fix.
+- **`Unsafe(because:)`** says what the fix can change. `fix` makes it only with `--unsafe`. Then it does not prove that the compiled code and the public interface are the same. The other proofs still run.
+
+A fix must remove the problem of its finding. When a run after the fix still finds that problem, `fix` writes nothing. Two fixes of one rule can share an edit, such as the names that they add to one import, and `fix` makes that edit one time.
+
+An edit can change another file than the file of the finding, such as the module that a function moves to. Its path is the path of a Gleam module of the package from the root, as `get_path` gives it, such as `src/shop/price.gleam`. A path to a file that the package does not have, a path with `..`, or a path to a file that is not a module stops `fix`, and the message names the rule. `fix` writes all the edits of one fix, or none.
 
 ## Add your rules to your standards
 

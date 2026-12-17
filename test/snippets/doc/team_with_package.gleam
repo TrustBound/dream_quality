@@ -3,7 +3,7 @@ import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
   type Standards, add_package, create_standards, get_packages, set_rule,
 }
-import gleam/list
+import gleam/list.{map}
 import shop_standards.{create_shop_standards, few_parameters, no_nested_case}
 
 /// The standards of a team that uses the rule package of the shop. The
@@ -18,5 +18,5 @@ pub fn get_team_standards() -> Standards {
 
 /// The names of the packages of the standards: ["shop_standards"].
 pub fn get_package_names() -> List(String) {
-  list.map(get_packages(get_team_standards()), get_package_name)
+  map(get_packages(get_team_standards()), get_package_name)
 }

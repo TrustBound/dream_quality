@@ -1,0 +1,4 @@
+Functions.NoFixedText, 1 error
+src/no_fixed_text.gleam:10:1: [Functions.NoFixedText] each call of get_level gives a fixed text for name, and get_level uses it only to pick a branch of a case: make name a custom type
+
+1 problem.

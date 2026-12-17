@@ -5,8 +5,8 @@ import dream_quality.{
 }
 import dream_quality/severity.{Warn}
 import glance.{type Definition, type Function, Public}
-import gleam/list
-import gleam/string
+import gleam/list.{filter, flat_map, map}
+import gleam/string.{length}
 
 /// A rule with a setting, as a warning: a public function name has at most
 /// `max_length` characters. The setting is a labelled argument, and the check reads the
@@ -32,13 +32,13 @@ fn max_length_setting() -> IntSetting {
 
 fn find_long_names(files: Files, settings: Settings) -> List(Finding) {
   let max_length = get_int(settings, max_length_setting())
-  list.flat_map(get_files(files), find_long_names_in_file(_, max_length))
+  flat_map(get_files(files), find_long_names_in_file(_, max_length))
 }
 
 fn find_long_names_in_file(file: File, max_length: Int) -> List(Finding) {
   get_syntax(file).functions
-  |> list.filter(is_long_public_name(_, max_length))
-  |> list.map(create_long_name_finding(file, _))
+  |> filter(is_long_public_name(_, max_length))
+  |> map(create_long_name_finding(file, _))
 }
 
 fn is_long_public_name(
@@ -46,7 +46,7 @@ fn is_long_public_name(
   max_length: Int,
 ) -> Bool {
   let function = definition.definition
-  function.publicity == Public && string.length(function.name) > max_length
+  function.publicity == Public && length(function.name) > max_length
 }
 
 fn create_long_name_finding(

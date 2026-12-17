@@ -1,0 +1,4 @@
+Functions.NoFixedOption, 1 error
+src/no_fixed_option.gleam:12:1: [Functions.NoFixedOption] each call of send_mail gives None for copy_to: remove the parameter
+
+1 problem.

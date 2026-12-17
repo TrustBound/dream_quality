@@ -7,8 +7,8 @@
 //// ```gleam
 //// import dream_quality/reporter.{type Reporter, create_reporter}
 //// import dream_quality/result.{type RunResult, get_problems}
-//// import gleam/int
-//// import gleam/list
+//// import gleam/int.{to_string}
+//// import gleam/list.{length}
 ////
 //// /// A reporter that prints only the number of problems, for a script that
 //// /// counts them. `--reporter=count` chooses it.
@@ -19,19 +19,19 @@
 //// fn format_count(run: RunResult) -> String {
 ////   run
 ////   |> get_problems
-////   |> list.length
-////   |> int.to_string
+////   |> length
+////   |> to_string
 //// }
 //// ```
 
 import dream_quality.{
   type Exception, type Problem, type Rule, type SettingChange,
 }
-import dream_quality/severity
+import dream_quality/severity.{Warn}
 import gleam/int
-import gleam/list
+import gleam/list.{any, sort}
 import gleam/option.{type Option}
-import gleam/order
+import gleam/order.{type Order, break_tie}
 import gleam/string
 
 /// A line and a column in a file, both counted from 1.
@@ -154,9 +154,9 @@ pub fn create_run_result(
     rule_changes: [],
     off_rules: [],
     rules_not_run: [],
-    problems: list.sort(problems, compare_problems),
+    problems: sort(problems, compare_problems),
     exceptions: [],
-    diagnostics: list.sort(diagnostics, compare_diagnostics),
+    diagnostics: sort(diagnostics, compare_diagnostics),
     warn_fails: False,
     quiet: False,
     timed: False,
@@ -184,10 +184,10 @@ pub fn create_run_result(
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -226,27 +226,27 @@ pub fn create_run_result(
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -260,12 +260,7 @@ pub fn set_exceptions(
   run: RunResult,
   exceptions: List(Exception),
 ) -> RunResult {
-  RunResult(..run, exceptions: list.sort(exceptions, compare_exceptions))
-}
-
-fn compare_exceptions(a: Exception, b: Exception) -> order.Order {
-  compare_problems(a.problem, b.problem)
-  |> order.break_tie(string.compare(a.reason, b.reason))
+  RunResult(..run, exceptions: sort(exceptions, compare_exceptions))
 }
 
 /// Sets whether the run asked for the list of its exceptions, with
@@ -289,10 +284,10 @@ fn compare_exceptions(a: Exception, b: Exception) -> order.Order {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -331,27 +326,27 @@ fn compare_exceptions(a: Exception, b: Exception) -> order.Order {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -385,10 +380,10 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -427,27 +422,27 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -480,10 +475,10 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -522,27 +517,27 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -554,22 +549,6 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 /// ```
 pub fn is_exceptions_listed(run: RunResult) -> Bool {
   run.exceptions_listed
-}
-
-/// Problems sort by path, then line, then column, then message, then rule,
-/// so each run gives the same order.
-fn compare_problems(a: Problem, b: Problem) -> order.Order {
-  string.compare(a.path, b.path)
-  |> order.break_tie(int.compare(a.line, b.line))
-  |> order.break_tie(int.compare(a.column, b.column))
-  |> order.break_tie(string.compare(a.message, b.message))
-  |> order.break_tie(string.compare(a.rule, b.rule))
-}
-
-/// Diagnostics sort by path, then by message.
-fn compare_diagnostics(a: Diagnostic, b: Diagnostic) -> order.Order {
-  string.compare(a.path, b.path)
-  |> order.break_tie(string.compare(a.message, b.message))
 }
 
 /// Sets the names of the rules that are off in the standards.
@@ -591,10 +570,10 @@ fn compare_diagnostics(a: Diagnostic, b: Diagnostic) -> order.Order {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -633,27 +612,27 @@ fn compare_diagnostics(a: Diagnostic, b: Diagnostic) -> order.Order {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -688,10 +667,10 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -730,27 +709,27 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -784,10 +763,10 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -826,27 +805,27 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -920,10 +899,10 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -962,27 +941,27 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1016,10 +995,10 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -1058,27 +1037,27 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1111,10 +1090,10 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -1153,27 +1132,27 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1208,10 +1187,10 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -1250,27 +1229,27 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1293,8 +1272,8 @@ pub fn get_rules_not_run(run: RunResult) -> List(String) {
 /// ```gleam
 /// import dream_quality/reporter.{type Reporter, create_reporter}
 /// import dream_quality/result.{type RunResult, get_problems}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
 ///
 /// /// A reporter that prints only the number of problems, for a script that
 /// /// counts them. `--reporter=count` chooses it.
@@ -1305,8 +1284,8 @@ pub fn get_rules_not_run(run: RunResult) -> List(String) {
 /// fn format_count(run: RunResult) -> String {
 ///   run
 ///   |> get_problems
-///   |> list.length
-///   |> int.to_string
+///   |> length
+///   |> to_string
 /// }
 /// ```
 pub fn get_problems(run: RunResult) -> List(Problem) {
@@ -1333,10 +1312,10 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -1375,27 +1354,27 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1431,10 +1410,10 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -1473,27 +1452,27 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1504,16 +1483,11 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 /// }
 /// ```
 pub fn get_exit_code(run: RunResult) -> Int {
-  case run.diagnostics, list.any(run.problems, is_failing(_, run.warn_fails)) {
+  case run.diagnostics, any(run.problems, is_failing(_, run.warn_fails)) {
     [], True -> 1
     [], False -> 0
     _, _ -> 2
   }
-}
-
-fn is_failing(problem: Problem, warn_fails: Bool) -> Bool {
-  problem.severity == severity.Error
-  || { warn_fails && problem.severity == severity.Warn }
 }
 
 /// Checks whether the run asked for less text, with `--quiet`.
@@ -1535,10 +1509,10 @@ fn is_failing(problem: Problem, warn_fails: Bool) -> Bool {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -1577,27 +1551,27 @@ fn is_failing(problem: Problem, warn_fails: Bool) -> Bool {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1630,10 +1604,10 @@ pub fn is_quiet(run: RunResult) -> Bool {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -1672,27 +1646,27 @@ pub fn is_quiet(run: RunResult) -> Bool {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1728,10 +1702,10 @@ pub fn is_timed(run: RunResult) -> Bool {
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 /// import gleam/option.{Some}
-/// import gleam/string
+/// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
 /// /// that ran, one rule that is off, one rule that `--only` left out and one
@@ -1770,27 +1744,27 @@ pub fn is_timed(run: RunResult) -> Bool {
 ///
 /// /// Describes a run in one line, with every reader of a result.
 /// pub fn describe_run(run: RunResult) -> String {
-///   let ran = list.map(get_rules(run), get_rule_line)
-///   string.join(
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
 ///     [
-///       "ran " <> string.join(ran, ", "),
-///       "off " <> string.join(get_off_rules(run), ", "),
-///       "not run " <> string.join(get_rules_not_run(run), ", "),
-///       int.to_string(list.length(get_problems(run))) <> " problems",
-///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
-///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
-///       "exit code " <> int.to_string(get_exit_code(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
 ///     "; ",
 ///   )
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1801,11 +1775,7 @@ pub fn is_timed(run: RunResult) -> Bool {
 /// }
 /// ```
 pub fn is_checked(run: RunResult) -> Bool {
-  list.any(run.rules, has_files)
-}
-
-fn has_files(ran: RuleResult) -> Bool {
-  ran.files > 0
+  any(run.rules, has_files)
 }
 
 /// Sets the rules of rule packages that the standards changed.
@@ -1822,8 +1792,8 @@ fn has_files(ran: RuleResult) -> Bool {
 ///   type RuleChange, type RunResult, RuleChange, create_run_result,
 ///   get_rule_changes, set_rule_changes,
 /// }
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 ///
 /// /// A run in which the team made a rule of a package a warning.
 /// pub fn create_changed_run() -> RunResult {
@@ -1838,7 +1808,7 @@ fn has_files(ran: RuleResult) -> Bool {
 /// /// One line for each changed rule: "Lint.NoNestedCase of shop_standards,
 /// /// 1 change".
 /// pub fn describe_changes(run: RunResult) -> List(String) {
-///   list.map(get_rule_changes(run), describe_change)
+///   map(get_rule_changes(run), describe_change)
 /// }
 ///
 /// fn describe_change(change: RuleChange) -> String {
@@ -1846,7 +1816,7 @@ fn has_files(ran: RuleResult) -> Bool {
 ///   <> " of "
 ///   <> change.package
 ///   <> ", "
-///   <> int.to_string(list.length(change.changes))
+///   <> to_string(length(change.changes))
 ///   <> " change"
 /// }
 /// ```
@@ -1870,8 +1840,8 @@ pub fn set_rule_changes(
 ///   type RuleChange, type RunResult, RuleChange, create_run_result,
 ///   get_rule_changes, set_rule_changes,
 /// }
-/// import gleam/int
-/// import gleam/list
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
 ///
 /// /// A run in which the team made a rule of a package a warning.
 /// pub fn create_changed_run() -> RunResult {
@@ -1886,7 +1856,7 @@ pub fn set_rule_changes(
 /// /// One line for each changed rule: "Lint.NoNestedCase of shop_standards,
 /// /// 1 change".
 /// pub fn describe_changes(run: RunResult) -> List(String) {
-///   list.map(get_rule_changes(run), describe_change)
+///   map(get_rule_changes(run), describe_change)
 /// }
 ///
 /// fn describe_change(change: RuleChange) -> String {
@@ -1894,10 +1864,43 @@ pub fn set_rule_changes(
 ///   <> " of "
 ///   <> change.package
 ///   <> ", "
-///   <> int.to_string(list.length(change.changes))
+///   <> to_string(length(change.changes))
 ///   <> " change"
 /// }
 /// ```
 pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
   run.rule_changes
+}
+
+fn compare_exceptions(a: Exception, b: Exception) -> Order {
+  compare_problems(a.problem, b.problem)
+  |> break_tie(string.compare(a.reason, b.reason))
+}
+
+/// Problems sort by path, then line, then column, then message, then rule,
+/// so each run gives the same order.
+fn compare_problems(a: Problem, b: Problem) -> Order {
+  string.compare(a.path, b.path)
+  |> break_tie(int.compare(a.line, b.line))
+  |> break_tie(int.compare(a.column, b.column))
+  |> break_tie(string.compare(a.message, b.message))
+  |> break_tie(string.compare(a.rule, b.rule))
+}
+
+/// Diagnostics sort by path, then by message.
+fn compare_diagnostics(a: Diagnostic, b: Diagnostic) -> Order {
+  string.compare(a.path, b.path)
+  |> break_tie(string.compare(a.message, b.message))
+}
+
+fn is_failing(problem: Problem, warn_fails: Bool) -> Bool {
+  problem.severity == severity.Error || is_failing_warning(problem, warn_fails)
+}
+
+fn is_failing_warning(problem: Problem, warn_fails: Bool) -> Bool {
+  warn_fails && problem.severity == Warn
+}
+
+fn has_files(ran: RuleResult) -> Bool {
+  ran.files > 0
 }

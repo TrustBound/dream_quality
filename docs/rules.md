@@ -12,6 +12,44 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Naming.NoModulePrefix`](#namingnomoduleprefix) | A public function whose name starts with the name of its module | None |
 | [`Imports.DependencyLevels`](#importsdependencylevels) | A dependency in `gleam.toml` at the same level or higher | `levels`, the packages of each level |
 | [`Imports.ForbiddenDevelopmentDependencies`](#importsforbiddendevelopmentdependencies) | A development dependency in `gleam.toml` that a package must not have | `forbidden`, the packages and their lists |
+| [`Lint.NoPanic`](#lintnopanic) | A `panic` | None |
+| [`Lint.NoTodo`](#lintnotodo) | A `todo` | None |
+| [`Lint.NoEcho`](#lintnoecho) | An `echo` | None |
+| [`Lint.NoLetAssert`](#lintnoletassert) | A `let assert` | None |
+| [`Lint.NoAssert`](#lintnoassert) | An `assert` | None |
+| [`Lint.NoAnonymousLogic`](#lintnoanonymouslogic) | An anonymous function whose body is not one call | None |
+| [`Lint.NoKeptCapture`](#lintnokeptcapture) | A capture that a function returns or a `let` keeps | None |
+| [`Lint.NoHiddenUnusedParameter`](#lintnohiddenunusedparameter) | A `_` parameter of a private function that the module only calls | None |
+| [`Functions.FewPaths`](#functionsfewpaths) | A function with more than `max_paths` paths that does more than route | `max_paths`, 1 or more |
+| [`Functions.MaxLines`](#functionsmaxlines) | A function with more than `max_lines` lines | `max_lines`, 1 or more |
+| [`Files.MaxLines`](#filesmaxlines) | A file with more than `max_lines` lines | `max_lines`, 1 or more |
+| [`Lint.BannedCalls`](#lintbannedcalls) | A call of a function on the list `calls` | `calls`, the functions and the modules |
+| [`Lint.NoCopiedFunction`](#lintnocopiedfunction) | A function with the same types and body as an earlier function | None |
+| [`Types.MaxBoolFields`](#typesmaxboolfields) | A constructor with more than `max_fields` fields of the type `Bool` | `max_fields`, 0 or more |
+| [`Types.NoPairedOptions`](#typesnopairedoptions) | Two `Option` fields that each place sets together | None |
+| [`Functions.NoFixedOption`](#functionsnofixedoption) | An `Option` parameter of a private function that each call gives `None`, or each call gives `Some` | None |
+| [`Functions.NoFixedText`](#functionsnofixedtext) | A parameter of a private function that each call gives as a fixed text, and that only picks a branch of a `case` | None |
+| [`Functions.ClientPlace`](#functionsclientplace) | A parameter of a listed type that is neither first nor the last without a label | `types`, the type names |
+| [`Naming.NoPropertyWithoutGet`](#namingnopropertywithoutget) | A public function named `{type}_{field}` that only reads that field | None |
+| [`Naming.BannedWords`](#namingbannedwords) | A name with a word on the list `words` | `words`, the words in lower case |
+| [`Naming.BannedFirstWords`](#namingbannedfirstwords) | A function name that starts with a word on the list `words` | `words`, the words in lower case |
+| [`Naming.NoGetFromStorage`](#namingnogetfromstorage) | A `get_` function that calls a function on the list `storage` | `storage`, the functions and the modules |
+| [`Naming.MaxWords`](#namingmaxwords) | A name with more than `max_words` words | `max_words`, 1 or more |
+| [`Docs.ModuleDoc`](#docsmoduledoc) | A module in `src` with no `////` comment | None |
+| [`Docs.FunctionDoc`](#docsfunctiondoc) | A public function in `src` with no doc comment | None |
+| [`Docs.TypeDoc`](#docstypedoc) | A public type or type alias in `src` with no doc comment | None |
+| [`Docs.ConstructorDoc`](#docsconstructordoc) | A constructor of a public type in `src` with no doc comment | None |
+| [`Docs.ConstantDoc`](#docsconstantdoc) | A public constant in `src` with no doc comment | None |
+| [`Docs.FunctionExample`](#docsfunctionexample) | A public function in `src` whose doc comment has no Gleam block | None |
+| [`Modules.Order`](#modulesorder) | A part of a file that comes after a part that the list `order` puts later | `order`, the parts of a file |
+| [`Modules.NoModuleAndFolder`](#modulesnomoduleandfolder) | A name that is a public module and also a folder of public modules | None |
+| [`Modules.InternalFolders`](#modulesinternalfolders) | A module directly in `<package>/internal/` | None |
+| [`Imports.NoNeedlessQualification`](#importsnoneedlessqualification) | A name written with its module, as `list.map`, when no other name clashes | None |
+| [`Imports.Forbidden`](#importsforbidden) | An import of a module that matches a pattern of `modules` | `modules`, patterns of module names |
+| [`Tests.NoLostAssertion`](#testsnolostassertion) | An assertion whose result a test throws away | `assertions`, the functions that end an assertion |
+| [`Tests.NoComparedBool`](#testsnocomparedbool) | A matcher of `Bool` that gets a comparison, as `a == b` | `matchers` and `steps`, functions |
+| [`Tests.OneMatcherPerFile`](#testsonematcherperfile) | A second matcher in a file | `type_name`, the result type of a matcher |
+| [`Tests.TestFileForModule`](#teststestfileformodule) | A public module with a public function and no test file of the same name | None |
 
 These four rules are on from the start. Each one reports a `nolint` comment that a reviewer cannot trust:
 
@@ -357,6 +395,1408 @@ The lists come from your team, as the levels example above shows. Each entry nam
 The rule reads the `[dev_dependencies]` and `[dev-dependencies]` tables of `gleam.toml`, because Gleam accepts both. It does not read `[dependencies]`: `Imports.DependencyLevels` checks those. A package that is on no list gets no report.
 
 To check a package with a tool that the package itself must not depend on, run the tool from a project of its own. [The start guide](guides/getting-started.md#standards-in-a-project-of-their-own) shows how.
+
+## Lint.NoPanic
+
+- **Turn it on when** your code returns each failure as a value, so that the caller can handle it.
+- **Leave it off when** a crash is how your program handles a state that cannot happen, and a supervisor starts the process again.
+- **Add it:** `no_panic()`, from `dream_quality/rules/code`
+
+### A panic and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_panic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/int
+
+/// Flagged: a text that is not a number stops the program.
+pub fn parse_age(text: String) -> Int {
+  case int.parse(text) {
+    Ok(age) -> age
+    Error(Nil) -> panic as "not a number"
+  }
+}
+
+/// Passes: the caller gets the failure and decides what to do.
+pub fn parse_age_or_fail(text: String) -> Result(Int, Nil) {
+  int.parse(text)
+}
+```
+
+### The report for the panic <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_panic.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoPanic, 1 error
+src/no_panic.gleam:7:19: [Lint.NoPanic] panic stops the program: return a Result
+
+1 problem.
+```
+
+The rule reports each `panic`, with or without a message, at every level of a function. A name or a text with the word panic gets no report. The rule also checks the tests. To check only the package, give it `set_include(["src/**"])`.
+
+## Lint.NoTodo
+
+- **Turn it on when** unfinished code must not reach a release.
+- **Leave it off when** your team keeps `todo` in a branch while it works, and checks the branch only before a merge.
+- **Add it:** `no_todo()`, from `dream_quality/rules/code`
+
+### A todo and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_todo.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: the function compiles, and it crashes when it runs.
+pub fn get_discount(total: Int) -> Int {
+  todo as "discounts"
+}
+
+/// Passes: the function is written.
+pub fn get_tax(total: Int) -> Int {
+  total / 5
+}
+```
+
+### The report for the todo <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_todo.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoTodo, 1 error
+src/no_todo.gleam:3:3: [Lint.NoTodo] todo crashes when the code runs: write the code, or leave the function out
+
+1 problem.
+```
+
+Gleam gives a warning for each `todo`. The rule makes it a problem of the run, so that it stops the build in CI. The example is in a text file, because the build of this package treats each warning as an error.
+
+## Lint.NoEcho
+
+- **Turn it on when** your program writes its output only where it means to.
+- **Leave it off when** never. `echo` is for a quick look while you work, and a release must not keep it.
+- **Add it:** `no_echo()`, from `dream_quality/rules/code`
+
+### An echo and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_echo.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/io
+
+/// Flagged: the program prints the file, the line and the value.
+pub fn get_total(prices: List(Int)) -> Int {
+  echo prices
+  0
+}
+
+/// Passes: the output is part of what the program does.
+pub fn show_total(total: String) -> Nil {
+  io.println(total)
+}
+```
+
+### The report for the echo <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_echo.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoEcho, 1 error
+src/no_echo.gleam:5:3: [Lint.NoEcho] echo prints the file and the line into the program: remove it, or use io.println for real output
+
+1 problem.
+```
+
+The rule reports `echo` alone and as a step of a pipe. Gleam gives a warning for it too, so the example is in a text file.
+
+## Lint.NoLetAssert
+
+- **Turn it on when** your code returns each failure as a value.
+- **Leave it off when** your team uses `let assert` for a value that cannot have another shape, and accepts the crash if it does.
+- **Add it:** `no_let_assert()`, from `dream_quality/rules/code`
+
+### A let assert and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_let_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/string
+
+/// Flagged: an empty name crashes the program.
+pub fn get_initial(name: String) -> String {
+  let assert Ok(#(initial, _)) = string.pop_grapheme(name)
+  initial
+}
+
+/// Passes: the caller gets the failure.
+pub fn get_initial_or_fail(name: String) -> Result(String, Nil) {
+  case string.pop_grapheme(name) {
+    Ok(#(initial, _)) -> Ok(initial)
+    Error(Nil) -> Error(Nil)
+  }
+}
+```
+
+### The report for the let assert <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_let_assert.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoLetAssert, 1 error
+src/no_let_assert.gleam:5:3: [Lint.NoLetAssert] let assert crashes when the value has another shape: use a case, and return a Result
+
+1 problem.
+```
+
+A test can use `let assert` to stop early. To check only the package, give the rule `set_include(["src/**"])`. A plain `let` and an `assert` get no report from this rule.
+
+## Lint.NoAssert
+
+- **Turn it on when** your code returns each failure as a value.
+- **Leave it off when** your tests use `assert` to check values, and you do not give the rule an include.
+- **Add it:** `no_assert()`, from `dream_quality/rules/code`
+
+### An assert and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: a negative amount crashes the program.
+pub fn add_stock(stock: Int, amount: Int) -> Int {
+  assert amount >= 0
+  stock + amount
+}
+
+/// Passes: the caller gets the failure.
+pub fn add_stock_or_fail(stock: Int, amount: Int) -> Result(Int, Nil) {
+  case amount >= 0 {
+    True -> Ok(stock + amount)
+    False -> Error(Nil)
+  }
+}
+```
+
+### The report for the assert <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_assert.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoAssert, 1 error
+src/no_assert.gleam:3:3: [Lint.NoAssert] assert crashes when the condition is false: return a Result
+
+1 problem.
+```
+
+The rule reports an `assert` with or without a message. A `let assert` gets no report from this rule.
+
+## Lint.NoAnonymousLogic
+
+- **Turn it on when** your team wants a name and a test for each step of logic.
+- **Leave it off when** your team reads short logic in place more easily than a jump to a named function.
+- **Add it:** `no_anonymous_logic()`, from `dream_quality/rules/code`
+
+### Logic in an anonymous function and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_anonymous_logic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/int
+import gleam/list
+
+/// Flagged: the step has no name, and no test can call it.
+pub fn format_ids(ids: List(Int)) -> List(String) {
+  list.map(ids, fn(id) { "#" <> int.to_string(id) })
+}
+
+/// Passes: the step has a name.
+pub fn format_ids_named(ids: List(Int)) -> List(String) {
+  list.map(ids, format_id)
+}
+
+/// Passes: the body is one call, as for a process that starts later.
+pub fn format_later(id: Int) -> fn() -> String {
+  fn() { format_id(id) }
+}
+
+fn format_id(id: Int) -> String {
+  "#" <> int.to_string(id)
+}
+```
+
+### The report for the anonymous function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_anonymous_logic.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoAnonymousLogic, 1 error
+src/no_anonymous_logic.gleam:6:17: [Lint.NoAnonymousLogic] the body of this anonymous function is not one call: move it into a named function, and pass that function
+
+1 problem.
+```
+
+The body passes when it is exactly one call: `f(x)`, `module.f(x)`, or a pipe into one function, as `x |> f`. The arguments can hold calls. Any other body gets a report: two lines, an operator such as `<>`, a `case`, or a value with no call. A `use` line is not an anonymous function, so it gets no report.
+
+## Lint.NoKeptCapture
+
+- **Turn it on when** your team wants each closure to be visible, so that no value hides in a function.
+- **Leave it off when** your code builds functions on purpose, as a library of parsers or handlers does.
+- **Add it:** `no_kept_capture()`, from `dream_quality/rules/code`
+
+### A kept capture and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_kept_capture.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/list
+
+/// Flagged: the caller gets a closure that holds the percent.
+pub fn create_discount(percent: Int) -> fn(Int) -> Int {
+  discount(_, percent)
+}
+
+/// Passes: the capture goes straight to a function.
+pub fn discount_all(prices: List(Int), percent: Int) -> List(Int) {
+  list.map(prices, discount(_, percent))
+}
+
+fn discount(price: Int, percent: Int) -> Int {
+  price - price * percent / 100
+}
+```
+
+### The report for the capture <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_kept_capture.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoKeptCapture, 1 error
+src/no_kept_capture.gleam:5:3: [Lint.NoKeptCapture] this capture is returned, so the caller gets a closure: return a value, or pass the capture straight to a function
+
+1 problem.
+```
+
+A capture such as `discount(_, percent)` is a closure. The rule reports it in two places: at the end of a function, also at the end of a branch, a block or an anonymous function, and as the value of a `let`. A capture that is an argument, or a step of a pipe, gets no report.
+
+## Lint.NoHiddenUnusedParameter
+
+- **Turn it on when** your team removes a value that nothing uses, instead of hiding the warning with `_`.
+- **Leave it off when** your team keeps the shape of private functions the same on purpose, for a later change.
+- **Add it:** `no_hidden_unused_parameter()`, from `dream_quality/rules/code`
+
+### A hidden parameter and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_hidden_unused_parameter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/list
+
+pub fn get_total(price: Int) -> Int {
+  add_tax(price, 20)
+}
+
+pub fn count_items(items: List(String)) -> Int {
+  list.fold(items, 0, add_one)
+}
+
+/// Flagged: each use of add_tax is a call, so no call needs `_rate`.
+fn add_tax(price: Int, _rate: Int) -> Int {
+  price + price / 5
+}
+
+/// Passes: `list.fold` needs a function with two parameters.
+fn add_one(count: Int, _item: String) -> Int {
+  count + 1
+}
+```
+
+### The report for the hidden parameter <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_hidden_unused_parameter.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoHiddenUnusedParameter, 1 error
+src/no_hidden_unused_parameter.gleam:12:1: [Lint.NoHiddenUnusedParameter] _rate is never used, and each use of add_tax is a call: remove the parameter from add_tax and from each call
+
+1 problem.
+```
+
+Gleam warns about an unused parameter, and `_` turns the warning off. That is right when an interface needs the parameter, as for `list.fold`. A private function that the module only calls has no such interface. The rule skips a public function, an external function, and a function that the module uses as a value, also in a capture or a constant. A function with a definition for each `@target` gets no report: the calls are the same for each target, so a parameter that one definition uses must stay in the other.
+
+## Functions.FewPaths
+
+- **Turn it on when** your team wants each function to do one job: choose, or work.
+- **Leave it off when** your team reads a function with many paths more easily in one place.
+- **Add it:** `few_paths(max_paths: 3)`, from `dream_quality/rules/code`
+
+### Work and a choice in one function, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/few_paths.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged with `few_paths(max_paths: 3)`: it works out the days, then it
+/// chooses between four texts.
+pub fn format_delivery(hours: Int) -> String {
+  let days = hours / 24
+  case days {
+    0 -> "Today"
+    1 -> "Tomorrow"
+    2 -> "In two days"
+    _ -> "Later"
+  }
+}
+
+/// Passes: it only routes, so its branches are easy to read.
+pub fn format_days(days: Int) -> String {
+  case days {
+    0 -> "Today"
+    1 -> "Tomorrow"
+    2 -> "In two days"
+    _ -> "Later"
+  }
+}
+
+/// Passes: the work and the choice are apart.
+pub fn format_delivery_in_steps(hours: Int) -> String {
+  format_days(hours / 24)
+}
+```
+
+### The report for the paths <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/few_paths.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.FewPaths, 1 error
+src/few_paths.gleam:3:1: [Functions.FewPaths] format_delivery has 4 paths and does more than route, the most is 3: move the case at line 5 into a function of its own
+
+1 problem.
+```
+
+A function has one path, and each `case` adds one path less than its branches. Each `&&` and `||` adds one path. The rule counts the anonymous functions inside too. A function that only routes gets no report, however many branches it has. It routes when its whole body is one `case`, its subjects have no `case`, `&&` or `||`, and each branch is one expression with no `case`. The message names the `case` or the condition with the most paths, to move first.
+
+Your team picks the number.
+
+## Functions.MaxLines
+
+- **Turn it on when** your team wants to see each function on one screen.
+- **Leave it off when** your team reads a long, flat list of steps more easily in one place.
+- **Add it:** `function_lines(max_lines: 5)`, from `dream_quality/rules/code`
+
+### A long function and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/function_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged with `function_lines(max_lines: 5)`: it has 6 lines.
+pub fn get_total(price: Int, count: Int) -> Int {
+  let subtotal = price * count
+  let tax = subtotal / 5
+  let shipping = 4
+  subtotal + tax + shipping
+}
+
+/// Passes: one step has a function of its own.
+pub fn get_total_in_steps(price: Int, count: Int) -> Int {
+  let subtotal = price * count
+  subtotal + get_extras(subtotal)
+}
+
+fn get_extras(subtotal: Int) -> Int {
+  subtotal / 5 + 4
+}
+```
+
+### The report for the long function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/function_lines.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.MaxLines, 1 error
+src/function_lines.gleam:2:1: [Functions.MaxLines] get_total has 6 lines, the most is 5: move a step into a function of its own
+
+1 problem.
+```
+
+The count goes from the line of `fn` to the line of the last `}`, with the empty lines. The doc comment does not count.
+
+Your team picks the number.
+
+## Files.MaxLines
+
+- **Turn it on when** your team wants each module to have one job that a reader can see at once.
+- **Leave it off when** your team keeps all the parts of a subject in one module.
+- **Add it:** `file_lines(max_lines: 12)`, from `dream_quality/rules/code`
+
+### A long file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/file_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged with `file_lines(max_lines: 12)`: the file has 20 lines.
+pub fn get_price(cents: Int) -> Int {
+  cents / 100
+}
+
+pub fn get_tax(cents: Int) -> Int {
+  cents / 5
+}
+
+/// This part has its own job: it could be a module of its own.
+pub fn format_receipt(total: Int) -> String {
+  "Total: " <> format_cents(total)
+}
+
+fn format_cents(cents: Int) -> String {
+  case cents {
+    0 -> "free"
+    _ -> "some"
+  }
+}
+```
+
+### The report for the long file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/file_lines.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Files.MaxLines, 1 error
+src/file_lines.gleam:13:1: [Files.MaxLines] this file has 20 lines, the most is 12: move a part with its own job into a module of its own
+
+1 problem.
+```
+
+The report is on the first line after the most. The empty lines at the end of the file do not count.
+
+Your team picks the number.
+
+## Lint.BannedCalls
+
+- **Turn it on when** your team bans a function, for example because it hides an error or writes output.
+- **Leave it off when** your team has no function that it bans in all code.
+- **Add it:** `banned_calls(calls: ["gleam/io", "gleam/string.inspect"])`, from `dream_quality/rules/code`
+
+### Banned calls and their fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/banned_calls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/int
+import gleam/io
+import gleam/string
+
+/// Flagged: both calls are on the list.
+pub fn print_total(total: Int) -> Nil {
+  io.println(string.inspect(total))
+}
+
+/// Passes: the caller gets the text, and decides where it goes.
+pub fn format_total(total: Int) -> String {
+  int.to_string(total)
+}
+```
+
+### The report for the banned calls <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/banned_calls.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.BannedCalls, 2 errors
+src/banned_calls.gleam:7:3: [Lint.BannedCalls] this code calls gleam/io.println, which your standards ban: remove the call
+src/banned_calls.gleam:7:14: [Lint.BannedCalls] this code calls gleam/string.inspect, which your standards ban: remove the call
+
+2 problems.
+```
+
+An entry is one function, as `gleam/string.inspect`, or a whole module, as `gleam/io`. The rule finds the call through the module name, an alias, an imported name, and a step of a pipe. For an Erlang or JavaScript function, write the module and the function with a colon, as `persistent_term:put`. Then the rule reports each external function that names it. A local function or a variable with the same name gets no report.
+
+## Lint.NoCopiedFunction
+
+- **Turn it on when** your team wants one place for each piece of logic.
+- **Leave it off when** your team keeps two copies on purpose, because they will change apart.
+- **Add it:** `no_copied_function()`, from `dream_quality/rules/code`
+
+### A copied function and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_copied_function.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn get_order_total(price: Int, tax: Int) -> Int {
+  price + price * tax / 100
+}
+
+/// Flagged: only the names of the parameters are different.
+pub fn get_cart_total(cost: Int, rate: Int) -> Int {
+  cost + cost * rate / 100
+}
+
+/// Passes: the body is different.
+pub fn get_net_total(price: Int, tax: Int) -> Int {
+  price - price * tax / 100
+}
+```
+
+### The report for the copy <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_copied_function.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoCopiedFunction, 1 error
+src/no_copied_function.gleam:6:1: [Lint.NoCopiedFunction] get_cart_total has the same parameter types, result type and body as get_order_total at line 1: keep one of them
+
+1 problem.
+```
+
+Two functions are copies when they have the same parameter types, the same result type and the same body, with the parameters renamed. The rule compares only functions that give a type to each parameter and to the result, and that have a Gleam body. It reports the later copy, and names the earlier one. A body of only `todo` holds no code yet, so it is no copy. Two definitions of one name, each for its own `@target`, are no copy.
+
+Two functions with a small body can state two different facts. Two defaults that are both `10`, or two checks that are both `stock > 0`, are not one job. A larger body can do this too: the shipping zone and the tax zone of a country can have the same `case` today, and differ next year. So a report says that two functions are the same, not that one of them is wrong. A person decides.
+
+## Types.MaxBoolFields
+
+- **Turn it on when** your team wants a type that names each state, so that no wrong mix of flags can exist.
+- **Leave it off when** your flags are free of each other, and each mix is right.
+- **Add it:** `bool_fields(max_fields: 2)`, from `dream_quality/rules/code`
+
+### Many Bool fields and their fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/bool_fields.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged with `bool_fields(max_fields: 2)`: an order can be sent and not
+/// paid.
+pub type Order {
+  Order(id: Int, is_paid: Bool, is_sent: Bool, is_returned: Bool)
+}
+
+/// Passes: each state has a name, and no wrong mix can exist.
+pub type Shipment {
+  Shipment(id: Int, state: State)
+}
+
+pub type State {
+  Open
+  Paid
+  Sent
+  Returned
+}
+```
+
+### The report for the Bool fields <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/bool_fields.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Types.MaxBoolFields, 1 error
+src/bool_fields.gleam:3:1: [Types.MaxBoolFields] Order has 3 Bool fields, the most is 2: make the states a type of their own
+
+1 problem.
+```
+
+The rule counts each constructor apart. Only a field of the type `Bool` counts, not `Option(Bool)` or `List(Bool)`.
+
+Your team picks the number.
+
+## Types.NoPairedOptions
+
+- **Turn it on when** your team wants a type that makes a wrong mix of empty fields impossible.
+- **Leave it off when** the two fields will be set apart later, and the type is ready for that.
+- **Add it:** `no_paired_options()`, from `dream_quality/rules/code`
+
+### Two fields that go together, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_paired_options.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/option.{type Option, None, Some}
+
+/// Flagged: each place sets both fields, or neither.
+pub opaque type Order {
+  Order(id: Int, paid_on: Option(String), receipt: Option(String))
+}
+
+pub fn create_open(id: Int) -> Order {
+  Order(id: id, paid_on: None, receipt: None)
+}
+
+pub fn create_paid(id: Int, day: String, receipt: String) -> Order {
+  Order(id: id, paid_on: Some(day), receipt: Some(receipt))
+}
+
+/// Passes: one `Option` holds both values.
+pub opaque type Sale {
+  Sale(id: Int, payment: Option(Payment))
+}
+
+pub type Payment {
+  Payment(day: String, receipt: String)
+}
+
+pub fn create_sale(id: Int, payment: Option(Payment)) -> Sale {
+  Sale(id: id, payment: payment)
+}
+```
+
+### The report for the paired fields <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_paired_options.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Types.NoPairedOptions, 1 error
+src/no_paired_options.gleam:4:1: [Types.NoPairedOptions] each place that builds Order sets both paid_on and receipt, or leaves both empty: put them together in one Option of a type of their own
+
+1 problem.
+```
+
+The rule must see each place that builds the type, so it checks only an opaque or a private type. Each place must give `Some(..)` or `None` to both fields. A variable, a record update that sets one of them, or a use of the constructor as a value makes the rule skip the type.
+
+## Functions.NoFixedOption
+
+- **Turn it on when** your team removes a choice that no caller makes.
+- **Leave it off when** your team keeps the parameter for a caller that will come soon.
+- **Add it:** `no_fixed_option()`, from `dream_quality/rules/code`
+
+### A parameter that no caller fills, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_fixed_option.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/option.{type Option, None}
+
+pub fn send_welcome(to: String) -> String {
+  send_mail(to, None)
+}
+
+pub fn send_reset(to: String) -> String {
+  send_mail(to, None)
+}
+
+/// Flagged: each call gives None for copy_to.
+fn send_mail(to: String, copy_to: Option(String)) -> String {
+  case copy_to {
+    option.Some(copy) -> to <> ", " <> copy
+    None -> to
+  }
+}
+```
+
+### The report for the parameter <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_fixed_option.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.NoFixedOption, 1 error
+src/no_fixed_option.gleam:12:1: [Functions.NoFixedOption] each call of send_mail gives None for copy_to: remove the parameter
+
+1 problem.
+```
+
+The rule checks only private functions, because a public function can have callers in other packages. It follows calls with labels and through pipes. A call that gives a variable, a use of the function as a value, or a definition for each `@target`, makes the rule skip the function.
+
+## Functions.NoFixedText
+
+- **Turn it on when** your team wants the compiler to check each value that a `case` chooses between.
+- **Leave it off when** the texts come from outside the code, and the fixed calls are only the first ones.
+- **Add it:** `no_fixed_text()`, from `dream_quality/rules/code`
+
+### A text that should be a type, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_fixed_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn log_start() -> Int {
+  get_level("info")
+}
+
+pub fn log_stop() -> Int {
+  get_level("error")
+}
+
+/// Flagged: a spelling mistake in a call still compiles.
+fn get_level(name: String) -> Int {
+  case name {
+    "info" -> 1
+    _ -> 2
+  }
+}
+
+/// Passes: the compiler checks each level.
+pub type Level {
+  Info
+  Failure
+}
+
+pub fn get_level_number(level: Level) -> Int {
+  case level {
+    Info -> 1
+    Failure -> 2
+  }
+}
+```
+
+### The report for the text <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_fixed_text.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.NoFixedText, 1 error
+src/no_fixed_text.gleam:10:1: [Functions.NoFixedText] each call of get_level gives a fixed text for name, and get_level uses it only to pick a branch of a case: make name a custom type
+
+1 problem.
+```
+
+The rule checks only private functions, so that it sees each call. The function must use the parameter only as the subject of a `case`, and each pattern for it must be a text or `_`. Then the text only picks a branch. A text that the function also writes, such as a label for people in `label <> ": " <> value`, is correct, and gets no report. So does a text that a pattern binds or splits, or that a guard reads. A call that gives a variable, a use of the function as a value, or a definition for each `@target`, makes the rule skip the function.
+
+## Functions.ClientPlace
+
+- **Turn it on when** your team wants the client, such as a connection, in the same place in each function.
+- **Leave it off when** your functions follow the order of another library on purpose.
+- **Add it:** `client_place(types: ["Connection"])`, from `dream_quality/rules/code`
+
+### A client in the middle, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/client_place.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub type Connection {
+  Connection(id: Int)
+}
+
+/// Flagged: the connection is between two plain parameters.
+pub fn save_order(id: Int, connection: Connection, total: Int) -> Int {
+  id + connection.id + total
+}
+
+/// Passes: the connection is the subject, so it is first.
+pub fn close(connection: Connection) -> Int {
+  connection.id
+}
+
+/// Passes: the connection is the last parameter without a label.
+pub fn save_cart(id: Int, connection: Connection, by user: Int) -> Int {
+  id + connection.id + user
+}
+```
+
+### The report for the client <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/client_place.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.ClientPlace, 1 error
+src/client_place.gleam:6:1: [Functions.ClientPlace] connection is neither the first parameter nor the last one without a label: put it after the other parameters without a label
+
+1 problem.
+```
+
+The rule checks a function with exactly one parameter of a listed type. That parameter must be first, as the subject of the function, or the last parameter without a label. A parameter with a label gets a report.
+
+## Naming.NoPropertyWithoutGet
+
+- **Turn it on when** your team starts the name of each function that reads a value with `get_`.
+- **Leave it off when** your team names a field reader after the field alone.
+- **Add it:** `no_property_without_get()`, from `dream_quality/rules/names`
+
+### A field reader and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_property_without_get.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub type Cookie {
+  Cookie(name: String, value: String)
+}
+
+/// Flagged: the name has no verb.
+pub fn cookie_name(cookie: Cookie) -> String {
+  cookie.name
+}
+
+/// Passes: the name starts with get_.
+pub fn get_cookie_value(cookie: Cookie) -> String {
+  cookie.value
+}
+```
+
+### The report for the field reader <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_property_without_get.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.NoPropertyWithoutGet, 1 error
+src/no_property_without_get.gleam:6:1: [Naming.NoPropertyWithoutGet] cookie_name only reads the field name of a Cookie: name it get_cookie_name
+
+1 problem.
+```
+
+The rule checks public functions in `src`. The function must have one parameter of a type `T`, and its whole body must read one field `f` of it. The name must be `t_f`, with the words of `T` in snake case. Any other name is a question for the review, not for this rule.
+
+## Naming.BannedWords
+
+- **Turn it on when** your team agrees on full words, and bans the short forms.
+- **Leave it off when** the short forms are the words of your field, as `id`.
+- **Add it:** `banned_words(words: ["ctx", "req"])`, from `dream_quality/rules/names`
+
+### A short word and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/banned_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: `req` is a short form.
+pub fn read_req(body: String) -> String {
+  body
+}
+
+/// Passes: the word is written in full.
+pub fn read_request(body: String) -> String {
+  body
+}
+```
+
+### The report for the short word <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/banned_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.BannedWords, 1 error
+src/banned_words.gleam:2:1: [Naming.BannedWords] the name read_req has the word req, which your standards ban: rename it
+
+1 problem.
+```
+
+The rule splits each name into words at `_` and at each capital letter, so `req_body` and `ReqBody` both have the word `req`. The capitals of an acronym are one word. It checks each name that the code gives: functions, parameters, labels, variables, constants, types, constructors, fields, type parameters and import aliases. A name that the code only uses, from another module, gets no report.
+
+## Naming.BannedFirstWords
+
+- **Turn it on when** your team bans a verb that says nothing about the job, as `process_`.
+- **Leave it off when** the word names a real job in your field, as `process` for an operating system.
+- **Add it:** `banned_first_words(words: ["handle", "process"])`, from `dream_quality/rules/names`
+
+### A vague first word and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/banned_first_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: process says nothing about the job.
+pub fn process_order(id: Int) -> Int {
+  id
+}
+
+/// Passes: the verb names the job.
+pub fn cancel_order(id: Int) -> Int {
+  id
+}
+```
+
+### The report for the first word <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/banned_first_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.BannedFirstWords, 1 error
+src/banned_first_words.gleam:2:1: [Naming.BannedFirstWords] process_order starts with process, which your standards ban as a first word: start it with a verb that names the job
+
+1 problem.
+```
+
+A name of one word, as `process`, gets no report, because it can be a noun. Only the first word counts, and only the whole word.
+
+## Naming.NoGetFromStorage
+
+- **Turn it on when** your team keeps `get_` for a value in memory, and uses another verb for storage.
+- **Leave it off when** your team uses `get_` for all reads.
+- **Add it:** `no_get_from_storage(storage: ["simplifile"])`, from `dream_quality/rules/names`
+
+### A get_ function that reads a file, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_get_from_storage.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import simplifile
+
+/// Flagged: the name hides that it reads a file.
+pub fn get_config(path: String) -> Result(String, simplifile.FileError) {
+  simplifile.read(path)
+}
+
+/// Passes: the verb says that it reads storage.
+pub fn load_config(path: String) -> Result(String, simplifile.FileError) {
+  simplifile.read(path)
+}
+```
+
+### The report for the read <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_get_from_storage.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.NoGetFromStorage, 1 error
+src/no_get_from_storage.gleam:4:1: [Naming.NoGetFromStorage] get_config calls simplifile.read, which is on your list of storage: start the name with the verb that your standards give for storage
+
+1 problem.
+```
+
+An entry is one function, as `simplifile.read`, or a whole module, as `simplifile`. The rule looks at the calls in the body of the function itself, not in the functions that it calls.
+
+## Naming.MaxWords
+
+- **Turn it on when** your team wants short names, and lets the module and the type say the rest.
+- **Leave it off when** your field needs long names to be exact.
+- **Add it:** `name_words(max_words: 3)`, from `dream_quality/rules/names`
+
+### A long name and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/name_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged with `name_words(max_words: 3)`: the name has 4 words.
+pub fn get_order_total_price(price: Int) -> Int {
+  price
+}
+
+/// Passes: the module already says order.
+pub fn get_total(price: Int) -> Int {
+  price
+}
+```
+
+### The report for the long name <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/name_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.MaxWords, 1 error
+src/name_words.gleam:2:1: [Naming.MaxWords] get_order_total_price has 4 words, the most is 3: leave out what the context already says
+
+1 problem.
+```
+
+The rule splits names into words as `Naming.BannedWords` does, and checks the same names.
+
+Your team picks the number.
+
+## Docs.ModuleDoc
+
+- **Turn it on when** each module of your package is for other people to read.
+- **Leave it off when** the package is an app that nobody imports.
+- **Add it:** `module_doc()`, from `dream_quality/rules/docs`
+
+### A module with no module comment <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/module_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Gets the total of a cart.
+pub fn get_total(prices: List(Int)) -> Int {
+  case prices {
+    [] -> 0
+    [price, ..rest] -> price + get_total(rest)
+  }
+}
+```
+
+### The report for the module <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/module_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Docs.ModuleDoc, 1 error
+src/module_doc.gleam:1:1: [Docs.ModuleDoc] this module has no //// comment: add one that says what the module is for
+
+1 problem.
+```
+
+The report is on line 1. Add a `////` comment that says what the module is for. The rule checks each module in `src`, also a hidden one under `internal/`.
+
+## Docs.FunctionDoc
+
+- **Turn it on when** other people use your functions from the docs.
+- **Leave it off when** the package is an app that nobody imports.
+- **Add it:** `function_doc()`, from `dream_quality/rules/docs`
+
+### A function with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/function_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+//// The prices of a cart.
+
+/// Gets the total of a cart.
+pub fn get_total(prices: List(Int)) -> Int {
+  case prices {
+    [] -> 0
+    [price, ..rest] -> price + get_total(rest)
+  }
+}
+
+// Flagged: a plain comment is not a doc comment.
+pub fn get_count(prices: List(Int)) -> Int {
+  case prices {
+    [] -> 0
+    [_, ..rest] -> 1 + get_count(rest)
+  }
+}
+```
+
+### The report for the function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/function_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Docs.FunctionDoc, 1 error
+src/function_doc.gleam:12:1: [Docs.FunctionDoc] the public function get_count has no doc comment: add one that says what it does and what it returns
+
+1 problem.
+```
+
+A doc comment is the `///` lines before the function, after the definition before it. A `//` comment does not count. The rule skips private functions, functions with `@internal`, and the modules under `<package>/internal/`, which Gleam hides from users. A function with a definition for each `@target` has one place in the docs, so one doc comment for its name is enough. With none, the rule reports the first definition.
+
+## Docs.TypeDoc
+
+- **Turn it on when** other people use your types from the docs.
+- **Leave it off when** the package is an app that nobody imports.
+- **Add it:** `type_doc()`, from `dream_quality/rules/docs`
+
+### A type with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/type_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+//// The carts of a shop.
+
+/// A cart and its prices.
+pub type Cart {
+  /// A cart that is not paid yet.
+  Cart(prices: List(Int))
+}
+
+pub type Price =
+  Int
+```
+
+### The report for the type <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/type_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Docs.TypeDoc, 1 error
+src/type_doc.gleam:9:1: [Docs.TypeDoc] the public type Price has no doc comment: add one that says what it holds
+
+1 problem.
+```
+
+The rule checks custom types, opaque types and type aliases. It skips private types, types with `@internal`, and the modules under `<package>/internal/`.
+
+## Docs.ConstructorDoc
+
+- **Turn it on when** your users build and match your types, and need to know when each constructor applies.
+- **Leave it off when** the names of the constructors say all that a user needs.
+- **Add it:** `constructor_doc()`, from `dream_quality/rules/docs`
+
+### A constructor with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/constructor_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+//// The states of an order.
+
+/// Where an order is.
+pub type State {
+  /// The shop has the order, and nobody paid yet.
+  Open
+  Paid(on: String)
+}
+```
+
+### The report for the constructor <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/constructor_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Docs.ConstructorDoc, 1 error
+src/constructor_doc.gleam:4:1: [Docs.ConstructorDoc] the constructor Paid has no doc comment: add one that says when it is used
+
+1 problem.
+```
+
+A doc comment on a field is inside the constructor, so it does not count for the constructor. The rule skips an opaque type, because nobody outside the module sees its constructors. It also skips a type with `@internal`, which is not in the docs.
+
+## Docs.ConstantDoc
+
+- **Turn it on when** other people use your constants from the docs.
+- **Leave it off when** the package is an app that nobody imports.
+- **Add it:** `constant_doc()`, from `dream_quality/rules/docs`
+
+### A constant with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/constant_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+//// The taxes of a shop.
+
+/// The tax on food, in percent.
+pub const food_tax = 7
+
+pub const book_tax = 5
+```
+
+### The report for the constant <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/constant_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Docs.ConstantDoc, 1 error
+src/constant_doc.gleam:6:1: [Docs.ConstantDoc] the public constant book_tax has no doc comment: add one that says what it is
+
+1 problem.
+```
+
+The rule skips private constants, constants with `@internal`, and the modules under `<package>/internal/`. One doc comment for the name of a constant with a definition for each `@target` is enough.
+
+## Docs.FunctionExample
+
+- **Turn it on when** your team shows each function at work in its docs, with a block of Gleam code.
+- **Leave it off when** your docs explain the functions in words, and the tests show the use.
+- **Add it:** `function_example()`, from `dream_quality/rules/docs`
+
+### A doc comment with no example <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/function_example.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+//// The prices of a cart.
+
+/// Gets the total of a cart. The comment has no Gleam block.
+pub fn get_total(prices: List(Int)) -> Int {
+  case prices {
+    [] -> 0
+    [price, ..rest] -> price + get_total(rest)
+  }
+}
+```
+
+### The report for the example <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/function_example.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Docs.FunctionExample, 1 error
+src/function_example.gleam:4:1: [Docs.FunctionExample] the doc comment of get_total has no Gleam example: add one with its imports
+
+1 problem.
+```
+
+The doc comment passes when it holds a line that starts a Gleam block, with three backticks and the word `gleam`. A function with no doc comment also has no example, so this rule reports it too. A block of another language does not count. The rule skips functions with `@internal`, which are not in the docs. One example for the name of a function with a definition for each `@target` is enough.
+
+## Modules.Order
+
+- **Turn it on when** your team wants each file in the same order, so that a reader finds the public functions in one place.
+- **Leave it off when** your team keeps each private function next to the public function that uses it.
+- **Add it:** `order_in_file(order: [Imports, Types, PublicFunctions, PrivateFunctions])`, from `dream_quality/rules/modules`
+
+### A part out of order, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/order_in_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/int
+
+/// Flagged: a type after a function.
+pub fn format_total(cart: Cart) -> String {
+  int.to_string(cart.total)
+}
+
+pub type Cart {
+  Cart(total: Int)
+}
+```
+
+### The report for the order <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/order_in_file.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Modules.Order, 1 error
+src/order_in_file.gleam:8:1: [Modules.Order] this is a type, and it comes after a public function at line 4: move it up, to the other parts of its kind
+
+1 problem.
+```
+
+The parts are `Imports`, `Types` (custom types and type aliases), `Constants`, `PublicFunctions` and `PrivateFunctions`. A part that is not on the list can be anywhere, and so can a function with `@internal`: it is public, but not in the docs, and the order does not say where it goes. The rule reports each definition that comes after a part that the list puts later.
+
+**The fix.** The command `fix` moves each definition to the place of its part, with the comments and the attributes right above it. Definitions of one part keep their order. A function with `@internal` goes with the definition after it. The rule gives no fix when other text is between two definitions, such as a section line or a comment with a blank line under it, because that text belongs to no single definition. It also gives no fix when two definitions share a line. See [Fix problems](guides/configuration.md#fix-problems).
+
+## Modules.NoModuleAndFolder
+
+- **Turn it on when** your team wants one place for each subject, so that a reader knows where to look.
+- **Leave it off when** your package splits a big module into a module and a folder on purpose.
+- **Add it:** `no_module_and_folder()`, from `dream_quality/rules/modules`
+
+### A module and a folder with the same name: `src/shop/http.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_module_and_folder.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: there is also a folder shop/http/.
+pub fn send(body: String) -> String {
+  body
+}
+```
+
+### A module and a folder with the same name: `src/shop/http/client.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_module_and_folder_client.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// The client of shop/http.
+pub fn create(host: String) -> String {
+  host
+}
+```
+
+### The report for the module and the folder <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_module_and_folder.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Modules.NoModuleAndFolder, 1 error
+src/shop/http.gleam:1:1: [Modules.NoModuleAndFolder] shop/http is a public module, and shop/http/ is a folder of public modules: give the module or the folder another name
+
+1 problem.
+```
+
+The rule reads all modules of `src` at one time, so its input is always all files. The main module of the package, as `shop` with the folder `shop/`, gets no report. A folder that holds only modules under `internal/` gets no report.
+
+## Modules.InternalFolders
+
+- **Turn it on when** your team splits hidden code by its job, as `internal/codec/`.
+- **Leave it off when** your package has a few hidden modules, and a folder for each adds nothing.
+- **Add it:** `internal_folders()`, from `dream_quality/rules/modules`
+
+### A hidden module with no folder of its job <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/internal_folders.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: move it to shop/internal/<job>/codec.
+pub fn encode(price: Int) -> Int {
+  price
+}
+```
+
+### The report for the hidden module <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/internal_folders.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Modules.InternalFolders, 1 error
+src/shop/internal/codec.gleam:1:1: [Modules.InternalFolders] shop/internal/codec is directly in internal/: move it into the folder of its job, as shop/internal/<job>/codec
+
+1 problem.
+```
+
+Only the `internal` folder of the package counts, as in `shop/internal/codec`. A folder named `internal` deeper in the package gets no report.
+
+## Imports.NoNeedlessQualification
+
+- **Turn it on when** your team imports names unqualified, and qualifies a name only on a clash.
+- **Leave it off when** your team writes the module name on purpose, so that each call says where it comes from.
+- **Add it:** `no_needless_qualification()`, from `dream_quality/rules/modules`
+
+### A needless module name and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_needless_qualification.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/dict.{type Dict}
+import gleam/list
+
+/// Flagged: nothing else in the file is named map.
+pub fn double(items: List(Int)) -> List(Int) {
+  list.map(items, twice)
+}
+
+/// Passes: dict.filter and list.filter clash, so both keep the module name.
+pub fn keep_big(
+  items: List(Int),
+  table: Dict(Int, Int),
+) -> #(List(Int), Dict(Int, Int)) {
+  #(list.filter(items, is_big), dict.filter(table, is_big_entry))
+}
+
+fn twice(item: Int) -> Int {
+  item * 2
+}
+
+fn is_big(item: Int) -> Bool {
+  item > 10
+}
+
+fn is_big_entry(key: Int, value: Int) -> Bool {
+  key + value > 10
+}
+```
+
+### The report for the module name <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_needless_qualification.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Imports.NoNeedlessQualification, 1 error
+src/no_needless_qualification.gleam:6:3: [Imports.NoNeedlessQualification] list.map clashes with no other name: add map to the import of gleam/list, and write map
+
+1 problem.
+```
+
+These names clash: each name that the file gives anywhere (a function, a constant, a type, a constructor, a field, a label, a parameter, a variable), each name that an import gives, each module name, the names that Gleam always has, as `Ok` and `Int`, and the same name through another module. The rule takes no risk: a field with the same name also counts as a clash. When a name of the file, such as a variable `list`, hides a module name, `list.size` can be a field of the variable, so the rule skips that module.
+
+**The fix.** The command `fix` writes the name without its module, and adds the name to the import: `type Option` for a type, and `Some` or `map` for a value. When the fixes remove each use of a name that the import gives with `as`, the fix also removes the `as` part, because Gleam warns about a name that is not used. When another import ends with the same name, as `gleam/list` and `shop/list` do, it writes `as _` in its place. It gives no fix when the import already holds the name under another name, as in `{length as count}`, or when the text of the import holds a comment, because a fix could move the comment. See [Fix problems](guides/configuration.md#fix-problems).
+
+## Imports.Forbidden
+
+- **Turn it on when** your team keeps some modules away from some code, as hidden modules away from the tests.
+- **Leave it off when** each module can use each other module.
+- **Add it:** `forbidden_imports(modules: ["*/internal/**"]) |> set_include(["test/**"])`, from `dream_quality/rules/modules`
+
+### A test that imports hidden code <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/forbidden_imports.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import shop/cart
+import shop/internal/codec/price
+
+/// Flagged: the test reaches past the public API.
+pub fn adds_tax_test() -> Bool {
+  cart.get_total([price.decode(100)]) == 120
+}
+```
+
+### The report for the import <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/forbidden_imports.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Imports.Forbidden, 1 error
+test/shop/cart_test.gleam:2:1: [Imports.Forbidden] this file imports shop/internal/codec/price, which your standards forbid here: use a module that it may import
+
+1 problem.
+```
+
+In a pattern, `*` stands for one part of the name and `**` for any number of parts, also none. So `*/internal/**` matches `shop/internal` and `shop/internal/codec/price`. Give the rule an include to say which files it checks. The example is in a text file, because its modules do not exist.
+
+## Tests.NoLostAssertion
+
+- **Turn it on when** your test package gives the result of an assertion as a value, so that a lost result can never fail.
+- **Leave it off when** your assertions crash on failure, so a result is never lost.
+- **Add it:** `no_lost_assertion(assertions: ["dream_test/matchers.or_fail_with"])`, from `dream_quality/rules/tests`
+
+### A lost assertion <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_lost_assertion.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/types.{type AssertionResult}
+
+/// Flagged: the first result is thrown away, so it can never fail.
+pub fn adds() -> Result(AssertionResult, String) {
+  1 + 1
+  |> should
+  |> be_equal(2)
+  |> or_fail_with("Expected 2")
+  2 + 2
+  |> should
+  |> be_equal(4)
+  |> or_fail_with("Expected 4")
+}
+```
+
+### The report for the lost assertion <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_lost_assertion.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Tests.NoLostAssertion, 1 error
+test/no_lost_assertion_test.gleam:6:3: [Tests.NoLostAssertion] the result of this assertion is thrown away, so it can never fail the test: make it the last line of the test, and move the other check into a test of its own
+
+1 problem.
+```
+
+An assertion is lost when a line follows it in the same block, or when `let _` takes it. Gleam warns about the first form when the result is a `Result`, so the example is in a text file. It does not warn about `let _`, or when a team does not read the warnings. The rule finds the function of the list through the module name, an alias, an imported name, and a step of a pipe. An assertion that a `let` keeps with a name gets no report.
+
+## Tests.NoComparedBool
+
+- **Turn it on when** your team wants a failed test to show both values.
+- **Leave it off when** your test package has no matchers that compare values.
+- **Add it:** `no_compared_bool(matchers: ["dream_test/matchers.be_true"], steps: ["dream_test/matchers.should"])`, from `dream_quality/rules/tests`
+
+### A compared Bool and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_compared_bool.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_test/matchers.{be_equal, be_true, or_fail_with, should}
+import dream_test/types.{type AssertionResult}
+
+/// Flagged: on failure, the test shows only False.
+pub fn adds() -> Result(AssertionResult, String) {
+  { 1 + 1 == 2 }
+  |> should
+  |> be_true
+  |> or_fail_with("Expected 2")
+}
+
+/// Passes: on failure, the test shows the value.
+pub fn adds_with_values() -> Result(AssertionResult, String) {
+  1 + 1
+  |> should
+  |> be_equal(2)
+  |> or_fail_with("Expected 2")
+}
+```
+
+### The report for the compared Bool <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_compared_bool.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Tests.NoComparedBool, 1 error
+test/no_compared_bool_test.gleam:6:3: [Tests.NoComparedBool] be_true gets a comparison, so a failure shows only True or False: give the values to a matcher that compares them, and that shows both
+
+1 problem.
+```
+
+`matchers` are the matchers of `Bool`. `steps` are the functions that pass the value on to the matcher. The rule follows the pipe back through the steps, and reports a comparison at its start: `==`, `!=`, `<`, `>`, `<=` or `>=`, alone or joined with `&&` or `||`. A function that gives a `Bool` gets no report, because the test has no other values to show.
+
+## Tests.OneMatcherPerFile
+
+- **Turn it on when** your team keeps each custom matcher in a file of its own, so that other tests find it.
+- **Leave it off when** your team keeps related matchers together.
+- **Add it:** `one_matcher_per_file(type_name: "dream_test/types.MatchResult")`, from `dream_quality/rules/tests`
+
+### Two matchers in one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/one_matcher_per_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
+
+/// The first item of a list.
+pub fn extract_first(result: MatchResult(List(Int))) -> MatchResult(Int) {
+  case result {
+    MatchOk([first, ..]) -> MatchOk(first)
+    MatchOk([]) -> MatchOk(0)
+    MatchFailed(failure) -> MatchFailed(failure)
+  }
+}
+
+/// Flagged: a second matcher in the file.
+pub fn extract_second(result: MatchResult(List(Int))) -> MatchResult(Int) {
+  case result {
+    MatchOk([_, second, ..]) -> MatchOk(second)
+    MatchOk(_) -> MatchOk(0)
+    MatchFailed(failure) -> MatchFailed(failure)
+  }
+}
+```
+
+### The report for the second matcher <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/one_matcher_per_file.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Tests.OneMatcherPerFile, 1 error
+test/matchers/first.gleam:13:1: [Tests.OneMatcherPerFile] this file has the matcher extract_first at line 4 already: move extract_second into a file of its own
+
+1 problem.
+```
+
+A matcher is a public function that takes the type and returns it. The rule finds the type through its module, so a type with the same name from another module does not count. It reports each matcher after the first one.
+
+## Tests.TestFileForModule
+
+- **Turn it on when** your team tests each module in a file of the same name, so that a reader finds the tests.
+- **Leave it off when** your team groups tests by behavior, not by module.
+- **Add it:** `test_file_for_module()`, from `dream_quality/rules/tests`
+
+### A module with no test file: `src/shop/cart.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/test_file_for_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: no file test/shop/cart_test.gleam.
+pub fn get_total(prices: List(Int)) -> Int {
+  case prices {
+    [] -> 0
+    [price, ..rest] -> price + get_total(rest)
+  }
+}
+```
+
+### A module with no test file: `test/shop/price_test.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/test_file_for_module_price_test.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn main() -> Nil {
+  Nil
+}
+```
+
+### The report for the module <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/test_file_for_module.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Tests.TestFileForModule, 1 error
+src/shop/cart.gleam:1:1: [Tests.TestFileForModule] this module has a public function, and no test file test/shop/cart_test.gleam: add the tests of the module there
+
+1 problem.
+```
+
+The rule reads all files at one time, so its input is always all files, and the paths of the run must hold the tests. A module under `<package>/internal/` is hidden, and a module with only types or constants has nothing to call, so they need no test file. A function with `@internal` is not in the docs, so it does not count as a public function.
 
 ## The rules of the exceptions
 

@@ -1,0 +1,4 @@
+Lint.NoTodo, 1 error
+src/no_todo.gleam:3:3: [Lint.NoTodo] todo crashes when the code runs: write the code, or leave the function out
+
+1 problem.

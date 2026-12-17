@@ -9,18 +9,23 @@ import dream_quality/engine_test
 import dream_quality/exclude_pattern_test
 import dream_quality/explain_test
 import dream_quality/failure_message_test
-import dream_quality/imports_test
+import dream_quality/fix_command_test
 import dream_quality/init_test
 import dream_quality/input_test
-import dream_quality/no_error_discard_test
-import dream_quality/no_module_prefix_test
-import dream_quality/no_nested_case_test
-import dream_quality/nolint_test
 import dream_quality/position_test
 import dream_quality/reporters_test
 import dream_quality/root_test
 import dream_quality/rule_api_test
+import dream_quality/rule_examples_test
+import dream_quality/rule_fixes_test
 import dream_quality/rule_package_test
+import dream_quality/rules/code_test
+import dream_quality/rules/docs_test
+import dream_quality/rules/exceptions_test
+import dream_quality/rules/imports_test
+import dream_quality/rules/modules_test
+import dream_quality/rules/names_test
+import dream_quality/rules/tests_test
 import dream_quality/run_promises_test
 import dream_quality/sample_parity_test
 import dream_quality/sample_test
@@ -33,26 +38,33 @@ import dream_test/coverage.{
 }
 import dream_test/reporters/bdd
 import dream_test/reporters/progress
-import dream_test/runner.{exit_on_failure, progress_reporter, results_reporters}
+import dream_test/runner.{
+  default_timeout_ms, exit_on_failure, progress_reporter, results_reporters, run,
+}
 import team/long_function_name_test
 
 pub fn main() {
   runner.new([
     cli_test.tests(),
+    rule_examples_test.tests(),
+    rule_fixes_test.tests(),
+    tests_test.tests(),
+    modules_test.tests(),
+    docs_test.tests(),
+    names_test.tests(),
+    code_test.tests(),
     discovery_test.tests(),
     doc_examples_test.tests(),
     doc_output_test.tests(),
     engine_test.tests(),
     explain_test.tests(),
+    fix_command_test.tests(),
     failure_message_test.tests(),
     exclude_pattern_test.tests(),
     imports_test.tests(),
     init_test.tests(),
-    no_error_discard_test.tests(),
-    no_module_prefix_test.tests(),
-    nolint_test.tests(),
+    exceptions_test.tests(),
     input_test.tests(),
-    no_nested_case_test.tests(),
     position_test.tests(),
     rule_api_test.tests(),
     rule_package_test.tests(),
@@ -67,6 +79,7 @@ pub fn main() {
     snippets_test.tests(),
     text_rule_test.tests(),
   ])
+  |> default_timeout_ms(60_000)
   |> progress_reporter(progress.new())
   |> results_reporters([bdd.new()])
   |> runner.coverage(
@@ -80,5 +93,5 @@ pub fn main() {
     |> json_path("build/coverage/coverage.json"),
   )
   |> exit_on_failure()
-  |> runner.run()
+  |> run()
 }

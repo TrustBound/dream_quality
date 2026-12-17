@@ -2,7 +2,7 @@
 
 import dream_quality.{type Problem}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
-import gleam/list
+import gleam/list.{map}
 
 /// Pass on the message of each problem, in order.
 ///
@@ -20,7 +20,6 @@ pub fn problem_messages(
 ) -> MatchResult(List(String)) {
   case result {
     MatchFailed(failure) -> MatchFailed(failure)
-    MatchOk(problems) ->
-      MatchOk(list.map(problems, fn(problem) { problem.message }))
+    MatchOk(problems) -> MatchOk(map(problems, fn(problem) { problem.message }))
   }
 }

@@ -4,11 +4,14 @@
 //// reporters of the team. The module of a package in
 //// `dev/` makes one and gives it to `command.run_command`.
 
-import dream_quality.{type Rule, type RulePackage, type RuleProblem, NoRuleToSet}
+import dream_quality.{
+  type Rule, type RulePackage, type RuleProblem, NoRuleToSet, get_name,
+  get_package_rules, validate_rules,
+}
 import dream_quality/reporter.{type Reporter}
-import dream_quality/rules/exceptions
-import gleam/list
-import gleam/result
+import dream_quality/rules/exceptions.{get_exception_rules}
+import gleam/list.{any, append, map}
+import gleam/result.{unwrap_error}
 
 /// The rules and the settings of a run.
 pub opaque type Standards {
@@ -64,7 +67,7 @@ pub opaque type Standards {
 /// ```
 pub fn create_standards() -> Standards {
   Standards(
-    rules: exceptions.get_exception_rules(),
+    rules: get_exception_rules(),
     paths: ["."],
     exclude: [],
     warn_fails: False,
@@ -112,7 +115,7 @@ pub fn create_standards() -> Standards {
 /// }
 /// ```
 pub fn add_rule(standards: Standards, rule: Rule) -> Standards {
-  Standards(..standards, rules: list.append(standards.rules, [rule]))
+  Standards(..standards, rules: append(standards.rules, [rule]))
 }
 
 /// Replaces the rule of the run that has the same name, in its place.
@@ -152,33 +155,15 @@ pub fn add_rule(standards: Standards, rule: Rule) -> Standards {
 /// }
 /// ```
 pub fn set_rule(standards: Standards, rule: Rule) -> Standards {
-  let name = dream_quality.get_name(rule)
-  case list.any(standards.rules, has_name(_, name)) {
+  let name = get_name(rule)
+  case any(standards.rules, has_name(_, name)) {
     True ->
       Standards(
         ..standards,
-        rules: list.map(standards.rules, replace_rule_of_name(_, rule, name)),
+        rules: map(standards.rules, replace_rule_of_name(_, rule, name)),
       )
     False ->
-      Standards(
-        ..standards,
-        unset_names: list.append(standards.unset_names, [name]),
-      )
-  }
-}
-
-fn has_name(rule: Rule, name: String) -> Bool {
-  dream_quality.get_name(rule) == name
-}
-
-fn replace_rule_of_name(
-  old old: Rule,
-  new new: Rule,
-  name name: String,
-) -> Rule {
-  case has_name(old, name) {
-    True -> new
-    False -> old
+      Standards(..standards, unset_names: append(standards.unset_names, [name]))
   }
 }
 
@@ -208,10 +193,10 @@ fn replace_rule_of_name(
 pub fn validate_standards(
   standards: Standards,
 ) -> Result(Nil, List(RuleProblem)) {
-  let unset = list.map(standards.unset_names, NoRuleToSet)
-  case unset, dream_quality.validate_rules(standards.rules) {
+  let unset = map(standards.unset_names, NoRuleToSet)
+  case unset, validate_rules(standards.rules) {
     [], checked -> checked
-    _, checked -> Error(list.append(unset, result.unwrap_error(checked, [])))
+    _, checked -> Error(append(unset, unwrap_error(checked, [])))
   }
 }
 
@@ -343,7 +328,7 @@ pub fn set_warn_fails(standards: Standards, warn_fails: Bool) -> Standards {
 /// import dream_quality/standards.{
 ///   type Standards, get_exclude, get_paths, get_rules, get_warn_fails,
 /// }
-/// import gleam/list
+/// import gleam/list.{map}
 ///
 /// /// Reads back the settings of a run: the rule names, the paths, the
 /// /// excluded files, and whether a warning fails the run.
@@ -351,7 +336,7 @@ pub fn set_warn_fails(standards: Standards, warn_fails: Bool) -> Standards {
 ///   standards: Standards,
 /// ) -> #(List(String), List(String), List(String), Bool) {
 ///   #(
-///     list.map(get_rules(standards), get_name),
+///     map(get_rules(standards), get_name),
 ///     get_paths(standards),
 ///     get_exclude(standards),
 ///     get_warn_fails(standards),
@@ -373,7 +358,7 @@ pub fn get_rules(standards: Standards) -> List(Rule) {
 /// import dream_quality/standards.{
 ///   type Standards, get_exclude, get_paths, get_rules, get_warn_fails,
 /// }
-/// import gleam/list
+/// import gleam/list.{map}
 ///
 /// /// Reads back the settings of a run: the rule names, the paths, the
 /// /// excluded files, and whether a warning fails the run.
@@ -381,7 +366,7 @@ pub fn get_rules(standards: Standards) -> List(Rule) {
 ///   standards: Standards,
 /// ) -> #(List(String), List(String), List(String), Bool) {
 ///   #(
-///     list.map(get_rules(standards), get_name),
+///     map(get_rules(standards), get_name),
 ///     get_paths(standards),
 ///     get_exclude(standards),
 ///     get_warn_fails(standards),
@@ -403,7 +388,7 @@ pub fn get_paths(standards: Standards) -> List(String) {
 /// import dream_quality/standards.{
 ///   type Standards, get_exclude, get_paths, get_rules, get_warn_fails,
 /// }
-/// import gleam/list
+/// import gleam/list.{map}
 ///
 /// /// Reads back the settings of a run: the rule names, the paths, the
 /// /// excluded files, and whether a warning fails the run.
@@ -411,7 +396,7 @@ pub fn get_paths(standards: Standards) -> List(String) {
 ///   standards: Standards,
 /// ) -> #(List(String), List(String), List(String), Bool) {
 ///   #(
-///     list.map(get_rules(standards), get_name),
+///     map(get_rules(standards), get_name),
 ///     get_paths(standards),
 ///     get_exclude(standards),
 ///     get_warn_fails(standards),
@@ -433,7 +418,7 @@ pub fn get_exclude(standards: Standards) -> List(String) {
 /// import dream_quality/standards.{
 ///   type Standards, get_exclude, get_paths, get_rules, get_warn_fails,
 /// }
-/// import gleam/list
+/// import gleam/list.{map}
 ///
 /// /// Reads back the settings of a run: the rule names, the paths, the
 /// /// excluded files, and whether a warning fails the run.
@@ -441,7 +426,7 @@ pub fn get_exclude(standards: Standards) -> List(String) {
 ///   standards: Standards,
 /// ) -> #(List(String), List(String), List(String), Bool) {
 ///   #(
-///     list.map(get_rules(standards), get_name),
+///     map(get_rules(standards), get_name),
 ///     get_paths(standards),
 ///     get_exclude(standards),
 ///     get_warn_fails(standards),
@@ -467,7 +452,7 @@ pub fn get_warn_fails(standards: Standards) -> Bool {
 /// import dream_quality/standards.{
 ///   type Standards, add_reporter, add_rule, create_standards, get_reporters,
 /// }
-/// import gleam/list
+/// import gleam/list.{map}
 /// import snippets/doc/count_reporter.{count_reporter}
 ///
 /// /// The standards of a team with a reporter of its own, which
@@ -480,14 +465,11 @@ pub fn get_warn_fails(standards: Standards) -> Bool {
 ///
 /// /// Gets the names of the reporters of the team.
 /// pub fn get_team_reporter_names(standards: Standards) -> List(String) {
-///   list.map(get_reporters(standards), get_name)
+///   map(get_reporters(standards), get_name)
 /// }
 /// ```
 pub fn add_reporter(standards: Standards, reporter: Reporter) -> Standards {
-  Standards(
-    ..standards,
-    reporters: list.append(standards.reporters, [reporter]),
-  )
+  Standards(..standards, reporters: append(standards.reporters, [reporter]))
 }
 
 /// Gets the reporters of the team.
@@ -503,7 +485,7 @@ pub fn add_reporter(standards: Standards, reporter: Reporter) -> Standards {
 /// import dream_quality/standards.{
 ///   type Standards, add_reporter, add_rule, create_standards, get_reporters,
 /// }
-/// import gleam/list
+/// import gleam/list.{map}
 /// import snippets/doc/count_reporter.{count_reporter}
 ///
 /// /// The standards of a team with a reporter of its own, which
@@ -516,7 +498,7 @@ pub fn add_reporter(standards: Standards, reporter: Reporter) -> Standards {
 ///
 /// /// Gets the names of the reporters of the team.
 /// pub fn get_team_reporter_names(standards: Standards) -> List(String) {
-///   list.map(get_reporters(standards), get_name)
+///   map(get_reporters(standards), get_name)
 /// }
 /// ```
 pub fn get_reporters(standards: Standards) -> List(Reporter) {
@@ -541,7 +523,7 @@ pub fn get_reporters(standards: Standards) -> List(Reporter) {
 /// import dream_quality/standards.{
 ///   type Standards, add_package, create_standards, get_packages, set_rule,
 /// }
-/// import gleam/list
+/// import gleam/list.{map}
 /// import shop_standards.{create_shop_standards, few_parameters, no_nested_case}
 ///
 /// /// The standards of a team that uses the rule package of the shop. The
@@ -556,17 +538,14 @@ pub fn get_reporters(standards: Standards) -> List(Reporter) {
 ///
 /// /// The names of the packages of the standards: ["shop_standards"].
 /// pub fn get_package_names() -> List(String) {
-///   list.map(get_packages(get_team_standards()), get_package_name)
+///   map(get_packages(get_team_standards()), get_package_name)
 /// }
 /// ```
 pub fn add_package(standards: Standards, package: RulePackage) -> Standards {
   Standards(
     ..standards,
-    rules: list.append(
-      standards.rules,
-      dream_quality.get_package_rules(package),
-    ),
-    packages: list.append(standards.packages, [package]),
+    rules: append(standards.rules, get_package_rules(package)),
+    packages: append(standards.packages, [package]),
   )
 }
 
@@ -583,7 +562,7 @@ pub fn add_package(standards: Standards, package: RulePackage) -> Standards {
 /// import dream_quality/standards.{
 ///   type Standards, add_package, create_standards, get_packages, set_rule,
 /// }
-/// import gleam/list
+/// import gleam/list.{map}
 /// import shop_standards.{create_shop_standards, few_parameters, no_nested_case}
 ///
 /// /// The standards of a team that uses the rule package of the shop. The
@@ -598,7 +577,7 @@ pub fn add_package(standards: Standards, package: RulePackage) -> Standards {
 ///
 /// /// The names of the packages of the standards: ["shop_standards"].
 /// pub fn get_package_names() -> List(String) {
-///   list.map(get_packages(get_team_standards()), get_package_name)
+///   map(get_packages(get_team_standards()), get_package_name)
 /// }
 /// ```
 pub fn get_packages(standards: Standards) -> List(RulePackage) {
@@ -650,4 +629,19 @@ pub fn set_root(standards: Standards, root: String) -> Standards {
 /// ```
 pub fn get_root(standards: Standards) -> String {
   standards.root
+}
+
+fn has_name(rule: Rule, name: String) -> Bool {
+  get_name(rule) == name
+}
+
+fn replace_rule_of_name(
+  old old: Rule,
+  new new: Rule,
+  name name: String,
+) -> Rule {
+  case has_name(old, name) {
+    True -> new
+    False -> old
+  }
 }

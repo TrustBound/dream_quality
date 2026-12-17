@@ -21,6 +21,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The opaque `Finding`, made by `create_finding` at a span or by
   `create_line_finding` on a line. A finding at a place that is not in its
   file is the error `PlaceOutsideFile`.
+- Fixes: `add_fix` gives a finding a `Fix(title:, safety:, edits:)`, where
+  each `Edit(path:, span:, text:)` puts a text in place of the bytes of a
+  span. The safety is `Safe` or `Unsafe(because:)`. A `LintReport` holds
+  the fixes of its problems as `ProblemFix` values. A problem that a
+  `nolint` comment covers has no fix.
+- The word `fix`: it makes the safe fixes in a copy of the package, in
+  rounds, until a run finds no fix. It writes the changed files only when
+  the copy compiles with no new warning, has the same compiled code and the
+  same public interface, has no rule with more problems in a file, and has
+  the same comment lines, and when the tests of the copy pass. `--show`
+  writes nothing, `--rule=RULE` makes the fixes of one rule, `--unsafe`
+  also makes the unsafe fixes, and `--allow-uncommitted` writes to files
+  that Git has not committed. An edit goes to the file that it names, and
+  a fix writes all its edits or none. In the copy, each path dependency
+  names its real folder. The proofs build for Erlang, so `fix` holds a file
+  with code that the Erlang build leaves out, and needs the Erlang target.
+  It writes nothing when a file changed after the copy.
+- The fixes of `Modules.Order` and `Imports.NoNeedlessQualification`.
+- `get_fixes` and `get_fixed_source` in the test kit, and the sample errors
+  `NoSuchFile` and `EditsOverlap`.
 - A link, a why and examples on a rule: `set_link`, `set_why` and
   `set_examples` with `create_example(path:, bad:, good:)`. `get_link` and
   `get_why` read them back.
@@ -82,6 +102,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `dream_quality/rules/names.no_module_prefix`: `Naming.NoModulePrefix`, a
     public function in `src` whose name starts with the last segment of the
     module path and has no `_to_`.
+  - The rules of the code, in `dream_quality/rules/code`: `Lint.NoPanic`,
+    `Lint.NoTodo`, `Lint.NoEcho`, `Lint.NoLetAssert`, `Lint.NoAssert`,
+    `Lint.NoAnonymousLogic`, `Lint.NoKeptCapture`,
+    `Lint.NoHiddenUnusedParameter`, `Functions.FewPaths`,
+    `Functions.MaxLines`, `Files.MaxLines`, `Lint.BannedCalls`,
+    `Lint.NoCopiedFunction`, `Types.MaxBoolFields`, `Types.NoPairedOptions`,
+    `Functions.NoFixedOption`, `Functions.NoFixedText` and
+    `Functions.ClientPlace`. A limit or a list is a setting with no default.
+  - The rules of names, in `dream_quality/rules/names`:
+    `Naming.NoPropertyWithoutGet`, `Naming.BannedWords`,
+    `Naming.BannedFirstWords`, `Naming.NoGetFromStorage` and
+    `Naming.MaxWords`.
+  - The rules of doc comments, in `dream_quality/rules/docs`:
+    `Docs.ModuleDoc`, `Docs.FunctionDoc`, `Docs.TypeDoc`,
+    `Docs.ConstructorDoc`, `Docs.ConstantDoc` and `Docs.FunctionExample`.
+  - The rules of modules and imports, in `dream_quality/rules/modules`:
+    `Modules.Order` with the type `FilePart`, `Modules.NoModuleAndFolder`,
+    `Modules.InternalFolders`, `Imports.NoNeedlessQualification` and
+    `Imports.Forbidden`.
+  - The rules of tests, in `dream_quality/rules/tests`:
+    `Tests.NoLostAssertion`, `Tests.NoComparedBool`,
+    `Tests.OneMatcherPerFile` and `Tests.TestFileForModule`. The functions
+    and the types of the test package are settings.
 - `nolint` comments: a comment on its own line covers the next line of
   code, and a comment after code covers its own line. An unused, unknown,
   reasonless or duplicate exception is a problem of one of four rules:

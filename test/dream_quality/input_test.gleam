@@ -10,8 +10,8 @@ import dream_quality.{
   run_rules_on_package, set_exclude, set_input, set_severity,
 }
 import dream_quality/rules/code.{no_nested_case}
-import dream_quality/rules/exceptions
-import dream_quality/severity
+import dream_quality/rules/exceptions.{unused}
+import dream_quality/severity.{Off, Warn}
 import dream_quality/standards
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -23,12 +23,13 @@ import fixtures/rule_sets.{create_standards_with, get_core_rules}
 import fixtures/rules.{
   every_module_rule, module_names_rule, unimported_module_rule,
 }
-import fixtures/snapshots
-import gleam/list
+import fixtures/snapshots.{problem_messages}
+import gleam/list.{append, map}
 import gleam/result
 import matchers/exit_code.{exit_code}
 import matchers/output.{output}
-import matchers/run_cli_with.{run_cli_with, run_cli_with_standards}
+import matchers/run_cli_with.{run_cli_with}
+import matchers/run_cli_with_standards.{run_cli_with_standards}
 import snippets/all_files_rule.{tested_module}
 
 const plain_source = "pub fn get_one() -> Int {\n  1\n}\n"
@@ -53,7 +54,7 @@ pub fn tests() -> TestSuite {
           ])
         let files =
           create_checked_files(root, ["src/a.gleam", "src/b.gleam"])
-          |> list.append([create_unchecked_file(root, "test/a_test.gleam")])
+          |> append([create_unchecked_file(root, "test/a_test.gleam")])
 
         // Act
         let outcomes = run_rules_on_package(files, [tested_module()]).files
@@ -159,7 +160,7 @@ pub fn tests() -> TestSuite {
             read_path: root <> "/src/a.gleam",
             report_path: "src/a.gleam",
             skipped_rules: [
-              every_module_rule() |> set_severity(severity.Warn),
+              every_module_rule() |> set_severity(Warn),
             ],
           ),
         ]
@@ -330,7 +331,7 @@ pub fn tests() -> TestSuite {
 
           // Act
           let outcomes =
-            run_rules_on_package(files, [tested_module(), exceptions.unused()]).files
+            run_rules_on_package(files, [tested_module(), unused()]).files
 
           // Assert
           outcomes
@@ -470,7 +471,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         outcomes
-        |> list.map(get_report)
+        |> map(get_report)
         |> should
         |> be_equal([single])
         |> or_fail_with("Expected the package run to match the one-file run")
@@ -665,7 +666,7 @@ pub fn tests() -> TestSuite {
           [root]
           |> should
           |> run_cli_with([
-            tested_module() |> set_severity(severity.Off),
+            tested_module() |> set_severity(Off),
             no_nested_case(max_depth: 1),
           ])
 
@@ -928,7 +929,7 @@ fn create_checked_files(
   root: String,
   paths: List(String),
 ) -> List(PackageFile) {
-  list.map(paths, create_checked_file(root, _))
+  map(paths, create_checked_file(root, _))
 }
 
 fn create_checked_file(root: String, path: String) -> PackageFile {
@@ -956,5 +957,5 @@ fn get_messages(
 }
 
 fn get_problem_messages(report: LintReport) -> List(String) {
-  snapshots.problem_messages(report.problems)
+  problem_messages(report.problems)
 }
