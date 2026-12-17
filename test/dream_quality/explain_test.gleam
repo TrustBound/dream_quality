@@ -2,9 +2,9 @@
 //// run, the files it covers, the values of its settings, and where its
 //// standard is written.
 
-import dream_quality.{
-  no_module_prefix, no_nested_case, set_exclude, set_include, set_severity,
-}
+import dream_quality.{set_exclude, set_include, set_severity}
+import dream_quality/rules/code.{no_nested_case}
+import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/severity.{Off}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -19,27 +19,29 @@ import snippets/all_files_rule.{tested_module}
 
 pub fn tests() -> TestSuite {
   describe("explaining a rule", [
-    it("shows the rule's severity, scope, setting and link", fn() {
-      // Arrange
-      let arguments = ["--explain", "Lint.NoNestedCase"]
+    it(
+      "shows the rule's severity, scope and setting, and no link it does not have",
+      fn() {
+        // Arrange
+        let arguments = ["--explain", "Lint.NoNestedCase"]
 
-      // Act
-      let result =
-        arguments
-        |> should
-        |> run_cli()
+        // Act
+        let result =
+          arguments
+          |> should
+          |> run_cli()
 
-      // Assert
-      result
-      |> output()
-      |> be_equal(
-        "Lint.NoNestedCase: error, each file\n"
-        <> "Factor a nested case into a helper.\n"
-        <> "max_depth = 1: The most levels of case inside one another.\n"
-        <> "https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#no-nested-cases",
-      )
-      |> or_fail_with("Expected the explanation of the rule")
-    }),
+        // Assert
+        result
+        |> output()
+        |> be_equal(
+          "Lint.NoNestedCase: error, each file\n"
+          <> "Factor a nested case into a helper.\n"
+          <> "max_depth = 1: The most levels of case inside one another.",
+        )
+        |> or_fail_with("Expected the explanation of the rule")
+      },
+    ),
     it("shows the value that the run's rule was given", fn() {
       // Arrange
       let rules = [no_nested_case(max_depth: 3)]
@@ -56,8 +58,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(
         "Lint.NoNestedCase: error, each file\n"
         <> "Factor a nested case into a helper.\n"
-        <> "max_depth = 3: The most levels of case inside one another.\n"
-        <> "https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#no-nested-cases",
+        <> "max_depth = 3: The most levels of case inside one another.",
       )
       |> or_fail_with("Expected the explanation to show max_depth 3")
     }),
@@ -81,10 +82,9 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         "Naming.NoModulePrefix: off, each file\n"
-        <> "A public function does not start with the module name, except a conversion {module}_to_{other}.\n"
+        <> "A public function name does not start with the module name.\n"
         <> "include: src/**\n"
-        <> "exclude: src/legacy/**, src/gen/**\n"
-        <> "https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md#module-namespace",
+        <> "exclude: src/legacy/**, src/gen/**",
       )
       |> or_fail_with("Expected the rule as the run has it")
     }),
@@ -103,8 +103,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         "Team.TestedModule: warn, all files\n"
-        <> "Every module under src has a test module under test.\n"
-        <> "https://example.com/standards#tested-module",
+        <> "Every module under src has a test module under test.",
       )
       |> or_fail_with("Expected the warning and the scope of all files")
     }),
@@ -197,13 +196,13 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "{\"schema_version\":3,\"rules\":"
+        "{\"schema_version\":4,\"rules\":"
         <> golden.default_rules_json
         <> ",\"diagnostics\":[],\"offenses\":[{\"path\":\""
         <> root
         <> "/src/stale.gleam\",\"line\":2,\"column\":3,\"rule\":\"nolint\","
         <> "\"severity\":\"error\",\"message\":\"stale nolint suppression, no "
-        <> "Lint.NoNestedCase offense starts on line 3\",\"standards_url\":null}]}",
+        <> "Lint.NoNestedCase offense starts on line 3\",\"link\":null}]}",
       )
       |> or_fail_with("Expected a null link for the nolint offense")
     }),

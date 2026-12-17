@@ -43,9 +43,9 @@ pub opaque type Standards {
 ///   |> set_warn_fails(True)
 /// }
 /// ```
-pub fn create_standards(rules: List(Rule)) -> Standards {
+pub fn create_standards() -> Standards {
   Standards(
-    rules: rules,
+    rules: [],
     paths: ["."],
     exclude: [],
     warn_fails: False,

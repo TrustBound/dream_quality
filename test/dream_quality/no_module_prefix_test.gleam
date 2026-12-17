@@ -3,6 +3,7 @@
 //// already says.
 
 import dream_quality
+import dream_quality/rules/names.{no_module_prefix}
 import dream_test/matchers.{
   be_empty, be_equal, have_length, or_fail_with, should,
 }
@@ -31,7 +32,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -56,7 +57,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -80,7 +81,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -107,7 +108,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -136,7 +137,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -164,7 +165,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -193,7 +194,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -222,7 +223,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -250,7 +251,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -276,7 +277,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_quality.no_module_prefix()])
+          |> lint_with([no_module_prefix()])
 
         // Assert
         offenses
@@ -305,7 +306,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -333,7 +334,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -361,7 +362,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -389,7 +390,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -417,7 +418,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -448,7 +449,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -473,7 +474,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -498,7 +499,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -522,7 +523,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -546,7 +547,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -570,7 +571,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -595,7 +596,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -619,7 +620,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -650,7 +651,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_quality.no_module_prefix()])
+          |> lint_with([no_module_prefix()])
 
         // Assert
         offenses
@@ -676,7 +677,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses
@@ -708,7 +709,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_module_prefix()])
+        |> lint_with([no_module_prefix()])
 
       // Assert
       offenses

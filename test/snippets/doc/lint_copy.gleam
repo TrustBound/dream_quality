@@ -1,7 +1,6 @@
 import dream_errors.{type Error}
-import dream_quality.{
-  type Offense, type StandardsError, default_rules, run_rules_on_file_at,
-}
+import dream_quality.{type Offense, type QualityError, run_rules_on_file_at}
+import dream_quality/rules/code.{no_nested_case}
 import gleam/list
 import gleam/result
 
@@ -10,12 +9,12 @@ import gleam/result
 pub fn get_offense_paths(
   copy: String,
   original: String,
-) -> Result(List(String), Error(StandardsError)) {
-  use report <- result.map(run_rules_on_file_at(
-    read_path: copy,
-    snapshot_path: original,
-    rules: default_rules(),
-  ))
+) -> Result(List(String), Error(QualityError)) {
+  use report <- result.map(
+    run_rules_on_file_at(read_path: copy, snapshot_path: original, rules: [
+      no_nested_case(max_depth: 1),
+    ]),
+  )
   list.map(report.offenses, get_path)
 }
 

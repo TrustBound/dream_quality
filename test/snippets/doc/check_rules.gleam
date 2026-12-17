@@ -1,4 +1,5 @@
-import dream_quality.{type RuleProblem, no_nested_case, validate_rules}
+import dream_quality.{type RuleProblem, validate_rules}
+import dream_quality/rules/code.{no_nested_case}
 
 /// Checks two copies of one rule that have the same name.
 pub fn check_twin_rules() -> Result(Nil, List(RuleProblem)) {

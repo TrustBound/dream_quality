@@ -4,6 +4,7 @@
 //// fire, and a kitchen sink that walks every expression variant.
 
 import dream_quality
+import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity
 import dream_test/matchers.{
   be_empty, be_equal, have_length, or_fail_with, should,
@@ -37,7 +38,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_nested_case(max_depth: 1)])
+        |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses
@@ -62,7 +63,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_nested_case(max_depth: 1)])
+        |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses
@@ -88,7 +89,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_nested_case(max_depth: 1)])
+        |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses
@@ -114,7 +115,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_nested_case(max_depth: 1)])
+        |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses
@@ -147,7 +148,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_nested_case(max_depth: 1)])
+        |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses
@@ -171,7 +172,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_nested_case(max_depth: 1)])
+        |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses
@@ -199,7 +200,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_nested_case(max_depth: 1)])
+        |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses
@@ -221,7 +222,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_nested_case(max_depth: 1)])
+        |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses
@@ -249,7 +250,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_nested_case(max_depth: 1)])
+        |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses
@@ -277,7 +278,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_nested_case(max_depth: 1)])
+        |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses
@@ -299,7 +300,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_nested_case(max_depth: 1)])
+        |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses
@@ -321,7 +322,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_nested_case(max_depth: 1)])
+        |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses
@@ -340,7 +341,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_quality.no_nested_case(max_depth: 1)])
+        |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses

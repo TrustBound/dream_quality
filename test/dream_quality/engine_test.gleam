@@ -2,10 +2,12 @@
 
 import dream_errors.{Failed, Unavailable}
 import dream_quality
+import dream_quality/rules/code.{no_nested_case}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/golden
+import fixtures/rule_sets.{get_core_rules}
 import fixtures/rules.{always_offending_rule}
 import fixtures/snapshots
 import glance
@@ -56,8 +58,7 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/good.gleam"
 
       // Act
-      let result =
-        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
+      let result = dream_quality.run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
@@ -70,8 +71,7 @@ pub fn tests() -> TestSuite {
       let path = "test/fixtures/valid.gleam"
 
       // Act
-      let result =
-        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
+      let result = dream_quality.run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
@@ -88,8 +88,7 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/kind/test/inner.gleam"
 
       // Act
-      let result =
-        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
+      let result = dream_quality.run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
@@ -102,8 +101,7 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/noext"
 
       // Act
-      let result =
-        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
+      let result = dream_quality.run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
@@ -116,8 +114,7 @@ pub fn tests() -> TestSuite {
       let path = "no_such_file.gleam"
 
       // Act
-      let result =
-        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
+      let result = dream_quality.run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
@@ -130,8 +127,7 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/bad.gleam"
 
       // Act
-      let result =
-        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
+      let result = dream_quality.run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
@@ -144,8 +140,7 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/bad"
 
       // Act
-      let result =
-        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
+      let result = dream_quality.run_rules_on_file(path, get_core_rules())
 
       // Assert
       result
@@ -179,7 +174,7 @@ pub fn tests() -> TestSuite {
         snapshot
         |> should
         |> lint_with([
-          dream_quality.no_nested_case(max_depth: 1),
+          no_nested_case(max_depth: 1),
           always_offending_rule(),
         ])
 

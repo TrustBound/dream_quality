@@ -2,10 +2,12 @@
 //// token-based scan that keeps string content and doc comments out.
 
 import dream_quality
+import dream_quality/rules/code.{no_nested_case}
 import dream_test/matchers.{be_empty, be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/golden
+import fixtures/rule_sets.{get_core_rules}
 import fixtures/rules.{host_no_todo_rule}
 import fixtures/snapshots
 import matchers/offense_messages.{offense_messages}
@@ -33,7 +35,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -59,7 +61,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -84,7 +86,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -111,7 +113,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -138,7 +140,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -164,7 +166,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -194,7 +196,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -225,7 +227,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -258,7 +260,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> with_suppressions(dream_quality.default_rules())
+          |> with_suppressions(get_core_rules())
 
         // Assert
         offenses
@@ -291,7 +293,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -325,7 +327,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -353,7 +355,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -375,7 +377,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -399,7 +401,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -421,7 +423,7 @@ pub fn tests() -> TestSuite {
       let result =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       result
@@ -443,7 +445,7 @@ pub fn tests() -> TestSuite {
       let result =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       result
@@ -470,7 +472,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -495,7 +497,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -525,7 +527,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -552,7 +554,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -580,7 +582,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -607,7 +609,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -636,7 +638,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -664,7 +666,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -691,7 +693,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -718,7 +720,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -747,7 +749,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions(dream_quality.default_rules())
+        |> with_suppressions(get_core_rules())
 
       // Assert
       offenses
@@ -779,12 +781,10 @@ pub fn tests() -> TestSuite {
       |> be_empty()
       |> or_fail_with("Expected the host rule's suppression to hold")
     }),
-    it("treats a suppression for a rule that did not run as inert", fn() {
-      // Arrange
-      // the only rule that runs is NoNestedCase. The file carries
-      // a honest nolint for NoErrorDiscard and a discard the NoErrorDiscard
-      // rule never ran to find: the directive is not stale, the rule was
-      // never invited.
+    it("reports a suppression for a rule that is not in the run", fn() {
+      // Arrange: the only rule of the run is NoNestedCase. The tool has no
+      // list of rules beside the run, so it cannot know the name
+      // Lint.NoErrorDiscard, and a typo would look the same.
       let snapshot =
         [
           "pub fn f(result: Result(Int, String)) -> Int {",
@@ -800,12 +800,13 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> with_suppressions([dream_quality.no_nested_case(max_depth: 1)])
+        |> with_suppressions([no_nested_case(max_depth: 1)])
 
       // Assert
       offenses
-      |> be_empty()
-      |> or_fail_with("Expected the uninvited rule's suppression to be inert")
+      |> offense_messages()
+      |> be_equal(["unknown rule Lint.NoErrorDiscard in nolint"])
+      |> or_fail_with("Expected the name outside the run to be unknown")
     }),
     it("suppresses an offense in a file read from disk", fn() {
       // Arrange: fixtures/nolint.gleam carries a module-prefix finding with a
@@ -813,8 +814,7 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/nolint.gleam"
 
       // Act
-      let result =
-        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
+      let result = dream_quality.run_rules_on_file(path, get_core_rules())
 
       // Assert
       result

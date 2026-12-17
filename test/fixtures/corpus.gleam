@@ -4,10 +4,12 @@
 
 import dream_quality
 import fixtures/corpus_manifest.{type Example}
-import glance
+import fixtures/rule_sets.{get_core_rules}
+import fixtures/snapshots.{Sample}
 import gleam/int
 import gleam/list
 import gleam/string
+import matchers/lint_with.{run_rules_on_sample}
 import simplifile
 
 /// The rows whose rule is mapped and whose phase has arrived.
@@ -49,20 +51,15 @@ fn get_kind(name: String) -> dream_quality.ModuleKind {
 /// findings whose span starts in the range, in rule order.
 pub fn get_offenses_in_range(example: Example) -> List(dream_quality.Offense) {
   let assert Ok(source) = simplifile.read("corpus/snippets/" <> example.snippet)
-  let assert Ok(ast) = glance.module(source)
-  let snapshot =
-    dream_quality.ModuleSnapshot(
-      path: example.module <> ".gleam",
-      name: example.module,
-      kind: get_kind(example.kind),
-      source: source,
-      ast: ast,
-    )
   let rules =
-    list.filter(dream_quality.default_rules(), fn(rule) {
+    list.filter(get_core_rules(), fn(rule) {
       dream_quality.get_name(rule) == example.rule
     })
-  let findings = dream_quality.run_rules(rules, snapshot)
+  let path = case get_kind(example.kind) {
+    dream_quality.Test -> "test/" <> example.module <> ".gleam"
+    _ -> example.module <> ".gleam"
+  }
+  let findings = run_rules_on_sample(Sample(path:, source:), rules)
   let #(start, end) = get_line_range(example.lines, source)
   list.filter(findings, fn(offense) {
     let #(line, _) = dream_quality.byte_to_position(source, offense.span.start)
@@ -91,7 +88,7 @@ pub fn get_phase1_failures(examples: List(Example)) -> List(String) {
 /// A row is complete when it carries its doc, heading, snippet, verdict,
 /// module, kind, phase, and rule, and its rule is one the tool knows.
 pub fn get_incomplete_rows(examples: List(Example)) -> List(String) {
-  let known_rules = dream_quality.default_rules()
+  let known_rules = get_core_rules()
   list.filter(examples, fn(example) { !is_complete_row(example, known_rules) })
   |> list.map(fn(example) { example.snippet <> " " <> example.lines })
 }

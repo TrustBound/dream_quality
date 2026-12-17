@@ -16,7 +16,7 @@ format:
 
 # Run the tool on its own code, with this repo's standards in dev/
 lint:
-	@gleam dev
+	@gleam run -m our_standards
 
 # Check that every code block in the docs matches a tested snippet
 check-snippets:
@@ -28,7 +28,7 @@ check:
 	@gleam format --check src test dev
 	@gleam build --warnings-as-errors
 	@gleam test
-	@gleam dev
+	@gleam run -m our_standards
 	@gleam run -m dream_snippets
 	@gleam docs build
 

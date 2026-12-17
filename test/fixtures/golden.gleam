@@ -20,16 +20,16 @@ pub const discard_message =
 
 /// The rules of a run with the default rules, in the JSON form.
 pub const default_rules_json =
-  "[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#no-nested-cases\"},"
-  <> "{\"name\":\"Lint.NoErrorDiscard\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#error-handling\"},"
-  <> "{\"name\":\"Naming.NoModulePrefix\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md#module-namespace\"}]"
+  "[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"why\":null,\"link\":null},"
+  <> "{\"name\":\"Lint.NoErrorDiscard\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"why\":null,\"link\":null},"
+  <> "{\"name\":\"Naming.NoModulePrefix\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"why\":null,\"link\":null}]"
 
 /// The rules of the kitchen-sink run in the JSON form: NoErrorDiscard
 /// is off, and NoModulePrefix is a warning that skips the named folder.
 pub const kitchen_sink_rules_json =
-  "[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#no-nested-cases\"},"
-  <> "{\"name\":\"Lint.NoErrorDiscard\",\"severity\":\"off\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#error-handling\"},"
-  <> "{\"name\":\"Naming.NoModulePrefix\",\"severity\":\"warn\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[\"**/named/**\"],\"settings\":{},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md#module-namespace\"}]"
+  "[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"why\":null,\"link\":null},"
+  <> "{\"name\":\"Lint.NoErrorDiscard\",\"severity\":\"off\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"why\":null,\"link\":null},"
+  <> "{\"name\":\"Naming.NoModulePrefix\",\"severity\":\"warn\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[\"**/named/**\"],\"settings\":{},\"why\":null,\"link\":null}]"
 
 /// The human form of the pool fixture's two offenses.
 pub const pool_human =
@@ -85,37 +85,37 @@ pub const cli_walk =
 /// The sorted offenses of the three fixtures in the JSON form: pool first
 /// (two offenses, line 1 before line 3), then sub/a, then sub/b.
 pub const json_sorted_offenses =
-  "{\"schema_version\":3,\"rules\":"
+  "{\"schema_version\":4,\"rules\":"
   <> default_rules_json
   <> ",\"diagnostics\":[],\"offenses\":["
-  <> "{\"path\":\"fixtures/cli/pool.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"error\",\"message\":\"the function name starts with the module name pool: remove it, or name the module after its subject\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md#module-namespace\"},"
+  <> "{\"path\":\"fixtures/cli/pool.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"error\",\"message\":\"the function name starts with the module name pool: remove it, or name the module after its subject\",\"link\":null},"
   <> "{\"path\":\"fixtures/cli/pool.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
   <> nested_message
-  <> "\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#no-nested-cases\"},"
+  <> "\",\"link\":null},"
   <> "{\"path\":\"fixtures/cli/sub/a.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
   <> nested_message
-  <> "\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#no-nested-cases\"},"
+  <> "\",\"link\":null},"
   <> "{\"path\":\"fixtures/cli/sub/b.gleam\",\"line\":3,\"column\":5,\"rule\":\"Lint.NoErrorDiscard\",\"severity\":\"error\",\"message\":\""
   <> discard_message
-  <> "\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#error-handling\"}]}"
+  <> "\",\"link\":null}]}"
 
 /// The JSON of a clean run: the schema version and the empty lists.
 pub const json_clean =
-  "{\"schema_version\":3,\"rules\":"
+  "{\"schema_version\":4,\"rules\":"
   <> default_rules_json
   <> ",\"diagnostics\":[],\"offenses\":[]}"
 
 /// The JSON of an unknown option before --json: the argument error in the
 /// command line's chosen form.
 pub const json_arg_error =
-  "{\"schema_version\":3,\"rules\":"
+  "{\"schema_version\":4,\"rules\":"
   <> default_rules_json
   <> ",\"diagnostics\":[{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"unknown option: -x\"}],\"offenses\":[]}"
 
 /// The prefix of the JSON parse diagnostic: the shape around glance's own
 /// detail, which is pinned separately.
 pub const json_parse_prefix =
-  "{\"schema_version\":3,\"rules\":"
+  "{\"schema_version\":4,\"rules\":"
   <> default_rules_json
   <> ",\"diagnostics\":[{\"path\":\"fixtures/cli/broken.gleam\",\"line\":1,\"column\":16,\"message\":\"could not parse:"
 
@@ -148,23 +148,23 @@ pub fn format_warn_only_off(name: String) -> String {
 /// The severities of the kitchen-sink standards in the JSON form: the module prefix is a
 /// warning, the error discard is off, and the nested case is an error.
 pub const json_severities =
-  "{\"schema_version\":3,\"rules\":"
+  "{\"schema_version\":4,\"rules\":"
   <> kitchen_sink_rules_json
   <> ",\"diagnostics\":[],\"offenses\":["
-  <> "{\"path\":\"build/test-cli-severities/src/mixed.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"warn\",\"message\":\"the function name starts with the module name mixed: remove it, or name the module after its subject\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md#module-namespace\"},"
+  <> "{\"path\":\"build/test-cli-severities/src/mixed.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"warn\",\"message\":\"the function name starts with the module name mixed: remove it, or name the module after its subject\",\"link\":null},"
   <> "{\"path\":\"build/test-cli-severities/src/mixed.gleam\",\"line\":4,\"column\":18,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
   <> nested_message
-  <> "\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#no-nested-cases\"}]}"
+  <> "\",\"link\":null}]}"
 
 /// The rule exclude at work: the excluded rule stays silent, the nested case
 /// does not.
 pub const json_rule_exclude =
-  "{\"schema_version\":3,\"rules\":"
+  "{\"schema_version\":4,\"rules\":"
   <> kitchen_sink_rules_json
   <> ",\"diagnostics\":[],\"offenses\":["
   <> "{\"path\":\"build/test-cli-exclude/src/named/pool.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
   <> nested_message
-  <> "\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#no-nested-cases\"}]}"
+  <> "\",\"link\":null}]}"
 
 /// The walk of the kitchen-sink package's src: the run's exclude keeps
 /// whole_file.gleam out. The package directory names the walk.

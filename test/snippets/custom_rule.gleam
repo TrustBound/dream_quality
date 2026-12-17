@@ -1,22 +1,21 @@
 import dream_quality.{
-  type FileFinding, type Files, type Finding, type IntSetting,
-  type ModuleSnapshot, type Rule, type Settings, Finding, create_int_setting,
-  create_rule, get_file_findings, get_int, set_int, set_severity,
+  type File, type Files, type Finding, type IntSetting, type Rule, type Settings,
+  OnModules, create_finding, create_int_setting, create_rule, get_files, get_int,
+  get_syntax, set_int, set_severity,
 }
 import dream_quality/severity.{Warn}
-import glance.{type Definition, type Function, Definition, Public}
+import glance.{type Definition, type Function, Public}
 import gleam/list
 import gleam/string
 
-/// A rule of your own, with a setting: a public function name has at most
-/// `max_length` characters. The setting is a labelled argument, and the
-/// check reads the same value back.
+/// A rule with a setting, as a warning: a public function name has at most
+/// `max_length` characters. The setting is a labelled argument, and the check reads the
+/// same value back.
 pub fn long_function_name(max_length max_length: Int) -> Rule {
   create_rule(
     name: "Team.LongFunctionName",
     description: "A public function name is short enough to read at a glance.",
-    standards_url: "https://example.com/standards#long-function-name",
-    check: get_long_name_findings,
+    check: OnModules(find_long_names),
   )
   |> set_int(max_length_setting(), max_length)
   |> set_severity(Warn)
@@ -31,28 +30,32 @@ fn max_length_setting() -> IntSetting {
   )
 }
 
-fn get_long_name_findings(
-  files: Files,
-  settings: Settings,
-) -> List(FileFinding) {
+fn find_long_names(files: Files, settings: Settings) -> List(Finding) {
   let max_length = get_int(settings, max_length_setting())
-  get_file_findings(files, get_long_names_in_module(_, max_length))
+  list.flat_map(get_files(files), find_long_names_in_file(_, max_length))
 }
 
-fn get_long_names_in_module(
-  snapshot: ModuleSnapshot,
-  max_length: Int,
-) -> List(Finding) {
-  list.filter_map(snapshot.ast.functions, get_long_name_finding(_, max_length))
+fn find_long_names_in_file(file: File, max_length: Int) -> List(Finding) {
+  get_syntax(file).functions
+  |> list.filter(is_long_public_name(_, max_length))
+  |> list.map(create_long_name_finding(file, _))
 }
 
-fn get_long_name_finding(
+fn is_long_public_name(
   definition: Definition(Function),
   max_length: Int,
-) -> Result(Finding, Nil) {
-  let Definition(definition: function, ..) = definition
-  case function.publicity, string.length(function.name) > max_length {
-    Public, True -> Ok(Finding(function.location, "shorten the function name"))
-    _, _ -> Error(Nil)
-  }
+) -> Bool {
+  let function = definition.definition
+  function.publicity == Public && string.length(function.name) > max_length
+}
+
+fn create_long_name_finding(
+  file: File,
+  definition: Definition(Function),
+) -> Finding {
+  create_finding(
+    file,
+    at: definition.definition.location,
+    message: "shorten the function name",
+  )
 }

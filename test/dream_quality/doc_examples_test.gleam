@@ -13,6 +13,7 @@ import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/packages.{create_package_with}
+import fixtures/rule_sets.{get_core_rules}
 import gleam/list
 import gleam/result
 import gleam/string
@@ -21,10 +22,10 @@ import snippets/doc/check_standards.{check_missing_rule}
 import snippets/doc/create_rule.{no_todo}
 import snippets/doc/describe_rule.{describe_rule}
 import snippets/doc/dream_error.{describe_missing_file}
+import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/few_modules.{few_modules}
 import snippets/doc/lint_copy.{get_offense_paths}
 import snippets/doc/lint_package.{lint_with_context}
-import snippets/doc/lint_source.{lint_source}
 import snippets/doc/list_settings.{list_settings}
 import snippets/doc/max_lines.{max_lines}
 import snippets/doc/no_dev_modules.{no_dev_modules}
@@ -32,7 +33,6 @@ import snippets/doc/pick_rules.{get_rules}
 import snippets/doc/positions.{get_positions}
 import snippets/doc/rule_copy.{get_parameter_rules}
 import snippets/doc/rule_run_settings.{get_rule_run_settings}
-import snippets/doc/run_src.{run_src}
 import snippets/doc/standards_settings.{get_standards_settings}
 import snippets/doc/strict_standards.{get_strict_standards}
 
@@ -213,7 +213,22 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("reading a rule", [
-      it("describes a rule with its name, description and link", fn() {
+      it("describes a rule with its why and its link", fn() {
+        // Arrange
+        let rule = no_nested_case_of_the_team()
+
+        // Act
+        let result = describe_rule(rule)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Lint.NoNestedCase: Factor a nested case into a helper. A named function says what the inner choice is about. See https://example.com/standards#nested-case",
+        )
+        |> or_fail_with("Expected the why and the link after the description")
+      }),
+      it("describes a rule with no why and no link by its description", fn() {
         // Arrange
         let rule = no_todo()
 
@@ -223,10 +238,8 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(
-          "Team.NoTodo: A module holds no TODO. See https://example.com/standards#no-todo",
-        )
-        |> or_fail_with("Expected the one-line description")
+        |> be_equal("Team.NoTodo: A module holds no TODO. ")
+        |> or_fail_with("Expected no text for the missing why and link")
       }),
       it("reads back the copy for the tests as a warning on the tests", fn() {
         // Arrange
@@ -343,7 +356,6 @@ pub fn tests() -> TestSuite {
           [
             "Lint.NoNestedCase",
             "Lint.NoErrorDiscard",
-            "Naming.NoModulePrefix",
             "Functions.FewParameters",
           ],
           ["src"],
@@ -380,28 +392,6 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("running the rules", [
-      it("lints source that is not in a file", fn() {
-        // Arrange and act
-        let result =
-          lint_source(nested_source) |> result.map(list.map(_, get_rule))
-
-        // Assert
-        result
-        |> should
-        |> be_ok()
-        |> be_equal(["Lint.NoNestedCase"])
-        |> or_fail_with("Expected the nested case")
-      }),
-      it("returns the parse error for source that does not parse", fn() {
-        // Arrange and act
-        let result = lint_source("pub fn (") |> result.is_error
-
-        // Assert
-        result
-        |> should
-        |> be_equal(True)
-        |> or_fail_with("Expected a parse error")
-      }),
       it("reports the offenses of a copy at the path of the original", fn() {
         // Arrange
         let root =
@@ -456,22 +446,12 @@ pub fn tests() -> TestSuite {
         |> be_equal([["Lint.NoNestedCase"], []])
         |> or_fail_with("Expected an offense only in the checked file")
       }),
-      it("runs the command with the parameter rule over src", fn() {
-        // Arrange and act
-        let result = run_src().exit_code
-
-        // Assert
-        result
-        |> should
-        |> be_equal(0)
-        |> or_fail_with("Expected the src of this package to be clean")
-      }),
     ]),
   ])
 }
 
 fn get_rules_default() -> List(Rule) {
-  dream_quality.default_rules()
+  get_core_rules()
 }
 
 fn get_rule(offense: Offense) -> String {

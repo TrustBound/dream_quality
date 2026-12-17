@@ -3,21 +3,24 @@
 //// working fails here.
 
 import dream_quality.{
-  type Offense, type Rule, byte_to_position, default_rules, few_parameters,
-  run_rules_on_file, run_rules_on_file_at,
+  type LintReport, type Offense, type Rule, byte_to_position, run_rules_on_file,
+  run_rules_on_file_at, validate_rules,
 }
-import dream_quality/cli.{CliOutcome}
+import dream_quality/internal/cli.{CliOutcome}
+import dream_quality/rules/code.{few_parameters}
 import dream_quality/severity.{Warn}
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/packages.{create_package_with}
+import fixtures/rule_sets.{get_core_rules}
 import gleam/list
+import gleam/result
 import snippets/custom_rule.{long_function_name}
 import snippets/lint_one_file.{get_rule_names_in_file}
-import snippets/read_json.{get_offense_rules}
+import snippets/no_float_total.{no_float_total}
 import snippets/rule_copies.{get_standards_with_copies}
-import snippets/team_command.{run_team_rules}
+import snippets/team_command.{get_team_standards}
 
 const nested_source =
   "pub fn grade(score: Int) -> String {
@@ -163,6 +166,87 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected an error for the missing file")
       }),
     ]),
+    group("the rule of a team", [
+      it("reports a total that is a Float", fn() {
+        // Arrange
+        let root =
+          create_package_with("snippet-float-total", [
+            #(
+              "src/cart.gleam",
+              "pub type Cart {\n  Cart(id: Int, total: Float)\n}\n",
+            ),
+          ])
+
+        // Act
+        let result =
+          run_rules_on_file(root <> "/src/cart.gleam", [no_float_total()])
+          |> result.map(get_messages)
+
+        // Assert
+        result
+        |> should
+        |> be_ok()
+        |> be_equal(["Cart has a total that is a Float"])
+        |> or_fail_with("Expected the Float total")
+      }),
+      it("does not report a total that is a Float of another module", fn() {
+        // Arrange
+        let root =
+          create_package_with("snippet-float-other", [
+            #(
+              "src/cart.gleam",
+              "pub type Cart {\n  Cart(total: money.Float)\n}\n",
+            ),
+          ])
+
+        // Act
+        let result =
+          run_rules_on_file(root <> "/src/cart.gleam", [no_float_total()])
+          |> result.map(get_messages)
+
+        // Assert
+        result
+        |> should
+        |> be_ok()
+        |> be_equal([])
+        |> or_fail_with("Expected the qualified type to be another type")
+      }),
+      it("does not report a Float field with another name", fn() {
+        // Arrange
+        let root =
+          create_package_with("snippet-float-name", [
+            #(
+              "src/cart.gleam",
+              "pub type Cart {\n  Cart(weight: Float, total: Int)\n}\n",
+            ),
+          ])
+
+        // Act
+        let result =
+          run_rules_on_file(root <> "/src/cart.gleam", [no_float_total()])
+          |> result.map(get_messages)
+
+        // Assert
+        result
+        |> should
+        |> be_ok()
+        |> be_equal([])
+        |> or_fail_with("Expected only a field named total to count")
+      }),
+      it("passes the check of its own example", fn() {
+        // Arrange
+        let rules = [no_float_total()]
+
+        // Act
+        let result = validate_rules(rules)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected the example to agree with the check")
+      }),
+    ]),
     group("a custom rule", [
       it("flags a public function name longer than the most as a warning", fn() {
         // Arrange
@@ -255,88 +339,50 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("a package's own standards", [
-      it("runs the team's rules with their settings beside the defaults", fn() {
-        // Arrange
-        let root =
-          create_package_with("snippet-package-rule", [
-            #(
-              "src/app.gleam",
-              "pub fn app_name(a: Int, b: Int, c: Int) -> Int {\n  a + b + c\n}\n",
-            ),
-            #("src/grade.gleam", nested_source),
-            #("src/report.gleam", "pub fn get_one() -> Int {\n  1\n}\n"),
-            #("test/report_test.gleam", "pub fn get_one() -> Int {\n  1\n}\n"),
-            #("test/grade_test.gleam", "pub fn get_one() -> Int {\n  1\n}\n"),
-            #("test/fixtures/broken.gleam", "pub fn broken( {\n"),
-          ])
+      it(
+        "runs the general rules and the team's own rule with their settings",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("snippet-package-rule", [
+              #(
+                "src/app.gleam",
+                "pub fn app_name(a: Int, b: Int, c: Int) -> Int {\n  a + b + c\n}\n",
+              ),
+              #("src/grade.gleam", nested_source),
+              #("src/report.gleam", "pub fn get_one() -> Int {\n  1\n}\n"),
+              #("test/report_test.gleam", "pub fn get_one() -> Int {\n  1\n}\n"),
+              #("test/grade_test.gleam", "pub fn get_one() -> Int {\n  1\n}\n"),
+              #("test/fixtures/broken.gleam", "pub fn broken( {\n"),
+            ])
 
-        // Act
-        let result = run_team_rules([root])
+          // Act
+          let result = cli.run_with([root], get_team_standards())
 
-        // Assert
-        result
-        |> should
-        |> be_equal(CliOutcome(
-          exit_code: 1,
-          output: root
-            <> "/src/app.gleam:1:1: [Functions.FewParameters: error] app_name has 3 parameters without a label, the most is 2: label them, or take a record\n"
-            <> root
-            <> "/src/app.gleam:1:1: [Team.TestedModule: warn] no test module for this module\n"
-            <> root
-            <> "/src/app.gleam:1:1: [Naming.NoModulePrefix: warn] the function name starts with the module name app: remove it, or name the module after its subject\n"
-            <> root
-            <> "/src/grade.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-            <> "4 offense(s)",
-        ))
-        |> or_fail_with(
-          "Expected the team's rules, the warning, and the fixture left out",
-        )
-      }),
-    ]),
-    group("reading the JSON form", [
-      it("reads the rule of each offense", fn() {
-        // Arrange
-        let root =
-          create_package_with("snippet-json", [
-            #("src/grade.gleam", nested_source),
-            #(
-              "src/grade_more.gleam",
-              "pub fn grade_more_names() -> Int {\n  1\n}\n",
-            ),
-          ])
-
-        // Act
-        let result = get_offense_rules(root)
-
-        // Assert
-        result
-        |> should
-        |> be_ok()
-        |> be_equal(["Lint.NoNestedCase", "Naming.NoModulePrefix"])
-        |> or_fail_with("Expected both offenses, in path order")
-      }),
-      it("reads no offense when the path does not exist", fn() {
-        // Arrange
-        let path = "build/no-such-snippet-folder"
-
-        // Act
-        let result = get_offense_rules(path)
-
-        // Assert
-        result
-        |> should
-        |> be_ok()
-        |> be_equal([])
-        |> or_fail_with(
-          "Expected the JSON form with a diagnostic and no offense",
-        )
-      }),
+          // Assert
+          result
+          |> should
+          |> be_equal(CliOutcome(
+            exit_code: 1,
+            output: root
+              <> "/src/app.gleam:1:1: [Functions.FewParameters: error] app_name has 3 parameters without a label, the most is 2: label them, or take a record\n"
+              <> root
+              <> "/src/app.gleam:1:1: [Naming.NoModulePrefix: warn] the function name starts with the module name app: remove it, or name the module after its subject\n"
+              <> root
+              <> "/src/grade.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
+              <> "3 offense(s)",
+          ))
+          |> or_fail_with(
+            "Expected the rules, the warning, and the fixture left out",
+          )
+        },
+      ),
     ]),
   ])
 }
 
 fn get_rules_and_lines(name: String) -> List(#(String, Int)) {
-  get_rules_and_lines_with(name, default_rules())
+  get_rules_and_lines_with(name, get_core_rules())
 }
 
 fn get_rules_and_lines_with(
@@ -356,4 +402,12 @@ fn get_rules_and_lines_with(
 fn get_rule_and_line(offense: Offense, source: String) -> #(String, Int) {
   let #(line, _column) = byte_to_position(source, offense.span.start)
   #(offense.rule, line)
+}
+
+fn get_messages(report: LintReport) -> List(String) {
+  list.map(report.offenses, get_message)
+}
+
+fn get_message(offense: Offense) -> String {
+  offense.message
 }

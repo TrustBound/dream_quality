@@ -3,7 +3,7 @@
 //// claim from both sides: wrong code that looks right must give a report,
 //// and correct code that looks wrong must give none.
 
-import dream_quality.{no_error_discard}
+import dream_quality/rules/code.{no_error_discard}
 import dream_test/matchers.{
   be_empty, be_equal, have_length, or_fail_with, should,
 }

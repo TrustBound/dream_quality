@@ -1,8 +1,7 @@
 import dream_quality.{
-  type FileFinding, type Files, type Rule, type Settings, AllFiles, FileFinding,
-  Finding, create_rule, get_files, set_allowed_scopes, set_scope,
+  type Files, type Finding, type Rule, type Settings, AllFiles, OnModules,
+  create_line_finding, create_rule, get_files, set_allowed_scopes, set_scope,
 }
-import glance.{Span}
 import gleam/list
 
 /// A rule that needs the whole package: it has at most 50 modules. One
@@ -11,24 +10,17 @@ pub fn few_modules() -> Rule {
   create_rule(
     name: "Team.FewModules",
     description: "The package has at most 50 modules.",
-    standards_url: "https://example.com/standards#few-modules",
-    check: get_module_count_findings,
+    check: OnModules(find_too_many_modules),
   )
   |> set_scope(AllFiles)
   |> set_allowed_scopes([AllFiles])
 }
 
-fn get_module_count_findings(
-  files: Files,
-  _settings: Settings,
-) -> List(FileFinding) {
+fn find_too_many_modules(files: Files, _settings: Settings) -> List(Finding) {
   let modules = get_files(files)
   case list.length(modules) > 50, modules {
     True, [first, ..] -> [
-      FileFinding(
-        file: first,
-        finding: Finding(span: Span(start: 0, end: 0), message: "split it"),
-      ),
+      create_line_finding(first, line: 1, message: "split the package"),
     ]
     _, _ -> []
   }

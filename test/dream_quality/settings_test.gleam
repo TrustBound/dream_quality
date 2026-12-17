@@ -9,10 +9,11 @@
 
 import dream_quality.{
   AllFiles, DuplicateRule, EachFile, InvalidRuleName, NoRuleToSet,
-  ScopeNotAllowed, SettingBelowMinimum, default_rules, few_parameters,
-  no_module_prefix, no_nested_case, set_exclude, set_include, set_int, set_name,
-  set_scope, set_severity, validate_rules,
+  ScopeNotAllowed, SettingBelowMinimum, set_exclude, set_include, set_int,
+  set_name, set_scope, set_severity, validate_rules,
 }
+import dream_quality/rules/code.{few_parameters, no_nested_case}
+import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -20,6 +21,7 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/expected.{nested_source}
 import fixtures/packages.{create_package_with}
+import fixtures/rule_sets.{create_standards_with, get_core_rules}
 import fixtures/rules.{limit_rule, limit_setting, size_setting}
 import fixtures/snapshots
 import gleam/list
@@ -74,7 +76,7 @@ pub fn tests() -> TestSuite {
         let result =
           [root]
           |> should
-          |> run_cli_with(default_rules())
+          |> run_cli_with(get_core_rules())
 
         // Assert
         result
@@ -313,7 +315,7 @@ pub fn tests() -> TestSuite {
       }),
       it("is not one of the default rules", fn() {
         // Arrange
-        let rules = default_rules()
+        let rules = get_core_rules()
 
         // Act
         let names = list.map(rules, dream_quality.get_name)
@@ -389,8 +391,7 @@ pub fn tests() -> TestSuite {
           "Test.Limit: error, each file\n"
           <> "Names the values of its settings.\n"
           <> "size = 4: The size that the message names.\n"
-          <> "limit = 5: The limit that the message names.\n"
-          <> "https://example.com/standards#limit",
+          <> "limit = 5: The limit that the message names.",
         )
         |> or_fail_with("Expected each setting once, in the order first set")
       }),
@@ -426,9 +427,9 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "{\"schema_version\":3,\"rules\":["
-          <> "{\"name\":\"Functions.FewParameters\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[\"src/**\"],\"exclude\":[\"src/gen/**\"],\"settings\":{\"max_unlabelled\":0},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/reference/api-design.md#7-few-arguments\"},"
-          <> "{\"name\":\"Team.TestedModule\",\"severity\":\"warn\",\"scope\":\"all_files\",\"include\":[],\"exclude\":[],\"settings\":{},\"standards_url\":\"https://example.com/standards#tested-module\"}"
+          "{\"schema_version\":4,\"rules\":["
+          <> "{\"name\":\"Functions.FewParameters\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[\"src/**\"],\"exclude\":[\"src/gen/**\"],\"settings\":{\"max_unlabelled\":0},\"why\":null,\"link\":null},"
+          <> "{\"name\":\"Team.TestedModule\",\"severity\":\"warn\",\"scope\":\"all_files\",\"include\":[],\"exclude\":[],\"settings\":{},\"why\":null,\"link\":null}"
           <> "],\"diagnostics\":["
           <> "{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"Functions.FewParameters exclude pattern \\\"src/gen/**\\\" matches no file of the package\"},"
           <> "{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"Functions.FewParameters include pattern \\\"src/**\\\" matches no file of the package\"}"
@@ -580,7 +581,7 @@ pub fn tests() -> TestSuite {
             #("test/cart_test.gleam", three),
           ])
         let run =
-          standards.create_standards(default_rules())
+          create_standards_with(get_core_rules())
           |> standards.add_rule(
             few_parameters(max_unlabelled: 2) |> set_exclude(tests),
           )
@@ -606,7 +607,7 @@ pub fn tests() -> TestSuite {
         // Arrange: the parameter rule is not in the defaults, so there is
         // nothing to replace, and it must not be added without a word.
         let run =
-          standards.create_standards(default_rules())
+          create_standards_with(get_core_rules())
           |> standards.set_rule(few_parameters(max_unlabelled: 2))
 
         // Act
@@ -626,7 +627,7 @@ pub fn tests() -> TestSuite {
       it("does not add the rule that set_rule could not place", fn() {
         // Arrange
         let run =
-          standards.create_standards([no_nested_case(max_depth: 1)])
+          create_standards_with([no_nested_case(max_depth: 1)])
           |> standards.set_rule(no_module_prefix())
 
         // Act
@@ -646,7 +647,7 @@ pub fn tests() -> TestSuite {
         fn() {
           // Arrange
           let run =
-            standards.create_standards([no_nested_case(max_depth: 0)])
+            create_standards_with([no_nested_case(max_depth: 0)])
             |> standards.set_rule(no_module_prefix())
 
           // Act
@@ -672,7 +673,7 @@ pub fn tests() -> TestSuite {
       it("passes standards with no problem", fn() {
         // Arrange
         let run =
-          standards.create_standards(default_rules())
+          create_standards_with(get_core_rules())
           |> standards.set_rule(no_module_prefix() |> set_severity(Warn))
 
         // Act
@@ -689,7 +690,7 @@ pub fn tests() -> TestSuite {
         fn() {
           // Arrange
           let run =
-            standards.create_standards([])
+            create_standards_with([])
             |> standards.set_rule(no_module_prefix())
 
           // Act
@@ -898,7 +899,7 @@ pub fn tests() -> TestSuite {
       it("refuses a copy named like a built-in rule of the run", fn() {
         // Arrange
         let rules =
-          default_rules()
+          get_core_rules()
           |> list.append([no_module_prefix() |> set_name("Lint.NoNestedCase")])
 
         // Act
@@ -995,8 +996,7 @@ pub fn tests() -> TestSuite {
         |> be_equal(
           "ParameterCountInTests: error, each file\n"
           <> "A function with many parameters labels them, or takes a record.\n"
-          <> "max_unlabelled = 4: The most parameters without a label in one function.\n"
-          <> "https://github.com/TrustBound/dream/blob/main/docs/reference/api-design.md#7-few-arguments",
+          <> "max_unlabelled = 4: The most parameters without a label in one function.",
         )
         |> or_fail_with("Expected the copy under its own name")
       }),
@@ -1172,7 +1172,7 @@ pub fn tests() -> TestSuite {
           [root]
           |> should
           |> run_cli_with_standards(
-            standards.create_standards(default_rules())
+            create_standards_with(get_core_rules())
             |> standards.set_rule(
               no_nested_case(max_depth: 1) |> set_severity(Off),
             ),
@@ -1186,7 +1186,7 @@ pub fn tests() -> TestSuite {
       }),
       it("replaces a rule in its place and adds a new one at the end", fn() {
         // Arrange
-        let run = standards.create_standards(default_rules())
+        let run = create_standards_with(get_core_rules())
 
         // Act
         let names =
@@ -1214,7 +1214,7 @@ pub fn tests() -> TestSuite {
             #("src/grade.gleam", deep_source),
           ])
         let run =
-          standards.create_standards(default_rules())
+          create_standards_with(get_core_rules())
           |> standards.set_rule(no_nested_case(max_depth: 2))
 
         // Act

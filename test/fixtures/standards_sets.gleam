@@ -1,17 +1,18 @@
 //// The run settings that the command suites give `cli.run_with`, as Gleam
 //// values: what a package's own `main` would set.
 
-import dream_quality.{
-  default_rules, no_error_discard, no_module_prefix, set_exclude, set_severity,
-}
+import dream_quality.{set_exclude, set_severity}
+import dream_quality/rules/code.{no_error_discard}
+import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{type Standards}
+import fixtures/rule_sets.{create_standards_with, get_core_rules}
 
 /// The kitchen-sink run: the paths are `src`, the run leaves out
 /// whole_file.gleam, NoErrorDiscard is off, and NoModulePrefix is a
 /// warning that skips the named folder.
 pub fn get_kitchen_sink_standards() -> Standards {
-  standards.create_standards(default_rules())
+  create_standards_with(get_core_rules())
   |> standards.set_rule(no_error_discard() |> set_severity(Off))
   |> standards.set_rule(
     no_module_prefix()
@@ -25,7 +26,7 @@ pub fn get_kitchen_sink_standards() -> Standards {
 /// The default rules with NoModulePrefix a warning; `warn_fails` says
 /// whether the warning fails the run.
 pub fn get_warning_standards(warn_fails: Bool) -> Standards {
-  standards.create_standards(default_rules())
+  create_standards_with(get_core_rules())
   |> standards.set_rule(no_module_prefix() |> set_severity(Warn))
   |> standards.set_warn_fails(warn_fails)
 }
@@ -33,6 +34,6 @@ pub fn get_warning_standards(warn_fails: Bool) -> Standards {
 /// The default rules, with the run leaving out the files that the patterns
 /// match.
 pub fn get_excluding_standards(patterns: List(String)) -> Standards {
-  standards.create_standards(default_rules())
+  create_standards_with(get_core_rules())
   |> standards.set_exclude(patterns)
 }

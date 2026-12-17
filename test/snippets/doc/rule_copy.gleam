@@ -1,6 +1,7 @@
 import dream_quality.{
-  type Rule, few_parameters, set_exclude, set_include, set_name, set_severity,
+  type Rule, set_exclude, set_include, set_name, set_severity,
 }
+import dream_quality/rules/code.{few_parameters}
 import dream_quality/severity.{Warn}
 
 /// Two copies of one rule: at most 2 parameters without a label outside

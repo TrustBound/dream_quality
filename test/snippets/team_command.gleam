@@ -1,32 +1,30 @@
-import dream_quality.{
-  default_rules, few_parameters, no_module_prefix, set_severity,
+import dream_quality.{set_severity}
+import dream_quality/command.{run_command}
+import dream_quality/rules/code.{
+  few_parameters, no_error_discard, no_nested_case,
 }
-import dream_quality/cli.{type CliOutcome}
+import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/severity.{Warn}
 import dream_quality/standards.{
-  type Standards, add_rule, create_standards, set_exclude, set_rule,
+  type Standards, add_rule, create_standards, set_exclude,
 }
-import snippets/all_files_rule.{tested_module}
+import snippets/no_float_total.{no_float_total}
 
-/// The package's own command: `gleam run -m team_standards`. It runs the
-/// team's standards, prints the report, and exits with the code of the run.
+/// The command of the package: `gleam run -m our_standards`. It runs the
+/// standards of the team, prints the report, and exits with the code of
+/// the run.
 pub fn main() -> Nil {
-  cli.run_command(get_team_standards())
+  run_command(get_team_standards())
 }
 
-/// The same run as a function, for a test: the outcome holds the exit code
-/// and the output.
-pub fn run_team_rules(arguments: List(String)) -> CliOutcome {
-  cli.run_with(arguments, get_team_standards())
-}
-
-/// The default rules with one of them made a warning, the parameter rule
-/// and the team's own rule added, and the fixtures left out of the package.
-/// `set_rule` changes a rule that is there; `add_rule` adds a new one.
-fn get_team_standards() -> Standards {
-  create_standards(default_rules())
-  |> set_rule(no_module_prefix() |> set_severity(Warn))
+/// Four general rules, one of them as a warning, a rule of the team, and
+/// the fixtures left out of the package.
+pub fn get_team_standards() -> Standards {
+  create_standards()
+  |> add_rule(no_nested_case(max_depth: 1))
+  |> add_rule(no_error_discard())
+  |> add_rule(no_module_prefix() |> set_severity(Warn))
   |> add_rule(few_parameters(max_unlabelled: 2))
-  |> add_rule(tested_module())
+  |> add_rule(no_float_total())
   |> set_exclude(["test/fixtures/**"])
 }

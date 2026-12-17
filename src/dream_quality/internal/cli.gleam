@@ -11,11 +11,12 @@
 
 import dream_errors.{type Error as DreamError, cause, message}
 import dream_quality.{
-  type FileOutcome, type Offense, type PackageFile, type Rule, type RuleProblem,
-  type Scope, type SettingValue, type StandardsError, AllFiles, CheckedFile,
-  ContextFile, DuplicateRule, EachFile, FileUnreadable, IntValue,
-  InvalidRuleName, NoRuleToSet, ScopeNotAllowed, SettingBelowMinimum,
-  SourceUnparseable, byte_to_position, default_rules,
+  type FileOutcome, type Offense, type PackageFile, type QualityError, type Rule,
+  type RuleProblem, type Scope, type SettingValue, AllFiles,
+  BadExampleNotReported, CheckedFile, ContextFile, DuplicateRule, EachFile,
+  ExampleUnparseable, FileUnreadable, GoodExampleReported, IntValue,
+  InvalidRuleName, NoRuleToSet, PlaceOutsideFile, ScopeNotAllowed,
+  SettingBelowMinimum, SourceUnparseable, byte_to_position,
 }
 import dream_quality/internal/discovery
 import dream_quality/internal/glob
@@ -37,8 +38,9 @@ import simplifile
 /// each diagnostic a line and a column, null when it has no place, and each
 /// offense the link to its standard, null for a nolint offense. Version 3
 /// adds the rules of the run, each with its severity, scope, files and
-/// settings.
-pub const json_schema_version = 3
+/// settings. Version 4 replaces `standards_url` with `link`, null when the
+/// rule has none, and gives each rule its `why`, null when it has none.
+pub const json_schema_version = 4
 
 /// One run's result: the process exit code and the output to print.
 pub type CliOutcome {
@@ -80,7 +82,7 @@ type Located {
     rule: String,
     severity: Severity,
     message: String,
-    standards_url: Option(String),
+    link: Option(String),
   )
 }
 
@@ -104,67 +106,16 @@ type LintRun {
 /// control, not source.
 const skipped_directories = ["build", "ebin", "gen", "_build", ".git", "deps"]
 
-/// Runs the command line with the default rules over the arguments.
-///
-/// Returns a `CliOutcome` with the exit code and the output, and prints
-/// nothing. `--json` gives the JSON form, and `--help` or `-h` gives the
-/// usage. `--` ends the flags, and each argument after it is a path. Without
-/// `--`, the flags are the tool's own and every other argument is a path.
-///
-/// ### Read the rule of each offense <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/read_json.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/cli
-/// import gleam/dynamic/decode
-/// import gleam/json
-///
-/// /// Runs the command line with `--json` and reads the rule of each offense
-/// /// from the JSON form.
-/// pub fn get_offense_rules(
-///   path: String,
-/// ) -> Result(List(String), json.DecodeError) {
-///   let outcome = cli.run(["--json", path])
-///   let rule = decode.at(["rule"], decode.string)
-///   json.parse(outcome.output, decode.at(["offenses"], decode.list(rule)))
-/// }
-/// ```
-pub fn run(arguments: List(String)) -> CliOutcome {
-  run_with(arguments, standards.create_standards(default_rules()))
-}
-
 /// Runs the command line over the arguments with the rules and the settings
-/// of `standards`.
+/// of `standards`, and returns the exit code and the output. It prints
+/// nothing. `command.run_command` prints the output and halts with the exit
+/// code.
 ///
-/// Returns a `CliOutcome` with the exit code and the output, and prints
-/// nothing. `run` is this function with the default rules. A package's own
-/// rules run the same way, with the same output, checks and exit codes.
-///
-/// Before it reads a file, the run checks the rules. Two rules with the same
-/// name, a setting out of range, or a scope that the rule does not allow is
-/// a diagnostic with exit code 2. A path pattern that matches no file of the
-/// package is a diagnostic too. When a rule with the scope `AllFiles` is on,
+/// Before it reads a file, the run checks the rules, and it stops with exit
+/// code 2 when no rule is on. When a rule with the scope `AllFiles` is on,
 /// the run reads every Gleam file of the package that the `exclude` of the
-/// run does not cover, so the rule sees the whole package. The paths of the
-/// run choose only which files report offenses. A file of the package that
-/// cannot be read or parsed is a diagnostic, and the `AllFiles` rules do not
-/// run.
-///
-/// ### Run your own standards in a test <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/run_src.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality.{default_rules, few_parameters}
-/// import dream_quality/cli.{type CliOutcome}
-/// import dream_quality/standards.{add_rule, create_standards}
-///
-/// /// Runs the default rules and the parameter rule over `src`, as a test of
-/// /// a package's own command can.
-/// pub fn run_src() -> CliOutcome {
-///   let standards =
-///     create_standards(default_rules())
-///     |> add_rule(few_parameters(max_unlabelled: 2))
-///   cli.run_with(["src"], standards)
-/// }
-/// ```
+/// run does not cover. The paths of the run choose only which files report
+/// offenses.
 pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
   let rules = standards.get_rules(standards)
   case parse_arguments(arguments) {
@@ -177,52 +128,6 @@ pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
   }
 }
 
-/// Runs the whole command with the rules and the settings of `standards`.
-///
-/// Returns nothing. It reads the plain arguments, runs `run_with`, prints
-/// the output, and halts with the exit code. A package with rules of its own
-/// calls it from its own `main`. `gleam run -m dream_quality` is this
-/// function with the default rules.
-///
-/// ### Your own command <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/team_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality.{
-///   default_rules, few_parameters, no_module_prefix, set_severity,
-/// }
-/// import dream_quality/cli.{type CliOutcome}
-/// import dream_quality/severity.{Warn}
-/// import dream_quality/standards.{
-///   type Standards, add_rule, create_standards, set_exclude, set_rule,
-/// }
-/// import snippets/all_files_rule.{tested_module}
-///
-/// /// The package's own command: `gleam run -m team_standards`. It runs the
-/// /// team's standards, prints the report, and exits with the code of the run.
-/// pub fn main() -> Nil {
-///   cli.run_command(get_team_standards())
-/// }
-///
-/// /// The same run as a function, for a test: the outcome holds the exit code
-/// /// and the output.
-/// pub fn run_team_rules(arguments: List(String)) -> CliOutcome {
-///   cli.run_with(arguments, get_team_standards())
-/// }
-///
-/// /// The default rules with one of them made a warning, the parameter rule
-/// /// and the team's own rule added, and the fixtures left out of the package.
-/// /// `set_rule` changes a rule that is there; `add_rule` adds a new one.
-/// fn get_team_standards() -> Standards {
-///   create_standards(default_rules())
-///   |> set_rule(no_module_prefix() |> set_severity(Warn))
-///   |> add_rule(few_parameters(max_unlabelled: 2))
-///   |> add_rule(tested_module())
-///   |> set_exclude(["test/fixtures/**"])
-/// }
-/// ```
-@external(erlang, "dream_quality_main", "run_command")
-pub fn run_command(standards: Standards) -> Nil
-
 /// The usage text: what the tool takes and what its exit codes mean.
 fn format_help() -> String {
   "dream_quality — a linter for any team's coding standards in Gleam.\n"
@@ -231,7 +136,7 @@ fn format_help() -> String {
   <> "\n"
   <> "Options:\n"
   <> "  --json          Emit the JSON form: schema version, diagnostics, and offenses.\n"
-  <> "  --explain RULE  Show what a rule checks and the standard it enforces.\n"
+  <> "  --explain RULE  Show what a rule checks, its settings, its why and its link.\n"
   <> "  --help          Show this help. -h is a synonym.\n"
   <> "  --              End the options; every argument after it is a path.\n"
   <> "\n"
@@ -242,7 +147,7 @@ fn format_help() -> String {
   <> "Exit codes:\n"
   <> "  0  clean, or only warnings with warn_fails off\n"
   <> "  1  offenses, or warnings with warn_fails on\n"
-  <> "  2  a rule or path problem, or an I/O or parse failure\n"
+  <> "  2  no rule is on, a rule or path problem, or an I/O or parse failure\n"
 }
 
 /// The argument error in the form the command line asked for: JSON when
@@ -366,7 +271,7 @@ fn format_rule(rule: Rule) -> String {
     list.map(dream_quality.get_setting_values(rule), format_setting),
     format_patterns("include", dream_quality.get_include(rule)),
     format_patterns("exclude", dream_quality.get_exclude(rule)),
-    [dream_quality.get_standards_url(rule)],
+    option.values([dream_quality.get_why(rule), dream_quality.get_link(rule)]),
   ]
   |> list.flatten
   |> string.join("\n")
@@ -400,9 +305,11 @@ fn run_checked(
   standards standards: Standards,
   rules rules: List(Rule),
 ) -> CliOutcome {
-  case standards.validate_standards(standards) {
-    Ok(Nil) -> run_discovered(parsed, standards, rules)
-    Error(problems) ->
+  case standards.validate_standards(standards), list.any(rules, is_on) {
+    Ok(Nil), True -> run_discovered(parsed, standards, rules)
+    Ok(Nil), False ->
+      create_outcome(parsed.json, False, rules, [no_rule_diagnostic], [])
+    Error(problems), _ ->
       create_outcome(
         parsed.json,
         False,
@@ -411,6 +318,18 @@ fn run_checked(
         [],
       )
   }
+}
+
+/// A run with no rule that is on checks nothing, so it must not look clean.
+const no_rule_diagnostic =
+  Diagnostic(
+    path: "",
+    place: None,
+    message: "No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.",
+  )
+
+fn is_on(rule: Rule) -> Bool {
+  dream_quality.get_severity(rule) != severity.Off
 }
 
 fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
@@ -439,6 +358,18 @@ fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
       <> " to replace: add a new rule or a copy with add_rule"
     ScopeNotAllowed(rule:, scope:) ->
       rule <> " does not allow the scope " <> format_scope(scope)
+    ExampleUnparseable(rule:, path:) ->
+      rule <> ": the example " <> path <> " does not parse"
+    BadExampleNotReported(rule:, path:) ->
+      rule
+      <> " finds nothing in the bad source of its example "
+      <> path
+      <> ": correct the check or the example"
+    GoodExampleReported(rule:, path:) ->
+      rule
+      <> " reports the good source of its example "
+      <> path
+      <> ": correct the check or the example"
   }
   Diagnostic(path: "", place: None, message: message)
 }
@@ -1026,14 +957,14 @@ fn offense_to_located(
     rule: offense.rule,
     severity: offense.severity,
     message: offense.message,
-    standards_url: get_standards_url(rules, offense.rule),
+    link: get_link(rules, offense.rule),
   )
 }
 
-fn get_standards_url(rules: List(Rule), name: String) -> Option(String) {
+fn get_link(rules: List(Rule), name: String) -> Option(String) {
   list.find(rules, has_name(_, name))
   |> option.from_result
-  |> option.map(dream_quality.get_standards_url)
+  |> option.then(dream_quality.get_link)
 }
 
 fn format_severity(chosen: Severity) -> String {
@@ -1049,7 +980,7 @@ fn format_severity(chosen: Severity) -> String {
 /// the offenses of the same file. Every error the engine returns carries
 /// its cause, and the shared error's own message is the fallback.
 fn format_lint_error(
-  error: DreamError(StandardsError),
+  error: DreamError(QualityError),
   path: String,
 ) -> Diagnostic {
   cause(error)
@@ -1057,7 +988,7 @@ fn format_lint_error(
   |> option.unwrap(Diagnostic(path: path, place: None, message: message(error)))
 }
 
-fn format_standards_error(error: StandardsError, path: String) -> Diagnostic {
+fn format_standards_error(error: QualityError, path: String) -> Diagnostic {
   case error {
     FileUnreadable(cause:, ..) -> create_read_diagnostic(path, cause)
     SourceUnparseable(line:, column:, cause:, ..) ->
@@ -1065,6 +996,13 @@ fn format_standards_error(error: StandardsError, path: String) -> Diagnostic {
         path: path,
         place: Some(Place(line:, column:)),
         message: "could not parse: " <> format_parse_error(cause),
+      )
+    PlaceOutsideFile(rule:, ..) ->
+      Diagnostic(
+        path: path,
+        place: None,
+        message: rule
+          <> " reported a place that is not in the file: correct the check of the rule",
       )
   }
 }
@@ -1229,7 +1167,8 @@ fn rule_to_json(rule: Rule) -> json.Json {
         setting_to_json,
       )),
     ),
-    #("standards_url", json.string(dream_quality.get_standards_url(rule))),
+    #("why", json.nullable(dream_quality.get_why(rule), json.string)),
+    #("link", json.nullable(dream_quality.get_link(rule), json.string)),
   ])
 }
 
@@ -1280,6 +1219,6 @@ fn located_to_json(item: Located) -> json.Json {
     #("rule", json.string(item.rule)),
     #("severity", json.string(format_severity(item.severity))),
     #("message", json.string(item.message)),
-    #("standards_url", json.nullable(item.standards_url, json.string)),
+    #("link", json.nullable(item.link, json.string)),
   ])
 }

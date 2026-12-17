@@ -2,15 +2,18 @@
 //// with a gleam.toml, one package for each run. The paths and patterns of
 //// the run's standards are relative to that folder.
 
-import dream_quality.{default_rules, set_include}
+import dream_quality.{set_include, set_severity}
+import dream_quality/severity.{Off}
 import dream_quality/standards
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/expected.{format_nested_offense, nested_source, no_offenses}
 import fixtures/packages.{create_package_with}
+import fixtures/rule_sets.{create_standards_with, get_core_rules}
 import fixtures/rules.{always_offending_rule}
 import fixtures/standards_sets.{get_excluding_standards}
+import gleam/list
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
 import matchers/run_cli_with.{run_cli_with_standards}
@@ -179,7 +182,7 @@ pub fn tests() -> TestSuite {
           #("test/grade.gleam", nested_source),
         ])
       let run =
-        standards.create_standards(default_rules())
+        create_standards_with(get_core_rules())
         |> standards.set_paths(["src"])
 
       // Act
@@ -198,11 +201,14 @@ pub fn tests() -> TestSuite {
     }),
     it("lints the whole package when the standards set no paths", fn() {
       // Arrange: no command-line path either, so the package is the one
-      // around the current directory, this repo. Only one file reports.
+      // around the current directory, this repo. Only one file reports. The
+      // core rules are in the run but off, so the nolint comments of the
+      // repo name known rules.
       let run =
-        standards.create_standards([
+        create_standards_with([
           always_offending_rule()
-          |> set_include(["src/dream_quality/severity.gleam"]),
+            |> set_include(["src/dream_quality/severity.gleam"]),
+          ..list.map(get_core_rules(), set_severity(_, Off))
         ])
         |> standards.set_paths([])
         |> standards.set_exclude([

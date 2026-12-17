@@ -73,7 +73,7 @@ jobs:
         run: gleam test
 
       - name: Run the tool on its own code
-        run: gleam dev
+        run: gleam run -m our_standards
 
       - name: Check docs code blocks against tested snippets
         run: gleam run -m dream_snippets

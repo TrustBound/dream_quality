@@ -5,11 +5,11 @@
 
 import dream_errors.{type Error as DreamError}
 import dream_quality.{
-  type FileOutcome, type LintReport, type PackageFile, type StandardsError,
-  AllFiles, CheckedFile, ContextFile, EachFile, default_rules, no_nested_case,
-  run_rules, run_rules_on_file, run_rules_on_package, set_exclude, set_scope,
-  set_severity,
+  type FileOutcome, type LintReport, type PackageFile, type QualityError,
+  AllFiles, CheckedFile, ContextFile, EachFile, run_rules_on_file,
+  run_rules_on_package, set_exclude, set_scope, set_severity,
 }
+import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity
 import dream_quality/standards
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -18,6 +18,7 @@ import dream_test/unit.{describe, group, it}
 import fixtures/expected.{nested_source}
 import fixtures/outcomes.{format_outcomes}
 import fixtures/packages.{create_package_with}
+import fixtures/rule_sets.{create_standards_with, get_core_rules}
 import fixtures/rules.{
   every_module_rule, module_names_rule, unimported_module_rule,
 }
@@ -163,7 +164,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let outcomes =
-          run_rules_on_package(files, [every_module_rule(), ..default_rules()])
+          run_rules_on_package(files, [every_module_rule(), ..get_core_rules()])
 
         // Assert
         outcomes
@@ -375,7 +376,7 @@ pub fn tests() -> TestSuite {
           let files = [create_context_file(root, "src/a.gleam")]
 
           // Act
-          let outcomes = run_rules_on_package(files, default_rules())
+          let outcomes = run_rules_on_package(files, get_core_rules())
 
           // Assert
           outcomes
@@ -396,7 +397,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let outcomes =
-          run_rules_on_package(files, [every_module_rule(), ..default_rules()])
+          run_rules_on_package(files, [every_module_rule(), ..get_core_rules()])
 
         // Assert
         outcomes
@@ -459,10 +460,10 @@ pub fn tests() -> TestSuite {
         let files = [
           CheckedFile(read_path: path, report_path: path, skipped_rules: []),
         ]
-        let single = run_rules_on_file(path, default_rules())
+        let single = run_rules_on_file(path, get_core_rules())
 
         // Act
-        let outcomes = run_rules_on_package(files, default_rules())
+        let outcomes = run_rules_on_package(files, get_core_rules())
 
         // Assert
         outcomes
@@ -488,20 +489,6 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(Ok(["seen: " <> path]))
         |> or_fail_with("Expected the package of the one file")
-      }),
-      it("gives an all-files rule only the snapshot of a snapshot run", fn() {
-        // Arrange
-        let snapshot = snapshots.create_snapshot([plain_source])
-
-        // Act
-        let offenses = run_rules([every_module_rule()], snapshot)
-
-        // Assert
-        offenses
-        |> snapshots.offense_messages()
-        |> should
-        |> be_equal(["seen: test.gleam"])
-        |> or_fail_with("Expected the package of the one snapshot")
       }),
     ]),
     group("the command", [
@@ -616,7 +603,7 @@ pub fn tests() -> TestSuite {
           [root]
           |> should
           |> run_cli_with_standards(
-            standards.create_standards([tested_module()])
+            create_standards_with([tested_module()])
             |> standards.set_exclude(["test/**"]),
           )
 
@@ -671,7 +658,10 @@ pub fn tests() -> TestSuite {
         let result =
           [root]
           |> should
-          |> run_cli_with([tested_module() |> set_severity(severity.Off)])
+          |> run_cli_with([
+            tested_module() |> set_severity(severity.Off),
+            no_nested_case(max_depth: 1),
+          ])
 
         // Assert
         result
@@ -737,7 +727,7 @@ pub fn tests() -> TestSuite {
         let result =
           [root <> "/src/a.gleam"]
           |> should
-          |> run_cli_with(default_rules())
+          |> run_cli_with(get_core_rules())
 
         // Assert
         result
@@ -799,8 +789,7 @@ pub fn tests() -> TestSuite {
         |> output()
         |> be_equal(
           "Team.TestedModule: warn, all files\n"
-          <> "Every module under src has a test module under test.\n"
-          <> "https://example.com/standards#tested-module",
+          <> "Every module under src has a test module under test.",
         )
         |> or_fail_with("Expected the explanation of the team's rule")
       }),
@@ -946,13 +935,13 @@ fn create_context_file(root: String, path: String) -> PackageFile {
 
 fn get_report(
   outcome: FileOutcome,
-) -> Result(LintReport, DreamError(StandardsError)) {
+) -> Result(LintReport, DreamError(QualityError)) {
   outcome.report
 }
 
 fn get_messages(
-  result: Result(LintReport, DreamError(StandardsError)),
-) -> Result(List(String), DreamError(StandardsError)) {
+  result: Result(LintReport, DreamError(QualityError)),
+) -> Result(List(String), DreamError(QualityError)) {
   result.map(result, get_offense_messages)
 }
 

@@ -2,9 +2,10 @@
 //// test gives them.
 
 import dream_quality.{type Rule}
-import dream_quality/cli.{type CliOutcome}
+import dream_quality/internal/cli.{type CliOutcome}
 import dream_quality/standards.{type Standards}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
+import fixtures/rule_sets.{create_standards_with}
 
 /// Run the command over the arguments with `rules` in place of the default
 /// rules, and the default run settings. The chain goes on with the outcome.
@@ -23,7 +24,7 @@ pub fn run_cli_with(
   result: MatchResult(List(String)),
   rules: List(Rule),
 ) -> MatchResult(CliOutcome) {
-  run_cli_with_standards(result, standards.create_standards(rules))
+  run_cli_with_standards(result, create_standards_with(rules))
 }
 
 /// Run the command over the arguments with `standards`. The chain goes on
@@ -35,7 +36,7 @@ pub fn run_cli_with(
 /// [root]
 /// |> should
 /// |> run_cli_with_standards(
-///   create_standards(default_rules()) |> set_warn_fails(True),
+///   create_standards_with(get_core_rules()) |> set_warn_fails(True),
 /// )
 /// |> exit_code()
 /// |> be_equal(1)
