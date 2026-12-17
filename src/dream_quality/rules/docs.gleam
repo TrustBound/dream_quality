@@ -417,9 +417,12 @@ fn find_constructors_without_doc_in_file(file: File) -> List(Finding) {
 }
 
 fn has_public_constructors(definition: Definition(CustomType)) -> Bool {
-  definition.definition.publicity == Public
-  && !definition.definition.opaque_
-  && !has_internal_attribute(definition)
+  definition.definition.publicity == Public && is_open_type(definition)
+}
+
+/// A type that is not opaque, and not hidden with `@internal`.
+fn is_open_type(definition: Definition(CustomType)) -> Bool {
+  !definition.definition.opaque_ && !has_internal_attribute(definition)
 }
 
 fn find_constructors_without_doc_in_type(

@@ -127,11 +127,27 @@ fn get_named_alias_edits(
     |> any(could_be_named(_, module_name))
   let at = import_.location.end - get_utf8_byte_count(tail)
   let span = Span(at, import_.location.end)
-  case leaves_uses, ends_with(text, tail), clashes {
+  choose_alias_edits(
+    Edit(path: context.path, span:, text: ""),
+    leaves_uses:,
+    has_tail: ends_with(text, tail),
+    clashes:,
+  )
+}
+
+/// No edit when uses stay, an error when the text of the import is not in
+/// its plain form, else the removal, or ` as _` when the name clashes.
+fn choose_alias_edits(
+  removal: Edit,
+  leaves_uses leaves_uses: Bool,
+  has_tail has_tail: Bool,
+  clashes clashes: Bool,
+) -> Result(List(Edit), Nil) {
+  case leaves_uses, has_tail, clashes {
     True, _, _ -> Ok([])
     False, False, _ -> Error(Nil)
-    False, True, False -> Ok([Edit(path: context.path, span:, text: "")])
-    False, True, True -> Ok([Edit(path: context.path, span:, text: " as _")])
+    False, True, False -> Ok([removal])
+    False, True, True -> Ok([Edit(..removal, text: " as _")])
   }
 }
 

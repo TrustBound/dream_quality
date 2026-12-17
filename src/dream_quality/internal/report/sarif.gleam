@@ -456,10 +456,23 @@ fn encode_byte(byte: Int) -> String {
 
 /// Letters, digits, `-`, `.`, `_`, `~` and `/` stay as they are.
 fn is_kept_byte(byte: Int) -> Bool {
-  { byte >= 0x41 && byte <= 0x5A }
-  || { byte >= 0x61 && byte <= 0x7A }
-  || { byte >= 0x30 && byte <= 0x39 }
+  is_ascii_letter(byte) || is_digit_or_mark(byte)
+}
+
+/// A-Z or a-z.
+fn is_ascii_letter(byte: Int) -> Bool {
+  is_in_range(byte, low: 0x41, high: 0x5A)
+  || is_in_range(byte, low: 0x61, high: 0x7A)
+}
+
+/// 0-9, or one of - . _ ~ /.
+fn is_digit_or_mark(byte: Int) -> Bool {
+  is_in_range(byte, low: 0x30, high: 0x39)
   || contains([0x2D, 0x2E, 0x5F, 0x7E, 0x2F], byte)
+}
+
+fn is_in_range(byte: Int, low low: Int, high high: Int) -> Bool {
+  byte >= low && byte <= high
 }
 
 fn get_ascii(byte: Int) -> String {

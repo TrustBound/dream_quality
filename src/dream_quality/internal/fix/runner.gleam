@@ -203,11 +203,20 @@ fn get_report_fixes(report: LintReport) -> List(ProblemFix) {
 }
 
 fn is_allowed(candidate: ProblemFix, flags: FixFlags) -> Bool {
-  let safe = case candidate.fix.safety {
+  is_safe_enough(candidate, flags) && is_chosen_rule(candidate, flags)
+}
+
+/// A safe fix, or an unsafe fix with `--unsafe`.
+fn is_safe_enough(candidate: ProblemFix, flags: FixFlags) -> Bool {
+  case candidate.fix.safety {
     Safe -> True
     Unsafe(..) -> flags.unsafe
   }
-  safe && { flags.rules == [] || contains(flags.rules, candidate.problem.rule) }
+}
+
+/// Each rule with no `--rule`, else the rules that `--rule` names.
+fn is_chosen_rule(candidate: ProblemFix, flags: FixFlags) -> Bool {
+  flags.rules == [] || contains(flags.rules, candidate.problem.rule)
 }
 
 // --- The copy ---------------------------------------------------------------
@@ -362,7 +371,15 @@ fn check_result(
 /// of coverage or of a stack trace does. So the tests must pass.
 fn check_tests(run: FixRun, rounds: Rounds) -> Result(TestProof, FixError) {
   let test_module = run.copy <> "/test/" <> run.package <> "_test.gleam"
-  case rounds.made, is_file(test_module) {
+  choose_tests(rounds.made, found: is_file(test_module), run:)
+}
+
+fn choose_tests(
+  made: List(Made),
+  found found: Result(Bool, FileError),
+  run run: FixRun,
+) -> Result(TestProof, FixError) {
+  case made, found {
     [], _ -> Ok(NothingToTest)
     _, Ok(True) -> run_tests(run)
     _, _ -> Ok(NoTestModule)
@@ -393,7 +410,14 @@ fn check_same_code(run: FixRun, baseline: Baseline) -> Result(Nil, FixError) {
     |> filter(is_changed_module(_, baseline.code))
     |> map(get_module_name)
   use interface <- try(export_interface(run, "after"))
-  case changed, interface == baseline.interface {
+  judge_same_code(changed, same_interface: interface == baseline.interface)
+}
+
+fn judge_same_code(
+  changed: List(String),
+  same_interface same_interface: Bool,
+) -> Result(Nil, FixError) {
+  case changed, same_interface {
     [], True -> Ok(Nil)
     [], False -> Error(InterfaceChanged)
     _, _ -> Error(CodeChanged(changed))
@@ -488,14 +512,32 @@ fn run_rounds(
   let candidates =
     get_candidates(rounds.outcomes, run.flags)
     |> filter(is_open_candidate(_, rounds))
+  choose_round(candidates, run:, rounds:, round:)
+}
+
+/// Stops when no fix is left, fails after the last round, else runs the
+/// next round.
+fn choose_round(
+  candidates: List(ProblemFix),
+  run run: FixRun,
+  rounds rounds: Rounds,
+  round round: Int,
+) -> Result(Rounds, FixError) {
   case candidates, round > most_rounds {
     [], _ -> Ok(rounds)
     _, True -> Error(TooManyRounds)
-    _, False -> {
-      use rounds <- try(run_round(run, rounds, candidates))
-      run_rounds(run, rounds, round + 1)
-    }
+    _, False -> run_next_round(run, rounds:, candidates:, round:)
   }
+}
+
+fn run_next_round(
+  run: FixRun,
+  rounds rounds: Rounds,
+  candidates candidates: List(ProblemFix),
+  round round: Int,
+) -> Result(Rounds, FixError) {
+  use rounds <- try(run_round(run, rounds, candidates))
+  run_rounds(run, rounds, round + 1)
 }
 
 /// The formatter would change other lines of a file that is not formatted,
@@ -703,10 +745,20 @@ fn put_in_place(run: FixRun, path: String) -> Result(Nil, FixError) {
 }
 
 fn check_committed(run: FixRun, paths: List(String)) -> Result(Nil, FixError) {
-  case run.flags.allow_uncommitted || run.flags.show || paths == [] {
+  case skips_git_check(run, paths) {
     True -> Ok(Nil)
     False -> check_git_status(run, paths)
   }
+}
+
+/// With `--allow-uncommitted`, or when the run writes nothing, Git need
+/// not check the files.
+fn skips_git_check(run: FixRun, paths: List(String)) -> Bool {
+  run.flags.allow_uncommitted || writes_nothing(run, paths)
+}
+
+fn writes_nothing(run: FixRun, paths: List(String)) -> Bool {
+  run.flags.show || paths == []
 }
 
 fn check_git_status(run: FixRun, paths: List(String)) -> Result(Nil, FixError) {
@@ -716,6 +768,14 @@ fn check_git_status(run: FixRun, paths: List(String)) -> Result(Nil, FixError) {
       ["status", "--porcelain", "--ignored", "--", ..paths],
       run.root,
     )
+  judge_git_status(status, output:, paths:)
+}
+
+fn judge_git_status(
+  status: Int,
+  output output: String,
+  paths paths: List(String),
+) -> Result(Nil, FixError) {
   case status, trim(output) {
     0, "" -> Ok(Nil)
     0, _ -> Error(Uncommitted(filter(paths, is_named_in(_, output))))
@@ -738,7 +798,21 @@ fn format_made(
     format_count(length(rounds.made), "problem", "problems")
     <> " in "
     <> format_count(size(rounds.changed), "file", "files")
-  let head = case flags.show, rounds.made {
+  [
+    format_head(flags.show, made: rounds.made, count:),
+    ..map(rounds.made, format_one_made)
+  ]
+  |> append(format_held(rounds.held))
+  |> append(["", ..format_proof(rounds, proof)])
+  |> join("\n")
+}
+
+fn format_head(
+  show: Bool,
+  made made: List(Made),
+  count count: String,
+) -> String {
+  case show, made {
     _, [] -> "No fix was made."
     True, _ ->
       "The fixes of "
@@ -746,28 +820,29 @@ fn format_made(
       <> " pass each proof, and fix --show wrote nothing. Run fix without --show to write them:"
     False, _ -> "Fixed " <> count <> ":"
   }
-  [head, ..map(rounds.made, format_one_made)]
-  |> append(format_held(rounds.held))
-  |> append(["", ..format_proof(rounds, proof)])
-  |> join("\n")
 }
 
 fn format_proof(rounds: Rounds, proof: TestProof) -> List(String) {
-  let tests = case proof {
+  let proved =
+    "In a copy, the tool proved: the code compiles with no new warning,"
+    <> format_tests_clause(proof)
+    <> " the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make."
+  [proved, format_code_proof(rounds), ..format_test_notes(proof)]
+}
+
+fn format_tests_clause(proof: TestProof) -> String {
+  case proof {
     TestsPassed -> " the tests pass,"
     NoTestModule | NothingToTest -> ""
   }
-  let proved =
-    "In a copy, the tool proved: the code compiles with no new warning,"
-    <> tests
-    <> " the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make."
+}
+
+fn format_test_notes(proof: TestProof) -> List(String) {
   case proof {
     NoTestModule -> [
-      proved,
-      format_code_proof(rounds),
       "The tool ran no tests: the package has no test module that gleam test runs.",
     ]
-    TestsPassed | NothingToTest -> [proved, format_code_proof(rounds)]
+    TestsPassed | NothingToTest -> []
   }
 }
 

@@ -447,8 +447,16 @@ fn is_matcher(
   types types: List(String),
 ) -> Bool {
   let function = definition.definition
-  function.publicity == Public
-  && is_listed_type(function.return, imports, types)
+  function.publicity == Public && has_matcher_types(function, imports, types:)
+}
+
+/// A function that returns a matcher type, and takes one.
+fn has_matcher_types(
+  function: Function,
+  imports: List(Definition(Import)),
+  types types: List(String),
+) -> Bool {
+  is_listed_type(function.return, imports, types)
   && any(function.parameters, is_listed_parameter(_, imports, types))
 }
 
@@ -480,16 +488,20 @@ fn is_listed_type(
   }
 }
 
+/// The name that the file gives the module: its alias, or its last part.
+fn get_import_name(import_: Import) -> String {
+  case import_.alias {
+    Some(name) -> get_assignment_text(name)
+    None -> get_last_segment(import_.module)
+  }
+}
+
 fn get_module_with_alias(
   definition: Definition(Import),
   alias: String,
 ) -> Result(String, Nil) {
   let import_ = definition.definition
-  let name = case import_.alias {
-    Some(name) -> get_assignment_text(name)
-    None -> get_last_segment(import_.module)
-  }
-  case name == alias {
+  case get_import_name(import_) == alias {
     True -> Ok(import_.module)
     False -> Error(Nil)
   }
@@ -557,9 +569,12 @@ fn is_test(file: File) -> Bool {
 }
 
 fn needs_test(file: File) -> Bool {
-  get_kind(file) == Source
-  && !is_internal(get_module_name(file))
+  is_public_source_module(file)
   && any(get_syntax(file).functions, is_public_function)
+}
+
+fn is_public_source_module(file: File) -> Bool {
+  get_kind(file) == Source && !is_internal(get_module_name(file))
 }
 
 fn is_internal(name: String) -> Bool {

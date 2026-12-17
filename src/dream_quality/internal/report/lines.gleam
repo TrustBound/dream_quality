@@ -83,18 +83,7 @@ pub fn format_problem_message(problem: Problem) -> String {
 /// A diagnostic as `path:line:column: message`, `path: message`, or only
 /// the message when it has no path, on one line.
 pub fn format_diagnostic(diagnostic: Diagnostic) -> String {
-  case diagnostic.path, diagnostic.place {
-    "", _ -> diagnostic.message
-    path, None -> path <> ": " <> diagnostic.message
-    path, Some(Place(line:, column:)) ->
-      path
-      <> ":"
-      <> to_string(line)
-      <> ":"
-      <> to_string(column)
-      <> ": "
-      <> diagnostic.message
-  }
+  format_diagnostic_text(diagnostic)
   |> join_lines
 }
 
@@ -114,15 +103,7 @@ pub fn format_count(
 /// `--exceptions` one line for each, with its reason. A run with no
 /// exception has no line.
 pub fn format_exceptions(run: RunResult) -> List(String) {
-  let exceptions = get_exceptions(run)
-  case exceptions, is_exceptions_listed(run) {
-    [], _ -> []
-    _, False -> [format_exception_count(exceptions)]
-    _, True -> [
-      format_exception_count(exceptions),
-      ..map(exceptions, format_exception)
-    ]
-  }
+  format_exception_lines(get_exceptions(run), listed: is_exceptions_listed(run))
 }
 
 /// The line that names each rule of a rule package that the standards
@@ -163,6 +144,35 @@ pub fn format_times(run: RunResult) -> List(String) {
 /// it shows only its diagnostics, which say what to do.
 pub fn is_stopped_unchecked(run: RunResult) -> Bool {
   get_diagnostics(run) != [] && !is_checked(run)
+}
+
+fn format_diagnostic_text(diagnostic: Diagnostic) -> String {
+  case diagnostic.path, diagnostic.place {
+    "", _ -> diagnostic.message
+    path, None -> path <> ": " <> diagnostic.message
+    path, Some(Place(line:, column:)) ->
+      path
+      <> ":"
+      <> to_string(line)
+      <> ":"
+      <> to_string(column)
+      <> ": "
+      <> diagnostic.message
+  }
+}
+
+fn format_exception_lines(
+  exceptions: List(Exception),
+  listed listed: Bool,
+) -> List(String) {
+  case exceptions, listed {
+    [], _ -> []
+    _, False -> [format_exception_count(exceptions)]
+    _, True -> [
+      format_exception_count(exceptions),
+      ..map(exceptions, format_exception)
+    ]
+  }
 }
 
 fn get_problem_rule(problem: Problem) -> String {

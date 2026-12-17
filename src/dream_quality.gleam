@@ -3049,13 +3049,15 @@ fn get_text_path_problems(rule: Rule) -> List(RuleProblem) {
 }
 
 fn is_bad_text_path(path: String) -> Bool {
-  starts_with(path, "/")
-  || ends_with(path, ".gleam")
-  || any(split(path, "/"), is_bad_path_part)
+  is_absolute_or_module(path) || any(split(path, "/"), is_bad_path_part)
+}
+
+fn is_absolute_or_module(path: String) -> Bool {
+  starts_with(path, "/") || ends_with(path, ".gleam")
 }
 
 fn is_bad_path_part(part: String) -> Bool {
-  part == "" || part == "." || part == ".."
+  list.contains(["", ".", ".."], part)
 }
 
 fn get_example_problems(rule: Rule) -> List(RuleProblem) {
@@ -3078,15 +3080,34 @@ fn judge_example(
   bad bad: List(Finding),
   good good: List(Finding),
 ) -> List(RuleProblem) {
-  let bad_problems = case bad {
+  append(
+    get_bad_example_problems(bad, rule:, path:),
+    get_good_example_problems(good, rule:, path:),
+  )
+}
+
+/// A problem when the bad example gets no finding.
+fn get_bad_example_problems(
+  bad: List(Finding),
+  rule rule: Rule,
+  path path: String,
+) -> List(RuleProblem) {
+  case bad {
     [] -> [BadExampleNotReported(rule: rule.name, path: path)]
     _ -> []
   }
-  let good_problems = case good {
+}
+
+/// A problem when the good example gets a finding.
+fn get_good_example_problems(
+  good: List(Finding),
+  rule rule: Rule,
+  path path: String,
+) -> List(RuleProblem) {
+  case good {
     [] -> []
     _ -> [GoodExampleReported(rule: rule.name, path: path)]
   }
-  append(bad_problems, good_problems)
 }
 
 /// The findings of the check on one source of an example. A check of
@@ -3293,7 +3314,7 @@ fn locate_in_line(
   line line: Int,
 ) -> #(Int, Int, String) {
   let line_bytes = byte.get_utf8_byte_count(first)
-  case byte <= line_bytes || rest == [] {
+  case is_in_line(byte, line_bytes:, rest:) {
     True -> #(
       line,
       get_prefix_grapheme_count(first, byte) + 1,
@@ -3372,17 +3393,30 @@ fn run_find_on_texts(
   }
 }
 
+/// Whether the byte is in this line: it is not past its end, or no line
+/// comes after it.
+fn is_in_line(
+  byte: Int,
+  line_bytes line_bytes: Int,
+  rest rest: List(String),
+) -> Bool {
+  byte <= line_bytes || rest == []
+}
+
 fn get_text_for(
   text: #(TextFile, List(Rule)),
   rule: Rule,
 ) -> Result(TextFile, Nil) {
-  case
-    any(text.1, has_rule_name(_, rule.name))
-    && list.contains(get_text_paths(rule), { text.0 }.path)
-  {
+  case is_text_of_rule(text, rule) {
     True -> Ok(text.0)
     False -> Error(Nil)
   }
+}
+
+/// Whether the rule runs on the text file, and reads its path.
+fn is_text_of_rule(text: #(TextFile, List(Rule)), rule: Rule) -> Bool {
+  any(text.1, has_rule_name(_, rule.name))
+  && list.contains(get_text_paths(rule), { text.0 }.path)
 }
 
 /// The files that each call of the check gets: all files in one call for
@@ -3500,10 +3534,18 @@ fn get_place_span(place: Place, source: String) -> Result(Span, Nil) {
 }
 
 fn check_span(span: Span, size: Int) -> Result(Span, Nil) {
-  case 0 <= span.start && span.start <= span.end && span.end <= size {
+  case is_in_source(span, size) {
     True -> Ok(span)
     False -> Error(Nil)
   }
+}
+
+fn is_in_source(span: Span, size: Int) -> Bool {
+  is_ordered_span(span) && span.end <= size
+}
+
+fn is_ordered_span(span: Span) -> Bool {
+  0 <= span.start && span.start <= span.end
 }
 
 fn get_line_span(
@@ -3798,16 +3840,8 @@ fn create_file_report(
         get_path_findings(run, path: snapshot.path),
         run.known_names,
       )
-    _, LoadedText(path:, source:, skipped_rules:) -> {
-      let rules = filter(run.rules, is_text_rule_for(_, skipped_rules))
-      use problems <- result.map(get_problems(
-        rules:,
-        path:,
-        source:,
-        rule_findings: get_path_findings(run, path:),
-      ))
-      LintReport(source:, problems:, exceptions: [], fixes: [])
-    }
+    _, LoadedText(path:, source:, skipped_rules:) ->
+      create_text_report(run, path:, source:, skipped_rules:)
     _, LoadedModule(snapshot) ->
       Ok(
         LintReport(
@@ -3818,6 +3852,24 @@ fn create_file_report(
         ),
       )
   }
+}
+
+/// The report of a text file: the problems of the text rules that run on
+/// it.
+fn create_text_report(
+  run: FileRun,
+  path path: String,
+  source source: String,
+  skipped_rules skipped_rules: List(Rule),
+) -> Result(LintReport, DreamError(QualityError)) {
+  let rules = filter(run.rules, is_text_rule_for(_, skipped_rules))
+  use problems <- result.map(get_problems(
+    rules:,
+    path:,
+    source:,
+    rule_findings: get_path_findings(run, path:),
+  ))
+  LintReport(source:, problems:, exceptions: [], fixes: [])
 }
 
 fn is_module_rule_for(rule: Rule, skipped_rules: List(Rule)) -> Bool {
@@ -3880,8 +3932,11 @@ fn get_problem_fixes(
 
 fn is_finding_of_problem(rule_finding: RuleFinding, problem: Problem) -> Bool {
   rule_finding.rule == problem.rule
-  && rule_finding.finding.place == AtSpan(problem.span)
-  && rule_finding.finding.message == problem.message
+  && is_at_problem(rule_finding.finding, problem)
+}
+
+fn is_at_problem(finding: Finding, problem: Problem) -> Bool {
+  finding.place == AtSpan(problem.span) && finding.message == problem.message
 }
 
 fn get_finding_fixes(rule_finding: RuleFinding) -> List(Fix) {

@@ -32,7 +32,31 @@ pub const no_rule_diagnostic =
   )
 
 pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
-  let message = case problem {
+  Diagnostic(path: "", place: None, message: get_rule_problem_message(problem))
+}
+
+/// A diagnostic from the engine's error. The typed cause says what went
+/// wrong; the path is the one the target named, so the diagnostic matches
+/// the problems of the same file. Every error the engine returns carries
+/// its cause, and the shared error's own message is the fallback.
+pub fn format_lint_error(
+  error: DreamError(QualityError),
+  path: String,
+) -> Diagnostic {
+  cause(error)
+  |> map(format_standards_error(_, path))
+  |> unwrap(Diagnostic(path: path, place: None, message: message(error)))
+}
+
+/// A diagnostic from an error in finding the package, with the path that
+/// the error names.
+pub fn format_discovery_error(error: DiscoveryError) -> Diagnostic {
+  let #(path, text) = format_error(error)
+  Diagnostic(path: path, place: None, message: text)
+}
+
+fn get_rule_problem_message(problem: RuleProblem) -> String {
+  case problem {
     DuplicateRule(name:) ->
       "two rules are named "
       <> name
@@ -83,27 +107,6 @@ pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
       <> path
       <> ": correct the check or the example"
   }
-  Diagnostic(path: "", place: None, message: message)
-}
-
-/// A diagnostic from the engine's error. The typed cause says what went
-/// wrong; the path is the one the target named, so the diagnostic matches
-/// the problems of the same file. Every error the engine returns carries
-/// its cause, and the shared error's own message is the fallback.
-pub fn format_lint_error(
-  error: DreamError(QualityError),
-  path: String,
-) -> Diagnostic {
-  cause(error)
-  |> map(format_standards_error(_, path))
-  |> unwrap(Diagnostic(path: path, place: None, message: message(error)))
-}
-
-/// A diagnostic from an error in finding the package, with the path that
-/// the error names.
-pub fn format_discovery_error(error: DiscoveryError) -> Diagnostic {
-  let #(path, text) = format_error(error)
-  Diagnostic(path: path, place: None, message: text)
 }
 
 fn format_standards_error(error: QualityError, path: String) -> Diagnostic {

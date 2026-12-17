@@ -425,11 +425,28 @@ fn is_key_line(
   key key: String,
 ) -> Bool {
   let names = [key, "\"" <> key <> "\""]
-  case get_header(line.text) {
+  is_key_line_of(line, header: get_header(line.text), tables:, names:)
+}
+
+fn is_key_line_of(
+  line: ConfigLine,
+  header header: Result(String, Nil),
+  tables tables: List(String),
+  names names: List(String),
+) -> Bool {
+  case header {
     Ok(header) -> any(tables, is_key_header(_, header:, names:))
-    Error(Nil) ->
-      contains(tables, line.table) && contains(names, get_key_name(line.text))
+    Error(Nil) -> is_table_key(line, tables:, names:)
   }
+}
+
+/// A key line of one of the tables, with one of the names.
+fn is_table_key(
+  line: ConfigLine,
+  tables tables: List(String),
+  names names: List(String),
+) -> Bool {
+  contains(tables, line.table) && contains(names, get_key_name(line.text))
 }
 
 fn is_key_header(

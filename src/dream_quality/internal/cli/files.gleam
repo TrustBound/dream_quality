@@ -120,10 +120,7 @@ fn segments_to_path(absolute: Bool, segments: List(String)) -> String {
 /// fails is a diagnostic carrying the path.
 fn get_existing_files(target: String) -> Expansion {
   case is_directory(target) {
-    Ok(True) -> {
-      let walk = walk_directory(target, [])
-      Expansion(files: walk.files, diagnostics: walk.diagnostics)
-    }
+    Ok(True) -> get_directory_files(target)
     Ok(False) -> get_file(target)
     Error(cause) -> Expansion([], [create_read_diagnostic(target, cause)])
   }
@@ -239,19 +236,31 @@ fn get_entry_path(directory: String, entry: String) -> String {
 /// build artifacts are skipped only at a package root, where build, ebin,
 /// gen, _build, and deps are the package's own artifacts; a directory with
 /// an artifact name elsewhere is source like any other.
+fn get_directory_files(target: String) -> Expansion {
+  let walk = walk_directory(target, [])
+  Expansion(files: walk.files, diagnostics: walk.diagnostics)
+}
+
 fn add_entry(
   directory directory: String,
   entry entry: String,
   is_root is_root: Bool,
   stamps stamps: List(Stamp),
 ) -> Walk {
-  case
-    starts_with(entry, ".")
-    || { is_root && contains(skipped_directories, entry) }
-  {
+  case is_skipped_entry(entry, is_root:) {
     True -> Walk([], [], stamps)
     False -> walk_entry(get_entry_path(directory, entry), entry, stamps)
   }
+}
+
+/// A hidden entry, or a folder at the root that holds no source, such as
+/// build.
+fn is_skipped_entry(entry: String, is_root is_root: Bool) -> Bool {
+  starts_with(entry, ".") || is_skipped_root_entry(entry, is_root:)
+}
+
+fn is_skipped_root_entry(entry: String, is_root is_root: Bool) -> Bool {
+  is_root && contains(skipped_directories, entry)
 }
 
 /// Whether the directory holds a gleam.toml. A check that fails is passed

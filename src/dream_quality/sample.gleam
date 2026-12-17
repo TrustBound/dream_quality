@@ -687,7 +687,7 @@ fn is_module_path(path: String) -> Bool {
 }
 
 fn is_bad_path_part(part: String) -> Bool {
-  part == "" || part == "." || part == ".." || part == ".gleam"
+  list.contains(["", ".", "..", ".gleam"], part)
 }
 
 /// The first path that two files share. The files are in the order of
@@ -722,11 +722,20 @@ fn validate_covered(
 /// texts, a text that the rule does not name, or a file that its include
 /// or exclude leave out.
 fn is_skipped_file(file: SampleFile, rule: Rule) -> Bool {
+  is_other_input(file, rule) || is_skipped(rule, file.path)
+}
+
+/// A file that the input of the rule does not read: not a module for a
+/// rule of modules, and not one of its paths for a rule of texts.
+fn is_other_input(file: SampleFile, rule: Rule) -> Bool {
   case get_text_paths(rule) {
     [] -> !is_module_path(file.path)
-    paths -> !list.contains(paths, file.path) || is_module_path(file.path)
+    paths -> is_other_text(file.path, paths)
   }
-  || is_skipped(rule, file.path)
+}
+
+fn is_other_text(path: String, paths: List(String)) -> Bool {
+  !list.contains(paths, path) || is_module_path(path)
 }
 
 fn create_source_file(
@@ -789,6 +798,16 @@ fn place_expected(
     run.files
     |> filter(is_named_file(_, expected.path))
     |> flat_map(get_text_starts(_, expected.at))
+  choose_expected_place(expected, places:, run:)
+}
+
+/// The one place of the text, or an error when the text is empty or not at
+/// one place.
+fn choose_expected_place(
+  expected: ExpectedProblem,
+  places places: List(#(SampleFile, Int)),
+  run run: SampleRun,
+) -> Result(Problem, Mismatch) {
   case expected.at, places {
     "", _ -> Error(create_unclear_place(expected, places: [], run:))
     _, [#(file, start)] ->

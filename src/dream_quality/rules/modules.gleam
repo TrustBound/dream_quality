@@ -27,8 +27,8 @@ import dream_quality/internal/syntax/names.{
 import dream_quality/internal/syntax/types.{walk_module_types}
 import glance.{
   type Constant, type CustomType, type Definition, type Function, type Import,
-  type Module, type Span, type Type, type TypeAlias, type UnqualifiedImport,
-  NamedType, Public, Span,
+  type Module, type Publicity, type Span, type Type, type TypeAlias,
+  type UnqualifiedImport, NamedType, Public, Span,
 }
 import gleam/dict.{type Dict, get, upsert}
 import gleam/int.{compare, to_string}
@@ -354,8 +354,21 @@ fn get_constant_part(definition: Definition(Constant)) -> #(Span, FilePart) {
 fn get_function_part(
   definition: Definition(Function),
 ) -> Result(#(Span, FilePart), Nil) {
-  let span = definition.definition.location
-  case definition.definition.publicity, has_internal_attribute(definition) {
+  place_function(
+    definition.definition.location,
+    publicity: definition.definition.publicity,
+    is_internal: has_internal_attribute(definition),
+  )
+}
+
+/// The part of a function: none with `@internal`, which the order does not
+/// place.
+fn place_function(
+  span: Span,
+  publicity publicity: Publicity,
+  is_internal is_internal: Bool,
+) -> Result(#(Span, FilePart), Nil) {
+  case publicity, is_internal {
     _, True -> Error(Nil)
     Public, False -> Ok(#(span, PublicFunctions))
     _, False -> Ok(#(span, PrivateFunctions))
@@ -433,11 +446,20 @@ fn find_modules_and_folders(
 }
 
 fn is_public_source(file: File) -> Bool {
-  get_kind(file) == Source
-  && case split(get_module_name(file), "/") {
+  get_kind(file) == Source && is_public_module_name(get_module_name(file))
+}
+
+/// A module that is not under `<package>/internal/`.
+fn is_public_module_name(name: String) -> Bool {
+  case split(name, "/") {
     [_, "internal", ..] -> False
     _ -> True
   }
+}
+
+/// A module in a folder, with a folder of public modules of its own name.
+fn has_folder_of_name(name: String, names: List(String)) -> Bool {
+  string.contains(name, "/") && any(names, is_inside(_, name))
 }
 
 fn find_module_and_folder(
@@ -445,7 +467,7 @@ fn find_module_and_folder(
   names: List(String),
 ) -> Result(Finding, Nil) {
   let name = get_module_name(file)
-  case string.contains(name, "/") && any(names, is_inside(_, name)) {
+  case has_folder_of_name(name, names) {
     True ->
       Ok(create_line_finding(
         file,

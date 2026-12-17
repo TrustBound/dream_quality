@@ -1039,11 +1039,26 @@ fn get_called_variable_name(call: FullCall) -> Result(String, Nil) {
 /// Whether the function is private, has a body, has no other definition
 /// for another target, and each use of its name in the module is a call.
 fn is_only_called(definition: Definition(Function), uses: UseCount) -> Bool {
-  let name = definition.definition.name
+  is_private_local(definition, uses)
+  && is_called_at_each_use(definition.definition.name, uses)
+}
+
+/// A private function that the module defines once, with a body.
+fn is_private_local(definition: Definition(Function), uses: UseCount) -> Bool {
   definition.definition.publicity == Private
-  && !is_external(definition)
-  && is_only_definition(definition, uses.functions)
-  && list.count(uses.variables, is_text(_, name))
+  && is_local_definition(definition, uses)
+}
+
+fn is_local_definition(
+  definition: Definition(Function),
+  uses: UseCount,
+) -> Bool {
+  !is_external(definition) && is_only_definition(definition, uses.functions)
+}
+
+/// Each use of the name is a call.
+fn is_called_at_each_use(name: String, uses: UseCount) -> Bool {
+  list.count(uses.variables, is_text(_, name))
   == list.count(uses.called, is_text(_, name))
 }
 
@@ -1719,13 +1734,24 @@ fn find_fixed_option(
 ) -> Result(String, Nil) {
   use parameter <- try(get_parameter_at(function, index))
   use <- guard_option_type(parameter)
-  let given = map(arguments, get_given)
-  let name = get_assignment_text(parameter.name)
+  format_fixed_option(
+    map(arguments, get_given),
+    function_name: function.name,
+    name: get_assignment_text(parameter.name),
+  )
+}
+
+/// The message when each call gives None, or each call gives Some.
+fn format_fixed_option(
+  given: List(Given),
+  function_name function_name: String,
+  name name: String,
+) -> Result(String, Nil) {
   case all(given, is_given(_, GivenNone)), all(given, is_given(_, GivenSome)) {
     True, _ ->
       Ok(
         "each call of "
-        <> function.name
+        <> function_name
         <> " gives None for "
         <> name
         <> ": remove the parameter",
@@ -1733,7 +1759,7 @@ fn find_fixed_option(
     _, True ->
       Ok(
         "each call of "
-        <> function.name
+        <> function_name
         <> " gives Some for "
         <> name
         <> ": take the value without Option",
@@ -1779,9 +1805,7 @@ fn find_fixed_text(
 ) -> Result(String, Nil) {
   use parameter <- try(get_parameter_at(function, index))
   let name = get_assignment_text(parameter.name)
-  case
-    all(arguments, is_string_literal) && is_only_case_subject(function, name)
-  {
+  case is_fixed_text(arguments, function:, name:) {
     True ->
       Ok(
         "each call of "
@@ -1808,11 +1832,30 @@ fn is_string_literal(argument: Result(Expression, Nil)) -> Bool {
 /// Whether each use of the variable is the subject of a `case`, and each
 /// pattern for it is a text or `_`. A pattern that binds the text, or a
 /// guard that reads it, is a use of the text, so the function says nothing.
+/// Each call gives a text, and the function uses the parameter only as the
+/// subject of a case.
+fn is_fixed_text(
+  arguments: List(Result(Expression, Nil)),
+  function function: Function,
+  name name: String,
+) -> Bool {
+  all(arguments, is_string_literal) && is_only_case_subject(function, name)
+}
+
 fn is_only_case_subject(function: Function, name: String) -> Bool {
   let expressions = walk_body_expressions(function.body)
   let cases = filter_map(expressions, get_case_patterns(_, name))
-  cases != []
-  && count_uses(expressions, name) == length(cases)
+  cases != [] && is_used_only_in_cases(expressions, cases:, name:)
+}
+
+/// Each use of the name is the subject of one of the cases, and each
+/// pattern of them compares a value.
+fn is_used_only_in_cases(
+  expressions: List(Expression),
+  cases cases: List(List(Pattern)),
+  name name: String,
+) -> Bool {
+  count_uses(expressions, name) == length(cases)
   && all(flatten(cases), is_compared_pattern)
 }
 

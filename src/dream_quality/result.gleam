@@ -1894,8 +1894,11 @@ fn compare_diagnostics(a: Diagnostic, b: Diagnostic) -> Order {
 }
 
 fn is_failing(problem: Problem, warn_fails: Bool) -> Bool {
-  problem.severity == severity.Error
-  || { warn_fails && problem.severity == Warn }
+  problem.severity == severity.Error || is_failing_warning(problem, warn_fails)
+}
+
+fn is_failing_warning(problem: Problem, warn_fails: Bool) -> Bool {
+  warn_fails && problem.severity == Warn
 }
 
 fn has_files(ran: RuleResult) -> Bool {

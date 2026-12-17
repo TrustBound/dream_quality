@@ -38,17 +38,9 @@ pub type Parsed {
 pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
   let #(before, after) = parse_separator(arguments)
   use <- refuse_init(before)
-  let #(explain, fix, flags) = case before {
-    ["explain", ..rest] -> #(True, False, rest)
-    ["fix", ..rest] -> #(False, True, rest)
-    _ -> #(False, False, before)
-  }
+  let #(explain, fix, flags) = parse_command_word(before)
   use parsed <- try(parse_flags(flags, Parsed(..empty_parsed, explain:, fix:)))
-  let parsed = case explain {
-    True -> Parsed(..parsed, names: parsed.paths, paths: after)
-    False -> Parsed(..parsed, paths: append(parsed.paths, after))
-  }
-  check_parsed(parsed)
+  check_parsed(add_after_separator(parsed, after))
 }
 
 const empty_parsed =
@@ -76,11 +68,33 @@ pub fn parse_separator(
   case arguments {
     [] -> #([], [])
     ["--", ..rest] -> #([], rest)
-    [first, ..rest] -> {
-      let #(before, after) = parse_separator(rest)
-      #([first, ..before], after)
-    }
+    [first, ..rest] -> add_before_separator(first, parse_separator(rest))
   }
+}
+
+/// Whether the arguments start with `explain` or `fix`, and the arguments
+/// after that word.
+fn parse_command_word(before: List(String)) -> #(Bool, Bool, List(String)) {
+  case before {
+    ["explain", ..rest] -> #(True, False, rest)
+    ["fix", ..rest] -> #(False, True, rest)
+    _ -> #(False, False, before)
+  }
+}
+
+/// The arguments after `--`: the rule names of `explain`, else more paths.
+fn add_after_separator(parsed: Parsed, after: List(String)) -> Parsed {
+  case parsed.explain {
+    True -> Parsed(..parsed, names: parsed.paths, paths: after)
+    False -> Parsed(..parsed, paths: append(parsed.paths, after))
+  }
+}
+
+fn add_before_separator(
+  first: String,
+  parts: #(List(String), List(String)),
+) -> #(List(String), List(String)) {
+  #([first, ..parts.0], parts.1)
 }
 
 /// `init` belongs to `gleam run -m dream_quality`, which has no standards
@@ -188,13 +202,26 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
 /// `explain` prints one rule, so it takes one name, and no flag or path.
 fn check_explain(parsed: Parsed) -> Result(Nil, String) {
   let has_flag =
-    parsed.quiet
-    || parsed.exceptions
-    || parsed.times
-    || parsed.only != []
-    || parsed.reporters != []
-    || parsed.paths != []
-  case parsed.explain, parsed.names, has_flag {
+    contains(
+      [
+        parsed.quiet,
+        parsed.exceptions,
+        parsed.times,
+        parsed.only != [],
+        parsed.reporters != [],
+        parsed.paths != [],
+      ],
+      True,
+    )
+  judge_explain(parsed.explain, names: parsed.names, has_flag:)
+}
+
+fn judge_explain(
+  explain: Bool,
+  names names: List(String),
+  has_flag has_flag: Bool,
+) -> Result(Nil, String) {
+  case explain, names, has_flag {
     False, _, _ -> Ok(Nil)
     True, _, True -> Error("explain takes one rule name, and no flag or path")
     True, [], False ->
@@ -208,12 +235,25 @@ fn check_explain(parsed: Parsed) -> Result(Nil, String) {
 /// `fix` takes `--rule` in place of `--only`.
 fn check_fix(parsed: Parsed) -> Result(Nil, String) {
   let has_fix_flag =
-    parsed.unsafe
-    || parsed.show
-    || parsed.allow_uncommitted
-    || parsed.rules != []
-  let empty_rule = contains(parsed.rules, "")
-  case parsed.fix, has_fix_flag, parsed.only, empty_rule {
+    contains(
+      [parsed.unsafe, parsed.show, parsed.allow_uncommitted, parsed.rules != []],
+      True,
+    )
+  judge_fix(
+    parsed.fix,
+    has_fix_flag:,
+    only: parsed.only,
+    empty_rule: contains(parsed.rules, ""),
+  )
+}
+
+fn judge_fix(
+  fix: Bool,
+  has_fix_flag has_fix_flag: Bool,
+  only only: List(String),
+  empty_rule empty_rule: Bool,
+) -> Result(Nil, String) {
+  case fix, has_fix_flag, only, empty_rule {
     False, True, _, _ ->
       Error(
         "--unsafe, --show, --allow-uncommitted and --rule go only with the word fix",

@@ -268,8 +268,18 @@ fn starts_word(
   previous: String,
   next next: Result(String, Nil),
 ) -> Bool {
-  is_upper(grapheme)
-  && { is_lower(previous) || is_upper(previous) && is_lower_next(next) }
+  is_upper(grapheme) && ends_word_before(previous, next:)
+}
+
+/// Whether a word ends before the capital: a lower case letter is before
+/// it, or a capital is before it and a lower case letter after it, as at
+/// the D of HTTPDate.
+fn ends_word_before(previous: String, next next: Result(String, Nil)) -> Bool {
+  is_lower(previous) || is_acronym_end(previous, next:)
+}
+
+fn is_acronym_end(previous: String, next next: Result(String, Nil)) -> Bool {
+  is_upper(previous) && is_lower_next(next)
 }
 
 fn is_lower_next(next: Result(String, Nil)) -> Bool {

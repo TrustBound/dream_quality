@@ -177,8 +177,12 @@ fn find_attached_start(lines: Dict(Int, Line), line: Int) -> Int {
 
 fn is_attached(line: Line) -> Bool {
   let text = trim(line.text)
-  starts_with(text, "@")
-  || { starts_with(text, "//") && !starts_with(text, "////") }
+  starts_with(text, "@") || is_item_comment(text)
+}
+
+/// A comment of an item, `//` or `///`, and not a comment of the module.
+fn is_item_comment(text: String) -> Bool {
+  starts_with(text, "//") && !starts_with(text, "////")
 }
 
 /// Between two definitions there is only space.
@@ -223,15 +227,16 @@ fn write_after(
   }
 }
 
+fn are_imports(previous: Chunk, chunk: Chunk) -> Bool {
+  previous.is_import && chunk.is_import
+}
+
 fn get_separator(
   source: String,
   previous previous: Chunk,
   chunk chunk: Chunk,
 ) -> String {
-  case
-    chunk.index == previous.index + 1,
-    previous.is_import && chunk.is_import
-  {
+  case chunk.index == previous.index + 1, are_imports(previous, chunk) {
     True, _ -> get_gap(source, previous, chunk)
     False, True -> "\n"
     False, False -> "\n\n"

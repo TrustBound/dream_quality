@@ -6,7 +6,7 @@ import dream_quality.{byte_to_position}
 import dream_quality/internal/cli/command_line.{type CliOutcome, CliOutcome}
 import dream_quality/internal/syntax/byte
 import glance.{
-  type Definition, type Function, type Import, type Module,
+  type AssignmentName, type Definition, type Function, type Import, type Module,
   type UnqualifiedImport, Discarded, Named, NamedType, Public,
   UnexpectedEndOfInput, UnexpectedToken,
 }
@@ -104,7 +104,15 @@ fn parse_request(
 
 fn check_package(folder: String, missing: InitError) -> Result(Nil, InitError) {
   let path = join(folder, "gleam.toml")
-  case is_file(path) {
+  judge_package_file(is_file(path), path:, missing:)
+}
+
+fn judge_package_file(
+  found: Result(Bool, FileError),
+  path path: String,
+  missing missing: InitError,
+) -> Result(Nil, InitError) {
+  case found {
     Ok(True) -> Ok(Nil)
     Ok(False) -> Error(missing)
     Error(cause) -> Error(FileUnreadable(path:, cause:))
@@ -120,7 +128,14 @@ fn check_root(folder: String, root: Option(String)) -> Result(Nil, InitError) {
 
 fn check_target(folder: String) -> Result(Nil, InitError) {
   let path = join(folder, target)
-  case exists(filepath: path, follow_links: False) {
+  judge_target(exists(filepath: path, follow_links: False), path:)
+}
+
+fn judge_target(
+  found: Result(Bool, FileError),
+  path path: String,
+) -> Result(Nil, InitError) {
+  case found {
     Ok(False) -> Ok(Nil)
     Ok(True) -> Error(FileExists)
     Error(cause) -> Error(FileUnreadable(path:, cause:))
@@ -188,7 +203,14 @@ fn find_package_directory(
 
 fn read_manifest(folder: String) -> Result(String, InitError) {
   let path = join(folder, "manifest.toml")
-  case read(path) {
+  judge_manifest(read(path), path:)
+}
+
+fn judge_manifest(
+  read: Result(String, FileError),
+  path path: String,
+) -> Result(String, InitError) {
+  case read {
     Ok(text) -> Ok(text)
     Error(Enoent) -> Error(NoManifest)
     Error(cause) -> Error(FileUnreadable(path:, cause:))
@@ -218,15 +240,26 @@ fn find_package_function(
     |> sort(compare_places)
   let package_type = get_type_names(module.imports, "RulePackage")
   let rule_type = get_type_names(module.imports, "Rule")
-  case filter(functions, gives_type(_, package_type)) {
-    [function] ->
-      Ok(FromPackage(
-        package:,
-        function: function.name,
-        rules: functions
-          |> filter(gives_type(_, rule_type))
-          |> list.map(get_function_name),
-      ))
+  choose_package_function(
+    filter(functions, gives_type(_, package_type)),
+    rules: functions
+      |> filter(gives_type(_, rule_type))
+      |> list.map(get_function_name),
+    package:,
+    path:,
+  )
+}
+
+/// The start from the one function that gives the rule package. An error
+/// when the module has none, or more than one.
+fn choose_package_function(
+  candidates: List(Function),
+  rules rules: List(String),
+  package package: String,
+  path path: String,
+) -> Result(Start, InitError) {
+  case candidates {
+    [function] -> Ok(FromPackage(package:, function: function.name, rules:))
     [] -> Error(NoPackageFunction(path))
     many -> Error(ManyPackageFunctions(path, list.map(many, get_function_name)))
   }
@@ -269,16 +302,24 @@ fn get_import_type_names(
   import_: Import,
   name: String,
 ) -> List(#(Option(String), String)) {
-  let qualified = case import_.alias {
-    None -> [#(Some("dream_quality"), name)]
-    Some(Named(alias)) -> [#(Some(alias), name)]
-    Some(Discarded(_)) -> []
-  }
+  let qualified = get_qualified_type_names(import_.alias, name)
   let unqualified =
     import_.unqualified_types
     |> filter(is_import_of(_, name))
     |> list.map(get_local_type_name)
   append(qualified, unqualified)
+}
+
+/// The type written with the name of its module, as `dream_quality.Rule`.
+fn get_qualified_type_names(
+  alias: Option(AssignmentName),
+  name: String,
+) -> List(#(Option(String), String)) {
+  case alias {
+    None -> [#(Some("dream_quality"), name)]
+    Some(Named(alias)) -> [#(Some(alias), name)]
+    Some(Discarded(_)) -> []
+  }
 }
 
 fn is_import_of(item: UnqualifiedImport, name: String) -> Bool {

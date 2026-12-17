@@ -52,7 +52,7 @@ import gleam/result.{map_error, partition, try, unwrap}
 import gleam/string.{
   compare, concat, drop_start, join, length, starts_with, to_graphemes,
 }
-import simplifile.{is_file}
+import simplifile.{type FileError, is_file}
 
 /// One run's result: the process exit code and the output to print.
 pub type CliOutcome {
@@ -269,8 +269,26 @@ fn run_checked(parsed: Parsed, standards: Standards) -> CliOutcome {
       output_problems,
       get_only_problems(parsed.only, rules),
     ])
-  case problems, any(rules, is_checking_rule) {
-    [], True -> run_discovered(request, standards, parsed.paths)
+  choose_run(
+    problems,
+    has_checking_rule: any(rules, is_checking_rule),
+    request:,
+    standards:,
+    paths: parsed.paths,
+  )
+}
+
+/// Runs the rules when the standards have no problem and a rule checks the
+/// code. Else stops with the problems.
+fn choose_run(
+  problems: List(Diagnostic),
+  has_checking_rule has_checking_rule: Bool,
+  request request: Request,
+  standards standards: Standards,
+  paths paths: List(String),
+) -> CliOutcome {
+  case problems, has_checking_rule {
+    [], True -> run_discovered(request, standards, paths)
     [], False -> stop_run(request, standards, [diagnostics.no_rule_diagnostic])
     _, _ -> stop_run(request, standards, problems)
   }
@@ -751,10 +769,16 @@ fn join_to_root(root: String, path: String) -> String {
 /// matched against the package or a rule with the input `AllFiles` is on.
 /// Otherwise the run reads only the files that it reports on.
 fn get_walked_files(run: PackageRun) -> Expansion {
-  case has_patterns(run) || any(run.rules, is_all_files_rule_on) {
+  case needs_walk(run) {
     True -> files.get_files(run.root)
     False -> Expansion(files: [], diagnostics: [])
   }
+}
+
+/// Whether the run must walk the package: a rule has patterns, or reads all
+/// files.
+fn needs_walk(run: PackageRun) -> Bool {
+  has_patterns(run) || any(run.rules, is_all_files_rule_on)
 }
 
 fn has_patterns(run: PackageRun) -> Bool {
@@ -800,7 +824,11 @@ fn has_team_patterns(rule: Rule, packages: List(RulePackage)) -> Bool {
 
 fn has_same_patterns(first: Rule, rule: Rule) -> Bool {
   dream_quality.get_name(first) == dream_quality.get_name(rule)
-  && get_include(first) == get_include(rule)
+  && has_same_file_patterns(first, rule)
+}
+
+fn has_same_file_patterns(first: Rule, rule: Rule) -> Bool {
+  get_include(first) == get_include(rule)
   && get_exclude(first) == get_exclude(rule)
 }
 
@@ -893,14 +921,28 @@ fn is_uncovering_rule(
   run run: PackageRun,
   package_files package_files: List(String),
 ) -> Bool {
-  get_severity(rule) != Off
-  && has_rule_patterns(rule)
-  && get_rule_pattern_diagnostics(rule, package_files) == []
+  is_active_pattern_rule(rule, package_files:)
   && !any(get_rule_files(rule, package_files), is_covered(
     relative: _,
     rule: rule,
     run: run,
   ))
+}
+
+/// Whether the rule is on, and has patterns with no problem.
+fn is_active_pattern_rule(
+  rule: Rule,
+  package_files package_files: List(String),
+) -> Bool {
+  get_severity(rule) != Off && has_valid_patterns(rule, package_files:)
+}
+
+fn has_valid_patterns(
+  rule: Rule,
+  package_files package_files: List(String),
+) -> Bool {
+  has_rule_patterns(rule)
+  && get_rule_pattern_diagnostics(rule, package_files) == []
 }
 
 fn is_covered(
@@ -988,7 +1030,16 @@ fn is_shown_text(
 
 fn find_text_file(path: String, run: PackageRun) -> Result(String, Diagnostic) {
   let full = join_to_root(run.root, path)
-  case is_file(full) {
+  check_text_file(is_file(full), path:, full:, run:)
+}
+
+fn check_text_file(
+  found: Result(Bool, FileError),
+  path path: String,
+  full full: String,
+  run run: PackageRun,
+) -> Result(String, Diagnostic) {
+  case found {
     Ok(True) -> Ok(path)
     Ok(False) -> Error(create_missing_text_diagnostic(path, run))
     Error(cause) -> Error(files.create_read_diagnostic(full, cause))
