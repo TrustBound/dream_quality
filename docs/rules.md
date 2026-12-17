@@ -2086,7 +2086,7 @@ src/shop/cart.gleam:1:1: [Tests.TestFileForModule] this module has a public func
 1 problem.
 ```
 
-The rule reads all files at one time, so its input is always all files, and the paths of the run must hold the tests. A module under `<package>/internal/` is hidden, and a module with only types or constants has nothing to call, so they need no test file. A function with `@internal` is not in the docs, so it does not count as a public function.
+The rule reads all files at one time, so its input is always all files, and the paths of the run must hold the tests. A module under `<package>/internal/` is hidden, and a module with only types or constants has nothing to call, so they need no test file. A Gleam file in no `src` folder, as a file kept out of the build on purpose, is no module, so it needs no test file. A function with `@internal` is not in the docs, so it does not count as a public function.
 
 ## Erlang.NoAnonymousFun
 
