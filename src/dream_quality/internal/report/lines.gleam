@@ -7,8 +7,9 @@ import dream_quality.{
   ValueChange, get_name, get_text_paths, get_why,
 }
 import dream_quality/result.{
-  type Diagnostic, type RuleChange, type RuleResult, type RunResult, Place,
-  get_diagnostics, get_exceptions, get_problems, get_rule_changes, get_rules,
+  type Diagnostic, type DocumentState, type RuleChange, type RuleResult,
+  type RunResult, DocumentUpToDate, DocumentWritten, Place, get_diagnostics,
+  get_document_states, get_exceptions, get_problems, get_rule_changes, get_rules,
   get_rules_not_run, is_checked, is_exceptions_listed, is_quiet, is_timed,
 }
 import dream_quality/severity.{Warn}
@@ -129,6 +130,12 @@ pub fn format_rules_not_run(run: RunResult) -> List(String) {
       ),
     ]
   }
+}
+
+/// One sentence for each file of the standards that the run wrote or
+/// compared, such as "STANDARDS.md is up to date.".
+pub fn format_documents(run: RunResult) -> List(String) {
+  map(get_document_states(run), format_document)
 }
 
 /// The time block: a header, then one line for each rule that ran, or
@@ -287,4 +294,11 @@ fn format_milliseconds(microseconds: Int) -> String {
   <> "."
   <> to_string(microseconds % 1000 / 100)
   <> " ms"
+}
+
+fn format_document(state: DocumentState) -> String {
+  case state {
+    DocumentWritten(path:) -> path <> " was updated."
+    DocumentUpToDate(path:) -> path <> " is up to date."
+  }
 }

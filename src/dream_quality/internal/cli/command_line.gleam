@@ -23,6 +23,7 @@ import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
 import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
 }
+import dream_quality/internal/document/document_files.{write_documents}
 import dream_quality/internal/exceptions/exception_rules.{unused}
 import dream_quality/internal/exceptions/file_exceptions.{
   apply_file_exceptions, get_gone_outcomes,
@@ -40,10 +41,10 @@ import dream_quality/reporter.{
   create_terminal_reporter, format_result,
 }
 import dream_quality/result.{
-  type Diagnostic, type RuleResult, type RunResult, Diagnostic, RuleResult,
-  create_run_result, get_exit_code, set_exceptions, set_exceptions_listed,
-  set_off_rules, set_quiet, set_rule_changes, set_rules_not_run, set_timed,
-  set_warn_fails,
+  type Diagnostic, type DocumentState, type RuleResult, type RunResult,
+  Diagnostic, RuleResult, create_run_result, get_exit_code, set_document_states,
+  set_exceptions, set_exceptions_listed, set_off_rules, set_quiet,
+  set_rule_changes, set_rules_not_run, set_timed, set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -85,6 +86,9 @@ type Request {
     exceptions: Bool,
     only: List(String),
     fix: Option(FixFlags),
+    /// The run writes the files of the standards: a full run of the
+    /// command line, with no `--only`.
+    writes: Bool,
   )
 }
 
@@ -186,6 +190,7 @@ fn create_plain_request(chosen: Reporter) -> Request {
     exceptions: False,
     only: [],
     fix: None,
+    writes: False,
   )
 }
 
@@ -296,6 +301,7 @@ fn prepare_run(
       exceptions: parsed.exceptions,
       only: parsed.only,
       fix: get_fix_flags(parsed),
+      writes: is_writing_run(parsed),
     )
   let problems =
     flatten([
@@ -314,6 +320,16 @@ fn prepare_run(
       paths: parsed.paths,
     ),
   )
+}
+
+/// A full run of the command line writes the files of the standards. A
+/// run of `fix` or of `--only` does not.
+fn is_writing_run(parsed: Parsed) -> Bool {
+  parsed.writes && is_full_run(parsed)
+}
+
+fn is_full_run(parsed: Parsed) -> Bool {
+  !parsed.fix && parsed.only == []
 }
 
 /// Runs the rules when the standards have no problem and a rule checks the
@@ -803,27 +819,40 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
     )
     |> append(gone)
     |> add_outcomes(empty_lint)
+  let diagnostics =
+    flatten([
+      expansion.diagnostics,
+      walked.diagnostics,
+      texts.diagnostics,
+      get_pattern_diagnostics(run, package_files),
+      get_coverage_diagnostics(
+        run:,
+        expansion:,
+        checked: append(checked, texts.shown),
+        package_files:,
+      ),
+      lint.diagnostics,
+    ])
+  let written = write_run_documents(run, diagnostics)
   create_result(
     request: run.request,
     standards: run.standards,
     rules: filter_map(outcome.rules, create_rule_result(_, run.rules)),
-    lint: LintRun(
-      ..lint,
-      diagnostics: flatten([
-        expansion.diagnostics,
-        walked.diagnostics,
-        texts.diagnostics,
-        get_pattern_diagnostics(run, package_files),
-        get_coverage_diagnostics(
-          run:,
-          expansion:,
-          checked: append(checked, texts.shown),
-          package_files:,
-        ),
-        lint.diagnostics,
-      ]),
-    ),
+    lint: LintRun(..lint, diagnostics: append(diagnostics, written.1)),
   )
+  |> set_document_states(written.0)
+}
+
+/// A full run of the command line with no diagnostic writes the files of
+/// the standards. Any other run writes nothing.
+fn write_run_documents(
+  run: PackageRun,
+  diagnostics: List(Diagnostic),
+) -> #(List(DocumentState), List(Diagnostic)) {
+  case run.request.writes, diagnostics {
+    True, [] -> write_documents(run.standards, root: run.root)
+    _, _ -> #([], [])
+  }
 }
 
 /// The outcomes of the files of the run, and the outcomes of files that

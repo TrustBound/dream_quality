@@ -13,6 +13,7 @@ import dream_quality.{
 import dream_quality/reporter.{type Reporter}
 import dream_quality/rules/exceptions.{get_exception_rules}
 import gleam/list.{any, append, find, flatten, map}
+import gleam/option.{type Option, None, Some}
 import gleam/result.{unwrap_error}
 import gleam/string.{split, trim}
 
@@ -28,6 +29,8 @@ pub opaque type Standards {
     packages: List(RulePackage),
     root: String,
     file_exceptions: List(FileException),
+    document: Option(String),
+    short_document: Option(String),
   )
 }
 
@@ -95,6 +98,8 @@ pub fn create_standards() -> Standards {
     packages: [],
     root: ".",
     file_exceptions: [],
+    document: None,
+    short_document: None,
   )
 }
 
@@ -624,12 +629,15 @@ pub fn get_packages(standards: Standards) -> List(RulePackage) {
 ///
 /// ```gleam
 /// import dream_quality/command.{run_command}
-/// import dream_quality/standards.{create_standards, set_exclude, set_root}
+/// import dream_quality/standards.{
+///   create_standards, set_document, set_exclude, set_root,
+/// }
 ///
 /// pub fn main() -> Nil {
 ///   create_standards()
 ///   |> set_root("..")
 ///   |> set_exclude(["standards/**"])
+///   |> set_document("STANDARDS.md")
 ///   |> run_command
 /// }
 /// ```
@@ -655,6 +663,124 @@ pub fn set_root(standards: Standards, root: String) -> Standards {
 /// ```
 pub fn get_root(standards: Standards) -> String {
   standards.root
+}
+
+/// Sets the file that a full run writes from the rules, such as
+/// `STANDARDS.md`. The path is relative to the root of the package.
+///
+/// Returns the standards with the file. The run writes only the part
+/// between the lines `<!-- dream_quality:start -->` and
+/// `<!-- dream_quality:end -->`, so the text of the team around them stays.
+/// A file with no markers stops the run with exit code 2, and the run says
+/// which two lines to add. The part has a section for each rule that is on:
+/// its description, its why, its examples, its settings and its files. A run
+/// with `--only`, `fix`, a diagnostic or `run_standards` writes nothing.
+///
+/// ### Name the files of the standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_documents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_document, get_short_document, set_document,
+///   set_short_document,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The files that a full run writes from the rules: the full text and the
+/// /// short text, as `#(Some("STANDARDS.md"), Some("STANDARDS_SHORT.md"))`.
+/// pub fn get_document_files() -> #(Option(String), Option(String)) {
+///   let standards =
+///     create_standards()
+///     |> set_document("STANDARDS.md")
+///     |> set_short_document("STANDARDS_SHORT.md")
+///   #(get_document(standards), get_short_document(standards))
+/// }
+/// ```
+pub fn set_document(standards: Standards, path: String) -> Standards {
+  Standards(..standards, document: Some(path))
+}
+
+/// Gets the file that a full run writes from the rules.
+///
+/// Returns the path that `set_document` got, or `None`.
+///
+/// ### Name the files of the standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_documents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_document, get_short_document, set_document,
+///   set_short_document,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The files that a full run writes from the rules: the full text and the
+/// /// short text, as `#(Some("STANDARDS.md"), Some("STANDARDS_SHORT.md"))`.
+/// pub fn get_document_files() -> #(Option(String), Option(String)) {
+///   let standards =
+///     create_standards()
+///     |> set_document("STANDARDS.md")
+///     |> set_short_document("STANDARDS_SHORT.md")
+///   #(get_document(standards), get_short_document(standards))
+/// }
+/// ```
+pub fn get_document(standards: Standards) -> Option(String) {
+  standards.document
+}
+
+/// Sets a second file that a full run writes from the rules, with one line
+/// for each rule, such as `STANDARDS_SHORT.md`. An agent can read it
+/// before each task, in place of the full text.
+///
+/// Returns the standards with the file. It has the same markers and the
+/// same rules for writing as the file of `set_document`.
+///
+/// ### Name the files of the standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_documents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_document, get_short_document, set_document,
+///   set_short_document,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The files that a full run writes from the rules: the full text and the
+/// /// short text, as `#(Some("STANDARDS.md"), Some("STANDARDS_SHORT.md"))`.
+/// pub fn get_document_files() -> #(Option(String), Option(String)) {
+///   let standards =
+///     create_standards()
+///     |> set_document("STANDARDS.md")
+///     |> set_short_document("STANDARDS_SHORT.md")
+///   #(get_document(standards), get_short_document(standards))
+/// }
+/// ```
+pub fn set_short_document(standards: Standards, path: String) -> Standards {
+  Standards(..standards, short_document: Some(path))
+}
+
+/// Gets the file with one line for each rule that a full run writes.
+///
+/// Returns the path that `set_short_document` got, or `None`.
+///
+/// ### Name the files of the standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_documents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_document, get_short_document, set_document,
+///   set_short_document,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The files that a full run writes from the rules: the full text and the
+/// /// short text, as `#(Some("STANDARDS.md"), Some("STANDARDS_SHORT.md"))`.
+/// pub fn get_document_files() -> #(Option(String), Option(String)) {
+///   let standards =
+///     create_standards()
+///     |> set_document("STANDARDS.md")
+///     |> set_short_document("STANDARDS_SHORT.md")
+///   #(get_document(standards), get_short_document(standards))
+/// }
+/// ```
+pub fn get_short_document(standards: Standards) -> Option(String) {
+  standards.short_document
 }
 
 /// Adds an exception for a whole file, for a file that cannot hold a

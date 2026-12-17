@@ -1,0 +1,26 @@
+import dream_quality/result.{
+  type DocumentState, type RunResult, DocumentUpToDate, DocumentWritten,
+  create_run_result, get_document_states, set_document_states,
+}
+import gleam/list.{map}
+
+/// A run that wrote STANDARDS.md, and found STANDARDS_SHORT.md up to date.
+pub fn create_written_run() -> RunResult {
+  create_run_result(rules: [], problems: [], diagnostics: [])
+  |> set_document_states([
+    DocumentWritten(path: "STANDARDS.md"),
+    DocumentUpToDate(path: "STANDARDS_SHORT.md"),
+  ])
+}
+
+/// One line for each file of the standards: "STANDARDS.md was updated".
+pub fn describe_documents(run: RunResult) -> List(String) {
+  map(get_document_states(run), describe_document)
+}
+
+fn describe_document(state: DocumentState) -> String {
+  case state {
+    DocumentWritten(path:) -> path <> " was updated"
+    DocumentUpToDate(path:) -> path <> " is up to date"
+  }
+}

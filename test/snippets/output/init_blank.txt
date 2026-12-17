@@ -1,4 +1,5 @@
-Wrote dev/our_standards.gleam.
+Wrote dev/our_standards.gleam and STANDARDS.md.
+Each full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.
 
 No rule is on yet. Next:
 1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html

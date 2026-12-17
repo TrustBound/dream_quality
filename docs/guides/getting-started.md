@@ -1,6 +1,6 @@
 # Start from an empty folder
 
-This guide starts the standards of a new package in two ways. A blank start gives a file with no rule, and you add the rules that your team picks. A start from a rule package gives a file with all rules of the package that your team uses. In both, `init` writes `dev/our_standards.gleam`, and the file runs at once.
+This guide starts the standards of a new package in two ways. A blank start gives a file with no rule, and you add the rules that your team picks. A start from a rule package gives a file with all rules of the package that your team uses. In both, `init` writes `dev/our_standards.gleam` and a `STANDARDS.md`, and the file runs at once. Each full run writes the rules into `STANDARDS.md`, as [the configuration guide](configuration.md#the-files-of-the-standards) shows.
 
 ## Contents
 
@@ -37,7 +37,8 @@ gleam run -m dream_quality -- init
 ### What init says <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/init_blank.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-Wrote dev/our_standards.gleam.
+Wrote dev/our_standards.gleam and STANDARDS.md.
+Each full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.
 
 No rule is on yet. Next:
 1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html
@@ -50,10 +51,11 @@ Until you add a rule, the run says that no rule is on, and stops with exit code 
 
 ```gleam
 import dream_quality/command.{run_command}
-import dream_quality/standards.{create_standards}
+import dream_quality/standards.{create_standards, set_document}
 
 pub fn main() -> Nil {
   create_standards()
+  |> set_document("STANDARDS.md")
   |> run_command
 }
 ```
@@ -88,7 +90,8 @@ gleam run -m dream_quality -- init --package=shop_standards
 ### What init says for a rule package <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/init_package.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-Wrote dev/our_standards.gleam.
+Wrote dev/our_standards.gleam and STANDARDS.md.
+Each full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.
 
 All rules of shop_standards are on. Next:
 1. Run the checks: gleam run -m our_standards
@@ -102,12 +105,13 @@ Each run shows what you changed.
 
 ```gleam
 import dream_quality/command.{run_command}
-import dream_quality/standards.{add_package, create_standards}
+import dream_quality/standards.{add_package, create_standards, set_document}
 import shop_standards.{create_shop_standards}
 
 pub fn main() -> Nil {
   create_standards()
   |> add_package(create_shop_standards())
+  |> set_document("STANDARDS.md")
   |> run_command
 }
 ```
@@ -180,7 +184,8 @@ gleam run -m dream_quality -- init --root=..
 ### What init says for another root <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/init_root.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-Wrote dev/our_standards.gleam.
+Wrote dev/our_standards.gleam and STANDARDS.md.
+Each full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.
 It checks the package in the folder "..". Run it from this folder. It leaves out standards/**, the files of this project.
 
 No rule is on yet. Next:
@@ -194,12 +199,15 @@ Until you add a rule, the run says that no rule is on, and stops with exit code 
 
 ```gleam
 import dream_quality/command.{run_command}
-import dream_quality/standards.{create_standards, set_exclude, set_root}
+import dream_quality/standards.{
+  create_standards, set_document, set_exclude, set_root,
+}
 
 pub fn main() -> Nil {
   create_standards()
   |> set_root("..")
   |> set_exclude(["standards/**"])
+  |> set_document("STANDARDS.md")
   |> run_command
 }
 ```

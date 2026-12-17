@@ -1,9 +1,12 @@
 //// The word `init`: writes the first `dev/our_standards.gleam` of a
-//// package. It starts blank, or from a rule package. It never changes a
-//// file that exists.
+//// package, and a `STANDARDS.md` with the two markers. It starts blank,
+//// or from a rule package. It never changes a file that exists.
 
 import dream_quality.{byte_to_position}
 import dream_quality/internal/cli/command_line.{type CliOutcome, CliOutcome}
+import dream_quality/internal/document/standards_document.{
+  end_marker, start_marker,
+}
 import dream_quality/internal/syntax/byte
 import glance.{
   type AssignmentName, type Definition, type Function, type Import, type Module,
@@ -61,6 +64,8 @@ type Start {
 
 const target = "dev/our_standards.gleam"
 
+const document = "STANDARDS.md"
+
 /// Runs `init` in `folder`, the folder of the package, with the arguments
 /// after the word. Returns exit code 0 and the next steps when it wrote the
 /// file, and exit code 2 and the reason when it wrote nothing.
@@ -85,7 +90,8 @@ fn write_start(
     folder,
     format_source(start:, root: request.root, exclude:),
   ))
-  Ok(format_next_steps(start:, root: request.root, exclude:))
+  use written <- try(write_document(join(folder, unwrap(request.root, "."))))
+  Ok(format_next_steps(start:, root: request.root, exclude:, written:))
 }
 
 fn parse_request(
@@ -395,7 +401,7 @@ fn format_source(
         "dream_quality/standards",
         flatten([
           get_start_names(start),
-          ["create_standards"],
+          ["create_standards", "set_document"],
           get_option_names(exclude, "set_exclude"),
           get_option_names(root, "set_root"),
         ]),
@@ -416,6 +422,7 @@ fn format_source(
     imports,
     ["", "pub fn main() -> Nil {", "  create_standards()"],
     steps,
+    [format_step("set_document", format_string(document))],
     ["  |> run_command", "}", ""],
   ])
   |> string.join("\n")
@@ -508,20 +515,66 @@ fn write_target(folder: String, source: String) -> Result(Nil, InitError) {
   |> map_error(NotWritten(path, _))
 }
 
+/// Writes `STANDARDS.md` in the folder of the package, with a heading and
+/// the two markers. The first full run writes the rules between them. A
+/// file that exists stays as it is.
+///
+/// Returns whether `init` wrote it.
+fn write_document(folder: String) -> Result(Bool, InitError) {
+  write_new_document(join(folder, document))
+}
+
+fn write_new_document(path: String) -> Result(Bool, InitError) {
+  case exists(filepath: path, follow_links: False) |> result.unwrap(False) {
+    True -> Ok(False)
+    False -> create_document_file(path)
+  }
+}
+
+fn create_document_file(path: String) -> Result(Bool, InitError) {
+  write(
+    to: path,
+    contents: "# Standards\n\n" <> start_marker <> "\n\n" <> end_marker <> "\n",
+  )
+  |> map_error(NotWritten(path, _))
+  |> result.replace(True)
+}
+
 /// What `init` prints after it wrote the file: what it wrote, and the
 /// next steps.
 fn format_next_steps(
   start start: Start,
   root root: Option(String),
   exclude exclude: Option(String),
+  written written: Bool,
 ) -> String {
   flatten([
-    ["Wrote " <> target <> "."],
+    format_written(written),
     get_root_lines(root, exclude),
     [""],
     get_start_lines(start),
   ])
   |> string.join("\n")
+}
+
+fn format_written(written: Bool) -> List(String) {
+  case written {
+    True -> [
+      "Wrote " <> target <> " and " <> document <> ".",
+      "Each full run writes the rules into "
+        <> document
+        <> ", between its two markers. Your own text around them stays.",
+    ]
+    False -> [
+      "Wrote " <> target <> ".",
+      document
+        <> " exists, so init did not change it. Each full run writes the rules between the lines "
+        <> start_marker
+        <> " and "
+        <> end_marker
+        <> " in it, so add them if they are not there.",
+    ]
+  }
 }
 
 fn get_root_lines(

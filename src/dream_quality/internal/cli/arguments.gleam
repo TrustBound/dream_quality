@@ -28,6 +28,9 @@ pub type Parsed {
     show: Bool,
     allow_uncommitted: Bool,
     rules: List(String),
+    /// The run may write the files of the standards. The command line
+    /// sets it. `run_standards` does not, so it writes nothing.
+    writes: Bool,
   )
 }
 
@@ -39,7 +42,10 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
   let #(before, after) = parse_separator(arguments)
   use <- refuse_init(before)
   let #(explain, fix, flags) = parse_command_word(before)
-  use parsed <- try(parse_flags(flags, Parsed(..empty_parsed, explain:, fix:)))
+  use parsed <- try(parse_flags(
+    flags,
+    Parsed(..empty_parsed, explain:, fix:, writes: True),
+  ))
   check_parsed(add_after_separator(parsed, after))
 }
 
@@ -61,6 +67,7 @@ pub const empty_parsed =
     show: False,
     allow_uncommitted: False,
     rules: [],
+    writes: False,
   )
 
 /// The arguments before the first `--`, and after it.

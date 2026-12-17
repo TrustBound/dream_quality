@@ -3,9 +3,10 @@
 //// and a last line with the count.
 
 import dream_quality/internal/report/lines.{
-  type Group, format_count, format_diagnostic, format_exceptions,
-  format_group_header, format_problem, format_rule_changes, format_rules_not_run,
-  format_times, get_groups, get_shown_why, is_stopped_unchecked, join_lines,
+  type Group, format_count, format_diagnostic, format_documents,
+  format_exceptions, format_group_header, format_problem, format_rule_changes,
+  format_rules_not_run, format_times, get_groups, get_shown_why,
+  is_stopped_unchecked, join_lines,
 }
 import dream_quality/result.{
   type RunResult, get_diagnostics, get_off_rules, get_problems,
@@ -63,7 +64,7 @@ fn format_footer(run: RunResult) -> List(String) {
     format_exceptions(run),
     format_rules_not_run(run),
     format_times(run),
-    [format_summary(run)],
+    [join([format_summary(run), ..format_documents(run)], " ")],
   ])
 }
 

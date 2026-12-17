@@ -13,6 +13,7 @@ import dream_quality/reporter.{type Reporter, create_reporter}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }
+import dream_quality/rules/imports.{allowed_dependencies}
 import dream_quality/rules/modules.{
   type FilePart, no_needless_qualification, order_in_file,
 }
@@ -20,7 +21,7 @@ import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
   type Standards, add_exception, add_package, add_reporter, add_rule,
-  create_standards, set_root,
+  create_standards, set_document, set_root, set_short_document,
 }
 import dream_test/vm.{
   type VmError, type VmOutcome, arguments, directory, format_error, new, run,
@@ -55,6 +56,7 @@ import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/print_report.{print_report}
 import snippets/doc/team_reporter.{get_counted_standards}
 import snippets/one_rule
+import snippets/rules/documented_standards.{get_documented_standards}
 
 /// What the command printed, and its exit code. `output` is stdout without
 /// the line break that the command adds after the report, and `errors` is
@@ -94,6 +96,13 @@ pub type TestStandards {
   WarningStandards(warn_fails: Bool)
   /// The standards of the kitchen-sink package.
   KitchenSinkStandards
+  /// The standards of the snippet `documented_standards`, which write
+  /// `STANDARDS.md` and `STANDARDS_SHORT.md` in the package at `root`.
+  DocumentedStandards(root: String)
+  /// Standards that write `STANDARDS.md` and `STANDARDS_SHORT.md` in the
+  /// package at `root`, with a group of one rule, a setting with an empty
+  /// list, and no rule that is off.
+  PlainDocumentedStandards(root: String)
   /// The standards of this repository.
   OurStandards
   /// These rules, with the root of the command.
@@ -299,6 +308,14 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     LinedStandards(root:) -> create_lined_standards(root)
     WarningStandards(warn_fails:) -> get_warning_standards(warn_fails)
     KitchenSinkStandards -> get_kitchen_sink_standards()
+    DocumentedStandards(root:) -> get_documented_standards(root)
+    PlainDocumentedStandards(root:) ->
+      create_standards()
+      |> add_rule(allowed_dependencies([]))
+      |> add_rule(no_error_discard() |> set_name("Errors.Discard"))
+      |> set_document("STANDARDS.md")
+      |> set_short_document("STANDARDS_SHORT.md")
+      |> set_root(root)
     OurStandards -> get_standards()
     RulesStandards(rules:) ->
       create_standards_with(map(rules, create_test_rule))

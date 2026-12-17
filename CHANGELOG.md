@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- The files of the standards: `standards.set_document` and
+  `set_short_document` name a Markdown file that each full run writes
+  from the rules, between `<!-- dream_quality:start -->` and
+  `<!-- dream_quality:end -->`. The text of the team around the markers
+  stays. A file with no markers stops the run with exit code 2. A run with
+  `--only`, `fix` or a diagnostic writes nothing, and `run_standards`
+  writes nothing. `init` writes a `STANDARDS.md` with the markers and the
+  line `set_document`. `result.get_document_states` says what the run
+  wrote, and the terminal and agent reporters say it.
+- `get_examples` reads the examples of a rule. `Example` is now a record
+  with `path`, `bad` and `good`.
 - The engine: the opaque `Rule`, made by `create_rule(name:, description:,
   check:)`. `set_severity`, `set_input`, `set_allowed_inputs`, `set_include`,
   `set_exclude` and `set_name` change it. `set_name` gives a copy of a rule

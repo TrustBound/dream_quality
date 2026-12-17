@@ -10,6 +10,7 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 - [The run](#the-run)
 - [What the run checks first](#what-the-run-checks-first)
 - [Run the standards in a program](#run-the-standards-in-a-program)
+- [The files of the standards](#the-files-of-the-standards)
 - [The command line](#the-command-line)
 - [Fix problems](#fix-problems)
 - [The terminal reporter](#the-terminal-reporter)
@@ -207,6 +208,91 @@ fn get_problem_path(problem: Problem) -> String {
   problem.path
 }
 ```
+
+## The files of the standards
+
+A full run writes the rules into a Markdown file, such as `STANDARDS.md`, for people and agents to read before they write code. Name the file with `set_document`. A second file with one line for each rule is for an agent that reads it before each task. Name it with `set_short_document`. Both are optional.
+
+### Standards that write both files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/documented_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{
+  create_example, set_examples, set_exclude, set_include, set_link, set_name,
+  set_severity, set_why,
+}
+import dream_quality/rules/code.{few_parameters, no_nested_case, no_panic}
+import dream_quality/severity.{Off, Warn}
+import dream_quality/standards.{
+  type Standards, add_rule, create_standards, set_document, set_root,
+  set_short_document,
+}
+
+/// The standards of a shop that write STANDARDS.md and STANDARDS_SHORT.md
+/// at each full run in the package at `root`.
+pub fn get_documented_standards(root: String) -> Standards {
+  create_standards()
+  |> add_rule(
+    no_nested_case(max_depth: 1)
+    |> set_why(
+      "Each level adds a condition that the reader must remember. A function gives that condition a name.",
+    )
+    |> set_examples([
+      create_example(
+        path: "src/shop/cart.gleam",
+        bad: "pub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        good: "pub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n\npub fn get_fence() -> String {\n  \"\n```gleam\n\"\n}\n",
+      ),
+    ])
+    |> set_link("https://example.com/shop/nested-case"),
+  )
+  |> add_rule(
+    few_parameters(max_unlabelled: 2)
+    |> set_severity(Warn)
+    |> set_exclude(["test/**"]),
+  )
+  |> add_rule(
+    few_parameters(max_unlabelled: 4)
+    |> set_name("Functions.FewParametersInTests")
+    |> set_include(["test/**"]),
+  )
+  |> add_rule(no_panic() |> set_severity(Off))
+  |> set_document("STANDARDS.md")
+  |> set_short_document("STANDARDS_SHORT.md")
+  |> set_root(root)
+}
+```
+
+### What the run says <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/document_run.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Off: Lint.NoPanic
+No problems. STANDARDS.md was updated. STANDARDS_SHORT.md was updated.
+```
+
+### The short file that the run writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/standards_short.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```markdown
+<!-- dream_quality:start -->
+
+- `Exceptions.NoReason`: A nolint comment gives its reason after --.
+- `Exceptions.UnknownRule`: A nolint comment names a rule of the run.
+- `Exceptions.Repeated`: A nolint comment does not repeat another for the same rule and line.
+- `Exceptions.Unused`: A nolint comment covers a problem of its rule.
+- `Lint.NoNestedCase`: Factor a nested case into a helper.
+- `Functions.FewParameters`: A function with many parameters labels them, or takes a record. A problem is a warning.
+- `Functions.FewParametersInTests`: A function with many parameters labels them, or takes a record.
+
+This repository does not ask for these: `Lint.NoPanic`.
+
+<!-- dream_quality:end -->
+```
+
+- **The run writes only between two lines:** `<!-- dream_quality:start -->` and `<!-- dream_quality:end -->`. Your own text before and after them stays, byte for byte. `init` writes a `STANDARDS.md` with both lines.
+- **A file that is not there** is made with the two lines and the rules.
+- **A file with no markers stops the run** with exit code 2, and the file stays as it is. The message names the two lines to add. Two start markers, or an end marker before the start marker, stop the run in the same way.
+- **The full file** has a `##` heading for each group of rules, such as `Lint`, in the order in which the standards first name it. Each rule has a `###` heading, its description, its why, its examples, how it runs and its link. An example with a code fence in it gets a longer fence. The rules that are off are a list at the end. [The full file of the example](https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/standards.md) shows all of these.
+- **The text comes from the rules, not from the code.** So two runs give the same bytes, also when the code has problems. The run writes a file only when its text changed, and says "is up to date" when it did not.
+- **These runs write nothing:** a run with `--only`, `fix`, a run that stopped with a diagnostic, and `run_standards`.
 
 ## The command line
 

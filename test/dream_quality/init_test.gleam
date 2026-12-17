@@ -146,7 +146,7 @@ pub fn tests() -> TestSuite {
       written
       |> should
       |> be_equal(
-        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{create_standards, set_root}\n\npub fn main() -> Nil {\n  create_standards()\n  |> set_root(\"../test-init-root-other\")\n  |> run_command\n}\n",
+        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{create_standards, set_document, set_root}\n\npub fn main() -> Nil {\n  create_standards()\n  |> set_root(\"../test-init-root-other\")\n  |> set_document(\"STANDARDS.md\")\n  |> run_command\n}\n",
       )
       |> or_fail_with("Expected set_root, and no set_exclude")
     }),
@@ -164,6 +164,39 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal("keep")
       |> or_fail_with("Expected the file to stay as it was")
+    }),
+    it("never changes a STANDARDS.md that is there", fn() {
+      // Arrange
+      let folder = create_init_folder("standards-kept")
+      save_nested(folder <> "/STANDARDS.md", "# Ours\r\n")
+
+      // Act
+      let _ = run_init_in_vm(arguments: [], folder:)
+      let written = read_text(folder <> "/STANDARDS.md")
+
+      // Assert
+      written
+      |> should
+      |> be_equal("# Ours\r\n")
+      |> or_fail_with("Expected STANDARDS.md to stay as it was")
+    }),
+    it("says how to add the markers to a STANDARDS.md that is there", fn() {
+      // Arrange
+      let folder = create_init_folder("standards-kept-text")
+      save_nested(folder <> "/STANDARDS.md", "# Ours\n")
+
+      // Act
+      let outcome = run_init_in_vm(arguments: [], folder:)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Printed(
+        exit_code: 0,
+        output: "Wrote dev/our_standards.gleam.\nSTANDARDS.md exists, so init did not change it. Each full run writes the rules between the lines <!-- dream_quality:start --> and <!-- dream_quality:end --> in it, so add them if they are not there.\n\nNo rule is on yet. Next:\n1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html\n2. Add each one to the file with add_rule. The guide shows how: https://hexdocs.pm/dream_quality/choosing-rules.html\n3. Run the checks: gleam run -m our_standards\nUntil you add a rule, the run says that no rule is on, and stops with exit code 2.",
+        errors: "",
+      ))
+      |> or_fail_with("Expected the lines to add")
     }),
     it("says why when the file is there", fn() {
       // Arrange
@@ -729,9 +762,9 @@ pub fn tests() -> TestSuite {
       written
       |> should
       |> be_equal(
-        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{create_standards, set_root}\n\npub fn main() -> Nil {\n  create_standards()\n  |> set_root(\n    \""
+        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{create_standards, set_document, set_root}\n\npub fn main() -> Nil {\n  create_standards()\n  |> set_root(\n    \""
         <> root
-        <> "\",\n  )\n  |> run_command\n}\n",
+        <> "\",\n  )\n  |> set_document(\"STANDARDS.md\")\n  |> run_command\n}\n",
       )
       |> or_fail_with("Expected the root as given, on its own line")
     }),
@@ -772,7 +805,7 @@ pub fn tests() -> TestSuite {
       written
       |> should
       |> be_equal(
-        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{add_package, create_standards, set_root}\nimport shop_standards.{create_shop_standards}\n\npub fn main() -> Nil {\n  create_standards()\n  |> add_package(create_shop_standards())\n  |> set_root(\"../test-init-both-root\")\n  |> run_command\n}\n",
+        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{\n  add_package, create_standards, set_document, set_root,\n}\nimport shop_standards.{create_shop_standards}\n\npub fn main() -> Nil {\n  create_standards()\n  |> add_package(create_shop_standards())\n  |> set_root(\"../test-init-both-root\")\n  |> set_document(\"STANDARDS.md\")\n  |> run_command\n}\n",
       )
       |> or_fail_with("Expected the root and the package")
     }),
@@ -913,7 +946,7 @@ pub fn tests() -> TestSuite {
       outcome.output
       |> should
       |> be_equal(
-        "Wrote dev/our_standards.gleam.\n\nAll rules of shop_standards are on. Next:\n1. Run the checks: gleam run -m our_standards\n2. Change a rule with set_rule, and give it your form of the rule.\n3. Turn a rule off with set_rule and set_severity(Off).\nEach run shows what you changed.",
+        "Wrote dev/our_standards.gleam and STANDARDS.md.\nEach full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.\n\nAll rules of shop_standards are on. Next:\n1. Run the checks: gleam run -m our_standards\n2. Change a rule with set_rule, and give it your form of the rule.\n3. Turn a rule off with set_rule and set_severity(Off).\nEach run shows what you changed.",
       )
       |> or_fail_with("Expected the steps with no example")
     }),

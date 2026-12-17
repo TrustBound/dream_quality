@@ -1,0 +1,531 @@
+//// The files of the standards that a full run writes from the rules:
+//// `STANDARDS.md` and `STANDARDS_SHORT.md`, between their markers.
+
+import dream_quality/command.{run_standards}
+import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, group, it}
+import fixtures/commands.{
+  DocumentedStandards, PlainDocumentedStandards, run_in_vm,
+}
+import fixtures/init_folders.{read_output, read_text, set_read_only}
+import fixtures/packages.{create_package_with}
+import simplifile.{is_file}
+import snippets/rules/documented_standards.{get_documented_standards}
+
+pub fn tests() -> TestSuite {
+  describe("the files of the standards", [
+    group("writing", [
+      it("makes STANDARDS.md with the markers when it is not there", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-new", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+          ])
+
+        // Act
+        let _ = run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+        let written = read_text(root <> "/STANDARDS.md")
+
+        // Assert
+        written
+        |> should
+        |> be_equal(read_text("test/snippets/output/standards.md"))
+        |> or_fail_with(
+          "Expected the text of test/snippets/output/standards.md",
+        )
+      }),
+
+      it("makes STANDARDS_SHORT.md with one line for each rule", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-short", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+          ])
+
+        // Act
+        let _ = run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+        let written = read_text(root <> "/STANDARDS_SHORT.md")
+
+        // Assert
+        written
+        |> should
+        |> be_equal(read_text("test/snippets/output/standards_short.md"))
+        |> or_fail_with(
+          "Expected the text of test/snippets/output/standards_short.md",
+        )
+      }),
+
+      it("keeps the text of the team around the markers, byte for byte", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-keep", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+            #(
+              "STANDARDS.md",
+              "# Shop\r\nWe like small functions: Ünïcode ✓\r\n\n<!-- dream_quality:start -->\nold text\n<!-- dream_quality:end -->\n\n## Who to ask\r\nAda\n",
+            ),
+          ])
+
+        // Act
+        let _ = run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+        let written = read_text(root <> "/STANDARDS.md")
+
+        // Assert
+        written
+        |> should
+        |> be_equal(
+          "# Shop\r\nWe like small functions: Ünïcode ✓\r\n\n<!-- dream_quality:start -->\n\n## Exceptions\n\n### Exceptions.NoReason\n\nA nolint comment gives its reason after --.\n\n**Why?** A reviewer can only check an exception that says why the rule does not hold here.\n\n*A problem fails the check*\n\n### Exceptions.UnknownRule\n\nA nolint comment names a rule of the run.\n\n**Why?** A comment with a misspelled rule name covers nothing, and the problem that it was meant for stays.\n\n*A problem fails the check*\n\n### Exceptions.Repeated\n\nA nolint comment does not repeat another for the same rule and line.\n\n**Why?** Two reasons for one exception leave a reviewer to guess which one is true.\n\n*A problem fails the check*\n\n### Exceptions.Unused\n\nA nolint comment covers a problem of its rule.\n\n**Why?** When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.\n\n*A problem fails the check*\n\n## Lint\n\n### Lint.NoNestedCase\n\nFactor a nested case into a helper.\n\n**Why?** Each level adds a condition that the reader must remember. A function gives that condition a name.\n\n❌ **Bad**\n\n```gleam\n// src/shop/cart.gleam\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n```\n\n✅ **Good**\n\n````gleam\n// src/shop/cart.gleam\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n\npub fn get_fence() -> String {\n  \"\n```gleam\n\"\n}\n````\n\n*A problem fails the check · `max_depth` is `1`*\n\nMore: <https://example.com/shop/nested-case>\n\n## Functions\n\n### Functions.FewParameters\n\nA function with many parameters labels them, or takes a record.\n\n*A problem is a warning · `max_unlabelled` is `2` · not in `test/**`*\n\n### Functions.FewParametersInTests\n\nA function with many parameters labels them, or takes a record.\n\n*A problem fails the check · `max_unlabelled` is `4` · only in `test/**`*\n\n## Rules that are off\n\nThis repository does not ask for these: `Lint.NoPanic`.\n\n<!-- dream_quality:end -->\n\n## Who to ask\r\nAda\n",
+        )
+        |> or_fail_with("Expected the new part between the old text")
+      }),
+
+      it("says which files it wrote", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-say", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(read_output("document_run"))
+        |> or_fail_with(
+          "Expected the text of test/snippets/output/document_run.txt",
+        )
+      }),
+
+      it("says that the files are up to date at the next run", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-again", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+          ])
+
+        // Act
+        let _ = run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+        let outcome =
+          run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "Off: Lint.NoPanic\nNo problems. STANDARDS.md is up to date. STANDARDS_SHORT.md is up to date.",
+        )
+        |> or_fail_with("Expected both files to be up to date")
+      }),
+
+      it("writes a file again when a rule changes", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-change", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+            #(
+              "STANDARDS.md",
+              "<!-- dream_quality:start -->\nold\n<!-- dream_quality:end -->\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "Off: Lint.NoPanic\nNo problems. STANDARDS.md was updated. STANDARDS_SHORT.md was updated.",
+        )
+        |> or_fail_with("Expected the changed file to be written")
+      }),
+      it(
+        "writes a group of one rule, an empty setting, and no list of rules that are off",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("doc-plain", [
+              #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+              #(
+                "test/shop_test.gleam",
+                "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+              ),
+            ])
+
+          // Act
+          let _ =
+            run_in_vm(arguments: [], standards: PlainDocumentedStandards(root:))
+          let written = read_text(root <> "/STANDARDS.md")
+
+          // Assert
+          written
+          |> should
+          |> be_equal(
+            "<!-- dream_quality:start -->\n\n## Exceptions\n\n### Exceptions.NoReason\n\nA nolint comment gives its reason after --.\n\n**Why?** A reviewer can only check an exception that says why the rule does not hold here.\n\n*A problem fails the check*\n\n### Exceptions.UnknownRule\n\nA nolint comment names a rule of the run.\n\n**Why?** A comment with a misspelled rule name covers nothing, and the problem that it was meant for stays.\n\n*A problem fails the check*\n\n### Exceptions.Repeated\n\nA nolint comment does not repeat another for the same rule and line.\n\n**Why?** Two reasons for one exception leave a reviewer to guess which one is true.\n\n*A problem fails the check*\n\n### Exceptions.Unused\n\nA nolint comment covers a problem of its rule.\n\n**Why?** When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.\n\n*A problem fails the check*\n\n## Imports\n\n### Imports.AllowedDependencies\n\nA package uses only the packages on the list of the team.\n\n*A problem fails the check · `allowed` is empty*\n\n## Errors\n\n### Errors.Discard\n\nA case directly on a call names the reason of each Error.\n\n*A problem fails the check*\n\n<!-- dream_quality:end -->\n",
+          )
+          |> or_fail_with("Expected the plain document")
+        },
+      ),
+      it(
+        "writes no line of rules that are off in the short file when none is off",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("doc-plain-short", [
+              #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+              #(
+                "test/shop_test.gleam",
+                "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+              ),
+            ])
+
+          // Act
+          let _ =
+            run_in_vm(arguments: [], standards: PlainDocumentedStandards(root:))
+          let written = read_text(root <> "/STANDARDS_SHORT.md")
+
+          // Assert
+          written
+          |> should
+          |> be_equal(
+            "<!-- dream_quality:start -->\n\n- `Exceptions.NoReason`: A nolint comment gives its reason after --.\n- `Exceptions.UnknownRule`: A nolint comment names a rule of the run.\n- `Exceptions.Repeated`: A nolint comment does not repeat another for the same rule and line.\n- `Exceptions.Unused`: A nolint comment covers a problem of its rule.\n- `Imports.AllowedDependencies`: A package uses only the packages on the list of the team.\n- `Errors.Discard`: A case directly on a call names the reason of each Error.\n\n<!-- dream_quality:end -->\n",
+          )
+          |> or_fail_with("Expected the plain short document")
+        },
+      ),
+    ]),
+    group("refusing", [
+      it("stops with exit code 2 for a file with no markers", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-none", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+            #("STANDARDS.md", "# Ours\n"),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+
+        // Assert
+        #(outcome.exit_code, outcome.output)
+        |> should
+        |> be_equal(#(
+          2,
+          "STANDARDS.md: this file does not have both markers, so the run did not change it: add the line <!-- dream_quality:start --> and, after it, the line <!-- dream_quality:end --> where the text of the rules goes\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+        ))
+        |> or_fail_with("Expected the two lines to add")
+      }),
+
+      it("does not change a file with no markers", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-none-kept", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+            #("STANDARDS.md", "# Ours\n"),
+          ])
+
+        // Act
+        let _ = run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+        let written = read_text(root <> "/STANDARDS.md")
+
+        // Assert
+        written
+        |> should
+        |> be_equal("# Ours\n")
+        |> or_fail_with("Expected the file of the team as it was")
+      }),
+
+      it("stops for a file with two start markers", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-two", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+            #(
+              "STANDARDS.md",
+              "<!-- dream_quality:start -->\n<!-- dream_quality:start -->\n<!-- dream_quality:end -->\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "STANDARDS.md: this file has more than one start marker or end marker, so the run did not change it: keep one <!-- dream_quality:start --> and one <!-- dream_quality:end -->\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+        )
+        |> or_fail_with("Expected the markers to be named")
+      }),
+
+      it("stops for a file with the end marker first", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-order", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+            #(
+              "STANDARDS.md",
+              "<!-- dream_quality:end -->\n<!-- dream_quality:start -->\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "STANDARDS.md: this file has <!-- dream_quality:end --> before <!-- dream_quality:start -->, so the run did not change it: put the start marker first\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+        )
+        |> or_fail_with("Expected the order to be named")
+      }),
+
+      it("stops when it cannot write the file", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-locked", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+            #(
+              "STANDARDS.md",
+              "<!-- dream_quality:start -->\nold\n<!-- dream_quality:end -->\n",
+            ),
+          ])
+        set_read_only(root <> "/STANDARDS.md")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "STANDARDS.md: the run cannot write this file: Permission denied\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+        )
+        |> or_fail_with("Expected the error of the file")
+      }),
+      it("stops for a file with a start marker and no end marker", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-no-end", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+            #("STANDARDS.md", "<!-- dream_quality:start -->\nold\n"),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "STANDARDS.md: this file does not have both markers, so the run did not change it: add the line <!-- dream_quality:start --> and, after it, the line <!-- dream_quality:end --> where the text of the rules goes\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+        )
+        |> or_fail_with("Expected the two lines to add")
+      }),
+      it("stops for a file with two end markers", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-two-ends", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+            #(
+              "STANDARDS.md",
+              "<!-- dream_quality:start -->\n<!-- dream_quality:end -->\n<!-- dream_quality:end -->\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "STANDARDS.md: this file has more than one start marker or end marker, so the run did not change it: keep one <!-- dream_quality:start --> and one <!-- dream_quality:end -->\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+        )
+        |> or_fail_with("Expected the markers to be named")
+      }),
+      it("stops when STANDARDS.md is a folder", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-folder", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+            #("STANDARDS.md/notes.txt", "a note\n"),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "STANDARDS.md: the run cannot write this file: Is a directory\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+        )
+        |> or_fail_with("Expected the error of the file")
+      }),
+    ]),
+    group("runs that write nothing", [
+      it("writes nothing with --only", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-only", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+          ])
+
+        // Act
+        let _ =
+          run_in_vm(
+            arguments: ["--only=Lint.NoNestedCase"],
+            standards: DocumentedStandards(root:),
+          )
+
+        // Assert
+        is_file(root <> "/STANDARDS.md")
+        |> should
+        |> be_equal(Ok(False))
+        |> or_fail_with("Expected no STANDARDS.md")
+      }),
+
+      it("writes nothing when a file does not parse", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-broken", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+            #("src/broken.gleam", "pub fn {"),
+          ])
+
+        // Act
+        let _ = run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+
+        // Assert
+        is_file(root <> "/STANDARDS.md")
+        |> should
+        |> be_equal(Ok(False))
+        |> or_fail_with("Expected no STANDARDS.md")
+      }),
+
+      it("writes nothing with run_standards", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-api", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+          ])
+
+        // Act
+        let _ = run_standards(get_documented_standards(root))
+
+        // Assert
+        is_file(root <> "/STANDARDS.md")
+        |> should
+        |> be_equal(Ok(False))
+        |> or_fail_with("Expected no STANDARDS.md")
+      }),
+
+      it("writes nothing with fix", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-fix", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+            ),
+          ])
+
+        // Act
+        let _ =
+          run_in_vm(
+            arguments: ["fix", "--allow-uncommitted"],
+            standards: DocumentedStandards(root:),
+          )
+
+        // Assert
+        is_file(root <> "/STANDARDS.md")
+        |> should
+        |> be_equal(Ok(False))
+        |> or_fail_with("Expected no STANDARDS.md")
+      }),
+    ]),
+  ])
+}

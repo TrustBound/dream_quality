@@ -174,8 +174,16 @@ pub type Check {
 
 /// Two sources for one path: a source that the rule must report, and a source
 /// that it must not report. `validate_rules` runs the check on each one.
-pub opaque type Example {
-  Example(path: String, bad: String, good: String)
+pub type Example {
+  /// One example: the bad source and the good source of one file.
+  Example(
+    /// The path of the file of the example, such as `src/shop/cart.gleam`.
+    path: String,
+    /// A source with a problem of the rule.
+    bad: String,
+    /// A source with no problem of the rule.
+    good: String,
+  )
 }
 
 /// A rule package: a name, and the rules that a team gets when it adds the
@@ -1614,6 +1622,31 @@ pub fn get_link(rule: Rule) -> Option(String) {
 /// ```
 pub fn get_why(rule: Rule) -> Option(String) {
   rule.why
+}
+
+/// Gets the examples of the rule.
+///
+/// Returns the examples in the order of `set_examples`, or an empty list.
+///
+/// ### Read the examples of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_examples.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Example, type Rule, Example, get_examples}
+/// import gleam/list.{map}
+///
+/// /// The path of each example of the rule, in order.
+/// pub fn get_example_paths(rule: Rule) -> List(String) {
+///   get_examples(rule)
+///   |> map(get_example_path)
+/// }
+///
+/// fn get_example_path(example: Example) -> String {
+///   let Example(path:, ..) = example
+///   path
+/// }
+/// ```
+pub fn get_examples(rule: Rule) -> List(Example) {
+  rule.examples
 }
 
 /// Gets the severity of the rule.

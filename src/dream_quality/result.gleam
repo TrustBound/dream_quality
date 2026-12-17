@@ -87,6 +87,16 @@ pub type RuleChange {
   )
 }
 
+/// The state of a file of the standards after a full run, such as
+/// `STANDARDS.md`.
+pub type DocumentState {
+  /// The run wrote the file, because the rules changed its text.
+  DocumentWritten(path: String)
+  /// The file already had the text of the rules, so the run did not
+  /// touch it.
+  DocumentUpToDate(path: String)
+}
+
 /// The result of one run.
 pub opaque type RunResult {
   RunResult(
@@ -101,6 +111,7 @@ pub opaque type RunResult {
     quiet: Bool,
     timed: Bool,
     exceptions_listed: Bool,
+    documents: List(DocumentState),
   )
 }
 
@@ -161,6 +172,7 @@ pub fn create_run_result(
     quiet: False,
     timed: False,
     exceptions_listed: False,
+    documents: [],
   )
 }
 
@@ -1870,6 +1882,88 @@ pub fn set_rule_changes(
 /// ```
 pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
   run.rule_changes
+}
+
+/// Sets the state of each file of the standards that the run wrote or
+/// compared.
+///
+/// Returns the result with the states in the order given. A full run of
+/// the command line sets them. Use it to test a reporter of your own.
+///
+/// ### Say what a run wrote <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/document_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type DocumentState, type RunResult, DocumentUpToDate, DocumentWritten,
+///   create_run_result, get_document_states, set_document_states,
+/// }
+/// import gleam/list.{map}
+///
+/// /// A run that wrote STANDARDS.md, and found STANDARDS_SHORT.md up to date.
+/// pub fn create_written_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_document_states([
+///     DocumentWritten(path: "STANDARDS.md"),
+///     DocumentUpToDate(path: "STANDARDS_SHORT.md"),
+///   ])
+/// }
+///
+/// /// One line for each file of the standards: "STANDARDS.md was updated".
+/// pub fn describe_documents(run: RunResult) -> List(String) {
+///   map(get_document_states(run), describe_document)
+/// }
+///
+/// fn describe_document(state: DocumentState) -> String {
+///   case state {
+///     DocumentWritten(path:) -> path <> " was updated"
+///     DocumentUpToDate(path:) -> path <> " is up to date"
+///   }
+/// }
+/// ```
+pub fn set_document_states(
+  run: RunResult,
+  states: List(DocumentState),
+) -> RunResult {
+  RunResult(..run, documents: states)
+}
+
+/// Gets the state of each file of the standards after the run.
+///
+/// Returns the states in the order of `set_document_states`, or `[]` for a
+/// run that wrote and compared no file, such as a run with `--only`.
+///
+/// ### Say what a run wrote <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/document_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type DocumentState, type RunResult, DocumentUpToDate, DocumentWritten,
+///   create_run_result, get_document_states, set_document_states,
+/// }
+/// import gleam/list.{map}
+///
+/// /// A run that wrote STANDARDS.md, and found STANDARDS_SHORT.md up to date.
+/// pub fn create_written_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_document_states([
+///     DocumentWritten(path: "STANDARDS.md"),
+///     DocumentUpToDate(path: "STANDARDS_SHORT.md"),
+///   ])
+/// }
+///
+/// /// One line for each file of the standards: "STANDARDS.md was updated".
+/// pub fn describe_documents(run: RunResult) -> List(String) {
+///   map(get_document_states(run), describe_document)
+/// }
+///
+/// fn describe_document(state: DocumentState) -> String {
+///   case state {
+///     DocumentWritten(path:) -> path <> " was updated"
+///     DocumentUpToDate(path:) -> path <> " is up to date"
+///   }
+/// }
+/// ```
+pub fn get_document_states(run: RunResult) -> List(DocumentState) {
+  run.documents
 }
 
 fn compare_exceptions(a: Exception, b: Exception) -> Order {

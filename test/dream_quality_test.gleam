@@ -37,6 +37,7 @@ import dream_quality/sample_test
 import dream_quality/sarif_test
 import dream_quality/settings_test
 import dream_quality/snippets_test
+import dream_quality/standards_document_test
 import dream_quality/standards_test
 import dream_quality/text_exceptions_test
 import dream_quality/text_rule_test
@@ -87,6 +88,7 @@ pub fn main() {
     root_test.tests(),
     settings_test.tests(),
     snippets_test.tests(),
+    standards_document_test.tests(),
     standards_test.tests(),
     text_rule_test.tests(),
     markdown_test.tests(),
