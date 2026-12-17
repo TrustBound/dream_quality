@@ -1057,16 +1057,30 @@ fn choose_changed_targets(
   changed: List(String),
 ) -> Result(Prepared, RunResult) {
   let texts = get_text_files(run, [run.root]).shown
-  case filter(changed, is_checked_change(_, texts)) {
+  let scope = get_target_paths(run, [])
+  case filter(changed, is_checked_change(_, root: run.root, scope:, texts:)) {
     [] -> Error(stop_run(run.request, run.standards, []))
     targets ->
       Ok(Prepared(run:, targets: list.map(targets, join_to_root(run.root, _))))
   }
 }
 
-/// A Gleam module, or a text that a rule of the standards reads.
-fn is_checked_change(path: String, texts: List(String)) -> Bool {
-  ends_with(path, ".gleam") || list.contains(texts, path)
+/// A Gleam module under the paths of the standards, as a run with no path
+/// checks, or a text that a rule of the standards reads.
+fn is_checked_change(
+  path: String,
+  root root: String,
+  scope scope: List(String),
+  texts texts: List(String),
+) -> Bool {
+  let full = join_to_root(root, path)
+  { ends_with(path, ".gleam") && any(scope, is_in_scope(full, _)) }
+  || list.contains(texts, path)
+}
+
+/// The file is the path of the scope, or under its folder.
+fn is_in_scope(file: String, scope: String) -> Bool {
+  file == scope || starts_with(file, scope <> "/")
 }
 
 /// The root of `set_root` must be the folder of a package, with its own

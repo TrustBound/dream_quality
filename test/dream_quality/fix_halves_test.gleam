@@ -40,7 +40,7 @@ pub fn tests() -> TestSuite {
         contains(outcome.output, "Fixed 7 problems in 7 files:"),
         contains(
           outcome.output,
-          "Not fixed:\n  src/shop/h.gleam  the fixes change the compiled code of shop@h\n",
+          "Not fixed:\n  src/shop/h.gleam  the fixes change the compiled code of shop@h\n    Fix.OneToTwo at src/shop/h.gleam:2  Put 2\n  A fix that fails its proof is a fault of its rule, not of your code. Tell the author of the rule what the line above says.\n",
         ),
         contains(
           outcome.output,
@@ -51,7 +51,7 @@ pub fn tests() -> TestSuite {
       )
       |> should
       |> be_equal(#(
-        0,
+        1,
         True,
         True,
         True,
@@ -117,7 +117,7 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(#(
         2,
-        "fix wrote nothing: each group of fixes fails a proof:\n  src/shop/a.gleam  the package does not build after its fixes\n  src/shop/b.gleam  the package does not build after its fixes\nA proof failed, so the tool tried the fixes in 3 sets to keep each fix that passes.",
+        "fix wrote nothing: each group of fixes fails a proof:\n  src/shop/a.gleam  the package does not build after its fixes. The compiler says: error: Unknown variable\n    Fix.OneToUnknown at src/shop/a.gleam:2  Put unknown\n  src/shop/b.gleam  the package does not build after its fixes. The compiler says: error: Unknown variable\n    Fix.OneToUnknown at src/shop/b.gleam:2  Put unknown\n  A fix that fails its proof is a fault of its rule, not of your code. Tell the author of the rule what the line above says.\nA proof failed, so the tool tried the fixes in 3 sets to keep each fix that passes.",
         Ok("pub fn get_a() -> Int {\n  1\n}\n"),
       ))
       |> or_fail_with("Expected both groups named, and no write")

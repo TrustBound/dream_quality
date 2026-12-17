@@ -12,8 +12,8 @@ import fixtures/commands.{
   BothOneToTwo, BothOverlap, ExceptedStandards, FirstOneToTwo, MissingFile,
   NoNeedlessQualification, NoNew, NoNote, OldToNew, OneToOne, OneToTwo,
   OneToUnknown, OneToUnused, OrderInFile, OutsideFile, PriceOneToTwo,
-  RateToFactor, RootedStandards, RulesStandards, TextFile, TouchedOneToTwo,
-  TwiceOne, UnsafeOneToTwo, run_in_vm,
+  RateToFactor, RootedStandards, RulesStandards, TouchedOneToTwo, TwiceOne,
+  UnsafeOneToTwo, run_in_vm,
 }
 import fixtures/fix_packages.{
   commit_package, create_fix_package, create_git_linked_package,
@@ -1134,7 +1134,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "fix wrote nothing: a fix of Fix.MissingFile names src/shop/missing.gleam, which is not a Gleam module of the package",
+          "fix wrote nothing: a fix of Fix.MissingFile names src/shop/missing.gleam, which is not a file of the package",
         )
         |> or_fail_with("Expected the path of the edit to stop the run")
       },
@@ -1160,32 +1160,7 @@ pub fn tests() -> TestSuite {
       outcome.output
       |> should
       |> be_equal(
-        "fix wrote nothing: a fix of Fix.OutsideFile names src/../../outside.gleam, which is not a Gleam module of the package",
-      )
-      |> or_fail_with("Expected the path of the edit to stop the run")
-    }),
-    it("writes nothing when an edit names a file that is not a module", fn() {
-      // Arrange
-      let root =
-        create_fix_package(name: "text-file", files: [
-          #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
-          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
-          #("README.md", "1"),
-        ])
-      let standards = RootedStandards(rules: [TextFile], root:)
-
-      // Act
-      let outcome =
-        run_in_vm(
-          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
-          standards:,
-        )
-
-      // Assert
-      outcome.output
-      |> should
-      |> be_equal(
-        "fix wrote nothing: a fix of Fix.TextFile names README.md, which is not a Gleam module of the package",
+        "fix wrote nothing: a fix of Fix.OutsideFile names src/../../outside.gleam, which is not a file of the package",
       )
       |> or_fail_with("Expected the path of the edit to stop the run")
     }),

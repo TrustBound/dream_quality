@@ -24,6 +24,7 @@ import dream_quality/fix_choices_test
 import dream_quality/fix_command_test
 import dream_quality/fix_halves_test
 import dream_quality/fix_report_test
+import dream_quality/fix_texts_test
 import dream_quality/hook_command_test
 import dream_quality/hooks_test
 import dream_quality/init_test
@@ -96,6 +97,7 @@ pub fn main() {
     engine_test.tests(),
     explain_test.tests(),
     fix_choices_test.tests(),
+    fix_texts_test.tests(),
     fix_command_test.tests(),
     fix_halves_test.tests(),
     fix_report_test.tests(),

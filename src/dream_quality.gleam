@@ -4994,11 +4994,12 @@ fn create_text_report(
   skipped_rules skipped_rules: List(Rule),
 ) -> Result(LintReport, DreamError(QualityError)) {
   let rules = filter(run.rules, is_text_rule_for(_, skipped_rules))
+  let rule_findings = get_path_findings(run, path:)
   use problems <- result.map(get_problems(
     rules:,
     path:,
     source:,
-    rule_findings: get_path_findings(run, path:),
+    rule_findings:,
   ))
   let covered =
     run_text_exceptions(
@@ -5015,7 +5016,9 @@ fn create_text_report(
     source:,
     problems: covered.problems,
     exceptions: covered.exceptions,
-    fixes: [],
+    fixes: covered.problems
+      |> flat_map(get_problem_fixes(_, rule_findings))
+      |> unique,
   )
 }
 
@@ -5089,8 +5092,18 @@ fn is_finding_of_problem(rule_finding: RuleFinding, problem: Problem) -> Bool {
   && is_at_problem(rule_finding.finding, problem)
 }
 
+/// A finding at a line or on a whole file has the place of its problem
+/// by the line, as `place_problem` gives it.
 fn is_at_problem(finding: Finding, problem: Problem) -> Bool {
-  finding.place == AtSpan(problem.span) && finding.message == problem.message
+  is_at_place(finding.place, problem) && finding.message == problem.message
+}
+
+fn is_at_place(place: Place, problem: Problem) -> Bool {
+  case place {
+    AtSpan(span) -> span == problem.span
+    AtLine(line) -> line == problem.line
+    AtFile -> problem.line == 0
+  }
 }
 
 fn get_finding_fixes(rule_finding: RuleFinding) -> List(Fix) {

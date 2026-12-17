@@ -19,6 +19,9 @@ const label_source = "pub fn get_total(rate rate: Int) -> Int {\n  rate * 2\n}\n
 
 const one_source = "pub fn get_total() -> Int {\n  1\n}\n"
 
+const six_ones_source =
+  "pub fn get_total() -> Int {\n  1\n  |> add(1)\n  |> add(1)\n  |> add(1)\n  |> add(1)\n  |> add(1)\n}\n\nfn add(a: Int, b: Int) -> Int {\n  a + b\n}\n"
+
 const two_ones_source = "pub fn get_total() -> Int {\n  1 + 1\n}\n"
 
 pub fn tests() -> TestSuite {
@@ -183,10 +186,64 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(#(
         2,
-        "fix wrote nothing: no suggestion has the place src/shop.gleam:2:3. The places are: src/shop.gleam:2:1, src/shop.gleam:2:2",
+        "fix wrote nothing: no suggestion has the place src/shop.gleam:2:3. The places in src/shop.gleam are: src/shop.gleam:2:1, src/shop.gleam:2:2",
         Ok(one_source),
       ))
       |> or_fail_with("Expected the places that exist")
+    }),
+    it("lists at most ten places of the file of a wrong --choose", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "suggest-many", files: [
+          #("src/shop.gleam", six_ones_source),
+          #("src/shop/other.gleam", one_source),
+        ])
+      let standards = RootedStandards(rules: [OneToTwoOrThree], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: [
+            "fix", "--choose=src/shop.gleam:2:9", "--allow-uncommitted",
+          ],
+          standards:,
+        )
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fix wrote nothing: no suggestion has the place src/shop.gleam:2:9. The places in src/shop.gleam are: src/shop.gleam:2:1, src/shop.gleam:2:2, src/shop.gleam:3:1, src/shop.gleam:3:2, src/shop.gleam:4:1, src/shop.gleam:4:2, src/shop.gleam:5:1, src/shop.gleam:5:2, src/shop.gleam:6:1, src/shop.gleam:6:2, and 2 more: run fix to see all",
+      )
+      |> or_fail_with(
+        "Expected ten places of the file, and the count of the rest",
+      )
+    }),
+    it("says that the file of a wrong --choose has no suggestion", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "suggest-other-file", files: [
+          #("src/shop.gleam", one_source),
+          #("src/shop/other.gleam", "pub fn get_other() -> Int {\n  0\n}\n"),
+        ])
+      let standards = RootedStandards(rules: [OneToTwoOrThree], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: [
+            "fix", "--choose=src/shop/other.gleam:2:1", "--allow-uncommitted",
+          ],
+          standards:,
+        )
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fix wrote nothing: no suggestion has the place src/shop/other.gleam:2:1. src/shop/other.gleam has no suggestion. Run fix to see all",
+      )
+      |> or_fail_with("Expected no place of another file")
     }),
     it("says that the package has no suggestion for --choose", fn() {
       // Arrange

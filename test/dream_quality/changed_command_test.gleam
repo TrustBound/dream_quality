@@ -8,12 +8,13 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
-  LineOneTextRule, LineRule, Printed, RootedStandards, run_in_vm,
+  type Printed, ExcludedLineRule, LineOneTextRule, LineRule, Printed,
+  RootedStandards, ScopedStandards, run_in_vm,
 }
 import fixtures/git_branches.{
   commit_all, run_git, start_branch, start_repository,
 }
-import fixtures/init_folders.{save_nested}
+import fixtures/init_folders.{get_command_arguments, save_nested}
 import fixtures/packages.{create_empty_directory, create_package_with}
 import gleam/list.{filter, map}
 import gleam/string.{contains, split, trim}
@@ -40,6 +41,109 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(["src/shop/cart.gleam"])
       |> or_fail_with("Expected only the unstaged file")
+    }),
+    it("leaves out a changed file outside the paths of the standards", fn() {
+      // Arrange
+      let root = create_branch_package("ch-scope")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+      save_nested(root <> "/fixtures/old.gleam", tax_source)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: get_command_arguments("changed"),
+          standards: ScopedStandards(
+            rules: [LineRule(line: 1)],
+            root:,
+            paths: ["src"],
+            exclude: [],
+          ),
+        )
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/cart.gleam"])
+      |> or_fail_with("Expected only the file under src")
+    }),
+    it("leaves out a changed file that the run excludes", fn() {
+      // Arrange
+      let root = create_branch_package("ch-excluded")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+      save_nested(root <> "/src/shop/price.gleam", price_source <> "\n")
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: get_command_arguments("changed"),
+          standards: ScopedStandards(
+            rules: [LineRule(line: 1)],
+            root:,
+            paths: [],
+            exclude: ["src/shop/price.gleam"],
+          ),
+        )
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/cart.gleam"])
+      |> or_fail_with("Expected the excluded file to stay out")
+    }),
+    it("leaves out a changed file that the rule excludes", fn() {
+      // Arrange
+      let root = create_branch_package("ch-rule-excluded")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+      save_nested(root <> "/src/shop/price.gleam", price_source <> "\n")
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: get_command_arguments("changed"),
+          standards: RootedStandards(
+            rules: [ExcludedLineRule(exclude: ["src/shop/price.gleam"])],
+            root:,
+          ),
+        )
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/cart.gleam"])
+      |> or_fail_with("Expected no problem in the file that the rule excludes")
+    }),
+    it("leaves out a changed file of a path that leaves the package", fn() {
+      // Arrange
+      let repository = "build/test-cli-ch-shared"
+      create_empty_directory(repository)
+      let root = repository <> "/packages/shop"
+      save_package(root)
+      save_nested(repository <> "/packages/shared/src/rate.gleam", tax_source)
+      start_repository(repository)
+      start_branch(repository, "feature")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+      save_nested(
+        repository <> "/packages/shared/src/rate.gleam",
+        tax_source <> "\n",
+      )
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: get_command_arguments("changed"),
+          standards: ScopedStandards(
+            rules: [LineRule(line: 1)],
+            root:,
+            paths: ["src", "../shared/src"],
+            exclude: [],
+          ),
+        )
+
+      // Assert
+      #(outcome.exit_code, get_checked_files(outcome.output, root))
+      |> should
+      |> be_equal(#(1, ["src/shop/cart.gleam"]))
+      |> or_fail_with("Expected only the file of this package")
     }),
     it("checks a file with a staged change", fn() {
       // Arrange
@@ -434,9 +538,11 @@ fn create_branch_package(name: String) -> String {
   root
 }
 
-fn run_changed(root: String) -> commands.Printed {
+/// Runs the command of test/snippets/commands/changed.sh, which the guide
+/// shows.
+fn run_changed(root: String) -> Printed {
   run_in_vm(
-    arguments: ["changed"],
+    arguments: get_command_arguments("changed"),
     standards: RootedStandards(rules: [LineRule(line: 1)], root:),
   )
 }
