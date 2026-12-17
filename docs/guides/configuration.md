@@ -129,9 +129,9 @@ Patterns are relative to the package root. `*` matches within one folder name, a
 The compiler cannot check everything. Before it reads a file, the run checks the rules. Each problem is a diagnostic with exit code 2:
 
 - No rule that is on. A run that checks nothing must not look clean, so it says how to add the first rule.
-
 - Two rules with the same name. Give one of them its own name with `set_name`.
-- A rule name that is empty, or that has a character other than a letter, a digit, `.` or `_`, so that a `nolint` comment cannot name it.
+- A rule name that does not have the form `Department.Name`: two parts or more, split by dots, each made of letters, digits and `_`. A `nolint` comment must be able to name the rule.
+- The rule name `nolint`, in any case. The tool reports the problems of `nolint` comments under this name, so a rule cannot have it.
 - A `set_rule` with no rule of that name to replace. Use `add_rule` for a rule that is not there yet.
 - A setting below its least value, such as `max_depth: 0`.
 - A scope that the rule does not allow, such as `EachFile` for a rule that needs the whole package.
@@ -139,15 +139,22 @@ The compiler cannot check everything. Before it reads a file, the run checks the
 
 After it finds the package, the run checks each pattern: the `exclude` of the run, and the include and exclude of each rule. A pattern that matches no Gleam file of the package is most likely a typo, so it is a diagnostic with exit code 2. The run still lints the files and reports their offenses.
 
+A run that checks nothing must not look clean. These are diagnostics with exit code 2 too:
+
+- The run has no Gleam file to check. The paths hold none, the package is empty, or the `exclude` of the run covers every file.
+- A rule that is on covers no file of the package. Each of its patterns matches a file, but together with the `exclude` of the run they leave none. For example, the include and the exclude of the rule are both `src/**`.
+
+A run on a part of the package, such as `-- src/pool.gleam`, is different. A rule that covers no file of that part, but covers files of the package, is correct, and the run goes on.
+
 ## The command line
 
 The command runs with your own module, with paths after `--`, such as `gleam run -m our_standards -- src`. Each path is a file or a folder, and every path must be in the same package. Paths on the command line replace the paths of the standards.
 
 - `--json` prints the JSON form.
-- `--explain RULE` prints the rule as the run has it: its severity, scope, description, settings, the files that it covers and skips, and its why and its link when it has them.
+- `--explain RULE` prints the rule as the run has it: its severity, scope, description, settings, the files that it covers and skips, and its why and its link when it has them. Each part is one line.
 - `--help` or `-h` prints the usage.
 
-In the text form, each offense is one line, then a count:
+In the text form, each offense and each diagnostic is one line, then a count. A line break in a message, a path or a pattern shows as a space. The JSON form keeps the text as it is.
 
 ```text illustration
 src/pool.gleam:7:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or name the module after its subject
@@ -160,18 +167,16 @@ A file that cannot be read or parsed, and a finding at a place that is not in it
 | --- | --- |
 | 0 | No offense, or only warnings with `warn_fails` off |
 | 1 | An offense at error severity, or a warning with `warn_fails` on |
-| 2 | A diagnostic: no rule that is on, a problem of the rules or a pattern, a read or parse failure, a place outside a file, or a bad argument |
+| 2 | A diagnostic: no rule that is on, a problem of the rules or a pattern, no file to check, a rule that covers no file, a read or parse failure, a place outside a file, or a bad argument |
 
 ## The JSON form
 
 `--json` prints one object, with these fields:
 
-- `schema_version`: 4.
+- `schema_version`: 1.
 - `rules`: the rules of the run. Each has `name`, `severity`, `scope` (`each_file` or `all_files`), `include`, `exclude`, `settings` (an object of the name and the value of each setting), `why` and `link`. `why` and `link` are `null` when the rule has none.
 - `diagnostics`: objects with `path`, `line`, `column` and `message`. `line` and `column` are `null` when there is no place.
 - `offenses`: objects with `path`, `line`, `column`, `rule`, `severity`, `message` and `link`. `link` is `null` when the rule has none, and for a `nolint` offense.
-
-Version 4 replaces the field `standards_url` of version 3 with `link`, and adds `why`.
 
 ## Common pitfalls
 

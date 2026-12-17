@@ -42,7 +42,7 @@ You can trust what it reports. A rule reports only what it can know for certain.
 
 ### Rules of your own
 
-[The writing rules guide](docs/guides/writing-rules.md) writes two rules of a team from start to finish.
+[The writing rules guide](docs/guides/writing-rules.md) writes three rules of a team from start to finish.
 
 | Feature | What you get |
 | --- | --- |
@@ -61,8 +61,8 @@ You can trust what it reports. A rule reports only what it can know for certain.
 | --- | --- |
 | ✅ **Settings that compile** | A misspelled setting or a value of the wrong type does not compile. |
 | 👯 **One rule, more than once** | Run a rule with one setting in `src` and another in `test`. |
-| 🛑 **Checked before the run** | Two rules with one name, a wrong example, or a pattern that matches no file stops the run with exit code 2. |
-| 🚦 **No empty run** | A run with no rule that is on stops with exit code 2, and says how to add the first rule. |
+| 🛑 **Checked before the run** | Two rules with one name, a name that is not `Department.Name`, a wrong example, or a pattern that matches no file stops the run with exit code 2. |
+| 🚦 **No empty run** | A run with no rule that is on, no file to check, or a rule that covers no file stops with exit code 2. |
 | 📄 **Text or JSON** | One line for each offense for people, or the JSON form for tools. |
 | 💡 **`--explain`** | See what a rule checks, its settings in your run, and its why and link when it has them. |
 

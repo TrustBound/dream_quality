@@ -43,11 +43,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `set_rule`, `set_paths`, `set_exclude` and `set_warn_fails` change it.
 - `dream_quality/command`: `run_command(standards)` is the whole command
   for the module of a package in `dev/`.
-- `validate_rules`: two rules with the same name, an empty name or one
-  that a `nolint` comment cannot name, a setting below its least value, a
+- `validate_rules`: two rules with the same name, a name that does not
+  have the form `Department.Name`, the reserved name `nolint`, a setting
+  below its least value, a
   scope that the rule does not allow, and an example that the rule gets
   wrong, checked before the run reads a file. The command reports each
   one, and a pattern that matches no file of the package, with exit code 2.
+- A run that checks nothing does not look clean. No Gleam file to check,
+  and a rule that is on but covers no file of the package, are diagnostics
+  with exit code 2. On a part of the package, a rule that covers no file
+  of that part is correct.
 - A run with no rule that is on stops with exit code 2, and says how to
   add the first rule.
 - General rules, which no run has until a team adds them:
@@ -67,9 +72,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code, and a comment after code covers its own line. A stale, unknown,
   reasonless or duplicate suppression is an offense under the rule name
   `nolint`. A known name is the name of a rule of the run.
-- The command line: text and JSON output (schema version 4, with the rules
+- The command line: text and JSON output (schema version 1, with the rules
   of the run, their settings, their why and their link), `--explain`,
   `--help`, and exit codes 0, 1 and 2. Diagnostics carry the line and the
-  column where the parser stopped.
+  column where the parser stopped. In the text form each offense, each
+  diagnostic and each part of `--explain` is one line: a line break shows
+  as a space.
 - `QualityError`, with `FileUnreadable`, `SourceUnparseable` and
   `PlaceOutsideFile`, mapped to `dream_errors.Error` by `to_dream_error`.

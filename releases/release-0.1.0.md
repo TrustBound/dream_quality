@@ -10,7 +10,7 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **Only certain reports**: a rule claims less when correct code could get a report
 - **Rules as Gleam values**: a rule of your own runs with the same engine as the general rules
 - **Examples that are checked**: a rule carries a bad and a good source, and each run first checks that the rule gets both right
-- **No empty run**: a run with no rule that is on stops with exit code 2, and says how to add the first rule
+- **No empty run**: a run with no rule that is on, no Gleam file to check, or a rule that is on but covers no file of the package stops with exit code 2
 - **Each file, or all files together**: the scope of a rule says whether its check gets one file at a time or every file of the package
 - **Your standards in `dev/`**: `run_command(standards)` in a module of your own gives your rules the whole command
 - **Settings in Gleam**: the settings of a rule are the labelled arguments of its function, such as `no_nested_case(max_depth: 2)`, so a typo does not compile
@@ -69,9 +69,8 @@ fn get_rule(offense: Offense) -> String {
 
 ## Testing
 
-- 379 tests, 0 failed, 100% line coverage of `src` (814 of 814 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
+- 441 tests, 0 failed, 100% line coverage of `src` (861 of 861 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
-- A corpus of code examples checks that each rule reports the bad examples and accepts the good ones
 - Dream Quality runs on its own code with every rule on, and finds no offense
 - The tests also run each code block of the README, the guides and the doc comments
 

@@ -1,6 +1,6 @@
 # Proof runs
 
-These files record two real runs of Dream Quality, one on its own code and one on dream_postgres. A CLI test that checks for a clean run is not the same as a recorded run. Paths in the files are relative to the folder that the run checked. The two runs were made again on 2026-12-16 with the code of this branch, after the tool lost its default rules, and each output was the same as the file here.
+These files record two real runs of Dream Quality, one on its own code and one on dream_postgres. A CLI test that checks for a clean run is not the same as a recorded run. Paths in the files are relative to the folder that the run checked. The two runs were made again on 2026-12-16 with the code of this branch, and each output was the same as the file here.
 
 ## Dream Quality on itself
 
@@ -8,18 +8,11 @@ These files record two real runs of Dream Quality, one on its own code and one o
 gleam run -m our_standards -- .
 ```
 
-`our_standards` runs the standards of this repository, in `dev/our_standards.gleam`: `no_nested_case(max_depth: 1)`, `no_error_discard()`, `no_module_prefix()` and `few_parameters(max_unlabelled: 2)`. The output is in `dream_quality.txt`. Exit code 2: 34 offenses and 2 diagnostics.
+`our_standards` runs the standards of this repository, in `dev/our_standards.gleam`: `no_nested_case(max_depth: 1)`, `no_error_discard()`, `no_module_prefix()` and `few_parameters(max_unlabelled: 2)`. The output is in `dream_quality.txt`. Exit code 2: 11 offenses and 2 diagnostics.
 
 The 2 diagnostics come from the fixtures that must fail the parse: `fixtures/bad.gleam` and `fixtures/cli/broken.gleam`.
 
-All 34 offenses are in the fixture and corpus trees:
-
-* 11 in `fixtures/good.gleam` and `fixtures/cli`: café, pool, same_line, sub/a, sub/b, taste and twin.
-* 23 in `corpus/snippets`.
-
-20 of the corpus offenses are `Functions.FewParameters`. The corpus copies code examples of a web framework. A controller there takes `request`, `context` and `services` without labels: three parameters, one more than this repository allows. So the number 2 is the choice of this repository. Each team picks its own.
-
-The other 3 corpus offenses are on purpose too. Two are the bad form and its fix, shown in one range in `contributing_testing_standards.gleam`. One is the permission check in `naming_auth.gleam`.
+All 11 offenses are in `fixtures/good.gleam` and `fixtures/cli`: café, pool, same_line, sub/a, sub/b, taste and twin.
 
 The check of the repository, `gleam run -m our_standards` with no arguments over the paths `src` and `test`, is clean: 0 offenses, exit code 0, with every rule on.
 
@@ -48,7 +41,7 @@ The rules claim only what is certain, so this run does not report two kinds of c
 
 ## What the proofs found
 
-The first runs found two bugs. Both are fixed:
+The first runs found two bugs, and both were fixed before the first release:
 
-* `normalize_path` dropped the leading slash of an absolute target, so the run checked an absolute path as a relative one and missed it. The canonical form now keeps the leading slash.
-* The Erlang entry point sent its output through the default encoding of the user group. That encoded the UTF-8 bytes of the tool a second time, so `café.gleam` came out as `cafÃ©.gleam`. The group now uses latin1, and the bytes go out as the tool made them.
+* `normalize_path` dropped the leading slash of an absolute target, so the run checked an absolute path as a relative one and missed it. The canonical form keeps the leading slash.
+* The Erlang entry point sent its output through the default encoding of the user group. That encoded the UTF-8 bytes of the tool a second time, so `café.gleam` came out as `cafÃ©.gleam`. The group uses latin1, so the bytes go out as the tool made them.

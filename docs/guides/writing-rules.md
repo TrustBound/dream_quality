@@ -281,7 +281,7 @@ With no `AllFiles` rule on, the command reads only the files that it reports on.
 
 ## Common pitfalls
 
-- **A bad name stops the run.** The name is empty, or it has a character other than a letter, a digit, `.` or `_`. Then a `nolint` comment cannot name it, and the run stops with exit code 2.
+- **A bad name stops the run.** The name must have the form `Department.Name`: two parts or more, split by dots, each made of letters, digits and `_`. A `nolint` comment must be able to name the rule. The name `nolint` is reserved, in any case, because the tool reports the problems of `nolint` comments under it. A name that breaks these rules stops the run with exit code 2.
 - **A check that expects one file.** A check gets a list, also for `EachFile`. Read the list with `get_files`.
 - **A forgotten `set_allowed_scopes`.** Without it, a team can run an `AllFiles` rule with `EachFile`. The check then sees one file at a time and gives wrong answers.
 - **A setting that the rule never set.** The check gets the default, and `--explain` does not show the setting. Call `set_int` in the function that makes the rule.
