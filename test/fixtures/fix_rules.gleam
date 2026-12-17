@@ -4,14 +4,17 @@
 //// proves each fix and writes nothing when a proof fails.
 
 import dream_quality.{
-  type File, type Files, type Finding, type Rule, type Safety, type Settings,
-  Edit, Fix, OnModules, Safe, Unsafe, add_fix, create_finding, create_rule,
-  get_files, get_path, get_source,
+  type Edit, type File, type Files, type Finding, type Rule, type Safety,
+  type Settings, AllFiles, EachFile, Edit, Fix, OnModules, Safe, Unsafe, add_fix,
+  create_finding, create_rule, get_files, get_path, get_source,
+  set_allowed_inputs, set_input,
 }
 import glance.{type Span, Span}
 import gleam/bit_array
 import gleam/list.{flat_map, index_map}
+import gleam/result
 import gleam/string
+import simplifile
 import snippets/fix/count_cents.{create_float_finding}
 
 /// Which findings of a rule get a fix.
@@ -369,4 +372,203 @@ fn find_file_floats(file: File) -> List(Finding) {
 
 fn create_float_span(start: Int) -> Span {
   Span(start, start + 5)
+}
+
+/// An edit in a file that the fix names: the first `find` of the file at
+/// `path` becomes `put`. A file that the package does not have gets an
+/// edit of its first byte.
+type OtherEdit {
+  OtherEdit(path: String, find: String, put: String)
+}
+
+/// Reports src/shop.gleam while src/shop/price.gleam has a `1`, and its
+/// unsafe fix makes that `1` a `2`: the edit is in another file than the
+/// problem.
+pub fn price_one_to_two() -> Rule {
+  create_rule(
+    name: "Fix.PriceOneToTwo",
+    description: "No 1 in the price.",
+    check: OnModules(find_price_one_to_two),
+  )
+  |> set_allowed_inputs([EachFile, AllFiles])
+  |> set_input(AllFiles)
+}
+
+fn find_price_one_to_two(files: Files, _settings: Settings) -> List(Finding) {
+  find_price_problem(files, [
+    OtherEdit(path: "src/shop/price.gleam", find: "1", put: "2"),
+  ])
+}
+
+/// As `price_one_to_two`, and the fix also makes the `1` of src/shop.gleam
+/// a `2`: one fix with edits in two files.
+pub fn both_one_to_two() -> Rule {
+  create_rule(
+    name: "Fix.BothOneToTwo",
+    description: "No 1 in the price or the total.",
+    check: OnModules(find_both_one_to_two),
+  )
+  |> set_allowed_inputs([EachFile, AllFiles])
+  |> set_input(AllFiles)
+}
+
+fn find_both_one_to_two(files: Files, _settings: Settings) -> List(Finding) {
+  find_price_problem(files, [
+    OtherEdit(path: "src/shop.gleam", find: "1", put: "2"),
+    OtherEdit(path: "src/shop/price.gleam", find: "1", put: "2"),
+  ])
+}
+
+/// As `both_one_to_two`, and two edits of the fix change the same place of
+/// src/shop/price.gleam.
+pub fn both_overlap() -> Rule {
+  create_rule(
+    name: "Fix.BothOverlap",
+    description: "No 1 in the price or the total.",
+    check: OnModules(find_both_overlap),
+  )
+  |> set_allowed_inputs([EachFile, AllFiles])
+  |> set_input(AllFiles)
+}
+
+fn find_both_overlap(files: Files, _settings: Settings) -> List(Finding) {
+  find_price_problem(files, [
+    OtherEdit(path: "src/shop.gleam", find: "1", put: "2"),
+    OtherEdit(path: "src/shop/price.gleam", find: "1", put: "2"),
+    OtherEdit(path: "src/shop/price.gleam", find: "1", put: "3"),
+  ])
+}
+
+/// A fix that names a module the package does not have.
+pub fn missing_file() -> Rule {
+  create_rule(
+    name: "Fix.MissingFile",
+    description: "No 1 in the price.",
+    check: OnModules(find_missing_file),
+  )
+  |> set_allowed_inputs([EachFile, AllFiles])
+  |> set_input(AllFiles)
+}
+
+fn find_missing_file(files: Files, _settings: Settings) -> List(Finding) {
+  find_price_problem(files, [
+    OtherEdit(path: "src/shop/missing.gleam", find: "1", put: "2"),
+  ])
+}
+
+/// A fix that names a module outside the package, by a path with `..`.
+pub fn outside_file() -> Rule {
+  create_rule(
+    name: "Fix.OutsideFile",
+    description: "No 1 in the price.",
+    check: OnModules(find_outside_file),
+  )
+  |> set_allowed_inputs([EachFile, AllFiles])
+  |> set_input(AllFiles)
+}
+
+fn find_outside_file(files: Files, _settings: Settings) -> List(Finding) {
+  find_price_problem(files, [
+    OtherEdit(path: "src/../../outside.gleam", find: "1", put: "2"),
+  ])
+}
+
+/// A fix that names a file of the package that is not a Gleam module.
+pub fn text_file() -> Rule {
+  create_rule(
+    name: "Fix.TextFile",
+    description: "No 1 in the price.",
+    check: OnModules(find_text_file),
+  )
+  |> set_allowed_inputs([EachFile, AllFiles])
+  |> set_input(AllFiles)
+}
+
+fn find_text_file(files: Files, _settings: Settings) -> List(Finding) {
+  find_price_problem(files, [
+    OtherEdit(path: "README.md", find: "1", put: "2"),
+  ])
+}
+
+/// One finding in src/shop.gleam while src/shop/price.gleam has a `1`, with
+/// an unsafe fix of the edits.
+fn find_price_problem(files: Files, edits: List(OtherEdit)) -> List(Finding) {
+  let all = get_files(files)
+  case
+    list.find(all, has_path(_, "src/shop.gleam")),
+    list.find(all, has_price_one)
+  {
+    Ok(shop), Ok(_) -> [create_price_finding(shop, all:, edits:)]
+    _, _ -> []
+  }
+}
+
+fn create_price_finding(
+  shop: File,
+  all all: List(File),
+  edits edits: List(OtherEdit),
+) -> Finding {
+  create_finding(shop, at: Span(0, 3), message: "the price has a 1")
+  |> add_fix(Fix(
+    title: "Put 2 in the price",
+    safety: Unsafe(because: "the number changes"),
+    edits: list.map(edits, create_other_edit(_, all)),
+  ))
+}
+
+fn has_path(file: File, path: String) -> Bool {
+  get_path(file) == path
+}
+
+fn has_price_one(file: File) -> Bool {
+  get_path(file) == "src/shop/price.gleam"
+  && string.contains(get_source(file), "1")
+}
+
+fn create_other_edit(edit: OtherEdit, all: List(File)) -> Edit {
+  let start =
+    list.find(all, has_path(_, edit.path))
+    |> result.map(get_source)
+    |> result.unwrap("")
+    |> get_text_starts(edit.find)
+    |> list.first
+    |> result.unwrap(0)
+  Edit(
+    path: edit.path,
+    span: Span(start, start + count_bytes(edit.find)),
+    text: edit.put,
+  )
+}
+
+/// As `unsafe_one_to_two`, and when it sees a `2`, which only the copy has
+/// after a fix, it writes `7` to src/shop.gleam of the package
+/// build/test-fix/touched, as a person who changes the file while `fix`
+/// works.
+pub fn touched_one_to_two() -> Rule {
+  create_rule(
+    name: "Fix.TouchedOneToTwo",
+    description: "No 1.",
+    check: OnModules(find_touched_one_to_two),
+  )
+}
+
+fn find_touched_one_to_two(files: Files, settings: Settings) -> List(Finding) {
+  case list.any(get_files(files), has_two) {
+    True -> touch_package()
+    False -> Nil
+  }
+  find_unsafe_one_to_two(files, settings)
+}
+
+fn has_two(file: File) -> Bool {
+  string.contains(get_source(file), "2")
+}
+
+fn touch_package() -> Nil {
+  let assert Ok(Nil) =
+    simplifile.write(
+      to: "build/test-fix/touched/src/shop.gleam",
+      contents: "pub fn get_total() -> Int {\n  7\n}\n",
+    )
+  Nil
 }

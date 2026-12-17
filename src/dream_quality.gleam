@@ -100,7 +100,9 @@ pub type Safety {
 pub type Edit {
   /// One change.
   Edit(
-    /// The path of the file, as `get_path` gives it.
+    /// The path of the module to change, from the root of the package, as
+    /// `get_path` gives it. It can be another module than the one of the
+    /// finding.
     path: String,
     /// The bytes that the text replaces.
     span: Span,

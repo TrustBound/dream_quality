@@ -241,7 +241,7 @@ The path of an example decides its module name and its kind, as for a file of th
 
 ## Give a finding a fix
 
-A finding can carry a fix: a title, a safety, and the edits of the source. Each edit puts a text in place of the bytes of a span. An empty span inserts the text. The command `fix` makes the fix, as [Fix problems](configuration.md#fix-problems) shows.
+A finding can carry a fix: a title, a safety, and the edits of the source. Each edit puts a text in place of the bytes of a span of the file at its path. An empty span inserts the text. The command `fix` makes the fix, as [Fix problems](configuration.md#fix-problems) shows.
 
 ### A finding with a fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/fix/count_cents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -266,9 +266,11 @@ pub fn create_float_finding(file: File, type_: Span) -> Finding {
 ```
 
 - **`Safe`** says that the fix changes no compiled code and no public interface, as a new place for a definition. `fix` proves this before it writes the fix.
-- **`Unsafe(because:)`** says what the fix can change. `fix` makes it only with `--unsafe`, and then proves only that the code compiles.
+- **`Unsafe(because:)`** says what the fix can change. `fix` makes it only with `--unsafe`. Then it does not prove that the compiled code and the public interface are the same. The other proofs still run.
 
 A fix must remove the problem of its finding. When a run after the fix still finds that problem, `fix` writes nothing. Two fixes of one rule can share an edit, such as the names that they add to one import, and `fix` makes that edit one time.
+
+An edit can change another file than the file of the finding, such as the module that a function moves to. Its path is the path of a Gleam module of the package from the root, as `get_path` gives it, such as `src/shop/price.gleam`. A path to a file that the package does not have, a path with `..`, or a path to a file that is not a module stops `fix`, and the message names the rule. `fix` writes all the edits of one fix, or none.
 
 ## Add your rules to your standards
 

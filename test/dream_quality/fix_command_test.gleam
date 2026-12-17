@@ -12,11 +12,14 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/fix_packages.{
-  commit_package, create_fix_package, create_outside_package,
+  commit_package, create_fix_package, create_linked_package,
+  create_outside_package,
 }
 import fixtures/fix_rules.{
-  first_one_to_two, no_new, no_note, old_to_new, one_to_one, one_to_two,
-  one_to_unknown, one_to_unused, rate_to_factor, twice_one, unsafe_one_to_two,
+  both_one_to_two, both_overlap, first_one_to_two, missing_file, no_new, no_note,
+  old_to_new, one_to_one, one_to_two, one_to_unknown, one_to_unused,
+  outside_file, price_one_to_two, rate_to_factor, text_file, touched_one_to_two,
+  twice_one, unsafe_one_to_two,
 }
 import fixtures/packages.{
   get_current_directory, save_file, set_full_permissions, set_no_permissions,
@@ -420,6 +423,762 @@ pub fn tests() -> TestSuite {
         "  src/shop.gleam  two fixes change the same place, so fix it by hand",
       )
       |> or_fail_with("Expected the file with overlapping fixes to be held")
+    }),
+    it("fixes a package with a relative path dependency", fn() {
+      // Arrange
+      let root =
+        create_linked_package(
+          name: "relative-link",
+          shop_links: "[dependencies]\nmoney = { path = \"../money\" }\n",
+          money_links: "",
+          files: [
+            #(
+              "src/shop.gleam",
+              "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+            ),
+          ],
+        )
+      let standards =
+        create_standards_with([no_needless_qualification()])
+        |> set_root(root)
+
+      // Act
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix in the package with a path dependency")
+    }),
+    it("fixes a package with an absolute path dependency", fn() {
+      // Arrange
+      let root =
+        create_linked_package(
+          name: "absolute-link",
+          shop_links: "[dependencies]\nmoney = { path = \""
+            <> get_current_directory()
+            <> "/build/test-fix/absolute-link/money\" }\n",
+          money_links: "",
+          files: [
+            #(
+              "src/shop.gleam",
+              "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+            ),
+          ],
+        )
+      let standards =
+        create_standards_with([no_needless_qualification()])
+        |> set_root(root)
+
+      // Act
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix in the package with a path dependency")
+    }),
+    it("fixes a package with a path dependency for development", fn() {
+      // Arrange
+      let root =
+        create_linked_package(
+          name: "dev-link",
+          shop_links: "[dev-dependencies]\nmoney = { path = \"../money\" }\n",
+          money_links: "",
+          files: [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              "import money\n\npub fn main() -> Int {\n  money.get_amount()\n}\n",
+            ),
+          ],
+        )
+      let standards =
+        create_standards_with([no_needless_qualification()])
+        |> set_root(root)
+
+      // Act
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix in the package with a path dependency")
+    }),
+    it("fixes a package with a path dependency that has its own", fn() {
+      // Arrange
+      let root =
+        create_linked_package(
+          name: "nested-link",
+          shop_links: "[dependencies.money]\npath = \"../money\"\n",
+          money_links: "[dependencies]\ncoin = { path = \"../coin\" }\n",
+          files: [
+            #(
+              "src/shop.gleam",
+              "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+            ),
+          ],
+        )
+      let standards =
+        create_standards_with([no_needless_qualification()])
+        |> set_root(root)
+
+      // Act
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix in the package with a path dependency")
+    }),
+    it("keeps the gleam.toml of a package with path dependencies", fn() {
+      // Arrange
+      let root =
+        create_linked_package(
+          name: "keep-toml",
+          shop_links: "[dependencies]\nmoney = { path = \"../money\" }\n",
+          money_links: "[dependencies]\ncoin = { path = \"../coin\" }\n",
+          files: [
+            #(
+              "src/shop.gleam",
+              "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+            ),
+          ],
+        )
+      let assert Ok(before) = read(root <> "/gleam.toml")
+      let standards =
+        create_standards_with([no_needless_qualification()])
+        |> set_root(root)
+
+      // Act
+      let _outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let assert Ok(after) = read(root <> "/gleam.toml")
+
+      // Assert
+      after
+      |> should
+      |> be_equal(before)
+      |> or_fail_with("Expected the gleam.toml of the package to stay the same")
+    }),
+    it("keeps the manifest.toml of a package with path dependencies", fn() {
+      // Arrange
+      let root =
+        create_linked_package(
+          name: "keep-manifest",
+          shop_links: "[dependencies]\nmoney = { path = \"../money\" }\n",
+          money_links: "[dependencies]\ncoin = { path = \"../coin\" }\n",
+          files: [
+            #(
+              "src/shop.gleam",
+              "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+            ),
+          ],
+        )
+      let assert Ok(before) = read(root <> "/manifest.toml")
+      let standards =
+        create_standards_with([no_needless_qualification()])
+        |> set_root(root)
+
+      // Act
+      let _outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let assert Ok(after) = read(root <> "/manifest.toml")
+
+      // Assert
+      after
+      |> should
+      |> be_equal(before)
+      |> or_fail_with(
+        "Expected the manifest.toml of the package to stay the same",
+      )
+    }),
+    it("holds a file with a function for the JavaScript target", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "js-twin", files: [
+          #(
+            "src/shop.gleam",
+            "@target(javascript)\npub fn give_amount() -> Int {\n  1\n}\n\n@target(erlang)\npub fn give_amount() -> Int {\n  5\n}\n",
+          ),
+        ])
+      let standards =
+        create_standards_with([one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string(
+        "No fix was made.\n\nNot fixed:\n  src/shop.gleam  the Erlang build leaves out some of its code, so the tool cannot prove a fix there",
+      )
+      |> or_fail_with("Expected the file with JavaScript code to be held")
+    }),
+    it("holds a file with a constant for the JavaScript target", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "js-constant", files: [
+          #(
+            "src/shop.gleam",
+            "@target(javascript)\npub const amount = 1\n\n@target(erlang)\npub const amount = 5\n",
+          ),
+        ])
+      let standards =
+        create_standards_with([one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string(
+        "  src/shop.gleam  the Erlang build leaves out some of its code, so the tool cannot prove a fix there",
+      )
+      |> or_fail_with("Expected the file with a JavaScript constant to be held")
+    }),
+    it("holds a file with a Gleam body of an Erlang external", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "erlang-body", files: [
+          #(
+            "src/shop.gleam",
+            "@external(erlang, \"erlang\", \"abs\")\npub fn give_amount(value: Int) -> Int {\n  value + 1\n}\n",
+          ),
+        ])
+      let standards =
+        create_standards_with([one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string(
+        "  src/shop.gleam  the Erlang build leaves out some of its code, so the tool cannot prove a fix there",
+      )
+      |> or_fail_with("Expected the file with an unused Gleam body to be held")
+    }),
+    it("holds an unsafe fix in a file with JavaScript code", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "js-unsafe", files: [
+          #(
+            "src/shop.gleam",
+            "@target(javascript)\npub fn give_amount() -> Int {\n  1\n}\n\n@target(erlang)\npub fn give_amount() -> Int {\n  5\n}\n",
+          ),
+        ])
+      let standards =
+        create_standards_with([unsafe_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string(
+        "  src/shop.gleam  the Erlang build leaves out some of its code, so the tool cannot prove a fix there",
+      )
+      |> or_fail_with("Expected the unsafe fix of JavaScript code to be held")
+    }),
+    it("fixes a file with an Erlang external that has no Gleam body", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "erlang-no-body", files: [
+          #(
+            "src/shop.gleam",
+            "@external(erlang, \"erlang\", \"abs\")\npub fn give_amount(value: Int) -> Int\n\npub fn get_total() -> Int {\n  1\n}\n",
+          ),
+        ])
+      let standards =
+        create_standards_with([unsafe_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix beside an external with no body")
+    }),
+    it("fixes a file with a Gleam body of a JavaScript external", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "javascript-body", files: [
+          #(
+            "src/shop.gleam",
+            "@external(javascript, \"./shop.mjs\", \"give\")\npub fn give_amount(value: Int) -> Int {\n  value + 1\n}\n",
+          ),
+        ])
+      let standards =
+        create_standards_with([unsafe_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix of a body that the Erlang build uses")
+    }),
+    it("fixes a file with a function for the Erlang target", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "erlang-twin", files: [
+          #(
+            "src/shop.gleam",
+            "@target(erlang)\npub fn give_amount() -> Int {\n  1\n}\n",
+          ),
+        ])
+      let standards =
+        create_standards_with([unsafe_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix of code for the Erlang target")
+    }),
+    it("writes nothing in a package for the JavaScript target", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "js-package", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #(
+            "gleam.toml",
+            "name = \"shop\"\nversion = \"1.0.0\"\ntarget = \"javascript\"\n",
+          ),
+        ])
+      let standards =
+        create_standards_with([unsafe_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fix wrote nothing: the target of the package is javascript, and fix proves its fixes only on the Erlang build",
+      )
+      |> or_fail_with("Expected the JavaScript package to stop the run")
+    }),
+    it("writes an edit to the file that the edit names", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "other-file", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        create_standards_with([price_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let _outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+      let assert Ok(price) = read(root <> "/src/shop/price.gleam")
+
+      // Assert
+      price
+      |> should
+      |> be_equal("pub fn get_price() -> Int {\n  2\n}\n")
+      |> or_fail_with("Expected the edit in the file that it names")
+    }),
+    it("keeps the file of the problem when the edit names another file", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "other-file-keep", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        create_standards_with([price_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let _outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+      let assert Ok(shop) = read(root <> "/src/shop.gleam")
+
+      // Assert
+      shop
+      |> should
+      |> be_equal("pub fn get_total() -> Int {\n  0\n}\n")
+      |> or_fail_with("Expected the file of the problem to stay the same")
+    }),
+    it("writes the edits of one fix to two files", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "two-files", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        create_standards_with([both_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let _outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+      let assert Ok(shop) = read(root <> "/src/shop.gleam")
+      let assert Ok(price) = read(root <> "/src/shop/price.gleam")
+
+      // Assert
+      #(shop, price)
+      |> should
+      |> be_equal(#(
+        "pub fn get_total() -> Int {\n  2\n}\n",
+        "pub fn get_price() -> Int {\n  2\n}\n",
+      ))
+      |> or_fail_with("Expected the edits in both files")
+    }),
+    it("writes no edit of a fix whose edits overlap in another file", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "two-files-overlap", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        create_standards_with([both_overlap()])
+        |> set_root(root)
+
+      // Act
+      let _outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+      let assert Ok(shop) = read(root <> "/src/shop.gleam")
+
+      // Assert
+      shop
+      |> should
+      |> be_equal("pub fn get_total() -> Int {\n  1\n}\n")
+      |> or_fail_with("Expected no edit of the fix in the file of the problem")
+    }),
+    it("holds the file of a fix whose edits overlap in another file", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "two-files-held", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        create_standards_with([both_overlap()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string(
+        "  src/shop.gleam  two fixes change the same place, so fix it by hand",
+      )
+      |> or_fail_with("Expected the fix with overlapping edits to be held")
+    }),
+    it(
+      "writes nothing when an edit names a module that the package does not have",
+      fn() {
+        // Arrange
+        let root =
+          create_fix_package(name: "missing-file", files: [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+            #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+            #("README.md", "1"),
+          ])
+        let standards =
+          create_standards_with([missing_file()])
+          |> set_root(root)
+
+        // Act
+        let outcome =
+          run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "fix wrote nothing: a fix of Fix.MissingFile names src/shop/missing.gleam, which is not a Gleam module of the package",
+        )
+        |> or_fail_with("Expected the path of the edit to stop the run")
+      },
+    ),
+    it("writes nothing when an edit names a path outside the package", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "outside-file", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+          #("README.md", "1"),
+        ])
+      let standards =
+        create_standards_with([outside_file()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fix wrote nothing: a fix of Fix.OutsideFile names src/../../outside.gleam, which is not a Gleam module of the package",
+      )
+      |> or_fail_with("Expected the path of the edit to stop the run")
+    }),
+    it("writes nothing when an edit names a file that is not a module", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "text-file", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+          #("README.md", "1"),
+        ])
+      let standards =
+        create_standards_with([text_file()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fix wrote nothing: a fix of Fix.TextFile names README.md, which is not a Gleam module of the package",
+      )
+      |> or_fail_with("Expected the path of the edit to stop the run")
+    }),
+    it("holds a fix when a file that it edits is not formatted", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "other-unformatted", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int { 1 }\n"),
+        ])
+      let standards =
+        create_standards_with([price_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string(
+        "  src/shop/price.gleam  the file is not formatted, so run gleam format first",
+      )
+      |> or_fail_with("Expected the file that is not formatted to be held")
+    }),
+    it("holds a fix when a file that it edits has JavaScript code", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "other-javascript", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+          #(
+            "src/shop/price.gleam",
+            "@target(javascript)\npub fn get_price() -> Int {\n  1\n}\n",
+          ),
+        ])
+      let standards =
+        create_standards_with([price_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string(
+        "  src/shop/price.gleam  the Erlang build leaves out some of its code, so the tool cannot prove a fix there",
+      )
+      |> or_fail_with("Expected the file with JavaScript code to be held")
+    }),
+    it(
+      "writes nothing when a fix changes a comment of a file that it edits",
+      fn() {
+        // Arrange
+        let root =
+          create_fix_package(name: "other-comment", files: [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+            #(
+              "src/shop/price.gleam",
+              "// Costs 1.\npub fn get_price() -> Int {\n  0\n}\n",
+            ),
+          ])
+        let standards =
+          create_standards_with([price_one_to_two()])
+          |> set_root(root)
+
+        // Act
+        let outcome =
+          run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "fix wrote nothing: the fixes change the comments of src/shop/price.gleam",
+        )
+        |> or_fail_with("Expected the changed comment to stop the write")
+      },
+    ),
+    it(
+      "refuses a fix that edits a file with changes that are not committed",
+      fn() {
+        // Arrange
+        let root =
+          create_fix_package(name: "other-uncommitted", files: [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+            #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  0\n}\n"),
+          ])
+        commit_package(root)
+        save_file(
+          root <> "/src/shop/price.gleam",
+          "pub fn get_price() -> Int {\n  1\n}\n",
+        )
+        let standards =
+          create_standards_with([price_one_to_two()])
+          |> set_root(root)
+
+        // Act
+        let outcome = run_with(["fix", "--unsafe"], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "fix wrote nothing: these files have changes that are not committed: src/shop/price.gleam. Commit them, or add --allow-uncommitted",
+        )
+        |> or_fail_with(
+          "Expected the uncommitted file of the edit to stop the run",
+        )
+      },
+    ),
+    it("writes nothing when a file changes after the copy", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "touched", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        create_standards_with([touched_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fix wrote nothing: these files changed after the tool copied them: src/shop.gleam. Run fix again",
+      )
+      |> or_fail_with("Expected the change after the copy to stop the write")
+    }),
+    it("keeps a change that was made after the copy", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "touched", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        create_standards_with([touched_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let _outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+      let assert Ok(shop) = read(root <> "/src/shop.gleam")
+
+      // Assert
+      shop
+      |> should
+      |> be_equal("pub fn get_total() -> Int {\n  7\n}\n")
+      |> or_fail_with("Expected the change after the copy to stay")
+    }),
+    it(
+      "refuses a file that is not committed before it builds the package",
+      fn() {
+        // Arrange
+        let root =
+          create_fix_package(name: "early-git", files: [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1 + \"\"\n}\n"),
+          ])
+        commit_package(root)
+        save_file(
+          root <> "/src/shop.gleam",
+          "pub fn get_total() -> Int {\n  1 + \"a\"\n}\n",
+        )
+        let standards =
+          create_standards_with([one_to_two()])
+          |> set_root(root)
+
+        // Act
+        let outcome = run_with(["fix"], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "fix wrote nothing: these files have changes that are not committed: src/shop.gleam. Commit them, or add --allow-uncommitted",
+        )
+        |> or_fail_with("Expected the uncommitted file to stop the run first")
+      },
+    ),
+    it("makes one fix when the fixes of two files change the same file", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "shared-file", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        create_standards_with([price_one_to_two(), unsafe_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the second fix of the file to wait")
     }),
     it("says that the package does not build before any fix", fn() {
       // Arrange

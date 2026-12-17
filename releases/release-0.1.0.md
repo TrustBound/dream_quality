@@ -22,7 +22,7 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **One rule at a time**: `--only=RULE` runs one rule with the rules of the exceptions and names the rules that did not run, `--quiet` leaves out the why, and `--times` shows the time of each rule
 - **Exit codes for CI**: 0 when each rule of the run ran and found nothing new, 1 for a problem, and 2 when something did not run
 - **`explain RULE`**: what a rule checks, and its settings in your run
-- **`fix`, with proof**: the tool makes the fixes in a copy of the package, and writes them only when the copy compiles with no new warning, with the same compiled code and the same public interface, and passes its tests. `Modules.Order` and `Imports.NoNeedlessQualification` give fixes, and so can each rule of your team, with `add_fix`
+- **`fix`, with proof**: the tool makes the fixes in a copy of the package, and writes them only when the copy compiles with no new warning, with the same compiled code and the same public interface, and passes its tests. It proves on the Erlang build, so it holds a file with code for JavaScript only. `Modules.Order` and `Imports.NoNeedlessQualification` give fixes, and so can each rule of your team, with `add_fix`
 - **Rule packages**: one package gives the same rules to each package of a team. The team can change each rule or turn it off, and each run shows what it changed
 - **`init`**: `gleam run -m dream_quality -- init` writes the first standards of a package, blank or from a rule package. It never changes a file
 - **Rules for other files**: a rule with `OnTexts` reads files such as `gleam.toml`. Two optional rules check the levels and the development dependencies of the packages of a team
@@ -94,7 +94,7 @@ fn get_rule(problem: Problem) -> String {
 
 ## Testing
 
-- 1127 tests, 0 failed, 100% line coverage of `src` (3721 of 3721 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
+- 1158 tests, 0 failed, 100% line coverage of `src` (3860 of 3860 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
 - Dream Quality runs on its own code with the rules of its own standards, and finds no problem
 - The tests compare the output in the docs with the real output

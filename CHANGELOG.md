@@ -33,7 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the same comment lines, and when the tests of the copy pass. `--show`
   writes nothing, `--rule=RULE` makes the fixes of one rule, `--unsafe`
   also makes the unsafe fixes, and `--allow-uncommitted` writes to files
-  that Git has not committed.
+  that Git has not committed. An edit goes to the file that it names, and
+  a fix writes all its edits or none. In the copy, each path dependency
+  names its real folder. The proofs build for Erlang, so `fix` holds a file
+  with code that the Erlang build leaves out, and needs the Erlang target.
+  It writes nothing when a file changed after the copy.
 - The fixes of `Modules.Order` and `Imports.NoNeedlessQualification`.
 - `get_fixes` and `get_fixed_source` in the test kit, and the sample errors
   `NoSuchFile` and `EditsOverlap`.
