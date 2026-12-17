@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the baseline that is gone. `result.get_recorded_problems` and
   `result.get_gone_places` give them, and `DocumentKept` says that the
   run did not change the baseline. See the guide "The baseline".
+- `check`, the run for CI: it writes nothing, and compares with the commit
+  where the branch began on the base branch. A problem that the branch
+  added fails, and so do lines of the baseline that the branch made old.
+  A problem or a line from before the branch is told, and does not fail.
+  A branch that changes the rules gets a strict check, in which each
+  problem and each line must match, and `STANDARDS.md` and `rules.jsonl`
+  must be up to date. With no base commit, `check` stops with exit code 2.
+  `standards.set_base_branch` names the base branch, `main` by default.
+  `result.get_old_problems`, `result.get_stale_lines` and
+  `result.is_strict` give what the check found.
 - The files of the standards: `standards.set_document` and
   `set_short_document` name a Markdown file that each full run writes
   from the rules, between `<!-- dream_quality:start -->` and

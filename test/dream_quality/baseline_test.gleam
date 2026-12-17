@@ -12,6 +12,7 @@ import fixtures/packages.{create_package_with}
 import gleam/option.{Some}
 import simplifile.{delete, is_directory, is_file}
 import snippets/doc/baseline_settings.{get_baseline_settings}
+import snippets/doc/baseline_states.{create_recorded_run, describe_gone}
 
 pub fn tests() -> TestSuite {
   describe("the baseline", [
@@ -1402,6 +1403,25 @@ pub fn tests() -> TestSuite {
         },
       ),
     ]),
+    it(
+      "describes the places that are gone with the functions of the result",
+      fn() {
+        // Arrange
+        let run = create_recorded_run([])
+
+        // Act
+        let described = describe_gone(run)
+
+        // Assert
+        described
+        |> should
+        |> be_equal([
+          "src/shop/old_cart.gleam: 3 lines",
+          "src/shop/cart.gleam:fn load_cart: 1 lines",
+        ])
+        |> or_fail_with("Expected the text of the snippet baseline_states")
+      },
+    ),
     it("keeps the folder and the base branch of the standards", fn() {
       // Arrange
       let expected = #(Some("standards_baseline"), "develop")

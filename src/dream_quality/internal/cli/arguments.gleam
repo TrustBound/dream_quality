@@ -44,7 +44,18 @@ pub type Parsed {
     /// sets it. `run_standards` does not, so it writes nothing.
     writes: Bool,
     baseline: BaselineCommand,
+    /// The word `check`: the run for CI, which compares with the commit
+    /// where the branch began, and writes nothing.
+    check: Bool,
   )
+}
+
+/// The word that starts the arguments.
+type CommandWord {
+  NoCommandWord
+  ExplainWord
+  FixWord
+  CheckWord
 }
 
 /// Splits the arguments at the first `--`, then parses the word and the
@@ -55,14 +66,15 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
   let #(before, after) = parse_separator(arguments)
   use <- refuse_init(before)
   use #(baseline, before) <- try(parse_baseline_word(before))
-  let #(explain, fix, flags) = parse_command_word(before)
+  let #(word, flags) = parse_command_word(before)
   use parsed <- try(parse_flags(
     flags,
     Parsed(
       ..empty_parsed,
-      explain:,
-      fix:,
-      writes: baseline == NoBaselineCommand,
+      explain: word == ExplainWord,
+      fix: word == FixWord,
+      check: word == CheckWord,
+      writes: baseline == NoBaselineCommand && word != CheckWord,
       baseline:,
     ),
   ))
@@ -89,6 +101,7 @@ pub const empty_parsed =
     rules: [],
     writes: False,
     baseline: NoBaselineCommand,
+    check: False,
   )
 
 /// The arguments before the first `--`, and after it.
@@ -118,13 +131,13 @@ fn parse_baseline_word(
   }
 }
 
-/// Whether the arguments start with `explain` or `fix`, and the arguments
-/// after that word.
-fn parse_command_word(before: List(String)) -> #(Bool, Bool, List(String)) {
+/// The word that the arguments start with, and the arguments after it.
+fn parse_command_word(before: List(String)) -> #(CommandWord, List(String)) {
   case before {
-    ["explain", ..rest] -> #(True, False, rest)
-    ["fix", ..rest] -> #(False, True, rest)
-    _ -> #(False, False, before)
+    ["explain", ..rest] -> #(ExplainWord, rest)
+    ["fix", ..rest] -> #(FixWord, rest)
+    ["check", ..rest] -> #(CheckWord, rest)
+    _ -> #(NoCommandWord, before)
   }
 }
 
@@ -231,6 +244,7 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
       use _ <- try(check_explain(parsed))
       use _ <- try(check_fix(parsed))
       use _ <- try(check_baseline(parsed))
+      use _ <- try(check_check_paths(parsed))
       use _ <- try(check_values(
         parsed.only,
         flag: "--only can name one rule",
@@ -254,6 +268,17 @@ fn check_baseline(parsed: Parsed) -> Result(Nil, String) {
       Error(
         "baseline record and baseline rename work on the whole package, so they take no path and no --only",
       )
+  }
+}
+
+/// `check` compares the whole package with the start of the branch.
+fn check_check_paths(parsed: Parsed) -> Result(Nil, String) {
+  case parsed.check, parsed.paths {
+    True, [_, ..] ->
+      Error(
+        "check compares the whole package with the start of the branch, so it takes no path",
+      )
+    _, _ -> Ok(Nil)
   }
 }
 

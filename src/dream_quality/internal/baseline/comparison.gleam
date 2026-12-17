@@ -15,14 +15,16 @@ import dream_quality/internal/baseline/baseline_files.{
 import dream_quality/internal/baseline/places.{
   type Item, file_place, is_item_of, module_place,
 }
-import dream_quality/result.{type GonePlace, GoneFile, GoneItem} as _run_result
+import dream_quality/result.{
+  type GonePlace, type StaleLines, GoneFile, GoneItem, StaleLines,
+} as _run_result
 import dream_quality/severity.{Off, Warn}
-import gleam/dict.{type Dict, get, new, to_list, upsert}
-import gleam/int.{to_string}
+import gleam/dict.{type Dict, from_list, get, new, to_list, upsert}
+import gleam/int.{max, to_string}
 import gleam/json.{type Json, array, object}
 import gleam/list.{
-  append, count, filter, filter_map, flat_map, fold, length, map, partition,
-  sort, unique,
+  append, contains, count, filter, filter_map, flat_map, fold, length, map,
+  partition, sort, unique,
 }
 import gleam/option.{type Option, unwrap}
 import gleam/order.{type Order}
@@ -44,9 +46,37 @@ pub type Comparison {
   Comparison(failing: List(Problem), recorded: List(Problem))
 }
 
+/// What `check` compares with.
+pub type CheckBase {
+  /// The run is on the base branch. A problem with no line fails, and an
+  /// old line does not.
+  OnBaseBranch
+  /// The branch changes the rules. Each problem and each line must match.
+  StrictBase
+  /// The problems and the lines of the commit where the branch began.
+  BranchBase(placed: List(Placed), lines: Dict(String, List(BaselineLine)))
+}
+
+/// What `check` found: the problems that fail, the problems that the
+/// baseline has, the problems with no line that were there before the
+/// branch, and the places with more lines than problems.
+pub type CheckComparison {
+  CheckComparison(
+    failing: List(Problem),
+    recorded: List(Problem),
+    old: List(Problem),
+    stale: List(StaleLines),
+  )
+}
+
 /// The file, the place and the rule of a problem or a line.
 type Key {
   Key(path: String, place: String, rule: String)
+}
+
+/// The problems and the lines of each key, at one commit.
+type Counts {
+  Counts(problems: Dict(Key, Int), lines: Dict(Key, Int))
 }
 
 /// Compares the problems with the lines. A problem of a place with more
@@ -63,6 +93,37 @@ pub fn compare_with_lines(
   Comparison(
     failing: map(failing, add_counts(_, problems:, accepted:)),
     recorded: map(recorded, get_problem),
+  )
+}
+
+/// Compares the problems with the lines for `check`. In a branch, a
+/// problem fails when the branch added more problems to its place than
+/// lines. Lines fail when the branch made them old: it removed the problem,
+/// and kept the line. Only the lines of the rules in `ran` count, so a run
+/// with `--only` finds no old line of a rule that did not run.
+pub fn compare_for_check(
+  placed: List(Placed),
+  lines lines: Dict(String, List(BaselineLine)),
+  base base: CheckBase,
+  ran ran: List(String),
+) -> CheckComparison {
+  let now = create_counts(placed, lines) |> keep_rules(ran)
+  let before = get_base_counts(base, now:) |> keep_rules(ran)
+  let #(failing, passing) =
+    partition(placed, is_new_problem(_, now:, before:, base:))
+  let #(recorded, old) =
+    partition(passing, is_covered(
+      _,
+      problems: now.problems,
+      accepted: now.lines,
+    ))
+  CheckComparison(
+    failing: map(failing, add_check_counts(_, now:)),
+    recorded: map(recorded, get_problem),
+    old: map(old, get_problem),
+    stale: to_list(now.lines)
+      |> filter_map(get_stale(_, now:, before:, base:))
+      |> sort(compare_stale),
   )
 }
 
@@ -113,6 +174,127 @@ pub fn create_rules_text(rules: List(Rule)) -> String {
   |> sort(compare_rules)
   |> map(format_rule)
   |> join("")
+}
+
+fn create_counts(
+  placed: List(Placed),
+  lines: Dict(String, List(BaselineLine)),
+) -> Counts {
+  Counts(problems: fold(placed, new(), add_placed), lines: count_lines(lines))
+}
+
+fn keep_rules(counts: Counts, ran: List(String)) -> Counts {
+  Counts(
+    ..counts,
+    lines: to_list(counts.lines)
+      |> filter(is_ran_entry(_, ran))
+      |> from_list,
+  )
+}
+
+fn is_ran_entry(entry: #(Key, Int), ran: List(String)) -> Bool {
+  contains(ran, { entry.0 }.rule)
+}
+
+/// The counts at the commit where the branch began. On the base branch
+/// and in a strict check, the counts now take their place: then only a
+/// count now can fail.
+fn get_base_counts(base: CheckBase, now now: Counts) -> Counts {
+  case base {
+    BranchBase(placed:, lines:) -> create_counts(placed, lines)
+    OnBaseBranch -> now
+    StrictBase -> now
+  }
+}
+
+/// On the base branch and in a strict check, each problem with no line
+/// fails. In a branch, a problem fails when the branch added it, also when
+/// an old line of the baseline would cover it.
+fn is_new_problem(
+  placed: Placed,
+  now now: Counts,
+  before before: Counts,
+  base base: CheckBase,
+) -> Bool {
+  case base {
+    BranchBase(..) -> is_added_in_branch(get_key(placed), now:, before:)
+    OnBaseBranch ->
+      !is_covered(placed, problems: now.problems, accepted: now.lines)
+    StrictBase ->
+      !is_covered(placed, problems: now.problems, accepted: now.lines)
+  }
+}
+
+/// A problem that fails says how many problems its place has, and how many
+/// lines. When the lines are enough, they are old lines that do not cover
+/// a problem that came back.
+fn add_check_counts(placed: Placed, now now: Counts) -> Problem {
+  case is_covered(placed, problems: now.problems, accepted: now.lines) {
+    False -> add_counts(placed, problems: now.problems, accepted: now.lines)
+    True ->
+      Problem(
+        ..placed.problem,
+        message: placed.problem.message
+          <> " (this branch brought the problem back to "
+          <> format_place(placed.place)
+          <> ", and the line of the baseline is from before, so it does not cover it)",
+      )
+  }
+}
+
+/// The branch added more problems to the place than lines.
+fn is_added_in_branch(
+  key: Key,
+  now now: Counts,
+  before before: Counts,
+) -> Bool {
+  let added = get_count(now.problems, key) - get_count(before.problems, key)
+  let recorded = get_count(now.lines, key) - get_count(before.lines, key)
+  max(0, added) - max(0, recorded) > 0
+}
+
+/// A place with more lines than problems. The lines are old because of
+/// the branch when it removed more problems than lines.
+fn get_stale(
+  entry: #(Key, Int),
+  now now: Counts,
+  before before: Counts,
+  base base: CheckBase,
+) -> Result(StaleLines, Nil) {
+  let #(key, lines) = entry
+  let extra = lines - get_count(now.problems, key)
+  let extra_before =
+    get_count(before.lines, key) - get_count(before.problems, key)
+  case extra > 0 {
+    False -> Error(Nil)
+    True ->
+      Ok(StaleLines(
+        path: key.path,
+        place: key.place,
+        rule: key.rule,
+        lines: extra,
+        caused: is_caused_by(base, extra:, extra_before:),
+      ))
+  }
+}
+
+fn is_caused_by(
+  base: CheckBase,
+  extra extra: Int,
+  extra_before extra_before: Int,
+) -> Bool {
+  case base {
+    OnBaseBranch -> False
+    StrictBase -> True
+    BranchBase(..) -> extra > extra_before
+  }
+}
+
+fn compare_stale(a: StaleLines, b: StaleLines) -> Order {
+  compare(
+    a.path <> ":" <> a.place <> ":" <> a.rule,
+    b.path <> ":" <> b.place <> ":" <> b.rule,
+  )
 }
 
 /// The number of problems of a rule that the baseline accepts, by key.

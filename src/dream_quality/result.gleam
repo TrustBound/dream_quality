@@ -98,6 +98,27 @@ pub type DocumentState {
   /// The run did not change the folder of the baseline, because it found
   /// a problem that the baseline does not have.
   DocumentKept(path: String)
+  /// `check` found that the file does not have the text of the rules. A
+  /// full run writes it.
+  DocumentOutOfDate(path: String)
+}
+
+/// A place where the baseline has more lines than problems, which `check`
+/// found. The next full run removes the lines.
+pub type StaleLines {
+  /// The lines of one rule in one place.
+  StaleLines(
+    /// The path of the file, from the root of the package.
+    path: String,
+    /// The place, such as `fn load_cart`, `module` or `file`.
+    place: String,
+    /// The name of the rule.
+    rule: String,
+    /// The number of lines with no problem.
+    lines: Int,
+    /// Whether the branch made the lines old. Then they fail the check.
+    caused: Bool,
+  )
 }
 
 /// A place that the baseline has lines for, and that is gone now. When
@@ -138,6 +159,9 @@ pub opaque type RunResult {
     documents: List(DocumentState),
     recorded: List(Problem),
     gone_places: List(GonePlace),
+    old_problems: List(Problem),
+    stale_lines: List(StaleLines),
+    strict: Bool,
   )
 }
 
@@ -201,6 +225,9 @@ pub fn create_run_result(
     documents: [],
     recorded: [],
     gone_places: [],
+    old_problems: [],
+    stale_lines: [],
+    strict: False,
   )
 }
 
@@ -1523,7 +1550,7 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 /// }
 /// ```
 pub fn get_exit_code(run: RunResult) -> Int {
-  case run.diagnostics, any(run.problems, is_failing(_, run.warn_fails)) {
+  case run.diagnostics, is_failed_run(run) {
     [], True -> 1
     [], False -> 0
     _, _ -> 2
@@ -1922,8 +1949,9 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 ///
 /// ```gleam
 /// import dream_quality/result.{
-///   type DocumentState, type RunResult, DocumentKept, DocumentUpToDate,
-///   DocumentWritten, create_run_result, get_document_states, set_document_states,
+///   type DocumentState, type RunResult, DocumentKept, DocumentOutOfDate,
+///   DocumentUpToDate, DocumentWritten, create_run_result, get_document_states,
+///   set_document_states,
 /// }
 /// import gleam/list.{map}
 ///
@@ -1946,6 +1974,7 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 ///     DocumentWritten(path:) -> path <> " was updated"
 ///     DocumentUpToDate(path:) -> path <> " is up to date"
 ///     DocumentKept(path:) -> path <> " was not changed"
+///     DocumentOutOfDate(path:) -> path <> " is out of date"
 ///   }
 /// }
 /// ```
@@ -1965,8 +1994,9 @@ pub fn set_document_states(
 ///
 /// ```gleam
 /// import dream_quality/result.{
-///   type DocumentState, type RunResult, DocumentKept, DocumentUpToDate,
-///   DocumentWritten, create_run_result, get_document_states, set_document_states,
+///   type DocumentState, type RunResult, DocumentKept, DocumentOutOfDate,
+///   DocumentUpToDate, DocumentWritten, create_run_result, get_document_states,
+///   set_document_states,
 /// }
 /// import gleam/list.{map}
 ///
@@ -1989,6 +2019,7 @@ pub fn set_document_states(
 ///     DocumentWritten(path:) -> path <> " was updated"
 ///     DocumentUpToDate(path:) -> path <> " is up to date"
 ///     DocumentKept(path:) -> path <> " was not changed"
+///     DocumentOutOfDate(path:) -> path <> " is out of date"
 ///   }
 /// }
 /// ```
@@ -2199,6 +2230,337 @@ pub fn get_gone_places(run: RunResult) -> List(GonePlace) {
   run.gone_places
 }
 
+/// Sets the problems that were there before the branch began, and that
+/// the baseline has no line for. `check` shows them, and does not fail
+/// for them.///
+/// ### Describe a check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Problem}
+/// import dream_quality/result.{
+///   type RunResult, type StaleLines, StaleLines, create_run_result,
+///   get_old_problems, get_stale_lines, is_strict, set_old_problems,
+///   set_stale_lines, set_strict,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{count, length}
+///
+/// /// A strict check with old problems, and lines that the branch made old.
+/// pub fn create_checked_run(old: List(Problem)) -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_old_problems(old)
+///   |> set_stale_lines([
+///     StaleLines(
+///       path: "src/shop/cart.gleam",
+///       place: "fn load_cart",
+///       rule: "Lint.NoNestedCase",
+///       lines: 2,
+///       caused: True,
+///     ),
+///   ])
+///   |> set_strict(True)
+/// }
+///
+/// /// "2 old problems, 1 place with old lines of this branch, strict"
+/// pub fn describe_check(run: RunResult) -> String {
+///   to_string(length(get_old_problems(run)))
+///   <> " old problems, "
+///   <> to_string(count(get_stale_lines(run), is_caused))
+///   <> " place with old lines of this branch"
+///   <> describe_strict(is_strict(run))
+/// }
+///
+/// fn is_caused(stale: StaleLines) -> Bool {
+///   stale.caused
+/// }
+///
+/// fn describe_strict(strict: Bool) -> String {
+///   case strict {
+///     True -> ", strict"
+///     False -> ""
+///   }
+/// }
+/// ```
+pub fn set_old_problems(run: RunResult, problems: List(Problem)) -> RunResult {
+  RunResult(..run, old_problems: sort(problems, compare_problems))
+}
+
+/// Gets the problems that were there before the branch began, with no
+/// line in the baseline.
+///
+/// Returns an empty list, unless `set_old_problems` changed it. Only
+/// `check` in a branch finds them.///
+/// ### Describe a check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Problem}
+/// import dream_quality/result.{
+///   type RunResult, type StaleLines, StaleLines, create_run_result,
+///   get_old_problems, get_stale_lines, is_strict, set_old_problems,
+///   set_stale_lines, set_strict,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{count, length}
+///
+/// /// A strict check with old problems, and lines that the branch made old.
+/// pub fn create_checked_run(old: List(Problem)) -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_old_problems(old)
+///   |> set_stale_lines([
+///     StaleLines(
+///       path: "src/shop/cart.gleam",
+///       place: "fn load_cart",
+///       rule: "Lint.NoNestedCase",
+///       lines: 2,
+///       caused: True,
+///     ),
+///   ])
+///   |> set_strict(True)
+/// }
+///
+/// /// "2 old problems, 1 place with old lines of this branch, strict"
+/// pub fn describe_check(run: RunResult) -> String {
+///   to_string(length(get_old_problems(run)))
+///   <> " old problems, "
+///   <> to_string(count(get_stale_lines(run), is_caused))
+///   <> " place with old lines of this branch"
+///   <> describe_strict(is_strict(run))
+/// }
+///
+/// fn is_caused(stale: StaleLines) -> Bool {
+///   stale.caused
+/// }
+///
+/// fn describe_strict(strict: Bool) -> String {
+///   case strict {
+///     True -> ", strict"
+///     False -> ""
+///   }
+/// }
+/// ```
+pub fn get_old_problems(run: RunResult) -> List(Problem) {
+  run.old_problems
+}
+
+/// Sets the places where the baseline has more lines than problems.///
+/// ### Describe a check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Problem}
+/// import dream_quality/result.{
+///   type RunResult, type StaleLines, StaleLines, create_run_result,
+///   get_old_problems, get_stale_lines, is_strict, set_old_problems,
+///   set_stale_lines, set_strict,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{count, length}
+///
+/// /// A strict check with old problems, and lines that the branch made old.
+/// pub fn create_checked_run(old: List(Problem)) -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_old_problems(old)
+///   |> set_stale_lines([
+///     StaleLines(
+///       path: "src/shop/cart.gleam",
+///       place: "fn load_cart",
+///       rule: "Lint.NoNestedCase",
+///       lines: 2,
+///       caused: True,
+///     ),
+///   ])
+///   |> set_strict(True)
+/// }
+///
+/// /// "2 old problems, 1 place with old lines of this branch, strict"
+/// pub fn describe_check(run: RunResult) -> String {
+///   to_string(length(get_old_problems(run)))
+///   <> " old problems, "
+///   <> to_string(count(get_stale_lines(run), is_caused))
+///   <> " place with old lines of this branch"
+///   <> describe_strict(is_strict(run))
+/// }
+///
+/// fn is_caused(stale: StaleLines) -> Bool {
+///   stale.caused
+/// }
+///
+/// fn describe_strict(strict: Bool) -> String {
+///   case strict {
+///     True -> ", strict"
+///     False -> ""
+///   }
+/// }
+/// ```
+pub fn set_stale_lines(run: RunResult, stale: List(StaleLines)) -> RunResult {
+  RunResult(..run, stale_lines: stale)
+}
+
+/// Gets the places where the baseline has more lines than problems.
+///
+/// Returns an empty list, unless `set_stale_lines` changed it. Only `check`
+/// finds them. Lines that the branch made old fail the check.///
+/// ### Describe a check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Problem}
+/// import dream_quality/result.{
+///   type RunResult, type StaleLines, StaleLines, create_run_result,
+///   get_old_problems, get_stale_lines, is_strict, set_old_problems,
+///   set_stale_lines, set_strict,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{count, length}
+///
+/// /// A strict check with old problems, and lines that the branch made old.
+/// pub fn create_checked_run(old: List(Problem)) -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_old_problems(old)
+///   |> set_stale_lines([
+///     StaleLines(
+///       path: "src/shop/cart.gleam",
+///       place: "fn load_cart",
+///       rule: "Lint.NoNestedCase",
+///       lines: 2,
+///       caused: True,
+///     ),
+///   ])
+///   |> set_strict(True)
+/// }
+///
+/// /// "2 old problems, 1 place with old lines of this branch, strict"
+/// pub fn describe_check(run: RunResult) -> String {
+///   to_string(length(get_old_problems(run)))
+///   <> " old problems, "
+///   <> to_string(count(get_stale_lines(run), is_caused))
+///   <> " place with old lines of this branch"
+///   <> describe_strict(is_strict(run))
+/// }
+///
+/// fn is_caused(stale: StaleLines) -> Bool {
+///   stale.caused
+/// }
+///
+/// fn describe_strict(strict: Bool) -> String {
+///   case strict {
+///     True -> ", strict"
+///     False -> ""
+///   }
+/// }
+/// ```
+pub fn get_stale_lines(run: RunResult) -> List(StaleLines) {
+  run.stale_lines
+}
+
+/// Sets whether the check is strict, because the branch changes the rules.///
+/// ### Describe a check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Problem}
+/// import dream_quality/result.{
+///   type RunResult, type StaleLines, StaleLines, create_run_result,
+///   get_old_problems, get_stale_lines, is_strict, set_old_problems,
+///   set_stale_lines, set_strict,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{count, length}
+///
+/// /// A strict check with old problems, and lines that the branch made old.
+/// pub fn create_checked_run(old: List(Problem)) -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_old_problems(old)
+///   |> set_stale_lines([
+///     StaleLines(
+///       path: "src/shop/cart.gleam",
+///       place: "fn load_cart",
+///       rule: "Lint.NoNestedCase",
+///       lines: 2,
+///       caused: True,
+///     ),
+///   ])
+///   |> set_strict(True)
+/// }
+///
+/// /// "2 old problems, 1 place with old lines of this branch, strict"
+/// pub fn describe_check(run: RunResult) -> String {
+///   to_string(length(get_old_problems(run)))
+///   <> " old problems, "
+///   <> to_string(count(get_stale_lines(run), is_caused))
+///   <> " place with old lines of this branch"
+///   <> describe_strict(is_strict(run))
+/// }
+///
+/// fn is_caused(stale: StaleLines) -> Bool {
+///   stale.caused
+/// }
+///
+/// fn describe_strict(strict: Bool) -> String {
+///   case strict {
+///     True -> ", strict"
+///     False -> ""
+///   }
+/// }
+/// ```
+pub fn set_strict(run: RunResult, strict: Bool) -> RunResult {
+  RunResult(..run, strict: strict)
+}
+
+/// Checks whether the check is strict, because the branch changes the
+/// rules. Then each line of the baseline must have its problem, and the
+/// files of the standards must be up to date.
+///
+/// Returns `False`, unless `set_strict` changed it.///
+/// ### Describe a check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Problem}
+/// import dream_quality/result.{
+///   type RunResult, type StaleLines, StaleLines, create_run_result,
+///   get_old_problems, get_stale_lines, is_strict, set_old_problems,
+///   set_stale_lines, set_strict,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{count, length}
+///
+/// /// A strict check with old problems, and lines that the branch made old.
+/// pub fn create_checked_run(old: List(Problem)) -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_old_problems(old)
+///   |> set_stale_lines([
+///     StaleLines(
+///       path: "src/shop/cart.gleam",
+///       place: "fn load_cart",
+///       rule: "Lint.NoNestedCase",
+///       lines: 2,
+///       caused: True,
+///     ),
+///   ])
+///   |> set_strict(True)
+/// }
+///
+/// /// "2 old problems, 1 place with old lines of this branch, strict"
+/// pub fn describe_check(run: RunResult) -> String {
+///   to_string(length(get_old_problems(run)))
+///   <> " old problems, "
+///   <> to_string(count(get_stale_lines(run), is_caused))
+///   <> " place with old lines of this branch"
+///   <> describe_strict(is_strict(run))
+/// }
+///
+/// fn is_caused(stale: StaleLines) -> Bool {
+///   stale.caused
+/// }
+///
+/// fn describe_strict(strict: Bool) -> String {
+///   case strict {
+///     True -> ", strict"
+///     False -> ""
+///   }
+/// }
+/// ```
+pub fn is_strict(run: RunResult) -> Bool {
+  run.strict
+}
+
 fn compare_exceptions(a: Exception, b: Exception) -> Order {
   compare_problems(a.problem, b.problem)
   |> break_tie(string.compare(a.reason, b.reason))
@@ -2218,6 +2580,34 @@ fn compare_problems(a: Problem, b: Problem) -> Order {
 fn compare_diagnostics(a: Diagnostic, b: Diagnostic) -> Order {
   string.compare(a.path, b.path)
   |> break_tie(string.compare(a.message, b.message))
+}
+
+/// A run fails for a problem, for lines of the baseline that the branch
+/// made old, and in a strict check for a file of the standards that is out
+/// of date.
+fn is_failed_run(run: RunResult) -> Bool {
+  any(run.problems, is_failing(_, run.warn_fails)) || is_failed_check(run)
+}
+
+/// `check` fails for lines that the branch made old, and in a strict check
+/// for a file of the standards that is out of date.
+fn is_failed_check(run: RunResult) -> Bool {
+  any(run.stale_lines, is_caused) || is_failed_strict_check(run)
+}
+
+fn is_failed_strict_check(run: RunResult) -> Bool {
+  run.strict && any(run.documents, is_out_of_date)
+}
+
+fn is_caused(stale: StaleLines) -> Bool {
+  stale.caused
+}
+
+fn is_out_of_date(state: DocumentState) -> Bool {
+  case state {
+    DocumentOutOfDate(..) -> True
+    _ -> False
+  }
 }
 
 fn is_failing(problem: Problem, warn_fails: Bool) -> Bool {

@@ -19,7 +19,12 @@ import dream_quality.{
   run_rules_on_package, set_severity,
 }
 import dream_quality/internal/baseline/baseline_update.{
-  type BaselineMode, CompareOnly, RecordRule, WriteWhenRecorded, apply_baseline,
+  type BaselineMode, CheckBranch, CheckOnBaseBranch, CheckStrict, CompareOnly,
+  RecordRule, WriteWhenRecorded, apply_baseline,
+}
+import dream_quality/internal/baseline/branch.{
+  OnBaseBranch, StartedAt, copy_commit, delete_copy, find_branch_start,
+  is_rules_change,
 }
 import dream_quality/internal/baseline/name_change.{rename_in_baseline}
 import dream_quality/internal/cli/arguments.{
@@ -29,7 +34,9 @@ import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
 import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
 }
-import dream_quality/internal/document/document_files.{write_documents}
+import dream_quality/internal/document/document_files.{
+  compare_documents, write_documents,
+}
 import dream_quality/internal/exceptions/exception_rules.{unused}
 import dream_quality/internal/exceptions/file_exceptions.{
   apply_file_exceptions, get_gone_outcomes,
@@ -50,8 +57,8 @@ import dream_quality/result.{
   type Diagnostic, type DocumentState, type RuleResult, type RunResult,
   Diagnostic, RuleResult, create_run_result, get_exit_code, set_document_states,
   set_exceptions, set_exceptions_listed, set_gone_places, set_off_rules,
-  set_quiet, set_recorded_problems, set_rule_changes, set_rules_not_run,
-  set_timed, set_warn_fails,
+  set_old_problems, set_quiet, set_recorded_problems, set_rule_changes,
+  set_rules_not_run, set_stale_lines, set_strict, set_timed, set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -98,6 +105,23 @@ type Request {
     writes: Bool,
     /// The rule of `baseline record`.
     record: Option(String),
+    /// The word `check`.
+    check: Bool,
+  )
+}
+
+/// The problems of a run, before the baseline.
+type Found {
+  Found(lint: LintRun, diagnostics: List(Diagnostic), rules: List(RuleResult))
+}
+
+/// What the baseline does in a run, the diagnostics of `check`, and the
+/// temporary copy of the start of the branch to delete after the run.
+type BaselineSetup {
+  BaselineSetup(
+    mode: BaselineMode,
+    diagnostics: List(Diagnostic),
+    copy: Option(String),
   )
 }
 
@@ -201,6 +225,7 @@ fn create_plain_request(chosen: Reporter) -> Request {
     fix: None,
     writes: False,
     record: None,
+    check: False,
   )
 }
 
@@ -320,6 +345,7 @@ fn prepare_run(
       fix: get_fix_flags(parsed),
       writes: is_writing_run(parsed),
       record: get_record_rule(parsed),
+      check: parsed.check,
     )
   let problems =
     flatten([
@@ -881,6 +907,44 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
 /// those files report nothing. Every path pattern must match a file of the
 /// package.
 fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
+  let found = find_problems(run, targets)
+  let written = write_run_documents(run, found.diagnostics)
+  let setup = get_baseline_setup(run, diagnostics: found.diagnostics, targets:)
+  let baseline =
+    apply_baseline(
+      run.standards,
+      root: run.root,
+      problems: found.lint.problems,
+      exceptions: found.lint.exceptions,
+      mode: setup.mode,
+      ran: list.filter(run.rules, is_on) |> list.map(dream_quality.get_name),
+    )
+  option.map(setup.copy, delete_copy)
+  create_result(
+    request: run.request,
+    standards: run.standards,
+    rules: found.rules,
+    lint: LintRun(
+      ..found.lint,
+      problems: baseline.failing,
+      diagnostics: flatten([
+        found.diagnostics,
+        written.1,
+        setup.diagnostics,
+        baseline.diagnostics,
+      ]),
+    ),
+  )
+  |> set_document_states(append(written.0, baseline.states))
+  |> set_recorded_problems(baseline.recorded)
+  |> set_gone_places(baseline.gone)
+  |> set_old_problems(baseline.old)
+  |> set_stale_lines(baseline.stale)
+  |> set_strict(baseline.strict)
+}
+
+/// Runs the rules on the files of the targets, and writes nothing.
+fn find_problems(run: PackageRun, targets: List(String)) -> Found {
   let RunFiles(
     files:,
     expansion:,
@@ -916,8 +980,9 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
     )
     |> append(gone)
     |> add_outcomes(empty_lint)
-  let diagnostics =
-    flatten([
+  Found(
+    lint:,
+    diagnostics: flatten([
       expansion.diagnostics,
       walked.diagnostics,
       texts.diagnostics,
@@ -929,29 +994,114 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
         package_files:,
       ),
       lint.diagnostics,
-    ])
-  let written = write_run_documents(run, diagnostics)
-  let baseline =
-    apply_baseline(
-      run.standards,
-      root: run.root,
-      problems: lint.problems,
-      exceptions: lint.exceptions,
-      mode: get_baseline_mode(run.request, diagnostics:, targets:),
-    )
-  create_result(
-    request: run.request,
-    standards: run.standards,
+    ]),
     rules: filter_map(outcome.rules, create_rule_result(_, run.rules)),
-    lint: LintRun(
-      ..lint,
-      problems: baseline.failing,
-      diagnostics: flatten([diagnostics, written.1, baseline.diagnostics]),
-    ),
   )
-  |> set_document_states(append(written.0, baseline.states))
-  |> set_recorded_problems(baseline.recorded)
-  |> set_gone_places(baseline.gone)
+}
+
+/// What the baseline does in this run. `check` asks Git where the branch
+/// began. In a branch that does not change the rules, it runs the same
+/// rules on a copy of the package at that commit.
+fn get_baseline_setup(
+  run: PackageRun,
+  diagnostics diagnostics: List(Diagnostic),
+  targets targets: List(String),
+) -> BaselineSetup {
+  case run.request.check, diagnostics {
+    True, [] -> get_check_setup(run)
+    _, _ ->
+      BaselineSetup(
+        mode: get_baseline_mode(run.request, diagnostics:, targets:),
+        diagnostics: [],
+        copy: None,
+      )
+  }
+}
+
+fn get_check_setup(run: PackageRun) -> BaselineSetup {
+  case find_branch_start(run.root, standards.get_base_branch(run.standards)) {
+    Error(message) -> create_check_stop(message)
+    Ok(OnBaseBranch) -> BaselineSetup(CheckOnBaseBranch, [], None)
+    Ok(StartedAt(commit:, changed:, repository:, prefix:)) ->
+      get_branch_setup(run, changed:, start: #(commit, repository, prefix))
+  }
+}
+
+fn get_branch_setup(
+  run: PackageRun,
+  changed changed: List(String),
+  start start: #(String, String, String),
+) -> BaselineSetup {
+  case is_rules_change(changed, run.root) {
+    True -> BaselineSetup(CheckStrict, [], None)
+    False -> run_on_start(run, start)
+  }
+}
+
+/// Runs the same rules on a copy of the package at the commit where the
+/// branch began. The copy stays until the comparison read it.
+fn run_on_start(
+  run: PackageRun,
+  start: #(String, String, String),
+) -> BaselineSetup {
+  let #(commit, repository, prefix) = start
+  let folder = get_temp_folder()
+  case copy_commit(commit, repository:, prefix:, folder:) {
+    Error(message) ->
+      BaselineSetup(
+        CompareOnly,
+        [create_check_diagnostic(message)],
+        Some(folder),
+      )
+    Ok(root) -> run_on_copy(run, root: get_canonical_path(root), folder:)
+  }
+}
+
+/// The paths of the problems are canonical, so the root of the copy is
+/// too: a temporary folder can be under a link, such as /var on macOS.
+fn run_on_copy(
+  run: PackageRun,
+  root root: String,
+  folder folder: String,
+) -> BaselineSetup {
+  let request =
+    Request(..run.request, writes: False, check: False, record: None)
+  find_problems(PackageRun(..run, root:, request:), [])
+  |> create_branch_setup(root:, folder:)
+}
+
+fn create_branch_setup(
+  found: Found,
+  root root: String,
+  folder folder: String,
+) -> BaselineSetup {
+  case found.diagnostics {
+    [] ->
+      BaselineSetup(
+        CheckBranch(root:, problems: found.lint.problems),
+        [],
+        Some(folder),
+      )
+    [first, ..] ->
+      BaselineSetup(
+        CompareOnly,
+        [
+          create_check_diagnostic(
+            "the same rules stop on the commit where the branch began: "
+            <> first.message,
+          ),
+        ],
+        Some(folder),
+      )
+  }
+}
+
+fn create_check_stop(message: String) -> BaselineSetup {
+  BaselineSetup(CompareOnly, [create_check_diagnostic(message)], None)
+}
+
+fn create_check_diagnostic(message: String) -> Diagnostic {
+  Diagnostic(path: "", place: None, message:)
 }
 
 /// A run with a diagnostic writes no baseline. `baseline record` adds the
@@ -975,14 +1125,15 @@ fn is_whole_writing_run(request: Request, targets: List(String)) -> Bool {
 }
 
 /// A full run of the command line with no diagnostic writes the files of
-/// the standards. Any other run writes nothing.
+/// the standards. `check` compares them. Any other run writes nothing.
 fn write_run_documents(
   run: PackageRun,
   diagnostics: List(Diagnostic),
 ) -> #(List(DocumentState), List(Diagnostic)) {
-  case run.request.writes, diagnostics {
-    True, [] -> write_documents(run.standards, root: run.root)
-    _, _ -> #([], [])
+  case run.request.writes, run.request.check, diagnostics {
+    True, _, [] -> write_documents(run.standards, root: run.root)
+    _, True, [] -> compare_documents(run.standards, root: run.root)
+    _, _, _ -> #([], [])
   }
 }
 
@@ -1597,3 +1748,6 @@ fn set_exception_path(exception: Exception, path: String) -> Exception {
 
 @external(erlang, "dream_quality_main", "get_cwd")
 fn get_cwd() -> String
+
+@external(erlang, "dream_quality_fix", "get_temp_folder")
+fn get_temp_folder() -> String

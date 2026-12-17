@@ -5,18 +5,19 @@
 
 import dream_quality.{type Exception, type Problem}
 import dream_quality/internal/baseline/baseline_files.{
-  type BaselineLine, read_baseline, write_baseline,
+  type BaselineLine, read_baseline, rules_file, write_baseline,
 }
 import dream_quality/internal/baseline/comparison.{
-  type Comparison, type Placed, type PlacedException, Placed, PlacedException,
+  type CheckBase, type Comparison, type Placed, type PlacedException, BranchBase,
+  OnBaseBranch, Placed, PlacedException, StrictBase, compare_for_check,
   compare_with_lines, create_lines, create_rules_text, get_gone_places,
   record_rule,
 }
 import dream_quality/internal/baseline/places.{type Item, get_items, get_place}
 import dream_quality/internal/cli/files.{get_repo_relative_path}
 import dream_quality/result.{
-  type Diagnostic, type DocumentState, type GonePlace, DocumentKept,
-  DocumentUpToDate, DocumentWritten,
+  type Diagnostic, type DocumentState, type GonePlace, type StaleLines,
+  DocumentKept, DocumentOutOfDate, DocumentUpToDate, DocumentWritten,
 } as _run_result
 import dream_quality/standards.{type Standards, get_baseline, get_rules}
 import gleam/dict.{type Dict, from_list, get, keys}
@@ -36,6 +37,15 @@ pub type BaselineMode {
   /// Adds the lines of the new and worse problems of one rule, then
   /// compares.
   RecordRule(rule: String)
+  /// `check` on the base branch: a problem with no line fails.
+  CheckOnBaseBranch
+  /// `check` of a branch that changes the rules: each problem and each
+  /// line must match.
+  CheckStrict
+  /// `check` of a branch, with the problems of the same rules at the
+  /// commit where the branch began. `root` is the root of the package in
+  /// that commit.
+  CheckBranch(root: String, problems: List(Problem))
 }
 
 /// The problems of a run after the comparison with the baseline.
@@ -46,6 +56,9 @@ pub type BaselineOutcome {
     gone: List(GonePlace),
     states: List(DocumentState),
     diagnostics: List(Diagnostic),
+    old: List(Problem),
+    stale: List(StaleLines),
+    strict: Bool,
   )
 }
 
@@ -57,6 +70,7 @@ type BaselineRun {
     folder: String,
     problems: List(Problem),
     exceptions: List(Exception),
+    ran: List(String),
   )
 }
 
@@ -78,12 +92,15 @@ pub fn apply_baseline(
   problems problems: List(Problem),
   exceptions exceptions: List(Exception),
   mode mode: BaselineMode,
+  ran ran: List(String),
 ) -> BaselineOutcome {
   case get_baseline(standards) {
-    None -> BaselineOutcome(problems, [], [], [], [])
+    None ->
+      create_plain_outcome(problems, diagnostics: [])
+      |> set_strict(mode == CheckStrict)
     Some(folder) ->
       apply_folder(
-        BaselineRun(standards:, root:, folder:, problems:, exceptions:),
+        BaselineRun(standards:, root:, folder:, problems:, exceptions:, ran:),
         mode,
       )
   }
@@ -92,7 +109,8 @@ pub fn apply_baseline(
 fn apply_folder(run: BaselineRun, mode: BaselineMode) -> BaselineOutcome {
   case read_baseline(run.root <> "/" <> run.folder) {
     Ok(old) -> apply_lines(run, old:, mode:)
-    Error(diagnostic) -> BaselineOutcome(run.problems, [], [], [], [diagnostic])
+    Error(diagnostic) ->
+      create_plain_outcome(run.problems, diagnostics: [diagnostic])
   }
 }
 
@@ -130,7 +148,94 @@ fn apply_mode(
         lines:,
         new: record_rule(lines.old, current: lines.current, rule:),
       )
+    CheckOnBaseBranch -> check_lines(run, lines:, base: OnBaseBranch)
+    CheckStrict -> check_lines(run, lines:, base: StrictBase)
+    CheckBranch(root:, problems:) -> check_branch(run, lines:, root:, problems:)
   }
+}
+
+/// A branch that changed `rules.jsonl` changed the rules, so its check is
+/// strict. Else the check compares with the problems and the lines of the
+/// commit where the branch began.
+fn check_branch(
+  run: BaselineRun,
+  lines lines: Lines,
+  root root: String,
+  problems problems: List(Problem),
+) -> BaselineOutcome {
+  case is_rules_record_current(run) {
+    False -> check_lines(run, lines:, base: StrictBase)
+    True -> check_from_base(run, lines:, root:, problems:)
+  }
+}
+
+fn check_from_base(
+  run: BaselineRun,
+  lines lines: Lines,
+  root root: String,
+  problems problems: List(Problem),
+) -> BaselineOutcome {
+  case read_baseline(root <> "/" <> run.folder) {
+    Ok(old) ->
+      check_lines(
+        run,
+        lines:,
+        base: create_branch_base(
+          BaselineRun(..run, root:, problems:, exceptions: []),
+          old:,
+        ),
+      )
+    Error(diagnostic) ->
+      create_plain_outcome(run.problems, diagnostics: [diagnostic])
+  }
+}
+
+fn create_branch_base(
+  run: BaselineRun,
+  old old: Dict(String, List(BaselineLine)),
+) -> CheckBase {
+  let items = read_items(run, old)
+  BranchBase(
+    placed: map(run.problems, place_problem(_, items:, root: run.root)),
+    lines: old,
+  )
+}
+
+fn check_lines(
+  run: BaselineRun,
+  lines lines: Lines,
+  base base: CheckBase,
+) -> BaselineOutcome {
+  let compared =
+    compare_for_check(lines.placed, lines: lines.old, base:, ran: run.ran)
+  BaselineOutcome(
+    failing: compared.failing,
+    recorded: compared.recorded,
+    gone: get_gone_places(lines.old, items: lines.items),
+    states: [get_rules_record_state(run)],
+    diagnostics: [],
+    old: compared.old,
+    stale: compared.stale,
+    strict: base == StrictBase,
+  )
+}
+
+/// Whether `rules.jsonl` has the rules of the standards now.
+fn is_rules_record_current(run: BaselineRun) -> Bool {
+  read(get_rules_record_path(run))
+  == Ok(create_rules_text(get_rules(run.standards)))
+}
+
+fn get_rules_record_state(run: BaselineRun) -> DocumentState {
+  let path = run.folder <> "/" <> rules_file
+  case is_rules_record_current(run) {
+    True -> DocumentUpToDate(path)
+    False -> DocumentOutOfDate(path)
+  }
+}
+
+fn get_rules_record_path(run: BaselineRun) -> String {
+  run.root <> "/" <> run.folder <> "/" <> rules_file
 }
 
 fn write_when_recorded(run: BaselineRun, lines: Lines) -> BaselineOutcome {
@@ -200,7 +305,31 @@ fn create_outcome(
     gone: [],
     states:,
     diagnostics:,
+    old: [],
+    stale: [],
+    strict: False,
   )
+}
+
+/// The problems as they are, with no comparison.
+fn create_plain_outcome(
+  problems: List(Problem),
+  diagnostics diagnostics: List(Diagnostic),
+) -> BaselineOutcome {
+  BaselineOutcome(
+    failing: problems,
+    recorded: [],
+    gone: [],
+    states: [],
+    diagnostics:,
+    old: [],
+    stale: [],
+    strict: False,
+  )
+}
+
+fn set_strict(outcome: BaselineOutcome, strict: Bool) -> BaselineOutcome {
+  BaselineOutcome(..outcome, strict:)
 }
 
 fn set_gone(

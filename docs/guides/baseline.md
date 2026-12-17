@@ -10,6 +10,7 @@ A team that turns on a rule in old code gets many problems at once. The baseline
 - [What fails a run](#what-fails-a-run)
 - [What a full run writes](#what-a-full-run-writes)
 - [A new name](#a-new-name)
+- [Check a branch in CI](#check-a-branch-in-ci)
 - [Common pitfalls](#common-pitfalls)
 
 ## Start a baseline
@@ -118,8 +119,41 @@ Carried 1 line of the baseline from src/shop.gleam:fn get_price to src/shop.glea
 - **A rule** is its name: `Lint.NoNestedCase`.
 - **The old name must be gone, and the new name must be there.** Else the command changes nothing, and stops with exit code 2.
 
+## Check a branch in CI
+
+CI runs `check`. It runs the same rules, and writes nothing. It compares with the commit where the branch began on the base branch, which Git calls the merge base. So the work that others merged later does not change the result.
+
+### Run the check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/check.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```sh
+gleam run -m our_standards -- check
+```
+
+The base branch is `main`. For another base branch, add `set_base_branch("develop")` to the standards. With no local branch of that name, `check` uses the branch of `origin`, such as `origin/main`.
+
+| The check finds | In a branch | On the base branch |
+| --- | --- | --- |
+| A problem that the branch added | Fails | Fails |
+| A problem that came back, when an old line would cover it | Fails | Is not seen. The check of the branch finds it |
+| A line that the branch made old: it removed the problem, and kept the line | Fails | Is told, and does not fail |
+| A line that was old before the branch | Is told, and does not fail | Is told, and does not fail |
+| A problem from before the branch, with no line | Is told, and does not fail | Fails |
+
+### A line that the branch made old <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/check_made_old.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Off: Lint.NoPanic
+src/shop.gleam: the baseline has 1 line of Lint.NoNestedCase in fn get_price with no problem. This branch made it old: a full run removes it.
+No problems, but the check fails. standards_baseline/rules.jsonl is up to date.
+```
+
+- **A full run removes the old lines.** Run it in the branch, and commit the baseline.
+- **A branch that changes the rules gets a strict check.** Then each problem must have its line, each line its problem, and `STANDARDS.md` and `rules.jsonl` must have the text of the rules. The rules are `gleam.toml`, `manifest.toml`, the modules in `dev/`, and each module of the package that they import. A `rules.jsonl` that does not have the rules of the standards makes the check strict too.
+- **With no base commit, `check` stops with exit code 2.** A check must not pass when it cannot compare. In CI, fetch the whole history, such as with `fetch-depth: 0`.
+- **`check` takes no path.** It compares the whole package. `--only` runs one rule, and compares only the lines of that rule.
+
 ## Common pitfalls
 
 - **`baseline record` for each rule at once.** Record one rule, and read its problems first. A problem that the team records stays until somebody repairs it.
 - **A line that you write by hand.** The run trusts each line. Let `baseline record` and the full run write the lines.
-- **A run with `--only` in CI.** It compares only one rule, and writes nothing.
+- **A full run in CI.** CI writes files that nobody keeps, and an old file passes. Use `check`.

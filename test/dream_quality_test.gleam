@@ -2,6 +2,7 @@
 //// the coverage gate that fails the run below 100% line coverage of src.
 
 import dream_quality/baseline_test
+import dream_quality/check_test
 import dream_quality/cli_test
 import dream_quality/command_test
 import dream_quality/discovery_test
@@ -55,6 +56,7 @@ import team/long_function_name_test
 pub fn main() {
   runner.new([
     baseline_test.tests(),
+    check_test.tests(),
     cli_test.tests(),
     command_test.tests(),
     rule_examples_test.tests(),

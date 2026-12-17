@@ -4,12 +4,13 @@
 
 import dream_quality/internal/report/lines.{
   type Group, format_count, format_diagnostic, format_documents,
-  format_exceptions, format_gone_places, format_group_header, format_problem,
-  format_recorded, format_rule_changes, format_rules_not_run, format_times,
+  format_exceptions, format_gone_places, format_group_header,
+  format_old_problems, format_problem, format_recorded, format_rule_changes,
+  format_rules_not_run, format_stale_lines, format_strict, format_times,
   get_groups, get_shown_why, is_stopped_unchecked, join_lines,
 }
 import dream_quality/result.{
-  type RunResult, get_diagnostics, get_off_rules, get_problems,
+  type RunResult, get_diagnostics, get_exit_code, get_off_rules, get_problems,
 }
 import gleam/list.{append, filter, flatten, length}
 import gleam/option.{values}
@@ -63,6 +64,9 @@ fn format_footer(run: RunResult) -> List(String) {
     format_off_rules(run),
     format_exceptions(run),
     format_recorded(run),
+    format_strict(run),
+    format_old_problems(run),
+    format_stale_lines(run),
     format_gone_places(run),
     format_rules_not_run(run),
     format_times(run),
@@ -97,9 +101,12 @@ fn format_part_count(run: RunResult) -> String {
   }
 }
 
+/// A check fails with no problem for lines of the baseline that the
+/// branch made old, or for a file of the standards in a strict check.
 fn format_problem_count(run: RunResult) -> String {
-  case length(get_problems(run)) {
-    0 -> "No problems."
-    count -> format_count(count, "problem", "problems") <> "."
+  case length(get_problems(run)), get_exit_code(run) {
+    0, 1 -> "No problems, but the check fails."
+    0, _ -> "No problems."
+    count, _ -> format_count(count, "problem", "problems") <> "."
   }
 }

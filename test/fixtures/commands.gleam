@@ -21,11 +21,11 @@ import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
   type Standards, add_exception, add_package, add_reporter, add_rule,
-  create_standards, set_document, set_root, set_short_document,
+  create_standards, set_base_branch, set_document, set_root, set_short_document,
 }
 import dream_test/vm.{
-  type VmError, type VmOutcome, arguments, directory, format_error, new, run,
-  timeout_ms,
+  type VmError, type VmOutcome, arguments, directory, environment, format_error,
+  new, run, timeout_ms,
 }
 import fixtures/fix_rules.{
   both_one_to_two, both_overlap, first_one_to_two, missing_file, no_new, no_note,
@@ -107,6 +107,9 @@ pub type TestStandards {
   /// The standards of the snippet `baseline_standards`, with the baseline
   /// in `standards_baseline` of the package at `root`.
   BaselineStandards(root: String)
+  /// The standards of `BaselineStandards`, which compare with the branch
+  /// `base_branch` in `check`.
+  BranchStandards(root: String, base_branch: String)
   /// The standards of this repository.
   OurStandards
   /// These rules, with the root of the command.
@@ -201,6 +204,21 @@ pub fn run_in_vm(
 ) -> Printed {
   new()
   |> arguments(command_arguments)
+  |> timeout_ms(180_000)
+  |> run(main: run_test_command, input: standards)
+  |> create_printed
+}
+
+/// Runs the command in a new BEAM, as `run_in_vm` does, with these
+/// variables in its environment.
+pub fn run_in_vm_with(
+  arguments command_arguments: List(String),
+  standards standards: TestStandards,
+  environment variables: List(#(String, String)),
+) -> Printed {
+  new()
+  |> arguments(command_arguments)
+  |> environment(variables)
   |> timeout_ms(180_000)
   |> run(main: run_test_command, input: standards)
   |> create_printed
@@ -314,6 +332,8 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     KitchenSinkStandards -> get_kitchen_sink_standards()
     DocumentedStandards(root:) -> get_documented_standards(root)
     BaselineStandards(root:) -> get_baseline_standards(root)
+    BranchStandards(root:, base_branch:) ->
+      get_baseline_standards(root) |> set_base_branch(base_branch)
     PlainDocumentedStandards(root:) ->
       create_standards()
       |> add_rule(allowed_dependencies([]))

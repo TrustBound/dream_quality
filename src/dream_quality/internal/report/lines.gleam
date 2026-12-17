@@ -8,11 +8,12 @@ import dream_quality.{
 }
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
-  type RuleResult, type RunResult, DocumentKept, DocumentUpToDate,
-  DocumentWritten, GoneFile, GoneItem, Place, get_diagnostics,
-  get_document_states, get_exceptions, get_gone_places, get_problems,
-  get_recorded_problems, get_rule_changes, get_rules, get_rules_not_run,
-  is_checked, is_exceptions_listed, is_quiet, is_timed,
+  type RuleResult, type RunResult, type StaleLines, DocumentKept,
+  DocumentOutOfDate, DocumentUpToDate, DocumentWritten, GoneFile, GoneItem,
+  Place, get_diagnostics, get_document_states, get_exceptions, get_gone_places,
+  get_old_problems, get_problems, get_recorded_problems, get_rule_changes,
+  get_rules, get_rules_not_run, get_stale_lines, is_checked,
+  is_exceptions_listed, is_quiet, is_strict, is_timed,
 }
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
@@ -155,6 +156,37 @@ pub fn format_recorded(run: RunResult) -> List(String) {
       ),
     ]
   }
+}
+
+/// A strict check says why each problem and each line must match.
+pub fn format_strict(run: RunResult) -> List(String) {
+  case is_strict(run) {
+    True -> [
+      "This branch changes the rules, so each problem must have its line, each line its problem, and each file of the standards the text of the rules.",
+    ]
+    False -> []
+  }
+}
+
+/// The count of the problems that were there before the branch began,
+/// with no line in the baseline, and their rules. They do not fail.
+pub fn format_old_problems(run: RunResult) -> List(String) {
+  case get_old_problems(run) {
+    [] -> []
+    old -> [
+      "Before this branch: "
+      <> format_count(length(old), singular: "problem", plural: "problems")
+      <> " of "
+      <> join(unique(sort(map(old, get_problem_rule), compare)), ", ")
+      <> " with no line in the baseline. They do not fail this check.",
+    ]
+  }
+}
+
+/// One line for each place where the baseline has more lines than
+/// problems. Lines that the branch made old fail the check.
+pub fn format_stale_lines(run: RunResult) -> List(String) {
+  map(get_stale_lines(run), format_stale)
 }
 
 /// One line for each place of the baseline that is gone, with the
@@ -328,6 +360,28 @@ fn format_document(state: DocumentState) -> String {
     DocumentKept(path:) ->
       path
       <> " was not changed, because the run found a problem that it does not have."
+    DocumentOutOfDate(path:) -> path <> " is out of date. A full run writes it."
+  }
+}
+
+fn format_stale(stale: StaleLines) -> String {
+  stale.path
+  <> ": the baseline has "
+  <> format_count(stale.lines, singular: "line", plural: "lines")
+  <> " of "
+  <> stale.rule
+  <> " in "
+  <> stale.place
+  <> " with no problem. "
+  <> format_stale_cause(stale.caused, lines: stale.lines)
+}
+
+fn format_stale_cause(caused: Bool, lines lines: Int) -> String {
+  case caused, lines {
+    True, 1 -> "This branch made it old: a full run removes it."
+    True, _ -> "This branch made them old: a full run removes them."
+    False, 1 -> "The next full run removes it."
+    False, _ -> "The next full run removes them."
   }
 }
 

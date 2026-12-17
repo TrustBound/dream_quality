@@ -9,18 +9,18 @@ import dream_quality/internal/document/standards_document.{
   replace_part, start_marker,
 }
 import dream_quality/result.{
-  type Diagnostic, type DocumentState, Diagnostic, DocumentUpToDate,
-  DocumentWritten,
+  type Diagnostic, type DocumentState, Diagnostic, DocumentOutOfDate,
+  DocumentUpToDate, DocumentWritten,
 }
 import dream_quality/standards.{type Standards}
 import gleam/list.{filter_map, map}
 import gleam/option.{type Option, None, Some, values}
 import simplifile.{type FileError, Enoent, describe_error, read, write}
 
-/// One file of the standards: its path from the root, and the part that
-/// the rules give it.
+/// One file of the standards: its path from the root, the part that the
+/// rules give it, and whether the run writes it or only compares.
 type Document {
-  Document(path: String, part: String)
+  Document(path: String, part: String, writes: Bool)
 }
 
 /// Writes each file of the standards whose part changed, under `root`.
@@ -33,6 +33,27 @@ pub fn write_documents(
   standards: Standards,
   root root: String,
 ) -> #(List(DocumentState), List(Diagnostic)) {
+  update_documents(standards, root:, writes: True)
+}
+
+/// Compares each file of the standards with the text of the rules, and
+/// writes nothing, for `check`.
+///
+/// Returns `DocumentOutOfDate` for a file whose part is not the text of
+/// the rules, or that does not exist, and a diagnostic for a file that the
+/// run cannot read or whose markers are wrong.
+pub fn compare_documents(
+  standards: Standards,
+  root root: String,
+) -> #(List(DocumentState), List(Diagnostic)) {
+  update_documents(standards, root:, writes: False)
+}
+
+fn update_documents(
+  standards: Standards,
+  root root: String,
+  writes writes: Bool,
+) -> #(List(DocumentState), List(Diagnostic)) {
   let rules = standards.get_rules(standards)
   let written =
     [
@@ -40,11 +61,13 @@ pub fn write_documents(
         standards.get_document(standards),
         rules:,
         create_part: create_document_part,
+        writes:,
       ),
       create_document(
         standards.get_short_document(standards),
         rules:,
         create_part: create_short_part,
+        writes:,
       ),
     ]
     |> values
@@ -74,9 +97,10 @@ fn create_document(
   path: Option(String),
   rules rules: List(Rule),
   create_part create_part: fn(List(Rule)) -> String,
+  writes writes: Bool,
 ) -> Option(Document) {
   case path {
-    Some(path) -> Some(Document(path:, part: create_part(rules)))
+    Some(path) -> Some(Document(path:, part: create_part(rules), writes:))
     None -> None
   }
 }
@@ -113,6 +137,17 @@ fn update_text(
 }
 
 fn save_text(
+  document: Document,
+  text text: String,
+  full_path full_path: String,
+) -> Result(DocumentState, Diagnostic) {
+  case document.writes {
+    True -> write_text(document, text:, full_path:)
+    False -> Ok(DocumentOutOfDate(path: document.path))
+  }
+}
+
+fn write_text(
   document: Document,
   text text: String,
   full_path full_path: String,

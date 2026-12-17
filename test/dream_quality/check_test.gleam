@@ -1,0 +1,1274 @@
+//// `check`: the run for CI, which compares with the commit where the
+//// branch began, and writes nothing.
+
+import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, group, it}
+import fixtures/commands.{
+  BaselineStandards, BranchStandards, DocumentedStandards, Printed, run_in_vm,
+  run_in_vm_with,
+}
+import fixtures/git_branches.{
+  commit_all, run_git, start_branch, start_repository,
+}
+import fixtures/init_folders.{
+  get_command_arguments, read_output, read_text, save_nested,
+}
+import fixtures/packages.{create_package_with, get_current_directory}
+import simplifile.{delete}
+import snippets/doc/check_states.{create_checked_run, describe_check}
+
+pub fn tests() -> TestSuite {
+  describe("check", [
+    it("describes a check with the functions of the result", fn() {
+      // Arrange
+      let run = create_checked_run([])
+
+      // Act
+      let described = describe_check(run)
+
+      // Assert
+      described
+      |> should
+      |> be_equal(
+        "0 old problems, 1 place with old lines of this branch, strict",
+      )
+      |> or_fail_with("Expected the text of the snippet check_states")
+    }),
+    group("on the base branch", [
+      it("passes when the baseline has each problem", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-main-pass", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: get_command_arguments("check"),
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the recorded problem to pass")
+      }),
+      it("fails for a problem with no line", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-main-new", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+        start_repository(root)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Lint.NoNestedCase, 1 error\n"
+            <> root
+            <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the problem of get_fee to fail")
+      }),
+      it("tells each old line, and does not fail for it", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-main-old", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n",
+        )
+        start_repository(root)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nsrc/shop.gleam: the baseline has 1 line of Lint.NoNestedCase in fn get_fee with no problem. The next full run removes it.\nsrc/shop.gleam: the baseline has 1 line of Lint.NoNestedCase in fn get_price with no problem. The next full run removes it.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with(
+          "Expected the two old lines in the order of their places",
+        )
+      }),
+    ]),
+    group("in a branch", [
+      it("fails for a problem that the branch added", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-new", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Lint.NoNestedCase, 1 error\n"
+            <> root
+            <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the problem of get_fee to fail")
+      }),
+      it(
+        "fails for a problem that came back, also when an old line would cover it",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-back", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n",
+          )
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 1,
+            output: "Lint.NoNestedCase, 1 error\n"
+              <> root
+              <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper (this branch brought the problem back to fn get_price, and the line of the baseline is from before, so it does not cover it)\n\nOff: Lint.NoPanic\n1 problem. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the problem that came back to fail")
+        },
+      ),
+      it("fails for a line that the branch made old", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-made-old", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: read_output("check_made_old"),
+          errors: "",
+        ))
+        |> or_fail_with(
+          "Expected the text of test/snippets/output/check_made_old.txt",
+        )
+      }),
+      it("tells a line that was old before the branch, and passes", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-old-before", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False ->\n      case member {\n        True -> 3\n        False -> 4\n      }\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n",
+        )
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(root <> "/README.md", "# Shop\n\nThe prices.\n")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nsrc/shop.gleam: the baseline has 2 lines of Lint.NoNestedCase in fn get_price with no problem. The next full run removes them.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the old line to be told")
+      }),
+      it(
+        "tells a problem that the base branch had with no line, and passes",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-old-problem", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(root <> "/README.md", "# Shop\n\nThe prices.\n")
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 0,
+            output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nBefore this branch: 1 problem of Lint.NoNestedCase with no line in the baseline. They do not fail this check.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the old problem to be told")
+        },
+      ),
+      it("passes a problem that the branch recorded", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-recorded", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nBaseline: 2 problems in 1 file\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the recorded problem to pass")
+      }),
+      it(
+        "fails for a function with a new name, and gives the arguments that carry its lines",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-renamed", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 1,
+            output: "Lint.NoNestedCase, 1 error\n"
+              <> root
+              <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/shop.gleam: the baseline has 1 line of Lint.NoNestedCase in fn get_price with no problem. This branch made it old: a full run removes it.\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with(
+            "Expected the new name to fail, with the rename arguments",
+          )
+        },
+      ),
+      it("writes nothing", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-writes", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n",
+        )
+        let _ =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Act
+        let written =
+          read_text(root <> "/standards_baseline/src/shop.gleam.jsonl")
+
+        // Assert
+        written
+        |> should
+        |> be_equal(
+          "{\"in\":\"fn get_price\",\"rule\":\"Lint.NoNestedCase\",\"code\":\"case member {\"}\n",
+        )
+        |> or_fail_with("Expected the line to stay")
+      }),
+      it("compares with origin/main when there is no branch main", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-origin", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False ->\n      case member {\n        True -> 3\n        False -> 4\n      }\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        run_git(root, ["update-ref", "refs/remotes/origin/main", "HEAD"])
+        start_branch(root, "feature")
+        run_git(root, ["branch", "--quiet", "-D", "main"])
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Off: Lint.NoPanic\nsrc/shop.gleam: the baseline has 2 lines of Lint.NoNestedCase in fn get_price with no problem. This branch made them old: a full run removes them.\nNo problems, but the check fails. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the old line of the branch to fail")
+      }),
+      it("compares with the base branch of the standards", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-develop", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+        start_repository(root)
+        run_git(root, ["branch", "--quiet", "-m", "develop"])
+        start_branch(root, "feature")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check"],
+            standards: BranchStandards(root:, base_branch: "develop"),
+          )
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nBefore this branch: 1 problem of Lint.NoNestedCase with no line in the baseline. They do not fail this check.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the problem of develop to be told")
+      }),
+      it("compares a package in a folder of the repository", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-folder", [
+            #("packages/shop/gleam.toml", "name = \"shop\"\n"),
+            #(
+              "packages/shop/src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("packages/shop/README.md", "# Shop\n"),
+          ])
+        let package = root <> "/packages/shop"
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root: package),
+          )
+        let _ =
+          run_in_vm(arguments: [], standards: BaselineStandards(root: package))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(root <> "/README.md", "# Shops\n")
+        save_nested(
+          root <> "/packages/shop/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check"],
+            standards: BaselineStandards(root: package),
+          )
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Lint.NoNestedCase, 1 error\n"
+            <> root
+            <> "/packages/shop/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the problem of get_fee to fail")
+      }),
+      it("runs only the rule of --only", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-only", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "--only=Docs.ModuleDoc"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nNot run: Lint.NoNestedCase, Docs.FenceLanguage, Docs.LinkText, Functions.FewParameters. Only a part of the rules ran.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected no problem of the other rules")
+      }),
+    ]),
+    group("a strict check", [
+      it(
+        "passes a strict check when each problem has its line and each line its problem",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-strict-pass", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/gleam.toml",
+            "name = \"ck-strict-pass\"\nversion = \"1.0.0\"\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 0,
+            output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nThis branch changes the rules, so each problem must have its line, each line its problem, and each file of the standards the text of the rules.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the strict check to pass")
+        },
+      ),
+      it(
+        "fails for a line with no problem when the branch changes gleam.toml",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-strict-old", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n",
+          )
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/gleam.toml",
+            "name = \"ck-strict-old\"\nversion = \"1.0.0\"\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 1,
+            output: "Off: Lint.NoPanic\nThis branch changes the rules, so each problem must have its line, each line its problem, and each file of the standards the text of the rules.\nsrc/shop.gleam: the baseline has 1 line of Lint.NoNestedCase in fn get_price with no problem. This branch made it old: a full run removes it.\nNo problems, but the check fails. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the old line to fail")
+        },
+      ),
+      it(
+        "fails for a problem with no line when the branch changes gleam.toml",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-strict-problem", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/gleam.toml",
+            "name = \"ck-strict-problem\"\nversion = \"1.0.0\"\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 1,
+            output: "Lint.NoNestedCase, 1 error\n"
+              <> root
+              <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\nThis branch changes the rules, so each problem must have its line, each line its problem, and each file of the standards the text of the rules.\n1 problem. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the old problem to fail")
+        },
+      ),
+      it("fails when rules.jsonl does not have the rules", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-rules-file", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(root <> "/standards_baseline/rules.jsonl", "")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nThis branch changes the rules, so each problem must have its line, each line its problem, and each file of the standards the text of the rules.\nNo problems, but the check fails. standards_baseline/rules.jsonl is out of date. A full run writes it.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected rules.jsonl to be out of date")
+      }),
+      it(
+        "is strict when the branch changes a module that a module in dev imports",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-strict-import", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+              #(
+                "dev/our_standards.gleam",
+                "import shop/rules\n\npub fn main() -> Nil {\n  rules.get_limit()\n  Nil\n}\n",
+              ),
+              #(
+                "src/shop/rules.gleam",
+                "//// The limits of the rules.\n\npub fn get_limit() -> Int {\n  1\n}\n",
+              ),
+              #(
+                "src/shop/other.gleam",
+                "//// The limits of the rules.\n\npub fn get_limit() -> Int {\n  1\n}\n",
+              ),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/src/shop/rules.gleam",
+            "//// The limits of the rules.\n\npub fn get_limit() -> Int {\n  2\n}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 1,
+            output: "Lint.NoNestedCase, 1 error\n"
+              <> root
+              <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\nThis branch changes the rules, so each problem must have its line, each line its problem, and each file of the standards the text of the rules.\n1 problem. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the old problem to fail")
+        },
+      ),
+      it(
+        "is not strict when the branch changes a module that dev does not import",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-not-strict", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+              #(
+                "dev/our_standards.gleam",
+                "import shop/rules\n\npub fn main() -> Nil {\n  rules.get_limit()\n  Nil\n}\n",
+              ),
+              #(
+                "src/shop/rules.gleam",
+                "//// The limits of the rules.\n\npub fn get_limit() -> Int {\n  1\n}\n",
+              ),
+              #(
+                "src/shop/other.gleam",
+                "//// The limits of the rules.\n\npub fn get_limit() -> Int {\n  1\n}\n",
+              ),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/src/shop/other.gleam",
+            "//// The limits of the rules.\n\npub fn get_limit() -> Int {\n  2\n}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 0,
+            output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nBefore this branch: 1 problem of Lint.NoNestedCase with no line in the baseline. They do not fail this check.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the old problem to be told")
+        },
+      ),
+      it(
+        "fails when STANDARDS.md is out of date and the branch changes the rules",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-document-strict", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+              #(
+                "test/shop_test.gleam",
+                "//// The tests of the shop.\n\npub fn main() -> Nil {\n  Nil\n}\n",
+              ),
+            ])
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/gleam.toml",
+            "name = \"ck-document-strict\"\nversion = \"1.0.0\"\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check"],
+              standards: DocumentedStandards(root:),
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 1,
+            output: "Off: Lint.NoPanic\nThis branch changes the rules, so each problem must have its line, each line its problem, and each file of the standards the text of the rules.\nNo problems, but the check fails. STANDARDS.md is out of date. A full run writes it. STANDARDS_SHORT.md is out of date. A full run writes it.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected STANDARDS.md to fail")
+        },
+      ),
+      it(
+        "tells that STANDARDS.md is out of date when the branch keeps the rules",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-document-told", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+              #(
+                "test/shop_test.gleam",
+                "//// The tests of the shop.\n\npub fn main() -> Nil {\n  Nil\n}\n",
+              ),
+            ])
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(root <> "/README.md", "# Shops\n")
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check"],
+              standards: DocumentedStandards(root:),
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 0,
+            output: "Off: Lint.NoPanic\nNo problems. STANDARDS.md is out of date. A full run writes it. STANDARDS_SHORT.md is out of date. A full run writes it.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected STANDARDS.md to be told")
+        },
+      ),
+    ]),
+    group("stops", [
+      it("stops outside a Git repository", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-no-repository", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["check"],
+            standards: BaselineStandards(root:),
+            environment: [
+              #("GIT_CEILING_DIRECTORIES", get_current_directory() <> "/build"),
+            ],
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("is not in a Git repository: ")
+        |> or_fail_with("Expected the message about Git")
+      }),
+      it("stops before the first commit", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-no-commit", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        run_git(root, ["init", "--quiet", "--initial-branch=main"])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("check cannot read the branch from Git: ")
+        |> or_fail_with("Expected the message about the branch")
+      }),
+      it("stops when there is no base branch", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-no-base", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        run_git(root, ["branch", "--quiet", "-m", "trunk"])
+        start_branch(root, "feature")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 2,
+          output: "check finds no branch main and no origin/main to compare with. Fetch it first. In CI, fetch the whole history, such as with fetch-depth: 0\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the message about the base branch")
+      }),
+      it(
+        "stops when the branch has no commit in common with the base branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-orphan", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          run_git(root, ["checkout", "--quiet", "--orphan", "feature"])
+          save_nested(root <> "/README.md", "# Shop of another history\n")
+          commit_all(root)
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string(
+            "check finds no commit where this branch began on main: ",
+          )
+          |> or_fail_with("Expected the message about the start of the branch")
+        },
+      ),
+      it("stops when it cannot copy the start of the branch", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-no-copy", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["check"],
+            standards: BaselineStandards(root:),
+            environment: [
+              #(
+                "TMPDIR",
+                get_current_directory() <> "/" <> root <> "/README.md",
+              ),
+            ],
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(
+          "check cannot copy the commit where the branch began: ",
+        )
+        |> or_fail_with("Expected the message about the copy")
+      }),
+      it("stops when the rules stop on the start of the branch", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-old-broken", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+            #("src/broken.gleam", "pub fn {"),
+          ])
+        start_repository(root)
+        let _ = delete(root <> "/src/broken.gleam")
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_branch(root, "feature")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(
+          "the same rules stop on the commit where the branch began: ",
+        )
+        |> or_fail_with("Expected the message about the start of the branch")
+      }),
+      it(
+        "stops when the baseline of the start of the branch has a wrong line",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-old-baseline", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          save_nested(
+            root <> "/standards_baseline/src/shop.gleam.jsonl",
+            "{\"in\":\"fn get_price\"}\n",
+          )
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/standards_baseline/src/shop.gleam.jsonl",
+            "{\"in\":\"fn get_price\",\"rule\":\"Lint.NoNestedCase\",\"code\":\"case member {\"}\n",
+          )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string("this line is not a line of the baseline")
+          |> or_fail_with("Expected the wrong line to be named")
+        },
+      ),
+      it("refuses a path", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-path", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "src/shop.gleam"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 2,
+          output: "check compares the whole package with the start of the branch, so it takes no path. Add --help to see the options",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the whole package")
+      }),
+    ]),
+  ])
+}
