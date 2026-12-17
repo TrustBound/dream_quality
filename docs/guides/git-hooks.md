@@ -1,0 +1,148 @@
+# Git hooks
+
+The hooks of the tool check each commit with the standards, before Git makes it. A new problem stops the commit, and a repair puts the smaller baseline in the same commit. So the commits of a branch pass `check` in CI.
+
+The hooks are a choice of each person. CI runs `check` with or without them.
+
+## Contents
+
+- [Install the hooks](#install-the-hooks)
+- [What the hooks do](#what-the-hooks-do)
+- [A commit with a new problem](#a-commit-with-a-new-problem)
+- [A commit that repairs a problem](#a-commit-that-repairs-a-problem)
+- [When the check cannot run](#when-the-check-cannot-run)
+- [A hook that is there already](#a-hook-that-is-there-already)
+- [Standards in another module](#standards-in-another-module)
+- [Remove the hooks](#remove-the-hooks)
+- [Common pitfalls](#common-pitfalls)
+
+## Install the hooks
+
+Run `hook install` in the package, with the module of your standards.
+
+### Install the hooks <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/hook_install.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```sh
+gleam run -m our_standards -- hook install
+```
+
+### What hook install writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hook_install.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+hook install wrote the hooks of the module our_standards, for the package at the root of the repository.
+Wrote .git/hooks/pre-commit
+Wrote .git/hooks/post-commit
+Wrote .git/hooks/pre-push
+The scripts are in .git/dream_quality-hooks. hook remove deletes them.
+```
+
+- **The hooks are small.** Each runs its script in `.git/dream_quality-hooks`, when the script is there.
+- **The output names the module.** The hooks run `gleam run -m our_standards`. When that is not the module of your standards, see [Standards in another module](#standards-in-another-module).
+- **A linked worktree uses the same hooks.** Git keeps them in the common Git folder.
+
+## What the hooks do
+
+| Hook | What it does |
+| --- | --- |
+| `pre-commit` | Copies the staged files to a private folder in the Git folder, and runs the standards on that copy. A new problem stops the commit. When the run changes `STANDARDS.md` or the baseline, the hook stages the new text. |
+| `post-commit` | After `git commit <path>`, gives the normal index the files of the standards that went in the commit. |
+| `pre-push` | Runs the check on each commit that the push sends. When it finds a problem, it says that CI will fail. It does not stop the push. |
+
+The check uses the staged files and the staged rules, not the files on disk. A change that you did not stage stays on disk, as it is.
+
+## A commit with a new problem
+
+The hook shows the report of the staged files, and Git makes no commit.
+
+### A commit stops <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hook_commit_stops.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoNestedCase, 1 error
+src/shop/page.gleam:7:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper
+
+Baseline: 1 problem in 1 file
+1 problem. STANDARDS.md is up to date. standards_baseline was not changed, because the run found a problem that it does not have.
+dream_quality: the commit stops. The report is about the staged files.
+```
+
+Repair the problem, stage it, and commit again. `git commit --no-verify` makes the commit with no check, and CI then checks it.
+
+## A commit that repairs a problem
+
+When the staged code repairs a problem of the baseline, the hook removes its line, and the commit gets the smaller baseline.
+
+### A repair updates the baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hook_commit_repair.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+dream_quality: updated standards_baseline/src/shop/cart.gleam.jsonl in this commit
+```
+
+When your file on disk has other changes, the hook stages the new text, and the file on disk stays as it is.
+
+## When the check cannot run
+
+The hooks never stop your work for a problem of the tool. When the command `gleam` is missing, or the staged code does not build, the hook says why, and Git goes on. CI checks the commit.
+
+A private build that is broken, such as after a move of the repository or a stopped run, gets one more try from the start.
+
+## A hook that is there already
+
+`hook install` never changes a hook that is there. It writes the others, and shows the line to add at the end of that hook.
+
+### A pre-push hook was there <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hook_install_kept.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+hook install wrote the hooks of the module our_standards, for the package at the root of the repository.
+Wrote .git/hooks/pre-commit
+Wrote .git/hooks/post-commit
+.git/hooks/pre-push is there already, and hook install did not change it. Add this line at its end, so that it runs after the other checks:
+dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/pre-push"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
+The scripts are in .git/dream_quality-hooks. hook remove deletes them.
+```
+
+When Git has `core.hooksPath`, other people can share that folder. Then `hook install` writes only the scripts, and shows a line for each hook.
+
+### With core.hooksPath <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hook_install_shared.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+hook install wrote the hooks of the module our_standards, for the package at the root of the repository.
+core.hooksPath is shared. Other people can share that folder, so hook install wrote nothing there. Add each line at the end of the hook of its name, so that it runs after the other checks:
+pre-commit: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/pre-commit"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
+post-commit: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/post-commit"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
+pre-push: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/pre-push"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
+The scripts are in .git/dream_quality-hooks. hook remove deletes them.
+```
+
+## Standards in another module
+
+The hooks run `our_standards`, the module of `dev/our_standards.gleam`. For another module, add `--module=` with its name, such as `--module=tools/standards` for `dev/tools/standards.gleam`.
+
+- **The file must be there.** `hook install` looks for the module in `dev/` and `src/`. When it finds no file, it writes nothing, and stops with exit code 2.
+- **Only a name of a Gleam module.** A name with a space, a quote or another sign stops `hook install` with exit code 2.
+
+## Remove the hooks
+
+### Remove the hooks <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/hook_remove.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```sh
+gleam run -m our_standards -- hook remove
+```
+
+### What hook remove deletes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hook_remove.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Deleted .git/hooks/pre-commit
+Deleted .git/hooks/post-commit
+Deleted .git/hooks/pre-push
+Deleted .git/dream_quality-hooks/pre-commit
+Deleted .git/dream_quality-hooks/post-commit
+Deleted .git/dream_quality-hooks/pre-push
+```
+
+`hook remove` deletes only the files that are exactly as `hook install` wrote them. A file that somebody changed stays, and the output says so.
+
+## Common pitfalls
+
+- **A hook as the only check.** A person can skip the hooks. Keep `check` in CI. See [Check a branch in CI](baseline.md#check-a-branch-in-ci).
+- **Your own hook after the line of the tool.** The line of the tool can stop the commit, so the hooks after it do not run. Add the line at the end.
+- **The flags of the hooks in your own scripts.** The hooks give `--git-dir`, `--package-path` and `--save-result` to the run. [Flags for Git hooks](baseline.md#flags-for-git-hooks) tells what they do.

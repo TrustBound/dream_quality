@@ -291,7 +291,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> contain_string(
-        "Git hook options, for a full run or check, and only together:\n  --git-dir=FOLDER",
+        "Git hook options, for a full run or check of the whole package. The first\ntwo go only together:\n  --git-dir=FOLDER",
       )
       |> or_fail_with("Expected the Git hook flags in the usage")
     }),

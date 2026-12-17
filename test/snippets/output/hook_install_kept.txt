@@ -1,0 +1,6 @@
+hook install wrote the hooks of the module our_standards, for the package at the root of the repository.
+Wrote .git/hooks/pre-commit
+Wrote .git/hooks/post-commit
+.git/hooks/pre-push is there already, and hook install did not change it. Add this line at its end, so that it runs after the other checks:
+dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/pre-push"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
+The scripts are in .git/dream_quality-hooks. hook remove deletes them.

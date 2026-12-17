@@ -1,0 +1,1524 @@
+//// The Git hooks of `hook install`, in copies of a repository with a
+//// recorded problem. Each test runs the Git steps of one case, and checks
+//// one thing that Git or the tool printed. The cases are those of the
+//// study of the hooks: a commit, other hooks, merges, a push, a broken
+//// private folder, and the places of a repository.
+
+import dream_test/matchers.{contain_string, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{before_all, describe, group, it}
+import fixtures/hook_repositories.{
+  create_hook_template, create_hooked_repository, run_steps,
+}
+import fixtures/init_folders.{read_output}
+
+pub fn tests() -> TestSuite {
+  describe("the Git hooks", [
+    before_all(create_hook_template),
+    group("a commit", [
+      it("puts the smaller baseline in the commit of a repair", fn() {
+        // Arrange
+        let root = create_hooked_repository("s1")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git add src
+git commit -qm fix",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git show --name-only --format= HEAD")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("standards_baseline/src/shop/cart.gleam.jsonl")
+        |> or_fail_with(
+          "Expected: standards_baseline/src/shop/cart.gleam.jsonl",
+        )
+      }),
+      it("says which file of the standards it updated", fn() {
+        // Arrange
+        let root = create_hooked_repository("s1b")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "git commit -qm fix")
+
+        // Assert
+        output
+        |> should
+        |> contain_string(read_output("hook_commit_repair"))
+        |> or_fail_with(
+          "Expected the text of test/snippets/output/hook_commit_repair.txt",
+        )
+      }),
+      it("stops a commit with a new problem", fn() {
+        // Arrange
+        let root = create_hooked_repository("s2")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+bad extra >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm bad; echo \"exit $?\"")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1")
+        |> or_fail_with("Expected: exit 1")
+      }),
+      it("shows the report of the staged files when it stops a commit", fn() {
+        // Arrange
+        let root = create_hooked_repository("s2b")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+bad extra >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "git commit -qm bad")
+
+        // Assert
+        output
+        |> should
+        |> contain_string(read_output("hook_commit_stops"))
+        |> or_fail_with(
+          "Expected the text of test/snippets/output/hook_commit_stops.txt",
+        )
+      }),
+      it("lets a commit with --no-verify pass", fn() {
+        // Arrange
+        let root = create_hooked_repository("s2c")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+bad extra >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm bad --no-verify; echo \"exit $?\"")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it("passes a staged repair while a new problem is only on disk", fn() {
+        // Arrange
+        let root = create_hooked_repository("s3")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git add src
+bad extra >> src/shop/page.gleam",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm part; echo \"exit $?\"")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it("keeps on disk the change that is not staged", fn() {
+        // Arrange
+        let root = create_hooked_repository("s3b")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git add src
+bad extra >> src/shop/page.gleam
+git commit -qm part > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "echo \"on disk $(grep -c 'pub fn extra' src/shop/page.gleam)\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("on disk 1")
+        |> or_fail_with("Expected: on disk 1")
+      }),
+      it(
+        "stops when the staged file has the problem and the disk has the repair",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s4")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+bad extra >> src/shop/page.gleam
+git add src
+good show > src/shop/page.gleam",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm part; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 1")
+          |> or_fail_with("Expected: exit 1")
+        },
+      ),
+      it(
+        "keeps the own text of STANDARDS.md on disk, and out of the commit",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s5")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git add src
+sed 's/More of our/Much more of our/' STANDARDS.md > text.tmp && mv text.tmp STANDARDS.md
+git commit -qm part > /dev/null 2>&1",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "echo \"on disk $(grep -c 'Much more' STANDARDS.md), in the commit $(git show HEAD:STANDARDS.md | grep -c 'Much more')\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("on disk 1, in the commit 0")
+          |> or_fail_with("Expected: on disk 1, in the commit 0")
+        },
+      ),
+      it("puts the baseline in a commit with -a", fn() {
+        // Arrange
+        let root = create_hooked_repository("s6")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git commit -qam all",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git show --name-only --format= HEAD")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("standards_baseline/src/shop/cart.gleam.jsonl")
+        |> or_fail_with(
+          "Expected: standards_baseline/src/shop/cart.gleam.jsonl",
+        )
+      }),
+      it(
+        "puts the baseline in a commit of one path while another file is staged",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s7")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+good other > src/shop/other.gleam
+git add src/shop/other.gleam
+git commit -qm only src/shop/cart.gleam",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git show --name-only --format= HEAD")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("standards_baseline/src/shop/cart.gleam.jsonl")
+          |> or_fail_with(
+            "Expected: standards_baseline/src/shop/cart.gleam.jsonl",
+          )
+        },
+      ),
+      it("keeps the other file staged after a commit of one path", fn() {
+        // Arrange
+        let root = create_hooked_repository("s7b")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+good other > src/shop/other.gleam
+git add src/shop/other.gleam
+git commit -qm only src/shop/cart.gleam > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git diff --cached --name-only")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("src/shop/other.gleam")
+        |> or_fail_with("Expected: src/shop/other.gleam")
+      }),
+      it("gives the normal index the baseline after a commit of one path", fn() {
+        // Arrange
+        let root = create_hooked_repository("s7c")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git commit -qm only src/shop/cart.gleam > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "echo \"changes [$(git status --short -- standards_baseline)]\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("changes []")
+        |> or_fail_with("Expected: changes []")
+      }),
+      it(
+        "keeps the staged own text of STANDARDS.md staged after a commit of one path",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s25")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+sed 's/More of our/Much more of our/' STANDARDS.md > text.tmp && mv text.tmp STANDARDS.md
+git add STANDARDS.md
+git commit -qm only src/shop/cart.gleam > /dev/null 2>&1",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git diff --cached --name-only")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("STANDARDS.md")
+          |> or_fail_with("Expected: STANDARDS.md")
+        },
+      ),
+      it("puts the baseline in an amended commit with a repair", fn() {
+        // Arrange
+        let root = create_hooked_repository("s8")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good w >> src/shop/page.gleam
+git commit -qam w > /dev/null 2>&1
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git add -A
+git commit -q --amend --no-edit",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git show --name-only --format= HEAD")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("standards_baseline/src/shop/cart.gleam.jsonl")
+        |> or_fail_with(
+          "Expected: standards_baseline/src/shop/cart.gleam.jsonl",
+        )
+      }),
+      it("amends only the message", fn() {
+        // Arrange
+        let root = create_hooked_repository("s28")
+        let _arranged = run_steps(root, "git checkout -qb feature")
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -q --amend -m other; echo \"exit $?\"")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it("lets the commit pass when the staged standards do not compile", fn() {
+        // Arrange
+        let root = create_hooked_repository("s9")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+echo 'pub fn x( {' >> dev/our_standards.gleam
+git add -A",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm broken; echo \"exit $?\"")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it("warns when the staged standards do not compile", fn() {
+        // Arrange
+        let root = create_hooked_repository("s9b")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+echo 'pub fn x( {' >> dev/our_standards.gleam
+git add -A",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "git commit -qm broken")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("the staged code does not build")
+        |> or_fail_with("Expected: the staged code does not build")
+      }),
+      it(
+        "checks the staged standards when the standards on disk do not compile",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s10")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git add src
+echo 'pub fn x( {' >> dev/our_standards.gleam
+git commit -qm fix > /dev/null 2>&1",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git show --name-only --format= HEAD")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("standards_baseline/src/shop/cart.gleam.jsonl")
+          |> or_fail_with(
+            "Expected: standards_baseline/src/shop/cart.gleam.jsonl",
+          )
+        },
+      ),
+      it("uses the staged rules, and not the rules on disk", fn() {
+        // Arrange
+        let root = create_hooked_repository("s11")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+bad extra >> src/shop/page.gleam
+git add src
+sed 's/max_depth: 1/max_depth: 2/' dev/our_standards.gleam > rules.tmp && mv rules.tmp dev/our_standards.gleam",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm bad; echo \"exit $?\"")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1")
+        |> or_fail_with("Expected: exit 1")
+      }),
+      it("passes the first commit of a repository", fn() {
+        // Arrange
+        let root = create_hooked_repository("s22")
+        let _arranged =
+          run_steps(
+            root,
+            "rm -rf .git
+git init -q -b main
+gleam run --no-print-progress -m our_standards -- hook install > /dev/null
+git add -A",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm first; echo \"exit $?\"")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it("lets the commit pass when the command gleam is missing", fn() {
+        // Arrange
+        let root = create_hooked_repository("s23")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "PATH=/usr/bin:/bin git commit -qm fix")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("the command gleam is missing")
+        |> or_fail_with("Expected: the command gleam is missing")
+      }),
+      it("puts the baseline in the commit beside files with odd names", fn() {
+        // Arrange
+        let root = create_hooked_repository("s24")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+mkdir -p 'notes/a b'
+printf 'text\\n' > \"notes/a b/it's \\\"q\\\" ü.md\"
+git add -A
+git commit -qm odd",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git show --name-only --format= HEAD")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("standards_baseline/src/shop/cart.gleam.jsonl")
+        |> or_fail_with(
+          "Expected: standards_baseline/src/shop/cart.gleam.jsonl",
+        )
+      }),
+    ]),
+    group("other hooks", [
+      it("sees the content that a hook before it stages", fn() {
+        // Arrange
+        let root = create_hooked_repository("s20")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+printf '#!/bin/sh\\nprintf \"pub fn added(x) {\\\\n  case x {\\\\n    1 ->\\\\n      case x {\\\\n        2 -> 1\\\\n        _ -> 2\\\\n      }\\\\n    _ -> 3\\\\n  }\\\\n}\\\\n\" >> src/shop/page.gleam\\ngit add src\\n' > .git/hooks/other
+chmod +x .git/hooks/other
+{ echo '#!/bin/sh'; echo '.git/hooks/other || exit 1'; tail -1 .git/hooks/pre-commit; } > hook.tmp && mv hook.tmp .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm w; echo \"exit $?\"")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1")
+        |> or_fail_with("Expected: exit 1")
+      }),
+      it("runs as the last of two hooks", fn() {
+        // Arrange
+        let root = create_hooked_repository("s19")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+printf '#!/bin/sh\\necho mine ran\\n' > .git/hooks/other
+chmod +x .git/hooks/other
+{ echo '#!/bin/sh'; echo '.git/hooks/other || exit 1'; tail -1 .git/hooks/pre-commit; } > hook.tmp && mv hook.tmp .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git commit -qam fix > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git show --name-only --format= HEAD")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("standards_baseline/src/shop/cart.gleam.jsonl")
+        |> or_fail_with(
+          "Expected: standards_baseline/src/shop/cart.gleam.jsonl",
+        )
+      }),
+    ]),
+    group("merges", [
+      it("keeps main exact after a merge with no conflict", fn() {
+        // Arrange
+        let root = create_hooked_repository("m12")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git commit -qam fix > /dev/null 2>&1
+git checkout -q main
+git merge -q --no-ff --no-edit feature",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "gleam run --no-print-progress -m our_standards -- check > /dev/null 2>&1; echo \"check $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("check 0")
+        |> or_fail_with("Expected: check 0")
+      }),
+      it("passes a merge with a conflict at its commit", fn() {
+        // Arrange
+        let root = create_hooked_repository("m14")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git commit -qam fix > /dev/null 2>&1
+git checkout -q main
+{ bad load | sed 's/3/4/'; good save; } > src/shop/cart.gleam
+git commit -qam edit > /dev/null 2>&1
+git merge -q feature > /dev/null 2>&1
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git add -A",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -q --no-edit; echo \"exit $?\"")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it("keeps main exact after a merge with a conflict", fn() {
+        // Arrange
+        let root = create_hooked_repository("m14b")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git commit -qam fix > /dev/null 2>&1
+git checkout -q main
+{ bad load | sed 's/3/4/'; good save; } > src/shop/cart.gleam
+git commit -qam edit > /dev/null 2>&1
+git merge -q feature > /dev/null 2>&1
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git add -A
+git commit -q --no-edit > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "gleam run --no-print-progress -m our_standards -- check > /dev/null 2>&1; echo \"check $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("check 0")
+        |> or_fail_with("Expected: check 0")
+      }),
+      it("passes a rebase that stops for a conflict and goes on", fn() {
+        // Arrange
+        let root = create_hooked_repository("m15")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good a >> src/shop/page.gleam
+git commit -qam a > /dev/null 2>&1
+git checkout -q main
+good b >> src/shop/page.gleam
+git commit -qam b > /dev/null 2>&1
+git checkout -q feature
+git rebase -q main > /dev/null 2>&1
+good show > src/shop/page.gleam
+good a >> src/shop/page.gleam
+good b >> src/shop/page.gleam
+git add -A",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git rebase --continue > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it("keeps main exact after a cherry-pick", fn() {
+        // Arrange
+        let root = create_hooked_repository("m17")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git commit -qam fix > /dev/null 2>&1
+git checkout -q main
+git cherry-pick feature > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "gleam run --no-print-progress -m our_standards -- check > /dev/null 2>&1; echo \"check $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("check 0")
+        |> or_fail_with("Expected: check 0")
+      }),
+      it("keeps main exact after a squash merge", fn() {
+        // Arrange
+        let root = create_hooked_repository("m18")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git commit -qam fix > /dev/null 2>&1
+git checkout -q main
+git merge -q --squash feature > /dev/null 2>&1
+git commit -qm squash > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "gleam run --no-print-progress -m our_standards -- check > /dev/null 2>&1; echo \"check $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("check 0")
+        |> or_fail_with("Expected: check 0")
+      }),
+      it(
+        "tells a problem of main that nobody recorded, and passes the commit",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("m49")
+          let _arranged =
+            run_steps(
+              root,
+              "bad pay >> src/shop/cart.gleam
+git commit -qam unrecorded --no-verify
+git checkout -qb feature
+good w >> src/shop/page.gleam
+git add src",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm w; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 0")
+          |> or_fail_with("Expected: exit 0")
+        },
+      ),
+      it("names the count of problems of main that nobody recorded", fn() {
+        // Arrange
+        let root = create_hooked_repository("m49b")
+        let _arranged =
+          run_steps(
+            root,
+            "bad pay >> src/shop/cart.gleam
+git commit -qam unrecorded --no-verify
+git checkout -qb feature
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "git commit -qm w")
+
+        // Assert
+        output
+        |> should
+        |> contain_string(
+          "Before this branch: 1 problem of Lint.NoNestedCase with no line in the baseline",
+        )
+        |> or_fail_with(
+          "Expected: Before this branch: 1 problem of Lint.NoNestedCase with no line in the baseline",
+        )
+      }),
+      it(
+        "stops only for the new problem in a merge of a main with a problem that nobody recorded",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("m50")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+good w >> src/shop/page.gleam
+git commit -qam w > /dev/null 2>&1
+git checkout -q main
+bad pay >> src/shop/cart.gleam
+git commit -qam unrecorded --no-verify
+git checkout -q feature
+git merge -q --no-commit main > /dev/null 2>&1
+bad extra >> src/shop/page.gleam
+git add -A",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -q --no-edit; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 1")
+          |> or_fail_with("Expected: exit 1")
+        },
+      ),
+      it("passes a merge of a main with a problem that nobody recorded", fn() {
+        // Arrange
+        let root = create_hooked_repository("m50b")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good w >> src/shop/page.gleam
+git commit -qam w > /dev/null 2>&1
+git checkout -q main
+bad pay >> src/shop/cart.gleam
+git commit -qam unrecorded --no-verify
+git checkout -q feature
+git merge -q --no-commit main > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -q --no-edit; echo \"exit $?\"")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it(
+        "keeps main exact after two branches repair neighbouring problems",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("m48")
+          let _arranged =
+            run_steps(
+              root,
+              "bad pay >> src/shop/cart.gleam
+gleam run --no-print-progress -m our_standards -- baseline record Lint.NoNestedCase > /dev/null 2>&1
+git add -A
+git commit -qm two --no-verify
+git checkout -qb first
+{ good load; good save; bad pay; } > src/shop/cart.gleam
+git commit -qam load > /dev/null 2>&1
+git checkout -q main
+git checkout -qb second
+{ bad load; good save; good pay; } > src/shop/cart.gleam
+git commit -qam pay > /dev/null 2>&1
+git checkout -q main
+git merge -q --no-ff --no-edit first > /dev/null 2>&1
+git merge -q --no-ff --no-edit second > /dev/null 2>&1
+{ good load; good save; good pay; } > src/shop/cart.gleam
+gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+git add -A
+git commit -q --no-edit > /dev/null 2>&1",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "gleam run --no-print-progress -m our_standards -- check > /dev/null 2>&1; echo \"check $?\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("check 0")
+          |> or_fail_with("Expected: check 0")
+        },
+      ),
+    ]),
+    group("a push", [
+      it("says that CI will fail for a push with a problem", fn() {
+        // Arrange
+        let root = create_hooked_repository("p51")
+        let _arranged =
+          run_steps(
+            root,
+            "git init -q --bare ../test-hook-p51-remote
+git checkout -qb feature
+bad extra >> src/shop/page.gleam
+git commit -qam bad --no-verify",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git push -q ../test-hook-p51-remote feature 2>&1")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("CI will fail for this push")
+        |> or_fail_with("Expected: CI will fail for this push")
+      }),
+      it("does not stop a push that CI will fail", fn() {
+        // Arrange
+        let root = create_hooked_repository("p51b")
+        let _arranged =
+          run_steps(
+            root,
+            "git init -q --bare ../test-hook-p51b-remote
+git checkout -qb feature
+bad extra >> src/shop/page.gleam
+git commit -qam bad --no-verify",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git push -q ../test-hook-p51b-remote feature > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it("builds again and tells when a push has a broken private build", fn() {
+        // Arrange
+        let root = create_hooked_repository("p47")
+        let _arranged =
+          run_steps(
+            root,
+            "git init -q --bare ../test-hook-p47-remote
+git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+printf broken > $room/tree/build/dev/erlang/gleam_stdlib/ebin/gleam@list.beam
+bad extra >> src/shop/page.gleam
+git commit -qam bad --no-verify",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git push -q ../test-hook-p47-remote feature 2>&1")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("CI will fail for this push")
+        |> or_fail_with("Expected: CI will fail for this push")
+      }),
+    ]),
+    group("a private folder", [
+      it("checks a commit after a warm build", fn() {
+        // Arrange
+        let root = create_hooked_repository("t29")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "try_both")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("bad 1 good 0")
+        |> or_fail_with("Expected: bad 1 good 0")
+      }),
+      it("checks a commit after the repository moved", fn() {
+        // Arrange
+        let root = create_hooked_repository("t30")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+cd ..
+mv test-hook-t30 test-hook-t30-away
+mkdir test-hook-t30
+mv test-hook-t30-away test-hook-t30/moved",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "cd moved
+try_both",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("bad 1 good 0")
+        |> or_fail_with("Expected: bad 1 good 0")
+      }),
+      it("checks a commit in a copy of the repository", fn() {
+        // Arrange
+        let root = create_hooked_repository("t31")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+rm -rf ../test-hook-t31-copy
+cp -R . ../test-hook-t31-copy",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "cd ../test-hook-t31-copy
+try_both",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("bad 1 good 0")
+        |> or_fail_with("Expected: bad 1 good 0")
+      }),
+      it("checks a commit in a copy with other code than the first", fn() {
+        // Arrange
+        let root = create_hooked_repository("t32")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+rm -rf ../test-hook-t32-copy
+cp -R . ../test-hook-t32-copy
+good only_in_first >> src/shop/cart.gleam
+git commit -qam first2 > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "cd ../test-hook-t32-copy
+try_both",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("bad 1 good 0")
+        |> or_fail_with("Expected: bad 1 good 0")
+      }),
+      it("checks a commit when a compiled file of a dependency is broken", fn() {
+        // Arrange
+        let root = create_hooked_repository("t33")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+printf broken > $room/tree/build/dev/erlang/gleam_stdlib/ebin/gleam@list.beam",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "try_both")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("bad 1 good 0")
+        |> or_fail_with("Expected: bad 1 good 0")
+      }),
+      it("checks a commit when a compiled file of the package is broken", fn() {
+        // Arrange
+        let root = create_hooked_repository("t34")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+printf broken > $room/tree/build/dev/erlang/shop/ebin/shop@cart.beam",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "try_both")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("bad 1 good 0")
+        |> or_fail_with("Expected: bad 1 good 0")
+      }),
+      it("checks a commit when a cache file of a dependency is broken", fn() {
+        // Arrange
+        let root = create_hooked_repository("t35")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+for file in $room/tree/build/dev/erlang/gleam_stdlib/_gleam_artefacts/gleam@list.cache*; do printf broken > \"$file\"; done",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "try_both")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("bad 1 good 0")
+        |> or_fail_with("Expected: bad 1 good 0")
+      }),
+      it("checks a commit when a cache file of the package is broken", fn() {
+        // Arrange
+        let root = create_hooked_repository("t36")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+for file in $room/tree/build/dev/erlang/shop/_gleam_artefacts/shop@cart.cache*; do printf broken > \"$file\"; done",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "try_both")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("bad 1 good 0")
+        |> or_fail_with("Expected: bad 1 good 0")
+      }),
+      it("checks a commit when a package is half downloaded", fn() {
+        // Arrange
+        let root = create_hooked_repository("t37")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+rm -rf $room/tree/build/packages/gleam_stdlib/src/gleam",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "try_both")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("bad 1 good 0")
+        |> or_fail_with("Expected: bad 1 good 0")
+      }),
+      it("checks a commit when a folder of the build is missing", fn() {
+        // Arrange
+        let root = create_hooked_repository("t38")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+rm -rf $room/tree/build/dev/erlang/glance/ebin",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "try_both")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("bad 1 good 0")
+        |> or_fail_with("Expected: bad 1 good 0")
+      }),
+      it(
+        "checks a commit when the build is from another version of Gleam",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("t39")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+for file in $room/tree/build/dev/erlang/*/_gleam_artefacts/*.cache_meta; do printf broken > \"$file\"; done",
+            )
+
+          // Act
+          let #(_exit_code, output) = run_steps(root, "try_both")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("bad 1 good 0")
+          |> or_fail_with("Expected: bad 1 good 0")
+        },
+      ),
+      it("checks a commit after a module was deleted", fn() {
+        // Arrange
+        let root = create_hooked_repository("t40")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+git rm -q src/shop/cart.gleam
+git commit -qm gone > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "try_both")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("bad 1 good 0")
+        |> or_fail_with("Expected: bad 1 good 0")
+      }),
+      it(
+        "checks a commit when a dependency is compiled for a newer Erlang",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("t41")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+file=$room/tree/build/dev/erlang/gleam_stdlib/ebin/gleam@string.beam
+erl -noshell -eval '[F] = init:get_plain_arguments(), {ok, _, Chunks} = beam_lib:all_chunks(F), New = [case C of {\"Code\", <<H:32, Set:32, _Max:32, R/binary>>} -> {\"Code\", <<H:32, Set:32, 999:32, R/binary>>}; _ -> C end || C <- Chunks], {ok, B} = beam_lib:build_module(New), ok = file:write_file(F, B), halt().' -extra \"$file\"",
+            )
+
+          // Act
+          let #(_exit_code, output) = run_steps(root, "try_both")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("bad 1 good 0")
+          |> or_fail_with("Expected: bad 1 good 0")
+        },
+      ),
+      it("checks a commit when a stopped run left a lock of Git", fn() {
+        // Arrange
+        let root = create_hooked_repository("t42")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+touch $room/index.lock",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "try_both")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("bad 1 good 0")
+        |> or_fail_with("Expected: bad 1 good 0")
+      }),
+      it(
+        "finds a problem when a source file is missing in the private folder",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("t43")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+bad hidden >> src/shop/cart.gleam
+git commit -qam hidden --no-verify
+rm $room/tree/src/shop/cart.gleam
+good z >> src/shop/page.gleam
+git add -A",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm z; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 1")
+          |> or_fail_with("Expected: exit 1")
+        },
+      ),
+      it(
+        "finds a problem when a source file has other text in the private folder",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("t44")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+good other > $room/tree/src/shop/page.gleam
+bad hidden >> src/shop/page.gleam
+git add -A",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm z; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 1")
+          |> or_fail_with("Expected: exit 1")
+        },
+      ),
+      it(
+        "checks a commit with no network when a package is half downloaded",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("t45")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+rm -rf $room/tree/build/packages/gleam_stdlib/src/gleam
+export HTTPS_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9",
+            )
+
+          // Act
+          let #(_exit_code, output) = run_steps(root, "try_both")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("bad 1 good 0")
+          |> or_fail_with("Expected: bad 1 good 0")
+        },
+      ),
+      it("lets code pass that does not compile", fn() {
+        // Arrange
+        let root = create_hooked_repository("t46")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
+echo 'pub fn x( {' >> src/shop/page.gleam",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git commit -qam broken > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+    ]),
+    group("a repository", [
+      it("puts the baseline in a commit in a linked worktree", fn() {
+        // Arrange
+        let root = create_hooked_repository("r21")
+        let _arranged =
+          run_steps(
+            root,
+            "git worktree add -q ../test-hook-r21-tree -b tree
+cd ../test-hook-r21-tree
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git commit -qam fix > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git show --name-only --format= HEAD")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("standards_baseline/src/shop/cart.gleam.jsonl")
+        |> or_fail_with(
+          "Expected: standards_baseline/src/shop/cart.gleam.jsonl",
+        )
+      }),
+      it(
+        "puts the baseline in a commit of a package in a folder with a space",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("r27")
+          let _arranged =
+            run_steps(
+              root,
+              "mkdir 'pkg one'
+git mv dev src STANDARDS.md standards_baseline gleam.toml manifest.toml 'pkg one/'
+mv build 'pkg one/build'
+mv .gitignore 'pkg one/.gitignore'
+git add -A
+git commit -qm move --no-verify
+rm -rf .git/dream_quality-hooks .git/hooks/pre-commit .git/hooks/post-commit .git/hooks/commit-msg .git/hooks/pre-push
+(cd 'pkg one' && gleam run --no-print-progress -m our_standards -- hook install > /dev/null)
+git checkout -qb feature
+{ good load; good save; } > 'pkg one/src/shop/cart.gleam'
+cd 'pkg one/src'
+git commit -qam sub > /dev/null 2>&1
+cd ../..",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git show --name-only --format= HEAD")
+
+          // Assert
+          output
+          |> should
+          |> contain_string(
+            "pkg one/standards_baseline/src/shop/cart.gleam.jsonl",
+          )
+          |> or_fail_with(
+            "Expected: pkg one/standards_baseline/src/shop/cart.gleam.jsonl",
+          )
+        },
+      ),
+      it(
+        "puts the baseline in a commit of a package in a folder with a quote and a letter outside ASCII",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("r27b")
+          let _arranged =
+            run_steps(
+              root,
+              "mkdir \"pkg it's ü\"
+git mv dev src STANDARDS.md standards_baseline gleam.toml manifest.toml \"pkg it's ü/\"
+mv build \"pkg it's ü/build\"
+mv .gitignore \"pkg it's ü/.gitignore\"
+git add -A
+git commit -qm move --no-verify
+rm -rf .git/dream_quality-hooks .git/hooks/pre-commit .git/hooks/post-commit .git/hooks/commit-msg .git/hooks/pre-push
+(cd \"pkg it's ü\" && gleam run --no-print-progress -m our_standards -- hook install > /dev/null)
+git checkout -qb feature
+{ good load; good save; } > \"pkg it's ü/src/shop/cart.gleam\"
+cd \"pkg it's ü/src\"
+git commit -qam sub > /dev/null 2>&1
+cd ../..",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "git -c core.quotePath=false show --name-only --format= HEAD",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string(
+            "pkg it's ü/standards_baseline/src/shop/cart.gleam.jsonl",
+          )
+          |> or_fail_with(
+            "Expected: pkg it's ü/standards_baseline/src/shop/cart.gleam.jsonl",
+          )
+        },
+      ),
+    ]),
+  ])
+}

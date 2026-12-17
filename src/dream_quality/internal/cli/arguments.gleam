@@ -52,6 +52,9 @@ pub type Parsed {
     /// The values of `--package-path`: the folder of the package in the
     /// repository, or an empty text for the root.
     package_paths: List(String),
+    /// The values of `--save-result`: the file where a full run or
+    /// `check` saves its result, for a Git hook.
+    save_results: List(String),
   )
 }
 
@@ -109,6 +112,7 @@ pub const empty_parsed =
     check: False,
     git_dirs: [],
     package_paths: [],
+    save_results: [],
   )
 
 /// The arguments before the first `--`, and after it.
@@ -221,6 +225,12 @@ fn parse_flags(
         rest,
         Parsed(..parsed, package_paths: [path, ..parsed.package_paths]),
       )
+    ["--save-result=" <> path, ..rest] ->
+      parse_flags(
+        rest,
+        Parsed(..parsed, save_results: [path, ..parsed.save_results]),
+      )
+    ["--save-result", ..] -> Error(save_result_needs_path)
     ["--only", ..] -> Error(only_needs_name)
     ["--reporter", ..] -> Error(reporter_needs_name)
     [first, ..rest] -> parse_plain_argument(first, rest, parsed)
@@ -229,6 +239,9 @@ fn parse_flags(
 
 const only_needs_name =
   "--only needs a rule name after =, such as --only=Lint.NoNestedCase"
+
+const save_result_needs_path =
+  "--save-result needs a file after =, such as --save-result=build/result.txt"
 
 const rule_needs_name =
   "--rule needs a rule name after =, such as --rule=Modules.Order"
@@ -260,6 +273,7 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
       use _ <- try(check_baseline(parsed))
       use _ <- try(check_check_paths(parsed))
       use _ <- try(check_git_flags(parsed))
+      use _ <- try(check_save_result(parsed))
       use _ <- try(check_values(
         parsed.only,
         flag: "--only can name one rule",
@@ -305,6 +319,23 @@ fn check_git_flags(parsed: Parsed) -> Result(Nil, String) {
     [""], [_] -> Error(git_flags_need_values)
     [_], [_] -> check_git_run(parsed)
     _, _ -> Error(git_flags_need_values)
+  }
+}
+
+/// `--save-result` names one file, and goes only with a full run or
+/// `check` of the whole package, as the Git hooks run it.
+fn check_save_result(parsed: Parsed) -> Result(Nil, String) {
+  use _ <- try(check_values(
+    parsed.save_results,
+    flag: "--save-result can name one file",
+    empty: save_result_needs_path,
+  ))
+  case parsed.save_results, is_hook_run(parsed) {
+    [], _ | _, True -> Ok(Nil)
+    _, False ->
+      Error(
+        "--save-result goes only with a full run or check of the whole package, with no word such as fix, explain or baseline, no path and no --only",
+      )
   }
 }
 

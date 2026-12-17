@@ -151,6 +151,7 @@ Add the rules that your team picks, and run `gleam run -m our_standards` from th
 - [Configuration and the command line](docs/guides/configuration.md): write the standards of your package, run them in CI, and read the text and SARIF output.
 - [Exceptions](docs/guides/exceptions.md): turn off one rule on one line, with a reason, and list the exceptions of a run.
 - [The baseline](docs/guides/baseline.md): accept the problems of old code, so that only a new or worse problem fails a run.
+- [Git hooks](docs/guides/git-hooks.md): check each commit with the standards before Git makes it.
 
 ## Requirements
 

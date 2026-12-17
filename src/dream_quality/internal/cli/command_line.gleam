@@ -37,6 +37,8 @@ import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
 import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
 }
+import dream_quality/internal/cli/hooks.{run_hook_command}
+import dream_quality/internal/cli/saved_result.{save_result}
 import dream_quality/internal/document/document_files.{
   compare_documents, write_documents,
 }
@@ -68,10 +70,10 @@ import dream_quality/standards.{type Standards}
 import gleam/bit_array.{byte_size}
 import gleam/int
 import gleam/list.{
-  any, append, count, filter, filter_map, find, flat_map, flatten, fold, reverse,
-  sort, unique,
+  any, append, count, filter, filter_map, find, first, flat_map, flatten, fold,
+  reverse, sort, unique,
 }
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option, None, Some, from_result}
 import gleam/order.{type Order}
 import gleam/result.{map_error, partition, try, unwrap}
 import gleam/string.{
@@ -113,6 +115,9 @@ type Request {
     /// The Git folder and the path of the package in the repository, from
     /// `--git-dir` and `--package-path`, which the Git hooks give.
     git: Option(#(String, String)),
+    /// The file of `--save-result`, where the run saves its result for a
+    /// Git hook.
+    save_result: Option(String),
   )
 }
 
@@ -202,6 +207,28 @@ const empty_lint = LintRun(problems: [], exceptions: [], diagnostics: [])
 /// reads every Gleam file of the package that the `exclude` of the run does
 /// not cover. The paths of the run choose only which files report problems.
 pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
+  case arguments {
+    ["hook", ..words] -> run_hooks(words, standards)
+    _ -> run_line(arguments, standards)
+  }
+}
+
+/// Runs the rules with the settings of `standards` on the same path as the
+/// command line with no argument, and returns the result. It prints nothing
+/// and writes no file.
+pub fn run_standards(standards: Standards) -> RunResult {
+  let #(_request, prepared) = prepare_run(empty_parsed, standards)
+  run_prepared(prepared)
+}
+
+/// `hook install` and `hook remove`, for the package of the standards.
+fn run_hooks(words: List(String), standards: Standards) -> CliOutcome {
+  let answer =
+    run_hook_command(words, get_canonical_path(standards.get_root(standards)))
+  CliOutcome(exit_code: answer.exit_code, output: answer.output)
+}
+
+fn run_line(arguments: List(String), standards: Standards) -> CliOutcome {
   case arguments.parse_arguments(arguments) {
     Error(problem) ->
       stop_command(
@@ -215,14 +242,6 @@ pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
       )
     Ok(parsed) -> run_parsed(parsed, standards)
   }
-}
-
-/// Runs the rules with the settings of `standards` on the same path as the
-/// command line with no argument, and returns the result. It prints nothing
-/// and writes no file.
-pub fn run_standards(standards: Standards) -> RunResult {
-  let #(_request, prepared) = prepare_run(empty_parsed, standards)
-  run_prepared(prepared)
 }
 
 /// A request for the reporter alone, for a run that stops before it reads
@@ -239,6 +258,7 @@ fn create_plain_request(chosen: Reporter) -> Request {
     record: None,
     check: False,
     git: None,
+    save_result: None,
   )
 }
 
@@ -328,7 +348,25 @@ fn run_rules(parsed: Parsed, standards: Standards) -> CliOutcome {
   let #(request, prepared) = prepare_run(parsed, standards)
   case prepared, request.fix {
     Ok(ready), Some(flags) -> run_fix(ready.run, ready.targets, flags)
-    _, _ -> finish_run(run_prepared(prepared), request)
+    _, _ ->
+      finish_run(run_prepared(prepared), request)
+      |> finish_saved(request:, standards:)
+  }
+}
+
+/// Saves the result for a Git hook. A result that cannot be saved stops
+/// the run, so the hook sees no answer.
+fn finish_saved(
+  outcome: CliOutcome,
+  request request: Request,
+  standards standards: Standards,
+) -> CliOutcome {
+  case
+    save_result(request.save_result, exit_code: outcome.exit_code, standards:)
+  {
+    Ok(Nil) -> outcome
+    Error(message) ->
+      CliOutcome(exit_code: 2, output: outcome.output <> "\n" <> message)
   }
 }
 
@@ -360,6 +398,7 @@ fn prepare_run(
       record: get_record_rule(parsed),
       check: parsed.check,
       git: get_git_flags(parsed),
+      save_result: first(parsed.save_results) |> from_result,
     )
   let problems =
     flatten([

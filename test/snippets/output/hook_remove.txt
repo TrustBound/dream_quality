@@ -1,0 +1,6 @@
+Deleted .git/hooks/pre-commit
+Deleted .git/hooks/post-commit
+Deleted .git/hooks/pre-push
+Deleted .git/dream_quality-hooks/pre-commit
+Deleted .git/dream_quality-hooks/post-commit
+Deleted .git/dream_quality-hooks/pre-push

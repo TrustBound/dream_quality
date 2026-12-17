@@ -14,6 +14,8 @@ import dream_quality/exclude_pattern_test
 import dream_quality/explain_test
 import dream_quality/failure_message_test
 import dream_quality/fix_command_test
+import dream_quality/hook_command_test
+import dream_quality/hooks_test
 import dream_quality/init_test
 import dream_quality/input_test
 import dream_quality/markdown_test
@@ -61,6 +63,8 @@ pub fn main() {
     baseline_test.tests(),
     branch_run_test.tests(),
     check_test.tests(),
+    hook_command_test.tests(),
+    hooks_test.tests(),
     cli_test.tests(),
     command_test.tests(),
     rule_examples_test.tests(),

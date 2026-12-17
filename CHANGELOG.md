@@ -49,6 +49,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run or `check` of a copy of the package outside the repository compares
   with the branch of that Git folder. During a merge that is not committed
   yet, the commit where the branch began counts each branch that comes in.
+- `hook install` writes Git hooks that check each commit with the staged
+  files and the staged rules. A new problem stops the commit, and a repair
+  puts the new baseline in the same commit. The `pre-push` hook says when
+  CI will fail. A hook that is there already, and the folder of
+  `core.hooksPath`, stay as they are: the output shows the line to add.
+  `--module=<name>` names another module of the standards. `hook remove`
+  deletes only the files that `hook install` wrote. See the guide
+  "Git hooks".
+- `--save-result=<file>` writes the files of the standards that a complete
+  run wrote, so that a hook knows that the run gave an answer.
 - A baseline that the run cannot read shows the diagnostic, and the number
   of problems that the run did not compare, in place of each problem. The
   state `DocumentUnread` gives that number.
