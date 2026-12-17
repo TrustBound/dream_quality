@@ -9,7 +9,9 @@ import gleam/result.{
   is_ok, map as map_result, map_error, replace_error, try, unwrap,
 }
 import gleam/set.{type Set, contains, from_list, to_list, union}
-import gleam/string.{drop_start, ends_with, length, replace, split, trim}
+import gleam/string.{
+  drop_start, ends_with, join, length, replace, split, split_once, trim,
+}
 import simplifile.{delete, get_files, is_file, read}
 
 /// The Git repository of a package, and how to reach it.
@@ -23,12 +25,30 @@ pub type Repository {
     /// The folder of the package in the repository, such as
     /// `packages/shop/`, or an empty text when the package is the root.
     prefix: String,
+    /// The commit that the run judges: `HEAD`, or the commit of `--head`.
+    head: String,
+    /// The name of the branch from `--branch`, which Git does not give.
+    branch: Option(String),
+  )
+}
+
+/// What the command line says about Git.
+pub type GitFlags {
+  GitFlags(
+    /// The Git folder of `--git-dir` and the path of `--package-path`,
+    /// which the Git hooks give together.
+    place: Option(#(String, String)),
+    /// The commit of `--head`, which the run judges in place of `HEAD`.
+    head: Option(String),
+    /// The name of `--branch`.
+    branch: Option(String),
   )
 }
 
 /// Where the branch of a run began.
 pub type BranchStart {
-  /// The current branch is the base branch.
+  /// The current branch is the base branch, or the repository has no
+  /// commit yet.
   OnBaseBranch
   /// The branch began at a commit of the base branch.
   StartedAt(
@@ -39,23 +59,27 @@ pub type BranchStart {
   )
 }
 
-/// Finds the Git repository of the package in `root`. With `given`, the
-/// Git folder and the path of the package in the repository come from the
-/// command line, as the Git hooks give them, and `root` can be a copy of
-/// the package outside the repository. A relative Git folder is relative
-/// to the folder where the run started.
+/// The flags of a run that names no Git folder, commit or branch.
+pub const no_git_flags = GitFlags(place: None, head: None, branch: None)
+
+/// Finds the Git repository of the package in `root`. When `given` has a
+/// place, the Git folder and the path of the package in the repository
+/// come from the command line, as the Git hooks give them, and `root` can
+/// be a copy of the package outside the repository. A relative Git folder
+/// is relative to the folder where the run started.
 ///
 /// Returns a message that starts with `who` when there is no repository.
 pub fn find_repository(
   root: String,
-  given given: Option(#(String, String)),
+  given given: GitFlags,
   who who: String,
 ) -> Result(Repository, String) {
-  case given {
+  case given.place {
     None -> find_work_tree(root, who)
     Some(#(git_dir, package_path)) ->
       find_git_dir(root, git_dir:, package_path:)
   }
+  |> map_result(set_head(_, given))
 }
 
 /// Finds where the current branch began on `base_branch`, or on
@@ -64,6 +88,10 @@ pub fn find_repository(
 /// begins: the merge base of the base branch, `HEAD` and each commit of
 /// `MERGE_HEAD`.
 ///
+/// The branch of `--branch` is the current branch when the command line
+/// gives it. A repository with no commit yet is like the base branch: there
+/// is nothing to compare with.
+///
 /// Returns a message that starts with `who` when Git has no commit where
 /// the branch began. A check must not pass when it cannot compare.
 pub fn find_branch_start(
@@ -71,13 +99,9 @@ pub fn find_branch_start(
   base_branch base_branch: String,
   who who: String,
 ) -> Result(BranchStart, String) {
-  use current <- try(
-    run_in_repository(repository, ["rev-parse", "--abbrev-ref", "HEAD"])
-    |> map_error(create_message(_, who <> " cannot read the branch from Git: ")),
-  )
-  case current == base_branch {
-    True -> Ok(OnBaseBranch)
-    False -> find_start(repository, base_branch:, who:)
+  case is_commit(repository, repository.head) {
+    True -> find_named_start(repository, base_branch:, who:)
+    False -> Ok(OnBaseBranch)
   }
 }
 
@@ -176,7 +200,7 @@ fn find_work_tree(root: String, who: String) -> Result(Repository, String) {
     run_git(["rev-parse", "--show-prefix"], root)
     |> map_error(create_message(_, who <> " cannot read the branch from Git: ")),
   )
-  Ok(Repository(git_dir: None, folder:, prefix:))
+  Ok(Repository(git_dir: None, folder:, prefix:, head: "HEAD", branch: None))
 }
 
 fn find_git_dir(
@@ -195,6 +219,8 @@ fn find_git_dir(
     git_dir: Some(absolute),
     folder: root,
     prefix: create_prefix(package_path),
+    head: "HEAD",
+    branch: None,
   ))
 }
 
@@ -223,7 +249,7 @@ fn find_start(
     run_in_repository(repository, [
       "merge-base",
       reference,
-      "HEAD",
+      repository.head,
       ..get_merge_heads(repository)
     ])
     |> map_error(create_message(
@@ -235,8 +261,16 @@ fn find_start(
 }
 
 /// The commits of a merge that is not committed yet: one line of
-/// `MERGE_HEAD` for each, and more than one for an octopus merge.
+/// `MERGE_HEAD` for each, and more than one for an octopus merge. A run
+/// that judges another commit than `HEAD` has none.
 fn get_merge_heads(repository: Repository) -> List(String) {
+  case repository.head {
+    "HEAD" -> read_merge_heads(repository)
+    _ -> []
+  }
+}
+
+fn read_merge_heads(repository: Repository) -> List(String) {
   run_in_repository(repository, [
     "rev-parse",
     "--path-format=absolute",
@@ -257,9 +291,43 @@ fn is_changed_file(
   root root: String,
   start start: String,
 ) -> Bool {
+  read_compared(root, path) != read_compared(start, path)
+}
+
+/// The text of a file as the comparison sees it. Gleam writes the path of
+/// a local dependency in `manifest.toml` from the folder where it builds,
+/// so a copy of the package has another path. The path comes from
+/// `gleam.toml`, which the comparison reads too, so it is left out.
+fn read_compared(root: String, path: String) -> Result(String, Nil) {
   read(join_root(root, path))
+  |> replace_error(Nil)
   |> map_result(normalize_line_ends)
-  != read(join_root(start, path)) |> map_result(normalize_line_ends)
+  |> map_result(drop_local_paths(_, path))
+}
+
+fn drop_local_paths(text: String, path: String) -> String {
+  case path {
+    "manifest.toml" -> split(text, "\n") |> map(drop_local_path) |> join("\n")
+    _ -> text
+  }
+}
+
+/// `path = "../tiny"` becomes `path = ""`, in the package and in the
+/// requirements.
+fn drop_local_path(line: String) -> String {
+  case split_once(line, "path = \"") {
+    Ok(#(before, after)) -> before <> "path = \"\"" <> drop_quoted(after)
+    Error(Nil) -> line
+  }
+}
+
+/// The text after the closing quote of a quoted path.
+fn drop_quoted(text: String) -> String {
+  split_once(text, "\"") |> map_result(second) |> unwrap("")
+}
+
+fn second(pair: #(String, String)) -> String {
+  pair.1
 }
 
 fn normalize_line_ends(text: String) -> String {
@@ -430,3 +498,38 @@ fn run_program(
   arguments arguments: List(String),
   folder folder: String,
 ) -> #(Int, String)
+
+fn set_head(repository: Repository, given: GitFlags) -> Repository {
+  Repository(
+    ..repository,
+    head: option.unwrap(given.head, "HEAD"),
+    branch: given.branch,
+  )
+}
+
+fn find_named_start(
+  repository: Repository,
+  base_branch base_branch: String,
+  who who: String,
+) -> Result(BranchStart, String) {
+  use current <- try(read_current_branch(repository, who))
+  case current == base_branch {
+    True -> Ok(OnBaseBranch)
+    False -> find_start(repository, base_branch:, who:)
+  }
+}
+
+fn read_current_branch(
+  repository: Repository,
+  who: String,
+) -> Result(String, String) {
+  case repository.branch {
+    Some(name) -> Ok(name)
+    None ->
+      run_in_repository(repository, ["rev-parse", "--abbrev-ref", "HEAD"])
+      |> map_error(create_message(
+        _,
+        who <> " cannot read the branch from Git: ",
+      ))
+  }
+}

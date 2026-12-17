@@ -8,8 +8,8 @@ import dream_quality.{
   FixupCommit, MergeCommit, Message, PullRequest, SourceMessage,
 }
 import dream_quality/internal/baseline/branch.{
-  type BranchStart, type Repository, OnBaseBranch, StartedAt, find_branch_start,
-  find_repository, run_in_repository,
+  type BranchStart, type GitFlags, type Repository, OnBaseBranch, StartedAt,
+  find_branch_start, find_repository, run_in_repository,
 }
 import dream_quality/internal/messages/message_text.{
   type Cleanup, Default, clean_message, get_cleanup,
@@ -17,10 +17,10 @@ import dream_quality/internal/messages/message_text.{
 import gleam/dynamic/decode.{type Decoder, field, optional, success}
 import gleam/json.{parse}
 import gleam/list.{
-  any, contains, drop, filter_map, find, flatten, length, map, reverse,
+  any, contains, drop, filter_map, find, first, flatten, length, map, reverse,
 }
-import gleam/option.{type Option, None, Some}
-import gleam/result.{is_ok, map_error, replace_error, try, unwrap}
+import gleam/option.{type Option, None, Some, from_result}
+import gleam/result.{is_ok, map_error, replace_error, try, unwrap, values}
 import gleam/string.{
   join, replace, slice, split, split_once, starts_with, trim_end,
 }
@@ -32,18 +32,27 @@ pub type MessageFlags {
     /// `--commits=<a>..<b>`: the commits to read in place of those of the
     /// branch.
     commits: Option(String),
-    /// `--branch=<name>`: the name of the branch, when Git checked out no
-    /// branch.
-    branch: Option(String),
     /// `--pull-request=<file>`: a JSON file with the title and the body.
     pull_request: Option(String),
+    /// The word `check`, where a rule with no input stops the run. A full
+    /// run leaves out the rules of branch names when Git checked out no
+    /// branch, and says so.
+    check: Bool,
   )
 }
 
 /// The messages that the run read, and why it could not read others. Each
 /// reason makes the run incomplete.
 pub type MessagesRead {
-  MessagesRead(messages: List(SourceMessage), reasons: List(String))
+  MessagesRead(
+    messages: List(SourceMessage),
+    reasons: List(String),
+    /// What the run left out, in one line each.
+    notes: List(String),
+    /// The full names of the commits that the run read, which a `Nolint:`
+    /// line can name.
+    commits: List(String),
+  )
 }
 
 /// The title and the body of a pull request in its file. GitHub gives
@@ -70,19 +79,19 @@ type LoggedCommit {
 
 /// The flags of a run that gives none of them.
 pub const no_message_flags =
-  MessageFlags(commits: None, branch: None, pull_request: None)
+  MessageFlags(commits: None, pull_request: None, check: False)
 
 /// Reads the messages of the kinds that the rules read. With no kind, it
 /// reads nothing, and needs no Git.
 pub fn read_messages(
   kinds: List(MessageKind),
   root root: String,
-  git git: Option(#(String, String)),
+  git git: GitFlags,
   base_branch base_branch: String,
   flags flags: MessageFlags,
 ) -> MessagesRead {
   case kinds {
-    [] -> MessagesRead(messages: [], reasons: [])
+    [] -> MessagesRead(messages: [], reasons: [], notes: [], commits: [])
     _ ->
       read_kinds(
         kinds,
@@ -103,7 +112,7 @@ pub fn read_messages(
 pub fn read_message_file(
   path: String,
   root root: String,
-  git git: Option(#(String, String)),
+  git git: GitFlags,
 ) -> Result(List(SourceMessage), String) {
   use text <- try(read(path) |> map_error(create_file_reason(_, path)))
   let settings =
@@ -142,12 +151,23 @@ fn read_kinds(
   base_branch base_branch: String,
   flags flags: MessageFlags,
 ) -> MessagesRead {
-  [
-    read_commit_kinds(kinds, repository:, base_branch:, range: flags.commits),
-    read_branch_kind(kinds, repository:, base_branch:, name: flags.branch),
-    read_pull_request_kind(kinds, file: flags.pull_request),
-  ]
-  |> combine_reads
+  let #(branch, notes) =
+    read_branch_kind(kinds, repository:, base_branch:, check: flags.check)
+  let commits =
+    read_commit_kinds(kinds, repository:, base_branch:, range: flags.commits)
+  MessagesRead(
+    ..combine_reads([
+      result.map(commits, map(_, create_commit_source)),
+      branch,
+      read_pull_request_kind(kinds, file: flags.pull_request),
+    ]),
+    notes:,
+    commits: commits |> unwrap([]) |> map(get_hash),
+  )
+}
+
+fn get_hash(commit: LoggedCommit) -> String {
+  commit.hash
 }
 
 /// With no repository, Git has no settings, and the message is a commit
@@ -167,6 +187,8 @@ fn combine_reads(
   MessagesRead(
     messages: reads |> filter_map(keep_messages) |> flatten,
     reasons: filter_map(reads, keep_reason),
+    notes: [],
+    commits: [],
   )
 }
 
@@ -190,7 +212,7 @@ fn read_commit_kinds(
   repository repository: Result(Repository, String),
   base_branch base_branch: String,
   range range: Option(String),
-) -> Result(List(SourceMessage), String) {
+) -> Result(List(LoggedCommit), String) {
   case any(kinds, is_commit_kind) {
     True -> read_commits(repository, base_branch:, range:)
     False -> Ok([])
@@ -205,7 +227,7 @@ fn read_commits(
   repository: Result(Repository, String),
   base_branch base_branch: String,
   range range: Option(String),
-) -> Result(List(SourceMessage), String) {
+) -> Result(List(LoggedCommit), String) {
   use repository <- try(repository)
   use range <- try(get_range(repository, base_branch:, range:))
   read_range(repository, range)
@@ -225,34 +247,26 @@ fn get_range(
 }
 
 /// A repository with no commit yet, before its first commit, has no
-/// commit to read.
+/// commit to read, as on the base branch.
 fn find_range(
   repository: Repository,
   base_branch: String,
 ) -> Result(Option(String), String) {
-  case
-    is_ok(
-      run_in_repository(repository, ["rev-parse", "--verify", "--quiet", "HEAD"]),
-    )
-  {
-    True ->
-      find_branch_start(repository, base_branch:, who: "the rules of commits")
-      |> result.map(get_start_range)
-    False -> Ok(None)
-  }
+  find_branch_start(repository, base_branch:, who: "the rules of commits")
+  |> result.map(get_start_range)
 }
 
 fn get_start_range(start: BranchStart) -> Option(String) {
   case start {
     OnBaseBranch -> None
-    StartedAt(commit:, ..) -> Some(commit <> "..HEAD")
+    StartedAt(commit:, repository:) -> Some(commit <> ".." <> repository.head)
   }
 }
 
 fn read_range(
   repository: Repository,
   range: Option(String),
-) -> Result(List(SourceMessage), String) {
+) -> Result(List(LoggedCommit), String) {
   case range {
     None -> Ok([])
     Some(range) -> read_log(repository, range)
@@ -264,7 +278,7 @@ fn read_range(
 fn read_log(
   repository: Repository,
   range: String,
-) -> Result(List(SourceMessage), String) {
+) -> Result(List(LoggedCommit), String) {
   use log <- try(
     run_in_repository(repository, [
       "log", "--reverse", "--format=%H%x1f%P%x1f%an <%ae>%x1f%B%x1e",
@@ -274,7 +288,7 @@ fn read_log(
   )
   let commits = filter_map(split(log, "\u{1e}"), parse_record)
   use Nil <- try(check_whole_history(repository, commits))
-  Ok(map(commits, create_commit_source))
+  Ok(commits)
 }
 
 fn create_log_reason(output: String, range: String) -> String {
@@ -366,38 +380,83 @@ fn drop_first_line(text: String) -> String {
   }
 }
 
+/// The name of the branch, and the note of a full run when Git checked
+/// out no branch.
 fn read_branch_kind(
   kinds: List(MessageKind),
   repository repository: Result(Repository, String),
   base_branch base_branch: String,
-  name name: Option(String),
-) -> Result(List(SourceMessage), String) {
+  check check: Bool,
+) -> #(Result(List(SourceMessage), String), List(String)) {
   case contains(kinds, BranchName) {
     True ->
-      get_branch_name(repository, name)
-      |> result.map(create_branch_messages(_, base_branch))
-    False -> Ok([])
+      repository
+      |> try(read_branch_name)
+      |> place_branch(base_branch:, check:)
+    False -> #(Ok([]), [])
   }
 }
 
-fn get_branch_name(
-  repository: Result(Repository, String),
-  name: Option(String),
-) -> Result(String, String) {
-  case name {
-    Some(name) -> Ok(name)
-    None -> read_branch_name(repository)
+fn place_branch(
+  name: Result(Option(String), String),
+  base_branch base_branch: String,
+  check check: Bool,
+) -> #(Result(List(SourceMessage), String), List(String)) {
+  case name, check {
+    Ok(Some(name)), _ -> #(Ok(create_branch_messages(name, base_branch)), [])
+    Ok(None), True -> #(Error(no_branch_reason), [])
+    Ok(None), False -> #(Ok([]), [no_branch_note])
+    Error(reason), _ -> #(Error(reason), [])
   }
 }
 
-fn read_branch_name(
-  repository: Result(Repository, String),
+const no_branch_reason =
+  "the rules of the branch name have no branch: Git checked out no branch, so give its name with --branch=<name>"
+
+const no_branch_note =
+  "Git checked out no branch, so the rules of the branch name did not run. Give its name with --branch=<name>."
+
+/// The name of `--branch`, else the branch that Git checked out, else the
+/// branch of a rebase that stopped. `None` when there is none.
+fn read_branch_name(repository: Repository) -> Result(Option(String), String) {
+  case repository.branch {
+    Some(name) -> Ok(Some(name))
+    None -> Ok(read_checked_out_branch(repository))
+  }
+}
+
+fn read_checked_out_branch(repository: Repository) -> Option(String) {
+  [
+    run_in_repository(repository, ["symbolic-ref", "--quiet", "--short", "HEAD"]),
+    read_rebase_branch(repository, "rebase-merge"),
+    read_rebase_branch(repository, "rebase-apply"),
+  ]
+  |> values
+  |> first
+  |> from_result
+}
+
+/// During a rebase, Git keeps the name of the branch in
+/// `rebase-merge/head-name` or `rebase-apply/head-name`.
+fn read_rebase_branch(
+  repository: Repository,
+  folder: String,
 ) -> Result(String, String) {
-  use repository <- try(repository)
-  run_in_repository(repository, ["symbolic-ref", "--quiet", "--short", "HEAD"])
-  |> replace_error(
-    "the rules of the branch name have no branch: Git checked out no branch, so give its name with --branch=<name>",
-  )
+  run_in_repository(repository, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-path",
+    folder <> "/head-name",
+  ])
+  |> try(read_text)
+  |> try(drop_heads)
+}
+
+fn drop_heads(reference: String) -> Result(String, String) {
+  case trim_end(reference) {
+    "refs/heads/" <> name -> Ok(name)
+    _ -> Error("")
+  }
 }
 
 /// The base branch is not a branch that somebody proposes, so its name is

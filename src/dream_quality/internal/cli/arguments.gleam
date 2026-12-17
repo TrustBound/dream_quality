@@ -61,6 +61,12 @@ pub type Parsed {
     commits: List(String),
     /// The values of `--branch`: the name of the branch.
     branches: List(String),
+    /// The values of `--head`: the commit that the run judges in place of
+    /// `HEAD`, as the `pre-push` hook gives it.
+    heads: List(String),
+    /// The values of `--tree`: the tree of the staged files, as the
+    /// `commit-msg` hook gives it to the word `message`.
+    trees: List(String),
     /// The values of `--pull-request`: the JSON file of a pull request.
     pull_requests: List(String),
     /// The file of the word `message`: a commit message that the
@@ -128,6 +134,8 @@ pub const empty_parsed =
     save_results: [],
     commits: [],
     branches: [],
+    heads: [],
+    trees: [],
     pull_requests: [],
     message: None,
   )
@@ -266,6 +274,10 @@ fn parse_flags(
       parse_flags(rest, Parsed(..parsed, commits: [range, ..parsed.commits]))
     ["--branch=" <> name, ..rest] ->
       parse_flags(rest, Parsed(..parsed, branches: [name, ..parsed.branches]))
+    ["--tree=" <> tree, ..rest] ->
+      parse_flags(rest, Parsed(..parsed, trees: [tree, ..parsed.trees]))
+    ["--head=" <> commit, ..rest] ->
+      parse_flags(rest, Parsed(..parsed, heads: [commit, ..parsed.heads]))
     ["--pull-request=" <> file, ..rest] ->
       parse_flags(
         rest,
@@ -316,6 +328,7 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
       use _ <- try(check_save_result(parsed))
       use _ <- try(check_message_flags(parsed))
       use _ <- try(check_message_paths(parsed))
+      use _ <- try(check_tree(parsed))
       use _ <- try(check_values(
         parsed.only,
         flag: "--only can name one rule",
@@ -381,8 +394,8 @@ fn check_save_result(parsed: Parsed) -> Result(Nil, String) {
   }
 }
 
-/// `--commits`, `--branch` and `--pull-request` name one value each, and
-/// go only with a full run or `check`.
+/// `--commits`, `--branch`, `--head` and `--pull-request` name one value
+/// each, and go only with a full run or `check`.
 fn check_message_flags(parsed: Parsed) -> Result(Nil, String) {
   use _ <- try(check_values(
     parsed.commits,
@@ -395,6 +408,11 @@ fn check_message_flags(parsed: Parsed) -> Result(Nil, String) {
     empty: "--branch needs a name after =, such as --branch=feature/cart",
   ))
   use _ <- try(check_values(
+    parsed.heads,
+    flag: "--head can name one commit",
+    empty: "--head needs a commit after =, such as --head=a1b2c3d",
+  ))
+  use _ <- try(check_values(
     parsed.pull_requests,
     flag: "--pull-request can name one file",
     empty: "--pull-request needs a file after =, such as --pull-request=pull_request.json",
@@ -403,12 +421,18 @@ fn check_message_flags(parsed: Parsed) -> Result(Nil, String) {
 }
 
 fn check_message_run(parsed: Parsed) -> Result(Nil, String) {
-  let given = flatten([parsed.commits, parsed.branches, parsed.pull_requests])
+  let given =
+    flatten([
+      parsed.commits,
+      parsed.branches,
+      parsed.heads,
+      parsed.pull_requests,
+    ])
   case given, is_full_run(parsed) {
     [], _ | _, True -> Ok(Nil)
     _, False ->
       Error(
-        "--commits, --branch and --pull-request go only with a full run or check, with no word such as fix, explain, baseline or message",
+        "--commits, --branch, --head and --pull-request go only with a full run or check, with no word such as fix, explain, baseline or message",
       )
   }
 }
@@ -420,6 +444,19 @@ fn check_message_paths(parsed: Parsed) -> Result(Nil, String) {
     Some(_file), [_, ..] ->
       Error("message checks one commit message, so it takes no path")
     _, _ -> Ok(Nil)
+  }
+}
+
+/// `--tree` names one tree, and goes only with the word `message`.
+fn check_tree(parsed: Parsed) -> Result(Nil, String) {
+  use _ <- try(check_values(
+    parsed.trees,
+    flag: "--tree can name one tree",
+    empty: "--tree needs a tree after =, such as --tree=a1b2c3d",
+  ))
+  case parsed.trees, parsed.message {
+    [], _ | _, Some(_file) -> Ok(Nil)
+    _, None -> Error("--tree goes only with the word message")
   }
 }
 

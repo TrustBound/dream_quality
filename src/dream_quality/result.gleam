@@ -205,6 +205,7 @@ pub opaque type RunResult {
     rule_changes: List(RuleChange),
     off_rules: List(String),
     rules_not_run: List(String),
+    notes: List(String),
     problems: List(Problem),
     exceptions: List(Exception),
     diagnostics: List(Diagnostic),
@@ -271,6 +272,7 @@ pub fn create_run_result(
     rule_changes: [],
     off_rules: [],
     rules_not_run: [],
+    notes: [],
     problems: sort(problems, compare_problems),
     exceptions: [],
     diagnostics: sort(diagnostics, compare_diagnostics),
@@ -298,10 +300,10 @@ pub fn create_run_result(
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -313,8 +315,8 @@ pub fn create_run_result(
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -343,6 +345,9 @@ pub fn create_run_result(
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -355,6 +360,7 @@ pub fn create_run_result(
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -398,10 +404,10 @@ pub fn set_exceptions(
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -413,8 +419,8 @@ pub fn set_exceptions(
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -443,6 +449,9 @@ pub fn set_exceptions(
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -455,6 +464,7 @@ pub fn set_exceptions(
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -494,10 +504,10 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -509,8 +519,8 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -539,6 +549,9 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -551,6 +564,7 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -589,10 +603,10 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -604,8 +618,8 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -634,6 +648,9 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -646,6 +663,7 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -684,10 +702,10 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -699,8 +717,8 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -729,6 +747,9 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -741,6 +762,7 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -781,10 +803,10 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -796,8 +818,8 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -826,6 +848,9 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -838,6 +863,7 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -866,10 +892,11 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
   RunResult(..run, rules_not_run: names)
 }
 
-/// Sets whether a warning fails the run.
+/// Sets the notes of a run: one sentence for each part that the run left
+/// out, such as the rules of the branch name when Git checked out no
+/// branch. A note does not change the exit code.
 ///
-/// Returns the result. With `True`, a problem at severity `Warn` gives exit
-/// code 1.
+/// Returns the result with these notes. A reporter shows each note.
 ///
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -877,10 +904,10 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -892,8 +919,8 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -922,6 +949,9 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -934,6 +964,107 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "checked " <> bool_to_word(is_checked(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
+  RunResult(..run, notes:)
+}
+
+/// Sets whether a warning fails the run.
+///
+/// Returns the result. With `True`, a problem at severity `Warn` gives exit
+/// code 1.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
+/// import glance.{Span}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
+/// import gleam/option.{Some}
+/// import gleam/string.{join}
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
+///     [
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -1013,10 +1144,10 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -1028,8 +1159,8 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -1058,6 +1189,9 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -1070,6 +1204,7 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -1109,10 +1244,10 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -1124,8 +1259,8 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -1154,6 +1289,9 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -1166,6 +1304,7 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -1204,10 +1343,10 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -1219,8 +1358,8 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -1249,6 +1388,9 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -1261,6 +1403,7 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -1301,10 +1444,10 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -1316,8 +1459,8 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -1346,6 +1489,9 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -1358,6 +1504,7 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -1384,6 +1531,107 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 /// ```
 pub fn get_rules_not_run(run: RunResult) -> List(String) {
   run.rules_not_run
+}
+
+/// Gets the notes of a run: one sentence for each part that the run left
+/// out.
+///
+/// Returns the notes in the order of the run, or `[]` when the run left
+/// out nothing.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
+/// import glance.{Span}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
+/// import gleam/option.{Some}
+/// import gleam/string.{join}
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
+///     [
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "checked " <> bool_to_word(is_checked(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn get_notes(run: RunResult) -> List(String) {
+  run.notes
 }
 
 /// Gets the problems that the rules found.
@@ -1426,10 +1674,10 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -1441,8 +1689,8 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -1471,6 +1719,9 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -1483,6 +1734,7 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -1524,10 +1776,10 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -1539,8 +1791,8 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -1569,6 +1821,9 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -1581,6 +1836,7 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -1623,10 +1879,10 @@ pub fn get_exit_code(run: RunResult) -> Int {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -1638,8 +1894,8 @@ pub fn get_exit_code(run: RunResult) -> Int {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -1668,6 +1924,9 @@ pub fn get_exit_code(run: RunResult) -> Int {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -1680,6 +1939,7 @@ pub fn get_exit_code(run: RunResult) -> Int {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -1718,10 +1978,10 @@ pub fn is_quiet(run: RunResult) -> Bool {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -1733,8 +1993,8 @@ pub fn is_quiet(run: RunResult) -> Bool {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -1763,6 +2023,9 @@ pub fn is_quiet(run: RunResult) -> Bool {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -1775,6 +2038,7 @@ pub fn is_quiet(run: RunResult) -> Bool {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",
@@ -1816,10 +2080,10 @@ pub fn is_timed(run: RunResult) -> Bool {
 /// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -1831,8 +2095,8 @@ pub fn is_timed(run: RunResult) -> Bool {
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off, one rule that `--only` left out and one
-/// /// exception that `--exceptions` lists.
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -1861,6 +2125,9 @@ pub fn is_timed(run: RunResult) -> Bool {
 ///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
 ///   |> set_warn_fails(True)
 ///   |> set_timed(True)
 /// }
@@ -1873,6 +2140,7 @@ pub fn is_timed(run: RunResult) -> Bool {
 ///       "ran " <> join(ran, ", "),
 ///       "off " <> join(get_off_rules(run), ", "),
 ///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
 ///       to_string(length(get_problems(run))) <> " problems",
 ///       to_string(length(get_diagnostics(run))) <> " diagnostics",
 ///       to_string(length(get_exceptions(run))) <> " exceptions",

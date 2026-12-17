@@ -11,10 +11,10 @@ import dream_quality/result.{
   type RuleResult, type RunResult, type StaleLines, DocumentConflicted,
   DocumentKept, DocumentNotCompared, DocumentOutOfDate, DocumentUnread,
   DocumentUpToDate, DocumentWritten, GoneFile, GoneItem, Place, get_diagnostics,
-  get_document_states, get_exceptions, get_gone_places, get_old_problems,
-  get_problems, get_recorded_problems, get_rule_changes, get_rules,
-  get_rules_not_run, get_stale_lines, is_checked, is_exceptions_listed, is_quiet,
-  is_strict, is_timed,
+  get_document_states, get_exceptions, get_gone_places, get_notes,
+  get_old_problems, get_problems, get_recorded_problems, get_rule_changes,
+  get_rules, get_rules_not_run, get_stale_lines, is_checked,
+  is_exceptions_listed, is_quiet, is_strict, is_timed,
 }
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
@@ -121,6 +121,11 @@ pub fn format_rule_changes(run: RunResult) -> List(String) {
       join_lines("Changed: " <> join(map(changes, format_rule_change), ", ")),
     ]
   }
+}
+
+/// One line for each note of the run.
+pub fn format_notes(run: RunResult) -> List(String) {
+  map(get_notes(run), join_lines)
 }
 
 /// The line that names the rules that did not run, or none when each rule
