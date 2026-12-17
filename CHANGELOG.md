@@ -27,11 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rule settings in Gleam: a setting is a labelled argument of the function
   that makes the rule, such as `no_nested_case(max_depth: 2)`. The rule
   stores it with `set_int`, and the check reads it with `get_int`, so
-  `--explain` and the JSON form show the value that the check uses.
+  `explain` and the JSON form show the value that the check uses.
   `create_int_setting` describes a setting: its name, description, default
   and least value.
 - Rule scope: `EachFile` or `AllFiles`. `run_rules_on_package` reads and
-  parses every file first, then runs the rules. A file that cannot be read
+  parses every file first, then runs the rules. It returns a
+  `PackageOutcome`: the `FileOutcome` of each file, and a `RuleRun` for
+  each rule that is on, with the files that its check looked at and its
+  time. A file that cannot be read
   or parsed stops the `AllFiles` rules. The command reads the whole package
   when an `AllFiles` rule is on, so the paths of a run choose only where
   the run reports offenses. The `exclude` of the run takes files out of the
@@ -72,11 +75,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code, and a comment after code covers its own line. A stale, unknown,
   reasonless or duplicate suppression is an offense under the rule name
   `nolint`. A known name is the name of a rule of the run.
-- The command line: text and JSON output (schema version 1, with the rules
-  of the run, their settings, their why and their link), `--explain`,
-  `--help`, and exit codes 0, 1 and 2. Diagnostics carry the line and the
-  column where the parser stopped. In the text form each offense, each
-  diagnostic and each part of `--explain` is one line: a line break shows
-  as a space.
+- `dream_quality/result`: the result of a run as one typed value,
+  `RunResult`, with each `RuleResult` (files and time), each `Problem`
+  (rule, severity, place, message and line of code), each `Diagnostic`,
+  the rules that are off and the rules that did not run. `get_exit_code`
+  gives the exit code of the run.
+- `dream_quality/reporter`: a reporter is a name and a function of the
+  `RunResult`, made by `create_reporter`. `standards.add_reporter` adds a
+  reporter of the team. A name holds only letters, digits, `_` and `-`,
+  and `terminal` and `agent` belong to the tool.
+- The command line: two reporters and the JSON form. The `terminal`
+  reporter puts the problems in groups by rule, with the why of each rule
+  one time. The `agent` reporter is short, with the line of code of each
+  problem and the exit code. Neither writes color codes. `--reporter=NAME`
+  chooses a reporter, `--only=RULE` runs one rule and names the rules that
+  did not run, `--quiet` leaves out the why, and `--times` shows the time
+  and the files of each rule. The JSON form (schema version 1) has the
+  rules of the run, their settings, their why and their link, and
+  `not_run`. `explain RULE` prints a rule as the run has it. `--help`
+  prints the usage. Exit code 0 means that each rule of the run ran and
+  found nothing new, 1 a problem, and 2 that something did not run.
+  Diagnostics carry the line and the column where the parser stopped. In
+  the text form each problem, each diagnostic and each part of `explain`
+  is one line: a line break shows as a space.
+- With `--only`, a `nolint` comment for a rule that the run left out is
+  neither unknown nor stale.
 - `QualityError`, with `FileUnreadable`, `SourceUnparseable` and
   `PlaceOutsideFile`, mapped to `dream_errors.Error` by `to_dream_error`.

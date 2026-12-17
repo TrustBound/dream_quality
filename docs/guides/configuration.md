@@ -10,6 +10,10 @@ Your package needs standards of its own. You want four general rules, one of the
 - [The run](#the-run)
 - [What the run checks first](#what-the-run-checks-first)
 - [The command line](#the-command-line)
+- [The terminal reporter](#the-terminal-reporter)
+- [The agent reporter](#the-agent-reporter)
+- [A reporter of your team](#a-reporter-of-your-team)
+- [Exit codes](#exit-codes)
 - [The JSON form](#the-json-form)
 - [Common pitfalls](#common-pitfalls)
 - [Where to go next](#where-to-go-next)
@@ -85,7 +89,7 @@ All settings are Gleam code, so the compiler checks them. `run_command(standards
 | `set_include(rule, patterns)` | The files that the rule reports on. The default, an empty list, is every file |
 | `set_exclude(rule, patterns)` | The files that the rule does not report on, also when its include matches them |
 | `set_scope(rule, scope)` | `EachFile` or `AllFiles`: what one call of the check gets. See the [writing rules guide](writing-rules.md#how-a-rule-works) |
-| `set_name(rule, name)` | A name of its own, for a second copy of a rule. Reports, `nolint` comments, `--explain` and the JSON form use it |
+| `set_name(rule, name)` | A name of its own, for a second copy of a rule. Reports, `nolint` comments, `explain` and the JSON form use it |
 
 The settings of a rule are the labelled arguments of the function that makes it, such as `no_nested_case(max_depth: 2)` or `few_parameters(max_unlabelled: 2)`. A value of the wrong type, a misspelled setting and a setting of another rule do not compile.
 
@@ -150,24 +154,89 @@ A run on a part of the package, such as `-- src/pool.gleam`, is different. A rul
 
 The command runs with your own module, with paths after `--`, such as `gleam run -m our_standards -- src`. Each path is a file or a folder, and every path must be in the same package. Paths on the command line replace the paths of the standards.
 
-- `--json` prints the JSON form.
-- `--explain RULE` prints the rule as the run has it: its severity, scope, description, settings, the files that it covers and skips, and its why and its link when it has them. Each part is one line.
+- `--only=RULE` runs one rule of the standards, and no other. The rule must be on. A name tells capitals apart.
+- `--quiet` leaves out the why of each rule.
+- `--times` shows the time of each rule, and the number of files that it looked at.
+- `--reporter=NAME` chooses the reporter: `terminal`, the default, `agent`, or a reporter of your team.
+- `--json` prints the JSON form. It does not go with `--reporter`, `--quiet` or `--times`.
 - `--help` or `-h` prints the usage.
 
-In the text form, each offense and each diagnostic is one line, then a count. A line break in a message, a path or a pattern shows as a space. The JSON form keeps the text as it is.
+Give `--only` and `--reporter` one time each, with `=`. A name that is empty, wrong or given two times stops the run with exit code 2.
+
+To read a rule as the run has it, use the word `explain`: `gleam run -m our_standards -- explain Lint.NoNestedCase`. It prints the severity, scope, description, settings, the files that the rule covers and skips, and its why and its link when it has them. Each part is one line. `explain` takes one rule name, and no flag or path.
+
+### The terminal reporter
+
+The terminal reporter puts the problems in groups by rule. This is the output for the team rule of the [writing rules guide](writing-rules.md): Each group starts with the rule and the count, then the why of the rule one time, then one line for each problem. Diagnostics come first, and the summary comes last. A line break in a message, a path or a pattern shows as a space. The text has no color codes, so a pipe or a file gets plain text.
 
 ```text illustration
-src/pool.gleam:7:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or name the module after its subject
-1 offense(s)
+Shop.NoFloatTotal, 1 error
+  A `Float` cannot hold each cent. We lost 3 cents on a real order.
+src/shop/cart.gleam:1:1: [Shop.NoFloatTotal] Cart has a total that is a Float
+
+Off: Lint.NoErrorDiscard
+1 problem.
 ```
 
-A file that cannot be read or parsed, and a finding at a place that is not in its file, is a diagnostic: `path:line:column: message`, or `path: message` when there is no place. A problem of the rules or a pattern is a diagnostic with no path.
+The lines under the groups tell you what did not run:
+
+- `Off:` names the rules that are off in the standards.
+- `Not run:` names the rules that `--only` left out. A run with `--only` is not a full run, and this line says so.
+- `Times:` shows the time and the files of each rule, with `--times`.
+- `The run stopped with N diagnostics, so it is not complete.` comes before the count when a diagnostic stopped the run.
+
+A file that cannot be read or parsed, and a finding at a place that is not in its file, is a diagnostic: `path:line:column: message`, or `path: message` when there is no place. A problem of the rules, a pattern or an argument is a diagnostic with no path.
+
+### The agent reporter
+
+`--reporter=agent` prints a short form for a coding agent. Each group is one line with the why. Each problem is one line, then its line of code. The last line gives the count and the exit code.
+
+```text illustration
+Shop.NoFloatTotal, 1 error. Why: A `Float` cannot hold each cent. We lost 3 cents on a real order.
+- src/shop/cart.gleam:1:1: Cart has a total that is a Float
+  code: pub type Cart { Cart(total: Float) }
+Result: 1 problem, exit code 1.
+```
+
+When a diagnostic stops the run, the agent reporter lists it under `The run stopped, so it is not complete:`.
+
+### A reporter of your team
+
+A reporter is a name and a function from the result of the run to text. Make one with `reporter.create_reporter`, add it with `standards.add_reporter`, and choose it with `--reporter=NAME`. The function gets a `result.RunResult`: the rules that ran, with their time, the problems, the diagnostics, the rules that are off and the rules that did not run. `result.get_exit_code` gives the exit code of the run.
+
+### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/reporter.{type Reporter, create_reporter}
+import dream_quality/result.{type RunResult, get_problems}
+import gleam/int
+import gleam/list
+
+/// A reporter that prints only the number of problems, for a script that
+/// counts them. `--reporter=count` chooses it.
+pub fn count_reporter() -> Reporter {
+  create_reporter(name: "count", format: format_count)
+}
+
+fn format_count(run: RunResult) -> String {
+  run
+  |> get_problems
+  |> list.length
+  |> int.to_string
+}
+```
+
+A name holds only letters, digits, `_` and `-`. The names `terminal` and `agent` belong to the tool. Two reporters with one name stop the run with exit code 2.
+
+### Exit codes
 
 | Exit code | When |
 | --- | --- |
-| 0 | No offense, or only warnings with `warn_fails` off |
-| 1 | An offense at error severity, or a warning with `warn_fails` on |
-| 2 | A diagnostic: no rule that is on, a problem of the rules or a pattern, no file to check, a rule that covers no file, a read or parse failure, a place outside a file, or a bad argument |
+| 0 | Each rule of the run ran, and found no problem, or only warnings with `warn_fails` off |
+| 1 | A problem at error severity, or a warning with `warn_fails` on |
+| 2 | Something did not run: no rule that is on, a problem of the rules, a reporter or a pattern, no file to check, a rule that covers no file, a read or parse failure, a place outside a file, or a bad argument |
+
+With `--only`, the rules of the run are the one rule. Exit code 0 tells you that this rule found nothing. It does not tell you that the standards pass, and the `Not run:` line says so.
 
 ## The JSON form
 
@@ -177,6 +246,9 @@ A file that cannot be read or parsed, and a finding at a place that is not in it
 - `rules`: the rules of the run. Each has `name`, `severity`, `scope` (`each_file` or `all_files`), `include`, `exclude`, `settings` (an object of the name and the value of each setting), `why` and `link`. `why` and `link` are `null` when the rule has none.
 - `diagnostics`: objects with `path`, `line`, `column` and `message`. `line` and `column` are `null` when there is no place.
 - `offenses`: objects with `path`, `line`, `column`, `rule`, `severity`, `message` and `link`. `link` is `null` when the rule has none, and for a `nolint` offense.
+- `not_run`: the names of the rules that `--only` left out, or `[]`.
+
+The JSON form stays until a SARIF reporter takes its place.
 
 ## Common pitfalls
 
@@ -187,6 +259,8 @@ A file that cannot be read or parsed, and a finding at a place that is not in it
 - **Paths in two packages.** Every path of one run must be in the same package.
 - **The two excludes.** The `exclude` of the run takes files out of the package for every rule. The `exclude` of a rule only stops that rule from reporting there.
 - **A run with every rule off.** It checks nothing, so it stops with exit code 2. Turn on at least one rule.
+- **`--only` in CI.** It runs one rule, so exit code 0 does not mean that the standards pass. Run every rule in CI.
+- **A rule name in the wrong capitals.** `--only` and `explain` tell capitals apart. The message names the rule that the standards have.
 - **Warnings in CI.** A warning does not fail the run until you call `set_warn_fails(standards, True)`.
 
 ## Where to go next

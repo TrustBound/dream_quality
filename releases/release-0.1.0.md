@@ -15,7 +15,9 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **Your standards in `dev/`**: `run_command(standards)` in a module of your own gives your rules the whole command
 - **Settings in Gleam**: the settings of a rule are the labelled arguments of its function, such as `no_nested_case(max_depth: 2)`, so a typo does not compile
 - **Suppressions with a reason**: `// nolint:Rule -- reason`, where a stale, unknown or duplicate suppression is an offense of its own
-- **Text or JSON output**, with exit codes for CI, and `--explain` for each rule
+- **Reporters**: problems in groups by rule with the why one time, a short form for a coding agent, the JSON form for tools, and reporters of your team as Gleam functions
+- **One rule at a time**: `--only=RULE` runs one rule and names the rules that did not run, `--quiet` leaves out the why, and `--times` shows the time of each rule
+- **Exit codes for CI**: 0 when each rule of the run ran and found nothing new, 1 for a problem, 2 when something did not run, and `explain RULE` for each rule
 
 ## What's New
 
@@ -53,10 +55,12 @@ fn get_rule(offense: Offense) -> String {
 - `dream_quality`: `Example` and `create_example`, `RuleProblem` and `validate_rules`
 - `dream_quality`: `IntSetting`, `create_int_setting`, `Settings`, `get_int` and `SettingValue`
 - `dream_quality`: `Scope` (`EachFile` or `AllFiles`) and `ModuleKind` (`Source`, `Test` or `Dev`)
-- `dream_quality`: `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile` and `FileOutcome`, and `byte_to_position`
+- `dream_quality`: `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile`, `PackageOutcome`, `FileOutcome` and `RuleRun`, and `byte_to_position`
+- `dream_quality/result`: `RunResult` with `create_run_result`, its `set_` and `get_` functions, `is_quiet`, `is_timed` and `get_exit_code`, and `Problem`, `Diagnostic`, `Place` and `RuleResult`
+- `dream_quality/reporter`: `Reporter`, `create_reporter`, `get_name` and `format_result`
 - `dream_quality/rules/code`: `no_nested_case`, `no_error_discard` and `few_parameters`
 - `dream_quality/rules/names`: `no_module_prefix`
-- `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `validate_standards` and the `get_` functions
+- `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `add_reporter`, `validate_standards` and the `get_` functions
 - `dream_quality/command`: `run_command`, the whole command for your own module
 - `dream_quality/severity`: `Error`, `Warn` and `Off`
 - Each failure is a `dream_errors.Error(QualityError)`, with `FileUnreadable`, `SourceUnparseable` or `PlaceOutsideFile` as its cause
@@ -64,12 +68,13 @@ fn get_rule(offense: Offense) -> String {
 ## Known Limits
 
 - Dream Quality runs on Erlang only.
+- The JSON form stays until a SARIF reporter takes its place. It does not go with `--reporter`, `--quiet` or `--times`.
 - `Lint.NoErrorDiscard` does not report a dropped reason in a `case` on a name, because the name can keep the reason.
 - `Naming.NoModulePrefix` does not report a name with `_to_`, because it cannot see whether the first argument has the type of the module.
 
 ## Testing
 
-- 441 tests, 0 failed, 100% line coverage of `src` (861 of 861 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
+- 499 tests, 0 failed, 100% line coverage of `src` (1085 of 1085 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
 - Dream Quality runs on its own code with every rule on, and finds no offense
 - The tests also run each code block of the README, the guides and the doc comments

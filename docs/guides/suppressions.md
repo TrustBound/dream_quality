@@ -69,7 +69,7 @@ These are offenses under the rule name `nolint`:
 - A missing reason after `--`.
 - A second suppression for the same rule on the same covered line.
 
-A known rule name is the name of a rule of the run. A suppression for a rule of the run that did not run on the file is left alone: a rule that is off, or that skips the file. A rule that is not in the run is unknown, because the tool has no list of rules beside the run.
+A known rule name is the name of a rule of the run. A suppression for a rule of the run that did not run on the file is left alone: a rule that is off, or that skips the file. A rule that is not in the run is unknown, because the tool has no list of rules beside the run. A run with `--only` runs one rule, but the other rules of the standards are still known: a suppression for one of them is neither unknown nor stale.
 
 ## Common pitfalls
 

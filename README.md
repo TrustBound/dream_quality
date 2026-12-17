@@ -63,8 +63,9 @@ You can trust what it reports. A rule reports only what it can know for certain.
 | 👯 **One rule, more than once** | Run a rule with one setting in `src` and another in `test`. |
 | 🛑 **Checked before the run** | Two rules with one name, a name that is not `Department.Name`, a wrong example, or a pattern that matches no file stops the run with exit code 2. |
 | 🚦 **No empty run** | A run with no rule that is on, no file to check, or a rule that covers no file stops with exit code 2. |
-| 📄 **Text or JSON** | One line for each offense for people, or the JSON form for tools. |
-| 💡 **`--explain`** | See what a rule checks, its settings in your run, and its why and link when it has them. |
+| 📄 **Reporters** | Problems in groups by rule, with the why one time, for people. A short form for a coding agent. The JSON form for tools. A reporter of your team, as one Gleam function. |
+| 🔍 **One rule at a time** | `--only=RULE` runs one rule, and the output names the rules that did not run. `--quiet` and `--times` change what it shows. |
+| 💡 **`explain`** | See what a rule checks, its settings in your run, and its why and link when it has them. |
 
 ### Suppressions with a reason
 
