@@ -27,6 +27,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `standards.set_base_branch` names the base branch, `main` by default.
   `result.get_old_problems`, `result.get_stale_lines` and
   `result.is_strict` give what the check found.
+- `check` fails for a problem whose line the branch removed: the commit
+  where the branch began has the line, and the branch does not. A move
+  that Git proves carries its line, so it still passes. `check` also fails
+  for a small file of the baseline with the conflict signs of Git, with
+  the new state `DocumentConflicted`.
+- The tool runs Git and Gleam without the variables that tell Git which
+  repository to use, such as `GIT_DIR`. So `check` in a Git hook of a
+  linked worktree gives the same result as by hand.
+- A file of the standards or of the baseline whose only difference is its
+  line ends, such as `\r\n` from Git on Windows, is up to date. A full
+  run does not write it, and `check` does not fail for it.
+- With the root `.`, no message prints `./` before a path.
+- A baseline that the run cannot read shows the diagnostic, and the number
+  of problems that the run did not compare, in place of each problem.
 - `result.get_rule_numbers` gives the count of problems of each rule, and
   the files that it looked at with the files that have none.
   `result.get_percent` gives the percentage, rounded down, so `100` means

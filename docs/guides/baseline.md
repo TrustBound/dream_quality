@@ -67,6 +67,8 @@ The run does not show the problems of the baseline. The line `Baseline:` counts 
 
 The folder has `rules.jsonl`, with each rule that is on, and one small file for each source file with a problem or an exception. The small file of `src/shop.gleam` is `standards_baseline/src/shop.gleam.jsonl`.
 
+The run writes these files with `\n` at the end of each line. A file that Git on Windows wrote with `\r\n` is up to date when its lines are the same, so a full run does not write it, and `check` does not fail for it.
+
 ### The small file of src/shop.gleam <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/baseline_line.jsonl"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```json
@@ -96,7 +98,8 @@ A full run writes the baseline when each problem is recorded. It removes the lin
 
 - **A problem that is not recorded stops the write.** The run says that the baseline was not changed. So the lines of a function with a new name stay until `baseline rename` carries them.
 - **These runs write nothing:** a run with `--only`, a run with paths, `fix`, and a run that stopped with a diagnostic.
-- **A small file with a conflict from Git** is read with the lines of both sides. The next full run writes the correct lines.
+- **A small file with a conflict from Git** is read with the lines of both sides. The next full run writes the correct lines. `check` fails for a small file that still has the conflict signs, and says that a full run writes it.
+- **A baseline that the run cannot read** stops the run with exit code 2. The run shows why, and the number of problems that it did not compare. It does not show these problems, because it cannot say which ones the baseline accepts.
 
 ## A new name
 
@@ -141,6 +144,7 @@ The base branch is `main`. For another base branch, add `set_base_branch("develo
 | --- | --- | --- |
 | A problem that the branch added | Fails | Fails |
 | A problem that came back, when an old line would cover it | Fails | Is not seen. The check of the branch finds it |
+| A problem whose line the branch removed: the commit where the branch began has the line, and the branch does not | Fails | Fails |
 | A line that the branch made old: it removed the problem, and kept the line | Fails | Is told, and does not fail |
 | A line that was old before the branch | Is told, and does not fail | Is told, and does not fail |
 | A problem from before the branch, with no line | Is told, and does not fail | Fails |
@@ -154,6 +158,7 @@ No problems, but the check fails. standards_baseline/rules.jsonl is up to date.
 ```
 
 - **A full run removes the old lines.** Run it in the branch, and commit the baseline.
+- **A branch answers for each line that it removes.** When the commit where the branch began has a line for a problem, and the branch does not, the problem fails, and its message says that this branch removed the line. This also happens when a branch repairs a problem, records that, and a later commit brings the old code back. A move that Git proves carries its line, so it still passes.
 - **A branch that changes the rules gets a strict check.** Then each problem must have its line, each line its problem, and `STANDARDS.md` and `rules.jsonl` must have the text of the rules. The rules are `gleam.toml`, `manifest.toml`, the modules in `dev/`, and each module of the package that they import. A `rules.jsonl` that does not have the rules of the standards makes the check strict too.
 - **With no base commit, `check` stops with exit code 2.** A check must not pass when it cannot compare. In CI, fetch the whole history, such as with `fetch-depth: 0`.
 - **`check` takes no path.** It compares the whole package. `--only` runs one rule, and compares only the lines of that rule.

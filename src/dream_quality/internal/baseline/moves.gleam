@@ -12,6 +12,7 @@ import dream_quality/internal/baseline/comparison.{get_gone_places}
 import dream_quality/internal/baseline/places.{
   type Item, find_item, get_item_code, get_items,
 }
+import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/result.{type GonePlace, GoneFile, GoneItem} as _run_result
 import gleam/dict.{type Dict, delete, get, insert, to_list}
 import gleam/list.{
@@ -135,7 +136,7 @@ fn get_same_code_places(
   root root: String,
 ) -> List(#(String, String)) {
   let #(path, items) = entry
-  let source = read(root <> "/" <> path) |> unwrap("")
+  let source = read(join_root(root, path)) |> unwrap("")
   filter(items, has_code(_, source:, code:))
   |> map(get_item_pair(_, path))
 }
@@ -152,7 +153,7 @@ fn read_old_source(old_files: OldFiles, path: String) -> Result(String, Nil) {
   case old_files {
     LastCommit(repository:, prefix:) ->
       read_commit_file(repository, "HEAD:" <> prefix <> path)
-    CopiedCommit(root:) -> read(root <> "/" <> path) |> replace_error(Nil)
+    CopiedCommit(root:) -> read(join_root(root, path)) |> replace_error(Nil)
     NoOldFiles -> Error(Nil)
   }
 }

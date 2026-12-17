@@ -1,7 +1,9 @@
 //// Git repositories for the tests of `check`. Each Git command runs with
 //// no settings of this computer, and with a test author.
 
-import gleam/list.{append}
+import gleam/list.{append, filter_map}
+import gleam/string.{split, split_once, starts_with}
+import simplifile.{delete, read, set_permissions_octal, write}
 
 /// Makes the package a Git repository on the branch main, with one commit
 /// of all its files.
@@ -38,6 +40,43 @@ pub fn run_git(root: String, arguments: List(String)) -> Nil {
       root,
     )
   Nil
+}
+
+/// Adds a linked worktree of the repository at `folder`, an absolute
+/// path, on a new branch `branch`. A folder of an earlier test run there
+/// is deleted first.
+pub fn add_worktree(
+  root: String,
+  folder folder: String,
+  branch branch: String,
+) -> Nil {
+  let _ = delete(folder)
+  run_git(root, ["worktree", "add", "--quiet", "-b", branch, folder])
+}
+
+/// Writes a `pre-commit` hook for the repository that saves each `GIT_`
+/// variable that Git gives it in `saved`, an absolute path, and lets the
+/// commit pass.
+pub fn add_saving_hook(root: String, saved: String) -> Nil {
+  let hook = root <> "/.git/hooks/pre-commit"
+  let assert Ok(Nil) =
+    write(hook, "#!/bin/sh\nenv | grep '^GIT_' > '" <> saved <> "'\n")
+  let assert Ok(Nil) = set_permissions_octal(hook, 0o755)
+  Nil
+}
+
+/// The variables that the hook of `add_saving_hook` saved, as pairs.
+pub fn read_saved_variables(saved: String) -> List(#(String, String)) {
+  let assert Ok(text) = read(saved)
+  split(text, "\n")
+  |> filter_map(split_variable)
+}
+
+fn split_variable(line: String) -> Result(#(String, String), Nil) {
+  case starts_with(line, "GIT_") {
+    True -> split_once(line, "=")
+    False -> Error(Nil)
+  }
 }
 
 @external(erlang, "dream_quality_fix", "run_program")

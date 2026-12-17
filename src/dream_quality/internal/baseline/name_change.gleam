@@ -7,6 +7,7 @@ import dream_quality/internal/baseline/baseline_files.{
   write_baseline,
 }
 import dream_quality/internal/baseline/places.{get_items, is_item_of}
+import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/result.{type Diagnostic} as _run_result
 import gleam/dict.{type Dict, to_list, upsert, values}
 import gleam/int.{to_string}
@@ -41,7 +42,7 @@ pub fn rename_in_baseline(
   rules rules: List(String),
   names names: #(String, String),
 ) -> Result(String, String) {
-  let full = root <> "/" <> folder
+  let full = join_root(root, folder)
   use lines <- try(read_baseline(full) |> map_error(get_message))
   let renamed = get_renamed(names, lines:, rules:)
   use _ <- try(check_names(renamed, root:, rules:))
@@ -157,11 +158,11 @@ fn check_both(
 }
 
 fn is_file_there(root: String, path: String) -> Bool {
-  is_file(root <> "/" <> path) == Ok(True)
+  is_file(join_root(root, path)) == Ok(True)
 }
 
 fn is_item_there(root: String, path path: String, place place: String) -> Bool {
-  read(root <> "/" <> path)
+  read(join_root(root, path))
   |> result.map(get_items(path, _))
   |> result.unwrap([])
   |> is_item_of(place)

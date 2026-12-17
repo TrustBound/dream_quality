@@ -3,6 +3,7 @@
 //// `src/shop/cart.gleam` is `src/shop/cart.gleam.jsonl`, with one line in
 //// JSON for each problem and each exception.
 
+import dream_quality/internal/files/line_ends.{is_same_text}
 import dream_quality/result.{type Diagnostic, Diagnostic} as _run_result
 import gleam/dict.{type Dict, from_list, has_key, keys, to_list}
 import gleam/dynamic/decode.{type Decoder, at, field, one_of}
@@ -14,7 +15,9 @@ import gleam/list.{
 import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order, break_tie}
 import gleam/pair
-import gleam/result.{map as map_result, map_error, replace, replace_error, try}
+import gleam/result.{
+  map as map_result, map_error, replace, replace_error, try, unwrap,
+}
 import gleam/string.{
   compare, drop_end, drop_start, ends_with, join, length, split, starts_with,
 }
@@ -49,6 +52,18 @@ pub fn read_baseline(
     Error(Enoent) -> Ok(dict.new())
     Error(error) -> Error(create_file_diagnostic(folder, error))
   }
+}
+
+/// The source path of each small file in `folder` with a conflict sign of
+/// Git at the start of a line, such as `<<<<<<<`. A full run reads both
+/// sides of the conflict, and writes the file again without the signs.
+pub fn find_conflicted_files(folder: String) -> List(String) {
+  get_files(folder)
+  |> unwrap([])
+  |> filter(is_line_file(_, folder))
+  |> filter(has_conflict_signs)
+  |> map(get_source_path(_, folder))
+  |> sort(compare)
 }
 
 /// Writes the small file of each path of `lines`, deletes the small file
@@ -90,6 +105,17 @@ pub fn format_lines(lines: List(BaselineLine)) -> String {
   |> join("")
 }
 
+fn has_conflict_signs(file: String) -> Bool {
+  read(file)
+  |> map_result(split(_, "\n"))
+  |> unwrap([])
+  |> any(is_conflict_line)
+}
+
+fn is_conflict_line(line: String) -> Bool {
+  any(conflict_marks, starts_with(line, _))
+}
+
 fn read_line_files(
   folder: String,
   files: List(String),
@@ -124,7 +150,7 @@ fn create_numbered(line: String, index: Int) -> #(Int, String) {
 }
 
 fn is_content_line(numbered: #(Int, String)) -> Bool {
-  numbered.1 != "" && !any(conflict_marks, starts_with(numbered.1, _))
+  numbered.1 != "" && !is_conflict_line(numbered.1)
 }
 
 fn parse_line(
@@ -201,7 +227,9 @@ fn delete_file(path: String, folder: String) -> Result(Nil, Diagnostic) {
 /// Writes the text when the file has another text, and gives whether it
 /// wrote.
 fn write_if_changed(file_text: #(String, String)) -> Result(Bool, Diagnostic) {
-  case read(file_text.0) == Ok(file_text.1) {
+  case
+    read(file_text.0) |> map_result(is_same_text(_, file_text.1)) == Ok(True)
+  {
     True -> Ok(False)
     False -> save_file(file_text.0, file_text.1)
   }

@@ -9,10 +9,12 @@ import fixtures/commands.{
   run_in_vm_with,
 }
 import fixtures/git_branches.{
-  commit_all, run_git, start_branch, start_repository,
+  add_saving_hook, add_worktree, commit_all, read_saved_variables, run_git,
+  start_branch, start_repository,
 }
 import fixtures/init_folders.{
   get_command_arguments, read_output, read_text, save_nested,
+  set_windows_line_ends,
 }
 import fixtures/packages.{create_package_with, get_current_directory}
 import simplifile.{delete, is_file}
@@ -272,6 +274,393 @@ pub fn tests() -> TestSuite {
         |> or_fail_with(
           "Expected the text of test/snippets/output/check_made_old.txt",
         )
+      }),
+      it("fails when the branch removes the line of a problem that stays", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-removed", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        let _ = delete(root <> "/standards_baseline/src/shop.gleam.jsonl")
+        commit_all(root)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Lint.NoNestedCase, 1 error\n"
+            <> root
+            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper (the baseline at the start of this branch has a line for fn get_price, and this branch removed it)\n\nOff: Lint.NoPanic\n1 problem. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the problem of the removed line to fail")
+      }),
+      it("fails on main after the merge of a branch that removed a line", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-removed-merged", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        let _ = delete(root <> "/standards_baseline/src/shop.gleam.jsonl")
+        commit_all(root)
+        run_git(root, ["checkout", "--quiet", "main"])
+        run_git(root, ["merge", "--quiet", "--no-ff", "--no-edit", "feature"])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Lint.NoNestedCase, 1 error\n"
+            <> root
+            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\n1 problem. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the problem to fail on main after the merge")
+      }),
+      it(
+        "fails when a later commit brings back a problem that the branch repaired and recorded",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-repaired-back", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n",
+          )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          commit_all(root)
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+          commit_all(root)
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 1,
+            output: "Lint.NoNestedCase, 1 error\n"
+              <> root
+              <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper (the baseline at the start of this branch has a line for fn get_price, and this branch removed it)\n\nOff: Lint.NoPanic\n1 problem. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the problem that came back to fail")
+        },
+      ),
+      it("passes a proved move that the branch recorded", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-moved-recorded", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        commit_all(root)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the recorded move to pass")
+      }),
+      it(
+        "gives the result of a check by hand in a hook of a linked worktree",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-hook-root", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let package = root
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root: package),
+            )
+          let _ =
+            run_in_vm(
+              arguments: [],
+              standards: BaselineStandards(root: package),
+            )
+          start_repository(root)
+          let folder = get_current_directory() <> "/" <> root
+          add_worktree(root, folder: folder <> "-wt", branch: "feature")
+          add_saving_hook(root, folder <> "-hook.env")
+          let worktree = root <> "-wt"
+          save_nested(
+            worktree <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+          commit_all(worktree)
+          let variables = read_saved_variables(folder <> "-hook.env")
+
+          // Act
+          let outcome =
+            run_in_vm_with(
+              arguments: ["check"],
+              standards: BaselineStandards(root: worktree),
+              environment: variables,
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 1,
+            output: "Lint.NoNestedCase, 1 error\n"
+              <> root
+              <> "-wt/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the result of a check by hand")
+        },
+      ),
+      it(
+        "gives the result of a check by hand in a hook of a linked worktree with the package in a folder",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-hook-folder", [
+              #("packages/shop/gleam.toml", "name = \"shop\"\n"),
+              #(
+                "packages/shop/src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("packages/shop/README.md", "# Shop\n"),
+            ])
+          let package = root <> "/packages/shop"
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root: package),
+            )
+          let _ =
+            run_in_vm(
+              arguments: [],
+              standards: BaselineStandards(root: package),
+            )
+          start_repository(root)
+          let folder = get_current_directory() <> "/" <> root
+          add_worktree(root, folder: folder <> "-wt", branch: "feature")
+          add_saving_hook(root, folder <> "-hook.env")
+          let worktree = root <> "-wt"
+          save_nested(
+            worktree <> "/packages/shop/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+          commit_all(worktree)
+          let variables = read_saved_variables(folder <> "-hook.env")
+
+          // Act
+          let outcome =
+            run_in_vm_with(
+              arguments: ["check"],
+              standards: BaselineStandards(root: worktree <> "/packages/shop"),
+              environment: variables,
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 1,
+            output: "Lint.NoNestedCase, 1 error\n"
+              <> root
+              <> "-wt/packages/shop/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the result of a check by hand")
+        },
+      ),
+      it("passes when only the line ends of the baseline differ", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-crlf", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        set_windows_line_ends(root <> "/standards_baseline/rules.jsonl")
+        set_windows_line_ends(
+          root <> "/standards_baseline/src/shop.gleam.jsonl",
+        )
+        start_repository(root)
+        start_branch(root, "feature")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the check to pass")
+      }),
+      it(
+        "keeps the line ends of a file of the baseline whose only difference is its line ends",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-crlf-kept", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          set_windows_line_ends(root <> "/standards_baseline/rules.jsonl")
+          set_windows_line_ends(
+            root <> "/standards_baseline/src/shop.gleam.jsonl",
+          )
+
+          let before = read_text(root <> "/standards_baseline/rules.jsonl")
+
+          // Act
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+          // Assert
+          read_text(root <> "/standards_baseline/rules.jsonl")
+          |> should
+          |> be_equal(before)
+          |> or_fail_with("Expected rules.jsonl to keep its line ends")
+        },
+      ),
+      it("fails for a small file of the baseline with conflict signs", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-conflict", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/standards_baseline/src/shop.gleam.jsonl",
+          "<<<<<<< ours\n{\"in\":\"fn get_price\",\"rule\":\"Lint.NoNestedCase\",\"code\":\"case member {\"}\n=======\n>>>>>>> theirs\n",
+        )
+        commit_all(root)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nNo problems, but the check fails. standards_baseline/rules.jsonl is up to date. standards_baseline/src/shop.gleam.jsonl has the conflict signs of Git. A full run reads both sides and writes it.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the conflict signs to fail")
       }),
       it("tells a line that was old before the branch, and passes", fn() {
         // Arrange

@@ -227,6 +227,21 @@ pub fn run_in_vm_with(
   |> create_printed
 }
 
+/// Runs the command in a new BEAM in `folder`, as `run_in_vm` does. With
+/// the root `.` in the standards, the run checks that folder.
+pub fn run_in_vm_at(
+  folder folder: String,
+  arguments command_arguments: List(String),
+  standards standards: TestStandards,
+) -> Printed {
+  new()
+  |> arguments(command_arguments)
+  |> directory(folder)
+  |> timeout_ms(180_000)
+  |> run(main: run_test_command, input: standards)
+  |> create_printed
+}
+
 /// Runs `gleam run -m dream_quality` in a new BEAM over these arguments,
 /// and gives what it printed.
 pub fn run_main_in_vm(arguments main_arguments: List(String)) -> Printed {

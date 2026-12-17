@@ -5,7 +5,8 @@
 
 import dream_quality.{type Exception, type Problem}
 import dream_quality/internal/baseline/baseline_files.{
-  type BaselineLine, read_baseline, rules_file, write_baseline,
+  type BaselineLine, find_conflicted_files, read_baseline, rules_file,
+  write_baseline,
 }
 import dream_quality/internal/baseline/comparison.{
   type CheckBase, type Comparison, type Placed, type PlacedException, BranchBase,
@@ -16,13 +17,17 @@ import dream_quality/internal/baseline/comparison.{
 import dream_quality/internal/baseline/moves.{type OldFiles, follow_moves}
 import dream_quality/internal/baseline/places.{type Item, get_items, get_place}
 import dream_quality/internal/cli/files.{get_repo_relative_path}
+import dream_quality/internal/files/line_ends.{is_same_text}
+import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type StaleLines,
-  DocumentKept, DocumentOutOfDate, DocumentUpToDate, DocumentWritten,
+  Diagnostic, DocumentConflicted, DocumentKept, DocumentOutOfDate,
+  DocumentUpToDate, DocumentWritten,
 } as _run_result
 import dream_quality/standards.{type Standards, get_baseline, get_rules}
 import gleam/dict.{type Dict, from_list, get, keys}
-import gleam/list.{filter_map, flatten, map, unique}
+import gleam/int.{to_string}
+import gleam/list.{filter_map, flatten, length, map, unique}
 import gleam/option.{None, Some}
 import gleam/result.{map as map_result, unwrap}
 import simplifile.{type FileError, read}
@@ -121,10 +126,9 @@ pub fn apply_baseline(
 }
 
 fn apply_folder(run: BaselineRun, mode: BaselineMode) -> BaselineOutcome {
-  case read_baseline(run.root <> "/" <> run.folder) {
+  case read_baseline(join_root(run.root, run.folder)) {
     Ok(old) -> apply_lines(run, old:, mode:)
-    Error(diagnostic) ->
-      create_plain_outcome(run.problems, diagnostics: [diagnostic])
+    Error(diagnostic) -> create_unread_outcome(run, diagnostic)
   }
 }
 
@@ -191,7 +195,7 @@ fn check_from_base(
   root root: String,
   problems problems: List(Problem),
 ) -> BaselineOutcome {
-  case read_baseline(root <> "/" <> run.folder) {
+  case read_baseline(join_root(root, run.folder)) {
     Ok(old) ->
       check_lines(
         run,
@@ -201,8 +205,7 @@ fn check_from_base(
           old:,
         ),
       )
-    Error(diagnostic) ->
-      create_plain_outcome(run.problems, diagnostics: [diagnostic])
+    Error(diagnostic) -> create_unread_outcome(run, diagnostic)
   }
 }
 
@@ -228,7 +231,7 @@ fn check_lines(
     failing: compared.failing,
     recorded: compared.recorded,
     gone: get_gone_places(lines.old, items: lines.items),
-    states: [get_rules_record_state(run)],
+    states: [get_rules_record_state(run), ..get_conflicted_states(run)],
     diagnostics: [],
     old: compared.old,
     stale: compared.stale,
@@ -236,10 +239,22 @@ fn check_lines(
   )
 }
 
+/// A state for each small file of the baseline with the conflict signs of
+/// Git, which `check` fails for.
+fn get_conflicted_states(run: BaselineRun) -> List(DocumentState) {
+  find_conflicted_files(join_root(run.root, run.folder))
+  |> map(create_conflicted_state(_, run.folder))
+}
+
+fn create_conflicted_state(path: String, folder: String) -> DocumentState {
+  DocumentConflicted(folder <> "/" <> path <> ".jsonl")
+}
+
 /// Whether `rules.jsonl` has the rules of the standards now.
 fn is_rules_record_current(run: BaselineRun) -> Bool {
   read(get_rules_record_path(run))
-  == Ok(create_rules_text(get_rules(run.standards)))
+  |> map_result(is_same_text(_, create_rules_text(get_rules(run.standards))))
+  == Ok(True)
 }
 
 fn get_rules_record_state(run: BaselineRun) -> DocumentState {
@@ -251,7 +266,7 @@ fn get_rules_record_state(run: BaselineRun) -> DocumentState {
 }
 
 fn get_rules_record_path(run: BaselineRun) -> String {
-  run.root <> "/" <> run.folder <> "/" <> rules_file
+  join_root(run.root, run.folder <> "/" <> rules_file)
 }
 
 fn write_when_recorded(run: BaselineRun, lines: Lines) -> BaselineOutcome {
@@ -276,7 +291,7 @@ fn write_lines(
   new new: Dict(String, List(BaselineLine)),
 ) -> BaselineOutcome {
   write_baseline(
-    run.root <> "/" <> run.folder,
+    join_root(run.root, run.folder),
     old: lines.stored,
     lines: new,
     rules_text: Some(create_rules_text(get_rules(run.standards))),
@@ -344,6 +359,33 @@ fn create_plain_outcome(
   )
 }
 
+/// The outcome when the run cannot read a baseline. Its problems were not
+/// compared with the baseline, so the run does not show them: in old code,
+/// they are many lines that are not true, and the diagnostic is lost
+/// among them. The diagnostics make the run incomplete.
+fn create_unread_outcome(
+  run: BaselineRun,
+  diagnostic: Diagnostic,
+) -> BaselineOutcome {
+  create_plain_outcome([], diagnostics: [
+    diagnostic,
+    Diagnostic(
+      path: join_root(run.root, run.folder),
+      place: None,
+      message: "the run did not compare "
+        <> count_problems(length(run.problems))
+        <> " with the baseline, because it cannot read the baseline. It does not show the problems: correct the baseline, and run again",
+    ),
+  ])
+}
+
+fn count_problems(count: Int) -> String {
+  case count {
+    1 -> "1 problem"
+    _ -> to_string(count) <> " problems"
+  }
+}
+
 fn set_strict(outcome: BaselineOutcome, strict: Bool) -> BaselineOutcome {
   BaselineOutcome(..outcome, strict:)
 }
@@ -377,7 +419,7 @@ fn read_file_items(
   path: String,
   root: String,
 ) -> Result(#(String, List(Item)), FileError) {
-  read(root <> "/" <> path)
+  read(join_root(root, path))
   |> map_result(create_file_items(path, _))
 }
 

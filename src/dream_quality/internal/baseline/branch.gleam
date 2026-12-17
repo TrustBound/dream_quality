@@ -1,6 +1,7 @@
 //// What `check` asks Git: the commit where the branch began, the files
 //// that the branch changed, and a copy of the package at that commit.
 
+import dream_quality/internal/files/root_paths.{join_root}
 import glance.{type Definition, type Import, type Module}
 import gleam/list.{any, append, filter, filter_map, flat_map, map, unique}
 import gleam/option.{type Option, None, Some}
@@ -234,7 +235,7 @@ fn is_new(path: String, seen: Set(String)) -> Bool {
 /// The files of the package that one module imports. A module that does
 /// not parse imports nothing.
 fn get_imported_paths(path: String, root: String) -> List(String) {
-  read(root <> "/" <> path)
+  read(join_root(root, path))
   |> unwrap("")
   |> glance.module
   |> result.map(get_import_modules)
@@ -261,7 +262,7 @@ fn append_module(folder: String, module: String) -> String {
 }
 
 fn is_package_file(path: String, root: String) -> Bool {
-  is_file(root <> "/" <> path) == Ok(True)
+  is_file(join_root(root, path)) == Ok(True)
 }
 
 /// The path from the root of the package, for a file in the package.

@@ -12,6 +12,7 @@
 //// is. Only the text of the path value changes, so the rest of each line
 //// keeps its spelling.
 
+import dream_quality/internal/files/root_paths.{join_root}
 import gleam/dict.{type Dict, keys}
 import gleam/list.{append, fold, reverse}
 import gleam/result.{is_ok, map, try, unwrap}
@@ -262,6 +263,6 @@ fn get_quoted(
 fn get_absolute_path(path: String, root: String) -> String {
   case starts_with(path, "/") {
     True -> path
-    False -> root <> "/" <> path
+    False -> join_root(root, path)
   }
 }

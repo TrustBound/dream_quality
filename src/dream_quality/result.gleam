@@ -102,6 +102,10 @@ pub type DocumentState {
   /// `check` found that the file does not have the text of the rules. A
   /// full run writes it.
   DocumentOutOfDate(path: String)
+  /// `check` found the conflict signs of Git, such as `<<<<<<<`, in this
+  /// small file of the baseline. A full run reads both sides, and writes
+  /// the file without them.
+  DocumentConflicted(path: String)
 }
 
 /// A place where the baseline has more lines than problems, which `check`
@@ -1977,9 +1981,9 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 ///
 /// ```gleam
 /// import dream_quality/result.{
-///   type DocumentState, type RunResult, DocumentKept, DocumentOutOfDate,
-///   DocumentUpToDate, DocumentWritten, create_run_result, get_document_states,
-///   set_document_states,
+///   type DocumentState, type RunResult, DocumentConflicted, DocumentKept,
+///   DocumentOutOfDate, DocumentUpToDate, DocumentWritten, create_run_result,
+///   get_document_states, set_document_states,
 /// }
 /// import gleam/list.{map}
 ///
@@ -2003,6 +2007,7 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 ///     DocumentUpToDate(path:) -> path <> " is up to date"
 ///     DocumentKept(path:) -> path <> " was not changed"
 ///     DocumentOutOfDate(path:) -> path <> " is out of date"
+///     DocumentConflicted(path:) -> path <> " has conflict signs"
 ///   }
 /// }
 /// ```
@@ -2022,9 +2027,9 @@ pub fn set_document_states(
 ///
 /// ```gleam
 /// import dream_quality/result.{
-///   type DocumentState, type RunResult, DocumentKept, DocumentOutOfDate,
-///   DocumentUpToDate, DocumentWritten, create_run_result, get_document_states,
-///   set_document_states,
+///   type DocumentState, type RunResult, DocumentConflicted, DocumentKept,
+///   DocumentOutOfDate, DocumentUpToDate, DocumentWritten, create_run_result,
+///   get_document_states, set_document_states,
 /// }
 /// import gleam/list.{map}
 ///
@@ -2048,6 +2053,7 @@ pub fn set_document_states(
 ///     DocumentUpToDate(path:) -> path <> " is up to date"
 ///     DocumentKept(path:) -> path <> " was not changed"
 ///     DocumentOutOfDate(path:) -> path <> " is out of date"
+///     DocumentConflicted(path:) -> path <> " has conflict signs"
 ///   }
 /// }
 /// ```
@@ -2743,10 +2749,22 @@ fn is_failed_run(run: RunResult) -> Bool {
   any(run.problems, is_failing(_, run.warn_fails)) || is_failed_check(run)
 }
 
-/// `check` fails for lines that the branch made old, and in a strict check
-/// for a file of the standards that is out of date.
+/// `check` fails for lines that the branch made old, for a small file of
+/// the baseline with conflict signs, and in a strict check for a file of
+/// the standards that is out of date.
 fn is_failed_check(run: RunResult) -> Bool {
-  any(run.stale_lines, is_caused) || is_failed_strict_check(run)
+  any(run.stale_lines, is_caused) || is_failed_document(run)
+}
+
+fn is_failed_document(run: RunResult) -> Bool {
+  any(run.documents, is_conflicted) || is_failed_strict_check(run)
+}
+
+fn is_conflicted(state: DocumentState) -> Bool {
+  case state {
+    DocumentConflicted(..) -> True
+    _ -> False
+  }
 }
 
 fn is_failed_strict_check(run: RunResult) -> Bool {

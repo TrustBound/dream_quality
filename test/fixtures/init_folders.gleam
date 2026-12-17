@@ -5,7 +5,7 @@ import fixtures/packages.{
   create_directory_if_missing, create_empty_directory, save_file,
 }
 import gleam/list.{drop, filter, find, flatten, index_map, length, take}
-import gleam/string.{drop_end, drop_start, join, split, starts_with}
+import gleam/string.{drop_end, drop_start, join, replace, split, starts_with}
 import simplifile.{read, set_permissions_octal}
 
 /// An empty package `shop` under build/test-init-<name>.
@@ -127,6 +127,12 @@ pub fn get_command_arguments(script: String) -> List(String) {
 }
 
 /// Saves the file, and makes its folders first.
+/// Writes the file at `path` again with `\r\n` at the end of each line,
+/// as Git on Windows writes it with `core.autocrlf`.
+pub fn set_windows_line_ends(path: String) -> Nil {
+  save_file(path, replace(read_text(path), each: "\n", with: "\r\n"))
+}
+
 pub fn save_nested(path: String, content: String) -> Nil {
   let parts = split(path, "/")
   create_directory_if_missing(join(take(parts, length(parts) - 1), "/"))

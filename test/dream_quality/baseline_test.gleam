@@ -4,7 +4,9 @@
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/commands.{BaselineStandards, LinedStandards, Printed, run_in_vm}
+import fixtures/commands.{
+  BaselineStandards, LinedStandards, Printed, run_in_vm, run_in_vm_at,
+}
 import fixtures/init_folders.{
   get_command_arguments, read_output, read_text, save_nested, set_read_only,
 }
@@ -617,13 +619,86 @@ pub fn tests() -> TestSuite {
         |> be_equal(Printed(
           exit_code: 2,
           output: root
-            <> "/standards_baseline/src/shop.gleam.jsonl:1: this line is not a line of the baseline: correct it, or remove it and run the standards again\n\nLint.NoNestedCase, 1 error\n"
+            <> "/standards_baseline: the run did not compare 1 problem with the baseline, because it cannot read the baseline. It does not show the problems: correct the baseline, and run again\n"
             <> root
-            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 1 problem.",
+            <> "/standards_baseline/src/shop.gleam.jsonl:1: this line is not a line of the baseline: correct it, or remove it and run the standards again\n\nOff: Lint.NoPanic\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: no problems.",
           errors: "",
         ))
         |> or_fail_with("Expected the line to be named")
       }),
+      it(
+        "names a line of the baseline with no ./ before its path, when the root is .",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("bl-broken-here", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          save_nested(
+            root <> "/standards_baseline/src/shop.gleam.jsonl",
+            "{\"in\":\"fn get_price\"}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm_at(
+              folder: root,
+              arguments: [],
+              standards: BaselineStandards(root: "."),
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 2,
+            output: "standards_baseline: the run did not compare 1 problem with the baseline, because it cannot read the baseline. It does not show the problems: correct the baseline, and run again\nstandards_baseline/src/shop.gleam.jsonl:1: this line is not a line of the baseline: correct it, or remove it and run the standards again\n\nOff: Lint.NoPanic\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: no problems.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the path with no ./")
+        },
+      ),
+      it(
+        "says how many problems it did not compare with a broken baseline",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("bl-broken-two", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          save_nested(
+            root <> "/standards_baseline/src/shop.gleam.jsonl",
+            "{\"in\":\"fn get_price\"}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 2,
+            output: root
+              <> "/standards_baseline: the run did not compare 2 problems with the baseline, because it cannot read the baseline. It does not show the problems: correct the baseline, and run again\n"
+              <> root
+              <> "/standards_baseline/src/shop.gleam.jsonl:1: this line is not a line of the baseline: correct it, or remove it and run the standards again\n\nOff: Lint.NoPanic\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: no problems.",
+            errors: "",
+          ))
+          |> or_fail_with(
+            "Expected the number of problems that were not compared",
+          )
+        },
+      ),
       it("stops when the baseline is a file", fn() {
         // Arrange
         let root =
@@ -646,9 +721,9 @@ pub fn tests() -> TestSuite {
         |> be_equal(Printed(
           exit_code: 2,
           output: root
-            <> "/standards_baseline: the run cannot read or write the baseline here: Not a directory\n\nLint.NoNestedCase, 1 error\n"
+            <> "/standards_baseline: the run cannot read or write the baseline here: Not a directory\n"
             <> root
-            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 1 problem.",
+            <> "/standards_baseline: the run did not compare 1 problem with the baseline, because it cannot read the baseline. It does not show the problems: correct the baseline, and run again\n\nOff: Lint.NoPanic\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: no problems.",
           errors: "",
         ))
         |> or_fail_with("Expected the folder error")

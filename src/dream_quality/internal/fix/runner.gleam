@@ -7,6 +7,7 @@ import dream_quality.{
   type Edit, type FileOutcome, type LintReport, type Problem, type ProblemFix,
   Safe, Unsafe,
 }
+import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/internal/fix/edits.{apply_edits}
 import dream_quality/internal/fix/paths.{
   resolve_config_paths, resolve_manifest_paths,
@@ -361,7 +362,7 @@ fn copy_entry(
   root root: String,
   copy copy: String,
 ) -> Result(Nil, FixError) {
-  let from = root <> "/" <> entry
+  let from = join_root(root, entry)
   let to = copy <> "/" <> entry
   let copied = case is_directory(from) |> result.unwrap(False) {
     True -> copy_directory(at: from, to:)
@@ -983,7 +984,7 @@ fn has_changed_after_copy(
   rounds rounds: Rounds,
   path path: String,
 ) -> Bool {
-  result.replace_error(read(run.root <> "/" <> path), Nil)
+  result.replace_error(read(join_root(run.root, path)), Nil)
   != get(rounds.originals, path)
 }
 
@@ -1001,7 +1002,7 @@ fn write_all(run: FixRun, paths: List(String)) -> Result(Nil, FixError) {
 }
 
 fn get_beside_path(run: FixRun, path: String) -> String {
-  run.root <> "/" <> path <> ".fix"
+  join_root(run.root, path <> ".fix")
 }
 
 fn write_beside(run: FixRun, path: String) -> Result(Nil, FixError) {
@@ -1010,7 +1011,7 @@ fn write_beside(run: FixRun, path: String) -> Result(Nil, FixError) {
 }
 
 fn put_in_place(run: FixRun, path: String) -> Result(Nil, FixError) {
-  rename(at: get_beside_path(run, path), to: run.root <> "/" <> path)
+  rename(at: get_beside_path(run, path), to: join_root(run.root, path))
   |> result.replace_error(FileFailed(path))
 }
 

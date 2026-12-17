@@ -8,6 +8,8 @@ import dream_quality/internal/document/standards_document.{
   create_document_part, create_marked_file, create_short_part, end_marker,
   replace_part, start_marker,
 }
+import dream_quality/internal/files/line_ends.{is_same_text}
+import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/result.{
   type Diagnostic, type DocumentState, Diagnostic, DocumentOutOfDate,
   DocumentUpToDate, DocumentWritten,
@@ -109,7 +111,7 @@ fn write_document(
   document: Document,
   root: String,
 ) -> Result(DocumentState, Diagnostic) {
-  write_at(document, full_path: root <> "/" <> document.path)
+  write_at(document, full_path: join_root(root, document.path))
 }
 
 fn write_at(
@@ -130,9 +132,22 @@ fn update_text(
   full_path full_path: String,
 ) -> Result(DocumentState, Diagnostic) {
   case replace_part(text, document.part) {
-    Ok(new) if new == text -> Ok(DocumentUpToDate(path: document.path))
-    Ok(new) -> save_text(document, text: new, full_path:)
+    Ok(new) -> save_changed_text(document, text:, new:, full_path:)
     Error(error) -> Error(create_marker_diagnostic(document, error))
+  }
+}
+
+/// A text whose only difference is its line ends is up to date, so a
+/// file that Git wrote with `\r\n` stays as it is.
+fn save_changed_text(
+  document: Document,
+  text text: String,
+  new new: String,
+  full_path full_path: String,
+) -> Result(DocumentState, Diagnostic) {
+  case is_same_text(new, text) {
+    True -> Ok(DocumentUpToDate(path: document.path))
+    False -> save_text(document, text: new, full_path:)
   }
 }
 

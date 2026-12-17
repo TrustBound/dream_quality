@@ -1,7 +1,7 @@
 import dream_quality/result.{
-  type DocumentState, type RunResult, DocumentKept, DocumentOutOfDate,
-  DocumentUpToDate, DocumentWritten, create_run_result, get_document_states,
-  set_document_states,
+  type DocumentState, type RunResult, DocumentConflicted, DocumentKept,
+  DocumentOutOfDate, DocumentUpToDate, DocumentWritten, create_run_result,
+  get_document_states, set_document_states,
 }
 import gleam/list.{map}
 
@@ -25,5 +25,6 @@ fn describe_document(state: DocumentState) -> String {
     DocumentUpToDate(path:) -> path <> " is up to date"
     DocumentKept(path:) -> path <> " was not changed"
     DocumentOutOfDate(path:) -> path <> " is out of date"
+    DocumentConflicted(path:) -> path <> " has conflict signs"
   }
 }

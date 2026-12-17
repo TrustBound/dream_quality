@@ -118,7 +118,7 @@ pub fn compare_for_check(
       accepted: now.lines,
     ))
   CheckComparison(
-    failing: map(failing, add_check_counts(_, now:)),
+    failing: map(failing, add_check_counts(_, now:, before:)),
     recorded: map(recorded, get_problem),
     old: map(old, get_problem),
     stale: to_list(now.lines)
@@ -228,9 +228,13 @@ fn is_new_problem(
 /// A problem that fails says how many problems its place has, and how many
 /// lines. When the lines are enough, they are old lines that do not cover
 /// a problem that came back.
-fn add_check_counts(placed: Placed, now now: Counts) -> Problem {
+fn add_check_counts(
+  placed: Placed,
+  now now: Counts,
+  before before: Counts,
+) -> Problem {
   case is_covered(placed, problems: now.problems, accepted: now.lines) {
-    False -> add_counts(placed, problems: now.problems, accepted: now.lines)
+    False -> add_removed_line_note(placed, now:, before:)
     True ->
       Problem(
         ..placed.problem,
@@ -242,7 +246,34 @@ fn add_check_counts(placed: Placed, now now: Counts) -> Problem {
   }
 }
 
-/// The branch added more problems to the place than lines.
+/// A problem with no line says how many problems and lines its place has.
+/// When the start of the branch had more lines for the place, it also says
+/// that this branch removed the line.
+fn add_removed_line_note(
+  placed: Placed,
+  now now: Counts,
+  before before: Counts,
+) -> Problem {
+  let counted = add_counts(placed, problems: now.problems, accepted: now.lines)
+  let key = get_key(placed)
+  case get_count(before.lines, key) > get_count(now.lines, key) {
+    False -> counted
+    True ->
+      Problem(
+        ..counted,
+        message: counted.message
+          <> " (the baseline at the start of this branch has a line for "
+          <> format_place(placed.place)
+          <> ", and this branch removed it)",
+      )
+  }
+}
+
+/// The branch added more problems to the place than lines, or the place
+/// has more problems with no line than at the start of the branch. The
+/// second case is a line that the branch removed while its problem
+/// stayed: the commit where the branch began has the line, so the problem
+/// is not from before the branch.
 fn is_added_in_branch(
   key: Key,
   now now: Counts,
@@ -251,6 +282,12 @@ fn is_added_in_branch(
   let added = get_count(now.problems, key) - get_count(before.problems, key)
   let recorded = get_count(now.lines, key) - get_count(before.lines, key)
   max(0, added) - max(0, recorded) > 0
+  || get_uncovered(key, now) > get_uncovered(key, before)
+}
+
+/// The number of problems of a place that have no line.
+fn get_uncovered(key: Key, counts: Counts) -> Int {
+  max(0, get_count(counts.problems, key) - get_count(counts.lines, key))
 }
 
 /// A place with more lines than problems. The lines are old because of

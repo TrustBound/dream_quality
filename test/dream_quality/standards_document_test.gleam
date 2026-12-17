@@ -8,7 +8,9 @@ import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   DocumentedStandards, PlainDocumentedStandards, run_in_vm,
 }
-import fixtures/init_folders.{read_output, read_text, set_read_only}
+import fixtures/init_folders.{
+  read_output, read_text, set_read_only, set_windows_line_ends,
+}
 import fixtures/packages.{create_package_with}
 import simplifile.{is_file}
 import snippets/rules/documented_standards.{get_documented_standards}
@@ -141,6 +143,66 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected both files to be up to date")
       }),
 
+      it(
+        "says that the files are up to date when only their line ends differ",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("doc-crlf", [
+              #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+              #(
+                "test/shop_test.gleam",
+                "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+              ),
+            ])
+          let _ =
+            run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+          set_windows_line_ends(root <> "/STANDARDS.md")
+          set_windows_line_ends(root <> "/STANDARDS_SHORT.md")
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+
+          // Assert
+          outcome.output
+          |> should
+          |> be_equal(
+            "Off: Lint.NoPanic\nNo problems. STANDARDS.md is up to date. STANDARDS_SHORT.md is up to date.",
+          )
+          |> or_fail_with("Expected both files to be up to date")
+        },
+      ),
+      it(
+        "keeps the line ends of a file whose only difference is its line ends",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("doc-crlf-kept", [
+              #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+              #(
+                "test/shop_test.gleam",
+                "pub fn get_total_test() -> Nil {\n  Nil\n}\n",
+              ),
+            ])
+          let _ =
+            run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+          set_windows_line_ends(root <> "/STANDARDS.md")
+          set_windows_line_ends(root <> "/STANDARDS_SHORT.md")
+
+          let before = read_text(root <> "/STANDARDS_SHORT.md")
+
+          // Act
+          let _ =
+            run_in_vm(arguments: [], standards: DocumentedStandards(root:))
+
+          // Assert
+          read_text(root <> "/STANDARDS_SHORT.md")
+          |> should
+          |> be_equal(before)
+          |> or_fail_with("Expected the file to keep its line ends")
+        },
+      ),
       it("writes a file again when a rule changes", fn() {
         // Arrange
         let root =
