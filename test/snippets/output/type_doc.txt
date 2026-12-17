@@ -1,0 +1,4 @@
+Docs.TypeDoc, 1 error
+src/type_doc.gleam:9:1: [Docs.TypeDoc] the public type Price has no doc comment: add one that says what it holds
+
+1 problem.

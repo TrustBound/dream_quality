@@ -1,0 +1,667 @@
+//// Optional rules about modules and their imports: the order of the parts
+//// of a file, a name that is both a module and a folder, the folders under
+//// `internal/`, needless module names, and forbidden imports.
+//// No rule is on until a team adds it to its standards.
+
+import dream_quality.{
+  type File, type Files, type Finding, type Rule, type Settings,
+  type TextsSetting, AllFiles, OnModules, Source, create_finding,
+  create_line_finding, create_rule, create_texts_setting, get_files, get_kind,
+  get_module_name, get_source, get_syntax, get_texts, set_allowed_inputs,
+  set_input, set_texts,
+}
+import dream_quality/internal/byte.{get_line_number}
+import dream_quality/internal/glob.{is_match}
+import dream_quality/internal/syntax/calls.{get_last_segment}
+import dream_quality/internal/syntax/names.{
+  type Name, get_assignment_text, walk_bound_names, walk_defined_names,
+}
+import glance.{
+  type Constant, type CustomType, type Definition, type Function, type Import,
+  type Module, type Span, type TypeAlias, type UnqualifiedImport, Public, Span,
+}
+import gleam/dict.{type Dict}
+import gleam/int.{to_string}
+import gleam/list.{
+  any, append, contains, filter, filter_map, flatten, index_map, key_find, map,
+  sort,
+}
+import gleam/option.{type Option, None, Some}
+import gleam/order
+import gleam/result
+import gleam/set.{type Set}
+import gleam/string
+import glexer
+import glexer/token.{type Token}
+
+/// A part of a file, for `order_in_file`.
+pub type FilePart {
+  /// The `import` lines.
+  Imports
+  /// The custom types and the type aliases.
+  Types
+  /// The constants.
+  Constants
+  /// The functions with `pub`.
+  PublicFunctions
+  /// The functions without `pub`.
+  PrivateFunctions
+}
+
+/// Makes the rule `Modules.Order`: the parts of a file come in the order
+/// `order`.
+///
+/// Returns the rule with the setting `order`. A part that is not in the
+/// list can be anywhere. The rule reports each definition that comes after
+/// a definition of a part that the list puts later.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/order_in_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/modules.{
+///   Imports, PrivateFunctions, PublicFunctions, Types, order_in_file,
+/// }
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Modules.Order`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(
+///     order_in_file(order: [Imports, Types, PublicFunctions, PrivateFunctions]),
+///   )
+/// }
+/// ```
+pub fn order_in_file(order order: List(FilePart)) -> Rule {
+  create_rule(
+    name: "Modules.Order",
+    description: "The parts of a file come in the agreed order.",
+    check: OnModules(find_order_problems),
+  )
+  |> set_texts(order_setting(), map(order, format_part_key))
+}
+
+fn order_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "order",
+    description: "The parts of a file, in their order.",
+    default: [],
+  )
+}
+
+fn format_part_key(part: FilePart) -> String {
+  case part {
+    Imports -> "imports"
+    Types -> "types"
+    Constants -> "constants"
+    PublicFunctions -> "public_functions"
+    PrivateFunctions -> "private_functions"
+  }
+}
+
+fn format_part_name(part: FilePart) -> String {
+  case part {
+    Imports -> "an import"
+    Types -> "a type"
+    Constants -> "a constant"
+    PublicFunctions -> "a public function"
+    PrivateFunctions -> "a private function"
+  }
+}
+
+fn find_order_problems(files: Files, settings: Settings) -> List(Finding) {
+  let keys = get_texts(settings, order_setting())
+  list.flat_map(get_files(files), find_order_problems_in_file(_, keys))
+}
+
+/// One definition of a file: where it starts, its part and the rank of the
+/// part in the order.
+type Item {
+  Item(span: Span, part: FilePart, rank: Int)
+}
+
+fn find_order_problems_in_file(
+  file: File,
+  keys: List(String),
+) -> List(Finding) {
+  let ranks = index_map(keys, pair_key_rank)
+  get_syntax(file)
+  |> get_parts
+  |> filter_map(create_item(_, ranks))
+  |> sort(compare_items)
+  |> walk_items(file, latest: Error(Nil))
+}
+
+fn pair_key_rank(key: String, rank: Int) -> #(String, Int) {
+  #(key, rank)
+}
+
+fn get_parts(module: Module) -> List(#(Span, FilePart)) {
+  flatten([
+    map(module.imports, get_import_part),
+    map(module.custom_types, get_custom_type_part),
+    map(module.type_aliases, get_type_alias_part),
+    map(module.constants, get_constant_part),
+    map(module.functions, get_function_part),
+  ])
+}
+
+fn get_import_part(definition: Definition(Import)) -> #(Span, FilePart) {
+  #(definition.definition.location, Imports)
+}
+
+fn get_custom_type_part(
+  definition: Definition(CustomType),
+) -> #(Span, FilePart) {
+  #(definition.definition.location, Types)
+}
+
+fn get_type_alias_part(definition: Definition(TypeAlias)) -> #(Span, FilePart) {
+  #(definition.definition.location, Types)
+}
+
+fn get_constant_part(definition: Definition(Constant)) -> #(Span, FilePart) {
+  #(definition.definition.location, Constants)
+}
+
+fn get_function_part(definition: Definition(Function)) -> #(Span, FilePart) {
+  case definition.definition.publicity {
+    Public -> #(definition.definition.location, PublicFunctions)
+    _ -> #(definition.definition.location, PrivateFunctions)
+  }
+}
+
+fn create_item(
+  part: #(Span, FilePart),
+  ranks: List(#(String, Int)),
+) -> Result(Item, Nil) {
+  key_find(ranks, format_part_key(part.1))
+  |> result_map_item(part)
+}
+
+fn result_map_item(
+  rank: Result(Int, Nil),
+  part: #(Span, FilePart),
+) -> Result(Item, Nil) {
+  case rank {
+    Ok(rank) -> Ok(Item(span: part.0, part: part.1, rank:))
+    Error(Nil) -> Error(Nil)
+  }
+}
+
+fn compare_items(a: Item, b: Item) -> order.Order {
+  int.compare(a.span.start, b.span.start)
+}
+
+/// Walks the items in source order and keeps the item with the highest
+/// rank so far. An item with a lower rank comes too late.
+fn walk_items(
+  items: List(Item),
+  file: File,
+  latest latest: Result(Item, Nil),
+) -> List(Finding) {
+  case items, latest {
+    [], _ -> []
+    [item, ..rest], Ok(highest) if item.rank < highest.rank -> [
+      create_order_finding(file, item, highest),
+      ..walk_items(rest, file, latest:)
+    ]
+    [item, ..rest], _ -> walk_items(rest, file, latest: Ok(item))
+  }
+}
+
+fn create_order_finding(
+  file: File,
+  item: Item,
+  highest highest: Item,
+) -> Finding {
+  let line = get_line_number(get_source(file), highest.span.start)
+  create_finding(
+    file,
+    at: item.span,
+    message: "this is "
+      <> format_part_name(item.part)
+      <> ", and it comes after "
+      <> format_part_name(highest.part)
+      <> " at line "
+      <> to_string(line)
+      <> ": move it up, to the other parts of its kind",
+  )
+}
+
+/// Makes the rule `Modules.NoModuleAndFolder`: no name is both a public
+/// module and a folder of public modules, as `app/http.gleam` and
+/// `app/http/`.
+///
+/// Returns the rule. It has no setting. It reads all modules of `src`
+/// together, so its input is always all files. A module under
+/// `<package>/internal/` is hidden. The main module of the package, such
+/// as `app` with the folder `app/`, gets no report.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_module_and_folder.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/modules.{no_module_and_folder}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Modules.NoModuleAndFolder`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_module_and_folder())
+/// }
+/// ```
+pub fn no_module_and_folder() -> Rule {
+  create_rule(
+    name: "Modules.NoModuleAndFolder",
+    description: "No name is both a public module and a public folder.",
+    check: OnModules(find_modules_and_folders),
+  )
+  |> set_input(AllFiles)
+  |> set_allowed_inputs([AllFiles])
+}
+
+fn find_modules_and_folders(
+  files: Files,
+  _settings: Settings,
+) -> List(Finding) {
+  let public =
+    files
+    |> get_files
+    |> filter(is_public_source)
+  let names = map(public, get_module_name)
+  filter_map(public, find_module_and_folder(_, names))
+}
+
+fn is_public_source(file: File) -> Bool {
+  get_kind(file) == Source
+  && case string.split(get_module_name(file), "/") {
+    [_, "internal", ..] -> False
+    _ -> True
+  }
+}
+
+fn find_module_and_folder(
+  file: File,
+  names: List(String),
+) -> Result(Finding, Nil) {
+  let name = get_module_name(file)
+  case string.contains(name, "/") && any(names, is_inside(_, name)) {
+    True ->
+      Ok(create_line_finding(
+        file,
+        line: 1,
+        message: name
+          <> " is a public module, and "
+          <> name
+          <> "/ is a folder of public modules: give the module or the folder another name",
+      ))
+    False -> Error(Nil)
+  }
+}
+
+fn is_inside(other: String, folder: String) -> Bool {
+  string.starts_with(other, folder <> "/")
+}
+
+/// Makes the rule `Modules.InternalFolders`: a module under
+/// `<package>/internal/` is in a folder of its job, as
+/// `app/internal/codec/array`, not directly in `internal/`.
+///
+/// Returns the rule. It has no setting.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/internal_folders.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/modules.{internal_folders}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Modules.InternalFolders`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(internal_folders())
+/// }
+/// ```
+pub fn internal_folders() -> Rule {
+  create_rule(
+    name: "Modules.InternalFolders",
+    description: "A hidden module is in the folder of its job.",
+    check: OnModules(find_modules_directly_in_internal),
+  )
+}
+
+fn find_modules_directly_in_internal(
+  files: Files,
+  _settings: Settings,
+) -> List(Finding) {
+  files
+  |> get_files
+  |> filter_map(find_module_directly_in_internal)
+}
+
+fn find_module_directly_in_internal(file: File) -> Result(Finding, Nil) {
+  case get_kind(file), string.split(get_module_name(file), "/") {
+    Source, [package, "internal", name] ->
+      Ok(create_line_finding(
+        file,
+        line: 1,
+        message: package
+          <> "/internal/"
+          <> name
+          <> " is directly in internal/: move it into the folder of its job, as "
+          <> package
+          <> "/internal/<job>/"
+          <> name,
+      ))
+    _, _ -> Error(Nil)
+  }
+}
+
+/// Makes the rule `Imports.NoNeedlessQualification`: a name from another
+/// module is written without the module name when nothing clashes.
+///
+/// Returns the rule. It has no setting. It reports `list.map` when no
+/// other name `map` could be meant. When a name of the module, such as a
+/// variable `list`, hides a module name, the rule skips that module. These names clash: each name that the
+/// module gives anywhere (a function, a constant, a type, a constructor, a
+/// field, a label, a parameter, a variable), each name that an import
+/// gives, each module name, the names that Gleam always has, such as `Ok`
+/// and `Int`, and the same name from another module.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_needless_qualification.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/modules.{no_needless_qualification}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Imports.NoNeedlessQualification`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_needless_qualification())
+/// }
+/// ```
+pub fn no_needless_qualification() -> Rule {
+  create_rule(
+    name: "Imports.NoNeedlessQualification",
+    description: "A name is qualified only when it clashes.",
+    check: OnModules(find_needless_qualifications),
+  )
+}
+
+/// A name written with the name of a module, as `list.map`.
+type QualifiedName {
+  QualifiedName(alias: String, name: String, at: Span)
+}
+
+fn find_needless_qualifications(
+  files: Files,
+  _settings: Settings,
+) -> List(Finding) {
+  list.flat_map(get_files(files), find_needless_qualifications_in_file)
+}
+
+fn find_needless_qualifications_in_file(file: File) -> List(Finding) {
+  let module = get_syntax(file)
+  let bound = map(walk_bound_names(module), get_name_text)
+  let given = append(bound, map(walk_defined_names(module), get_name_text))
+  let values =
+    flatten([
+      bound,
+      map(module.functions, get_function_name),
+      map(module.constants, get_constant_name),
+    ])
+  let modules =
+    module.imports
+    |> map(get_import_alias)
+    |> filter(is_not_hidden(_, values))
+  let taken =
+    set.from_list(
+      flatten([
+        given,
+        list.flat_map(module.imports, get_unqualified_names),
+        map(modules, get_alias_text),
+        prelude_names,
+      ]),
+    )
+  let qualified =
+    get_source(file)
+    |> walk_qualified_names
+    |> filter(is_module_alias(_, modules))
+  let aliases = list.fold(qualified, dict.new(), add_alias)
+  qualified
+  |> filter(is_free(_, taken:, aliases:))
+  |> map(create_qualification_finding(file, _, modules))
+}
+
+/// Adds the module name of a qualified name to the module names of its
+/// name.
+fn add_alias(
+  aliases: Dict(String, Set(String)),
+  qualified: QualifiedName,
+) -> Dict(String, Set(String)) {
+  dict.upsert(aliases, qualified.name, add_to_aliases(_, qualified.alias))
+}
+
+fn add_to_aliases(found: Option(Set(String)), alias: String) -> Set(String) {
+  case found {
+    Some(aliases) -> set.insert(aliases, alias)
+    None -> set.from_list([alias])
+  }
+}
+
+/// The names that each Gleam module has without an import.
+const prelude_names = [
+  "Ok", "Error", "True", "False", "Nil", "Int", "Float", "String", "Bool",
+  "List", "Result", "BitArray", "UtfCodepoint",
+]
+
+fn get_import_alias(definition: Definition(Import)) -> #(String, String) {
+  let import_ = definition.definition
+  case import_.alias {
+    Some(alias) -> #(get_assignment_text(alias), import_.module)
+    None -> #(get_last_segment(import_.module), import_.module)
+  }
+}
+
+fn get_function_name(definition: Definition(Function)) -> String {
+  definition.definition.name
+}
+
+fn get_constant_name(definition: Definition(Constant)) -> String {
+  definition.definition.name
+}
+
+/// Whether no value of the module hides the module name. A variable with the
+/// name of a module makes `name.x` a field of the variable.
+fn is_not_hidden(alias: #(String, String), values: List(String)) -> Bool {
+  !contains(values, alias.0)
+}
+
+fn get_alias_text(alias: #(String, String)) -> String {
+  alias.0
+}
+
+fn get_name_text(name: Name) -> String {
+  name.text
+}
+
+fn get_unqualified_names(definition: Definition(Import)) -> List(String) {
+  let import_ = definition.definition
+  map(
+    append(import_.unqualified_types, import_.unqualified_values),
+    get_unqualified_name,
+  )
+}
+
+fn get_unqualified_name(item: UnqualifiedImport) -> String {
+  option.unwrap(item.alias, item.name)
+}
+
+/// Each `a.b` of the source in which `a` is a name that no dot comes
+/// before. It reads the tokens, so it finds the names in patterns, guards
+/// and types too.
+fn walk_qualified_names(source: String) -> List(QualifiedName) {
+  source
+  |> glexer.new
+  |> glexer.discard_whitespace
+  |> glexer.discard_comments
+  |> glexer.lex
+  |> walk_tokens(after_dot: False, found: [])
+}
+
+fn walk_tokens(
+  tokens: List(#(Token, glexer.Position)),
+  after_dot after_dot: Bool,
+  found found: List(QualifiedName),
+) -> List(QualifiedName) {
+  case tokens {
+    [#(token.Name(alias), position), #(token.Dot, _), #(next, end), ..rest]
+      if !after_dot
+    ->
+      walk_tokens(
+        rest,
+        after_dot: False,
+        found: append(
+          create_qualified_name(alias, next, start: position, end:),
+          found,
+        ),
+      )
+    [#(token.Dot, _), ..rest] -> walk_tokens(rest, after_dot: True, found:)
+    [_, ..rest] -> walk_tokens(rest, after_dot: False, found:)
+    [] -> list.reverse(found)
+  }
+}
+
+/// The qualified name, or an empty list when the token after the dot is no
+/// name, as in the import `gleam/list.{map}`.
+fn create_qualified_name(
+  alias: String,
+  next: Token,
+  start start: glexer.Position,
+  end end: glexer.Position,
+) -> List(QualifiedName) {
+  case next {
+    token.Name(name) | token.UpperName(name) -> [
+      QualifiedName(
+        alias:,
+        name:,
+        at: Span(
+          start: start.byte_offset,
+          end: end.byte_offset + string.length(name),
+        ),
+      ),
+    ]
+    _ -> []
+  }
+}
+
+fn is_module_alias(
+  qualified: QualifiedName,
+  modules: List(#(String, String)),
+) -> Bool {
+  key_find(modules, qualified.alias) |> result.is_ok
+}
+
+/// Whether nothing else has the name: no taken name, and no use of the
+/// same name through another module.
+fn is_free(
+  qualified: QualifiedName,
+  taken taken: Set(String),
+  aliases aliases: Dict(String, Set(String)),
+) -> Bool {
+  !set.contains(taken, qualified.name)
+  && dict.get(aliases, qualified.name) == Ok(set.from_list([qualified.alias]))
+}
+
+fn create_qualification_finding(
+  file: File,
+  qualified: QualifiedName,
+  modules modules: List(#(String, String)),
+) -> Finding {
+  let module = key_find(modules, qualified.alias) |> result.unwrap("")
+  create_finding(
+    file,
+    at: qualified.at,
+    message: qualified.alias
+      <> "."
+      <> qualified.name
+      <> " clashes with no other name: add "
+      <> qualified.name
+      <> " to the import of "
+      <> module
+      <> ", and write "
+      <> qualified.name,
+  )
+}
+
+/// Makes the rule `Imports.Forbidden`: the files import no module that
+/// matches a pattern of `modules`.
+///
+/// Returns the rule with the setting `modules`: patterns of module names,
+/// in which `*` stands for one part of the name and `**` for any number
+/// of parts, as `*/internal/**`. Give the rule an include to say which
+/// files it checks, as the tests.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/forbidden_imports.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{set_include}
+/// import dream_quality/rules/modules.{forbidden_imports}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Imports.Forbidden`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(
+///     forbidden_imports(modules: ["*/internal/**"]) |> set_include(["test/**"]),
+///   )
+/// }
+/// ```
+pub fn forbidden_imports(modules modules: List(String)) -> Rule {
+  create_rule(
+    name: "Imports.Forbidden",
+    description: "The files import no forbidden module.",
+    check: OnModules(find_forbidden_imports),
+  )
+  |> set_texts(modules_setting(), modules)
+}
+
+fn modules_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "modules",
+    description: "The patterns of the modules that no file may import.",
+    default: [],
+  )
+}
+
+fn find_forbidden_imports(files: Files, settings: Settings) -> List(Finding) {
+  let patterns = get_texts(settings, modules_setting())
+  list.flat_map(get_files(files), find_forbidden_imports_in_file(_, patterns))
+}
+
+fn find_forbidden_imports_in_file(
+  file: File,
+  patterns: List(String),
+) -> List(Finding) {
+  get_syntax(file).imports
+  |> filter(is_forbidden(_, patterns))
+  |> map(create_import_finding(file, _))
+}
+
+fn is_forbidden(
+  definition: Definition(Import),
+  patterns: List(String),
+) -> Bool {
+  any(patterns, is_match(_, definition.definition.module))
+}
+
+fn create_import_finding(
+  file: File,
+  definition: Definition(Import),
+) -> Finding {
+  create_finding(
+    file,
+    at: definition.definition.location,
+    message: "this file imports "
+      <> definition.definition.module
+      <> ", which your standards forbid here: use a module that it may import",
+  )
+}

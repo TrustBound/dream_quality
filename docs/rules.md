@@ -35,6 +35,17 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Naming.BannedFirstWords`](#namingbannedfirstwords) | A function name that starts with a word on the list `words` | `words`, the words in lower case |
 | [`Naming.NoGetFromStorage`](#namingnogetfromstorage) | A `get_` function that calls a function on the list `storage` | `storage`, the functions and the modules |
 | [`Naming.MaxWords`](#namingmaxwords) | A name with more than `max_words` words | `max_words`, 1 or more |
+| [`Docs.ModuleDoc`](#docsmoduledoc) | A module in `src` with no `////` comment | None |
+| [`Docs.FunctionDoc`](#docsfunctiondoc) | A public function in `src` with no doc comment | None |
+| [`Docs.TypeDoc`](#docstypedoc) | A public type or type alias in `src` with no doc comment | None |
+| [`Docs.ConstructorDoc`](#docsconstructordoc) | A constructor of a public type in `src` with no doc comment | None |
+| [`Docs.ConstantDoc`](#docsconstantdoc) | A public constant in `src` with no doc comment | None |
+| [`Docs.FunctionExample`](#docsfunctionexample) | A public function in `src` whose doc comment has no Gleam block | None |
+| [`Modules.Order`](#modulesorder) | A part of a file that comes after a part that the list `order` puts later | `order`, the parts of a file |
+| [`Modules.NoModuleAndFolder`](#modulesnomoduleandfolder) | A name that is a public module and also a folder of public modules | None |
+| [`Modules.InternalFolders`](#modulesinternalfolders) | A module directly in `<package>/internal/` | None |
+| [`Imports.NoNeedlessQualification`](#importsnoneedlessqualification) | A name written with its module, as `list.map`, when no other name clashes | None |
+| [`Imports.Forbidden`](#importsforbidden) | An import of a module that matches a pattern of `modules` | `modules`, patterns of module names |
 
 These four rules are on from the start. Each one reports a `nolint` comment that a reviewer cannot trust:
 
@@ -1262,6 +1273,366 @@ src/name_words.gleam:2:1: [Naming.MaxWords] get_order_total_price has 4 words, t
 The rule splits names into words as `Naming.BannedWords` does, and checks the same names.
 
 Your team picks the number.
+
+## Docs.ModuleDoc
+
+- **Turn it on when** each module of your package is for other people to read.
+- **Leave it off when** the package is an app that nobody imports.
+- **Add it:** `module_doc()`, from `dream_quality/rules/docs`
+
+### A module with no module comment <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/module_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Gets the total of a cart.
+pub fn get_total(prices: List(Int)) -> Int {
+  case prices {
+    [] -> 0
+    [price, ..rest] -> price + get_total(rest)
+  }
+}
+```
+
+### The report for the module <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/module_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Docs.ModuleDoc, 1 error
+src/module_doc.gleam:1:1: [Docs.ModuleDoc] this module has no //// comment: add one that says what the module is for
+
+1 problem.
+```
+
+The report is on line 1. Add a `////` comment that says what the module is for. The rule checks each module in `src`, also a hidden one under `internal/`.
+
+## Docs.FunctionDoc
+
+- **Turn it on when** other people use your functions from the docs.
+- **Leave it off when** the package is an app that nobody imports.
+- **Add it:** `function_doc()`, from `dream_quality/rules/docs`
+
+### A function with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/function_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+//// The prices of a cart.
+
+/// Gets the total of a cart.
+pub fn get_total(prices: List(Int)) -> Int {
+  case prices {
+    [] -> 0
+    [price, ..rest] -> price + get_total(rest)
+  }
+}
+
+// Flagged: a plain comment is not a doc comment.
+pub fn get_count(prices: List(Int)) -> Int {
+  case prices {
+    [] -> 0
+    [_, ..rest] -> 1 + get_count(rest)
+  }
+}
+```
+
+### The report for the function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/function_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Docs.FunctionDoc, 1 error
+src/function_doc.gleam:12:1: [Docs.FunctionDoc] the public function get_count has no doc comment: add one that says what it does and what it returns
+
+1 problem.
+```
+
+A doc comment is the `///` lines before the function, after the definition before it. A `//` comment does not count. The rule skips private functions, and the modules under `<package>/internal/`, which Gleam hides from users.
+
+## Docs.TypeDoc
+
+- **Turn it on when** other people use your types from the docs.
+- **Leave it off when** the package is an app that nobody imports.
+- **Add it:** `type_doc()`, from `dream_quality/rules/docs`
+
+### A type with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/type_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+//// The carts of a shop.
+
+/// A cart and its prices.
+pub type Cart {
+  /// A cart that is not paid yet.
+  Cart(prices: List(Int))
+}
+
+pub type Price =
+  Int
+```
+
+### The report for the type <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/type_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Docs.TypeDoc, 1 error
+src/type_doc.gleam:9:1: [Docs.TypeDoc] the public type Price has no doc comment: add one that says what it holds
+
+1 problem.
+```
+
+The rule checks custom types, opaque types and type aliases. It skips private types, and the modules under `<package>/internal/`.
+
+## Docs.ConstructorDoc
+
+- **Turn it on when** your users build and match your types, and need to know when each constructor applies.
+- **Leave it off when** the names of the constructors say all that a user needs.
+- **Add it:** `constructor_doc()`, from `dream_quality/rules/docs`
+
+### A constructor with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/constructor_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+//// The states of an order.
+
+/// Where an order is.
+pub type State {
+  /// The shop has the order, and nobody paid yet.
+  Open
+  Paid(on: String)
+}
+```
+
+### The report for the constructor <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/constructor_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Docs.ConstructorDoc, 1 error
+src/constructor_doc.gleam:4:1: [Docs.ConstructorDoc] the constructor Paid has no doc comment: add one that says when it is used
+
+1 problem.
+```
+
+A doc comment on a field is inside the constructor, so it does not count for the constructor. The rule skips an opaque type, because nobody outside the module sees its constructors.
+
+## Docs.ConstantDoc
+
+- **Turn it on when** other people use your constants from the docs.
+- **Leave it off when** the package is an app that nobody imports.
+- **Add it:** `constant_doc()`, from `dream_quality/rules/docs`
+
+### A constant with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/constant_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+//// The taxes of a shop.
+
+/// The tax on food, in percent.
+pub const food_tax = 7
+
+pub const book_tax = 5
+```
+
+### The report for the constant <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/constant_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Docs.ConstantDoc, 1 error
+src/constant_doc.gleam:6:1: [Docs.ConstantDoc] the public constant book_tax has no doc comment: add one that says what it is
+
+1 problem.
+```
+
+The rule skips private constants, and the modules under `<package>/internal/`.
+
+## Docs.FunctionExample
+
+- **Turn it on when** your team shows each function at work in its docs, with a block of Gleam code.
+- **Leave it off when** your docs explain the functions in words, and the tests show the use.
+- **Add it:** `function_example()`, from `dream_quality/rules/docs`
+
+### A doc comment with no example <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/function_example.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+//// The prices of a cart.
+
+/// Gets the total of a cart. The comment has no Gleam block.
+pub fn get_total(prices: List(Int)) -> Int {
+  case prices {
+    [] -> 0
+    [price, ..rest] -> price + get_total(rest)
+  }
+}
+```
+
+### The report for the example <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/function_example.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Docs.FunctionExample, 1 error
+src/function_example.gleam:4:1: [Docs.FunctionExample] the doc comment of get_total has no Gleam example: add one with its imports
+
+1 problem.
+```
+
+The doc comment passes when it holds a line that starts a Gleam block, with three backticks and the word `gleam`. A function with no doc comment also has no example, so this rule reports it too. A block of another language does not count.
+
+## Modules.Order
+
+- **Turn it on when** your team wants each file in the same order, so that a reader finds the public functions in one place.
+- **Leave it off when** your team keeps each private function next to the public function that uses it.
+- **Add it:** `order_in_file(order: [Imports, Types, PublicFunctions, PrivateFunctions])`, from `dream_quality/rules/modules`
+
+### A part out of order, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/order_in_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/int
+
+/// Flagged: a type after a function.
+pub fn format_total(cart: Cart) -> String {
+  int.to_string(cart.total)
+}
+
+pub type Cart {
+  Cart(total: Int)
+}
+```
+
+### The report for the order <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/order_in_file.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Modules.Order, 1 error
+src/order_in_file.gleam:8:1: [Modules.Order] this is a type, and it comes after a public function at line 4: move it up, to the other parts of its kind
+
+1 problem.
+```
+
+The parts are `Imports`, `Types` (custom types and type aliases), `Constants`, `PublicFunctions` and `PrivateFunctions`. A part that is not on the list can be anywhere. The rule reports each definition that comes after a part that the list puts later.
+
+## Modules.NoModuleAndFolder
+
+- **Turn it on when** your team wants one place for each subject, so that a reader knows where to look.
+- **Leave it off when** your package splits a big module into a module and a folder on purpose.
+- **Add it:** `no_module_and_folder()`, from `dream_quality/rules/modules`
+
+### A module and a folder with the same name: `src/shop/http.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_module_and_folder.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: there is also a folder shop/http/.
+pub fn send(body: String) -> String {
+  body
+}
+```
+
+### A module and a folder with the same name: `src/shop/http/client.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_module_and_folder_client.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// The client of shop/http.
+pub fn create(host: String) -> String {
+  host
+}
+```
+
+### The report for the module and the folder <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_module_and_folder.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Modules.NoModuleAndFolder, 1 error
+src/shop/http.gleam:1:1: [Modules.NoModuleAndFolder] shop/http is a public module, and shop/http/ is a folder of public modules: give the module or the folder another name
+
+1 problem.
+```
+
+The rule reads all modules of `src` at one time, so its input is always all files. The main module of the package, as `shop` with the folder `shop/`, gets no report. A folder that holds only modules under `internal/` gets no report.
+
+## Modules.InternalFolders
+
+- **Turn it on when** your team splits hidden code by its job, as `internal/codec/`.
+- **Leave it off when** your package has a few hidden modules, and a folder for each adds nothing.
+- **Add it:** `internal_folders()`, from `dream_quality/rules/modules`
+
+### A hidden module with no folder of its job <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/internal_folders.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: move it to shop/internal/<job>/codec.
+pub fn encode(price: Int) -> Int {
+  price
+}
+```
+
+### The report for the hidden module <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/internal_folders.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Modules.InternalFolders, 1 error
+src/shop/internal/codec.gleam:1:1: [Modules.InternalFolders] shop/internal/codec is directly in internal/: move it into the folder of its job, as shop/internal/<job>/codec
+
+1 problem.
+```
+
+Only the `internal` folder of the package counts, as in `shop/internal/codec`. A folder named `internal` deeper in the package gets no report.
+
+## Imports.NoNeedlessQualification
+
+- **Turn it on when** your team imports names unqualified, and qualifies a name only on a clash.
+- **Leave it off when** your team writes the module name on purpose, so that each call says where it comes from.
+- **Add it:** `no_needless_qualification()`, from `dream_quality/rules/modules`
+
+### A needless module name and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_needless_qualification.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/dict.{type Dict}
+import gleam/list
+
+/// Flagged: nothing else in the file is named map.
+pub fn double(items: List(Int)) -> List(Int) {
+  list.map(items, twice)
+}
+
+/// Passes: dict.filter and list.filter clash, so both keep the module name.
+pub fn keep_big(
+  items: List(Int),
+  table: Dict(Int, Int),
+) -> #(List(Int), Dict(Int, Int)) {
+  #(list.filter(items, is_big), dict.filter(table, is_big_entry))
+}
+
+fn twice(item: Int) -> Int {
+  item * 2
+}
+
+fn is_big(item: Int) -> Bool {
+  item > 10
+}
+
+fn is_big_entry(key: Int, value: Int) -> Bool {
+  key + value > 10
+}
+```
+
+### The report for the module name <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_needless_qualification.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Imports.NoNeedlessQualification, 1 error
+src/no_needless_qualification.gleam:6:3: [Imports.NoNeedlessQualification] list.map clashes with no other name: add map to the import of gleam/list, and write map
+
+1 problem.
+```
+
+These names clash: each name that the file gives anywhere (a function, a constant, a type, a constructor, a field, a label, a parameter, a variable), each name that an import gives, each module name, the names that Gleam always has, as `Ok` and `Int`, and the same name through another module. The rule takes no risk: a field with the same name also counts as a clash. When a name of the file, such as a variable `list`, hides a module name, `list.size` can be a field of the variable, so the rule skips that module.
+
+## Imports.Forbidden
+
+- **Turn it on when** your team keeps some modules away from some code, as hidden modules away from the tests.
+- **Leave it off when** each module can use each other module.
+- **Add it:** `forbidden_imports(modules: ["*/internal/**"]) |> set_include(["test/**"])`, from `dream_quality/rules/modules`
+
+### A test that imports hidden code <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/forbidden_imports.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import shop/cart
+import shop/internal/codec/price
+
+/// Flagged: the test reaches past the public API.
+pub fn adds_tax_test() -> Bool {
+  cart.get_total([price.decode(100)]) == 120
+}
+```
+
+### The report for the import <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/forbidden_imports.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Imports.Forbidden, 1 error
+test/shop/cart_test.gleam:2:1: [Imports.Forbidden] this file imports shop/internal/codec/price, which your standards forbid here: use a module that it may import
+
+1 problem.
+```
+
+In a pattern, `*` stands for one part of the name and `**` for any number of parts, also none. So `*/internal/**` matches `shop/internal` and `shop/internal/codec/price`. Give the rule an include to say which files it checks. The example is in a text file, because its modules do not exist.
 
 ## Exceptions.NoReason
 

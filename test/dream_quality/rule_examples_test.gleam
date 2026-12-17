@@ -1,11 +1,21 @@
 //// The example of each rule in docs/rules.md gives the report that the
 //// docs show.
 
+import dream_quality.{set_include}
 import dream_quality/rules/code.{
   banned_calls, bool_fields, client_place, few_paths, file_lines, function_lines,
   no_anonymous_logic, no_assert, no_copied_function, no_echo, no_fixed_option,
   no_fixed_text, no_hidden_unused_parameter, no_kept_capture, no_let_assert,
   no_paired_options, no_panic, no_todo,
+}
+import dream_quality/rules/docs.{
+  constant_doc, constructor_doc, function_doc, function_example, module_doc,
+  type_doc,
+}
+import dream_quality/rules/modules.{
+  Imports, PrivateFunctions, PublicFunctions, Types, forbidden_imports,
+  internal_folders, no_module_and_folder, no_needless_qualification,
+  order_in_file,
 }
 import dream_quality/rules/names.{
   banned_first_words, banned_words, name_words, no_get_from_storage,
@@ -445,6 +455,220 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(get_shown_report("name_words", 1))
       |> or_fail_with("Expected name_words.txt with exit code 1")
+    }),
+    it("shows the report of the example of Docs.ModuleDoc", fn() {
+      // Arrange
+      let rule = module_doc()
+
+      // Act
+      let report =
+        get_example_report(
+          "module_doc",
+          files: [#("src/module_doc.gleam", "module_doc.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("module_doc", 1))
+      |> or_fail_with("Expected module_doc.txt with exit code 1")
+    }),
+    it("shows the report of the example of Docs.FunctionDoc", fn() {
+      // Arrange
+      let rule = function_doc()
+
+      // Act
+      let report =
+        get_example_report(
+          "function_doc",
+          files: [#("src/function_doc.gleam", "function_doc.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("function_doc", 1))
+      |> or_fail_with("Expected function_doc.txt with exit code 1")
+    }),
+    it("shows the report of the example of Docs.TypeDoc", fn() {
+      // Arrange
+      let rule = type_doc()
+
+      // Act
+      let report =
+        get_example_report(
+          "type_doc",
+          files: [#("src/type_doc.gleam", "type_doc.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("type_doc", 1))
+      |> or_fail_with("Expected type_doc.txt with exit code 1")
+    }),
+    it("shows the report of the example of Docs.ConstructorDoc", fn() {
+      // Arrange
+      let rule = constructor_doc()
+
+      // Act
+      let report =
+        get_example_report(
+          "constructor_doc",
+          files: [#("src/constructor_doc.gleam", "constructor_doc.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("constructor_doc", 1))
+      |> or_fail_with("Expected constructor_doc.txt with exit code 1")
+    }),
+    it("shows the report of the example of Docs.ConstantDoc", fn() {
+      // Arrange
+      let rule = constant_doc()
+
+      // Act
+      let report =
+        get_example_report(
+          "constant_doc",
+          files: [#("src/constant_doc.gleam", "constant_doc.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("constant_doc", 1))
+      |> or_fail_with("Expected constant_doc.txt with exit code 1")
+    }),
+    it("shows the report of the example of Docs.FunctionExample", fn() {
+      // Arrange
+      let rule = function_example()
+
+      // Act
+      let report =
+        get_example_report(
+          "function_example",
+          files: [#("src/function_example.gleam", "function_example.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("function_example", 1))
+      |> or_fail_with("Expected function_example.txt with exit code 1")
+    }),
+    it("shows the report of the example of Modules.Order", fn() {
+      // Arrange
+      let rule =
+        order_in_file(order: [Imports, Types, PublicFunctions, PrivateFunctions])
+
+      // Act
+      let report =
+        get_example_report(
+          "order_in_file",
+          files: [#("src/order_in_file.gleam", "order_in_file.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("order_in_file", 1))
+      |> or_fail_with("Expected order_in_file.txt with exit code 1")
+    }),
+    it("shows the report of the example of Modules.NoModuleAndFolder", fn() {
+      // Arrange
+      let rule = no_module_and_folder()
+
+      // Act
+      let report =
+        get_example_report(
+          "no_module_and_folder",
+          files: [
+            #("src/shop/http.gleam", "no_module_and_folder.gleam"),
+            #("src/shop/http/client.gleam", "no_module_and_folder_client.gleam"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_module_and_folder", 1))
+      |> or_fail_with("Expected no_module_and_folder.txt with exit code 1")
+    }),
+    it("shows the report of the example of Modules.InternalFolders", fn() {
+      // Arrange
+      let rule = internal_folders()
+
+      // Act
+      let report =
+        get_example_report(
+          "internal_folders",
+          files: [#("src/shop/internal/codec.gleam", "internal_folders.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("internal_folders", 1))
+      |> or_fail_with("Expected internal_folders.txt with exit code 1")
+    }),
+    it(
+      "shows the report of the example of Imports.NoNeedlessQualification",
+      fn() {
+        // Arrange
+        let rule = no_needless_qualification()
+
+        // Act
+        let report =
+          get_example_report(
+            "no_needless_qualification",
+            files: [
+              #(
+                "src/no_needless_qualification.gleam",
+                "no_needless_qualification.gleam",
+              ),
+            ],
+            rule:,
+          )
+
+        // Assert
+        report
+        |> should
+        |> be_equal(get_shown_report("no_needless_qualification", 1))
+        |> or_fail_with(
+          "Expected no_needless_qualification.txt with exit code 1",
+        )
+      },
+    ),
+    it("shows the report of the example of Imports.Forbidden", fn() {
+      // Arrange
+      let rule =
+        forbidden_imports(modules: ["*/internal/**"])
+        |> set_include(["test/**"])
+
+      // Act
+      let report =
+        get_example_report(
+          "forbidden_imports",
+          files: [#("test/shop/cart_test.gleam", "forbidden_imports.gleam.txt")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("forbidden_imports", 1))
+      |> or_fail_with("Expected forbidden_imports.txt with exit code 1")
     }),
   ])
 }
