@@ -13,10 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `dream_quality/types`. The run asks the compiler only when such a rule
   is on, and stops with exit code 2 and the error of the compiler when the
   package does not compile. `check` asks it for the commit where the
-  branch began only when a problem must be judged. The test kit compiles
-  the sample of such a rule. `run_typed_rules_on_package`,
-  `run_typed_rules_on_sources` and `is_types_check` are the same run in
-  the library.
+  branch began only when a problem must be judged. When the code of that
+  commit does not compile, each problem of these rules that has its line
+  counts as old, the other rules compare as before, and the state
+  `DocumentTypesNotCompared` says why; a problem with no line still stops
+  the run with exit code 2. The test kit compiles the sample of such a
+  rule. `is_types_check` says whether a rule reads types.
 - The rules `Api.NoFunctionResult`, `Api.NoTextError`, `Api.NoNilError`,
   `Api.NoHiddenType` and `Api.SharedError`, in `dream_quality/rules/api`.
 - The baseline: `standards.set_baseline` names a folder that holds the

@@ -27,8 +27,8 @@ import dream_quality/result.{
 import dream_quality/standards.{type Standards, get_baseline, get_rules}
 import gleam/dict.{type Dict, from_list, get, keys}
 import gleam/list.{
-  append, contains, drop, filter_map, flatten, fold, length, map, split_while,
-  unique,
+  append, contains, drop, filter, filter_map, flatten, fold, length, map,
+  split_while, unique,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map as map_result, unwrap}
@@ -49,7 +49,7 @@ pub type BaselineMode {
   /// A full run of a branch, with the problems of the same rules at the
   /// commit where the branch began. It judges as `check` does, and writes
   /// the lines of each problem except the old ones that it tells.
-  WriteInBranch(root: String, problems: List(Problem))
+  WriteInBranch(root: String, problems: List(Problem), kept: List(Problem))
   /// Adds the lines of the new and worse problems of one rule, then
   /// compares.
   RecordRule(rule: String)
@@ -60,8 +60,9 @@ pub type BaselineMode {
   CheckStrict
   /// `check` of a branch, with the problems of the same rules at the
   /// commit where the branch began. `root` is the root of the package in
-  /// that commit.
-  CheckBranch(root: String, problems: List(Problem))
+  /// that commit. `kept` are problems of this run that count as old,
+  /// because the start could not be compared for their rules.
+  CheckBranch(root: String, problems: List(Problem), kept: List(Problem))
 }
 
 /// The problems of a run after the comparison with the baseline.
@@ -176,8 +177,8 @@ fn apply_mode(
     WriteWhenRecorded(note:) -> write_when_recorded(run, lines, note:)
     WriteStrict ->
       write_when_recorded(run, lines, note: None) |> set_strict(True)
-    WriteInBranch(root:, problems:) ->
-      write_in_branch(run, lines:, root:, problems:)
+    WriteInBranch(root:, problems:, kept:) ->
+      write_in_branch(run, lines:, root:, problems:, kept:)
     RecordRule(rule:) ->
       write_lines(
         run,
@@ -187,7 +188,8 @@ fn apply_mode(
     CheckOnBaseBranch ->
       check_lines(run, lines:, base: OnBaseBranch, before: [])
     CheckStrict -> check_lines(run, lines:, base: StrictBase, before: [])
-    CheckBranch(root:, problems:) -> check_branch(run, lines:, root:, problems:)
+    CheckBranch(root:, problems:, kept:) ->
+      check_branch(run, lines:, root:, problems:, kept:)
   }
 }
 
@@ -199,10 +201,11 @@ fn check_branch(
   lines lines: Lines,
   root root: String,
   problems problems: List(Problem),
+  kept kept: List(Problem),
 ) -> BaselineOutcome {
   case is_rules_record_current(run) {
     False -> check_lines(run, lines:, base: StrictBase, before: [])
-    True -> check_from_base(run, lines:, root:, problems:)
+    True -> check_from_base(run, lines:, root:, problems:, kept:)
   }
 }
 
@@ -211,6 +214,7 @@ fn check_from_base(
   lines lines: Lines,
   root root: String,
   problems problems: List(Problem),
+  kept kept: List(Problem),
 ) -> BaselineOutcome {
   case read_baseline(join_root(root, run.folder)) {
     Ok(old) ->
@@ -220,6 +224,7 @@ fn check_from_base(
         base: create_branch_base(
           BaselineRun(..run, root:, problems:, exceptions: []),
           old:,
+          kept: filter(lines.placed, is_kept(_, kept)),
         ),
         before: find_conflicted_files(join_root(root, run.folder)),
       )
@@ -230,12 +235,22 @@ fn check_from_base(
 fn create_branch_base(
   run: BaselineRun,
   old old: Dict(String, List(BaselineLine)),
+  kept kept: List(Placed),
 ) -> CheckBase {
   let items = read_items(run, old)
   BranchBase(
-    placed: map(run.problems, place_problem(_, items:, root: run.root)),
+    placed: append(
+      map(run.problems, place_problem(_, items:, root: run.root)),
+      kept,
+    ),
     lines: old,
   )
+}
+
+/// A problem of this run that counts as old keeps its place in the files
+/// of this run, so it matches itself.
+fn is_kept(placed: Placed, kept: List(Problem)) -> Bool {
+  contains(kept, placed.problem)
 }
 
 /// `before` holds the small files with conflict signs where the branch
@@ -339,6 +354,7 @@ fn write_in_branch(
   lines lines: Lines,
   root root: String,
   problems problems: List(Problem),
+  kept kept: List(Problem),
 ) -> BaselineOutcome {
   case read_baseline(join_root(root, run.folder)) {
     Ok(old) ->
@@ -348,6 +364,7 @@ fn write_in_branch(
         base: create_branch_base(
           BaselineRun(..run, root:, problems:, exceptions: []),
           old:,
+          kept: filter(lines.placed, is_kept(_, kept)),
         ),
         ran: run.ran,
       )

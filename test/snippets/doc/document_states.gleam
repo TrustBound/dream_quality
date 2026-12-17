@@ -1,7 +1,8 @@
 import dream_quality/result.{
   type DocumentState, type RunResult, DocumentConflicted, DocumentKept,
-  DocumentNotCompared, DocumentOutOfDate, DocumentUnread, DocumentUpToDate,
-  DocumentWritten, create_run_result, get_document_states, set_document_states,
+  DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
+  DocumentUnread, DocumentUpToDate, DocumentWritten, create_run_result,
+  get_document_states, set_document_states,
 }
 import gleam/list.{map}
 
@@ -27,6 +28,8 @@ fn describe_document(state: DocumentState) -> String {
     DocumentOutOfDate(path:) -> path <> " is out of date"
     DocumentConflicted(path:, caused: _) -> path <> " has conflict signs"
     DocumentNotCompared(path:, reason: _) -> path <> " was not compared"
+    DocumentTypesNotCompared(path:, reason: _) ->
+      path <> " was not compared for the rules that read types"
     DocumentUnread(path:, problems: _) -> path <> " was not read"
   }
 }
