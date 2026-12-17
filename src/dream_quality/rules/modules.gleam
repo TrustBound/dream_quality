@@ -12,7 +12,9 @@ import dream_quality.{
 }
 import dream_quality/internal/byte.{get_line_number}
 import dream_quality/internal/glob.{is_match}
-import dream_quality/internal/syntax/calls.{get_last_segment}
+import dream_quality/internal/syntax/calls.{
+  get_last_segment, has_internal_attribute,
+}
 import dream_quality/internal/syntax/names.{
   type Name, get_assignment_text, walk_bound_names, walk_defined_names,
 }
@@ -52,8 +54,9 @@ pub type FilePart {
 /// `order`.
 ///
 /// Returns the rule with the setting `order`. A part that is not in the
-/// list can be anywhere. The rule reports each definition that comes after
-/// a definition of a part that the list puts later.
+/// list can be anywhere, and so can a function with `@internal`, which is
+/// public but not in the docs. The rule reports each definition that comes
+/// after a definition of a part that the list puts later.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/order_in_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -141,7 +144,7 @@ fn get_parts(module: Module) -> List(#(Span, FilePart)) {
     map(module.custom_types, get_custom_type_part),
     map(module.type_aliases, get_type_alias_part),
     map(module.constants, get_constant_part),
-    map(module.functions, get_function_part),
+    filter_map(module.functions, get_function_part),
   ])
 }
 
@@ -163,10 +166,16 @@ fn get_constant_part(definition: Definition(Constant)) -> #(Span, FilePart) {
   #(definition.definition.location, Constants)
 }
 
-fn get_function_part(definition: Definition(Function)) -> #(Span, FilePart) {
-  case definition.definition.publicity {
-    Public -> #(definition.definition.location, PublicFunctions)
-    _ -> #(definition.definition.location, PrivateFunctions)
+/// The part of a function. A function with `@internal` is public, but not
+/// in the docs, so it has no part, and it can be anywhere.
+fn get_function_part(
+  definition: Definition(Function),
+) -> Result(#(Span, FilePart), Nil) {
+  let span = definition.definition.location
+  case definition.definition.publicity, has_internal_attribute(definition) {
+    _, True -> Error(Nil)
+    Public, False -> Ok(#(span, PublicFunctions))
+    _, False -> Ok(#(span, PrivateFunctions))
   }
 }
 

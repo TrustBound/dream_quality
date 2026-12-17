@@ -93,7 +93,7 @@ fn get_rule(problem: Problem) -> String {
 
 ## Testing
 
-- 1037 tests, 0 failed, 100% line coverage of `src` (3052 of 3052 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
+- 1062 tests, 0 failed, 100% line coverage of `src` (3135 of 3135 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
 - Dream Quality runs on its own code with the rules of its own standards, and finds no problem
 - The tests compare the output in the docs with the real output

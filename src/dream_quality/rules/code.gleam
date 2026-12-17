@@ -16,7 +16,7 @@ import dream_quality/internal/byte.{
 import dream_quality/internal/syntax/calls.{
   type CallSite, type FullCall, type ImportTable, type Target,
   create_import_table, get_argument_at, get_call_site, get_external_targets,
-  get_full_calls, get_target, is_external, is_listed,
+  get_full_calls, get_target, is_external, is_listed, is_only_definition,
 }
 import dream_quality/internal/syntax/copies.{type Shape, get_copy_key, get_shape}
 import dream_quality/internal/syntax/names.{
@@ -33,11 +33,12 @@ import dream_quality/internal/walker.{
 }
 import glance.{
   type Clause, type CustomType, type Definition, type Expression, type Field,
-  type Function, type FunctionParameter, type Module, type RecordUpdateField,
-  type Span, type Statement, type Variant, type VariantField, Assert, Assignment,
-  BinaryOperator, Block, Call, Case, Discarded, Echo, Expression, FieldAccess,
-  Fn, FnCapture, LabelledVariantField, LetAssert, Named, NamedType, Panic, Pipe,
-  Private, RecordUpdate, Todo, UnlabelledVariantField, Variable,
+  type Function, type FunctionParameter, type Module, type Pattern,
+  type RecordUpdateField, type Span, type Statement, type Variant,
+  type VariantField, Assert, Assignment, BinaryOperator, Block, Call, Case,
+  Discarded, Echo, Expression, FieldAccess, Fn, FnCapture, LabelledVariantField,
+  LetAssert, Named, NamedType, Panic, PatternDiscard, PatternString, Pipe,
+  Private, RecordUpdate, ShorthandField, Todo, UnlabelledVariantField, Variable,
 }
 import gleam/int.{to_string}
 import gleam/list.{
@@ -655,7 +656,9 @@ fn get_let_capture(statement: Statement) -> Result(Span, Nil) {
 /// Returns the rule. It has no setting. It reports a parameter such as
 /// `_reason` of a private function when the module only calls the
 /// function. When the module passes the function as a value, an interface
-/// can need the parameter, so the rule says nothing.
+/// can need the parameter, so the rule says nothing. When the module has a
+/// definition of the function for each `@target`, the calls are the same
+/// for each one, so the rule says nothing.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_hidden_unused_parameter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -693,9 +696,14 @@ fn find_hidden_unused_parameters_in_file(file: File) -> List(Finding) {
 }
 
 /// How the module uses each name: every `Variable`, and the ones in the
-/// place of the function of a call.
+/// place of the function of a call. It also keeps the functions of the
+/// module, to find two definitions with one name.
 type UseCount {
-  UseCount(variables: List(String), called: List(String))
+  UseCount(
+    variables: List(String),
+    called: List(String),
+    functions: List(Definition(Function)),
+  )
 }
 
 fn create_use_count(module: Module) -> UseCount {
@@ -705,6 +713,7 @@ fn create_use_count(module: Module) -> UseCount {
     called: expressions
       |> get_full_calls
       |> filter_map(get_called_variable_name),
+    functions: module.functions,
   )
 }
 
@@ -719,12 +728,13 @@ fn get_called_variable_name(call: FullCall) -> Result(String, Nil) {
   get_variable_name(call.function)
 }
 
-/// Whether the function is private, has a body, and each use of its name in
-/// the module is a call.
+/// Whether the function is private, has a body, has no other definition
+/// for another target, and each use of its name in the module is a call.
 fn is_only_called(definition: Definition(Function), uses: UseCount) -> Bool {
   let name = definition.definition.name
   definition.definition.publicity == Private
   && !is_external(definition)
+  && is_only_definition(definition, uses.functions)
   && list.count(uses.variables, is_text(_, name))
   == list.count(uses.called, is_text(_, name))
 }
@@ -1108,7 +1118,10 @@ fn create_external_finding(
 /// parameter and a result type, and only in one module, because the same
 /// name can mean another function in another module. It reports the
 /// second function. A body of only `todo` holds no code yet, so it is no
-/// copy.
+/// copy. Two definitions of one name, each for its own `@target`, are no
+/// copy. Two functions with a small body, such as two defaults that are
+/// both `10`, can state two different facts, so the rule fits a team that
+/// wants a person to look at each such pair.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_copied_function.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -1193,8 +1206,10 @@ fn find_copy(
   function function: Function,
 ) -> List(Finding) {
   case list.key_find(seen, key) {
-    Ok(original) -> [create_copy_finding(file, function, original)]
-    Error(Nil) -> []
+    Ok(original) if original.name != function.name -> [
+      create_copy_finding(file, function, original),
+    ]
+    Ok(_) | Error(Nil) -> []
   }
 }
 
@@ -1540,7 +1555,8 @@ fn create_paired_finding(
 /// Returns the rule. It has no setting. It reports a parameter with the type
 /// `Option` when each call gives `Some`, or each call gives `None`. Only
 /// the module can call a private function, so the rule sees each call. When
-/// the module passes the function as a value, the rule says nothing.
+/// the module passes the function as a value, or has a definition of it for
+/// each `@target`, the rule says nothing.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_fixed_option.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -1696,8 +1712,11 @@ fn is_given(given: Given, expected: Given) -> Bool {
 ///
 /// Returns the rule. It has no setting. It reports a parameter when each
 /// call of the private function gives a string literal for it, and the
-/// function has a `case` on it. A typo in such a text compiles. When the
-/// module passes the function as a value, the rule says nothing.
+/// function uses it only as the subject of a `case` whose patterns are
+/// texts or `_`. Such a text only picks a branch, and a typo in it compiles.
+/// A text that the function also writes, such as a label for people, is
+/// not reported. When the module passes the function as a value, or has
+/// another definition with its name, the rule says nothing.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_fixed_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -1714,7 +1733,7 @@ fn is_given(given: Given, expected: Given) -> Bool {
 pub fn no_fixed_text() -> Rule {
   create_rule(
     name: "Functions.NoFixedText",
-    description: "No parameter that a case reads gets a fixed text from each call.",
+    description: "No parameter that only picks a branch of a case gets a fixed text from each call.",
     check: OnModules(find_fixed_texts),
   )
 }
@@ -1733,7 +1752,10 @@ fn find_fixed_text(
 ) -> Result(String, Nil) {
   use parameter <- try(get_parameter_at(function, index))
   let name = get_assignment_text(parameter.name)
-  case list.all(arguments, is_string_literal) && has_case_on(function, name) {
+  case
+    list.all(arguments, is_string_literal)
+    && is_only_case_subject(function, name)
+  {
     True ->
       Ok(
         "each call of "
@@ -1742,7 +1764,7 @@ fn find_fixed_text(
         <> name
         <> ", and "
         <> function.name
-        <> " has a case on it: make "
+        <> " uses it only to pick a branch of a case: make "
         <> name
         <> " a custom type",
       )
@@ -1757,15 +1779,91 @@ fn is_string_literal(argument: Result(Expression, Nil)) -> Bool {
   }
 }
 
-fn has_case_on(function: Function, name: String) -> Bool {
-  walk_body_expressions(function.body)
-  |> list.any(is_case_on(_, name))
+/// Whether each use of the variable is the subject of a `case`, and each
+/// pattern for it is a text or `_`. A pattern that binds the text, or a
+/// guard that reads it, is a use of the text, so the function says nothing.
+fn is_only_case_subject(function: Function, name: String) -> Bool {
+  let expressions = walk_body_expressions(function.body)
+  let cases = filter_map(expressions, get_case_patterns(_, name))
+  cases != []
+  && count_uses(expressions, name) == list.length(cases)
+  && list.all(list.flatten(cases), is_compared_pattern)
 }
 
-fn is_case_on(expression: Expression, name: String) -> Bool {
+fn get_case_patterns(
+  expression: Expression,
+  name: String,
+) -> Result(List(Pattern), Nil) {
   case expression {
-    Case(subjects:, ..) -> list.any(subjects, is_variable(_, name))
+    Case(subjects:, clauses:, ..) ->
+      subjects
+      |> index_map(pair_subject_index)
+      |> list.key_find(Ok(name))
+      |> result.map(get_clauses_patterns(clauses, _))
+    _ -> Error(Nil)
+  }
+}
+
+fn pair_subject_index(
+  subject: Expression,
+  index: Int,
+) -> #(Result(String, Nil), Int) {
+  #(get_variable_name(subject), index)
+}
+
+fn get_clauses_patterns(clauses: List(Clause), index: Int) -> List(Pattern) {
+  clauses
+  |> flat_map(get_alternatives)
+  |> flat_map(get_pattern_at(_, index))
+}
+
+fn get_alternatives(clause: Clause) -> List(List(Pattern)) {
+  clause.patterns
+}
+
+fn get_pattern_at(patterns: List(Pattern), index: Int) -> List(Pattern) {
+  patterns
+  |> list.drop(index)
+  |> list.take(1)
+}
+
+fn is_compared_pattern(pattern: Pattern) -> Bool {
+  case pattern {
+    PatternString(..) | PatternDiscard(..) -> True
     _ -> False
+  }
+}
+
+/// The uses of the variable: each `Variable` and each shorthand argument
+/// `name:` of a call or a record update.
+fn count_uses(expressions: List(Expression), name: String) -> Int {
+  list.count(expressions, is_variable(_, name))
+  + list.count(flat_map(expressions, get_shorthand_labels), is_text(_, name))
+}
+
+fn get_shorthand_labels(expression: Expression) -> List(String) {
+  case expression {
+    Call(arguments:, ..) -> filter_map(arguments, get_shorthand_label)
+    FnCapture(arguments_before:, arguments_after:, ..) ->
+      filter_map(append(arguments_before, arguments_after), get_shorthand_label)
+    RecordUpdate(fields:, ..) -> filter_map(fields, get_update_shorthand)
+    _ -> []
+  }
+}
+
+fn get_shorthand_label(field: Field(Expression)) -> Result(String, Nil) {
+  case field {
+    ShorthandField(label:, ..) -> Ok(label)
+    _ -> Error(Nil)
+  }
+}
+
+fn get_update_shorthand(
+  field: RecordUpdateField(Expression),
+) -> Result(String, Nil) {
+  case field.item {
+    None -> Ok(field.label)
+    Some(_) -> Error(Nil)
   }
 }
 

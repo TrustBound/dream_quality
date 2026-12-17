@@ -332,5 +332,33 @@ pub fn tests() -> TestSuite {
         "Expected a body with code before the todo to be compared",
       )
     }),
+    it("accepts the same body in a definition for each target", fn() {
+      // Arrange
+      let sample =
+        snapshots.create_kit_sample_with(
+          name: "shop",
+          kind: dream_quality.Source,
+          lines: [
+            "@target(erlang)",
+            "fn read_clock(zone: String) -> String {",
+            "  zone <> \"!\"",
+            "}",
+            "",
+            "@target(javascript)",
+            "fn read_clock(zone: String) -> String {",
+            "  zone <> \"!\"",
+            "}",
+          ],
+        )
+
+      // Act
+      let problems = run_rule(sample, no_copied_function())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected a function for each target to be no copy")
+    }),
   ])
 }

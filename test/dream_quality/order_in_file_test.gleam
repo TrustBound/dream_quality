@@ -272,5 +272,41 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the constant to be reported")
       },
     ),
+    it("accepts an internal function among the private functions", fn() {
+      // Arrange
+      let sample =
+        snapshots.create_kit_sample_with(
+          name: "shop",
+          kind: dream_quality.Source,
+          lines: [
+            "fn add_one(value: Int) -> Int {",
+            "  value + 1",
+            "}",
+            "",
+            "@internal",
+            "pub fn reset_cache() -> Nil {",
+            "  Nil",
+            "}",
+          ],
+        )
+
+      // Act
+      let problems =
+        run_rule(
+          sample,
+          order_in_file(order: [
+            Imports,
+            Types,
+            PublicFunctions,
+            PrivateFunctions,
+          ]),
+        )
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected an internal function to be anywhere")
+    }),
   ])
 }

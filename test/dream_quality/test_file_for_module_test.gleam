@@ -128,5 +128,26 @@ pub fn tests() -> TestSuite {
       ])
       |> or_fail_with("Expected the path of the module to count")
     }),
+    it("accepts a module whose public functions are all internal", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "src/shop/cache.gleam",
+          source: "@internal\npub fn reset_cache() -> Nil {\n  Nil\n}\n",
+        )
+        |> add_file(
+          path: "test/shop_test.gleam",
+          source: "pub fn main() -> Int {\n  0\n}\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, test_file_for_module())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected a module with only internal functions to pass")
+    }),
   ])
 }

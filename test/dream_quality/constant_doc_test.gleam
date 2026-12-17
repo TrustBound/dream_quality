@@ -70,5 +70,86 @@ pub fn tests() -> TestSuite {
       |> have_problems([])
       |> or_fail_with("Expected a private constant to pass")
     }),
+    it("accepts an internal public constant with no doc comment", fn() {
+      // Arrange
+      let sample =
+        snapshots.create_kit_sample_with(
+          name: "shop",
+          kind: dream_quality.Source,
+          lines: [
+            "@internal",
+            "pub const limit = 10",
+          ],
+        )
+
+      // Act
+      let problems = run_rule(sample, constant_doc())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected an internal constant to pass")
+    }),
+    it(
+      "accepts one doc comment for a constant with a definition for each target",
+      fn() {
+        // Arrange
+        let sample =
+          snapshots.create_kit_sample_with(
+            name: "shop",
+            kind: dream_quality.Source,
+            lines: [
+              "/// The most items.",
+              "@target(erlang)",
+              "pub const limit = 10",
+              "",
+              "@target(javascript)",
+              "pub const limit = 20",
+            ],
+          )
+
+        // Act
+        let problems = run_rule(sample, constant_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected one doc comment for both targets to pass")
+      },
+    ),
+    it(
+      "reports a constant with a definition for each target and no doc comment once",
+      fn() {
+        // Arrange
+        let sample =
+          snapshots.create_kit_sample_with(
+            name: "shop",
+            kind: dream_quality.Source,
+            lines: [
+              "@target(erlang)",
+              "pub const limit = 10",
+              "",
+              "@target(javascript)",
+              "pub const limit = 20",
+            ],
+          )
+
+        // Act
+        let problems = run_rule(sample, constant_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub const limit = 10",
+            message: "the public constant limit has no doc comment: add one that says what it is",
+          ),
+        ])
+        |> or_fail_with("Expected one problem for both definitions")
+      },
+    ),
   ])
 }

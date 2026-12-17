@@ -14,7 +14,7 @@ import dream_quality.{
 import dream_quality/internal/byte.{get_line_number}
 import dream_quality/internal/syntax/calls.{
   type ImportTable, type Target, create_import_table, get_last_segment,
-  get_target, is_listed,
+  get_target, has_internal_attribute, is_listed,
 }
 import dream_quality/internal/syntax/names.{walk_bound_names}
 import dream_quality/internal/syntax/tree.{walk_module_expressions}
@@ -511,6 +511,8 @@ fn create_matcher_finding(
 /// its input is always all files, and the paths of the run must hold the
 /// tests. A module under `<package>/internal/` is hidden, and a module with
 /// only types or constants has nothing to call, so they need no test file.
+/// A function with `@internal` is not in the docs, so it does not count as
+/// a public function.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/test_file_for_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -565,8 +567,11 @@ fn is_internal(name: String) -> Bool {
   }
 }
 
+/// Whether the function is public and in the docs. Gleam leaves a function
+/// with `@internal` out of the docs, so it is no public function.
 fn is_public_function(definition: Definition(Function)) -> Bool {
   definition.definition.publicity == Public
+  && !has_internal_attribute(definition)
 }
 
 fn find_missing_test(file: File, tests: List(String)) -> Result(Finding, Nil) {

@@ -205,5 +205,39 @@ pub fn tests() -> TestSuite {
         "Expected an external function to pass, as its other code needs the parameter",
       )
     }),
+    it("accepts a parameter that the definition for another target uses", fn() {
+      // Arrange
+      let sample =
+        snapshots.create_kit_sample_with(
+          name: "shop",
+          kind: dream_quality.Source,
+          lines: [
+            "pub fn show_time() -> String {",
+            "  read_clock(\"UTC\")",
+            "}",
+            "",
+            "@target(erlang)",
+            "fn read_clock(zone: String) -> String {",
+            "  zone",
+            "}",
+            "",
+            "@target(javascript)",
+            "fn read_clock(_zone: String) -> String {",
+            "  \"now\"",
+            "}",
+          ],
+        )
+
+      // Act
+      let problems = run_rule(sample, no_hidden_unused_parameter())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with(
+        "Expected a parameter of a function for each target to pass",
+      )
+    }),
   ])
 }

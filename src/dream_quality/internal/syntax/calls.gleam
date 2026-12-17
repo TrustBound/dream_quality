@@ -157,6 +157,30 @@ fn is_external_attribute(attribute: Attribute) -> Bool {
   attribute.name == "external"
 }
 
+/// Whether the definition has the attribute `@internal`. Gleam leaves such
+/// an item out of the docs, so it is no public item.
+pub fn has_internal_attribute(definition: Definition(item)) -> Bool {
+  list.any(definition.attributes, is_internal_attribute)
+}
+
+fn is_internal_attribute(attribute: Attribute) -> Bool {
+  attribute.name == "internal"
+}
+
+/// Whether no other function of the module has the name of this one. Two
+/// definitions with one name, each for its own `@target`, share each call,
+/// so a rule that reads the calls of a function skips them.
+pub fn is_only_definition(
+  definition: Definition(Function),
+  functions: List(Definition(Function)),
+) -> Bool {
+  list.count(functions, has_function_name(_, definition.definition.name)) == 1
+}
+
+fn has_function_name(definition: Definition(Function), name: String) -> Bool {
+  definition.definition.name == name
+}
+
 /// The argument of a call that fills the parameter at `index`, from the
 /// labels of the parameters. A labelled argument fills the parameter with
 /// its label, and the other arguments fill the other parameters in their

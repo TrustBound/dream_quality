@@ -98,5 +98,28 @@ pub fn tests() -> TestSuite {
       |> have_problems([])
       |> or_fail_with("Expected a private type to pass")
     }),
+    it("accepts an internal public type with no doc comment", fn() {
+      // Arrange
+      let sample =
+        snapshots.create_kit_sample_with(
+          name: "shop",
+          kind: dream_quality.Source,
+          lines: [
+            "@internal",
+            "pub type Cache {",
+            "  Cache(size: Int)",
+            "}",
+          ],
+        )
+
+      // Act
+      let problems = run_rule(sample, type_doc())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected an internal type to pass")
+    }),
   ])
 }

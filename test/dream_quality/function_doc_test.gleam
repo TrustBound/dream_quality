@@ -224,5 +224,96 @@ pub fn tests() -> TestSuite {
         "Expected a comment before the import not to count for the function",
       )
     }),
+    it("accepts an internal public function with no doc comment", fn() {
+      // Arrange
+      let sample =
+        snapshots.create_kit_sample_with(
+          name: "shop",
+          kind: dream_quality.Source,
+          lines: [
+            "@internal",
+            "pub fn reset_cache() -> Nil {",
+            "  Nil",
+            "}",
+          ],
+        )
+
+      // Act
+      let problems = run_rule(sample, function_doc())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected an internal function to pass")
+    }),
+    it(
+      "accepts one doc comment for a function with a definition for each target",
+      fn() {
+        // Arrange
+        let sample =
+          snapshots.create_kit_sample_with(
+            name: "shop",
+            kind: dream_quality.Source,
+            lines: [
+              "/// The time in the zone.",
+              "@target(erlang)",
+              "pub fn read_clock(zone: String) -> String {",
+              "  zone",
+              "}",
+              "",
+              "@target(javascript)",
+              "pub fn read_clock(_zone: String) -> String {",
+              "  \"now\"",
+              "}",
+            ],
+          )
+
+        // Act
+        let problems = run_rule(sample, function_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected one doc comment for both targets to pass")
+      },
+    ),
+    it(
+      "reports a function with a definition for each target and no doc comment once",
+      fn() {
+        // Arrange
+        let sample =
+          snapshots.create_kit_sample_with(
+            name: "shop",
+            kind: dream_quality.Source,
+            lines: [
+              "@target(erlang)",
+              "pub fn read_clock(zone: String) -> String {",
+              "  zone",
+              "}",
+              "",
+              "@target(javascript)",
+              "pub fn read_clock(_zone: String) -> String {",
+              "  \"now\"",
+              "}",
+            ],
+          )
+
+        // Act
+        let problems = run_rule(sample, function_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn read_clock(zone",
+            message: "the public function read_clock has no doc comment: add one that says what it does and what it returns",
+          ),
+        ])
+        |> or_fail_with("Expected one problem for both definitions")
+      },
+    ),
   ])
 }

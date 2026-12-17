@@ -116,5 +116,65 @@ pub fn tests() -> TestSuite {
       |> have_problems([])
       |> or_fail_with("Expected a Gleam block to pass")
     }),
+    it("accepts an internal public function with no example", fn() {
+      // Arrange
+      let sample =
+        snapshots.create_kit_sample_with(
+          name: "shop",
+          kind: dream_quality.Source,
+          lines: [
+            "/// Empties the cache.",
+            "@internal",
+            "pub fn reset_cache() -> Nil {",
+            "  Nil",
+            "}",
+          ],
+        )
+
+      // Act
+      let problems = run_rule(sample, function_example())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected an internal function to pass")
+    }),
+    it(
+      "accepts one example for a function with a definition for each target",
+      fn() {
+        // Arrange
+        let sample =
+          snapshots.create_kit_sample_with(
+            name: "shop",
+            kind: dream_quality.Source,
+            lines: [
+              "/// The time in the zone.",
+              "///",
+              "/// ```gleam",
+              "/// read_clock(\"UTC\")",
+              "/// ```",
+              "@target(erlang)",
+              "pub fn read_clock(zone: String) -> String {",
+              "  zone",
+              "}",
+              "",
+              "@target(javascript)",
+              "pub fn read_clock(_zone: String) -> String {",
+              "  \"now\"",
+              "}",
+            ],
+          )
+
+        // Act
+        let problems = run_rule(sample, function_example())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected one example for both targets to pass")
+      },
+    ),
   ])
 }

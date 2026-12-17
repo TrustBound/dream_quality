@@ -28,7 +28,7 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Types.MaxBoolFields`](#typesmaxboolfields) | A constructor with more than `max_fields` fields of the type `Bool` | `max_fields`, 0 or more |
 | [`Types.NoPairedOptions`](#typesnopairedoptions) | Two `Option` fields that each place sets together | None |
 | [`Functions.NoFixedOption`](#functionsnofixedoption) | An `Option` parameter of a private function that each call gives `None`, or each call gives `Some` | None |
-| [`Functions.NoFixedText`](#functionsnofixedtext) | A parameter of a private function that each call gives as a fixed text, and that a `case` reads | None |
+| [`Functions.NoFixedText`](#functionsnofixedtext) | A parameter of a private function that each call gives as a fixed text, and that only picks a branch of a `case` | None |
 | [`Functions.ClientPlace`](#functionsclientplace) | A parameter of a listed type that is neither first nor the last without a label | `types`, the type names |
 | [`Naming.NoPropertyWithoutGet`](#namingnopropertywithoutget) | A public function named `{type}_{field}` that only reads that field | None |
 | [`Naming.BannedWords`](#namingbannedwords) | A name with a word on the list `words` | `words`, the words in lower case |
@@ -688,7 +688,7 @@ src/no_hidden_unused_parameter.gleam:12:1: [Lint.NoHiddenUnusedParameter] _rate 
 1 problem.
 ```
 
-Gleam warns about an unused parameter, and `_` turns the warning off. That is right when an interface needs the parameter, as for `list.fold`. A private function that the module only calls has no such interface. The rule skips a public function, an external function, and a function that the module uses as a value, also in a capture or a constant.
+Gleam warns about an unused parameter, and `_` turns the warning off. That is right when an interface needs the parameter, as for `list.fold`. A private function that the module only calls has no such interface. The rule skips a public function, an external function, and a function that the module uses as a value, also in a capture or a constant. A function with a definition for each `@target` gets no report: the calls are the same for each target, so a parameter that one definition uses must stay in the other.
 
 ## Functions.FewPaths
 
@@ -894,7 +894,9 @@ src/no_copied_function.gleam:6:1: [Lint.NoCopiedFunction] get_cart_total has the
 1 problem.
 ```
 
-Two functions are copies when they have the same parameter types, the same result type and the same body, with the parameters renamed. The rule compares only functions that give a type to each parameter and to the result, and that have a Gleam body. It reports the later copy, and names the earlier one. A body of only `todo` holds no code yet, so it is no copy.
+Two functions are copies when they have the same parameter types, the same result type and the same body, with the parameters renamed. The rule compares only functions that give a type to each parameter and to the result, and that have a Gleam body. It reports the later copy, and names the earlier one. A body of only `todo` holds no code yet, so it is no copy. Two definitions of one name, each for its own `@target`, are no copy.
+
+Two functions with a small body can state two different facts. Two defaults that are both `10`, or two checks that are both `stock > 0`, are not one job. A larger body can do this too: the shipping zone and the tax zone of a country can have the same `case` today, and differ next year. So a report says that two functions are the same, not that one of them is wrong. A person decides.
 
 ## Types.MaxBoolFields
 
@@ -1023,7 +1025,7 @@ src/no_fixed_option.gleam:12:1: [Functions.NoFixedOption] each call of send_mail
 1 problem.
 ```
 
-The rule checks only private functions, because a public function can have callers in other packages. It follows calls with labels and through pipes. A call that gives a variable, or a use of the function as a value, makes the rule skip the function.
+The rule checks only private functions, because a public function can have callers in other packages. It follows calls with labels and through pipes. A call that gives a variable, a use of the function as a value, or a definition for each `@target`, makes the rule skip the function.
 
 ## Functions.NoFixedText
 
@@ -1068,12 +1070,12 @@ pub fn get_level_number(level: Level) -> Int {
 
 ```text
 Functions.NoFixedText, 1 error
-src/no_fixed_text.gleam:10:1: [Functions.NoFixedText] each call of get_level gives a fixed text for name, and get_level has a case on it: make name a custom type
+src/no_fixed_text.gleam:10:1: [Functions.NoFixedText] each call of get_level gives a fixed text for name, and get_level uses it only to pick a branch of a case: make name a custom type
 
 1 problem.
 ```
 
-The rule checks only private functions, so that it sees each call. A `case` on the parameter must be in the function. A call that gives a variable, or a use of the function as a value, makes the rule skip the function.
+The rule checks only private functions, so that it sees each call. The function must use the parameter only as the subject of a `case`, and each pattern for it must be a text or `_`. Then the text only picks a branch. A text that the function also writes, such as a label for people in `label <> ": " <> value`, is correct, and gets no report. So does a text that a pattern binds or splits, or that a guard reads. A call that gives a variable, a use of the function as a value, or a definition for each `@target`, makes the rule skip the function.
 
 ## Functions.ClientPlace
 
@@ -1344,7 +1346,7 @@ src/function_doc.gleam:12:1: [Docs.FunctionDoc] the public function get_count ha
 1 problem.
 ```
 
-A doc comment is the `///` lines before the function, after the definition before it. A `//` comment does not count. The rule skips private functions, and the modules under `<package>/internal/`, which Gleam hides from users.
+A doc comment is the `///` lines before the function, after the definition before it. A `//` comment does not count. The rule skips private functions, functions with `@internal`, and the modules under `<package>/internal/`, which Gleam hides from users. A function with a definition for each `@target` has one place in the docs, so one doc comment for its name is enough. With none, the rule reports the first definition.
 
 ## Docs.TypeDoc
 
@@ -1376,7 +1378,7 @@ src/type_doc.gleam:9:1: [Docs.TypeDoc] the public type Price has no doc comment:
 1 problem.
 ```
 
-The rule checks custom types, opaque types and type aliases. It skips private types, and the modules under `<package>/internal/`.
+The rule checks custom types, opaque types and type aliases. It skips private types, types with `@internal`, and the modules under `<package>/internal/`.
 
 ## Docs.ConstructorDoc
 
@@ -1406,7 +1408,7 @@ src/constructor_doc.gleam:4:1: [Docs.ConstructorDoc] the constructor Paid has no
 1 problem.
 ```
 
-A doc comment on a field is inside the constructor, so it does not count for the constructor. The rule skips an opaque type, because nobody outside the module sees its constructors.
+A doc comment on a field is inside the constructor, so it does not count for the constructor. The rule skips an opaque type, because nobody outside the module sees its constructors. It also skips a type with `@internal`, which is not in the docs.
 
 ## Docs.ConstantDoc
 
@@ -1434,7 +1436,7 @@ src/constant_doc.gleam:6:1: [Docs.ConstantDoc] the public constant book_tax has 
 1 problem.
 ```
 
-The rule skips private constants, and the modules under `<package>/internal/`.
+The rule skips private constants, constants with `@internal`, and the modules under `<package>/internal/`. One doc comment for the name of a constant with a definition for each `@target` is enough.
 
 ## Docs.FunctionExample
 
@@ -1465,7 +1467,7 @@ src/function_example.gleam:4:1: [Docs.FunctionExample] the doc comment of get_to
 1 problem.
 ```
 
-The doc comment passes when it holds a line that starts a Gleam block, with three backticks and the word `gleam`. A function with no doc comment also has no example, so this rule reports it too. A block of another language does not count.
+The doc comment passes when it holds a line that starts a Gleam block, with three backticks and the word `gleam`. A function with no doc comment also has no example, so this rule reports it too. A block of another language does not count. The rule skips functions with `@internal`, which are not in the docs. One example for the name of a function with a definition for each `@target` is enough.
 
 ## Modules.Order
 
@@ -1497,7 +1499,7 @@ src/order_in_file.gleam:8:1: [Modules.Order] this is a type, and it comes after 
 1 problem.
 ```
 
-The parts are `Imports`, `Types` (custom types and type aliases), `Constants`, `PublicFunctions` and `PrivateFunctions`. A part that is not on the list can be anywhere. The rule reports each definition that comes after a part that the list puts later.
+The parts are `Imports`, `Types` (custom types and type aliases), `Constants`, `PublicFunctions` and `PrivateFunctions`. A part that is not on the list can be anywhere, and so can a function with `@internal`: it is public, but not in the docs, and the order does not say where it goes. The rule reports each definition that comes after a part that the list puts later.
 
 ## Modules.NoModuleAndFolder
 
@@ -1790,7 +1792,7 @@ src/shop/cart.gleam:1:1: [Tests.TestFileForModule] this module has a public func
 1 problem.
 ```
 
-The rule reads all files at one time, so its input is always all files, and the paths of the run must hold the tests. A module under `<package>/internal/` is hidden, and a module with only types or constants has nothing to call, so they need no test file.
+The rule reads all files at one time, so its input is always all files, and the paths of the run must hold the tests. A module under `<package>/internal/` is hidden, and a module with only types or constants has nothing to call, so they need no test file. A function with `@internal` is not in the docs, so it does not count as a public function.
 
 ## The rules of the exceptions
 

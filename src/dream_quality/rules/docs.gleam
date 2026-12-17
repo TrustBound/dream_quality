@@ -11,6 +11,7 @@ import dream_quality.{
   Source, create_finding, create_line_finding, create_rule, get_files, get_kind,
   get_module_name, get_source, get_syntax,
 }
+import dream_quality/internal/syntax/calls.{has_internal_attribute}
 import dream_quality/internal/syntax/comments.{
   type Tokens, create_tokens, get_constructor_docs, get_definition_spans,
   get_doc_comment, has_module_comment,
@@ -19,7 +20,9 @@ import glance.{
   type Constant, type CustomType, type Definition, type Function, type Module,
   type Span, type TypeAlias, Public,
 }
+import gleam/int
 import gleam/list.{append, filter, filter_map, flat_map, map}
+import gleam/order.{type Order}
 import gleam/string
 
 /// Makes the rule `Docs.ModuleDoc`: each module in `src` has a `////`
@@ -78,7 +81,9 @@ fn find_module_without_doc(file: File) -> Result(Finding, Nil) {
 /// doc comment.
 ///
 /// Returns the rule. It has no setting. It skips the modules under
-/// `<package>/internal/`.
+/// `<package>/internal/`, and a function with `@internal`, which is not in
+/// the docs. A function with a definition for each `@target` has one place
+/// in the docs, so one doc comment for its name is enough.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/function_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -140,13 +145,69 @@ fn create_doc_file(file: File) -> DocFile {
 
 fn find_functions_without_doc_in_file(file: File) -> List(Finding) {
   let doc_file = create_doc_file(file)
-  doc_file.module.functions
-  |> filter(is_public_function)
+  let functions = filter(doc_file.module.functions, is_public_function)
+  let documented =
+    functions
+    |> filter(has_doc(doc_file, _))
+    |> map(get_function_name)
+  functions
+  |> keep_first_of_each_name
+  |> filter(is_not_named(_, documented))
   |> filter_map(find_function_without_doc(doc_file, _))
+}
+
+fn has_doc(doc_file: DocFile, definition: Definition(Function)) -> Bool {
+  get_doc_comment(
+    doc_file.tokens,
+    spans: doc_file.spans,
+    span: definition.definition.location,
+  )
+  != Error(Nil)
+}
+
+fn get_function_name(definition: Definition(Function)) -> String {
+  definition.definition.name
+}
+
+/// The functions with the first definition of each name, in source order.
+fn keep_first_of_each_name(
+  functions: List(Definition(Function)),
+) -> List(Definition(Function)) {
+  functions
+  |> list.sort(compare_function_places)
+  |> list.fold([], add_new_name)
+  |> list.reverse
+}
+
+fn compare_function_places(
+  a: Definition(Function),
+  b: Definition(Function),
+) -> Order {
+  int.compare(a.definition.location.start, b.definition.location.start)
+}
+
+fn add_new_name(
+  kept: List(Definition(Function)),
+  definition: Definition(Function),
+) -> List(Definition(Function)) {
+  case
+    list.contains(map(kept, get_function_name), get_function_name(definition))
+  {
+    True -> kept
+    False -> [definition, ..kept]
+  }
+}
+
+/// Whether no name of the list is the name of the function. A function with
+/// a definition for each `@target` has one page in the docs, so one doc
+/// comment for the name is enough.
+fn is_not_named(definition: Definition(Function), names: List(String)) -> Bool {
+  !list.contains(names, get_function_name(definition))
 }
 
 fn is_public_function(definition: Definition(Function)) -> Bool {
   definition.definition.publicity == Public
+  && !has_internal_attribute(definition)
 }
 
 fn find_function_without_doc(
@@ -178,7 +239,8 @@ fn find_missing_doc(
 /// has a doc comment.
 ///
 /// Returns the rule. It has no setting. It skips the modules under
-/// `<package>/internal/`.
+/// `<package>/internal/`, and a type with `@internal`, which is not in the
+/// docs.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/type_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -218,10 +280,12 @@ fn find_types_without_doc_in_file(file: File) -> List(Finding) {
 
 fn is_public_custom_type(definition: Definition(CustomType)) -> Bool {
   definition.definition.publicity == Public
+  && !has_internal_attribute(definition)
 }
 
 fn is_public_type_alias(definition: Definition(TypeAlias)) -> Bool {
   definition.definition.publicity == Public
+  && !has_internal_attribute(definition)
 }
 
 fn find_custom_type_without_doc(
@@ -255,8 +319,9 @@ fn format_type_message(name: String) -> String {
 ///
 /// Returns the rule. It has no setting. Nobody outside the module sees the
 /// constructors of an opaque type, so the rule skips it. It skips the
-/// modules under `<package>/internal/`. A doc comment on a field does not
-/// count for the constructor.
+/// modules under `<package>/internal/`, and a type with `@internal`, which
+/// is not in the docs. A doc comment on a field does not count for the
+/// constructor.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/constructor_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -293,7 +358,9 @@ fn find_constructors_without_doc_in_file(file: File) -> List(Finding) {
 }
 
 fn has_public_constructors(definition: Definition(CustomType)) -> Bool {
-  definition.definition.publicity == Public && !definition.definition.opaque_
+  definition.definition.publicity == Public
+  && !definition.definition.opaque_
+  && !has_internal_attribute(definition)
 }
 
 fn find_constructors_without_doc_in_type(
@@ -329,7 +396,9 @@ fn create_constructor_finding(
 /// doc comment.
 ///
 /// Returns the rule. It has no setting. It skips the modules under
-/// `<package>/internal/`.
+/// `<package>/internal/`, and a constant with `@internal`, which is not in
+/// the docs. One doc comment for the name of a constant with a definition
+/// for each `@target` is enough.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/constant_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -360,13 +429,66 @@ fn find_constants_without_doc(
 
 fn find_constants_without_doc_in_file(file: File) -> List(Finding) {
   let doc_file = create_doc_file(file)
-  doc_file.module.constants
-  |> filter(is_public_constant)
+  let constants = filter(doc_file.module.constants, is_public_constant)
+  let documented =
+    constants
+    |> filter(has_constant_doc(doc_file, _))
+    |> map(get_constant_name)
+  constants
+  |> filter(is_unknown_constant(_, documented))
+  |> list.sort(compare_constant_places)
+  |> list.fold([], add_new_constant)
+  |> list.reverse
   |> filter_map(find_constant_without_doc(doc_file, _))
+}
+
+fn has_constant_doc(
+  doc_file: DocFile,
+  definition: Definition(Constant),
+) -> Bool {
+  get_doc_comment(
+    doc_file.tokens,
+    spans: doc_file.spans,
+    span: definition.definition.location,
+  )
+  != Error(Nil)
+}
+
+fn get_constant_name(definition: Definition(Constant)) -> String {
+  definition.definition.name
+}
+
+/// Whether no name of the list is the name of the constant. A constant with
+/// a definition for each `@target` needs one doc comment for its name.
+fn is_unknown_constant(
+  definition: Definition(Constant),
+  names: List(String),
+) -> Bool {
+  !list.contains(names, get_constant_name(definition))
+}
+
+fn compare_constant_places(
+  a: Definition(Constant),
+  b: Definition(Constant),
+) -> Order {
+  int.compare(a.definition.location.start, b.definition.location.start)
+}
+
+fn add_new_constant(
+  kept: List(Definition(Constant)),
+  definition: Definition(Constant),
+) -> List(Definition(Constant)) {
+  case
+    list.contains(map(kept, get_constant_name), get_constant_name(definition))
+  {
+    True -> kept
+    False -> [definition, ..kept]
+  }
 }
 
 fn is_public_constant(definition: Definition(Constant)) -> Bool {
   definition.definition.publicity == Public
+  && !has_internal_attribute(definition)
 }
 
 fn find_constant_without_doc(
@@ -388,7 +510,9 @@ fn find_constant_without_doc(
 ///
 /// Returns the rule. It has no setting. A function with no doc comment also
 /// has no example, so this rule reports it too. It skips the modules under
-/// `<package>/internal/`.
+/// `<package>/internal/`, and a function with `@internal`, which is not in
+/// the docs. One example for the name of a function with a definition for
+/// each `@target` is enough.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/function_example.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -419,16 +543,18 @@ fn find_functions_without_example(
 
 fn find_functions_without_example_in_file(file: File) -> List(Finding) {
   let doc_file = create_doc_file(file)
-  doc_file.module.functions
-  |> filter(is_public_function)
-  |> filter(is_without_example(doc_file, _))
+  let functions = filter(doc_file.module.functions, is_public_function)
+  let with_example =
+    functions
+    |> filter(has_example(doc_file, _))
+    |> map(get_function_name)
+  functions
+  |> keep_first_of_each_name
+  |> filter(is_not_named(_, with_example))
   |> map(create_example_finding(file, _))
 }
 
-fn is_without_example(
-  doc_file: DocFile,
-  definition: Definition(Function),
-) -> Bool {
+fn has_example(doc_file: DocFile, definition: Definition(Function)) -> Bool {
   case
     get_doc_comment(
       doc_file.tokens,
@@ -436,8 +562,8 @@ fn is_without_example(
       span: definition.definition.location,
     )
   {
-    Ok(text) -> !string.contains(text, "```gleam")
-    Error(Nil) -> True
+    Ok(text) -> string.contains(text, "```gleam")
+    Error(Nil) -> False
   }
 }
 
