@@ -1,8 +1,16 @@
 //// Git repositories with the hooks of the standards, for the tests of the
 //// hooks. A template repository is made once: a package that has a copy
 //// of the source of this tool in `dev/`, a recorded problem in
-//// `src/shop/cart.gleam` and the hooks of `hook install`. Each test copies
-//// it, and runs its Git steps as a shell script in the copy.
+//// `src/shop/cart.gleam`, the hooks of `hook install`, and a private
+//// folder that the pre-commit hook built once. Each test copies it, and
+//// runs its Git steps as a shell script in the copy.
+////
+//// A copy of the template keeps the built private folder: the copy
+//// writes its own path into the folder, as the hook does after a build.
+//// So the first commit of a test does not compile the tool again. A
+//// build has no path in it, so its copy works in the new folder. The
+//// tests of an empty, moved, copied or broken private folder make that
+//// state in their own steps, and the hook builds again.
 ////
 //// The source of the tool is in the repository, and not a path
 //// dependency: the hooks build a copy of the staged files in the Git
@@ -11,10 +19,15 @@
 
 import fixtures/packages.{get_current_directory, save_file}
 import gleam/string.{join}
-import simplifile.{copy_directory, create_directory_all, delete}
+import simplifile.{copy_directory, create_directory_all, delete, describe_error}
+
+/// The folder of all repositories of the hook tests. Spotlight on macOS
+/// does not index a folder whose name ends in `.noindex`, so it does not
+/// read the many files that each test writes.
+const folder = "build/hooks.noindex"
 
 /// The folder of the template repository.
-const template = "build/test-hook-template"
+const template = "build/hooks.noindex/test-hook-template"
 
 /// Makes the template repository. Each test of the hooks copies it.
 pub fn create_hook_template() -> Result(Nil, String) {
@@ -31,15 +44,34 @@ pub fn create_hook_template() -> Result(Nil, String) {
   }
 }
 
-/// Copies the template repository to `build/test-hook-<name>`, and gives
-/// its folder.
+/// Deletes the repositories of the hook tests, after the last test.
+pub fn delete_hook_repositories() -> Result(Nil, String) {
+  case delete(folder) {
+    Ok(Nil) -> Ok(Nil)
+    Error(error) ->
+      Error("the repositories of the hook tests: " <> describe_error(error))
+  }
+}
+
+/// Copies the template repository to `build/hooks.noindex/test-hook-<name>`, and gives
+/// its folder. On APFS the copy shares the blocks of the template.
 pub fn create_hooked_repository(name: String) -> String {
-  let root = "build/test-hook-" <> name
+  let root = folder <> "/test-hook-" <> name
   let _ = delete(root)
-  let assert #(0, _) =
-    run_program("cp", arguments: ["-R", template, root], folder: ".")
+  let assert #(0, _) = run_steps(".", "copy " <> template <> " " <> root)
+  let assert #(0, _) = run_steps(root, place_steps)
   get_current_directory() <> "/" <> root
 }
+
+/// The shell function `copy`, which copies a folder. On APFS, `cp -c`
+/// makes a copy that shares the blocks of the first. Where `cp` has no
+/// `-c`, a plain copy runs, with no part of the first try left over.
+const copy_function =
+  "copy() { cp -Rc \"$1\" \"$2\" 2> /dev/null || { rm -rf \"$2\" && cp -R \"$1\" \"$2\"; }; }"
+
+/// Writes the path of the private folder of a copy into the folder.
+const place_steps =
+  "printf '%s\\n' \"$(git rev-parse --absolute-git-dir)/dream_quality\" > .git/dream_quality/place"
 
 /// Runs `steps` with `sh` in `root`, with the Git settings of the tests
 /// and the shell functions of `prelude`. Gives the exit code, and the
@@ -47,7 +79,7 @@ pub fn create_hooked_repository(name: String) -> String {
 pub fn run_steps(root: String, steps: String) -> #(Int, String) {
   run_program(
     "sh",
-    arguments: ["-c", join([prelude, steps], "\n")],
+    arguments: ["-c", join([prelude, copy_function, steps], "\n")],
     folder: root,
   )
 }
@@ -105,7 +137,9 @@ ask_checklist() {
 }"
 
 /// Makes the repository, records the problem of `load`, writes the files
-/// of the standards, makes the first commit, and installs the hooks.
+/// of the standards, makes the first commit, installs the hooks, and runs
+/// the pre-commit hook once, which builds the private folder and stages
+/// nothing.
 const template_steps =
   "bad load > src/shop/cart.gleam && good save >> src/shop/cart.gleam
 good show > src/shop/page.gleam
@@ -113,7 +147,9 @@ git init -q -b main || exit 1
 gleam run --no-print-progress -m our_standards -- baseline record Lint.NoNestedCase > /dev/null || exit 1
 gleam run --no-print-progress -m our_standards > /dev/null || exit 1
 git add -A && git commit -qm first || exit 1
-gleam run --no-print-progress -m our_standards -- hook install > /dev/null"
+gleam run --no-print-progress -m our_standards -- hook install > /dev/null || exit 1
+.git/hooks/pre-commit > /dev/null 2>&1 || exit 1
+[ -f .git/dream_quality/tree/build/dev/erlang/shop/ebin/shop.app ] && [ -z \"$(git status --porcelain)\" ]"
 
 const shop_toml =
   "name = \"shop\"

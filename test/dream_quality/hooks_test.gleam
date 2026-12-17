@@ -6,15 +6,17 @@
 
 import dream_test/matchers.{contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
-import dream_test/unit.{before_all, describe, group, it}
+import dream_test/unit.{after_all, before_all, describe, group, it}
 import fixtures/hook_repositories.{
-  create_hook_template, create_hooked_repository, run_steps,
+  create_hook_template, create_hooked_repository, delete_hook_repositories,
+  run_steps,
 }
 import fixtures/init_folders.{read_output}
 
 pub fn tests() -> TestSuite {
   describe("the Git hooks", [
     before_all(create_hook_template),
+    after_all(delete_hook_repositories),
     group("a commit", [
       it("puts the smaller baseline in the commit of a repair", fn() {
         // Arrange
@@ -1003,6 +1005,47 @@ git commit -qam bad --no-verify",
       }),
     ]),
     group("a private folder", [
+      it("checks a commit with an empty private folder", fn() {
+        // Arrange
+        let root = create_hooked_repository("t29e")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+rm -rf $room",
+          )
+
+        // Act
+        let #(_exit_code, output) = run_steps(root, "try_both")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("bad 1 good 0")
+        |> or_fail_with("Expected: bad 1 good 0")
+      }),
+      it("builds the private folder again when it is empty", fn() {
+        // Arrange
+        let root = create_hooked_repository("t29f")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+rm -rf $room
+good w >> src/shop/page.gleam
+git commit -qam w > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "grep -c 'Downloaded' $room/build.txt")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("1")
+        |> or_fail_with("Expected: 1")
+      }),
       it("checks a commit after a warm build", fn() {
         // Arrange
         let root = create_hooked_repository("t29")

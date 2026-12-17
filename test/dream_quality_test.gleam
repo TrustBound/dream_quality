@@ -1,5 +1,10 @@
 //// The test entrypoint: every suite, the progress and BDD reporters, and
 //// the coverage gate that fails the run below 100% line coverage of src.
+////
+//// Eight tests of a group run at the same time. Most of the time of the
+//// slow tests goes to programs such as `git` and `gleam`, which wait for
+//// the disk or use the other processor cores. Each test has its own
+//// folder, so the tests do not share files.
 
 import dream_quality/baseline_test
 import dream_quality/branch_run_test
@@ -55,7 +60,8 @@ import dream_test/coverage.{
 import dream_test/reporters/bdd
 import dream_test/reporters/progress
 import dream_test/runner.{
-  default_timeout_ms, exit_on_failure, progress_reporter, results_reporters, run,
+  default_timeout_ms, exit_on_failure, max_concurrency, progress_reporter,
+  results_reporters, run,
 }
 import fixtures/packages.{keep_git_inside_build}
 import team/long_function_name_test
@@ -113,6 +119,7 @@ pub fn main() {
     markdown_rules_test.tests(),
     text_exceptions_test.tests(),
   ])
+  |> max_concurrency(8)
   |> default_timeout_ms(60_000)
   |> progress_reporter(progress.new())
   |> results_reporters([bdd.new()])
