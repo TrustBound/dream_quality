@@ -1,174 +1,193 @@
-//// The engine edge: the error mapping, file linting, the report formatter,
-//// and the main entrypoint.
+//// The engine edge: the error mapping, file linting, and running rules.
 
-import dream_errors.{Failed, Invalid, Unavailable}
+import dream_errors.{Failed, Unavailable}
 import dream_standards
-import dream_standards/discard_probe
-import dream_standards/severity
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/golden
 import fixtures/rules.{always_offending_rule}
 import fixtures/snapshots
+import glance
 import matchers/lint_with.{lint_with}
 import matchers/offense_rules.{offense_rules}
+import simplifile
 
 pub fn tests() -> TestSuite {
   describe("engine", [
-    it("names the path each tool error carries", fn() {
-      #(
-        dream_standards.error_path(dream_standards.ConfigInvalid(problem: "x")),
-        dream_standards.error_path(dream_standards.FileUnreadable(
-          path: "a.gleam",
-          detail: "d",
-        )),
-        dream_standards.error_path(dream_standards.SourceUnparseable(
-          path: "b.gleam",
-          detail: "d",
-        )),
-      )
-      |> should
-      |> be_equal(#("", "a.gleam", "b.gleam"))
-      |> or_fail_with(
-        "Expected the empty path for the config error and the file paths for the rest",
-      )
-    }),
-    it("maps an invalid config to the ecosystem error", fn() {
-      let error = dream_standards.ConfigInvalid(problem: "unknown key 'cache'")
-      dream_standards.to_dream_error(error)
-      |> should
-      |> be_equal(Invalid("invalid config: unknown key 'cache'", error))
-      |> or_fail_with("Expected Invalid with the tool error as the cause")
-    }),
     it("maps an unreadable file to the ecosystem error", fn() {
+      // Arrange
       let error =
         dream_standards.FileUnreadable(
           path: "gone.gleam",
-          detail: "no such file",
+          cause: simplifile.Enoent,
         )
-      dream_standards.to_dream_error(error)
+
+      // Act
+      let mapped = dream_standards.to_dream_error(error)
+
+      // Assert
+      mapped
       |> should
-      |> be_equal(Unavailable("could not read gone.gleam: no such file", error))
+      |> be_equal(Unavailable("could not read gone.gleam", error))
       |> or_fail_with("Expected Unavailable with the tool error as the cause")
     }),
     it("maps unparseable source to the ecosystem error", fn() {
+      // Arrange
       let error =
         dream_standards.SourceUnparseable(
           path: "bad.gleam",
-          detail: "unexpected end of input",
+          line: 2,
+          column: 1,
+          cause: glance.UnexpectedEndOfInput,
         )
-      dream_standards.to_dream_error(error)
+
+      // Act
+      let mapped = dream_standards.to_dream_error(error)
+
+      // Assert
+      mapped
       |> should
-      |> be_equal(Failed(
-        "could not parse bad.gleam: unexpected end of input",
-        error,
-      ))
+      |> be_equal(Failed("could not parse bad.gleam", error))
       |> or_fail_with("Expected Failed with the tool error as the cause")
     }),
     it("lints a file with a nested case and reports the offense", fn() {
-      // Act: fixtures/good.gleam holds the plan's example.
-      dream_standards.lint_file("fixtures/good.gleam")
+      // Arrange: fixtures/good.gleam holds the plan's example.
+      let path = "fixtures/good.gleam"
+
+      // Act
+      let result =
+        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+
+      // Assert
+      result
       |> should
       |> be_equal(golden.good_report)
       |> or_fail_with("Expected exactly one offense from the fixture")
     }),
     it("treats a file under test as a test module", fn() {
-      // Act: test/fixtures/valid.gleam holds the same nested case.
-      dream_standards.lint_file("test/fixtures/valid.gleam")
+      // Arrange: test/fixtures/valid.gleam holds the same nested case.
+      let path = "test/fixtures/valid.gleam"
+
+      // Act
+      let result =
+        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+
+      // Assert
+      result
       |> should
       |> be_equal(golden.valid_test_report)
       |> or_fail_with("Expected the test fixture to offend once")
     }),
     it("treats a test segment mid-path as a test module", fn() {
-      // Arrange: fixtures/kind/test/inner.gleam has a test segment that is
+      // Arrange
+      // fixtures/kind/test/inner.gleam has a test segment that is
       // not the path's first one, as an absolute or prefixed path brings.
       // The module's inner_probe repeats the module segment inner, so the
       // rule would report it if the file were a source module.
-      dream_standards.lint_file("fixtures/kind/test/inner.gleam")
+      let path = "fixtures/kind/test/inner.gleam"
+
+      // Act
+      let result =
+        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+
+      // Assert
+      result
       |> should
       |> be_equal(golden.mid_path_test_report)
       |> or_fail_with("Expected the mid-path test file to be a test module")
     }),
     it("lints a file without the gleam extension", fn() {
-      dream_standards.lint_file("fixtures/noext")
+      // Arrange
+      let path = "fixtures/noext"
+
+      // Act
+      let result =
+        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+
+      // Assert
+      result
       |> should
       |> be_equal(golden.noext_report)
       |> or_fail_with("Expected the extensionless fixture to offend once")
     }),
     it("reports a missing file as Unavailable", fn() {
-      dream_standards.lint_file("no_such_file.gleam")
+      // Arrange
+      let path = "no_such_file.gleam"
+
+      // Act
+      let result =
+        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+
+      // Assert
+      result
       |> should
       |> be_equal(golden.missing_file_error)
       |> or_fail_with("Expected Unavailable naming the path")
     }),
     it("reports unparseable source as Failed and keeps the path", fn() {
-      dream_standards.lint_file("fixtures/bad.gleam")
+      // Arrange
+      let path = "fixtures/bad.gleam"
+
+      // Act
+      let result =
+        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+
+      // Assert
+      result
       |> should
       |> be_equal(golden.unparseable_file_error)
       |> or_fail_with("Expected Failed naming the path")
     }),
     it("reports an extensionless unparseable file as Failed", fn() {
-      // Act: the module name keeps the path when there is no extension.
-      dream_standards.lint_file("fixtures/bad")
+      // Arrange: the module name keeps the path when there is no extension.
+      let path = "fixtures/bad"
+
+      // Act
+      let result =
+        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+
+      // Assert
+      result
       |> should
       |> be_equal(golden.unparseable_noext_error)
       |> or_fail_with("Expected Failed naming the extensionless path")
     }),
-    it("formats the report with one line per offense and a summary", fn() {
+    it("runs no rules to no offenses", fn() {
       // Arrange
-      let offenses = [
-        dream_standards.Offense(
-          path: "fixtures/good.gleam",
-          rule: "Lint.NoNestedCase",
-          severity: severity.Error,
-          span: golden.inner_case_span(),
-          message: golden.nested_message,
-        ),
-      ]
+      let snapshot = snapshots.create_snapshot(["pub fn f() { 1 }"])
 
       // Act
-      dream_standards.format_offense_report(golden.good_source, offenses)
-      |> should
-      |> be_equal(golden.formatted_good_report)
-      |> or_fail_with("Expected the offense line and the summary")
-    }),
-    it("formats a clean report as no offenses", fn() {
-      dream_standards.format_offense_report("pub fn f() { 1 }", [])
-      |> should
-      |> be_equal(golden.formatted_clean_report)
-      |> or_fail_with("Expected the clean report")
-    }),
-    it("runs no rules to no offenses", fn() {
-      snapshots.snapshot_from_lines(["pub fn f() { 1 }"])
-      |> should
-      |> lint_with([])
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([])
+
+      // Assert
+      offenses
       |> offense_rules()
       |> be_equal([])
       |> or_fail_with("Expected no offenses from no rules")
     }),
     it("runs several rules over one snapshot", fn() {
-      // Arrange: the second rule is a trivial inline rule with one finding.
-      snapshots.snapshot_from_lines(["pub fn f() { 1 }"])
-      |> should
-      |> lint_with([dream_standards.no_nested_case(), always_offending_rule()])
+      // Arrange
+      // the second rule is a trivial inline rule with one finding.
+      let snapshot = snapshots.create_snapshot(["pub fn f() { 1 }"])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([
+          dream_standards.no_nested_case(max_depth: 1),
+          always_offending_rule(),
+        ])
+
+      // Assert
+      offenses
       |> offense_rules()
       |> be_equal(["Test.Always"])
       |> or_fail_with("Expected only the inline rule to offend")
-    }),
-    it("the discard probe keeps the success value", fn() {
-      // Act: the probe is the repo's raw discard, kept silent by the
-      // config's off severity; the test exercises it directly.
-      discard_probe.default_on_failure(Ok(1), 0)
-      |> should
-      |> be_equal(1)
-      |> or_fail_with("Expected the success value to pass through")
-    }),
-    it("the discard probe collapses the failure to the fallback", fn() {
-      discard_probe.default_on_failure(Error("gone"), 0)
-      |> should
-      |> be_equal(0)
-      |> or_fail_with("Expected the failure to collapse to the fallback")
     }),
   ])
 }

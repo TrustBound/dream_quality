@@ -13,6 +13,10 @@ pub type DatabaseConfig {
   DatabaseConfig(url: String, pool_size: Int)
 }
 
+pub type DatabaseError {
+  EmptyPool(pool_size: Int)
+}
+
 pub type Database {
   Database(url: String, connections: Int)
 }
@@ -31,14 +35,18 @@ pub fn stop_server(handle: server.ServerHandle) -> Nil {
   server.stop(handle)
 }
 
-pub fn init_database(config: DatabaseConfig) -> Result(Database, String) {
+pub fn init_database(
+  config: DatabaseConfig,
+) -> Result(Database, DatabaseError) {
   case config.pool_size > 0 {
     True -> Ok(Database(url: config.url, connections: config.pool_size))
-    False -> Error("pool_size must be greater than 0")
+    False -> Error(EmptyPool(pool_size: config.pool_size))
   }
 }
 
-pub fn init_services(config: DatabaseConfig) -> Result(Services, String) {
+pub fn init_services(
+  config: DatabaseConfig,
+) -> Result(Services, DatabaseError) {
   use database <- result.try(init_database(config))
   Ok(Services(database:))
 }

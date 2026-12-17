@@ -12,18 +12,18 @@ pub type User {
 }
 
 pub type Services {
-  Services(db: List(User))
+  Services(users: List(User))
 }
 
 pub fn get_user(_request, _context, services: Services) {
-  case find_user(services.db, id: 1) {
+  case find_user(services.users, id: 1) {
     Ok(user) -> json_response(ok, user_to_json(user))
     Error(Nil) -> json_response(not_found, "{}")
   }
 }
 
-fn find_user(db: List(User), id id: Int) -> Result(User, Nil) {
-  list.find(db, fn(user) { user.id == id })
+fn find_user(users: List(User), id id: Int) -> Result(User, Nil) {
+  list.find(users, fn(user) { user.id == id })
 }
 
 fn user_to_json(user: User) -> String {

@@ -1,4 +1,4 @@
-pub fn pick(input: Int) -> Int {
+pub fn get_choice(input: Int) -> Int {
   case input {
     _ ->
       case input {

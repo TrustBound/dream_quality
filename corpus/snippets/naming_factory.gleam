@@ -20,6 +20,10 @@ pub type Database {
   Database(url: String)
 }
 
+pub type DatabaseUrlError {
+  NotPostgresUrl(url: String)
+}
+
 pub fn app_router() {
   // Router constructor: the router module creates a Router
   let app_router = router.router()
@@ -29,21 +33,21 @@ pub fn app_router() {
 
 // Ambiguous: what does this initialize?
 // Use create_services or init_services instead.
-pub fn initialize() -> Result(Services, String) {
-  Ok(Services(users: []))
+pub fn initialize() -> Services {
+  Services(users: [])
 }
 
 // Ambiguous: which user? From where?
 // Use create_user or load_user instead.
-pub fn user() -> Result(User, String) {
-  Ok(User(id: 1, name: "Ada"))
+pub fn user() -> User {
+  User(id: 1, name: "Ada")
 }
 
 // Clearly creates a Database
-pub fn database(url: String) -> Result(Database, String) {
+pub fn database(url: String) -> Result(Database, DatabaseUrlError) {
   case string.starts_with(url, "postgres://") {
     True -> Ok(Database(url:))
-    False -> Error("The database URL must start with postgres://")
+    False -> Error(NotPostgresUrl(url:))
   }
 }
 

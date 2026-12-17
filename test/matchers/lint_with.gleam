@@ -10,9 +10,9 @@ import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 /// ## Example
 ///
 /// ```gleam
-/// snapshots.snapshot_from_lines(lines)
+/// snapshots.create_snapshot(lines)
 /// |> should
-/// |> lint_with([dream_standards.no_nested_case()])
+/// |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
 /// |> offense_messages()
 /// |> be_equal(["case nested inside case, factor it into a helper"])
 /// |> or_fail_with("Expected the nested case")

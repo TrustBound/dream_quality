@@ -20,213 +20,330 @@ import matchers/offense_spans.{offense_spans}
 pub fn tests() -> TestSuite {
   describe("Lint.NoNestedCase", [
     it("reports a case inside a clause body", fn() {
-      snapshots.snapshot_from_lines([
-        "pub fn grade(score: Int) -> String {",
-        "  case score {",
-        "    1 -> case score {",
-        "      _ -> \"low\"",
-        "    }",
-        "    _ -> \"high\"",
-        "  }",
-        "}",
-      ])
-      |> should
-      |> lint_with([dream_standards.no_nested_case()])
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot([
+          "pub fn grade(score: Int) -> String {",
+          "  case score {",
+          "    1 -> case score {",
+          "      _ -> \"low\"",
+          "    }",
+          "    _ -> \"high\"",
+          "  }",
+          "}",
+        ])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
       |> have_length(1)
       |> or_fail_with("Expected exactly one offense for the nested case")
     }),
     it("reports the inner case with the standard message", fn() {
-      snapshots.snapshot_from_lines([
-        "pub fn grade(score: Int) -> String {",
-        "  case score {",
-        "    1 -> case score {",
-        "      _ -> \"low\"",
-        "    }",
-        "    _ -> \"high\"",
-        "  }",
-        "}",
-      ])
-      |> should
-      |> lint_with([dream_standards.no_nested_case()])
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot([
+          "pub fn grade(score: Int) -> String {",
+          "  case score {",
+          "    1 -> case score {",
+          "      _ -> \"low\"",
+          "    }",
+          "    _ -> \"high\"",
+          "  }",
+          "}",
+        ])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
       |> offense_messages()
       |> be_equal([golden.nested_message])
       |> or_fail_with("Expected the rule's standard message")
     }),
     it("reports the inner case's span", fn() {
-      snapshots.snapshot_from_lines([
-        "pub fn grade(score: Int) -> String {",
-        "  case score {",
-        "    1 -> case score {",
-        "      _ -> \"low\"",
-        "    }",
-        "    _ -> \"high\"",
-        "  }",
-        "}",
-      ])
-      |> should
-      |> lint_with([dream_standards.no_nested_case()])
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot([
+          "pub fn grade(score: Int) -> String {",
+          "  case score {",
+          "    1 -> case score {",
+          "      _ -> \"low\"",
+          "    }",
+          "    _ -> \"high\"",
+          "  }",
+          "}",
+        ])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
       |> offense_spans()
-      |> be_equal([golden.inner_case_span()])
+      |> be_equal([golden.get_inner_case_span()])
       |> or_fail_with("Expected the inner case's span, byte 61 to 96")
     }),
     it("attaches the file, rule, and default severity to the offense", fn() {
-      snapshots.snapshot_from_lines([
-        "pub fn grade(score: Int) -> String {",
-        "  case score {",
-        "    1 -> case score {",
-        "      _ -> \"low\"",
-        "    }",
-        "    _ -> \"high\"",
-        "  }",
-        "}",
-      ])
-      |> should
-      |> lint_with([dream_standards.no_nested_case()])
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot([
+          "pub fn grade(score: Int) -> String {",
+          "  case score {",
+          "    1 -> case score {",
+          "      _ -> \"low\"",
+          "    }",
+          "    _ -> \"high\"",
+          "  }",
+          "}",
+        ])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
       |> be_equal([
         dream_standards.Offense(
           path: "test.gleam",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
-          span: golden.inner_case_span(),
+          span: golden.get_inner_case_span(),
           message: golden.nested_message,
         ),
       ])
       |> or_fail_with("Expected the offense to carry file, rule, and severity")
     }),
     it("reports a case in a clause guard", fn() {
-      snapshots.snapshot_from_lines([
-        "pub fn pick(input: Int) -> Int {",
-        "  case input {",
-        "    x if case x {",
-        "      _ -> True",
-        "    } -> x",
-        "    _ -> 0",
-        "  }",
-        "}",
-      ])
-      |> should
-      |> lint_with([dream_standards.no_nested_case()])
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot([
+          "pub fn pick(input: Int) -> Int {",
+          "  case input {",
+          "    x if case x {",
+          "      _ -> True",
+          "    } -> x",
+          "    _ -> 0",
+          "  }",
+          "}",
+        ])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
       |> have_length(1)
       |> or_fail_with("Expected the guard case to be reported")
     }),
     it("reports a case in a case subject", fn() {
-      snapshots.snapshot_from_lines([
-        "pub fn pick(input: Int) -> Int {",
-        "  case case input {",
-        "    _ -> 1",
-        "  } {",
-        "    _ -> 2",
-        "  }",
-        "}",
-      ])
-      |> should
-      |> lint_with([dream_standards.no_nested_case()])
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot([
+          "pub fn pick(input: Int) -> Int {",
+          "  case case input {",
+          "    _ -> 1",
+          "  } {",
+          "    _ -> 2",
+          "  }",
+          "}",
+        ])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
       |> have_length(1)
       |> or_fail_with("Expected the subject case to be reported")
     }),
     it("reports a case inside an anonymous function inside a clause", fn() {
-      // Arrange: the traversal context does not reset at the anonymous
+      // Arrange
+      // the traversal context does not reset at the anonymous
       // function boundary, so this is nested.
-      snapshots.snapshot_from_lines([
-        "pub fn pick(input: Int) -> fn(Int) -> Int {",
-        "  case input {",
-        "    _ -> fn(x) {",
-        "      case x {",
-        "        _ -> 1",
-        "      }",
-        "    }",
-        "  }",
-        "}",
-      ])
-      |> should
-      |> lint_with([dream_standards.no_nested_case()])
+      let snapshot =
+        snapshots.create_snapshot([
+          "pub fn pick(input: Int) -> fn(Int) -> Int {",
+          "  case input {",
+          "    _ -> fn(x) {",
+          "      case x {",
+          "        _ -> 1",
+          "      }",
+          "    }",
+          "  }",
+          "}",
+        ])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
       |> have_length(1)
       |> or_fail_with("Expected the callback case to be reported")
     }),
     it("reports a case nested in a constant", fn() {
-      snapshots.snapshot_from_lines([
-        "pub const nested = case 1 {",
-        "  _ -> case 2 {",
-        "    _ -> 1",
-        "  }",
-        "}",
-      ])
-      |> should
-      |> lint_with([dream_standards.no_nested_case()])
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot([
+          "pub const nested = case 1 {",
+          "  _ -> case 2 {",
+          "    _ -> 1",
+          "  }",
+          "}",
+        ])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
       |> have_length(1)
       |> or_fail_with("Expected the constant case to be reported")
     }),
     it("passes sibling cases in different functions", fn() {
-      snapshots.snapshot_from_lines([
-        "pub fn first(input: Int) -> Int {",
-        "  case input {",
-        "    _ -> 1",
-        "  }",
-        "}",
-        "",
-        "pub fn second(input: Int) -> Int {",
-        "  case input {",
-        "    _ -> 2",
-        "  }",
-        "}",
-      ])
-      |> should
-      |> lint_with([dream_standards.no_nested_case()])
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot([
+          "pub fn first(input: Int) -> Int {",
+          "  case input {",
+          "    _ -> 1",
+          "  }",
+          "}",
+          "",
+          "pub fn second(input: Int) -> Int {",
+          "  case input {",
+          "    _ -> 2",
+          "  }",
+          "}",
+        ])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
       |> be_empty()
       |> or_fail_with("Expected sibling cases to pass")
     }),
     it("passes a case in a callback argument outside any clause", fn() {
-      snapshots.snapshot_from_lines([
-        "pub fn run(f: fn(Int) -> Int, value: Int) -> Int {",
-        "  f(value)",
-        "}",
-        "",
-        "pub fn pick(input: Int) -> Int {",
-        "  run(fn(x) {",
-        "    case x {",
-        "      _ -> 1",
-        "    }",
-        "  }, input)",
-        "}",
-      ])
-      |> should
-      |> lint_with([dream_standards.no_nested_case()])
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot([
+          "pub fn run(f: fn(Int) -> Int, value: Int) -> Int {",
+          "  f(value)",
+          "}",
+          "",
+          "pub fn pick(input: Int) -> Int {",
+          "  run(fn(x) {",
+          "    case x {",
+          "      _ -> 1",
+          "    }",
+          "  }, input)",
+          "}",
+        ])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
       |> be_empty()
       |> or_fail_with("Expected the callback case to pass")
     }),
     it("passes a case in a list literal at the top of a function", fn() {
-      snapshots.snapshot_from_lines([
-        "pub fn pick(input: Int) -> List(Int) {",
-        "  [case input {",
-        "    _ -> 1",
-        "  }]",
-        "}",
-      ])
-      |> should
-      |> lint_with([dream_standards.no_nested_case()])
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot([
+          "pub fn pick(input: Int) -> List(Int) {",
+          "  [case input {",
+          "    _ -> 1",
+          "  }]",
+          "}",
+        ])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
       |> be_empty()
       |> or_fail_with("Expected the list case to pass")
     }),
     it("passes a single top-level case", fn() {
-      snapshots.snapshot_from_lines([
-        "pub fn pick(input: Int) -> Int {",
-        "  case input {",
-        "    _ -> 1",
-        "  }",
-        "}",
-      ])
-      |> should
-      |> lint_with([dream_standards.no_nested_case()])
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot([
+          "pub fn pick(input: Int) -> Int {",
+          "  case input {",
+          "    _ -> 1",
+          "  }",
+          "}",
+        ])
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
       |> be_empty()
       |> or_fail_with("Expected a single case to pass")
     }),
     it("reports every nesting in the kitchen sink and nothing else", fn() {
-      // Arrange: one module that walks every statement kind and every
+      // Arrange
+      // one module that walks every statement kind and every
       // expression variant of the walker. Three cases sit inside cases:
       // the constant's inner case, the subject case, and the guard case.
-      snapshots.snapshot_from_lines(kitchen_sink.nested_case_lines())
-      |> should
-      |> lint_with([dream_standards.no_nested_case()])
+      let snapshot =
+        snapshots.create_snapshot(kitchen_sink.get_nested_case_lines())
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_standards.no_nested_case(max_depth: 1)])
+
+      // Assert
+      offenses
       |> have_length(3)
       |> or_fail_with(
         "Expected three nested cases: the constant, the subject, the guard",

@@ -1,0 +1,80 @@
+# Dream Standards 0.1.0 Release Notes
+
+**Release Date:** Unreleased
+
+This is the first release of Dream Standards, a linter for Gleam that checks any team's coding standards. It parses Gleam source, runs the rules you give it, starting with rules from the Dream coding standards, and reports each offense with its file, line, column, rule and severity.
+
+## Key Highlights
+
+- **Five rules from the Dream standards**: `Lint.NoNestedCase`, `Lint.NoErrorDiscard`, `Lint.NoErrorReasonDiscard` and `Naming.NoModulePrefix` by default, and `Functions.FewParameters` for a package to add
+- **Rules as Gleam values**: a value and a check, run with the same engine as the built-in rules
+- **Each file, or all files together**: a rule's scope says whether its check gets one file at a time or every file of the package, and the paths of a run choose only where offenses are reported
+- **Your rules, the same as ours**: `cli.run_command(standards)` in a module of your own gives your rules the whole command
+- **Settings in Gleam**: a rule's settings are the labelled arguments of its function, such as `no_nested_case(max_depth: 2)`, so a typo does not compile; the paths, excludes and `warn_fails` of a run are Gleam values too
+- **Suppressions with a reason**: `// nolint:Rule -- reason`, where a stale, unknown or duplicate suppression is an offense of its own
+- **Text or JSON output**, with exit codes for CI, and `--explain` for each rule
+
+## What's New
+
+### Run the default rules on one file <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_errors.{type Error}
+import dream_standards.{
+  type Offense, type StandardsError, default_rules, run_rules_on_file,
+}
+import gleam/list
+import gleam/result
+
+/// Runs the default rules over one file and returns the rule of each
+/// offense, in the order of the file.
+pub fn get_rule_names_in_file(
+  path: String,
+) -> Result(List(String), Error(StandardsError)) {
+  use report <- result.map(run_rules_on_file(path, default_rules()))
+  list.map(report.offenses, get_rule)
+}
+
+fn get_rule(offense: Offense) -> String {
+  offense.rule
+}
+```
+
+`run_rules_on_file` reads the file, parses it, runs the rules you give it, such as `default_rules()`, and applies the `nolint` comments. `run_rules_on_file_at` reads one path and reports another.
+
+### The library
+
+- `dream_standards`: the opaque `Rule` with `create_rule`, `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`, `set_exclude`, `set_name`, `set_int` and the `get_` functions; `IntSetting`, `create_int_setting`, `Settings`, `get_int` and `SettingValue`; `Scope` (`EachFile` or `AllFiles`), `Files`, `File`, `Finding`, `FileFinding`, `Offense`, `ModuleSnapshot`, `get_files`, `get_snapshot`, `get_file_findings`; the five rules and `default_rules`; `RuleProblem` and `validate_rules`; `ModuleKind` (`Source`, `Test` or `Dev`); `run_rules`, `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile` and `FileOutcome`, and `byte_to_position`
+- `dream_standards/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `validate_standards` and the `get_` functions
+- `dream_standards/severity`: `Error`, `Warn` and `Off`
+- `dream_standards/cli`: `run`, the command line as a function that returns the exit code and the output; `run_with`, the same with the standards you give it; and `run_command`, the whole command for your own module
+- Every failure is a `dream_errors.Error(StandardsError)`, with `FileUnreadable` or `SourceUnparseable` as its cause
+
+## Testing
+
+- 331 tests, 0 failed, 100% line coverage of `src`. Mode: one `gleam test` with line coverage on. Gleam 1.19.2
+- The tests run the command line as a function, so the exit codes and the output count toward the coverage
+- A corpus of the examples in the Dream standards checks that each rule flags the bad examples and accepts the good ones
+- The tool runs on its own code with every rule on, and finds no offense
+- The tests also run each code block of the README and the guides
+
+## Installing
+
+```sh
+gleam add --dev dream_standards
+```
+
+## Documentation
+
+- [dream_standards](https://hexdocs.pm/dream_standards) - v0.1.0
+- [README](https://github.com/TrustBound/dream_standards/blob/main/README.md)
+- [Rules](https://github.com/TrustBound/dream_standards/blob/main/docs/guides/rules.md)
+- [Configuration and the command line](https://github.com/TrustBound/dream_standards/blob/main/docs/guides/configuration.md)
+- [Suppressions](https://github.com/TrustBound/dream_standards/blob/main/docs/guides/suppressions.md)
+- [Changelog](https://github.com/TrustBound/dream_standards/blob/main/CHANGELOG.md)
+
+## Community
+
+- [Discussions](https://github.com/TrustBound/dream/discussions)
+- [Report Issues](https://github.com/TrustBound/dream_standards/issues)
+- [Contributing Guide](https://github.com/TrustBound/dream_standards/blob/main/CONTRIBUTING.md)

@@ -1,38 +1,60 @@
-//// Test naming: describe the function, name each test for its result and
-//// condition. Shown in docs/contributing/contributing.md.
+//// Test naming: each name states the behavior, not how it is tested.
+//// Shown in docs/contributing/contributing.md.
 
 import dream/http/error.{BadRequest, InternalServerError, NotFound}
-import dream_test/assertions/should.{equal, or_fail_with, should}
-import dream_test/unit.{type UnitTest, describe, it}
+import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{type UnitNode, describe, group, it}
 
-pub fn tests() -> UnitTest {
-  describe("dream/http/error", [to_status_code_tests(), message_tests()])
+pub fn tests() -> TestSuite {
+  describe("HTTP errors", [status_tests(), message_tests()])
 }
 
-fn to_status_code_tests() -> UnitTest {
-  describe("to_status_code", [
-    it("returns 404 for NotFound", fn() {
-      error.to_status_code(NotFound("User not found"))
+fn status_tests() -> UnitNode {
+  group("status codes", [
+    it("answers 404 when the resource does not exist", fn() {
+      // Arrange
+      let missing_user = NotFound("User not found")
+
+      // Act
+      let status = error.to_status_code(missing_user)
+
+      // Assert
+      status
       |> should()
-      |> equal(404)
+      |> be_equal(404)
       |> or_fail_with("Expected 404")
     }),
   ])
 }
 
-fn message_tests() -> UnitTest {
-  describe("message", [
-    it("returns the message of a BadRequest", fn() {
-      error.message(BadRequest("Invalid email format"))
+fn message_tests() -> UnitNode {
+  group("messages", [
+    it("keeps the reason that a request is refused", fn() {
+      // Arrange
+      let refused = BadRequest("Invalid email format")
+
+      // Act
+      let reason = error.get_error_message(refused)
+
+      // Assert
+      reason
       |> should()
-      |> equal("Invalid email format")
-      |> or_fail_with("Expected the BadRequest message")
+      |> be_equal("Invalid email format")
+      |> or_fail_with("Expected the reason of the refused request")
     }),
-    it("returns the message of an InternalServerError", fn() {
-      error.message(InternalServerError("Database connection failed"))
+    it("keeps the reason of a server failure", fn() {
+      // Arrange
+      let failure = InternalServerError("Database connection failed")
+
+      // Act
+      let reason = error.get_error_message(failure)
+
+      // Assert
+      reason
       |> should()
-      |> equal("Database connection failed")
-      |> or_fail_with("Expected the InternalServerError message")
+      |> be_equal("Database connection failed")
+      |> or_fail_with("Expected the reason of the server failure")
     }),
   ])
 }

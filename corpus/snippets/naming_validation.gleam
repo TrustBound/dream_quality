@@ -11,6 +11,10 @@ pub type Signup {
   Signup(email: String, password: String)
 }
 
+pub type CookieError {
+  CookieNotSecure(name: String)
+}
+
 pub type SignupError {
   MissingEmail
   PasswordTooShort
@@ -26,10 +30,10 @@ pub fn validate_signup(signup: Signup) -> Result(Signup, List(SignupError)) {
   }
 }
 
-pub fn validate_cookie(cookie: Cookie) -> Result(Cookie, String) {
+pub fn validate_cookie(cookie: Cookie) -> Result(Cookie, CookieError) {
   case cookie.secure {
     True -> Ok(cookie)
-    False -> Error("The " <> cookie.name <> " cookie must be secure")
+    False -> Error(CookieNotSecure(name: cookie.name))
   }
 }
 

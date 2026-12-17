@@ -6,8 +6,12 @@
 
 /// The number of UTF-8 bytes in the string.
 @external(erlang, "erlang", "byte_size")
-pub fn count_utf8_bytes(value: String) -> Int
+pub fn get_utf8_byte_count(value: String) -> Int
 
 /// The part of the string from the byte offset `start`, `length` bytes long.
 @external(erlang, "binary", "part")
-pub fn slice_utf8(value: String, start: Int, length: Int) -> String
+pub fn get_utf8_slice(
+  value value: String,
+  start start: Int,
+  length length: Int,
+) -> String

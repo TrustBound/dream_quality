@@ -1,6 +1,6 @@
 name = "dream_standards"
 version = "0.1.0"
-description = "The linter for the Dream ecosystem. Dream's coding standards, checked by machine."
+description = "A Gleam linter for any team's coding standards, written as rules in Gleam. Ships with rules from the Dream standards."
 licences = ["MIT"]
 repository = { type = "github", user = "TrustBound", repo = "dream_standards" }
 # The modules that are not part of the public API live under
@@ -17,7 +17,18 @@ glance = ">= 7.0.1 and < 8.0.0"
 glexer = ">= 2.0.0 and < 3.0.0"
 dream_errors = ">= 1.0.0 and < 2.0.0"
 simplifile = ">= 2.7.0 and < 3.0.0"
-tom = ">= 2.1.0 and < 3.0.0"
 
 [dev-dependencies]
 dream_test = ">= 3.0.0 and < 4.0.0"
+dream_snippets = ">= 1.0.0 and < 2.0.0"
+
+[documentation]
+pages = [
+  { title = "Rules", path = "rules.html", source = "./docs/guides/rules.md" },
+  { title = "Configuration", path = "configuration.html", source = "./docs/guides/configuration.md" },
+  { title = "Suppressions", path = "suppressions.html", source = "./docs/guides/suppressions.md" },
+]
+
+[tools.dream_snippets]
+checked_from_version = "0.1.0"
+tested_files = ["test", ".github", "gleam.toml", "Makefile"]

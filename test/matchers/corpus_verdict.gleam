@@ -4,7 +4,8 @@
 
 import dream_standards.{type Offense}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
-import fixtures/corpus.{type Example}
+import fixtures/corpus
+import fixtures/corpus_manifest.{type Example}
 
 /// Run the row's rule over its vendored snippet and pass on the offenses
 /// whose span starts inside the row's line range. A clean row carries none;
@@ -13,7 +14,7 @@ import fixtures/corpus.{type Example}
 /// ## Example
 ///
 /// ```gleam
-/// corpus.example_for("naming_user.gleam", "18-20")
+/// corpus.load_example("naming_user.gleam", "18-20")
 /// |> should
 /// |> corpus_verdict()
 /// |> offense_rules()
@@ -25,6 +26,6 @@ pub fn corpus_verdict(
 ) -> MatchResult(List(Offense)) {
   case result {
     MatchFailed(failure) -> MatchFailed(failure)
-    MatchOk(example) -> MatchOk(corpus.offenses_in_range(example))
+    MatchOk(example) -> MatchOk(corpus.get_offenses_in_range(example))
   }
 }

@@ -11,13 +11,13 @@ import gleam/string
 
 /// Parses the lines as one Gleam module and wraps it in a snapshot named
 /// `test`, kind Source, path `test.gleam`.
-pub fn snapshot_from_lines(lines: List(String)) -> ModuleSnapshot {
-  snapshot_with("test", dream_standards.Source, lines)
+pub fn create_snapshot(lines: List(String)) -> ModuleSnapshot {
+  create_snapshot_with("test", dream_standards.Source, lines)
 }
 
 /// Parses the lines as one Gleam module and wraps them in a snapshot with
 /// the given module name and kind.
-pub fn snapshot_with(
+pub fn create_snapshot_with(
   name name: String,
   kind kind: dream_standards.ModuleKind,
   lines lines: List(String),
