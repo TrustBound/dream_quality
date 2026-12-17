@@ -15,11 +15,12 @@ pub fn get_current_directory() -> String
 /// The directory the discovery fixtures live under.
 pub const fixture_root = "build/test-config"
 
-/// Creates a directory, tolerating one that already exists.
+/// Creates a directory and each missing folder above it, tolerating ones
+/// that already exist. Tests run in parallel and in any order, so a test
+/// can run first in a new clone, before any other test made its parent.
 pub fn create_directory_if_missing(path: String) -> Nil {
-  case simplifile.create_directory(path) {
+  case simplifile.create_directory_all(path) {
     Ok(Nil) -> Nil
-    Error(simplifile.Eexist) -> Nil
     Error(cause) -> panic as { simplifile.describe_error(cause) }
   }
 }
