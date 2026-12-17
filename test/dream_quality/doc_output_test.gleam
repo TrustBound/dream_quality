@@ -7,8 +7,9 @@ import dream_quality/reporter.{create_agent_reporter, create_sarif_reporter}
 import fixtures/doc_outputs.{
   load_expected, load_expected_log, load_rule_names_in_list,
   load_rule_names_in_src, parse_log, remove_times, run_command_output,
-  run_dependencies_output, run_example_output, run_new_package_output,
-  run_package_output, run_reporter_output, run_toml_output,
+  run_dependencies_output, run_docs_output, run_example_output,
+  run_new_package_output, run_package_output, run_reporter_output,
+  run_toml_output,
 }
 
 import dream_quality/rules/code.{
@@ -296,6 +297,19 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(load_expected("levels", 1))
         |> or_fail_with("Expected levels.txt with exit code 1")
+      }),
+      it("shows the report of the docs of a shop", fn() {
+        // Arrange
+        let expected = load_expected("docs", 1)
+
+        // Act
+        let output = run_docs_output()
+
+        // Assert
+        output
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected docs.txt with exit code 1")
       }),
       it("shows the report of the dependencies of a package on Hex", fn() {
         // Arrange

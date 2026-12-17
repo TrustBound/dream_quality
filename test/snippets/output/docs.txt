@@ -1,0 +1,24 @@
+Docs.LinkTarget, 1 error
+README.md:5:1: [Docs.LinkTarget] docs/guides/cart.md is not a file of the package: correct the link, or add the file
+
+Docs.LinkText, 1 error
+README.md:5:1: [Docs.LinkText] the text of this link is "click here", which does not name its target: write words that describe the target
+
+Docs.ReadmeExtraSection, 1 error
+README.md:13:1: [Docs.ReadmeExtraSection] ## Roadmap is not a section of the list: make it a ### group of a section of the list, or remove it
+
+Docs.ReadmeMissingSection, 1 error
+README.md: [Docs.ReadmeMissingSection] no ## heading is "License": add the section
+
+Docs.ReadmeSectionOrder, 1 error
+README.md:7:1: [Docs.ReadmeSectionOrder] ## Installation comes before ## Features, which the list puts first: move it after ## Features
+
+Docs.ReleaseNoteMissingSection, 1 error
+releases/release-1.0.0.md: [Docs.ReleaseNoteMissingSection] no ## heading is "Upgrading": add the section
+
+Files.Necessary, 3 errors
+CHANGELOG.md: [Files.Necessary] CHANGELOG.md is not in the package: add it
+LICENSE: [Files.Necessary] LICENSE is not in the package: add it
+docs/guides: [Files.Necessary] docs/guides/ is not in the package: add it
+
+9 problems.

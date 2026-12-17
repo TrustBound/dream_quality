@@ -27,6 +27,7 @@ import dream_quality/rules/code_test
 import dream_quality/rules/docs_test
 import dream_quality/rules/exceptions_test
 import dream_quality/rules/imports_test
+import dream_quality/rules/markdown_rules_test
 import dream_quality/rules/modules_test
 import dream_quality/rules/names_test
 import dream_quality/rules/tests_test
@@ -89,6 +90,7 @@ pub fn main() {
     standards_test.tests(),
     text_rule_test.tests(),
     markdown_test.tests(),
+    markdown_rules_test.tests(),
     text_exceptions_test.tests(),
   ])
   |> default_timeout_ms(60_000)

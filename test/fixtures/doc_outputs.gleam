@@ -18,6 +18,7 @@ import gleam/string.{compare, contains, split, split_once, trim_end}
 import simplifile.{type FileError, get_files, read}
 import snippets/rules/dependencies.{get_hex_standards}
 import snippets/rules/levels.{get_shop_standards}
+import snippets/rules/markdown_rules.{get_docs_standards}
 
 pub const new_package_test =
   "import gleeunit
@@ -82,6 +83,21 @@ pub fn run_dependencies_output() -> Result(#(Int, String), FileError) {
       #("src/shop_web.gleam", "pub fn total() -> Int {\n  0\n}\n"),
     ],
     standards: get_hex_standards(),
+  )
+}
+
+/// Runs the standards of the docs of a shop in a package with the README
+/// of the example and one release note.
+pub fn run_docs_output() -> Result(#(Int, String), FileError) {
+  use readme <- try(read("test/snippets/rules/shop_readme.md"))
+  run_package_output(
+    "example-docs",
+    files: [
+      #("README.md", readme),
+      #("releases/release-1.0.0.md", "## Key Highlights\n\n## What's New\n"),
+      #("src/shop.gleam", "pub fn total() -> Int {\n  0\n}\n"),
+    ],
+    standards: get_docs_standards(),
   )
 }
 

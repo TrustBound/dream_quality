@@ -1,4 +1,7 @@
-import dream_quality/markdown.{Comment, Fence, Heading, TextLine, parse_markdown}
+import dream_quality/markdown.{
+  Comment, Fence, Heading, ImageLink, TextLine, TextLink, parse_links,
+  parse_markdown,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -400,6 +403,233 @@ x
       |> should
       |> be_equal([])
       |> or_fail_with("Expected no block")
+    }),
+    it("reads the text and the target of a link", fn() {
+      // Arrange
+      let line = "See [the guide](docs/guide.md)."
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([TextLink(text: "the guide", target: "docs/guide.md")])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads an image", fn() {
+      // Arrange
+      let line = "![logo](logo.png)"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([ImageLink(text: "logo", target: "logo.png")])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads an image inside a link", fn() {
+      // Arrange
+      let line = "[![CI](badge.svg)](https://ci.example.com)"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([
+        ImageLink(text: "CI", target: "badge.svg"),
+        TextLink(text: "![CI](badge.svg)", target: "https://ci.example.com"),
+      ])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("drops the title of a target", fn() {
+      // Arrange
+      let line = "[a](guide.md \"The guide\")"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([TextLink(text: "a", target: "guide.md")])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads a target in angle brackets", fn() {
+      // Arrange
+      let line = "[a](<my guide.md>)"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([TextLink(text: "a", target: "my guide.md")])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads a target with a pair of brackets", fn() {
+      // Arrange
+      let line = "[a](https://example.com/a_(b))"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([TextLink(text: "a", target: "https://example.com/a_(b)")])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads two links of one line", fn() {
+      // Arrange
+      let line = "[a](a.md) and [b](b.md)"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([
+        TextLink(text: "a", target: "a.md"),
+        TextLink(text: "b", target: "b.md"),
+      ])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads a link after a bracket that is not a link", fn() {
+      // Arrange
+      let line = "[x] [a](a.md)"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([TextLink(text: "a", target: "a.md")])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads no link in code", fn() {
+      // Arrange
+      let line = "Write `[a](b.md)` here"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads no link between the first and the last backtick", fn() {
+      // Arrange
+      let line = "`x` [a](b.md) `y`"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads no link after a backtick with no end", fn() {
+      // Arrange
+      let line = "a ` [a](b.md)"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads no link with an escaped bracket", fn() {
+      // Arrange
+      let line = "\\[a](b.md)"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads no reference link", fn() {
+      // Arrange
+      let line = "[a][guide]"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads no link with no end to its target", fn() {
+      // Arrange
+      let line = "[a](b.md"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads no link in an empty line", fn() {
+      // Arrange
+      let line = ""
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads a link after a closing bracket with no open one", fn() {
+      // Arrange
+      let line = "a] [b](b.md)"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([TextLink(text: "b", target: "b.md")])
+      |> or_fail_with("Expected the links of the line")
+    }),
+    it("reads a target in an angle bracket with no end", fn() {
+      // Arrange
+      let line = "[a](<b.md)"
+
+      // Act
+      let links = parse_links(line)
+
+      // Assert
+      links
+      |> should
+      |> be_equal([TextLink(text: "a", target: "b.md")])
+      |> or_fail_with("Expected the links of the line")
     }),
   ])
 }

@@ -44,6 +44,14 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Docs.ConstructorDoc`](#docsconstructordoc) | A constructor of a public type in `src` with no doc comment | None |
 | [`Docs.ConstantDoc`](#docsconstantdoc) | A public constant in `src` with no doc comment | None |
 | [`Docs.FunctionExample`](#docsfunctionexample) | A public function in `src` whose doc comment has no Gleam block | None |
+| [`Docs.FenceLanguage`](#docsfencelanguage) | A code fence in a Markdown file that names no language | None |
+| [`Docs.ReadmeMissingSection`](#docsreadmemissingsection) | A section of the list `sections` with no `##` heading in `README.md` | `sections`, the names in order |
+| [`Docs.ReadmeExtraSection`](#docsreadmeextrasection) | A `##` heading of `README.md` that is not on the list `sections` | `sections`, the names in order |
+| [`Docs.ReadmeSectionOrder`](#docsreadmesectionorder) | A `##` heading of `README.md` before one that the list puts first | `sections`, the names in order |
+| [`Docs.ReleaseNoteMissingSection`](#docsreleasenotemissingsection) | A section of the list with no `##` heading in a release note in `releases/` | `sections`, the names |
+| [`Docs.LinkText`](#docslinktext) | A link in a Markdown file whose whole text is on the list `texts` | `texts`, such as `click here` |
+| [`Docs.LinkTarget`](#docslinktarget) | A relative link or image in a Markdown file to a file that the package does not have | None |
+| [`Files.Necessary`](#filesnecessary) | A path of the list `paths` that the package does not have | `paths`, files, folders and patterns |
 | [`Modules.Order`](#modulesorder) | A part of a file that comes after a part that the list `order` puts later | `order`, the parts of a file |
 | [`Modules.NoModuleAndFolder`](#modulesnomoduleandfolder) | A name that is a public module and also a folder of public modules | None |
 | [`Modules.InternalFolders`](#modulesinternalfolders) | A module directly in `<package>/internal/` | None |
@@ -1545,6 +1553,150 @@ src/function_example.gleam:4:1: [Docs.FunctionExample] the doc comment of get_to
 ```
 
 The doc comment passes when it holds a line that starts a Gleam block, with three backticks and the word `gleam`. A function with no doc comment also has no example, so this rule reports it too. A block of another language does not count. The rule skips functions with `@internal`, which are not in the docs. One example for the name of a function with a definition for each `@target` is enough.
+
+## Docs.FenceLanguage
+
+- **Turn it on when** your docs must say what each code block is, so that a reader and a highlighter know it.
+- **Leave it off when** your docs have blocks of plain text with no language on purpose.
+- **Add it:** `fence_language()`, from `dream_quality/rules/docs`
+
+### The rules of the docs of a shop <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/rules/docs.{
+  fence_language, link_target, link_text, readme_extra_sections,
+  readme_section_order, readme_sections, release_note_sections,
+}
+import dream_quality/rules/modules.{necessary_files}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The sections of the README of each package of the shop, in order.
+const readme = ["What is *?", "Features", "Installation", "License"]
+
+/// The standards of the docs of a shop.
+pub fn get_docs_standards() -> Standards {
+  create_standards()
+  |> add_rule(
+    necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
+  )
+  |> add_rule(readme_sections(readme))
+  |> add_rule(readme_extra_sections(readme))
+  |> add_rule(readme_section_order(readme))
+  |> add_rule(
+    release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+  )
+  |> add_rule(fence_language())
+  |> add_rule(link_text(["click here", "here", "read more"]))
+  |> add_rule(link_target())
+}
+```
+
+### A README with nine problems <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_readme.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```markdown
+# Shop
+
+## What is Shop?
+
+Shop keeps the cart of a web store. For the cart, [click here](docs/guides/cart.md).
+
+## Installation
+
+Run `gleam add shop` in your project.
+
+## Features
+
+## Roadmap
+```
+
+### The report for the docs <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/docs.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Docs.LinkTarget, 1 error
+README.md:5:1: [Docs.LinkTarget] docs/guides/cart.md is not a file of the package: correct the link, or add the file
+
+Docs.LinkText, 1 error
+README.md:5:1: [Docs.LinkText] the text of this link is "click here", which does not name its target: write words that describe the target
+
+Docs.ReadmeExtraSection, 1 error
+README.md:13:1: [Docs.ReadmeExtraSection] ## Roadmap is not a section of the list: make it a ### group of a section of the list, or remove it
+
+Docs.ReadmeMissingSection, 1 error
+README.md: [Docs.ReadmeMissingSection] no ## heading is "License": add the section
+
+Docs.ReadmeSectionOrder, 1 error
+README.md:7:1: [Docs.ReadmeSectionOrder] ## Installation comes before ## Features, which the list puts first: move it after ## Features
+
+Docs.ReleaseNoteMissingSection, 1 error
+releases/release-1.0.0.md: [Docs.ReleaseNoteMissingSection] no ## heading is "Upgrading": add the section
+
+Files.Necessary, 3 errors
+CHANGELOG.md: [Files.Necessary] CHANGELOG.md is not in the package: add it
+LICENSE: [Files.Necessary] LICENSE is not in the package: add it
+docs/guides: [Files.Necessary] docs/guides/ is not in the package: add it
+
+9 problems.
+```
+
+The package of the example also has `releases/release-1.0.0.md` with the sections Key Highlights and What's New, and no `LICENSE`, `CHANGELOG.md` or `docs/guides/`.
+
+The README of the example has no code fence, so this rule gives it no report. In a fence that starts with three backticks and nothing after them, the rule reports the line of the fence. The rule reads each Markdown file of the package, with the paths `**/*.md`. A fence inside a longer fence is code of the outer fence, so it needs no language. The rule does not read a fence inside a list or a quote. Leave out a file with `set_exclude`.
+
+## Docs.ReadmeMissingSection
+
+- **Turn it on when** each README of your team has the same sections, so that a reader finds the same thing in the same place.
+- **Leave it off when** your READMEs have the sections that each package needs.
+- **Add it:** `readme_sections(sections)`, from `dream_quality/rules/docs`
+
+The rule reads `README.md` at the root. It looks only at `##` headings, so a `###` group with the same name is not the section. A `*` in a name stands for any text: `What is *?` matches `## What is Shop?`. A missing section has no line, so the report names the file only. The example of `Docs.FenceLanguage` shows the report.
+
+## Docs.ReadmeExtraSection
+
+- **Turn it on when** each README has only the sections of your list.
+- **Leave it off when** a package can add a section of its own.
+- **Add it:** `readme_extra_sections(sections)`, from `dream_quality/rules/docs`
+
+The rule reports each `##` heading of `README.md` that matches no name of the list. A `###` heading is not a section, so a group under Features gets no report. The example of `Docs.FenceLanguage` shows the report.
+
+## Docs.ReadmeSectionOrder
+
+- **Turn it on when** the sections of each README must come in the order of your list.
+- **Leave it off when** only the names of the sections matter.
+- **Add it:** `readme_section_order(sections)`, from `dream_quality/rules/docs`
+
+The rule looks only at the `##` headings that are on the list. It reports a heading when a heading after it comes first in the list, once for each heading. A section that is missing, or that is not on the list, is the job of the two rules before. The example of `Docs.FenceLanguage` shows the report.
+
+## Docs.ReleaseNoteMissingSection
+
+- **Turn it on when** each release note of your team has the same sections.
+- **Leave it off when** your release notes have no fixed shape.
+- **Add it:** `release_note_sections(sections)`, from `dream_quality/rules/docs`
+
+The rule reads each Markdown file in `releases/`. Give only the sections that each note must have: a section that a note can leave out, such as Bug Fixes, is not on the list. When `releases/` holds no Markdown file, the run stops with exit code 2 and says so. The example of `Docs.FenceLanguage` shows the report.
+
+## Docs.LinkText
+
+- **Turn it on when** each link of your docs must say where it goes, for a reader who scans the links or uses a screen reader.
+- **Leave it off when** your docs have no list of such texts.
+- **Add it:** `link_text(texts)`, from `dream_quality/rules/docs`
+
+The rule reports a link whose whole text is on the list, in any case. A text that only holds a word of the list, such as `click here for the guide`, gets no report. The text of an image is not a link text. The example of `Docs.FenceLanguage` shows the report.
+
+## Docs.LinkTarget
+
+- **Turn it on when** your docs link to files of the package, such as guides and images.
+- **Leave it off when** a tool makes the files of your links after the run.
+- **Add it:** `link_target()`, from `dream_quality/rules/docs`
+
+The rule reads each relative link and image of each Markdown file, from the folder of the file. A link to a folder needs a file in the folder. The part after `#` or `?` does not count. These targets get no report, because the rule cannot know if they exist: a web address, a `mailto:` address, a heading of the same file, an `.html` page that HexDocs makes, a target with `%`, a target that starts with `/`, and a target above the root. The rule reads no link in code, in a line with an indent of four or more, or in HTML. The example of `Docs.FenceLanguage` shows the report.
+
+## Files.Necessary
+
+- **Turn it on when** each package of your team must have some files, such as a `LICENSE` and a `CHANGELOG.md`.
+- **Leave it off when** your packages have no fixed files.
+- **Add it:** `necessary_files(paths)`, from `dream_quality/rules/modules`
+
+A path that ends with `/` is a folder, which must hold a file. A path with `*` is a pattern, which must match a file. The rule reads no file: it gets the paths of the package. A missing file has no line, so the report names its path only. The run reports it only when the run covers that path, so a run on `src` alone does not report a missing `LICENSE`. To allow a missing file, give an exception in the standards with `add_exception`. The example of `Docs.FenceLanguage` shows the report.
 
 ## Modules.Order
 

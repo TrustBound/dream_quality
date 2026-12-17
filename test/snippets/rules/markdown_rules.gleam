@@ -1,0 +1,26 @@
+import dream_quality/rules/docs.{
+  fence_language, link_target, link_text, readme_extra_sections,
+  readme_section_order, readme_sections, release_note_sections,
+}
+import dream_quality/rules/modules.{necessary_files}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The sections of the README of each package of the shop, in order.
+const readme = ["What is *?", "Features", "Installation", "License"]
+
+/// The standards of the docs of a shop.
+pub fn get_docs_standards() -> Standards {
+  create_standards()
+  |> add_rule(
+    necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
+  )
+  |> add_rule(readme_sections(readme))
+  |> add_rule(readme_extra_sections(readme))
+  |> add_rule(readme_section_order(readme))
+  |> add_rule(
+    release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+  )
+  |> add_rule(fence_language())
+  |> add_rule(link_text(["click here", "here", "read more"]))
+  |> add_rule(link_target())
+}

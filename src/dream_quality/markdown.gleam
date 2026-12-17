@@ -6,10 +6,10 @@
 //// line ends. It does not know a heading that is underlined with `===` or
 //// `---`, or a fence inside a list or a quote: such a line is a `TextLine`.
 
-import gleam/list.{append, map, reverse}
+import gleam/list.{append, flatten, map, reverse}
 import gleam/string.{
   contains, drop_end, drop_start, ends_with, join, last, replace, split,
-  split_once, starts_with, trim,
+  split_once, starts_with, to_graphemes, trim,
 }
 
 /// One block of a Markdown text. Each block has its first line, counted
@@ -29,6 +29,27 @@ pub type Block {
   Comment(line: Int, last_line: Int, text: String)
   /// Each other line that is not blank, as it is in the text.
   TextLine(line: Int, text: String)
+}
+
+/// A link of one line of Markdown.
+pub type Link {
+  /// `[text](target)`: the text between the brackets, and the target
+  /// without its title.
+  TextLink(text: String, target: String)
+  /// `![text](target)`: an image, with its text and its source.
+  ImageLink(text: String, target: String)
+}
+
+/// A `[` with no `]` yet: the kind of link that it opens, and its text
+/// from the last character.
+type OpenLink {
+  OpenLink(kind: LinkKind, text: List(String))
+}
+
+/// The two kinds of link.
+type LinkKind {
+  TextKind
+  ImageKind
 }
 
 /// What the reader is in, before the line that it reads.
@@ -95,6 +116,43 @@ pub fn parse_markdown(text: String) -> List(Block) {
   |> split("\n")
   |> map(drop_line_end)
   |> read_lines(number: 1, state: Reading, blocks: [])
+}
+
+/// Reads the links of one line of Markdown, such as the text of a
+/// `TextLine` or a `Heading`.
+///
+/// Returns each inline link and image, in order, also an image inside a
+/// link. The reader skips each part of the line from its first backtick to
+/// its last backtick, because a link in code is not a link. It skips an
+/// escaped bracket, a reference link such as `[text][name]`, and an HTML
+/// link.
+///
+/// ### Read the targets of a line <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/markdown_links.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/markdown.{type Link, ImageLink, TextLink, parse_links}
+/// import gleam/list.{map}
+///
+/// /// The target of each link and image of a line of a README:
+/// /// `["logo.png", "docs/guides/start.md"]`.
+/// pub fn get_example_targets() -> List(String) {
+///   "![Shop](logo.png) Read [the first guide](docs/guides/start.md \"Start\")."
+///   |> parse_links
+///   |> map(get_link_target)
+/// }
+///
+/// fn get_link_target(link: Link) -> String {
+///   case link {
+///     TextLink(target:, ..) -> target
+///     ImageLink(target:, ..) -> target
+///   }
+/// }
+/// ```
+pub fn parse_links(line: String) -> List(Link) {
+  line
+  |> drop_code(code_start: split_once(line, "`"))
+  |> to_graphemes
+  |> read_links(open: [], links: [])
 }
 
 fn drop_line_end(line: String) -> String {
@@ -371,5 +429,156 @@ fn drop_end_signs(text: String) -> String {
   case ends_with(text, "#") {
     True -> drop_end_signs(drop_end(text, 1))
     False -> text
+  }
+}
+
+/// The line without the part from its first backtick to its last one.
+fn drop_code(
+  line: String,
+  code_start code_start: Result(#(String, String), Nil),
+) -> String {
+  case code_start {
+    Ok(#(before, after)) -> before <> get_after_code(after)
+    Error(Nil) -> line
+  }
+}
+
+fn get_after_code(after: String) -> String {
+  case split(after, "`") |> reverse {
+    [last_part, _, ..] -> last_part
+    _ -> ""
+  }
+}
+
+fn read_links(
+  characters: List(String),
+  open open: List(OpenLink),
+  links links: List(Link),
+) -> List(Link) {
+  case characters {
+    [] -> reverse(links)
+    ["\\", next, ..rest] ->
+      read_links(rest, open: add_link_text(open, ["\\", next]), links:)
+    ["!", "[", ..rest] ->
+      read_links(
+        rest,
+        open: [OpenLink(ImageKind, []), ..add_link_text(open, ["!", "["])],
+        links:,
+      )
+    ["[", ..rest] ->
+      read_links(
+        rest,
+        open: [OpenLink(TextKind, []), ..add_link_text(open, ["["])],
+        links:,
+      )
+    ["]", "(", ..rest] -> close_link(rest, open:, links:)
+    ["]", ..rest] ->
+      read_links(rest, open: add_link_text(drop_first(open), ["]"]), links:)
+    [character, ..rest] ->
+      read_links(rest, open: add_link_text(open, [character]), links:)
+  }
+}
+
+/// Each open link gets the characters, because the text of a link holds
+/// the text of a link inside it.
+fn add_link_text(
+  open: List(OpenLink),
+  characters: List(String),
+) -> List(OpenLink) {
+  map(open, add_characters(_, characters))
+}
+
+fn add_characters(link: OpenLink, characters: List(String)) -> OpenLink {
+  OpenLink(..link, text: append(reverse(characters), link.text))
+}
+
+fn drop_first(open: List(OpenLink)) -> List(OpenLink) {
+  case open {
+    [_, ..rest] -> rest
+    [] -> []
+  }
+}
+
+/// A `](` ends the last open link when a `)` ends its target.
+fn close_link(
+  characters: List(String),
+  open open: List(OpenLink),
+  links links: List(Link),
+) -> List(Link) {
+  case open {
+    [] -> read_links(characters, open: [], links:)
+    [link, ..outer] ->
+      close_open_link(
+        link,
+        outer:,
+        characters:,
+        target: read_target(characters, depth: 0, target: []),
+        links:,
+      )
+  }
+}
+
+fn close_open_link(
+  link: OpenLink,
+  outer outer: List(OpenLink),
+  characters characters: List(String),
+  target target: Result(#(List(String), List(String)), Nil),
+  links links: List(Link),
+) -> List(Link) {
+  case target {
+    Ok(#(target, rest)) ->
+      read_links(
+        rest,
+        open: add_link_text(outer, flatten([["]", "("], target, [")"]])),
+        links: [create_link(link, target: join(target, "")), ..links],
+      )
+    Error(Nil) ->
+      read_links(characters, open: add_link_text(outer, ["]", "("]), links:)
+  }
+}
+
+/// The target ends at the `)` that closes its `(`, so a target can hold a
+/// pair of brackets.
+fn read_target(
+  characters: List(String),
+  depth depth: Int,
+  target target: List(String),
+) -> Result(#(List(String), List(String)), Nil) {
+  case characters, depth {
+    [], _ -> Error(Nil)
+    [")", ..rest], 0 -> Ok(#(reverse(target), rest))
+    [")", ..rest], _ ->
+      read_target(rest, depth: depth - 1, target: [")", ..target])
+    ["(", ..rest], _ ->
+      read_target(rest, depth: depth + 1, target: ["(", ..target])
+    [character, ..rest], _ ->
+      read_target(rest, depth:, target: [character, ..target])
+  }
+}
+
+fn create_link(link: OpenLink, target target: String) -> Link {
+  let text = join(reverse(link.text), "")
+  case link.kind {
+    TextKind -> TextLink(text:, target: get_target(trim(target)))
+    ImageKind -> ImageLink(text:, target: get_target(trim(target)))
+  }
+}
+
+/// The target without its title, as in `(guide.md "The guide")`, and
+/// without the angle brackets of `(<my guide.md>)`.
+fn get_target(target: String) -> String {
+  case target {
+    "<" <> rest -> get_angle_target(split_once(rest, ">"), rest:)
+    _ -> get_first_word(target)
+  }
+}
+
+fn get_angle_target(
+  parts: Result(#(String, String), Nil),
+  rest rest: String,
+) -> String {
+  case parts {
+    Ok(#(target, _title)) -> target
+    Error(Nil) -> rest
   }
 }

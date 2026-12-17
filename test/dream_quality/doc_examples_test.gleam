@@ -42,6 +42,7 @@ import snippets/doc/lint_package.{lint_with_unchecked}
 import snippets/doc/lint_sources.{lint_unsaved}
 import snippets/doc/list_settings.{list_settings}
 import snippets/doc/markdown_fences.{get_example_lines}
+import snippets/doc/markdown_links.{get_example_targets}
 import snippets/doc/max_lines.{max_lines}
 import snippets/doc/necessary_file.{is_necessary_files_text_check}
 import snippets/doc/no_dev_modules.{no_dev_modules}
@@ -736,6 +737,19 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(expected)
         |> or_fail_with("Expected LICENCE")
+      }),
+      it("reads the targets of the links of a line", fn() {
+        // Arrange
+        let expected = ["logo.png", "docs/guides/start.md"]
+
+        // Act
+        let targets = get_example_targets()
+
+        // Assert
+        targets
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the image and the guide")
       }),
       it("finds the fence of a guide that names no language", fn() {
         // Arrange

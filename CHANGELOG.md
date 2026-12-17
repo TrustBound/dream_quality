@@ -214,6 +214,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of patterns that names no file, and a text that is not UTF-8, has a zero
   byte or has more than 1,000,000 bytes stop the run with exit code 2.
   `get_text_paths` gives the paths of a rule.
+- Rules for Markdown: `Docs.FenceLanguage`, `Docs.ReadmeMissingSection`,
+  `Docs.ReadmeExtraSection`, `Docs.ReadmeSectionOrder`,
+  `Docs.ReleaseNoteMissingSection`, `Docs.LinkText` and `Docs.LinkTarget`,
+  in `dream_quality/rules/docs`. `Files.Necessary`
+  (`necessary_files(paths)`), in `dream_quality/rules/modules`, reports a
+  file, a folder or a pattern that the package does not have.
+- `parse_links` of `dream_quality/markdown` gives the links and images of
+  a line, also an image inside a link, and skips links in code.
 - `Imports.NoPathDependency` (`no_path_dependencies()`),
   `Imports.NoGitDependency` (`no_git_dependencies()`) and
   `Imports.AllowedDependencies` (`allowed_dependencies(names)`): a
