@@ -7,7 +7,7 @@ import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/expected.{
-  format_nested_offense, format_unmatched_exclude, nested_source, no_offenses,
+  format_nested_group, format_unmatched_exclude, nested_source, no_offenses,
 }
 import fixtures/packages.{create_package_with}
 import fixtures/standards_sets.{get_excluding_standards}
@@ -56,7 +56,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(format_unmatched_exclude(
         "src/other.gleam",
-        format_nested_offense(root, "src/grade.gleam", "error"),
+        format_nested_group(root, "src/grade.gleam", "error"),
       ))
       |> or_fail_with("Expected the file to be checked")
     }),
@@ -78,7 +78,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(format_unmatched_exclude(
         "src/grade.gleam/more",
-        format_nested_offense(root, "src/grade.gleam", "error"),
+        format_nested_group(root, "src/grade.gleam", "error"),
       ))
       |> or_fail_with("Expected the file to be checked")
     }),
@@ -98,7 +98,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(format_unmatched_exclude(
         "src//grade.gleam",
-        format_nested_offense(root, "src/grade.gleam", "error"),
+        format_nested_group(root, "src/grade.gleam", "error"),
       ))
       |> or_fail_with("Expected the file to be checked")
     }),
@@ -122,7 +122,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(format_unmatched_exclude(
         "src/pool/grade.gleam",
-        format_nested_offense(root, "src/xpoolx/grade.gleam", "error"),
+        format_nested_group(root, "src/xpoolx/grade.gleam", "error"),
       ))
       |> or_fail_with("Expected the file to be checked")
     }),
@@ -162,7 +162,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(format_unmatched_exclude(
         "src/*.gleam",
-        format_nested_offense(root, "src/sub/grade.gleam", "error"),
+        format_nested_group(root, "src/sub/grade.gleam", "error"),
       ))
       |> or_fail_with("Expected the file to be checked")
     }),
@@ -204,7 +204,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(format_unmatched_exclude(
         "src/rade*",
-        format_nested_offense(root, "src/grade.gleam", "error"),
+        format_nested_group(root, "src/grade.gleam", "error"),
       ))
       |> or_fail_with("Expected the file to be checked")
     }),
@@ -224,7 +224,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(format_unmatched_exclude(
         "src/*.gle",
-        format_nested_offense(root, "src/grade.gleam", "error"),
+        format_nested_group(root, "src/grade.gleam", "error"),
       ))
       |> or_fail_with("Expected the file to be checked")
     }),
@@ -284,7 +284,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(format_unmatched_exclude(
         "src/g*z*.gleam",
-        format_nested_offense(root, "src/grade.gleam", "error"),
+        format_nested_group(root, "src/grade.gleam", "error"),
       ))
       |> or_fail_with("Expected the file to be checked")
     }),
@@ -304,7 +304,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(format_unmatched_exclude(
         "src/*d*r*.gleam",
-        format_nested_offense(root, "src/grade.gleam", "error"),
+        format_nested_group(root, "src/grade.gleam", "error"),
       ))
       |> or_fail_with("Expected the file to be checked")
     }),
@@ -326,7 +326,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(format_unmatched_exclude(
         "src/grad*ade.gleam",
-        format_nested_offense(root, "src/grade.gleam", "error"),
+        format_nested_group(root, "src/grade.gleam", "error"),
       ))
       |> or_fail_with("Expected the file to be checked")
     }),
@@ -366,7 +366,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(format_unmatched_exclude(
         "test/**",
-        format_nested_offense(root, "src/grade.gleam", "error"),
+        format_nested_group(root, "src/grade.gleam", "error"),
       ))
       |> or_fail_with("Expected the file to be checked")
     }),
@@ -427,7 +427,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\n0 offense(s)\n1 diagnostic(s)",
+        "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
       )
       |> or_fail_with("Expected the file to be excluded")
     }),
@@ -471,7 +471,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(format_unmatched_exclude(
         "src/**/sub/grade.gleam",
-        format_nested_offense(root, "src/grade.gleam", "error"),
+        format_nested_group(root, "src/grade.gleam", "error"),
       ))
       |> or_fail_with("Expected the file to be checked")
     }),
@@ -499,7 +499,7 @@ pub fn tests() -> TestSuite {
         |> output()
         |> be_equal(format_unmatched_exclude(
           "**/**/**/**/**/**/**/**/**/**/**/**/x.gleam",
-          format_nested_offense(
+          format_nested_group(
             root,
             "src/a/b/c/d/e/f/g/h/i/j/grade.gleam",
             "error",

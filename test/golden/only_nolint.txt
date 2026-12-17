@@ -1,0 +1,2 @@
+Not run: Lint.NoErrorDiscard. Only a part of the rules ran.
+No problems.

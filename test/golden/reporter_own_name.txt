@@ -1,0 +1,4 @@
+the reporter name agent is the tool's own: give the reporter of the team another name
+
+Off: Test.Span
+The run stopped with 1 diagnostic, so it is not complete. No problems.

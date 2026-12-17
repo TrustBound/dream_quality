@@ -77,7 +77,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         path
-        <> ": no gleam.toml in this folder or in a folder above it\n0 offense(s)\n1 diagnostic(s)",
+        <> ": no gleam.toml in this folder or in a folder above it\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
       )
       |> or_fail_with("Expected the missing package")
     }),
@@ -96,7 +96,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         path
-        <> ": no gleam.toml in this folder or in a folder above it\n0 offense(s)\n1 diagnostic(s)",
+        <> ": no gleam.toml in this folder or in a folder above it\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
       )
       |> or_fail_with("Expected the missing package at the root")
     }),
@@ -118,7 +118,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         locked
-        <> "/src/gleam.toml: could not read: Permission denied\n0 offense(s)\n1 diagnostic(s)",
+        <> "/src/gleam.toml: could not read: Permission denied\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
       )
       |> or_fail_with("Expected the manifest that could not be checked")
     }),
@@ -175,7 +175,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         second
-        <> "/src/main.gleam: belongs to a different package than the first path\n0 offense(s)\n1 diagnostic(s)",
+        <> "/src/main.gleam: belongs to a different package than the first path\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
       )
       |> or_fail_with("Expected the second package to be named")
     }),
@@ -230,7 +230,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "src/dream_quality/severity.gleam:1:1: [Test.Always: error] always\n1 offense(s)",
+        "Test.Always, 1 error\nsrc/dream_quality/severity.gleam:1:1: [Test.Always] always\n\nOff: Lint.NoNestedCase, Lint.NoErrorDiscard, Naming.NoModulePrefix\n1 problem.",
       )
       |> or_fail_with("Expected the walk of the whole package")
     }),

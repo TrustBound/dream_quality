@@ -72,8 +72,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run"
-          <> "\n0 offense(s)\n1 diagnostic(s)",
+          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the diagnostic with the rule name")
       }),
@@ -98,8 +97,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run"
-          <> "\n0 offense(s)\n1 diagnostic(s)",
+          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the run exclude to leave the rule no file")
       }),
@@ -149,8 +147,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all"
-          <> "\n0 offense(s)\n1 diagnostic(s)",
+          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the paths with no Gleam file to stop the run")
       }),
@@ -191,8 +188,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all"
-          <> "\n0 offense(s)\n1 diagnostic(s)",
+          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the run with every file excluded to stop")
       }),
@@ -243,7 +239,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal("0 offense(s)")
+        |> be_equal("No problems.")
         |> or_fail_with(
           "Expected a rule that covers other files of the package to be correct",
         )
@@ -272,7 +268,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal("0 offense(s)")
+        |> be_equal("Off: Test.Span\nNo problems.")
         |> or_fail_with("Expected the rule that is off to need no file")
       }),
       it("names only the pattern when a rule pattern matches no file", fn() {
@@ -294,7 +290,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.Span include pattern \"scr/**\" matches no file of the package\n0 offense(s)\n1 diagnostic(s)",
+          "Test.Span include pattern \"scr/**\" matches no file of the package\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected one diagnostic for the typo")
       }),
@@ -417,7 +413,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "the rule name \"nolint\" is reserved: the tool reports the problems of nolint comments under it, so give the rule another name\n0 offense(s)\n1 diagnostic(s)",
+          "the rule name \"nolint\" is reserved: the tool reports the problems of nolint comments under it, so give the rule another name\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the reason for the reserved name")
       }),
@@ -434,7 +430,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "the rule name \"LongName\" must have the form Department.Name, with only letters, digits and underscores in each part\n0 offense(s)\n1 diagnostic(s)",
+          "the rule name \"LongName\" must have the form Department.Name, with only letters, digits and underscores in each part\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the form of a rule name")
       }),
@@ -458,8 +454,9 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          root
-          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+          "Test.Message, 1 error\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
         |> or_fail_with("Expected one line for the offense")
       }),
@@ -483,8 +480,9 @@ pub fn tests() -> TestSuite {
           result
           |> should
           |> be_equal(
-            root
-            <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+            "Test.Message, 1 error\n"
+            <> root
+            <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
           )
           |> or_fail_with("Expected one line for the offense")
         },
@@ -507,8 +505,9 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          root
-          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+          "Test.Message, 1 error\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
         |> or_fail_with("Expected one line for the offense")
       }),
@@ -530,8 +529,9 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          root
-          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+          "Test.Message, 1 error\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
         |> or_fail_with("Expected one line for the offense")
       }),
@@ -553,8 +553,9 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          root
-          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+          "Test.Message, 1 error\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
         |> or_fail_with("Expected one line for the offense")
       }),
@@ -576,8 +577,9 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          root
-          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+          "Test.Message, 1 error\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
         |> or_fail_with("Expected one line for the offense")
       }),
@@ -621,8 +623,9 @@ pub fn tests() -> TestSuite {
           result
           |> should
           |> be_equal(
-            root
-            <> "/src/a b.gleam:1:1: [Test.Message: error] found\n1 offense(s)",
+            "Test.Message, 1 error\n"
+            <> root
+            <> "/src/a b.gleam:1:1: [Test.Message] found\n\n1 problem.",
           )
           |> or_fail_with("Expected the path on the same line")
         },
@@ -665,7 +668,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with(["--explain", "Test.Explain"], standards)
+          cli.run_with(["explain", "Test.Explain"], standards)
           |> get_output
 
         // Assert
@@ -695,7 +698,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.Message include pattern \"src/ **\" matches no file of the package\n0 offense(s)\n1 diagnostic(s)",
+          "Test.Message include pattern \"src/ **\" matches no file of the package\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the pattern on one line")
       }),

@@ -23,7 +23,7 @@ pub fn tests() -> TestSuite {
       "shows the rule's severity, scope and setting, and no link it does not have",
       fn() {
         // Arrange
-        let arguments = ["--explain", "Lint.NoNestedCase"]
+        let arguments = ["explain", "Lint.NoNestedCase"]
 
         // Act
         let result =
@@ -48,7 +48,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        ["--explain", "Lint.NoNestedCase"]
+        ["explain", "Lint.NoNestedCase"]
         |> should
         |> run_cli_with(rules)
 
@@ -73,7 +73,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        ["--explain", "Naming.NoModulePrefix"]
+        ["explain", "Naming.NoModulePrefix"]
         |> should
         |> run_cli_with(rules)
 
@@ -94,7 +94,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        ["--explain", "Team.TestedModule"]
+        ["explain", "Team.TestedModule"]
         |> should
         |> run_cli_with(rules)
 
@@ -109,7 +109,7 @@ pub fn tests() -> TestSuite {
     }),
     it("does not know a rule that is not in the run", fn() {
       // Arrange: the parameter rule is not one of the core rules of the run.
-      let arguments = ["--explain", "Functions.FewParameters"]
+      let arguments = ["explain", "Functions.FewParameters"]
 
       // Act
       let result =
@@ -121,33 +121,31 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "unknown rule: Functions.FewParameters\n0 offense(s)\n1 diagnostic(s)",
+        "unknown rule: Functions.FewParameters\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
       )
       |> or_fail_with("Expected the rule outside the run to be unknown")
     }),
     it("refuses a rule that does not exist", fn() {
       // Arrange
-      let root = create_package_with("explain-unknown", [])
-
       // Act
       let result =
-        ["--explain", "Lint.Nope", root]
+        ["explain", "Lint.Nope"]
         |> should
         |> run_cli()
 
       // Assert
       result
       |> output()
-      |> be_equal("unknown rule: Lint.Nope\n0 offense(s)\n1 diagnostic(s)")
+      |> be_equal(
+        "unknown rule: Lint.Nope\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+      )
       |> or_fail_with("Expected the unknown rule as a diagnostic")
     }),
     it("exits 2 for a rule that does not exist", fn() {
       // Arrange
-      let root = create_package_with("explain-unknown-exit", [])
-
       // Act
       let result =
-        ["--explain", "Lint.Nope", root]
+        ["explain", "Lint.Nope"]
         |> should
         |> run_cli()
 
@@ -157,9 +155,9 @@ pub fn tests() -> TestSuite {
       |> be_equal(2)
       |> or_fail_with("Expected an unknown rule to exit 2")
     }),
-    it("asks for a rule name when none follows the option", fn() {
+    it("asks for a rule name when none follows the word", fn() {
       // Arrange
-      let arguments = ["--explain"]
+      let arguments = ["explain"]
 
       // Act
       let result =
@@ -170,7 +168,9 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal("--explain needs a rule name\n0 offense(s)\n1 diagnostic(s)")
+      |> be_equal(
+        "explain needs a rule name, such as explain Lint.NoNestedCase\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+      )
       |> or_fail_with("Expected the missing rule name as a diagnostic")
     }),
     it("gives a nolint offense no link in the JSON form", fn() {
@@ -202,7 +202,7 @@ pub fn tests() -> TestSuite {
         <> root
         <> "/src/stale.gleam\",\"line\":2,\"column\":3,\"rule\":\"nolint\","
         <> "\"severity\":\"error\",\"message\":\"stale nolint suppression, no "
-        <> "Lint.NoNestedCase offense starts on line 3\",\"link\":null}]}",
+        <> "Lint.NoNestedCase offense starts on line 3\",\"link\":null}],\"not_run\":[]}",
       )
       |> or_fail_with("Expected a null link for the nolint offense")
     }),

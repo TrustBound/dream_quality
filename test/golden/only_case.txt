@@ -1,0 +1,4 @@
+--only names an unknown rule: test.line. The standards have Test.Line, and a rule name tells capitals apart
+
+Off: Test.Span
+The run stopped with 1 diagnostic, so it is not complete. No problems.

@@ -49,7 +49,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal("0 offense(s)")
+      |> be_equal("No problems.")
       |> or_fail_with("Expected the clean summary")
     }),
     it("exits 1 when a file has offenses", fn() {
@@ -462,7 +462,9 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> end_with("\n10 offense(s)\n1 diagnostic(s)")
+      |> end_with(
+        "\nThe run stopped with 1 diagnostic, so it is not complete. 10 problems.",
+      )
       |> or_fail_with("Expected the same run as the relative target")
     }),
     it("sorts diagnostics by path like the offenses", fn() {
@@ -672,7 +674,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal("0 offense(s)")
+      |> be_equal("No problems.")
       |> or_fail_with("Expected the tool's own code to pass")
     }),
     it("carries the path and message in JSON diagnostics", fn() {
@@ -732,11 +734,11 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        root
-        <> "/src/twice.gleam:2:5: [nolint: error] duplicate nolint suppression for Lint.NoNestedCase\n"
+        "nolint, 2 errors\n"
         <> root
-        <> "/src/twice.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
-        <> "2 offense(s)",
+        <> "/src/twice.gleam:2:5: [nolint] duplicate nolint suppression for Lint.NoNestedCase\n"
+        <> root
+        <> "/src/twice.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n\n2 problems.",
       )
       |> or_fail_with("Expected the offenses at one place ordered by message")
     }),
@@ -808,7 +810,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         target
-        <> ": could not read: File name too long\n0 offense(s)\n1 diagnostic(s)",
+        <> ": could not read: File name too long\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
       )
       |> or_fail_with("Expected the too-long name as the diagnostic")
     }),

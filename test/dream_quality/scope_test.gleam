@@ -55,7 +55,7 @@ pub fn tests() -> TestSuite {
           |> list.append([create_context_file(root, "test/a_test.gleam")])
 
         // Act
-        let outcomes = run_rules_on_package(files, [tested_module()])
+        let outcomes = run_rules_on_package(files, [tested_module()]).files
 
         // Assert
         outcomes
@@ -77,7 +77,7 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let outcomes = run_rules_on_package(files, [every_module_rule()])
+        let outcomes = run_rules_on_package(files, [every_module_rule()]).files
 
         // Assert
         outcomes
@@ -102,7 +102,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let outcomes = run_rules_on_package(files, [every_module_rule()])
+        let outcomes = run_rules_on_package(files, [every_module_rule()]).files
 
         // Assert
         outcomes
@@ -134,7 +134,8 @@ pub fn tests() -> TestSuite {
           ]
 
           // Act
-          let outcomes = run_rules_on_package(files, [every_module_rule()])
+          let outcomes =
+            run_rules_on_package(files, [every_module_rule()]).files
 
           // Assert
           outcomes
@@ -164,7 +165,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let outcomes =
-          run_rules_on_package(files, [every_module_rule(), ..get_core_rules()])
+          run_rules_on_package(files, [every_module_rule(), ..get_core_rules()]).files
 
         // Assert
         outcomes
@@ -188,7 +189,7 @@ pub fn tests() -> TestSuite {
         let each_file = every_module_rule() |> set_scope(EachFile)
 
         // Act
-        let outcomes = run_rules_on_package(files, [each_file])
+        let outcomes = run_rules_on_package(files, [each_file]).files
 
         // Assert
         outcomes
@@ -219,7 +220,7 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let outcomes = run_rules_on_package(files, [each_file])
+        let outcomes = run_rules_on_package(files, [each_file]).files
 
         // Assert
         outcomes
@@ -239,7 +240,7 @@ pub fn tests() -> TestSuite {
         let together = no_nested_case(max_depth: 1) |> set_scope(AllFiles)
 
         // Act
-        let outcomes = run_rules_on_package(files, [together])
+        let outcomes = run_rules_on_package(files, [together]).files
 
         // Assert
         outcomes
@@ -265,7 +266,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let outcomes = run_rules_on_package(files, [tested_module()])
+        let outcomes = run_rules_on_package(files, [tested_module()]).files
 
         // Assert
         outcomes
@@ -287,7 +288,7 @@ pub fn tests() -> TestSuite {
           create_checked_files(root, ["src/a.gleam", "test/a_test.gleam"])
 
         // Act
-        let outcomes = run_rules_on_package(files, [tested_module()])
+        let outcomes = run_rules_on_package(files, [tested_module()]).files
 
         // Assert
         outcomes
@@ -305,7 +306,7 @@ pub fn tests() -> TestSuite {
         let files = create_checked_files(root, ["src/b.gleam"])
 
         // Act
-        let outcomes = run_rules_on_package(files, [tested_module()])
+        let outcomes = run_rules_on_package(files, [tested_module()]).files
 
         // Assert
         outcomes
@@ -327,7 +328,7 @@ pub fn tests() -> TestSuite {
             create_checked_files(root, ["src/a.gleam", "test/a_test.gleam"])
 
           // Act
-          let outcomes = run_rules_on_package(files, [tested_module()])
+          let outcomes = run_rules_on_package(files, [tested_module()]).files
 
           // Assert
           outcomes
@@ -354,7 +355,7 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let outcomes = run_rules_on_package(files, [tested_module()])
+        let outcomes = run_rules_on_package(files, [tested_module()]).files
 
         // Assert
         outcomes
@@ -376,7 +377,7 @@ pub fn tests() -> TestSuite {
           let files = [create_context_file(root, "src/a.gleam")]
 
           // Act
-          let outcomes = run_rules_on_package(files, get_core_rules())
+          let outcomes = run_rules_on_package(files, get_core_rules()).files
 
           // Assert
           outcomes
@@ -397,7 +398,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let outcomes =
-          run_rules_on_package(files, [every_module_rule(), ..get_core_rules()])
+          run_rules_on_package(files, [every_module_rule(), ..get_core_rules()]).files
 
         // Assert
         outcomes
@@ -423,7 +424,7 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let outcomes = run_rules_on_package(files, [every_module_rule()])
+        let outcomes = run_rules_on_package(files, [every_module_rule()]).files
 
         // Assert
         outcomes
@@ -442,7 +443,7 @@ pub fn tests() -> TestSuite {
         let files = []
 
         // Act
-        let outcomes = run_rules_on_package(files, [every_module_rule()])
+        let outcomes = run_rules_on_package(files, [every_module_rule()]).files
 
         // Assert
         outcomes
@@ -463,7 +464,7 @@ pub fn tests() -> TestSuite {
         let single = run_rules_on_file(path, get_core_rules())
 
         // Act
-        let outcomes = run_rules_on_package(files, get_core_rules())
+        let outcomes = run_rules_on_package(files, get_core_rules()).files
 
         // Assert
         outcomes
@@ -511,10 +512,11 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/b.gleam:1:1: [Team.TestedModule: warn] "
+          "Team.TestedModule, 1 warning\n"
+          <> root
+          <> "/src/b.gleam:1:1: [Team.TestedModule] "
           <> untested
-          <> "\n1 offense(s)",
+          <> "\n\n1 problem.",
         )
         |> or_fail_with("Expected the offense in src/b.gleam")
       }),
@@ -536,7 +538,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> output()
-        |> be_equal("0 offense(s)")
+        |> be_equal("No problems.")
         |> or_fail_with(
           "Expected the test module outside the path to count, and src/b.gleam to report nothing",
         )
@@ -559,9 +561,9 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/test/a_test.gleam:1:1: [Test.EveryModule: error] seen: src/a.gleam, test/a_test.gleam"
-          <> "\n1 offense(s)",
+          "Test.EveryModule, 1 error\n"
+          <> root
+          <> "/test/a_test.gleam:1:1: [Test.EveryModule] seen: src/a.gleam, test/a_test.gleam\n\n1 problem.",
         )
         |> or_fail_with("Expected one offense that saw both modules")
       }),
@@ -583,10 +585,11 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/a.gleam:1:1: [Team.TestedModule: warn] "
+          "Team.TestedModule, 1 warning\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Team.TestedModule] "
           <> untested
-          <> "\n1 offense(s)",
+          <> "\n\n1 problem.",
         )
         |> or_fail_with("Expected src/b.gleam to report nothing")
       }),
@@ -611,10 +614,11 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/a.gleam:1:1: [Team.TestedModule: warn] "
+          "Team.TestedModule, 1 warning\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Team.TestedModule] "
           <> untested
-          <> "\n1 offense(s)",
+          <> "\n\n1 problem.",
         )
         |> or_fail_with("Expected the excluded test module to be unseen")
       }),
@@ -641,7 +645,7 @@ pub fn tests() -> TestSuite {
           // Assert
           result
           |> output()
-          |> be_equal("0 offense(s)")
+          |> be_equal("No problems.")
           |> or_fail_with(
             "Expected the directive to be neither stale nor unknown",
           )
@@ -666,7 +670,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> output()
-        |> be_equal("0 offense(s)")
+        |> be_equal("Off: Team.TestedModule\nNo problems.")
         |> or_fail_with("Expected the off severity to turn it off")
       }),
       it(
@@ -711,7 +715,7 @@ pub fn tests() -> TestSuite {
         |> output()
         |> be_equal(
           root
-          <> "/src/b.gleam:1:17: could not parse: unexpected token \"{\"\n0 offense(s)\n1 diagnostic(s)",
+          <> "/src/b.gleam:1:17: could not parse: unexpected token \"{\"\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the parse diagnostic and no package offense")
       }),
@@ -732,7 +736,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> output()
-        |> be_equal("0 offense(s)")
+        |> be_equal("No problems.")
         |> or_fail_with("Expected the module rules to read only src/a.gleam")
       }),
       it("stops an all-files rule over a package with no modules", fn() {
@@ -749,7 +753,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\n0 offense(s)\n1 diagnostic(s)",
+          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the empty package to stop the run")
       }),
@@ -771,18 +775,17 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/a.gleam:1:1: [Test.EveryModule: error] seen: src/a.gleam\n1 offense(s)",
+          "Test.EveryModule, 1 error\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Test.EveryModule] seen: src/a.gleam\n\n1 problem.",
         )
         |> or_fail_with("Expected one file seen and the other file unread")
       }),
       it("explains a rule of the run", fn() {
         // Arrange
-        let root = create_package_with("package-cli-explain", [])
-
         // Act
         let result =
-          ["--explain", "Team.TestedModule", root]
+          ["explain", "Team.TestedModule"]
           |> should
           |> run_cli_with([tested_module()])
 
@@ -818,17 +821,17 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/dev/shop_dev.gleam:1:1: [Test.ModuleNames: error] shop_dev dev\n"
+          "Test.ModuleNames, 5 errors\n"
           <> root
-          <> "/src/shop.gleam:1:1: [Test.ModuleNames: error] shop source\n"
+          <> "/dev/shop_dev.gleam:1:1: [Test.ModuleNames] shop_dev dev\n"
           <> root
-          <> "/src/shop/cart/item.gleam:1:1: [Test.ModuleNames: error] shop/cart/item source\n"
+          <> "/src/shop.gleam:1:1: [Test.ModuleNames] shop source\n"
           <> root
-          <> "/src/test/helper.gleam:1:1: [Test.ModuleNames: error] test/helper source\n"
+          <> "/src/shop/cart/item.gleam:1:1: [Test.ModuleNames] shop/cart/item source\n"
           <> root
-          <> "/test/shop/cart_test.gleam:1:1: [Test.ModuleNames: error] shop/cart_test test\n"
-          <> "5 offense(s)",
+          <> "/src/test/helper.gleam:1:1: [Test.ModuleNames] test/helper source\n"
+          <> root
+          <> "/test/shop/cart_test.gleam:1:1: [Test.ModuleNames] shop/cart_test test\n\n5 problems.",
         )
         |> or_fail_with("Expected the import names and the kinds")
       }),
@@ -849,8 +852,9 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/shop/cart/item.gleam:1:1: [Test.ModuleNames: error] shop/cart/item source\n1 offense(s)",
+          "Test.ModuleNames, 1 error\n"
+          <> root
+          <> "/src/shop/cart/item.gleam:1:1: [Test.ModuleNames] shop/cart/item source\n\n1 problem.",
         )
         |> or_fail_with("Expected the nested module name")
       }),
@@ -885,8 +889,9 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/shop/unused.gleam:1:1: [Test.UnimportedModule: error] nothing imports this module\n1 offense(s)",
+          "Test.UnimportedModule, 1 error\n"
+          <> root
+          <> "/src/shop/unused.gleam:1:1: [Test.UnimportedModule] nothing imports this module\n\n1 problem.",
         )
         |> or_fail_with("Expected only the module that nothing imports")
       }),
@@ -907,8 +912,9 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/scripts/tool.gleam:1:1: [Test.ModuleNames: error] scripts/tool source\n1 offense(s)",
+          "Test.ModuleNames, 1 error\n"
+          <> root
+          <> "/scripts/tool.gleam:1:1: [Test.ModuleNames] scripts/tool source\n\n1 problem.",
         )
         |> or_fail_with("Expected the path without .gleam")
       }),

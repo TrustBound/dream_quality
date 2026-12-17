@@ -1,0 +1,3 @@
+The run stopped, so it is not complete:
+- --only needs a rule name after =, such as --only=Lint.NoNestedCase
+Result: 0 problems, exit code 2.

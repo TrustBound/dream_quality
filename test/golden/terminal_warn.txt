@@ -1,0 +1,4 @@
+Test.Line, 1 warning
+build/test-cli-rep-warn/src/a.gleam:1:1: [Test.Line] line
+
+1 problem.

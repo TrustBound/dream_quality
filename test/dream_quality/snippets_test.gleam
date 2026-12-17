@@ -332,8 +332,9 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(CliOutcome(
           exit_code: 1,
-          output: root
-            <> "/src/math.gleam:1:1: [Functions.FewParameters: error] add has 3 parameters without a label, the most is 2: label them, or take a record\n1 offense(s)",
+          output: "Functions.FewParameters, 1 error\n"
+            <> root
+            <> "/src/math.gleam:1:1: [Functions.FewParameters] add has 3 parameters without a label, the most is 2: label them, or take a record\n\n1 problem.",
         ))
         |> or_fail_with("Expected only the source file to offend")
       }),
@@ -364,13 +365,16 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(CliOutcome(
             exit_code: 1,
-            output: root
-              <> "/src/app.gleam:1:1: [Functions.FewParameters: error] app_name has 3 parameters without a label, the most is 2: label them, or take a record\n"
+            output: "Functions.FewParameters, 1 error\n"
               <> root
-              <> "/src/app.gleam:1:1: [Naming.NoModulePrefix: warn] the function name starts with the module name app: remove it, or name the module after its subject\n"
+              <> "/src/app.gleam:1:1: [Functions.FewParameters] app_name has 3 parameters without a label, the most is 2: label them, or take a record\n\n"
+              <> "Lint.NoNestedCase, 1 error\n"
               <> root
-              <> "/src/grade.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-              <> "3 offense(s)",
+              <> "/src/grade.gleam:3:10: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\n"
+              <> "Naming.NoModulePrefix, 1 warning\n"
+              <> root
+              <> "/src/app.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name app: remove it, or name the module after its subject\n\n"
+              <> "3 problems.",
           ))
           |> or_fail_with(
             "Expected the rules, the warning, and the fixture left out",

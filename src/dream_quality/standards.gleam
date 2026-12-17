@@ -1,9 +1,10 @@
 //// The settings of a whole run, as Gleam values: the rules, the paths to
-//// check, the files that are not part of the package, and whether a warning
-//// fails the run. The module of a package in `dev/` makes one and gives it to
-//// `command.run_command`.
+//// check, the files that are not part of the package, whether a warning
+//// fails the run, and the reporters of the team. The module of a package in
+//// `dev/` makes one and gives it to `command.run_command`.
 
 import dream_quality.{type Rule, type RuleProblem, NoRuleToSet}
+import dream_quality/reporter.{type Reporter}
 import gleam/list
 import gleam/result
 
@@ -15,6 +16,7 @@ pub opaque type Standards {
     exclude: List(String),
     warn_fails: Bool,
     unset_names: List(String),
+    reporters: List(Reporter),
   )
 }
 
@@ -61,6 +63,7 @@ pub fn create_standards() -> Standards {
     exclude: [],
     warn_fails: False,
     unset_names: [],
+    reporters: [],
   )
 }
 
@@ -439,4 +442,75 @@ pub fn get_exclude(standards: Standards) -> List(String) {
 /// ```
 pub fn get_warn_fails(standards: Standards) -> Bool {
   standards.warn_fails
+}
+
+/// Adds a reporter of the team to the run, next to the reporters of the
+/// tool.
+///
+/// Returns the standards with the new reporter. `--reporter=<name>` chooses
+/// it. A second reporter with the same name, or a reporter named `terminal`
+/// or `agent`, stops the run with exit code 2.
+///
+/// ### Add a reporter of the team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/team_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/reporter.{get_name}
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/standards.{
+///   type Standards, add_reporter, add_rule, create_standards, get_reporters,
+/// }
+/// import gleam/list
+/// import snippets/doc/count_reporter.{count_reporter}
+///
+/// /// The standards of a team with a reporter of its own, which
+/// /// `--reporter=count` chooses.
+/// pub fn get_counted_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_reporter(count_reporter())
+/// }
+///
+/// /// Gets the names of the reporters of the team.
+/// pub fn get_team_reporter_names(standards: Standards) -> List(String) {
+///   list.map(get_reporters(standards), get_name)
+/// }
+/// ```
+pub fn add_reporter(standards: Standards, reporter: Reporter) -> Standards {
+  Standards(
+    ..standards,
+    reporters: list.append(standards.reporters, [reporter]),
+  )
+}
+
+/// Gets the reporters of the team.
+///
+/// Returns the reporters in the order that `add_reporter` added them, or
+/// `[]`. The reporters of the tool are not in the list.
+///
+/// ### Add a reporter of the team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/team_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/reporter.{get_name}
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/standards.{
+///   type Standards, add_reporter, add_rule, create_standards, get_reporters,
+/// }
+/// import gleam/list
+/// import snippets/doc/count_reporter.{count_reporter}
+///
+/// /// The standards of a team with a reporter of its own, which
+/// /// `--reporter=count` chooses.
+/// pub fn get_counted_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_reporter(count_reporter())
+/// }
+///
+/// /// Gets the names of the reporters of the team.
+/// pub fn get_team_reporter_names(standards: Standards) -> List(String) {
+///   list.map(get_reporters(standards), get_name)
+/// }
+/// ```
+pub fn get_reporters(standards: Standards) -> List(Reporter) {
+  standards.reporters
 }

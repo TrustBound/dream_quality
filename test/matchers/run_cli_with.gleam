@@ -17,7 +17,7 @@ import fixtures/rule_sets.{create_standards_with}
 /// |> should
 /// |> run_cli_with([tested_module()])
 /// |> output()
-/// |> be_equal("0 offense(s)")
+/// |> be_equal("No problems.")
 /// |> or_fail_with("Expected every module to have a test")
 /// ```
 pub fn run_cli_with(

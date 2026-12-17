@@ -1,0 +1,4 @@
+--reporter needs a name after =, such as --reporter=agent
+
+Off: Test.Span
+The run stopped with 1 diagnostic, so it is not complete. No problems.

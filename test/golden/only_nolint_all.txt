@@ -1,0 +1,4 @@
+nolint, 1 error
+build/test-cli-only-nolint-all/src/a.gleam:2:3: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 3
+
+1 problem.

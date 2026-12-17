@@ -13,6 +13,7 @@ import dream_quality/no_module_prefix_test
 import dream_quality/no_nested_case_test
 import dream_quality/nolint_test
 import dream_quality/position_test
+import dream_quality/reporters_test
 import dream_quality/rule_api_test
 import dream_quality/run_promises_test
 import dream_quality/scope_test
@@ -42,6 +43,7 @@ pub fn main() {
     position_test.tests(),
     rule_api_test.tests(),
     run_promises_test.tests(),
+    reporters_test.tests(),
     settings_test.tests(),
     snippets_test.tests(),
   ])

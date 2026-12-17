@@ -489,7 +489,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.\n0 offense(s)\n1 diagnostic(s)",
+          "No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the diagnostic and how to add a rule")
       }),
@@ -519,7 +519,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "{\"schema_version\":1,\"rules\":[],\"diagnostics\":[{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.\"}],\"offenses\":[]}",
+          "{\"schema_version\":1,\"rules\":[],\"diagnostics\":[{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.\"}],\"offenses\":[],\"not_run\":[]}",
         )
         |> or_fail_with("Expected the diagnostic in the JSON form")
       }),
@@ -549,7 +549,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "a rule has an empty name: give it a name with set_name\n0 offense(s)\n1 diagnostic(s)",
+          "a rule has an empty name: give it a name with set_name\n\nOff: \nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the rule problem, not the empty run")
       }),
@@ -575,7 +575,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.BadWord finds nothing in the bad source of its example src/a.gleam: correct the check or the example\n0 offense(s)\n1 diagnostic(s)",
+          "Test.BadWord finds nothing in the bad source of its example src/a.gleam: correct the check or the example\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the problem of the bad source")
       }),
@@ -597,7 +597,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.BadWord reports the good source of its example src/a.gleam: correct the check or the example\n0 offense(s)\n1 diagnostic(s)",
+          "Test.BadWord reports the good source of its example src/a.gleam: correct the check or the example\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the problem of the good source")
       }),
@@ -619,7 +619,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.BadWord: the example src/a.gleam does not parse\n0 offense(s)\n1 diagnostic(s)",
+          "Test.BadWord: the example src/a.gleam does not parse\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the unparseable example")
       }),
@@ -637,7 +637,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(
           root
-          <> "/src/a.gleam: Test.Line reported a place that is not in the file: correct the check of the rule\n0 offense(s)\n1 diagnostic(s)",
+          <> "/src/a.gleam: Test.Line reported a place that is not in the file: correct the check of the rule\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with(
           "Expected the diagnostic for the place outside the file",
@@ -650,7 +650,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with(["--explain", "Lint.NoNestedCase"], standards).output
+          cli.run_with(["explain", "Lint.NoNestedCase"], standards).output
 
         // Assert
         result
@@ -680,7 +680,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "{\"schema_version\":1,\"rules\":[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"why\":\"A named function says what the inner choice is about.\",\"link\":\"https://example.com/standards#nested-case\"}],\"diagnostics\":[],\"offenses\":[]}",
+          "{\"schema_version\":1,\"rules\":[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"why\":\"A named function says what the inner choice is about.\",\"link\":\"https://example.com/standards#nested-case\"}],\"diagnostics\":[],\"offenses\":[],\"not_run\":[]}",
         )
         |> or_fail_with("Expected the why and the link in the rule")
       }),

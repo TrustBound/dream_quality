@@ -7,6 +7,8 @@ import dream_quality.{
   DuplicateRule, EachFile, NoRuleToSet, get_name, run_rules_on_file,
   run_rules_on_package,
 }
+import dream_quality/internal/cli
+import dream_quality/reporter
 import dream_quality/severity.{Warn}
 import dream_quality/standards
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
@@ -19,8 +21,10 @@ import gleam/result
 import gleam/string
 import snippets/doc/check_rules.{check_twin_rules}
 import snippets/doc/check_standards.{check_missing_rule}
+import snippets/doc/count_reporter.{count_reporter}
 import snippets/doc/create_rule.{no_todo}
 import snippets/doc/describe_rule.{describe_rule}
+import snippets/doc/describe_run.{create_stopped_run, describe_run}
 import snippets/doc/dream_error.{describe_missing_file}
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/few_modules.{few_modules}
@@ -36,6 +40,10 @@ import snippets/doc/rule_copy.{get_parameter_rules}
 import snippets/doc/rule_run_settings.{get_rule_run_settings}
 import snippets/doc/standards_settings.{get_standards_settings}
 import snippets/doc/strict_standards.{get_strict_standards}
+import snippets/doc/team_reporter.{
+  get_counted_standards, get_team_reporter_names,
+}
+import snippets/doc/try_reporter.{try_count_reporter}
 
 const nested_source =
   "pub fn grade(score: Int) -> String {
@@ -472,6 +480,76 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected an offense only in the checked file")
       }),
     ]),
+    group("reporting a run", [
+      it("gives the name and the count of the reporter of the example", fn() {
+        // Act
+        let result = try_count_reporter()
+
+        // Assert
+        result
+        |> should
+        |> be_equal(#("count", "1"))
+        |> or_fail_with("Expected the name and one problem")
+      }),
+      it("describes the stopped run of the example with every reader", fn() {
+        // Arrange
+        let run = create_stopped_run()
+
+        // Act
+        let result = describe_run(run)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "ran Lint.NoNestedCase on 4 files; off Lint.NoErrorDiscard; not run Functions.FewParameters; 0 problems; 1 diagnostics; quiet no; timed yes; exit code 2",
+        )
+        |> or_fail_with("Expected the description of the stopped run")
+      }),
+      it("lists the reporter that the example standards add", fn() {
+        // Arrange
+        let standards = get_counted_standards()
+
+        // Act
+        let result = get_team_reporter_names(standards)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(["count"])
+        |> or_fail_with("Expected the count reporter")
+      }),
+      it("prints the count when the command line chooses the reporter", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-count-reporter", [
+            #("src/grade.gleam", nested_source),
+          ])
+        let standards = get_counted_standards()
+
+        // Act
+        let outcome = cli.run_with(["--reporter=count", root], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal("1")
+        |> or_fail_with("Expected one problem from the count reporter")
+      }),
+      it("names the reporter of the example count", fn() {
+        // Arrange
+        let count = count_reporter()
+
+        // Act
+        let result = reporter.get_name(count)
+
+        // Assert
+        result
+        |> should
+        |> be_equal("count")
+        |> or_fail_with("Expected the name count")
+      }),
+    ]),
   ])
 }
 
@@ -494,7 +572,7 @@ fn get_package_rule_names(
   files: List(dream_quality.PackageFile),
   rules: List(Rule),
 ) -> List(List(String)) {
-  list.map(run_rules_on_package(files, rules), get_outcome_rule_names)
+  list.map(run_rules_on_package(files, rules).files, get_outcome_rule_names)
 }
 
 fn get_outcome_rule_names(outcome: FileOutcome) -> List(String) {

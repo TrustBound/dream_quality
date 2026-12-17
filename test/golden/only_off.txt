@@ -1,0 +1,4 @@
+--only names Test.Span, which is off in the standards: turn it on with set_severity to run it alone
+
+Off: Test.Span
+The run stopped with 1 diagnostic, so it is not complete. No problems.

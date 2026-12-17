@@ -1,0 +1,3 @@
+build/test-cli-rep-quiet-stop/src/a.gleam:1:16: could not parse: unexpected token "{"
+
+The run stopped with 1 diagnostic, so it is not complete. No problems.

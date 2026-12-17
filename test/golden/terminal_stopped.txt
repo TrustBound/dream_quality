@@ -1,0 +1,11 @@
+build/test-cli-rep-stopped/src/b.gleam:1:16: could not parse: unexpected token "{"
+
+Test.Line, 1 error
+build/test-cli-rep-stopped/src/a.gleam:2:1: [Test.Line] line
+
+Test.Message, 1 error
+  Short whys help a reader.
+build/test-cli-rep-stopped/src/a.gleam:1:1: [Test.Message] first
+
+Off: Test.Span
+The run stopped with 1 diagnostic, so it is not complete. 2 problems.

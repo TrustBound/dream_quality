@@ -2,17 +2,19 @@
 //// functions here are pure, except `run_command`, which reads the
 //// arguments, prints the output and halts with the exit code of the run.
 ////
-//// The exit code is 0 for no offense, 1 for an offense that fails the run,
-//// and 2 for a diagnostic: a problem of the rules, a file that cannot be
-//// read, or a file that does not parse. A file that does not parse is a
-//// diagnostic with its path, and the run goes on over the other files. The
-//// console is the edge of the system, so this module turns typed errors
-//// into text.
+//// The command reads the word and the flags, makes one `RunResult`, and a
+//// reporter makes the text. The exit code is 0 when each rule ran and found
+//// nothing that fails the run, 1 for a problem that fails the run, and 2
+//// when a part of the run did not happen: a wrong argument, a problem of the
+//// rules or the reporters, a file that cannot be read, or a file that does
+//// not parse. A file that does not parse is a diagnostic with its path, and
+//// the run goes on over the other files. The console is the edge of the
+//// system, so this module turns typed errors into text.
 
 import dream_errors.{type Error as DreamError, cause, message}
 import dream_quality.{
   type FileOutcome, type Offense, type PackageFile, type QualityError, type Rule,
-  type RuleProblem, type Scope, type SettingValue, AllFiles,
+  type RuleProblem, type RuleRun, type Scope, type SettingValue, AllFiles,
   BadExampleNotReported, CheckedFile, ContextFile, DuplicateRule, EachFile,
   ExampleUnparseable, FileUnreadable, GoodExampleReported, IntValue,
   InvalidRuleName, NoRuleToSet, PlaceOutsideFile, ReservedRuleName,
@@ -20,6 +22,14 @@ import dream_quality.{
 }
 import dream_quality/internal/discovery
 import dream_quality/internal/glob
+import dream_quality/internal/report/agent
+import dream_quality/internal/report/lines
+import dream_quality/internal/report/terminal
+import dream_quality/reporter.{type Reporter}
+import dream_quality/result.{
+  type Diagnostic, type Place, type Problem, type RuleResult, type RunResult,
+  Diagnostic, Place, Problem, RuleResult,
+} as run_result
 import dream_quality/severity.{type Severity}
 import dream_quality/standards.{type Standards}
 import glance
@@ -41,44 +51,48 @@ pub const json_schema_version = 1
 pub type CliOutcome {
   /// The outcome of one run.
   CliOutcome(
-    /// 0 for no offense, 1 for an offense that fails the run, and 2 for a
-    /// diagnostic.
+    /// 0 when each rule ran and found nothing that fails the run, 1 for a
+    /// problem that fails the run, and 2 when a part of the run did not
+    /// happen.
     exit_code: Int,
     /// The text that the command prints.
     output: String,
   )
 }
 
-/// A diagnostic: something went wrong outside the rules, with the path it
-/// happened at when there is one, and the line and column when the fault
-/// has a place in the file.
-type Diagnostic {
-  Diagnostic(path: String, place: Option(Place), message: String)
-}
-
-/// A line and a grapheme column, both counted from 1.
-type Place {
-  Place(line: Int, column: Int)
-}
-
-/// The parsed command line: the JSON switch, the help switch, the rule to
-/// explain, and the paths.
+/// The parsed command line: the word `explain` with its rule names, the
+/// switches, the values of `--only` and `--reporter`, and the paths. A
+/// value flag keeps each value that it got, so a second one is an error
+/// and not a silent choice.
 type Parsed {
-  Parsed(json: Bool, help: Bool, explain: Option(String), paths: List(String))
+  Parsed(
+    explain: Bool,
+    names: List(String),
+    help: Bool,
+    json: Bool,
+    quiet: Bool,
+    times: Bool,
+    only: List(String),
+    reporters: List(String),
+    paths: List(String),
+  )
 }
 
-/// One offense placed on its line and grapheme column, ready for both
-/// outputs.
-type Located {
-  Located(
-    path: String,
-    line: Int,
-    column: Int,
-    rule: String,
-    severity: Severity,
-    message: String,
-    link: Option(String),
-  )
+/// The form of the output: the JSON form, or the text of a reporter.
+type Output {
+  JsonOutput
+  ReporterOutput(reporter: Reporter)
+}
+
+/// What the command line asked for, beside the files: the output, the
+/// switches, and the rule of `--only`.
+type Request {
+  Request(output: Output, quiet: Bool, timed: Bool, only: List(String))
+}
+
+/// The lint so far: the problems and the diagnostics.
+type LintRun {
+  LintRun(problems: List(Problem), diagnostics: List(Diagnostic))
 }
 
 /// The files a set of targets expands to, and what went wrong on the way.
@@ -92,32 +106,32 @@ type Walk {
   Walk(files: List(String), diagnostics: List(Diagnostic), stamps: List(Stamp))
 }
 
-/// The lint so far: the located offenses and the diagnostics.
-type LintRun {
-  LintRun(located: List(Located), diagnostics: List(Diagnostic))
-}
-
 /// The directories a walk never enters: build artifacts and version
 /// control, not source.
 const skipped_directories = ["build", "ebin", "gen", "_build", ".git", "deps"]
 
-/// Runs the command line over the arguments with the rules and the settings
-/// of `standards`, and returns the exit code and the output. It prints
-/// nothing. `command.run_command` prints the output and halts with the exit
-/// code.
+/// Runs the command line over the arguments with the rules, the settings
+/// and the reporters of `standards`, and returns the exit code and the
+/// output. It prints nothing. `command.run_command` prints the output and
+/// halts with the exit code.
 ///
-/// Before it reads a file, the run checks the rules, and it stops with exit
-/// code 2 when no rule is on. When a rule with the scope `AllFiles` is on,
-/// the run reads every Gleam file of the package that the `exclude` of the
-/// run does not cover. The paths of the run choose only which files report
-/// offenses.
+/// Before it reads a file, the run checks the command line, the rules and
+/// the reporters, and it stops with exit code 2 when no rule is on. When a
+/// rule with the scope `AllFiles` is on, the run reads every Gleam file of
+/// the package that the `exclude` of the run does not cover. The paths of
+/// the run choose only which files report problems.
 pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
-  let rules = standards.get_rules(standards)
   case parse_arguments(arguments) {
     Error(problem) ->
-      CliOutcome(
-        exit_code: 2,
-        output: format_arguments_error(arguments, problem, rules),
+      stop_run(
+        Request(
+          output: get_requested_output(arguments, standards),
+          quiet: False,
+          timed: False,
+          only: [],
+        ),
+        standards,
+        [create_message_diagnostic(problem)],
       )
     Ok(parsed) -> run_parsed(parsed, standards)
   }
@@ -128,48 +142,122 @@ fn format_help() -> String {
   "dream_quality — a linter for any team's coding standards in Gleam.\n"
   <> "\n"
   <> "Usage: dream_quality [options] [paths...] [-- paths...]\n"
+  <> "       dream_quality explain RULE\n"
+  <> "\n"
+  <> "Words:\n"
+  <> "  explain RULE       Show what a rule checks, its settings, its why and its link.\n"
   <> "\n"
   <> "Options:\n"
-  <> "  --json          Emit the JSON form: schema version, diagnostics, and offenses.\n"
-  <> "  --explain RULE  Show what a rule checks, its settings, its why and its link.\n"
-  <> "  --help          Show this help. -h is a synonym.\n"
-  <> "  --              End the options; every argument after it is a path.\n"
+  <> "  --only=RULE        Run only this rule. The output names the rules that did not run.\n"
+  <> "  --reporter=NAME    Choose the output: terminal (the default), agent, or a reporter of the team.\n"
+  <> "  --quiet            Leave out the why of each rule.\n"
+  <> "  --times            Show the time and the files of each rule.\n"
+  <> "  --json             Print the JSON form: the rules, the diagnostics and the problems.\n"
+  <> "  --help             Show this help. -h is a synonym.\n"
+  <> "  --                 End the options; every argument after it is a path.\n"
   <> "\n"
   <> "Paths are files or directories to lint. Command line paths replace the\n"
   <> "paths that the run's standards set; with neither, the package root is\n"
   <> "the target.\n"
   <> "\n"
   <> "Exit codes:\n"
-  <> "  0  clean, or only warnings with warn_fails off\n"
-  <> "  1  offenses, or warnings with warn_fails on\n"
-  <> "  2  no rule is on, a rule or path problem, or an I/O or parse failure\n"
+  <> "  0  each rule ran, and found nothing that fails the run\n"
+  <> "  1  a problem at severity error, or a warning with warn_fails on\n"
+  <> "  2  a part of the run did not happen: a wrong argument, a problem of the\n"
+  <> "     rules or the reporters, no rule that is on, or a file that cannot be\n"
+  <> "     read or parsed\n"
 }
 
-/// The argument error in the form the command line asked for: JSON when
-/// `--json` stands before the separator, the human form otherwise.
-fn format_arguments_error(
-  arguments arguments: List(String),
-  problem problem: String,
-  rules rules: List(Rule),
-) -> String {
-  let diagnostic = Diagnostic(path: "", place: None, message: problem)
+/// The output that the arguments ask for, also when they do not parse:
+/// the JSON form for `--json` before the separator, the reporter that a
+/// `--reporter=<name>` names when the name is known, and else the terminal.
+/// So a run that stops on a wrong argument says so in the form that was
+/// asked for.
+fn get_requested_output(
+  arguments: List(String),
+  standards: Standards,
+) -> Output {
   let #(before, _) = parse_separator(arguments)
   case list.contains(before, "--json") {
-    True -> serialize_report(rules, [diagnostic], [])
-    False -> format_report([diagnostic], [])
+    True -> JsonOutput
+    False ->
+      before
+      |> list.filter_map(get_reporter_value)
+      |> list.filter_map(find_reporter(_, standards))
+      |> list.first
+      |> result.map(ReporterOutput)
+      |> result.unwrap(ReporterOutput(get_terminal_reporter()))
   }
 }
 
-/// Splits the arguments at the first `--`, then parses the flags. A flag
-/// that is not the tool's is an error, not a silently ignored argument.
+fn get_reporter_value(argument: String) -> Result(String, Nil) {
+  case argument {
+    "--reporter=" <> name -> Ok(name)
+    _ -> Error(Nil)
+  }
+}
+
+/// The reporters of the tool, then the reporters of the team. A reporter of
+/// the team with the name of a reporter of the tool never wins, and the run
+/// says so before it starts.
+fn get_known_reporters(standards: Standards) -> List(Reporter) {
+  [
+    get_terminal_reporter(),
+    get_agent_reporter(),
+    ..standards.get_reporters(standards)
+  ]
+}
+
+fn get_terminal_reporter() -> Reporter {
+  reporter.create_reporter(name: "terminal", format: terminal.format_terminal)
+}
+
+fn get_agent_reporter() -> Reporter {
+  reporter.create_reporter(name: "agent", format: agent.format_agent)
+}
+
+fn find_reporter(name: String, standards: Standards) -> Result(Reporter, Nil) {
+  list.find(get_known_reporters(standards), has_reporter_name(_, name))
+}
+
+fn has_reporter_name(chosen: Reporter, name: String) -> Bool {
+  reporter.get_name(chosen) == name
+}
+
+fn create_message_diagnostic(message: String) -> Diagnostic {
+  Diagnostic(path: "", place: None, message: message)
+}
+
+/// Splits the arguments at the first `--`, then parses the word and the
+/// flags. A flag that is not the tool's is an error, not a silently ignored
+/// argument. With the word `explain`, the plain arguments before the
+/// separator are rule names.
 fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
   let #(before, after) = parse_separator(arguments)
-  use parsed <- result.try(parse_flags(
-    before,
-    Parsed(json: False, help: False, explain: None, paths: []),
-  ))
-  Ok(Parsed(..parsed, paths: list.append(parsed.paths, after)))
+  let #(explain, flags) = case before {
+    ["explain", ..rest] -> #(True, rest)
+    _ -> #(False, before)
+  }
+  use parsed <- result.try(parse_flags(flags, Parsed(..empty_parsed, explain:)))
+  let parsed = case explain {
+    True -> Parsed(..parsed, names: parsed.paths, paths: after)
+    False -> Parsed(..parsed, paths: list.append(parsed.paths, after))
+  }
+  check_parsed(parsed)
 }
+
+const empty_parsed =
+  Parsed(
+    explain: False,
+    names: [],
+    help: False,
+    json: False,
+    quiet: False,
+    times: False,
+    only: [],
+    reporters: [],
+    paths: [],
+  )
 
 /// The arguments before the first `--`, and after it.
 fn parse_separator(arguments: List(String)) -> #(List(String), List(String)) {
@@ -183,25 +271,44 @@ fn parse_separator(arguments: List(String)) -> #(List(String), List(String)) {
   }
 }
 
-/// The flags: `--json` and `--help` (or `-h`) set their switches, a bare
-/// argument is a path, and anything else starting with a dash is an unknown
-/// option: an option is never a path. The paths gather in reverse and turn
-/// around at the end.
+/// The flags. The switches set their field, `--only=` and `--reporter=`
+/// keep their value, a bare argument is a path, and anything else starting
+/// with a dash is an unknown option: an option is never a path. The lists
+/// gather in reverse and turn around at the end.
 fn parse_flags(
   arguments: List(String),
   parsed: Parsed,
 ) -> Result(Parsed, String) {
   case arguments {
-    [] -> Ok(Parsed(..parsed, paths: list.reverse(parsed.paths)))
+    [] ->
+      Ok(
+        Parsed(
+          ..parsed,
+          paths: list.reverse(parsed.paths),
+          only: list.reverse(parsed.only),
+          reporters: list.reverse(parsed.reporters),
+        ),
+      )
     ["--json", ..rest] -> parse_flags(rest, Parsed(..parsed, json: True))
+    ["--quiet", ..rest] -> parse_flags(rest, Parsed(..parsed, quiet: True))
+    ["--times", ..rest] -> parse_flags(rest, Parsed(..parsed, times: True))
     ["--help", ..rest] | ["-h", ..rest] ->
       parse_flags(rest, Parsed(..parsed, help: True))
-    ["--explain"] -> Error("--explain needs a rule name")
-    ["--explain", name, ..rest] ->
-      parse_flags(rest, Parsed(..parsed, explain: Some(name)))
+    ["--only=" <> name, ..rest] ->
+      parse_flags(rest, Parsed(..parsed, only: [name, ..parsed.only]))
+    ["--reporter=" <> name, ..rest] ->
+      parse_flags(rest, Parsed(..parsed, reporters: [name, ..parsed.reporters]))
+    ["--only", ..] -> Error(only_needs_name)
+    ["--reporter", ..] -> Error(reporter_needs_name)
     [first, ..rest] -> parse_plain_argument(first, rest, parsed)
   }
 }
+
+const only_needs_name =
+  "--only needs a rule name after =, such as --only=Lint.NoNestedCase"
+
+const reporter_needs_name =
+  "--reporter needs a name after =, such as --reporter=agent"
 
 /// One argument that is not a flag: an option is an error, anything else is
 /// a path.
@@ -216,41 +323,141 @@ fn parse_plain_argument(
   }
 }
 
-/// The help switch answers with the usage text; `--explain` describes one
+/// The flags must make sense together. `--help` answers with the usage
+/// text whatever else is there.
+fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
+  case parsed.help {
+    True -> Ok(parsed)
+    False -> {
+      use _ <- result.try(check_explain(parsed))
+      use _ <- result.try(check_values(
+        parsed.only,
+        flag: "--only can name one rule",
+        empty: only_needs_name,
+      ))
+      use _ <- result.try(check_values(
+        parsed.reporters,
+        flag: "--reporter can name one reporter",
+        empty: reporter_needs_name,
+      ))
+      use _ <- result.try(check_json(parsed))
+      Ok(parsed)
+    }
+  }
+}
+
+/// `explain` prints one rule, so it takes one name, and no flag or path.
+fn check_explain(parsed: Parsed) -> Result(Nil, String) {
+  let has_flag =
+    parsed.json
+    || parsed.quiet
+    || parsed.times
+    || parsed.only != []
+    || parsed.reporters != []
+    || parsed.paths != []
+  case parsed.explain, parsed.names, has_flag {
+    False, _, _ -> Ok(Nil)
+    True, _, True -> Error("explain takes one rule name, and no flag or path")
+    True, [], False ->
+      Error("explain needs a rule name, such as explain Lint.NoNestedCase")
+    True, [_], False -> Ok(Nil)
+    True, _, False -> Error("explain takes one rule name")
+  }
+}
+
+/// A value flag names one thing, and the value is not empty.
+fn check_values(
+  values values: List(String),
+  flag flag: String,
+  empty empty: String,
+) -> Result(Nil, String) {
+  case values {
+    [] -> Ok(Nil)
+    [""] -> Error(empty)
+    [_] -> Ok(Nil)
+    _ ->
+      Error(
+        flag
+        <> ", and it is given "
+        <> int.to_string(list.length(values))
+        <> " times",
+      )
+  }
+}
+
+/// The JSON form is the whole result, so it has no reporter, and nothing to
+/// make quieter or to time.
+fn check_json(parsed: Parsed) -> Result(Nil, String) {
+  case parsed.json, parsed.reporters, parsed.quiet, parsed.times {
+    False, _, _, _ -> Ok(Nil)
+    True, [_, ..], _, _ ->
+      Error("--json and --reporter do not go together: choose one of them")
+    True, _, True, _ ->
+      Error(
+        "--quiet changes the text of a reporter, so it does not go with --json",
+      )
+    True, _, _, True ->
+      Error(
+        "--times changes the text of a reporter, so it does not go with --json",
+      )
+    True, [], False, False -> Ok(Nil)
+  }
+}
+
+/// The help switch answers with the usage text; `explain` describes one
 /// rule; the rest checks the rules, finds the package and lints every file
 /// it resolves to.
 fn run_parsed(parsed: Parsed, standards: Standards) -> CliOutcome {
-  let rules = standards.get_rules(standards)
   case parsed.help, parsed.explain {
     True, _ -> CliOutcome(exit_code: 0, output: format_help())
-    False, Some(name) -> run_explain(parsed, name, rules)
-    False, None -> run_checked(parsed, standards, rules)
+    False, True -> run_explain(parsed.names, standards)
+    False, False -> run_checked(parsed, standards)
   }
 }
 
 /// The rule as the run has it: its severity, scope, files and settings, its
-/// description, and the link to the standard it enforces. An unknown name
-/// is an error, like an unknown option.
-fn run_explain(
-  parsed parsed: Parsed,
-  name name: String,
-  rules rules: List(Rule),
-) -> CliOutcome {
+/// description, its why and its link. An unknown name is an error, like an
+/// unknown option.
+fn run_explain(names: List(String), standards: Standards) -> CliOutcome {
+  let rules = standards.get_rules(standards)
+  let name = string.concat(names)
   case list.find(rules, has_name(_, name)) {
     Ok(rule) -> CliOutcome(exit_code: 0, output: format_rule(rule))
     Error(Nil) ->
-      create_outcome(
-        parsed.json,
-        False,
-        rules,
-        [Diagnostic(path: "", place: None, message: "unknown rule: " <> name)],
-        [],
+      stop_run(
+        Request(
+          output: ReporterOutput(get_terminal_reporter()),
+          quiet: False,
+          timed: False,
+          only: [],
+        ),
+        standards,
+        [create_message_diagnostic(format_unknown_rule(name, rules))],
       )
   }
 }
 
 fn has_name(rule: Rule, name: String) -> Bool {
   dream_quality.get_name(rule) == name
+}
+
+/// An unknown rule name. Names tell capitals apart, so a name that differs
+/// only in capitals names the rule that the standards have.
+fn format_unknown_rule(name: String, rules: List(Rule)) -> String {
+  let lower = string.lowercase(name)
+  case list.find(rules, has_lowercase_name(_, lower)) {
+    Ok(rule) ->
+      "unknown rule: "
+      <> name
+      <> ". The standards have "
+      <> dream_quality.get_name(rule)
+      <> ", and a rule name tells capitals apart"
+    Error(Nil) -> "unknown rule: " <> name
+  }
+}
+
+fn has_lowercase_name(rule: Rule, lower: String) -> Bool {
+  string.lowercase(dream_quality.get_name(rule)) == lower
 }
 
 fn format_rule(rule: Rule) -> String {
@@ -269,7 +476,7 @@ fn format_rule(rule: Rule) -> String {
     option.values([dream_quality.get_why(rule), dream_quality.get_link(rule)]),
   ]
   |> list.flatten
-  |> list.map(join_lines)
+  |> list.map(lines.join_lines)
   |> string.join("\n")
 }
 
@@ -295,25 +502,239 @@ fn format_patterns(label: String, patterns: List(String)) -> List(String) {
   }
 }
 
-/// The rules must be valid before any file is read.
-fn run_checked(
-  parsed parsed: Parsed,
-  standards standards: Standards,
-  rules rules: List(Rule),
-) -> CliOutcome {
-  case standards.validate_standards(standards), list.any(rules, is_on) {
-    Ok(Nil), True -> run_discovered(parsed, standards, rules)
-    Ok(Nil), False ->
-      create_outcome(parsed.json, False, rules, [no_rule_diagnostic], [])
-    Error(problems), _ ->
-      create_outcome(
-        parsed.json,
-        False,
-        rules,
-        list.map(problems, format_rule_problem),
-        [],
-      )
+/// The rules, the reporters and the rule of `--only` must be valid before
+/// any file is read, and a rule must be on.
+fn run_checked(parsed: Parsed, standards: Standards) -> CliOutcome {
+  let rules = standards.get_rules(standards)
+  let #(output, output_problems) = resolve_output(parsed, standards)
+  let request =
+    Request(
+      output: output,
+      quiet: parsed.quiet,
+      timed: parsed.times,
+      only: parsed.only,
+    )
+  let problems =
+    list.flatten([
+      get_rule_problems(standards),
+      get_reporter_problems(standards),
+      output_problems,
+      get_only_problems(parsed.only, rules),
+    ])
+  case problems, list.any(rules, is_on) {
+    [], True -> run_discovered(request, standards, parsed.paths)
+    [], False -> stop_run(request, standards, [no_rule_diagnostic])
+    _, _ -> stop_run(request, standards, problems)
   }
+}
+
+fn get_rule_problems(standards: Standards) -> List(Diagnostic) {
+  case standards.validate_standards(standards) {
+    Ok(Nil) -> []
+    Error(problems) -> list.map(problems, format_rule_problem)
+  }
+}
+
+/// The output that the flags chose. An unknown reporter is a diagnostic,
+/// and the terminal then says so.
+fn resolve_output(
+  parsed: Parsed,
+  standards: Standards,
+) -> #(Output, List(Diagnostic)) {
+  case parsed.json, parsed.reporters {
+    True, _ -> #(JsonOutput, [])
+    False, [name] -> resolve_reporter(name, standards)
+    False, _ -> #(ReporterOutput(get_terminal_reporter()), [])
+  }
+}
+
+fn resolve_reporter(
+  name: String,
+  standards: Standards,
+) -> #(Output, List(Diagnostic)) {
+  case find_reporter(name, standards) {
+    Ok(found) -> #(ReporterOutput(found), [])
+    Error(Nil) -> #(ReporterOutput(get_terminal_reporter()), [
+      create_message_diagnostic(
+        "unknown reporter: "
+        <> name
+        <> ". The reporters are "
+        <> string.join(
+          list.map(get_known_reporters(standards), reporter.get_name),
+          ", ",
+        ),
+      ),
+    ])
+  }
+}
+
+/// A reporter of the team needs a name that `--reporter=` can take, that
+/// is not the name of a reporter of the tool, and that no other reporter
+/// has.
+fn get_reporter_problems(standards: Standards) -> List(Diagnostic) {
+  let names = list.map(standards.get_reporters(standards), reporter.get_name)
+  list.flatten([
+    list.filter_map(names, get_reporter_name_problem),
+    names
+      |> list.filter(is_repeated(_, names))
+      |> list.unique
+      |> list.map(create_repeated_reporter_diagnostic),
+  ])
+}
+
+fn get_reporter_name_problem(name: String) -> Result(Diagnostic, Nil) {
+  case name, is_reporter_name(name) {
+    "terminal", _ | "agent", _ ->
+      Ok(create_message_diagnostic(
+        "the reporter name "
+        <> name
+        <> " is the tool's own: give the reporter of the team another name",
+      ))
+    _, True -> Error(Nil)
+    _, False ->
+      Ok(create_message_diagnostic(
+        "the reporter name \""
+        <> name
+        <> "\" can hold only letters, digits, _ and -, and must not be empty",
+      ))
+  }
+}
+
+fn is_reporter_name(name: String) -> Bool {
+  name != "" && list.all(string.to_graphemes(name), is_reporter_character)
+}
+
+fn is_reporter_character(character: String) -> Bool {
+  string.contains(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-",
+    character,
+  )
+}
+
+fn is_repeated(name: String, names: List(String)) -> Bool {
+  list.count(names, is_same_text(_, name)) > 1
+}
+
+fn is_same_text(a: String, b: String) -> Bool {
+  a == b
+}
+
+fn create_repeated_reporter_diagnostic(name: String) -> Diagnostic {
+  create_message_diagnostic(
+    "two reporters are named " <> name <> ": give one of them another name",
+  )
+}
+
+/// The rule of `--only` must be a rule of the standards, with its name
+/// in the same capitals, and it must be on.
+fn get_only_problems(
+  only: List(String),
+  rules: List(Rule),
+) -> List(Diagnostic) {
+  case only {
+    [name] -> get_only_rule_problems(name, rules)
+    _ -> []
+  }
+}
+
+fn get_only_rule_problems(name: String, rules: List(Rule)) -> List(Diagnostic) {
+  case list.find(rules, has_name(_, name)) {
+    Ok(rule) -> get_off_only_problems(rule)
+    Error(Nil) -> [
+      create_message_diagnostic(
+        "--only names an " <> format_unknown_rule(name, rules),
+      ),
+    ]
+  }
+}
+
+fn get_off_only_problems(rule: Rule) -> List(Diagnostic) {
+  case is_on(rule) {
+    True -> []
+    False -> [
+      create_message_diagnostic(
+        "--only names "
+        <> dream_quality.get_name(rule)
+        <> ", which is off in the standards: turn it on with set_severity to run it alone",
+      ),
+    ]
+  }
+}
+
+/// A run that stopped before it read a file: its diagnostics, in the
+/// output that was asked for.
+fn stop_run(
+  request request: Request,
+  standards standards: Standards,
+  diagnostics diagnostics: List(Diagnostic),
+) -> CliOutcome {
+  create_result(request:, standards:, rules: [], lint: LintRun([], diagnostics))
+  |> finish_run(request, standards)
+}
+
+/// The result of a run, with the rules that are off in the standards, the
+/// rules that `--only` left out, and the switches of the command line.
+fn create_result(
+  request request: Request,
+  standards standards: Standards,
+  rules rules: List(RuleResult),
+  lint lint: LintRun,
+) -> RunResult {
+  let all = standards.get_rules(standards)
+  run_result.create_run_result(
+    rules: rules,
+    problems: lint.problems,
+    diagnostics: lint.diagnostics,
+  )
+  |> run_result.set_off_rules(get_off_names(all))
+  |> run_result.set_rules_not_run(get_names_not_run(all, request.only))
+  |> run_result.set_warn_fails(standards.get_warn_fails(standards))
+  |> run_result.set_quiet(request.quiet)
+  |> run_result.set_timed(request.timed)
+}
+
+fn get_off_names(rules: List(Rule)) -> List(String) {
+  rules
+  |> list.filter(is_off)
+  |> list.map(dream_quality.get_name)
+}
+
+fn is_off(rule: Rule) -> Bool {
+  !is_on(rule)
+}
+
+/// With `--only` for a rule that is on, each other rule that is on did
+/// not run.
+fn get_names_not_run(rules: List(Rule), only: List(String)) -> List(String) {
+  case only, list.any(rules, is_on_with_name(_, only)) {
+    [name], True ->
+      rules
+      |> list.filter(is_on)
+      |> list.map(dream_quality.get_name)
+      |> list.filter(is_other_name(_, name))
+    _, _ -> []
+  }
+}
+
+fn is_on_with_name(rule: Rule, only: List(String)) -> Bool {
+  is_on(rule) && [dream_quality.get_name(rule)] == only
+}
+
+fn is_other_name(name: String, chosen: String) -> Bool {
+  name != chosen
+}
+
+/// The output and the exit code of a result.
+fn finish_run(
+  run run: RunResult,
+  request request: Request,
+  standards standards: Standards,
+) -> CliOutcome {
+  let output = case request.output {
+    JsonOutput -> serialize_report(standards.get_rules(standards), run)
+    ReporterOutput(chosen) -> reporter.format_result(chosen, run)
+  }
+  CliOutcome(exit_code: run_result.get_exit_code(run), output: output)
 }
 
 /// A run with no rule that is on checks nothing, so it must not look clean.
@@ -375,42 +796,56 @@ fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
 }
 
 /// Canonicalizes the targets, finds the package, then lints every file they
-/// resolve to.
+/// resolve to. With `--only`, every other rule is off for this run, so it
+/// neither runs nor makes a `nolint` comment for it unknown or stale.
 fn run_discovered(
-  parsed parsed: Parsed,
+  request request: Request,
   standards standards: Standards,
-  rules rules: List(Rule),
+  paths paths: List(String),
 ) -> CliOutcome {
-  let paths = list.map(parsed.paths, get_canonical_path)
+  let paths = list.map(paths, get_canonical_path)
+  let rules = get_run_rules(standards.get_rules(standards), request.only)
   case discovery.get_package_root(paths) {
     Error(error) ->
-      create_outcome(
-        parsed.json,
-        False,
-        rules,
-        [format_discovery_error(error)],
-        [],
-      )
+      stop_run(request, standards, [format_discovery_error(error)])
     Ok(root) ->
-      run_package(PackageRun(root:, standards:, rules:), parsed, paths)
+      run_package(PackageRun(root:, standards:, rules:, request:), paths)
+  }
+}
+
+fn get_run_rules(rules: List(Rule), only: List(String)) -> List(Rule) {
+  case only {
+    [name] -> list.map(rules, turn_off_other(_, name))
+    _ -> rules
+  }
+}
+
+fn turn_off_other(rule: Rule, name: String) -> Rule {
+  case dream_quality.get_name(rule) == name {
+    True -> rule
+    False -> dream_quality.set_severity(rule, severity.Off)
   }
 }
 
 /// What every step of a run over one package shares.
 type PackageRun {
-  PackageRun(root: String, standards: Standards, rules: List(Rule))
+  PackageRun(
+    root: String,
+    standards: Standards,
+    rules: List(Rule),
+    request: Request,
+  )
 }
 
 /// Resolves the target paths, reads every file of the run, then runs the
 /// rules. Command line paths replace the paths of the standards; with
 /// neither, the package root is the target. The files that the targets
-/// expand to report offenses. When a rule with the scope `AllFiles` is on,
+/// expand to report problems. When a rule with the scope `AllFiles` is on,
 /// the rest of the package is read too, so that the rule sees every module;
 /// those files report nothing. Every path pattern must match a file of the
 /// package.
 fn run_package(
   run run: PackageRun,
-  parsed parsed: Parsed,
   targets targets: List(String),
 ) -> CliOutcome {
   let resolved =
@@ -433,23 +868,38 @@ fn run_package(
       list.map(context, create_context_file(_, run.root)),
     )
     |> list.sort(get_package_file_order)
-  let lint =
-    files
-    |> dream_quality.run_rules_on_package(run.rules)
-    |> add_outcomes(run.rules, LintRun(located: [], diagnostics: []))
-  create_outcome(
-    parsed.json,
-    standards.get_warn_fails(run.standards),
-    run.rules,
-    list.flatten([
-      expansion.diagnostics,
-      walked.diagnostics,
-      get_pattern_diagnostics(run, package_files),
-      get_coverage_diagnostics(run, expansion, checked, package_files),
-      lint.diagnostics,
-    ]),
-    lint.located,
+  let outcome = dream_quality.run_rules_on_package(files, run.rules)
+  let lint = add_outcomes(outcome.files, LintRun(problems: [], diagnostics: []))
+  create_result(
+    request: run.request,
+    standards: run.standards,
+    rules: list.filter_map(outcome.rules, create_rule_result(_, run.rules)),
+    lint: LintRun(
+      problems: lint.problems,
+      diagnostics: list.flatten([
+        expansion.diagnostics,
+        walked.diagnostics,
+        get_pattern_diagnostics(run, package_files),
+        get_coverage_diagnostics(run, expansion, checked, package_files),
+        lint.diagnostics,
+      ]),
+    ),
   )
+  |> finish_run(run.request, run.standards)
+}
+
+/// The rule of a rule run, with its files and its time.
+fn create_rule_result(
+  work: RuleRun,
+  rules: List(Rule),
+) -> Result(RuleResult, Nil) {
+  rules
+  |> list.find(has_name(_, work.name))
+  |> result.map(add_rule_work(_, work))
+}
+
+fn add_rule_work(rule: Rule, work: RuleRun) -> RuleResult {
+  RuleResult(rule: rule, files: work.files, microseconds: work.microseconds)
 }
 
 /// Command line paths replace the paths of the standards, which are
@@ -684,37 +1134,27 @@ fn create_context_file(path: String, root: String) -> PackageFile {
 
 /// Each file's offenses, placed on their lines, or its diagnostic when the
 /// file could not be read or parsed.
-fn add_outcomes(
-  outcomes outcomes: List(FileOutcome),
-  rules rules: List(Rule),
-  run run: LintRun,
-) -> LintRun {
-  case outcomes {
-    [] -> run
-    [outcome, ..rest] ->
-      add_outcomes(rest, rules, add_outcome(outcome, rules, run))
-  }
+fn add_outcomes(outcomes: List(FileOutcome), run: LintRun) -> LintRun {
+  list.fold(outcomes, run, add_outcome)
 }
 
-fn add_outcome(
-  outcome outcome: FileOutcome,
-  rules rules: List(Rule),
-  run run: LintRun,
-) -> LintRun {
+fn add_outcome(run: LintRun, outcome: FileOutcome) -> LintRun {
   case outcome.report {
-    Ok(report) ->
+    Ok(report) -> {
+      let source_lines = string.split(report.source, "\n")
       LintRun(
         ..run,
-        located: list.append(
-          run.located,
-          list.map(report.offenses, offense_to_located(
-            _,
-            outcome.read_path,
-            report.source,
-            rules,
+        problems: list.append(
+          run.problems,
+          list.map(report.offenses, offense_to_problem(
+            offense: _,
+            path: outcome.read_path,
+            source: report.source,
+            source_lines: source_lines,
           )),
         ),
       )
+    }
     Error(error) ->
       LintRun(
         ..run,
@@ -723,6 +1163,36 @@ fn add_outcome(
         ]),
       )
   }
+}
+
+/// An offense placed on its line and grapheme column, with the text of its
+/// line.
+fn offense_to_problem(
+  offense offense: Offense,
+  path path: String,
+  source source: String,
+  source_lines source_lines: List(String),
+) -> Problem {
+  let #(line, column) = byte_to_position(source, offense.span.start)
+  Problem(
+    rule: offense.rule,
+    severity: offense.severity,
+    path: path,
+    line: line,
+    column: column,
+    message: offense.message,
+    code: get_source_line(source_lines, line),
+  )
+}
+
+/// The text of a line, counted from 1, without a carriage return at its
+/// end.
+fn get_source_line(source_lines: List(String), line: Int) -> String {
+  source_lines
+  |> list.drop(line - 1)
+  |> list.first
+  |> result.unwrap("")
+  |> string.replace("\r", "")
 }
 
 fn get_target_files(targets: List(String)) -> Expansion {
@@ -1011,24 +1481,6 @@ fn get_repo_relative_path(root: String, path: String) -> String {
 
 /// Places one offense on its line and grapheme column, with the link of the
 /// rule that found it. A nolint offense has no rule, so it has no link.
-fn offense_to_located(
-  offense offense: Offense,
-  path path: String,
-  source source: String,
-  rules rules: List(Rule),
-) -> Located {
-  let #(line, column) = byte_to_position(source, offense.span.start)
-  Located(
-    path: path,
-    line: line,
-    column: column,
-    rule: offense.rule,
-    severity: offense.severity,
-    message: offense.message,
-    link: get_link(rules, offense.rule),
-  )
-}
-
 fn get_link(rules: List(Rule), name: String) -> Option(String) {
   list.find(rules, has_name(_, name))
   |> option.from_result
@@ -1090,145 +1542,28 @@ fn format_discovery_error(error: discovery.DiscoveryError) -> Diagnostic {
   Diagnostic(path: path, place: None, message: text)
 }
 
-/// The sorted offenses and the diagnostics become the output and the exit
-/// code: diagnostics mean 2, otherwise offenses mean 1 — and a warning-only
-/// run means 1 only when the config's warn_fails is on.
-fn create_outcome(
-  json_output json_output: Bool,
-  warn_fails warn_fails: Bool,
-  rules rules: List(Rule),
-  diagnostics diagnostics: List(Diagnostic),
-  located located: List(Located),
-) -> CliOutcome {
-  let sorted = list.sort(located, get_located_order)
-  let sorted_diagnostics = list.sort(diagnostics, get_diagnostic_order)
-  let exit_code = case sorted_diagnostics {
-    [] -> get_offense_exit_code(sorted, warn_fails)
-    _ -> 2
-  }
-  let output = case json_output {
-    True -> serialize_report(rules, sorted_diagnostics, sorted)
-    False -> format_report(sorted_diagnostics, sorted)
-  }
-  CliOutcome(exit_code: exit_code, output: output)
-}
-
-/// With no diagnostics, an error offense means 1, a warning offense means 1
-/// only with warn_fails on, and a clean run means 0.
-fn get_offense_exit_code(sorted: List(Located), warn_fails: Bool) -> Int {
-  case sorted, warn_fails || list.any(sorted, is_error_offense) {
-    [], _ -> 0
-    _, True -> 1
-    _, False -> 0
-  }
-}
-
-fn is_error_offense(item: Located) -> Bool {
-  item.severity == severity.Error
-}
-
-/// The diagnostics sort by the path they name, then by message: the same
-/// discipline as the offenses, so a run is deterministic.
-fn get_diagnostic_order(a: Diagnostic, b: Diagnostic) -> order.Order {
-  string.compare(a.path, b.path)
-  |> order.break_tie(string.compare(a.message, b.message))
-}
-
-/// The sort order is path, then line, then column, then message. Two
-/// offenses of different rules never start at one place, so the message is
-/// what tells apart the nolint offenses of one comment.
-fn get_located_order(a: Located, b: Located) -> order.Order {
-  string.compare(a.path, b.path)
-  |> order.break_tie(int.compare(a.line, b.line))
-  |> order.break_tie(int.compare(a.column, b.column))
-  |> order.break_tie(string.compare(a.message, b.message))
-  |> order.break_tie(string.compare(a.rule, b.rule))
-}
-
-/// The human form: one diagnostic per line, then one offense per line as
-/// path:line:column: [Rule: severity] message, then the summary.
-fn format_report(
-  diagnostics: List(Diagnostic),
-  located: List(Located),
-) -> String {
-  let summary = int.to_string(list.length(located)) <> " offense(s)"
-  let diagnostic_summary = case diagnostics {
-    [] -> []
-    _ -> [int.to_string(list.length(diagnostics)) <> " diagnostic(s)"]
-  }
-  [
-    list.map(diagnostics, format_diagnostic),
-    list.map(located, format_located),
-    [summary],
-    diagnostic_summary,
-  ]
-  |> list.flatten
-  |> string.join("\n")
-}
-
-fn format_diagnostic(diagnostic: Diagnostic) -> String {
-  format_diagnostic_text(diagnostic) |> join_lines
-}
-
-fn format_diagnostic_text(diagnostic: Diagnostic) -> String {
-  case diagnostic.path, diagnostic.place {
-    "", _ -> diagnostic.message
-    path, None -> path <> ": " <> diagnostic.message
-    path, Some(place) ->
-      path
-      <> ":"
-      <> int.to_string(place.line)
-      <> ":"
-      <> int.to_string(place.column)
-      <> ": "
-      <> diagnostic.message
-  }
-}
-
-fn format_located(item: Located) -> String {
-  format_located_text(item) |> join_lines
-}
-
-/// Text that holds a line break becomes one line: each break becomes a
-/// space, so one report or one part of an explanation is one line. The
-/// breaks are a line feed, a carriage return, both together, a next line
-/// character, a line separator and a paragraph separator.
-fn join_lines(text: String) -> String {
-  text
-  |> string.replace("\r\n", " ")
-  |> string.replace("\n", " ")
-  |> string.replace("\r", " ")
-  |> string.replace("\u{0085}", " ")
-  |> string.replace("\u{2028}", " ")
-  |> string.replace("\u{2029}", " ")
-}
-
-fn format_located_text(item: Located) -> String {
-  item.path
-  <> ":"
-  <> int.to_string(item.line)
-  <> ":"
-  <> int.to_string(item.column)
-  <> ": ["
-  <> item.rule
-  <> ": "
-  <> format_severity(item.severity)
-  <> "] "
-  <> item.message
-}
-
-/// The JSON form: the schema version, the diagnostics, and the offenses,
-/// in the same order as the human form.
-fn serialize_report(
-  rules rules: List(Rule),
-  diagnostics diagnostics: List(Diagnostic),
-  located located: List(Located),
-) -> String {
+/// The JSON form: the schema version, the rules of the standards, the
+/// diagnostics, the problems in the order of the result, and the rules that
+/// did not run because of `--only`.
+fn serialize_report(rules: List(Rule), run: RunResult) -> String {
   json.object([
     #("schema_version", json.int(json_schema_version)),
     #("rules", json.array(from: rules, of: rule_to_json)),
-    #("diagnostics", json.array(from: diagnostics, of: diagnostic_to_json)),
-    #("offenses", json.array(from: located, of: located_to_json)),
+    #(
+      "diagnostics",
+      json.array(from: run_result.get_diagnostics(run), of: diagnostic_to_json),
+    ),
+    #(
+      "offenses",
+      json.array(from: run_result.get_problems(run), of: problem_to_json(
+        _,
+        rules,
+      )),
+    ),
+    #(
+      "not_run",
+      json.array(from: run_result.get_rules_not_run(run), of: json.string),
+    ),
   ])
   |> json.to_string
 }
@@ -1301,14 +1636,14 @@ fn get_place_column(place: Option(Place)) -> Option(Int) {
   }
 }
 
-fn located_to_json(item: Located) -> json.Json {
+fn problem_to_json(problem: Problem, rules: List(Rule)) -> json.Json {
   json.object([
-    #("path", json.string(item.path)),
-    #("line", json.int(item.line)),
-    #("column", json.int(item.column)),
-    #("rule", json.string(item.rule)),
-    #("severity", json.string(format_severity(item.severity))),
-    #("message", json.string(item.message)),
-    #("link", json.nullable(item.link, json.string)),
+    #("path", json.string(problem.path)),
+    #("line", json.int(problem.line)),
+    #("column", json.int(problem.column)),
+    #("rule", json.string(problem.rule)),
+    #("severity", json.string(format_severity(problem.severity))),
+    #("message", json.string(problem.message)),
+    #("link", json.nullable(get_link(rules, problem.rule), json.string)),
   ])
 }

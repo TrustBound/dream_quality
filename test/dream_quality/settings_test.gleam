@@ -82,15 +82,15 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/grade.gleam:3:10: [Lint.NoNestedCase: error] "
+          "Lint.NoNestedCase, 2 errors\n"
+          <> root
+          <> "/src/grade.gleam:3:10: [Lint.NoNestedCase] "
           <> nested_message
           <> "\n"
           <> root
-          <> "/src/grade.gleam:4:12: [Lint.NoNestedCase: error] "
+          <> "/src/grade.gleam:4:12: [Lint.NoNestedCase] "
           <> nested_message
-          <> "\n"
-          <> "2 offense(s)",
+          <> "\n\n2 problems.",
         )
         |> or_fail_with("Expected both nested cases with the default depth")
       }),
@@ -109,11 +109,11 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/grade.gleam:4:12: [Lint.NoNestedCase: error] "
+          "Lint.NoNestedCase, 1 error\n"
+          <> root
+          <> "/src/grade.gleam:4:12: [Lint.NoNestedCase] "
           <> nested_message
-          <> "\n"
-          <> "1 offense(s)",
+          <> "\n\n1 problem.",
         )
         |> or_fail_with("Expected only the third level")
       }),
@@ -188,7 +188,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "Lint.NoNestedCase: max_depth is 0, the least it can be is 1\n0 offense(s)\n1 diagnostic(s)",
+          "Lint.NoNestedCase: max_depth is 0, the least it can be is 1\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with(
           "Expected the value out of range, and no read of the path",
@@ -232,11 +232,11 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/math.gleam:1:1: [Functions.FewParameters: error] add has 3 parameters without a label, the most is 2: label them, or take a record\n"
+          "Functions.FewParameters, 2 errors\n"
           <> root
-          <> "/src/math.gleam:9:1: [Functions.FewParameters: error] add_private has 3 parameters without a label, the most is 2: label them, or take a record\n"
-          <> "2 offense(s)",
+          <> "/src/math.gleam:1:1: [Functions.FewParameters] add has 3 parameters without a label, the most is 2: label them, or take a record\n"
+          <> root
+          <> "/src/math.gleam:9:1: [Functions.FewParameters] add_private has 3 parameters without a label, the most is 2: label them, or take a record\n\n2 problems.",
         )
         |> or_fail_with(
           "Expected the public and the private function, and not the labelled one",
@@ -309,7 +309,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "Functions.FewParameters: max_unlabelled is -1, the least it can be is 0\n0 offense(s)\n1 diagnostic(s)",
+          "Functions.FewParameters: max_unlabelled is -1, the least it can be is 0\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the value out of range")
       }),
@@ -365,7 +365,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          ["--explain", "Test.Limit"]
+          ["explain", "Test.Limit"]
           |> should
           |> run_cli_with([rule])
 
@@ -419,7 +419,7 @@ pub fn tests() -> TestSuite {
           <> "{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"Functions.FewParameters exclude pattern \\\"src/gen/**\\\" matches no file of the package\"},"
           <> "{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"Functions.FewParameters include pattern \\\"src/**\\\" matches no file of the package\"},"
           <> "{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\"}"
-          <> "],\"offenses\":[]}",
+          <> "],\"offenses\":[],\"not_run\":[]}",
         )
         |> or_fail_with("Expected the rules with their settings and files")
       }),
@@ -439,7 +439,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "two rules are named Lint.NoNestedCase: give one of them its own name with set_name\n0 offense(s)\n1 diagnostic(s)",
+          "two rules are named Lint.NoNestedCase: give one of them its own name with set_name\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the duplicate name, and no read of the path")
       }),
@@ -510,7 +510,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "Team.TestedModule does not allow the scope each file\n0 offense(s)\n1 diagnostic(s)",
+          "Team.TestedModule does not allow the scope each file\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the scope the rule does not allow")
       }),
@@ -532,7 +532,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "Lint.NoNestedCase does not allow the scope all files\n0 offense(s)\n1 diagnostic(s)",
+          "Lint.NoNestedCase does not allow the scope all files\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the scope of all files to be named")
       }),
@@ -585,7 +585,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "two rules are named Functions.FewParameters: give one of them its own name with set_name\n0 offense(s)\n1 diagnostic(s)",
+          "two rules are named Functions.FewParameters: give one of them its own name with set_name\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the duplicate name to stop the run")
       }),
@@ -606,7 +606,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "set_rule found no rule named Functions.FewParameters to replace: add a new rule or a copy with add_rule\n0 offense(s)\n1 diagnostic(s)",
+          "set_rule found no rule named Functions.FewParameters to replace: add a new rule or a copy with add_rule\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the missing rule to stop the run")
       }),
@@ -712,17 +712,17 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/math.gleam:1:1: [Functions.EveryParameterLabelled: warn] add has 3 parameters without a label, the most is 0: label them, or take a record\n"
+          "Functions.EveryParameterLabelled, 3 warnings\n"
           <> root
-          <> "/src/math.gleam:1:1: [Functions.FewParameters: error] add has 3 parameters without a label, the most is 2: label them, or take a record\n"
+          <> "/src/math.gleam:1:1: [Functions.EveryParameterLabelled] add has 3 parameters without a label, the most is 0: label them, or take a record\n"
           <> root
-          <> "/src/math.gleam:5:1: [Functions.EveryParameterLabelled: warn] add_labelled has 1 parameters without a label, the most is 0: label them, or take a record\n"
+          <> "/src/math.gleam:5:1: [Functions.EveryParameterLabelled] add_labelled has 1 parameters without a label, the most is 0: label them, or take a record\n"
           <> root
-          <> "/src/math.gleam:9:1: [Functions.EveryParameterLabelled: warn] add_private has 3 parameters without a label, the most is 0: label them, or take a record\n"
+          <> "/src/math.gleam:9:1: [Functions.EveryParameterLabelled] add_private has 3 parameters without a label, the most is 0: label them, or take a record\n\nFunctions.FewParameters, 2 errors\n"
           <> root
-          <> "/src/math.gleam:9:1: [Functions.FewParameters: error] add_private has 3 parameters without a label, the most is 2: label them, or take a record\n"
-          <> "5 offense(s)",
+          <> "/src/math.gleam:1:1: [Functions.FewParameters] add has 3 parameters without a label, the most is 2: label them, or take a record\n"
+          <> root
+          <> "/src/math.gleam:9:1: [Functions.FewParameters] add_private has 3 parameters without a label, the most is 2: label them, or take a record\n\n5 problems.",
         )
         |> or_fail_with(
           "Expected each copy to report under its own name and severity",
@@ -752,11 +752,11 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/math.gleam:1:1: [Functions.Copy: error] add has 3 parameters without a label, the most is 2: label them, or take a record\n"
+          "Functions.Copy, 1 error\n"
           <> root
-          <> "/src/math.gleam:1:1: [Functions.FewParameters: error] add has 3 parameters without a label, the most is 2: label them, or take a record\n"
-          <> "2 offense(s)",
+          <> "/src/math.gleam:1:1: [Functions.Copy] add has 3 parameters without a label, the most is 2: label them, or take a record\n\nFunctions.FewParameters, 1 error\n"
+          <> root
+          <> "/src/math.gleam:1:1: [Functions.FewParameters] add has 3 parameters without a label, the most is 2: label them, or take a record\n\n2 problems.",
         )
         |> or_fail_with("Expected both copies, in the order of their names")
       }),
@@ -785,9 +785,9 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/math.gleam:2:1: [Functions.FewParameters: error] add has 3 parameters without a label, the most is 2: label them, or take a record\n"
-          <> "1 offense(s)",
+          "Functions.FewParameters, 1 error\n"
+          <> root
+          <> "/src/math.gleam:2:1: [Functions.FewParameters] add has 3 parameters without a label, the most is 2: label them, or take a record\n\n1 problem.",
         )
         |> or_fail_with("Expected the nolint to silence only the copy it names")
       }),
@@ -816,9 +816,9 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/math.gleam:2:1: [Functions.EveryParameterLabelled: error] add has 3 parameters without a label, the most is 0: label them, or take a record\n"
-          <> "1 offense(s)",
+          "Functions.EveryParameterLabelled, 1 error\n"
+          <> root
+          <> "/src/math.gleam:2:1: [Functions.EveryParameterLabelled] add has 3 parameters without a label, the most is 0: label them, or take a record\n\n1 problem.",
         )
         |> or_fail_with("Expected the copy to keep reporting")
       }),
@@ -849,9 +849,9 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/math.gleam:1:1: [Functions.FewParameters: error] add has 3 parameters without a label, the most is 2: label them, or take a record\n"
-          <> "1 offense(s)",
+          "Functions.FewParameters, 1 error\n"
+          <> root
+          <> "/src/math.gleam:1:1: [Functions.FewParameters] add has 3 parameters without a label, the most is 2: label them, or take a record\n\n1 problem.",
         )
         |> or_fail_with("Expected the test file to pass the copy for tests")
       }),
@@ -878,7 +878,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "Functions.ParameterCountInTests include pattern \"test/**\" matches no file of the package\n0 offense(s)\n1 diagnostic(s)",
+          "Functions.ParameterCountInTests include pattern \"test/**\" matches no file of the package\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the copy's own name in the diagnostic")
       }),
@@ -898,7 +898,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "two rules are named Lint.NoNestedCase: give one of them its own name with set_name\n0 offense(s)\n1 diagnostic(s)",
+          "two rules are named Lint.NoNestedCase: give one of them its own name with set_name\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the clash with the general rule")
       }),
@@ -916,7 +916,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "a rule has an empty name: give it a name with set_name\n0 offense(s)\n1 diagnostic(s)",
+          "a rule has an empty name: give it a name with set_name\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the empty name")
       }),
@@ -960,7 +960,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "the rule name \"Team.A--B\" must have the form Department.Name, with only letters, digits and underscores in each part\n0 offense(s)\n1 diagnostic(s)",
+          "the rule name \"Team.A--B\" must have the form Department.Name, with only letters, digits and underscores in each part\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the name and what it may hold")
       }),
@@ -973,7 +973,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          ["--explain", "Functions.ParameterCountInTests"]
+          ["explain", "Functions.ParameterCountInTests"]
           |> should
           |> run_cli_with(rules)
 
@@ -1022,10 +1022,11 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/keep/a.gleam:3:10: [Lint.NoNestedCase: error] "
+          "Lint.NoNestedCase, 1 error\n"
+          <> root
+          <> "/src/keep/a.gleam:3:10: [Lint.NoNestedCase] "
           <> nested_message
-          <> "\n1 offense(s)",
+          <> "\n\n1 problem.",
         )
         |> or_fail_with("Expected the file outside the include to be skipped")
       }),
@@ -1051,10 +1052,11 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/keep/a.gleam:3:10: [Lint.NoNestedCase: error] "
+          "Lint.NoNestedCase, 1 error\n"
+          <> root
+          <> "/src/keep/a.gleam:3:10: [Lint.NoNestedCase] "
           <> nested_message
-          <> "\n1 offense(s)",
+          <> "\n\n1 problem.",
         )
         |> or_fail_with("Expected the excluded file to be skipped")
       }),
@@ -1081,13 +1083,11 @@ pub fn tests() -> TestSuite {
           result
           |> output()
           |> be_equal(
-            "Lint.NoNestedCase exclude pattern \"src/a.gleem\" matches no file of the package\n"
-            <> "Lint.NoNestedCase include pattern \"src/nope/**\" matches no file of the package\n"
+            "Lint.NoNestedCase exclude pattern \"src/a.gleem\" matches no file of the package\nLint.NoNestedCase include pattern \"src/nope/**\" matches no file of the package\n\nLint.NoNestedCase, 1 error\n"
             <> root
-            <> "/src/a.gleam:3:10: [Lint.NoNestedCase: error] "
+            <> "/src/a.gleam:3:10: [Lint.NoNestedCase] "
             <> nested_message
-            <> "\n"
-            <> "1 offense(s)\n2 diagnostic(s)",
+            <> "\n\nThe run stopped with 2 diagnostics, so it is not complete. 1 problem.",
           )
           |> or_fail_with("Expected both typos named and the file still linted")
         },
@@ -1113,10 +1113,11 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/a.gleam:3:10: [Lint.NoNestedCase: error] "
+          "Lint.NoNestedCase, 1 error\n"
+          <> root
+          <> "/src/a.gleam:3:10: [Lint.NoNestedCase] "
           <> nested_message
-          <> "\n1 offense(s)",
+          <> "\n\n1 problem.",
         )
         |> or_fail_with("Expected the pattern to match a file outside the path")
       }),
@@ -1168,7 +1169,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> output()
-        |> be_equal("0 offense(s)")
+        |> be_equal("Off: Lint.NoNestedCase\nNo problems.")
         |> or_fail_with("Expected no offense and no stale suppression")
       }),
       it("replaces a rule in its place and adds a new one at the end", fn() {
@@ -1214,11 +1215,11 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          root
-          <> "/src/grade.gleam:4:12: [Lint.NoNestedCase: error] "
+          "Lint.NoNestedCase, 1 error\n"
+          <> root
+          <> "/src/grade.gleam:4:12: [Lint.NoNestedCase] "
           <> nested_message
-          <> "\n"
-          <> "1 offense(s)",
+          <> "\n\n1 problem.",
         )
         |> or_fail_with(
           "Expected the default rule replaced, not kept beside it",

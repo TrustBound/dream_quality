@@ -7,6 +7,7 @@
 
 import dream_errors.{type Error as DreamError, Failed, Unavailable}
 import dream_quality/internal/byte
+import dream_quality/internal/clock
 import dream_quality/internal/nolint
 import dream_quality/severity.{type Severity}
 import glance.{type Module, type Span, Span}
@@ -1871,6 +1872,34 @@ pub type FileOutcome {
   )
 }
 
+/// What a package run found: the outcome of each file, in the order of the
+/// files, and what each rule that is on did.
+pub type PackageOutcome {
+  /// The outcome of one package run.
+  PackageOutcome(
+    /// The outcome of each file, in the order of the files.
+    files: List(FileOutcome),
+    /// Each rule that is on, in the order of the rules.
+    rules: List(RuleRun),
+  )
+}
+
+/// What one rule did in a package run: the files that its check looked at,
+/// and the time that its check took.
+pub type RuleRun {
+  /// The work of one rule.
+  RuleRun(
+    /// The name of the rule.
+    name: String,
+    /// The number of files that the check looked at. A rule with the scope
+    /// `AllFiles` looks at every file of the package, a rule with the scope
+    /// `EachFile` at each checked file that runs it.
+    files: Int,
+    /// The time that the check took, in microseconds.
+    microseconds: Int,
+  )
+}
+
 /// A finding that a run reports, with its file, its rule and its severity.
 pub type Offense {
   /// One offense.
@@ -1959,6 +1988,11 @@ type RuleFinding {
   RuleFinding(rule: String, finding: Finding)
 }
 
+/// What the check of one rule did: its work, and its findings.
+type CheckRun {
+  CheckRun(work: RuleRun, findings: List(RuleFinding))
+}
+
 /// Runs each rule's check: a rule with the scope `AllFiles` once over
 /// `all`, a rule with the scope `EachFile` once for each checked file that
 /// runs it. `all` is empty when the package could not be read whole, and
@@ -1967,38 +2001,66 @@ fn run_checks(
   rules rules: List(Rule),
   all all: List(File),
   checked checked: List(#(File, List(Rule))),
-) -> List(RuleFinding) {
-  case rules {
-    [] -> []
-    [rule, ..rest] ->
-      list.append(run_check(rule, all, checked), run_checks(rest, all, checked))
-  }
+) -> List(CheckRun) {
+  list.map(rules, run_check(rule: _, all: all, checked: checked))
 }
 
+/// Runs the check of one rule over each batch of files that it gets, and
+/// times the whole of it.
 fn run_check(
   rule rule: Rule,
   all all: List(File),
   checked checked: List(#(File, List(Rule))),
-) -> List(RuleFinding) {
+) -> CheckRun {
+  let batches = get_check_batches(rule, all, checked)
+  let start = clock.get_microseconds()
+  let findings = list.flat_map(batches, run_check_on_files(rule, _))
+  let microseconds = clock.get_microseconds() - start
+  CheckRun(
+    work: RuleRun(
+      name: rule.name,
+      files: list.fold(batches, 0, add_batch_size),
+      microseconds: microseconds,
+    ),
+    findings: findings,
+  )
+}
+
+/// The files that each call of the check gets: all files in one call for
+/// `AllFiles`, one checked file in each call for `EachFile`.
+fn get_check_batches(
+  rule rule: Rule,
+  all all: List(File),
+  checked checked: List(#(File, List(Rule))),
+) -> List(List(File)) {
   case rule.scope, all {
     AllFiles, [] -> []
-    AllFiles, _ -> run_check_on_files(rule, all)
+    AllFiles, _ -> [all]
     EachFile, _ ->
       checked
       |> list.filter(is_run_on(_, rule))
-      |> list.flat_map(run_check_on_checked_file(_, rule))
+      |> list.map(get_checked_batch)
   }
+}
+
+fn get_checked_batch(checked: #(File, List(Rule))) -> List(File) {
+  [checked.0]
+}
+
+fn add_batch_size(total: Int, batch: List(File)) -> Int {
+  total + list.length(batch)
+}
+
+fn get_check_findings(check: CheckRun) -> List(RuleFinding) {
+  check.findings
+}
+
+fn get_check_work(check: CheckRun) -> RuleRun {
+  check.work
 }
 
 fn is_run_on(checked: #(File, List(Rule)), rule: Rule) -> Bool {
   list.any(checked.1, has_rule_name(_, rule.name))
-}
-
-fn run_check_on_checked_file(
-  checked: #(File, List(Rule)),
-  rule: Rule,
-) -> List(RuleFinding) {
-  run_check_on_files(rule, [checked.0])
 }
 
 fn run_check_on_files(rule: Rule, files: List(File)) -> List(RuleFinding) {
@@ -2255,7 +2317,8 @@ pub fn run_rules_on_file_at(
   create_lint_report(
     snapshot,
     running,
-    run_checks(running, [file], [#(file, running)]),
+    run_checks(running, [file], [#(file, running)])
+      |> list.flat_map(get_check_findings),
     get_known_names(rules),
   )
 }
@@ -2291,19 +2354,21 @@ pub fn run_rules_on_file_at(
 ///   checked: String,
 ///   context: String,
 /// ) -> List(FileOutcome) {
-///   run_rules_on_package(
-///     [
-///       CheckedFile(read_path: checked, report_path: checked, skipped_rules: []),
-///       ContextFile(read_path: context, report_path: context),
-///     ],
-///     [no_nested_case(max_depth: 1)],
-///   )
+///   let outcome =
+///     run_rules_on_package(
+///       [
+///         CheckedFile(read_path: checked, report_path: checked, skipped_rules: []),
+///         ContextFile(read_path: context, report_path: context),
+///       ],
+///       [no_nested_case(max_depth: 1)],
+///     )
+///   outcome.files
 /// }
 /// ```
 pub fn run_rules_on_package(
   files: List(PackageFile),
   rules: List(Rule),
-) -> List(FileOutcome) {
+) -> PackageOutcome {
   let loaded = list.map(files, load_package_file)
   let all = case list.all(loaded, result.is_ok) {
     True -> list.map(result.values(loaded), File)
@@ -2311,12 +2376,16 @@ pub fn run_rules_on_package(
   }
   let running = list.filter(rules, is_on)
   let checked = get_checked_files(files, loaded, running)
-  create_file_outcomes(
-    files,
-    loaded,
-    running,
-    run_checks(running, all, checked),
-    get_known_names(rules),
+  let checks = run_checks(running, all, checked)
+  PackageOutcome(
+    files: create_file_outcomes(
+      files,
+      loaded,
+      running,
+      list.flat_map(checks, get_check_findings),
+      get_known_names(rules),
+    ),
+    rules: list.map(checks, get_check_work),
   )
 }
 

@@ -1,0 +1,1045 @@
+//// The result of a run, as one typed value. Each reporter is a function of
+//// it, and the exit code is too: `get_exit_code` gives the number that the
+//// command exits with.
+////
+//// ### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+////
+//// ```gleam
+//// import dream_quality/reporter.{type Reporter, create_reporter}
+//// import dream_quality/result.{type RunResult, get_problems}
+//// import gleam/int
+//// import gleam/list
+////
+//// /// A reporter that prints only the number of problems, for a script that
+//// /// counts them. `--reporter=count` chooses it.
+//// pub fn count_reporter() -> Reporter {
+////   create_reporter(name: "count", format: format_count)
+//// }
+////
+//// fn format_count(run: RunResult) -> String {
+////   run
+////   |> get_problems
+////   |> list.length
+////   |> int.to_string
+//// }
+//// ```
+
+import dream_quality.{type Rule}
+import dream_quality/severity.{type Severity}
+import gleam/int
+import gleam/list
+import gleam/option.{type Option}
+import gleam/order
+import gleam/string
+
+/// One problem that a rule found.
+pub type Problem {
+  /// One problem.
+  Problem(
+    /// The name of the rule, or `nolint` for a problem of a `nolint`
+    /// comment.
+    rule: String,
+    /// The severity of the rule: `Error` or `Warn`.
+    severity: Severity,
+    /// The path of the file, relative to the folder that the run checked.
+    path: String,
+    /// The line, counted from 1.
+    line: Int,
+    /// The column, counted in graphemes from 1.
+    column: Int,
+    /// What the rule found.
+    message: String,
+    /// The text of the line of code, without its line break.
+    code: String,
+  )
+}
+
+/// A line and a column in a file, both counted from 1.
+pub type Place {
+  /// One place.
+  Place(
+    /// The line, counted from 1.
+    line: Int,
+    /// The column, counted in graphemes from 1.
+    column: Int,
+  )
+}
+
+/// Why a part of the run did not happen.
+pub type Diagnostic {
+  /// One diagnostic.
+  Diagnostic(
+    /// The path that the problem is at, or `""` for a problem of the
+    /// standards or of the command line.
+    path: String,
+    /// The place in the file, when the problem has one.
+    place: Option(Place),
+    /// What went wrong, and what to do.
+    message: String,
+  )
+}
+
+/// A rule that ran, with the files that its check looked at and the time
+/// that it took.
+pub type RuleResult {
+  /// One rule that ran.
+  RuleResult(
+    /// The rule, with the settings that the run gave it.
+    rule: Rule,
+    /// The number of files that the check looked at.
+    files: Int,
+    /// The time that the check took, in microseconds.
+    microseconds: Int,
+  )
+}
+
+/// The result of one run.
+pub opaque type RunResult {
+  RunResult(
+    rules: List(RuleResult),
+    off_rules: List(String),
+    rules_not_run: List(String),
+    problems: List(Problem),
+    diagnostics: List(Diagnostic),
+    warn_fails: Bool,
+    quiet: Bool,
+    timed: Bool,
+  )
+}
+
+/// Makes the result of a run from the rules that ran, the problems and the
+/// diagnostics.
+///
+/// Returns a result with the problems in order of path, line, column,
+/// message and rule, and the diagnostics in order of path and message. It
+/// has no rule that is off, no rule that did not run, and the run asked
+/// for neither `--quiet` nor `--times`. A warning does not fail it. Use it
+/// to test a reporter of your own.
+///
+/// ### Try a reporter on a result <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/try_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/reporter.{format_result, get_name}
+/// import dream_quality/result.{Problem, create_run_result, set_quiet}
+/// import dream_quality/severity.{Error}
+/// import snippets/doc/count_reporter.{count_reporter}
+///
+/// /// Gives a reporter a result made by hand, as a test of the reporter does,
+/// /// and returns the name of the reporter and its text.
+/// pub fn try_count_reporter() -> #(String, String) {
+///   let problem =
+///     Problem(
+///       rule: "Lint.NoNestedCase",
+///       severity: Error,
+///       path: "src/grade.gleam",
+///       line: 3,
+///       column: 10,
+///       message: "case nested inside case, factor it into a helper",
+///       code: "    case score {",
+///     )
+///   let run =
+///     create_run_result(rules: [], problems: [problem], diagnostics: [])
+///     |> set_quiet(True)
+///   let reporter = count_reporter()
+///   #(get_name(reporter), format_result(reporter, run))
+/// }
+/// ```
+pub fn create_run_result(
+  rules rules: List(RuleResult),
+  problems problems: List(Problem),
+  diagnostics diagnostics: List(Diagnostic),
+) -> RunResult {
+  RunResult(
+    rules: rules,
+    off_rules: [],
+    rules_not_run: [],
+    problems: list.sort(problems, compare_problems),
+    diagnostics: list.sort(diagnostics, compare_diagnostics),
+    warn_fails: False,
+    quiet: False,
+    timed: False,
+  )
+}
+
+/// Problems sort by path, then line, then column, then message, then rule,
+/// so each run gives the same order.
+fn compare_problems(a: Problem, b: Problem) -> order.Order {
+  string.compare(a.path, b.path)
+  |> order.break_tie(int.compare(a.line, b.line))
+  |> order.break_tie(int.compare(a.column, b.column))
+  |> order.break_tie(string.compare(a.message, b.message))
+  |> order.break_tie(string.compare(a.rule, b.rule))
+}
+
+/// Diagnostics sort by path, then by message.
+fn compare_diagnostics(a: Diagnostic, b: Diagnostic) -> order.Order {
+  string.compare(a.path, b.path)
+  |> order.break_tie(string.compare(a.message, b.message))
+}
+
+/// Sets the names of the rules that are off in the standards.
+///
+/// Returns the result with these names. A rule that is off did not run.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
+///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
+///   set_rules_not_run, set_timed, set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
+  RunResult(..run, off_rules: names)
+}
+
+/// Sets the names of the rules that are on in the standards but did not
+/// run, such as the rules that `--only` left out.
+///
+/// Returns the result with these names. A result with such a name is not
+/// the result of the whole standards, and a reporter must say so.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
+///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
+///   set_rules_not_run, set_timed, set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
+  RunResult(..run, rules_not_run: names)
+}
+
+/// Sets whether a warning fails the run.
+///
+/// Returns the result. With `True`, a problem at severity `Warn` gives exit
+/// code 1.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
+///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
+///   set_rules_not_run, set_timed, set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
+  RunResult(..run, warn_fails: warn_fails)
+}
+
+/// Sets whether the run asked for less text, with `--quiet`.
+///
+/// Returns the result. A reporter that shows the why of a rule leaves it
+/// out when this is `True`.
+///
+/// ### Try a reporter on a result <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/try_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/reporter.{format_result, get_name}
+/// import dream_quality/result.{Problem, create_run_result, set_quiet}
+/// import dream_quality/severity.{Error}
+/// import snippets/doc/count_reporter.{count_reporter}
+///
+/// /// Gives a reporter a result made by hand, as a test of the reporter does,
+/// /// and returns the name of the reporter and its text.
+/// pub fn try_count_reporter() -> #(String, String) {
+///   let problem =
+///     Problem(
+///       rule: "Lint.NoNestedCase",
+///       severity: Error,
+///       path: "src/grade.gleam",
+///       line: 3,
+///       column: 10,
+///       message: "case nested inside case, factor it into a helper",
+///       code: "    case score {",
+///     )
+///   let run =
+///     create_run_result(rules: [], problems: [problem], diagnostics: [])
+///     |> set_quiet(True)
+///   let reporter = count_reporter()
+///   #(get_name(reporter), format_result(reporter, run))
+/// }
+/// ```
+pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
+  RunResult(..run, quiet: quiet)
+}
+
+/// Sets whether the run asked for the time of each rule, with `--times`.
+///
+/// Returns the result. A reporter shows the time of each rule when this is
+/// `True`.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
+///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
+///   set_rules_not_run, set_timed, set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
+  RunResult(..run, timed: timed)
+}
+
+/// Gets the rules that ran, with their files and their times.
+///
+/// Returns the rules in the order of the standards. A run that stopped
+/// before it read a file has none.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
+///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
+///   set_rules_not_run, set_timed, set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn get_rules(run: RunResult) -> List(RuleResult) {
+  run.rules
+}
+
+/// Gets the names of the rules that are off in the standards.
+///
+/// Returns the names in the order of the standards.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
+///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
+///   set_rules_not_run, set_timed, set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn get_off_rules(run: RunResult) -> List(String) {
+  run.off_rules
+}
+
+/// Gets the names of the rules that are on in the standards but did not
+/// run, such as the rules that `--only` left out.
+///
+/// Returns the names in the order of the standards, or `[]` when each rule
+/// that is on ran.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
+///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
+///   set_rules_not_run, set_timed, set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn get_rules_not_run(run: RunResult) -> List(String) {
+  run.rules_not_run
+}
+
+/// Gets the problems that the rules found.
+///
+/// Returns the problems in order of path, line, column, message and rule.
+///
+/// ### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/reporter.{type Reporter, create_reporter}
+/// import dream_quality/result.{type RunResult, get_problems}
+/// import gleam/int
+/// import gleam/list
+///
+/// /// A reporter that prints only the number of problems, for a script that
+/// /// counts them. `--reporter=count` chooses it.
+/// pub fn count_reporter() -> Reporter {
+///   create_reporter(name: "count", format: format_count)
+/// }
+///
+/// fn format_count(run: RunResult) -> String {
+///   run
+///   |> get_problems
+///   |> list.length
+///   |> int.to_string
+/// }
+/// ```
+pub fn get_problems(run: RunResult) -> List(Problem) {
+  run.problems
+}
+
+/// Gets the diagnostics: why a part of the run did not happen.
+///
+/// Returns the diagnostics in order of path and message, or `[]` when the
+/// whole run happened.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
+///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
+///   set_rules_not_run, set_timed, set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
+  run.diagnostics
+}
+
+/// Gets the exit code of the run.
+///
+/// Returns 2 when the run has a diagnostic, because then a part of it did
+/// not happen. Otherwise it returns 1 for a problem at severity `Error`, or
+/// for a problem at severity `Warn` when a warning fails the run, and 0 for
+/// the rest.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
+///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
+///   set_rules_not_run, set_timed, set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn get_exit_code(run: RunResult) -> Int {
+  case run.diagnostics, list.any(run.problems, is_failing(_, run.warn_fails)) {
+    [], True -> 1
+    [], False -> 0
+    _, _ -> 2
+  }
+}
+
+fn is_failing(problem: Problem, warn_fails: Bool) -> Bool {
+  problem.severity == severity.Error
+  || { warn_fails && problem.severity == severity.Warn }
+}
+
+/// Checks whether the run asked for less text, with `--quiet`.
+///
+/// Returns `False`, unless `set_quiet` changed it.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
+///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
+///   set_rules_not_run, set_timed, set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn is_quiet(run: RunResult) -> Bool {
+  run.quiet
+}
+
+/// Checks whether the run asked for the time of each rule, with `--times`.
+///
+/// Returns `False`, unless `set_timed` changed it.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
+///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
+///   set_rules_not_run, set_timed, set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn is_timed(run: RunResult) -> Bool {
+  run.timed
+}
