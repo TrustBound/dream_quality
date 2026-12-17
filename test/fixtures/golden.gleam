@@ -14,32 +14,26 @@ import simplifile
 /// The offense message the nested case rule always carries.
 pub const nested_message = "case nested inside case, factor it into a helper"
 
-/// The offense message the reason-discard rule always carries.
+/// The offense message of Lint.NoErrorDiscard.
 pub const discard_message =
-  "Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none"
+  "This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`."
 
 /// The rules of a run with the default rules, in the JSON form.
 pub const default_rules_json =
   "[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#no-nested-cases\"},"
   <> "{\"name\":\"Lint.NoErrorDiscard\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#error-handling\"},"
-  <> "{\"name\":\"Lint.NoErrorReasonDiscard\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#error-handling\"},"
   <> "{\"name\":\"Naming.NoModulePrefix\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md#module-namespace\"}]"
 
-/// The rules of the kitchen-sink run in the JSON form: NoErrorReasonDiscard
+/// The rules of the kitchen-sink run in the JSON form: NoErrorDiscard
 /// is off, and NoModulePrefix is a warning that skips the named folder.
 pub const kitchen_sink_rules_json =
   "[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#no-nested-cases\"},"
-  <> "{\"name\":\"Lint.NoErrorDiscard\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#error-handling\"},"
-  <> "{\"name\":\"Lint.NoErrorReasonDiscard\",\"severity\":\"off\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#error-handling\"},"
+  <> "{\"name\":\"Lint.NoErrorDiscard\",\"severity\":\"off\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#error-handling\"},"
   <> "{\"name\":\"Naming.NoModulePrefix\",\"severity\":\"warn\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[\"**/named/**\"],\"settings\":{},\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md#module-namespace\"}]"
-
-/// The offense message the Nil-body discard rule always carries.
-pub const nil_discard_message =
-  "Error payload discarded into a Nil body, the failure is swallowed: bind the reason or return it"
 
 /// The human form of the pool fixture's two offenses.
 pub const pool_human =
-  "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or start the name with a verb\n"
+  "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or name the module after its subject\n"
   <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
   <> "2 offense(s)"
 
@@ -52,7 +46,7 @@ pub const broken_diagnostic =
 pub const parse_and_continue =
   broken_diagnostic
   <> "\n"
-  <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or start the name with a verb\n"
+  <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or name the module after its subject\n"
   <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase: error] "
   <> nested_message
   <> "\n2 offense(s)\n1 diagnostic(s)"
@@ -65,20 +59,20 @@ pub const cli_walk =
   <> "fixtures/cli/café.gleam:3:12: [Lint.NoNestedCase: error] "
   <> nested_message
   <> "\n"
-  <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or start the name with a verb\n"
+  <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or name the module after its subject\n"
   <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase: error] "
   <> nested_message
   <> "\n"
   <> "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase: error] "
   <> nested_message
   <> "\n"
-  <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard: error] "
+  <> "fixtures/cli/same_line.gleam:2:49: [Lint.NoErrorDiscard: error] "
   <> discard_message
   <> "\n"
   <> "fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase: error] "
   <> nested_message
   <> "\n"
-  <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorReasonDiscard: error] "
+  <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard: error] "
   <> discard_message
   <> "\n"
   <> "fixtures/cli/taste.gleam:3:15: [Lint.NoNestedCase: error] "
@@ -94,14 +88,14 @@ pub const json_sorted_offenses =
   "{\"schema_version\":3,\"rules\":"
   <> default_rules_json
   <> ",\"diagnostics\":[],\"offenses\":["
-  <> "{\"path\":\"fixtures/cli/pool.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"error\",\"message\":\"the function name starts with the module name pool: remove it, or start the name with a verb\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md#module-namespace\"},"
+  <> "{\"path\":\"fixtures/cli/pool.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"error\",\"message\":\"the function name starts with the module name pool: remove it, or name the module after its subject\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md#module-namespace\"},"
   <> "{\"path\":\"fixtures/cli/pool.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
   <> nested_message
   <> "\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#no-nested-cases\"},"
   <> "{\"path\":\"fixtures/cli/sub/a.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
   <> nested_message
   <> "\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#no-nested-cases\"},"
-  <> "{\"path\":\"fixtures/cli/sub/b.gleam\",\"line\":3,\"column\":5,\"rule\":\"Lint.NoErrorReasonDiscard\",\"severity\":\"error\",\"message\":\""
+  <> "{\"path\":\"fixtures/cli/sub/b.gleam\",\"line\":3,\"column\":5,\"rule\":\"Lint.NoErrorDiscard\",\"severity\":\"error\",\"message\":\""
   <> discard_message
   <> "\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#error-handling\"}]}"
 
@@ -148,7 +142,7 @@ pub const create_double_locked =
 pub fn format_warn_only_off(name: String) -> String {
   "build/test-cli-warnfails-"
   <> name
-  <> "/src/warn.gleam:1:1: [Naming.NoModulePrefix: warn] the function name starts with the module name warn: remove it, or start the name with a verb\n1 offense(s)"
+  <> "/src/warn.gleam:1:1: [Naming.NoModulePrefix: warn] the function name starts with the module name warn: remove it, or name the module after its subject\n1 offense(s)"
 }
 
 /// The severities of the kitchen-sink standards in the JSON form: the module prefix is a
@@ -157,7 +151,7 @@ pub const json_severities =
   "{\"schema_version\":3,\"rules\":"
   <> kitchen_sink_rules_json
   <> ",\"diagnostics\":[],\"offenses\":["
-  <> "{\"path\":\"build/test-cli-severities/src/mixed.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"warn\",\"message\":\"the function name starts with the module name mixed: remove it, or start the name with a verb\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md#module-namespace\"},"
+  <> "{\"path\":\"build/test-cli-severities/src/mixed.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"warn\",\"message\":\"the function name starts with the module name mixed: remove it, or name the module after its subject\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md#module-namespace\"},"
   <> "{\"path\":\"build/test-cli-severities/src/mixed.gleam\",\"line\":4,\"column\":18,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
   <> nested_message
   <> "\",\"standards_url\":\"https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#no-nested-cases\"}]}"
@@ -177,7 +171,7 @@ pub const json_rule_exclude =
 pub fn create_config_package_walk(name: String) -> String {
   let root = "build/test-cli-" <> name
   root
-  <> "/src/mixed.gleam:1:1: [Naming.NoModulePrefix: warn] the function name starts with the module name mixed: remove it, or start the name with a verb\n"
+  <> "/src/mixed.gleam:1:1: [Naming.NoModulePrefix: warn] the function name starts with the module name mixed: remove it, or name the module after its subject\n"
   <> root
   <> "/src/mixed.gleam:4:18: [Lint.NoNestedCase: error] "
   <> nested_message
@@ -199,7 +193,7 @@ pub const repo_walk =
   <> "corpus/snippets/contributing_testing_benchmark.gleam:56:1: [Functions.FewParameters: error] time_lookups has 3 parameters without a label, the most is 2: label them, or take a record\n"
   <> "corpus/snippets/contributing_testing_benchmark.gleam:66:1: [Functions.FewParameters: error] repeat_lookups has 3 parameters without a label, the most is 2: label them, or take a record\n"
   <> "corpus/snippets/contributing_testing_standards.gleam:75:7: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-  <> "corpus/snippets/contributing_testing_standards.gleam:104:5: [Lint.NoErrorReasonDiscard: error] "
+  <> "corpus/snippets/contributing_testing_standards.gleam:104:5: [Lint.NoErrorDiscard: error] "
   <> discard_message
   <> "\n"
   <> "corpus/snippets/design_principles_builder.gleam:11:1: [Functions.FewParameters: error] show_home has 3 parameters without a label, the most is 2: label them, or take a record\n"
@@ -209,7 +203,7 @@ pub const repo_walk =
   <> "corpus/snippets/design_principles_middleware.gleam:33:1: [Functions.FewParameters: error] require_user has 4 parameters without a label, the most is 2: label them, or take a record\n"
   <> "corpus/snippets/design_principles_middleware.gleam:45:1: [Functions.FewParameters: error] require_admin has 4 parameters without a label, the most is 2: label them, or take a record\n"
   <> "corpus/snippets/design_principles_middleware.gleam:64:1: [Functions.FewParameters: error] show_admin_page has 3 parameters without a label, the most is 2: label them, or take a record\n"
-  <> "corpus/snippets/naming_auth.gleam:88:5: [Lint.NoErrorReasonDiscard: error] "
+  <> "corpus/snippets/naming_auth.gleam:88:5: [Lint.NoErrorDiscard: error] "
   <> discard_message
   <> "\n"
   <> "corpus/snippets/naming_builder.gleam:23:1: [Functions.FewParameters: error] index has 3 parameters without a label, the most is 2: label them, or take a record\n"
@@ -223,14 +217,14 @@ pub const repo_walk =
   <> "corpus/snippets/naming_variables_verbose.gleam:7:1: [Functions.FewParameters: error] show_user has 3 parameters without a label, the most is 2: label them, or take a record\n"
   <> "corpus/snippets/readme_json_api.gleam:18:1: [Functions.FewParameters: error] get_user has 3 parameters without a label, the most is 2: label them, or take a record\n"
   <> "fixtures/cli/café.gleam:3:12: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-  <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or start the name with a verb\n"
+  <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or name the module after its subject\n"
   <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
   <> "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-  <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard: error] "
+  <> "fixtures/cli/same_line.gleam:2:49: [Lint.NoErrorDiscard: error] "
   <> discard_message
   <> "\n"
   <> "fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-  <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorReasonDiscard: error] "
+  <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard: error] "
   <> discard_message
   <> "\n"
   <> "fixtures/cli/taste.gleam:3:15: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
@@ -275,7 +269,7 @@ pub const twin_stale =
 /// discard on one line, ordered by column.
 pub const same_line_pair =
   "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-  <> "fixtures/cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none\n"
+  <> "fixtures/cli/same_line.gleam:2:49: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.\n"
   <> "2 offense(s)"
 
 /// The not-a-directory diagnostic: a plain file stands where a directory
@@ -297,7 +291,7 @@ pub const create_locked_tree =
   "build/locked-tree/inner-tree/deeplink.gleam: could not read: Permission denied\n"
   <> "build/locked-tree/inner-tree/locked: could not read: Permission denied\n"
   <> "build/locked-tree/inner-tree/a.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-  <> "build/locked-tree/inner-tree/b.gleam:3:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none\n"
+  <> "build/locked-tree/inner-tree/b.gleam:3:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.\n"
   <> "2 offense(s)\n2 diagnostic(s)"
 
 /// The stat failure inside the locked directory: the gen/ entry is treated
@@ -317,12 +311,12 @@ pub const parent_walk =
   "fixtures/cli/../bad.gleam:1:1: could not parse: unexpected token \"let\"\n"
   <> "fixtures/cli/../cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
   <> "fixtures/cli/../cli/café.gleam:3:12: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-  <> "fixtures/cli/../cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or start the name with a verb\n"
+  <> "fixtures/cli/../cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or name the module after its subject\n"
   <> "fixtures/cli/../cli/pool.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
   <> "fixtures/cli/../cli/same_line.gleam:2:30: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-  <> "fixtures/cli/../cli/same_line.gleam:2:43: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none\n"
+  <> "fixtures/cli/../cli/same_line.gleam:2:49: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.\n"
   <> "fixtures/cli/../cli/sub/a.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-  <> "fixtures/cli/../cli/sub/b.gleam:3:5: [Lint.NoErrorReasonDiscard: error] Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none\n"
+  <> "fixtures/cli/../cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.\n"
   <> "fixtures/cli/../cli/taste.gleam:3:15: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
   <> "fixtures/cli/../cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
   <> "fixtures/cli/../cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
@@ -487,4 +481,4 @@ pub fn get_nolint_fixture_report() -> Result(LintReport, a) {
 
 /// The corpus row's rule message for the user module's prefix.
 pub const corpus_user_prefix_message =
-  "the function name starts with the module name user: remove it, or start the name with a verb"
+  "the function name starts with the module name user: remove it, or name the module after its subject"

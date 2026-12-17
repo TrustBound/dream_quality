@@ -62,7 +62,7 @@ fn get_root_candidates(path: String) -> List(String) {
   case simplifile.is_directory(path) {
     Ok(True) -> [path, ..get_ancestor_directories(path)]
     Ok(False) -> get_ancestor_directories(path)
-    // nolint:Lint.NoErrorReasonDiscard -- the walk stats the same path again and reports this failure with its reason
+    // nolint:Lint.NoErrorDiscard -- the walk stats the same path again and reports this failure with its reason
     Error(_) -> get_ancestor_directories(path)
   }
 }

@@ -6,7 +6,7 @@ This is the first release of Dream Quality, a linter for Gleam that checks any t
 
 ## Key Highlights
 
-- **Five rules from the Dream standards**: `Lint.NoNestedCase`, `Lint.NoErrorDiscard`, `Lint.NoErrorReasonDiscard` and `Naming.NoModulePrefix` by default, and `Functions.FewParameters` for a package to add
+- **Four rules from the Dream standards**: `Lint.NoNestedCase`, `Lint.NoErrorDiscard` and `Naming.NoModulePrefix` by default, and `Functions.FewParameters` for a package to add
 - **Rules as Gleam values**: a value and a check, run with the same engine as the built-in rules
 - **Each file, or all files together**: a rule's scope says whether its check gets one file at a time or every file of the package, and the paths of a run choose only where offenses are reported
 - **Your rules, the same as ours**: `cli.run_command(standards)` in a module of your own gives your rules the whole command

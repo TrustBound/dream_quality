@@ -47,8 +47,8 @@ pub fn tests() -> TestSuite {
       let snapshot =
         [
           "pub fn f(result: Result(Int, String)) -> Int {",
-          "  case result {",
-          "    Error(_) -> 0 // nolint:Lint.NoErrorReasonDiscard -- legacy adapter",
+          "  case load(result) {",
+          "    Error(_) -> 0 // nolint:Lint.NoErrorDiscard -- legacy adapter",
           "    Ok(value) -> value",
           "  }",
           "}",
@@ -72,9 +72,9 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot([
           "pub fn f(result: Result(Int, String)) -> Int {",
-          "  case result {",
+          "  case load(result) {",
           "    Ok(value) -> value",
-          "    // nolint:Lint.NoErrorReasonDiscard -- the caller reports it",
+          "    // nolint:Lint.NoErrorDiscard -- the caller reports it",
           "    Error(_) -> 0",
           "  }",
           "}",
@@ -97,9 +97,9 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot([
           "pub fn f(result: Result(Int, String)) -> Int {",
-          "  case result {",
+          "  case load(result) {",
           "    Ok(value) -> value",
-          "    // nolint:Lint.NoErrorReasonDiscard -- the caller reports it",
+          "    // nolint:Lint.NoErrorDiscard -- the caller reports it",
           "",
           "    // the fallback is zero",
           "    Error(_) -> 0",
@@ -152,8 +152,8 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot([
           "pub fn f(result: Result(Int, String)) -> Int {",
-          "  case result {",
-          "    // nolint:Lint.NoErrorReasonDiscard -- aimed one line too high",
+          "  case load(result) {",
+          "    // nolint:Lint.NoErrorDiscard -- aimed one line too high",
           "    Ok(value) -> value",
           "    Error(_) -> 0",
           "  }",
@@ -171,7 +171,7 @@ pub fn tests() -> TestSuite {
       |> offense_messages()
       |> be_equal([
         golden.discard_message,
-        "stale nolint suppression, no Lint.NoErrorReasonDiscard offense starts on line 4",
+        "stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 4",
       ])
       |> or_fail_with(
         "Expected the discard to survive and the directive to be stale",
@@ -183,8 +183,8 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot([
           "pub fn f(result: Result(Int, String)) -> Int {",
-          "  case result {",
-          "    Ok(value) -> value // nolint:Lint.NoErrorReasonDiscard -- wrong line",
+          "  case load(result) {",
+          "    Ok(value) -> value // nolint:Lint.NoErrorDiscard -- wrong line",
           "    Error(_) -> 0",
           "  }",
           "}",
@@ -201,7 +201,7 @@ pub fn tests() -> TestSuite {
       |> offense_messages()
       |> be_equal([
         golden.discard_message,
-        "stale nolint suppression, no Lint.NoErrorReasonDiscard offense starts on line 3",
+        "stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 3",
       ])
       |> or_fail_with(
         "Expected a trailing directive to cover only its own line",
@@ -213,9 +213,9 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot([
           "pub fn f(result: Result(String, String)) -> String {",
-          "  case result {",
+          "  case load(result) {",
           "    Ok(value) -> value <> \"first",
-          "second\" // nolint:Lint.NoErrorReasonDiscard -- trails the string",
+          "second\" // nolint:Lint.NoErrorDiscard -- trails the string",
           "    Error(_) -> \"\"",
           "  }",
           "}",
@@ -232,7 +232,7 @@ pub fn tests() -> TestSuite {
       |> offense_messages()
       |> be_equal([
         golden.discard_message,
-        "stale nolint suppression, no Lint.NoErrorReasonDiscard offense starts on line 4",
+        "stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 4",
       ])
       |> or_fail_with(
         "Expected the directive to stay on the string's last line",
@@ -245,10 +245,10 @@ pub fn tests() -> TestSuite {
         let snapshot =
           snapshots.create_snapshot([
             "pub fn f(result: Result(Int, String)) -> Int {",
-            "  case result {",
+            "  case load(result) {",
             "    Ok(value) -> value",
-            "    // nolint:Lint.NoErrorReasonDiscard -- first",
-            "    // nolint:Lint.NoErrorReasonDiscard -- second",
+            "    // nolint:Lint.NoErrorDiscard -- first",
+            "    // nolint:Lint.NoErrorDiscard -- second",
             "    Error(_) -> 0",
             "  }",
             "}",
@@ -264,7 +264,7 @@ pub fn tests() -> TestSuite {
         offenses
         |> offense_messages()
         |> be_equal([
-          "duplicate nolint suppression for Lint.NoErrorReasonDiscard",
+          "duplicate nolint suppression for Lint.NoErrorDiscard",
         ])
         |> or_fail_with("Expected the second directive to be a duplicate")
       },
@@ -276,8 +276,8 @@ pub fn tests() -> TestSuite {
       let snapshot =
         [
           "pub fn f(result: Result(Result(Int, String), Nil)) -> Int {",
-          "  case result {",
-          "    Ok(inner) -> case inner { // nolint:Lint.NoErrorDiscard -- wrong rule",
+          "  case load(result) {",
+          "    Ok(inner) -> case load(inner) { // nolint:Lint.NoErrorDiscard -- wrong rule",
           "      Error(_) -> 0",
           "      Ok(value) -> value",
           "    }",
@@ -458,8 +458,8 @@ pub fn tests() -> TestSuite {
       let snapshot =
         [
           "pub fn f(result: Result(Int, String)) -> Int {",
-          "  case result {",
-          "    Error(_) -> 0 // nolint:Lint.NoErrorReasonDiscard -- first nolint:Lint.NoErrorReasonDiscard -- dupe",
+          "  case load(result) {",
+          "    Error(_) -> 0 // nolint:Lint.NoErrorDiscard -- first nolint:Lint.NoErrorDiscard -- dupe",
           "    Ok(value) -> value",
           "  }",
           "}",
@@ -483,8 +483,8 @@ pub fn tests() -> TestSuite {
       let snapshot =
         [
           "pub fn f(result: Result(Int, String)) -> Int {",
-          "  case result {",
-          "    Error(_) -> 0 // nolint:Lint.NoErrorReasonDiscard -- first nolint:Lint.NoErrorReasonDiscard -- dupe",
+          "  case load(result) {",
+          "    Error(_) -> 0 // nolint:Lint.NoErrorDiscard -- first nolint:Lint.NoErrorDiscard -- dupe",
           "    Ok(value) -> value",
           "  }",
           "}",
@@ -501,7 +501,7 @@ pub fn tests() -> TestSuite {
       offenses
       |> offense_messages()
       |> be_equal([
-        "duplicate nolint suppression for Lint.NoErrorReasonDiscard",
+        "duplicate nolint suppression for Lint.NoErrorDiscard",
       ])
       |> or_fail_with("Expected the duplicate message")
     }),
@@ -511,8 +511,8 @@ pub fn tests() -> TestSuite {
       let snapshot =
         [
           "pub fn f(result: Result(Result(Int, String), Nil)) -> Int {",
-          "  case result {",
-          "    Ok(inner) -> case inner { Error(_) -> 0 // nolint:Lint.NoNestedCase -- nested nolint:Lint.NoErrorReasonDiscard -- discard",
+          "  case load(result) {",
+          "    Ok(inner) -> case load(inner) { Error(_) -> 0 // nolint:Lint.NoNestedCase -- nested nolint:Lint.NoErrorDiscard -- discard",
           "      Ok(value) -> value",
           "    }",
           "    Error(Nil) -> 1",
@@ -540,7 +540,7 @@ pub fn tests() -> TestSuite {
         [
           "pub fn f(result: Result(Int, String)) -> String {",
           "  let marker = \"nolint:Lint.NoErrorDiscard -- not a comment\"",
-          "  case result {",
+          "  case load(result) {",
           "    Error(_) -> marker",
           "    Ok(value) -> marker",
           "  }",
@@ -567,7 +567,7 @@ pub fn tests() -> TestSuite {
         [
           "/// nolint:Lint.NoErrorDiscard -- doc comments are not nolint sites",
           "pub fn f(result: Result(Int, String)) -> Int {",
-          "  case result {",
+          "  case load(result) {",
           "    Error(_) -> 0",
           "    Ok(value) -> value",
           "  }",
@@ -596,7 +596,7 @@ pub fn tests() -> TestSuite {
         [
           "//// nolint:Lint.NoErrorDiscard -- module docs are not nolint sites",
           "pub fn f(result: Result(Int, String)) -> Int {",
-          "  case result {",
+          "  case load(result) {",
           "    Error(_) -> 0",
           "    Ok(value) -> value",
           "  }",
@@ -624,8 +624,8 @@ pub fn tests() -> TestSuite {
       let snapshot =
         [
           "pub fn f(result: Result(Int, String)) -> Int {",
-          "  case result {",
-          "    Error(_) -> 0 // legacy adapter nolint:Lint.NoErrorReasonDiscard -- kept for now",
+          "  case load(result) {",
+          "    Error(_) -> 0 // legacy adapter nolint:Lint.NoErrorDiscard -- kept for now",
           "    Ok(value) -> value",
           "  }",
           "}",
@@ -650,7 +650,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         [
           "pub fn f(result: Result(Int, String)) -> Int {",
-          "  case result {",
+          "  case load(result) {",
           "    Error(_) -> 0",
           "    Ok(value) -> value",
           "  }",
@@ -760,7 +760,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         [
           "pub fn f(result: Result(Int, String)) -> Int {",
-          "  case result {",
+          "  case load(result) {",
           "    Error(_) -> 0 // nolint:Lint.NoErrorDiscard -- legacy adapter",
           "    Ok(value) -> value",
           "  }",

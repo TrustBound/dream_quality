@@ -48,13 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default, 1, flags any `case` inside another `case`.
 - `Functions.FewParameters`: a function with more than `max_unlabelled`
   parameters without a label. It is not in `default_rules()`.
-- `Lint.NoErrorDiscard`: an `Error` pattern with a discarded payload and a
-  `Nil` body.
-- `Lint.NoErrorReasonDiscard`: an `Error` clause that recovers with a value
-  and drops the reason. `Error(Nil)` is accepted.
-- `Naming.NoModulePrefix`: a public function whose name starts with the last
-  segment of the module path. A conversion `{module}_to_{other}` from the
-  module's own type is accepted.
+- `Lint.NoErrorDiscard`: in a `case` directly on a call, a pattern that
+  drops the reason of an `Error`: `Error(_)`, `Error(_reason)`, or a `_`
+  next to `Ok(..)` when no pattern names `Error`. A `case` on a name, and a
+  module with its own `Error` or `Ok` constructor, get no report.
+- `Naming.NoModulePrefix`: a public function in `src` whose name starts with
+  the last segment of the module path and has no `_to_`.
 - `nolint` comments: a comment on its own line covers the next line of
   code, and a comment after code covers its own line. A stale, unknown,
   reasonless or duplicate suppression is an offense under the rule name

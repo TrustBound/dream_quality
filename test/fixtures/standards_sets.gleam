@@ -2,18 +2,17 @@
 //// values: what a package's own `main` would set.
 
 import dream_quality.{
-  default_rules, no_error_reason_discard, no_module_prefix, set_exclude,
-  set_severity,
+  default_rules, no_error_discard, no_module_prefix, set_exclude, set_severity,
 }
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{type Standards}
 
 /// The kitchen-sink run: the paths are `src`, the run leaves out
-/// whole_file.gleam, NoErrorReasonDiscard is off, and NoModulePrefix is a
+/// whole_file.gleam, NoErrorDiscard is off, and NoModulePrefix is a
 /// warning that skips the named folder.
 pub fn get_kitchen_sink_standards() -> Standards {
   standards.create_standards(default_rules())
-  |> standards.set_rule(no_error_reason_discard() |> set_severity(Off))
+  |> standards.set_rule(no_error_discard() |> set_severity(Off))
   |> standards.set_rule(
     no_module_prefix()
     |> set_severity(Warn)

@@ -158,8 +158,8 @@ pub fn tests() -> TestSuite {
         root
         <> "/src/closed.gleam: could not read: Permission denied\n"
         <> root
-        <> "/src/open.gleam:3:5: [Lint.NoErrorReasonDiscard: error] "
-        <> "Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none\n"
+        <> "/src/open.gleam:3:5: [Lint.NoErrorDiscard: error] "
+        <> "This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.\n"
         <> "1 offense(s)\n"
         <> "1 diagnostic(s)",
       )

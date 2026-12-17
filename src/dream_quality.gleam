@@ -11,7 +11,7 @@ import dream_quality/severity.{type Severity}
 import glance.{type Module, type Span, Span}
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None}
 import gleam/order
 import gleam/result
 import gleam/string
@@ -501,39 +501,32 @@ pub fn no_nested_case(max_depth max_depth: Int) -> Rule {
   |> set_int(max_depth_setting(), max_depth)
 }
 
-/// The Lint.NoErrorDiscard rule. The narrow, dangerous shape: an `Error`
-/// pattern whose payload is an unbound discard, `_` or `_reason`, and whose
-/// body is `Nil`. The clause swallows the failure whole: the reason never
-/// reaches the body, and the clause reads as a success.
+/// The Lint.NoErrorDiscard rule. A `case` directly on a function call has
+/// a pattern that drops the reason of an `Error`: `Error(_)`,
+/// `Error(_reason)`, or a `_` next to `Ok(..)` when no pattern names
+/// `Error`. The value of a call has no name, so the reason is lost.
+///
+/// A `case` on a name gets no report: the name can keep the reason, as in
+/// `Error(_) -> found`. A module with its own `Error` or `Ok` constructor
+/// gets no report for that constructor.
 pub fn no_error_discard() -> Rule {
   create_rule(
     name: "Lint.NoErrorDiscard",
-    description: "Never swallow a failure: an Error clause with a Nil body drops the reason entirely.",
+    description: "A case directly on a call names the reason of each Error.",
     standards_url: "https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#error-handling",
-    check: get_nil_body_findings,
+    check: get_dropped_reason_findings,
   )
 }
 
-/// The Lint.NoErrorReasonDiscard rule. The clause recovers — it returns a
-/// value or a new error — but the reason never reaches the body: `Error(_)`
-/// with a value body, or `Error(_reason)` with any body that is not `Nil`.
-pub fn no_error_reason_discard() -> Rule {
-  create_rule(
-    name: "Lint.NoErrorReasonDiscard",
-    description: "Never discard the reason: an Error clause that recovers must bind the payload, pass it up, or match Error(Nil) when there is none.",
-    standards_url: "https://github.com/TrustBound/dream/blob/main/docs/contributing/testing.md#error-handling",
-    check: get_reason_discard_findings,
-  )
-}
-
-/// The Naming.NoModulePrefix rule. The module is the namespace: a function
-/// whose name repeats the module's last segment says twice what the import
-/// already says. `pool_open` in module `pool` fails; `open` passes; a
-/// function named exactly after the module passes, the factory exception.
+/// The Naming.NoModulePrefix rule. A public function in `src` starts with
+/// the last part of its module name and `_`, and its name has no `_to_`.
+/// `pool_open` in module `pool` gets a report; `open` and `pool` do not.
+/// A name with `_to_` gets no report, because it can be a conversion from
+/// the module's own type, such as `vector_to_list`.
 pub fn no_module_prefix() -> Rule {
   create_rule(
     name: "Naming.NoModulePrefix",
-    description: "The module is the namespace: a public function does not start with the module name, except a conversion {module}_to_{other} from the module's own type.",
+    description: "A public function does not start with the module name, except a conversion {module}_to_{other}.",
     standards_url: "https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md#module-namespace",
     check: get_module_prefix_findings,
   )
@@ -746,32 +739,18 @@ fn get_nested_case_file_findings(
   |> list.map(FileFinding(file, _))
 }
 
-fn get_nil_body_findings(
+fn get_dropped_reason_findings(
   files: Files,
   _settings: Settings,
 ) -> List(FileFinding) {
-  get_file_findings(files, get_nil_body_snapshot_findings)
+  get_file_findings(files, get_dropped_reason_snapshot_findings)
 }
 
-fn get_nil_body_snapshot_findings(snapshot: ModuleSnapshot) -> List(Finding) {
-  walker.walk_case_sites(snapshot.ast)
-  |> walker.get_error_discards
-  |> list.filter_map(create_nil_body_finding)
-}
-
-fn get_reason_discard_findings(
-  files: Files,
-  _settings: Settings,
-) -> List(FileFinding) {
-  get_file_findings(files, get_reason_discard_snapshot_findings)
-}
-
-fn get_reason_discard_snapshot_findings(
+fn get_dropped_reason_snapshot_findings(
   snapshot: ModuleSnapshot,
 ) -> List(Finding) {
-  walker.walk_case_sites(snapshot.ast)
-  |> walker.get_error_discards
-  |> list.filter_map(create_reason_discard_finding)
+  walker.get_dropped_reason_spans(snapshot.ast)
+  |> list.map(create_dropped_reason_finding)
 }
 
 fn get_module_prefix_findings(
@@ -788,27 +767,21 @@ fn get_module_prefix_snapshot_findings(
     Test | Dev -> []
     Source -> {
       let module_name = get_last_segment(snapshot.name)
-      let own_types = get_own_type_names(snapshot.ast)
-      get_module_prefix_functions(
-        snapshot.ast.functions,
-        module_name,
-        own_types,
-      )
+      get_module_prefix_functions(snapshot.ast.functions, module_name)
     }
   }
 }
 
 fn get_module_prefix_functions(
-  functions functions: List(glance.Definition(glance.Function)),
-  module_name module_name: String,
-  own_types own_types: List(String),
+  functions: List(glance.Definition(glance.Function)),
+  module_name: String,
 ) -> List(Finding) {
   case functions {
     [] -> []
     [first, ..rest] ->
       list.append(
-        get_module_prefix_finding(first, module_name, own_types),
-        get_module_prefix_functions(rest, module_name, own_types),
+        get_module_prefix_finding(first, module_name),
+        get_module_prefix_functions(rest, module_name),
       )
   }
 }
@@ -820,45 +793,16 @@ fn get_last_segment(name: String) -> String {
   }
 }
 
-/// The names of the types and type aliases the module declares, the types a
-/// conversion `{module}_to_{other}` may start from.
-fn get_own_type_names(module: Module) -> List(String) {
-  list.append(
-    get_custom_type_names(module.custom_types),
-    get_type_alias_names(module.type_aliases),
-  )
-}
-
-fn get_custom_type_names(
-  definitions: List(glance.Definition(glance.CustomType)),
-) -> List(String) {
-  case definitions {
-    [] -> []
-    [first, ..rest] -> [first.definition.name, ..get_custom_type_names(rest)]
-  }
-}
-
-fn get_type_alias_names(
-  definitions: List(glance.Definition(glance.TypeAlias)),
-) -> List(String) {
-  case definitions {
-    [] -> []
-    [first, ..rest] -> [first.definition.name, ..get_type_alias_names(rest)]
-  }
-}
-
 fn get_module_prefix_finding(
-  definition definition: glance.Definition(glance.Function),
-  module_name module_name: String,
-  own_types own_types: List(String),
+  definition: glance.Definition(glance.Function),
+  module_name: String,
 ) -> List(Finding) {
   let function = definition.definition
   case
     function.publicity == glance.Public
     && string.starts_with(function.name, module_name <> "_")
-    && function.name != "main"
+    && !string.contains(function.name, "_to_")
     && !has_external_attribute(definition.attributes)
-    && !is_own_conversion(function, module_name, own_types)
   {
     False -> []
     True -> [
@@ -877,61 +821,10 @@ fn has_external_attribute(attributes: List(glance.Attribute)) -> Bool {
   }
 }
 
-/// A clear conversion `{module}_to_{other}` may start with the module name
-/// when its first argument is the module's own type: `vector_to_list(vector)`
-/// in `vector.gleam`.
-fn is_own_conversion(
-  function function: glance.Function,
-  module_name module_name: String,
-  own_types own_types: List(String),
-) -> Bool {
-  let target = string.drop_start(function.name, string.length(module_name) + 1)
-  case string.split_once(target, "to_"), function.parameters {
-    Ok(#("", other)), [first, ..] ->
-      other != "" && is_own_type(first.type_, module_name, own_types)
-    _, _ -> False
-  }
-}
-
-/// The type is declared in this module, without a module qualifier, and its
-/// name is the module name in snake case: `Vector` in `vector`.
-fn is_own_type(
-  type_ type_: Option(glance.Type),
-  module_name module_name: String,
-  own_types own_types: List(String),
-) -> Bool {
-  case type_ {
-    Some(glance.NamedType(name:, module: None, ..)) ->
-      list.contains(own_types, name) && pascal_to_snake(name) == module_name
-    _ -> False
-  }
-}
-
-/// A Gleam type name starts with a capital letter, so the word break that
-/// it gets in front is dropped.
-fn pascal_to_snake(name: String) -> String {
-  string.drop_start(add_word_breaks(string.to_graphemes(name)), 1)
-}
-
-fn add_word_breaks(graphemes: List(String)) -> String {
-  case graphemes {
-    [] -> ""
-    [first, ..rest] -> add_word_break(first) <> add_word_breaks(rest)
-  }
-}
-
-fn add_word_break(grapheme: String) -> String {
-  let lower = string.lowercase(grapheme)
-  case lower == grapheme {
-    True -> grapheme
-    False -> "_" <> lower
-  }
-}
-
 fn format_module_prefix_message(module_name: String) -> String {
   "the function name starts with the module name "
   <> module_name
-  <> ": remove it, or start the name with a verb"
+  <> ": remove it, or name the module after its subject"
 }
 
 fn create_nested_case_finding(span: Span) -> Finding {
@@ -941,30 +834,11 @@ fn create_nested_case_finding(span: Span) -> Finding {
   )
 }
 
-fn create_nil_body_finding(
-  discard: walker.ErrorDiscard,
-) -> Result(Finding, Nil) {
-  case discard {
-    walker.NilBodyDiscard(span) ->
-      Ok(Finding(
-        span: span,
-        message: "Error payload discarded into a Nil body, the failure is swallowed: bind the reason or return it",
-      ))
-    walker.ReasonDiscard(_) -> Error(Nil)
-  }
-}
-
-fn create_reason_discard_finding(
-  discard: walker.ErrorDiscard,
-) -> Result(Finding, Nil) {
-  case discard {
-    walker.ReasonDiscard(span) ->
-      Ok(Finding(
-        span: span,
-        message: "Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none",
-      ))
-    walker.NilBodyDiscard(_) -> Error(Nil)
-  }
+fn create_dropped_reason_finding(span: Span) -> Finding {
+  Finding(
+    span: span,
+    message: "This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.",
+  )
 }
 
 fn get_rule_offenses(
@@ -1066,7 +940,6 @@ pub fn default_rules() -> List(Rule) {
   [
     no_nested_case(max_depth: 1),
     no_error_discard(),
-    no_error_reason_discard(),
     no_module_prefix(),
   ]
 }

@@ -1,3 +1,5 @@
+import gleam/int
+
 /// A nolint comment on its own line covers the next line of code.
 pub fn format_reply(status: Int, body: String) -> String {
   case status {
@@ -13,10 +15,10 @@ pub fn format_reply(status: Int, body: String) -> String {
 
 /// gleam format moves a comment that follows code onto its own line above
 /// that code, where it still covers the code.
-pub fn get_count(result: Result(Int, String)) -> Int {
-  case result {
+pub fn get_count(text: String) -> Int {
+  case int.parse(text) {
     Ok(value) -> value
-    // nolint:Lint.NoErrorReasonDiscard -- an example of a recovered default
+    // nolint:Lint.NoErrorDiscard -- an example of a recovered default
     Error(_) -> 0
   }
 }

@@ -28,7 +28,7 @@ Dream Quality is a linter for Gleam that checks any team's coding standards. It 
 
 | Feature | What you get |
 | --- | --- |
-| 🧭 **Five rules from the Dream standards** | No nested `case`, no dropped failure, no dropped error reason, no public function that starts with the module name, and labels on functions with many parameters. [Read more](docs/guides/rules.md) |
+| 🧭 **Four rules from the Dream standards** | No nested `case`, no dropped error reason, no public function that starts with the module name, and labels on functions with many parameters. [Read more](docs/guides/rules.md) |
 | 🧩 **Rules of your own** | A rule is a value and a function, with settings of its own, run with the same engine as the built-in rules. [Read more](docs/guides/rules.md#write-a-rule-of-your-own-) |
 | 📦 **Each file, or all files together** | A rule's scope says whether its check gets one file at a time or every file of the package, for checks such as a module with no test. The paths of a run choose only where offenses are reported. [Read more](docs/guides/rules.md#write-a-rule-that-sees-all-files-) |
 | ⚙️ **Settings in Gleam** | A small module of your own sets the paths, the excludes, and each rule's severity, files and settings, such as `no_nested_case(max_depth: 2)`. A typo does not compile. [Read more](docs/guides/configuration.md) |

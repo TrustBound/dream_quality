@@ -124,7 +124,7 @@ pub fn get_discard_lines() -> List(String) {
     "      assigned",
     "    }",
     "  }",
-    "  let discarded = case assigned {",
+    "  let discarded = case load(assigned) {",
     "    Error(_) -> 0",
     "    Ok(value) -> value",
     "  }",

@@ -86,7 +86,7 @@ pub fn tests() -> TestSuite {
       offenses
       |> offense_messages()
       |> be_equal([
-        "the function name starts with the module name runner: remove it, or start the name with a verb",
+        "the function name starts with the module name runner: remove it, or name the module after its subject",
       ])
       |> or_fail_with("Expected the message to name the segment")
     }),
@@ -201,7 +201,7 @@ pub fn tests() -> TestSuite {
       |> be_equal([])
       |> or_fail_with("Expected http_client_to_string on an HttpClient to pass")
     }),
-    it("reports a conversion whose first argument is another type", fn() {
+    it("passes a name with _to_ whose first argument is another type", fn() {
       // Arrange
       let snapshot =
         snapshots.create_snapshot_with(
@@ -226,48 +226,39 @@ pub fn tests() -> TestSuite {
 
       // Assert
       offenses
-      |> offense_messages()
-      |> be_equal([
-        "the function name starts with the module name vector: remove it, or start the name with a verb",
-      ])
-      |> or_fail_with("Expected the conversion from a list to be reported")
+      |> be_empty()
+      |> or_fail_with("Expected no report: the name has _to_")
+    }),
+    it("passes a name with _to_ from a type of another module", fn() {
+      // Arrange
+      let snapshot =
+        snapshots.create_snapshot_with(
+          name: "vector",
+          kind: dream_quality.Source,
+          lines: [
+            "pub type Vector {",
+            "  Vector(items: List(Float))",
+            "}",
+            "",
+            "pub fn vector_to_list(vector: other.Vector) -> List(Float) {",
+            "  []",
+            "}",
+          ],
+        )
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_quality.no_module_prefix()])
+
+      // Assert
+      offenses
+      |> be_empty()
+      |> or_fail_with("Expected no report: the name has _to_")
     }),
     it(
-      "reports a conversion from a type of the same name in another module",
-      fn() {
-        // Arrange
-        let snapshot =
-          snapshots.create_snapshot_with(
-            name: "vector",
-            kind: dream_quality.Source,
-            lines: [
-              "pub type Vector {",
-              "  Vector(items: List(Float))",
-              "}",
-              "",
-              "pub fn vector_to_list(vector: other.Vector) -> List(Float) {",
-              "  []",
-              "}",
-            ],
-          )
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_module_prefix()])
-
-        // Assert
-        offenses
-        |> offense_messages()
-        |> be_equal([
-          "the function name starts with the module name vector: remove it, or start the name with a verb",
-        ])
-        |> or_fail_with("Expected the other module's type to be reported")
-      },
-    ),
-    it(
-      "reports a conversion from a type that the module does not declare",
+      "passes a name with _to_ from a type that the module does not declare",
       fn() {
         // Arrange
         let snapshot =
@@ -289,14 +280,11 @@ pub fn tests() -> TestSuite {
 
         // Assert
         offenses
-        |> offense_messages()
-        |> be_equal([
-          "the function name starts with the module name vector: remove it, or start the name with a verb",
-        ])
-        |> or_fail_with("Expected an undeclared type to be reported")
+        |> be_empty()
+        |> or_fail_with("Expected no report: the name has _to_")
       },
     ),
-    it("reports a conversion from a declared type with another name", fn() {
+    it("passes a name with _to_ from a declared type with another name", fn() {
       // Arrange
       let snapshot =
         snapshots.create_snapshot_with(
@@ -321,15 +309,10 @@ pub fn tests() -> TestSuite {
 
       // Assert
       offenses
-      |> offense_messages()
-      |> be_equal([
-        "the function name starts with the module name vector: remove it, or start the name with a verb",
-      ])
-      |> or_fail_with(
-        "Expected a conversion from another of the module's types to be reported",
-      )
+      |> be_empty()
+      |> or_fail_with("Expected no report: the name has _to_")
     }),
-    it("reports a conversion whose first argument has no type", fn() {
+    it("passes a name with _to_ whose first argument has no type", fn() {
       // Arrange
       let snapshot =
         snapshots.create_snapshot_with(
@@ -354,13 +337,10 @@ pub fn tests() -> TestSuite {
 
       // Assert
       offenses
-      |> offense_messages()
-      |> be_equal([
-        "the function name starts with the module name vector: remove it, or start the name with a verb",
-      ])
-      |> or_fail_with("Expected an argument with no type to be reported")
+      |> be_empty()
+      |> or_fail_with("Expected no report: the name has _to_")
     }),
-    it("reports a conversion with no arguments", fn() {
+    it("passes a name with _to_ and no arguments", fn() {
       // Arrange
       let snapshot =
         snapshots.create_snapshot_with(
@@ -385,13 +365,10 @@ pub fn tests() -> TestSuite {
 
       // Assert
       offenses
-      |> offense_messages()
-      |> be_equal([
-        "the function name starts with the module name vector: remove it, or start the name with a verb",
-      ])
-      |> or_fail_with("Expected a conversion with no argument to be reported")
+      |> be_empty()
+      |> or_fail_with("Expected no report: the name has _to_")
     }),
-    it("reports a conversion that names no target", fn() {
+    it("passes a name that ends in _to_", fn() {
       // Arrange
       let snapshot =
         snapshots.create_snapshot_with(
@@ -416,11 +393,8 @@ pub fn tests() -> TestSuite {
 
       // Assert
       offenses
-      |> offense_messages()
-      |> be_equal([
-        "the function name starts with the module name vector: remove it, or start the name with a verb",
-      ])
-      |> or_fail_with("Expected a conversion without a target to be reported")
+      |> be_empty()
+      |> or_fail_with("Expected no report: the name has _to_")
     }),
     it("reports a property reader that starts with the module name", fn() {
       // Arrange
@@ -449,7 +423,7 @@ pub fn tests() -> TestSuite {
       offenses
       |> offense_messages()
       |> be_equal([
-        "the function name starts with the module name cookie: remove it, or start the name with a verb",
+        "the function name starts with the module name cookie: remove it, or name the module after its subject",
       ])
       |> or_fail_with("Expected cookie_name to be reported")
     }),
@@ -651,6 +625,95 @@ pub fn tests() -> TestSuite {
       offenses
       |> be_empty()
       |> or_fail_with("Expected the external function to pass")
+    }),
+    it(
+      "passes a conversion from a type whose name is longer than the module",
+      fn() {
+        // Arrange
+        // Part 1: StoreFailure is the type of the module failure.
+        let snapshot =
+          snapshots.create_snapshot_with(
+            name: "failure",
+            kind: dream_quality.Source,
+            lines: [
+              "pub type StoreFailure {",
+              "  StoreDown(host: String)",
+              "}",
+              "",
+              "pub fn failure_to_text(failure: StoreFailure) -> String {",
+              "  failure.host",
+              "}",
+            ],
+          )
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([dream_quality.no_module_prefix()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report for failure_to_text")
+      },
+    ),
+    it("reports a verb module whose function starts with the verb", fn() {
+      // Arrange
+      // Part 1 and 4.2: name the module after its subject, not after a verb.
+      let snapshot =
+        snapshots.create_snapshot_with(
+          name: "format",
+          kind: dream_quality.Source,
+          lines: [
+            "pub fn format_price(cents: Int) -> String {",
+            "  int.to_string(cents)",
+            "}",
+          ],
+        )
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_quality.no_module_prefix()])
+
+      // Assert
+      offenses
+      |> offense_messages()
+      |> be_equal([
+        "the function name starts with the module name format: remove it, or name the module after its subject",
+      ])
+      |> or_fail_with("Expected format_price to be reported")
+    }),
+    it("reports a name with into, which is not the _to_ of a conversion", fn() {
+      // Arrange
+      // 4.2 allows only {from}_to_{to}. `_into_` holds `to_`, not `_to_`.
+      let snapshot =
+        snapshots.create_snapshot_with(
+          name: "pool",
+          kind: dream_quality.Source,
+          lines: [
+            "pub type Pool {",
+            "  Pool(size: Int)",
+            "}",
+            "",
+            "pub fn pool_into_list(pool: Pool) -> List(Int) {",
+            "  [pool.size]",
+            "}",
+          ],
+        )
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> lint_with([dream_quality.no_module_prefix()])
+
+      // Assert
+      offenses
+      |> have_length(1)
+      |> or_fail_with("Expected pool_into_list to be reported")
     }),
   ])
 }

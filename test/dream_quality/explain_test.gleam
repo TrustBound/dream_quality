@@ -81,7 +81,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         "Naming.NoModulePrefix: off, each file\n"
-        <> "The module is the namespace: a public function does not start with the module name, except a conversion {module}_to_{other} from the module's own type.\n"
+        <> "A public function does not start with the module name, except a conversion {module}_to_{other}.\n"
         <> "include: src/**\n"
         <> "exclude: src/legacy/**, src/gen/**\n"
         <> "https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md#module-namespace",

@@ -116,7 +116,7 @@ The command runs with `gleam run -m dream_quality`, or with your own module, wit
 In the text form, each offense is one line, then a count:
 
 ```text illustration
-src/pool.gleam:7:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or start the name with a verb
+src/pool.gleam:7:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or name the module after its subject
 1 offense(s)
 ```
 

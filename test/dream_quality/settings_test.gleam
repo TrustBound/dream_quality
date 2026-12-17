@@ -322,8 +322,7 @@ pub fn tests() -> TestSuite {
         names
         |> should
         |> be_equal([
-          "Lint.NoNestedCase", "Lint.NoErrorDiscard",
-          "Lint.NoErrorReasonDiscard", "Naming.NoModulePrefix",
+          "Lint.NoNestedCase", "Lint.NoErrorDiscard", "Naming.NoModulePrefix",
         ])
         |> or_fail_with("Expected the default rules without the parameter rule")
       }),
@@ -1201,8 +1200,7 @@ pub fn tests() -> TestSuite {
         names
         |> should
         |> be_equal([
-          "Lint.NoNestedCase", "Lint.NoErrorDiscard",
-          "Lint.NoErrorReasonDiscard", "Naming.NoModulePrefix",
+          "Lint.NoNestedCase", "Lint.NoErrorDiscard", "Naming.NoModulePrefix",
           "Functions.FewParameters",
         ])
         |> or_fail_with(

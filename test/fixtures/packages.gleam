@@ -78,8 +78,8 @@ pub fn create_config_package(name: String) -> String {
   create_directory_if_missing(root <> "/src/named")
   save_file(
     root <> "/src/mixed.gleam",
-    "pub fn mixed_open(result: Result(Int, String)) -> Int {\n"
-      <> "  case result {\n"
+    "pub fn mixed_open(text: String) -> Int {\n"
+      <> "  case parse(text) {\n"
       <> "    Error(_) -> 0\n"
       <> "    Ok(value) -> case value {\n"
       <> "      1 -> 1\n"
@@ -194,7 +194,7 @@ pub fn create_locked_tree() -> String {
   save_file(
     dir <> "/b.gleam",
     "pub fn sub_b(result: Result(Int, String)) -> Int {\n"
-      <> "  case result {\n"
+      <> "  case load(result) {\n"
       <> "    Error(_) -> 0\n"
       <> "    Ok(value) -> value\n"
       <> "  }\n"
@@ -356,7 +356,7 @@ fn get_parent_directory(path: String) -> String {
 /// A module whose only offense is a recovered Error(_) discard on line 3.
 pub const discard_source =
   "pub fn read(result: Result(Int, String)) -> Int {\n"
-  <> "  case result {\n"
+  <> "  case load(result) {\n"
   <> "    Error(_) -> 0\n"
   <> "    Ok(value) -> value\n"
   <> "  }\n"

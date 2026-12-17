@@ -71,32 +71,22 @@ pub fn tests() -> TestSuite {
         |> be_equal([#("Lint.NoNestedCase", 5)])
         |> or_fail_with("Expected the nested case on line 5")
       }),
-      it("flags only the dropped failure of the first function", fn() {
-        // Arrange
-        let example = "error_discard"
+      it(
+        "flags only the case on a call, not a named Result or Error(Nil)",
+        fn() {
+          // Arrange
+          let example = "error_reason_discard"
 
-        // Act
-        let result = get_rules_and_lines(example)
+          // Act
+          let result = get_rules_and_lines(example)
 
-        // Assert
-        result
-        |> should
-        |> be_equal([#("Lint.NoErrorDiscard", 7)])
-        |> or_fail_with("Expected the dropped failure on line 7")
-      }),
-      it("flags only the dropped reason and accepts Error(Nil)", fn() {
-        // Arrange
-        let example = "error_reason_discard"
-
-        // Act
-        let result = get_rules_and_lines(example)
-
-        // Assert
-        result
-        |> should
-        |> be_equal([#("Lint.NoErrorReasonDiscard", 11)])
-        |> or_fail_with("Expected the dropped reason on line 11")
-      }),
+          // Assert
+          result
+          |> should
+          |> be_equal([#("Lint.NoErrorDiscard", 12)])
+          |> or_fail_with("Expected the dropped reason on line 12")
+        },
+      ),
       it("flags only the function that starts with the module name", fn() {
         // Arrange
         let example = "pool"
@@ -293,7 +283,7 @@ pub fn tests() -> TestSuite {
             <> root
             <> "/src/app.gleam:1:1: [Team.TestedModule: warn] no test module for this module\n"
             <> root
-            <> "/src/app.gleam:1:1: [Naming.NoModulePrefix: warn] the function name starts with the module name app: remove it, or start the name with a verb\n"
+            <> "/src/app.gleam:1:1: [Naming.NoModulePrefix: warn] the function name starts with the module name app: remove it, or name the module after its subject\n"
             <> root
             <> "/src/grade.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
             <> "4 offense(s)",

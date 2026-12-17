@@ -1,10 +1,9 @@
-//// The two Error-discard rules. Lint.NoErrorDiscard is the narrow,
-//// dangerous shape: an unbound Error payload with a Nil body, the failure
-//// swallowed whole. Lint.NoErrorReasonDiscard covers recovering while
-//// throwing away the reason, Error(_) -> default_value. The clause body
-//// decides which rule a discard belongs to.
+//// Lint.NoErrorDiscard: a `case` directly on a function call has a
+//// pattern that drops the reason of an `Error`. The tests try to break the
+//// claim from both sides: wrong code that looks right must give a report,
+//// and correct code that looks wrong must give none.
 
-import dream_quality
+import dream_quality.{no_error_discard}
 import dream_test/matchers.{
   be_empty, be_equal, have_length, or_fail_with, should,
 }
@@ -13,20 +12,22 @@ import dream_test/unit.{describe, group, it}
 import fixtures/golden
 import fixtures/kitchen_sink
 import fixtures/snapshots
+import glance.{Span}
 import matchers/lint_with.{lint_with}
 import matchers/offense_messages.{offense_messages}
+import matchers/offense_spans.{offense_spans}
 
 pub fn tests() -> TestSuite {
-  describe("Error discards", [
-    group("Lint.NoErrorDiscard", [
-      it("reports Error(_) -> Nil", fn() {
+  describe("Lint.NoErrorDiscard", [
+    group("a pattern that drops the reason of a call", [
+      it("reports Error(_) in a case directly on a call", fn() {
         // Arrange
         let snapshot =
           snapshots.create_snapshot([
-            "pub fn handle(result: Result(Nil, String)) -> Nil {",
-            "  case result {",
-            "    Error(_) -> Nil",
-            "    Ok(value) -> value",
+            "pub fn run(text: String) -> Int {",
+            "  case parse(text) {",
+            "    Ok(number) -> number",
+            "    Error(_) -> 0",
             "  }",
             "}",
           ])
@@ -35,22 +36,21 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_quality.no_error_discard()])
+          |> lint_with([no_error_discard()])
 
         // Assert
         offenses
         |> have_length(1)
-        |> or_fail_with("Expected the discard to be reported")
+        |> or_fail_with("Expected the dropped reason")
       }),
-      it("reports Error(_reason) -> Nil", fn() {
+      it("reports Error(_reason), because a name with _ is still dropped", fn() {
         // Arrange
-        // a named discard is still a discard.
         let snapshot =
           snapshots.create_snapshot([
-            "pub fn handle(result: Result(Nil, String)) -> Nil {",
-            "  case result {",
-            "    Error(_reason) -> Nil",
-            "    Ok(value) -> value",
+            "pub fn run(text: String) -> Int {",
+            "  case parse(text) {",
+            "    Ok(number) -> number",
+            "    Error(_reason) -> 0",
             "  }",
             "}",
           ])
@@ -59,47 +59,21 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_quality.no_error_discard()])
+          |> lint_with([no_error_discard()])
 
         // Assert
         offenses
         |> have_length(1)
-        |> or_fail_with("Expected the named discard to be reported")
+        |> or_fail_with("Expected the named discard")
       }),
-      it("reports the Nil-body discard with the standard message", fn() {
+      it("reports the pattern with a message that states only the fact", fn() {
         // Arrange
         let snapshot =
           snapshots.create_snapshot([
-            "pub fn handle(result: Result(Nil, String)) -> Nil {",
-            "  case result {",
-            "    Error(_) -> Nil",
-            "    Ok(value) -> value",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_discard()])
-
-        // Assert
-        offenses
-        |> offense_messages()
-        |> be_equal([golden.nil_discard_message])
-        |> or_fail_with("Expected the Nil-body message")
-      }),
-      it("passes a value body, the reason rule's shape", fn() {
-        // Arrange
-        // Error(_) -> 0 recovers with a value; the Nil rule stays
-        // quiet, the reason rule takes it.
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn handle(result: Result(Int, String)) -> Int {",
-            "  case result {",
+            "pub fn run(text: String) -> Int {",
+            "  case parse(text) {",
+            "    Ok(number) -> number",
             "    Error(_) -> 0",
-            "    Ok(value) -> value",
             "  }",
             "}",
           ])
@@ -108,254 +82,22 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_quality.no_error_discard()])
-
-        // Assert
-        offenses
-        |> be_empty()
-        |> or_fail_with("Expected the value body to belong to the reason rule")
-      }),
-    ]),
-    group("Lint.NoErrorReasonDiscard", [
-      it("reports the docs' own example, Error(_) -> 0", fn() {
-        // Arrange
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn handle(result: Result(Int, String)) -> Int {",
-            "  case result {",
-            "    Error(_) -> 0",
-            "    Ok(value) -> value",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
-
-        // Assert
-        offenses
-        |> have_length(1)
-        |> or_fail_with("Expected the discard to be reported")
-      }),
-      it("reports the discard with the standard message", fn() {
-        // Arrange
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn handle(result: Result(Int, String)) -> Int {",
-            "  case result {",
-            "    Error(_) -> 0",
-            "    Ok(value) -> value",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
+          |> lint_with([no_error_discard()])
 
         // Assert
         offenses
         |> offense_messages()
         |> be_equal([golden.discard_message])
-        |> or_fail_with("Expected the rule's standard message")
+        |> or_fail_with("Expected the message of the rule")
       }),
-      it("reports the discard even when the body re-throws", fn() {
+      it("reports the Error pattern itself, not the case", fn() {
         // Arrange
-        // the reason is still lost between the pattern and the body.
+        // The span is `Error(_)` on line 4.
         let snapshot =
           snapshots.create_snapshot([
-            "pub fn handle(result: Result(Int, String)) -> Result(Int, String) {",
-            "  case result {",
-            "    Error(_) -> Error(InternalServerError(\"Database error\"))",
-            "    Ok(value) -> value",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
-
-        // Assert
-        offenses
-        |> have_length(1)
-        |> or_fail_with("Expected the discard to be reported")
-      }),
-      it("reports a qualified result.Error(_) discard", fn() {
-        // Arrange
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn handle(result: result.Result(Int, String)) -> Int {",
-            "  case result {",
-            "    result.Error(_) -> 0",
-            "    result.Ok(value) -> value",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
-
-        // Assert
-        offenses
-        |> have_length(1)
-        |> or_fail_with("Expected the qualified discard to be reported")
-      }),
-      it("reports a discard inside a tuple pattern", fn() {
-        // Arrange
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn handle(pair: #(Result(Int, String), Int)) -> Int {",
-            "  case pair {",
-            "    #(Error(_), _) -> 0",
-            "    #(Ok(value), _) -> value",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
-
-        // Assert
-        offenses
-        |> have_length(1)
-        |> or_fail_with("Expected the tuple discard to be reported")
-      }),
-      it("reports a discard inside a list pattern", fn() {
-        // Arrange
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn handle(results: List(Result(Int, String))) -> Int {",
-            "  case results {",
-            "    [Error(_), ..rest] -> 0",
-            "    [Ok(value)] -> value",
-            "    [] -> 0",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
-
-        // Assert
-        offenses
-        |> have_length(1)
-        |> or_fail_with("Expected the list discard to be reported")
-      }),
-      it("reports a discard inside an as pattern", fn() {
-        // Arrange
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn handle(result: Result(Int, String)) -> Int {",
-            "  case result {",
-            "    Error(_) as error -> 0",
-            "    Ok(value) as ok -> value",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
-
-        // Assert
-        offenses
-        |> have_length(1)
-        |> or_fail_with("Expected the as-pattern discard to be reported")
-      }),
-      it("reports a discard inside a constant's case", fn() {
-        // Arrange
-        // a module with no functions at all.
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub const count = case 1 {",
-            "  Error(_) -> 0",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
-
-        // Assert
-        offenses
-        |> have_length(1)
-        |> or_fail_with("Expected the constant discard to be reported")
-      }),
-      it("passes a bound payload", fn() {
-        // Arrange
-        // the docs' own passing example.
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn handle(result: Result(Int, String)) -> Int {",
-            "  case result {",
-            "    Error(reason) -> int.parse(reason)",
-            "    Ok(value) -> value",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
-
-        // Assert
-        offenses
-        |> be_empty()
-        |> or_fail_with("Expected the bound payload to pass")
-      }),
-      it("accepts a match on Error(Nil) when there is no reason", fn() {
-        // Arrange: dict.get has no reason to bind.
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn get_count(counts: Dict(String, Int), name: String) -> Int {",
-            "  case dict.get(counts, name) {",
-            "    Ok(count) -> count",
-            "    Error(Nil) -> 0",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with(dream_quality.default_rules())
-
-        // Assert
-        offenses
-        |> be_empty()
-        |> or_fail_with("Expected Error(Nil) to pass every rule")
-      }),
-      it("tells the user to match Error(Nil) when there is no reason", fn() {
-        // Arrange
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn get_count(counts: Dict(String, Int), name: String) -> Int {",
-            "  case dict.get(counts, name) {",
-            "    Ok(count) -> count",
+            "pub fn run(text: String) -> Int {",
+            "  case parse(text) {",
+            "    Ok(number) -> number",
             "    Error(_) -> 0",
             "  }",
             "}",
@@ -365,24 +107,23 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
+          |> lint_with([no_error_discard()])
 
         // Assert
         offenses
-        |> offense_messages()
-        |> be_equal([
-          "Error payload discarded while recovering: bind the reason, pass it up, or match Error(Nil) when there is none",
-        ])
-        |> or_fail_with("Expected the message to name Error(Nil)")
+        |> offense_spans()
+        |> be_equal([Span(start: 84, end: 92)])
+        |> or_fail_with("Expected the span of the pattern")
       }),
-      it("accepts a Nil body for Error(Nil), which drops no reason", fn() {
+      it("reports Error(_) -> Nil on a call whose reason is Nil", fn() {
         // Arrange
+        // int.parse has no reason, and 6.1 still asks for Error(Nil).
         let snapshot =
           snapshots.create_snapshot([
-            "pub fn forget(result: Result(Int, Nil)) -> Nil {",
-            "  case result {",
-            "    Ok(_) -> Nil",
-            "    Error(Nil) -> Nil",
+            "pub fn show(text: String) -> Nil {",
+            "  case int.parse(text) {",
+            "    Ok(number) -> io.println(int.to_string(number))",
+            "    Error(_) -> Nil",
             "  }",
             "}",
           ])
@@ -391,165 +132,21 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with(dream_quality.default_rules())
-
-        // Assert
-        offenses
-        |> be_empty()
-        |> or_fail_with("Expected Error(Nil) with a Nil body to pass")
-      }),
-      it("passes a bare Error without a payload", fn() {
-        // Arrange
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn handle(result: Result(Int, Nil)) -> Int {",
-            "  case result {",
-            "    Error -> 0",
-            "    Ok(value) -> value",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
-
-        // Assert
-        offenses
-        |> be_empty()
-        |> or_fail_with("Expected the bare Error to pass")
-      }),
-      it("passes a discard on a constructor that is not Error", fn() {
-        // Arrange
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn handle(result: Result(Int, String)) -> Int {",
-            "  case result {",
-            "    Ok(_) -> 0",
-            "    Error(reason) -> int.parse(reason)",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
-
-        // Assert
-        offenses
-        |> be_empty()
-        |> or_fail_with("Expected the non-Error discard to pass")
-      }),
-      it("walks a concatenate pattern without reporting it", fn() {
-        // Arrange
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn first_word(text: String) -> String {",
-            "  case text {",
-            "    \"abc\" <> rest -> rest",
-            "    _ -> \"\"",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
-
-        // Assert
-        offenses
-        |> be_empty()
-        |> or_fail_with("Expected the concatenate pattern to pass")
-      }),
-      it("walks a bit string pattern without reporting it", fn() {
-        // Arrange
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn handle(bits: BitArray) -> Int {",
-            "  case bits {",
-            "    <<value>> -> 0",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
-
-        // Assert
-        offenses
-        |> be_empty()
-        |> or_fail_with("Expected the bit string pattern to pass")
-      }),
-      it("reports every discard inside labelled and shorthand fields", fn() {
-        // Arrange
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub type Wrapper {",
-            "  Wrapper(Result(Int, String), Int)",
-            "}",
-            "",
-            "pub fn handle(value: Wrapper) -> Int {",
-            "  case value {",
-            "    Wrapper(reason: Error(_), count: 0) -> 1",
-            "    Wrapper(Error(_), label:) -> 2",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
-
-        // Assert
-        offenses
-        |> have_length(2)
-        |> or_fail_with("Expected both variant discards to be reported")
-      }),
-      it("reports a labelled Error payload that is a discard", fn() {
-        // Arrange
-        // the labelled field still carries the pattern.
-        let snapshot =
-          snapshots.create_snapshot([
-            "pub fn handle(result: Result(Int, String)) -> Int {",
-            "  case result {",
-            "    Error(reason: _) -> 0",
-            "    Ok(value) -> value",
-            "  }",
-            "}",
-          ])
-
-        // Act
-        let offenses =
-          snapshot
-          |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
+          |> lint_with([no_error_discard()])
 
         // Assert
         offenses
         |> have_length(1)
-        |> or_fail_with("Expected the labelled discard to be reported")
+        |> or_fail_with("Expected Error(_) where Error(Nil) belongs")
       }),
-      it("passes a shorthand Error payload with no pattern to inspect", fn() {
+      it("reports a case on a pipe into a function", fn() {
         // Arrange
-        // the shorthand field carries no pattern, so the rule cannot
-        // call it a discard.
         let snapshot =
           snapshots.create_snapshot([
-            "pub fn handle(result: Result(Int, String)) -> Int {",
-            "  case result {",
-            "    Error(label:) -> 0",
-            "    Ok(value) -> value",
+            "pub fn run(text: String) -> Int {",
+            "  case text |> parse {",
+            "    Ok(number) -> number",
+            "    Error(_) -> 0",
             "  }",
             "}",
           ])
@@ -558,22 +155,21 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
+          |> lint_with([no_error_discard()])
 
         // Assert
         offenses
-        |> be_empty()
-        |> or_fail_with("Expected the shorthand payload to pass")
+        |> have_length(1)
+        |> or_fail_with("Expected the pipe to count as a call")
       }),
-      it("walks string and float patterns without reporting them", fn() {
+      it("reports a case on a pipe into a call with arguments", fn() {
         // Arrange
         let snapshot =
           snapshots.create_snapshot([
-            "pub fn describe(value: Dynamic) -> String {",
-            "  case value {",
-            "    \"text\" -> \"string\"",
-            "    1.5 -> \"float\"",
-            "    _ -> \"other\"",
+            "pub fn run(text: String) -> Int {",
+            "  case text |> parse_with(base: 10) {",
+            "    Ok(number) -> number",
+            "    Error(_) -> 0",
             "  }",
             "}",
           ])
@@ -582,40 +178,350 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
+          |> lint_with([no_error_discard()])
 
         // Assert
         offenses
-        |> be_empty()
-        |> or_fail_with("Expected the string and float patterns to pass")
+        |> have_length(1)
+        |> or_fail_with("Expected the piped call")
       }),
-      it("reports every discard inside the kitchen sink and nothing else", fn() {
+      it("reports a case on a pipe into a function capture", fn() {
         // Arrange
-        // the kitchen sink with the constant and let Error(_)
-        // discards the reason-discard rule reports.
         let snapshot =
-          snapshots.create_snapshot(kitchen_sink.get_discard_lines())
+          snapshots.create_snapshot([
+            "pub fn run(text: String) -> Int {",
+            "  case text |> parse_with(_, 10) {",
+            "    Ok(number) -> number",
+            "    Error(_) -> 0",
+            "  }",
+            "}",
+          ])
 
         // Act
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
+          |> lint_with([no_error_discard()])
 
         // Assert
         offenses
-        |> have_length(2)
-        |> or_fail_with("Expected two discards: the let case and the constant")
+        |> have_length(1)
+        |> or_fail_with("Expected the piped capture")
       }),
-      it("reports a discard inside a case that is itself a subject", fn() {
+      it("reports a reason that is logged in the pipe of the subject", fn() {
         // Arrange
-        // the inner case stands in the outer case's subject. The
-        // walk covers subjects, so the discard inside the inner case is
-        // found.
+        // 6.1: a case directly on a call names the reason, even after log_failure.
         let snapshot =
           snapshots.create_snapshot([
-            "pub fn handle(result: Result(Int, String)) -> Int {",
-            "  case case result {",
+            "pub fn run() -> Int {",
+            "  case load() |> log_failure {",
+            "    Ok(number) -> number",
+            "    Error(_) -> 0",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected the pipe that logs to still need a name")
+      }),
+      it("reports Error(_) inside Ok, in a case on a call", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run() -> Int {",
+            "  case load() {",
+            "    Ok(Error(_)) -> 0",
+            "    Ok(Ok(number)) -> number",
+            "    Error(reason) -> fail(reason)",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected the inner reason")
+      }),
+      it("reports Error(_) inside a tuple, in a case on a call", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run() -> Int {",
+            "  case load_pair() {",
+            "    #(Error(_), _) -> 0",
+            "    #(Ok(number), _) -> number",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected the reason in the tuple")
+      }),
+      it("reports Error(_) inside a list, in a case on a call", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run() -> Int {",
+            "  case load_all() {",
+            "    [Error(_), ..] -> 0",
+            "    _ -> 1",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected the reason in the list")
+      }),
+      it("reports Error(_) as the tail of a list, in a case on a call", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run() -> Int {",
+            "  case load_all() {",
+            "    [_, ..Error(_)] -> 0",
+            "    _ -> 1",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected the reason in the tail")
+      }),
+      it("reports Error(_) inside a constructor of another module", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run() -> Int {",
+            "  case load() {",
+            "    option.Some(Error(_)) -> 0",
+            "    _ -> 1",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected the reason inside option.Some")
+      }),
+      it("reports Error(_) with a guard", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(text: String, strict: Bool) -> Int {",
+            "  case parse(text) {",
+            "    Ok(number) -> number",
+            "    Error(_) if strict -> 0",
+            "    Error(reason) -> fail(reason)",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected the guarded discard")
+      }),
+      it("reports Error(_) in one alternative of a clause", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(text: String) -> Int {",
+            "  case parse(text) {",
+            "    Ok(0) | Error(_) -> 0",
+            "    Ok(number) -> number",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected the discard in the alternative")
+      }),
+      it("reports _ next to Ok when no pattern names Error", fn() {
+        // Arrange
+        // Each Error of the call comes to the _.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(text: String) -> Int {",
+            "  case parse(text) {",
+            "    Ok(number) -> number",
+            "    _ -> 0",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected the catch-all")
+      }),
+      it("reports _reason next to Ok when no pattern names Error", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(text: String) -> Int {",
+            "  case parse(text) {",
+            "    Ok(number) -> number",
+            "    _reason -> 0",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected the named catch-all")
+      }),
+      it("reports the catch-all pattern itself, not the case", fn() {
+        // Arrange
+        // The span is `_` on line 4.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(text: String) -> Int {",
+            "  case parse(text) {",
+            "    Ok(number) -> number",
+            "    _ -> 0",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> offense_spans()
+        |> be_equal([Span(start: 84, end: 85)])
+        |> or_fail_with("Expected the span of the catch-all")
+      }),
+      it("reports _ next to Ok that has a guard", fn() {
+        // Arrange
+        // The _ gets each Error, and also the numbers below one.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(text: String) -> Int {",
+            "  case parse(text) {",
+            "    Ok(number) if number > 0 -> number",
+            "    _ -> 0",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected the catch-all after a guard")
+      }),
+      it("reports only the pattern of the subject that is a call", fn() {
+        // Arrange
+        // `found` is a name, so its Error(_) gets no report.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(text: String, found: Result(Int, String)) -> Int {",
+            "  case parse(text), found {",
+            "    Error(_), Error(_) -> 0",
+            "    _, _ -> 1",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected one report, for the call")
+      }),
+      it("reports a case on a call that is itself a subject", fn() {
+        // Arrange
+        // The inner case is on a call. The outer _ has no Ok next to it.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(text: String) -> Int {",
+            "  case case parse(text) {",
             "    Error(_) -> 0",
             "    Ok(value) -> value",
             "  } {",
@@ -628,23 +534,24 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
+          |> lint_with([no_error_discard()])
 
         // Assert
         offenses
         |> have_length(1)
-        |> or_fail_with("Expected the subject's discard to be reported")
+        |> or_fail_with("Expected the inner case")
       }),
-      it("passes a Nil body, the Nil rule's shape", fn() {
+      it("reports Error(_) when Error is imported under another name", fn() {
         // Arrange
-        // Error(_) -> Nil swallows the failure whole; the reason
-        // rule stays quiet, the Nil rule takes it.
+        // `Error as Failure` binds Failure. Error is still the one of Result.
         let snapshot =
           snapshots.create_snapshot([
-            "pub fn handle(result: Result(Nil, String)) -> Nil {",
-            "  case result {",
-            "    Error(_) -> Nil",
-            "    Ok(value) -> value",
+            "import level.{Error as Failure}",
+            "",
+            "pub fn run(text: String) -> Int {",
+            "  case parse(text) {",
+            "    Ok(number) -> number",
+            "    Error(_) -> 0",
             "  }",
             "}",
           ])
@@ -653,12 +560,566 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_quality.no_error_reason_discard()])
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected the Result constructor")
+      }),
+    ]),
+    group("correct code that looks wrong", [
+      it("passes Error(_) as a name that is passed up", fn() {
+        // Arrange
+        // Part 1: the whole failure goes up.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(text: String) -> Result(Int, String) {",
+            "  case parse(text) {",
+            "    Ok(number) -> Ok(number * 2)",
+            "    Error(_) as failure -> failure",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
 
         // Assert
         offenses
         |> be_empty()
-        |> or_fail_with("Expected the Nil body to belong to the Nil rule")
+        |> or_fail_with("Expected no report: the reason goes up")
+      }),
+      it("passes Error(_) in a case on a name that keeps the reason", fn() {
+        // Arrange
+        // Part 1: `found` still holds the reason.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn keep(found: Result(Int, String)) -> Result(Int, String) {",
+            "  case found {",
+            "    Ok(_) -> Ok(1)",
+            "    Error(_) -> found",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report: the name keeps the reason")
+      }),
+      it("passes Error(_) after the reason went to the log", fn() {
+        // Arrange
+        // Part 1 and 6.1: the Result has a name first.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(text: String) -> Int {",
+            "  let found = parse(text)",
+            "  log(found)",
+            "  case found {",
+            "    Ok(number) -> number",
+            "    Error(_) -> 0",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report: the reason is in the log")
+      }),
+      it("passes a function that asks only if a Result failed", fn() {
+        // Arrange
+        // Part 1: the caller keeps the reason.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn has_failed(found: Result(value, reason)) -> Bool {",
+            "  case found {",
+            "    Ok(_) -> False",
+            "    Error(_) -> True",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report: the caller keeps the reason")
+      }),
+      it(
+        "passes Error(_) of a custom type with its own Error constructor",
+        fn() {
+          // Arrange
+          // Part 1: the module declares Error, so it is not the one of Result.
+          let snapshot =
+            snapshots.create_snapshot([
+              "pub type Level {",
+              "  Error(code: Int)",
+              "  Warning",
+              "}",
+              "",
+              "pub fn is_error() -> Bool {",
+              "  case get_level() {",
+              "    Error(_) -> True",
+              "    Warning -> False",
+              "  }",
+              "}",
+            ])
+
+          // Act
+          let offenses =
+            snapshot
+            |> should
+            |> lint_with([no_error_discard()])
+
+          // Assert
+          offenses
+          |> be_empty()
+          |> or_fail_with("Expected no report for the own constructor")
+        },
+      ),
+      it(
+        "passes Error(_) when another module gives the Error constructor",
+        fn() {
+          // Arrange
+          let snapshot =
+            snapshots.create_snapshot([
+              "import level.{Error, Warning}",
+              "",
+              "pub fn is_error() -> Bool {",
+              "  case get_level() {",
+              "    Error(_) -> True",
+              "    Warning -> False",
+              "  }",
+              "}",
+            ])
+
+          // Act
+          let offenses =
+            snapshot
+            |> should
+            |> lint_with([no_error_discard()])
+
+          // Assert
+          offenses
+          |> be_empty()
+          |> or_fail_with("Expected no report for the imported constructor")
+        },
+      ),
+      it("passes Error(_) when an import names another constructor Error", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "import level.{Failure as Error}",
+            "",
+            "pub fn is_error() -> Bool {",
+            "  case get_level() {",
+            "    Error(_) -> True",
+            "    _ -> False",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report for the alias")
+      }),
+      it("passes _ next to Ok when the module has its own Ok constructor", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub type Check {",
+            "  Ok(Int)",
+            "  Bad",
+            "}",
+            "",
+            "pub fn count() -> Int {",
+            "  case run_check() {",
+            "    Ok(number) -> number",
+            "    _ -> 0",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report for the own Ok")
+      }),
+      it("passes Error(Nil), the pattern for a call with no reason", fn() {
+        // Arrange
+        // 6.1: with no reason, write Nil.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn get_count(counts: Dict(String, Int), name: String) -> Int {",
+            "  case get(counts, name) {",
+            "    Ok(count) -> count",
+            "    Error(Nil) -> 0",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report for Error(Nil)")
+      }),
+      it("passes a reason that has a name and is used", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(text: String) -> Result(Int, String) {",
+            "  case parse(text) {",
+            "    Ok(number) -> Ok(number)",
+            "    Error(reason) -> Error(reason)",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report for a named reason")
+      }),
+      it("passes a case that handles one reason and passes up the rest", fn() {
+        // Arrange
+        // 6.1: the correct example.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn load_port(path: String) -> Result(Int, SettingsError) {",
+            "  case load_settings(path) {",
+            "    Ok(settings) -> Ok(settings.port)",
+            "    Error(FileMissing) -> Ok(3000)",
+            "    Error(reason) -> Error(reason)",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report for the example of 6.1")
+      }),
+      it("passes a variable next to Ok, which passes the reason on", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(text: String) -> Int {",
+            "  case parse(text) {",
+            "    Ok(number) -> number",
+            "    other -> recover(other)",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report: the variable keeps the reason")
+      }),
+      it("passes a lone _ on a call, which may not be a Result", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run() -> Int {",
+            "  case run_job() {",
+            "    _ -> 0",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report without Ok")
+      }),
+      it("passes a case on a constructor, which calls nothing", fn() {
+        // Arrange
+        // `Wrapped(found)` makes a value, and `found` keeps the reason.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(found: Result(Int, String)) -> Result(Int, String) {",
+            "  case Wrapped(found) {",
+            "    Wrapped(Error(_)) -> found",
+            "    Wrapped(Ok(_)) -> found",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report for a constructor")
+      }),
+      it("passes a case on a pipe into a constructor", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(found: Result(Int, String)) -> Result(Int, String) {",
+            "  case found |> Wrapped {",
+            "    Wrapped(Error(_)) -> found",
+            "    Wrapped(Ok(_)) -> found",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report for a piped constructor")
+      }),
+      it("passes a case on a pipe into a constructor of another module", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(found: Result(Int, String)) -> Result(Int, String) {",
+            "  case found |> box.Wrapped {",
+            "    box.Wrapped(Error(_)) -> found",
+            "    box.Wrapped(Ok(_)) -> found",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report for a qualified constructor")
+      }),
+      it("passes a case on a pipe into a captured constructor", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(found: Result(Int, String)) -> Result(Int, String) {",
+            "  case found |> Pair(_, 1) {",
+            "    Pair(Error(_), _) -> found",
+            "    Pair(Ok(_), _) -> found",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report for a captured constructor")
+      }),
+      it("passes a qualified Error pattern, which may be another type", fn() {
+        // Arrange
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn is_error() -> Bool {",
+            "  case get_level() {",
+            "    level.Error(_) -> True",
+            "    _ -> False",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report for level.Error")
+      }),
+      it("passes patterns of strings, numbers, lists and bits on a call", fn() {
+        // Arrange
+        // The walk enters each kind of pattern and finds no Error.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run() -> Int {",
+            "  case read() {",
+            "    <<_, rest:bits>> -> 0",
+            "    _ -> 1",
+            "  }",
+            "  case read_text() {",
+            "    \"a\" <> rest -> 1",
+            "    \"b\" -> 2",
+            "    _ -> 3",
+            "  }",
+            "  case read_number() {",
+            "    1 -> 1",
+            "    1.5 -> 2",
+            "    number -> number",
+            "  }",
+            "  case read_list() {",
+            "    [first, ..rest] -> first",
+            "    [] -> 0",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report for patterns with no Error")
+      }),
+    ]),
+    group("the limits of the claim", [
+      it("leaves a catch-all alone when a pattern names Error", fn() {
+        // Arrange
+        // The claim covers _ only when no pattern names Error. This _ drops
+        // the other reasons, and a reader must find that.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn load_port(path: String) -> Int {",
+            "  case load_settings(path) {",
+            "    Ok(settings) -> settings.port",
+            "    Error(FileMissing) -> 3000",
+            "    _ -> 1",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report: the claim leaves this out")
+      }),
+      it("leaves a catch-all alone in a case on two subjects", fn() {
+        // Arrange
+        // With two subjects, a _ can stand for the subject that is not the call.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn run(text: String, strict: Bool) -> Int {",
+            "  case parse(text), strict {",
+            "    Ok(number), _ -> number",
+            "    _, _ -> 0",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report: the claim needs one subject")
+      }),
+      it("finds the one discard on a call in the kitchen sink", fn() {
+        // Arrange
+        // The kitchen sink has each kind of expression. Its constant case is on
+        // no call, so only the case on load(assigned) counts.
+        let snapshot =
+          snapshots.create_snapshot(kitchen_sink.get_discard_lines())
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> have_length(1)
+        |> or_fail_with("Expected only the case on a call")
       }),
     ]),
   ])

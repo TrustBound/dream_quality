@@ -1,16 +1,17 @@
 # Rules
 
-Dream Quality has five rules. Each rule checks one part of the [Dream coding standards](https://github.com/TrustBound/dream/tree/main/docs). The first four are in `default_rules()`, on at error severity. The fifth has a number that each team picks, so a package adds it to its [standards](configuration.md). The standards can also make any rule a warning, turn it off, or change its settings.
+Dream Quality has four rules. Each rule checks one part of the [Dream coding standards](https://github.com/TrustBound/dream/tree/main/docs). The first three are in `default_rules()`, on at error severity. The fourth has a number that each team picks, so a package adds it to its [standards](configuration.md). The standards can also make any rule a warning, turn it off, or change its settings.
 
 | Rule | Settings | What it flags |
 | --- | --- | --- |
 | `Lint.NoNestedCase` | `max_depth`, default 1 | A `case` more than `max_depth` levels deep |
-| `Lint.NoErrorDiscard` | | An `Error(_)` clause whose body is `Nil`: the failure is dropped |
-| `Lint.NoErrorReasonDiscard` | | An `Error(_)` clause that recovers with a value and drops the reason |
-| `Naming.NoModulePrefix` | | A public function whose name starts with the module name |
+| `Lint.NoErrorDiscard` | | A pattern that drops the reason of an `Error`, in a `case` directly on a call |
+| `Naming.NoModulePrefix` | | A public function whose name starts with the module name and has no `_to_` |
 | `Functions.FewParameters` | `max_unlabelled`, not in the defaults | A function with more than `max_unlabelled` parameters without a label |
 
 The examples below are files that the tests lint. The tests check that each rule flags the first function of its example and nothing else.
+
+A rule reports only what it can know for certain. If correct code could get a report, the rule claims less.
 
 ## Lint.NoNestedCase
 
@@ -51,36 +52,11 @@ The offense is on the inner `case`. A helper with a name says what the inner cho
 
 ## Lint.NoErrorDiscard
 
-### A dropped failure and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/error_discard.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
-import gleam/io
-
-/// Flagged: the failure is dropped, and nobody learns why.
-pub fn handle_save_result(result: Result(Nil, String)) -> Nil {
-  case result {
-    Ok(Nil) -> Nil
-    Error(_) -> Nil
-  }
-}
-
-/// Passes: the reason is bound and reported.
-pub fn handle_save_result_and_report(result: Result(Nil, String)) -> Nil {
-  case result {
-    Ok(Nil) -> Nil
-    Error(reason) -> io.println_error(reason)
-  }
-}
-```
-
-An `Error` pattern with a discarded payload and a `Nil` body ends the failure there, and no one learns that it happened.
-
-## Lint.NoErrorReasonDiscard
-
 ### A dropped reason and its fixes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/error_reason_discard.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/int
+import gleam/io
 
 pub type PortError {
   NotANumber(text: String)
@@ -102,11 +78,28 @@ pub fn parse_port_or_fail(text: String) -> Result(Int, PortError) {
   }
 }
 
+/// Passes: the `Result` has a name first, and the name keeps the reason.
+pub fn parse_port_after_log(text: String) -> Int {
+  let parsed = parse_port_number(text)
+  log_failure(parsed)
+  case parsed {
+    Ok(port) -> port
+    Error(_) -> 8080
+  }
+}
+
 /// Passes: `int.parse` fails with `Nil`, so there is no reason to keep.
 pub fn parse_port_or_default(text: String) -> Int {
   case int.parse(text) {
     Ok(port) -> port
     Error(Nil) -> 8080
+  }
+}
+
+fn log_failure(parsed: Result(Int, PortError)) -> Nil {
+  case parsed {
+    Ok(_) -> Nil
+    Error(NotANumber(text:)) -> io.println_error("not a port: " <> text)
   }
 }
 
@@ -118,9 +111,14 @@ fn parse_port_number(text: String) -> Result(Int, PortError) {
 }
 ```
 
-An `Error` clause that recovers with a value must bind the payload or pass the reason up. When the error type is `Nil`, as with `int.parse`, there is no reason to keep: write `Error(Nil)` to say so, and the rule accepts it.
+The rule looks only at a `case` directly on a function call, also through a pipe. The value of a call has no name, so a pattern that drops its reason loses it for good. Two patterns drop it:
 
-Both Error rules check `Error` patterns at any depth of a case clause: in tuples, lists, `as` patterns, other constructors, alternatives (`Ok(Nil) | Error(_) ->`), and clauses with more than one subject. A payload with a label (`Error(reason: _)`) is checked too. They match the constructor by its name, so a custom constructor named `Error` with one payload is checked as well.
+- `Error(_)` or `Error(_reason)`, also inside a tuple, a list, another constructor or one alternative of a clause. A pattern under `as` keeps the whole value, so `Error(_) as failure` passes.
+- `_` or `_name` in a `case` on one call, when every other pattern is `Ok(..)`. Then each `Error` comes to the `_`.
+
+A `case` on a name gets no report, because the name can still hold the reason. To handle the reason first, put the `Result` in a name, as `parse_port_after_log` does. When the error type is `Nil`, as with `int.parse`, write `Error(Nil)`.
+
+A module that declares or imports its own `Error` or `Ok` constructor gets no report for that constructor, because the pattern may not be a `Result`.
 
 ## Naming.NoModulePrefix
 
@@ -156,7 +154,9 @@ fn int_to_string(size: Int) -> String {
 }
 ```
 
-The module is the namespace: a caller writes `pool.get_size(pool)`, so `pool_size` says pool twice. The rule checks only public functions, and only the last segment of the module path (`app/pool` is `pool`). It skips `main`, external functions and test modules. A conversion named `{module}_to_{other}` is allowed when its first argument has a type that the module declares and whose name is the module name, such as `pool_to_string(pool: Pool)`.
+The module is the namespace: a caller writes `pool.get_size(pool)`, so `pool_size` says pool twice. The rule checks only public functions, and only the last segment of the module path (`app/pool` is `pool`). It skips external functions and test modules. A name with `_to_` gets no report, because it can be a conversion from the module's own type, such as `pool_to_string(pool: Pool)`. The rule cannot see whether the first argument has that type, so it claims less.
+
+When the module name is a verb, such as `format`, the function `format_price` gets a report. Name the module after its subject instead, such as `price`.
 
 ## Functions.FewParameters
 
