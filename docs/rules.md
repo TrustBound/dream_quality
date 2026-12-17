@@ -57,8 +57,8 @@ These four rules are on from the start. Each one reports a `nolint` comment that
 | --- | --- | --- |
 | [`Exceptions.NoReason`](#exceptionsnoreason) | An exception with no reason after `--` | None |
 | [`Exceptions.UnknownRule`](#exceptionsunknownrule) | An exception for a rule that is not in the run | None |
-| [`Exceptions.Repeated`](#exceptionsrepeated) | A second exception for the same rule on the same line | None |
-| [`Exceptions.Unused`](#exceptionsunused) | An exception whose rule ran and found nothing on its line | None |
+| [`Exceptions.Repeated`](#exceptionsrepeated) | A second exception for the same rule that covers a line of the first | None |
+| [`Exceptions.Unused`](#exceptionsunused) | An exception whose rule ran and found nothing on its lines | None |
 
 Each rule reports only what it can know for certain. When correct code could get a report, the rule claims less, and its section says what it skips.
 
@@ -1824,7 +1824,7 @@ A known name is the name of a rule of the standards, also a rule that is off.
 - **Turn it off when** two reasons for one line are fine for your team.
 - **Where:** `repeated()`, from `dream_quality/rules/exceptions`
 
-It reports a second comment for the same rule on the same covered line.
+It reports a second comment for the same rule that covers a line of the first, such as `nolint:` inside the function of a `nolint-definition:` for the same rule.
 
 ## Exceptions.Unused
 
@@ -1832,4 +1832,6 @@ It reports a second comment for the same rule on the same covered line.
 - **Turn it off when** your team removes old comments in another way.
 - **Where:** `unused()`, from `dream_quality/rules/exceptions`
 
-It reports an exception only when the rule of the comment ran on the file and found nothing on the covered line. So `--only=Exceptions.Unused` cannot run it alone, and the run says so.
+It reports an exception only when the rule of the comment ran on the file and found nothing on the covered lines. So `--only=Exceptions.Unused` cannot run it alone, and the run says so.
+
+It also reports a `nolint-definition:` comment that is not before a function, type or constant, and an `add_exception` of the standards whose rule ran on its file and found nothing.

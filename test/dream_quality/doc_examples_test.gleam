@@ -8,6 +8,7 @@ import dream_quality.{
   run_rules_on_file, set_input, validate_rules,
 }
 import dream_quality/reporter
+import dream_quality/rules/code.{no_error_discard}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{get_problems, run_rule, validate_problems}
 import dream_quality/severity.{Warn}
@@ -58,6 +59,7 @@ import snippets/doc/sample_two_files.{
 }
 import snippets/doc/standards_root.{get_checked_folder}
 import snippets/doc/standards_settings.{get_standards_settings}
+import snippets/doc/strict_rule.{can_have_exceptions, get_strict_discard_rule}
 import snippets/doc/strict_standards.{get_strict_standards}
 import snippets/doc/team_reporter.{
   get_counted_standards, get_team_reporter_names,
@@ -307,6 +309,32 @@ pub fn tests() -> TestSuite {
           #(Warn, EachFile, ["test/**"], []),
         ])
         |> or_fail_with("Expected each copy with its own files")
+      }),
+      it("allows exceptions for a rule until a team forbids them", fn() {
+        // Arrange
+        let rule = no_error_discard()
+
+        // Act
+        let allowed = can_have_exceptions(rule)
+
+        // Assert
+        allowed
+        |> should
+        |> be_equal(True)
+        |> or_fail_with("Expected a rule to allow exceptions")
+      }),
+      it("allows no exception for the strict rule of the example", fn() {
+        // Arrange
+        let rule = get_strict_discard_rule()
+
+        // Act
+        let allowed = can_have_exceptions(rule)
+
+        // Assert
+        allowed
+        |> should
+        |> be_equal(False)
+        |> or_fail_with("Expected the strict rule to allow no exception")
       }),
       it("gives each copy of the parameter rule its own name", fn() {
         // Arrange

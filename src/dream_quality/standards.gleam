@@ -5,13 +5,16 @@
 //// `dev/` makes one and gives it to `command.run_command`.
 
 import dream_quality.{
-  type Rule, type RulePackage, type RuleProblem, NoRuleToSet, get_name,
-  get_package_rules, validate_rules,
+  type Rule, type RulePackage, type RuleProblem, ExceptionForUnknownRule,
+  ExceptionNotAllowed, ExceptionWithoutReason, InvalidExceptionPath, NoRuleToSet,
+  RepeatedException, get_name, get_package_rules, is_exceptions_allowed,
+  validate_rules,
 }
 import dream_quality/reporter.{type Reporter}
 import dream_quality/rules/exceptions.{get_exception_rules}
-import gleam/list.{any, append, map}
+import gleam/list.{any, append, find, flatten, map}
 import gleam/result.{unwrap_error}
+import gleam/string.{split, trim}
 
 /// The rules and the settings of a run.
 pub opaque type Standards {
@@ -24,6 +27,22 @@ pub opaque type Standards {
     reporters: List(Reporter),
     packages: List(RulePackage),
     root: String,
+    file_exceptions: List(FileException),
+  )
+}
+
+/// An exception for a whole file, in the standards. It is for a file that
+/// cannot hold a `nolint` comment, such as a file in a format with no
+/// comments, or a file that a tool writes again.
+pub type FileException {
+  /// One exception.
+  FileException(
+    /// The name of the rule that the exception covers.
+    rule: String,
+    /// The path of the file, relative to the root of the package.
+    path: String,
+    /// Why the rule does not hold in the file.
+    reason: String,
   )
 }
 
@@ -75,6 +94,7 @@ pub fn create_standards() -> Standards {
     reporters: [],
     packages: [],
     root: ".",
+    file_exceptions: [],
   )
 }
 
@@ -193,7 +213,11 @@ pub fn set_rule(standards: Standards, rule: Rule) -> Standards {
 pub fn validate_standards(
   standards: Standards,
 ) -> Result(Nil, List(RuleProblem)) {
-  let unset = map(standards.unset_names, NoRuleToSet)
+  let unset =
+    append(
+      map(standards.unset_names, NoRuleToSet),
+      validate_file_exceptions(standards.file_exceptions, standards.rules),
+    )
   case unset, validate_rules(standards.rules) {
     [], checked -> checked
     _, checked -> Error(append(unset, unwrap_error(checked, [])))
@@ -631,6 +655,93 @@ pub fn get_root(standards: Standards) -> String {
   standards.root
 }
 
+/// Adds an exception for a whole file, for a file that cannot hold a
+/// `nolint` comment.
+///
+/// Returns the standards with the exception. It covers each problem of the
+/// rule in the file at `file`, relative to the root of the package, and
+/// the run lists each covered problem with the reason, as it does for a
+/// comment. When the rule runs on the file and finds nothing, the
+/// exception is a problem of `Exceptions.Unused` on line 1 of the file.
+/// `validate_standards` refuses an exception for a rule that the standards
+/// do not have, a rule that allows no exception, an empty reason, a path
+/// that is not relative to the root, and a second exception for the same
+/// rule and file.
+///
+/// ### An exception for a file that a tool writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/file_exception.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/standards.{
+///   type FileException, type Standards, add_exception, add_rule, create_standards,
+///   get_file_exceptions,
+/// }
+///
+/// /// Standards with an exception for a file that a tool writes again from a
+/// /// grammar, so a comment in it does not stay.
+/// pub fn get_generated_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_exception(
+///     "Lint.NoNestedCase",
+///     file: "src/shop/generated/parser.gleam",
+///     reason: "a tool writes this file from the grammar",
+///   )
+/// }
+///
+/// /// The exceptions of the standards, for a report of the team.
+/// pub fn get_generated_exceptions() -> List(FileException) {
+///   get_file_exceptions(get_generated_standards())
+/// }
+/// ```
+pub fn add_exception(
+  standards: Standards,
+  rule: String,
+  file path: String,
+  reason reason: String,
+) -> Standards {
+  Standards(
+    ..standards,
+    file_exceptions: append(standards.file_exceptions, [
+      FileException(rule:, path:, reason:),
+    ]),
+  )
+}
+
+/// Gets the exceptions for whole files that `add_exception` added.
+///
+/// Returns them in the order in which they were added, or an empty list.
+///
+/// ### An exception for a file that a tool writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/file_exception.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/standards.{
+///   type FileException, type Standards, add_exception, add_rule, create_standards,
+///   get_file_exceptions,
+/// }
+///
+/// /// Standards with an exception for a file that a tool writes again from a
+/// /// grammar, so a comment in it does not stay.
+/// pub fn get_generated_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_exception(
+///     "Lint.NoNestedCase",
+///     file: "src/shop/generated/parser.gleam",
+///     reason: "a tool writes this file from the grammar",
+///   )
+/// }
+///
+/// /// The exceptions of the standards, for a report of the team.
+/// pub fn get_generated_exceptions() -> List(FileException) {
+///   get_file_exceptions(get_generated_standards())
+/// }
+/// ```
+pub fn get_file_exceptions(standards: Standards) -> List(FileException) {
+  standards.file_exceptions
+}
+
 fn has_name(rule: Rule, name: String) -> Bool {
   get_name(rule) == name
 }
@@ -643,5 +754,96 @@ fn replace_rule_of_name(
   case has_name(old, name) {
     True -> new
     False -> old
+  }
+}
+
+/// The problems of the exceptions in the standards, each exception
+/// checked against the rules and the exceptions before it.
+fn validate_file_exceptions(
+  exceptions: List(FileException),
+  rules: List(Rule),
+) -> List(RuleProblem) {
+  validate_each_exception(exceptions, [], rules)
+}
+
+fn validate_each_exception(
+  exceptions: List(FileException),
+  earlier earlier: List(FileException),
+  rules rules: List(Rule),
+) -> List(RuleProblem) {
+  case exceptions {
+    [] -> []
+    [exception, ..rest] ->
+      append(
+        validate_file_exception(exception, earlier:, rules:),
+        validate_each_exception(rest, [exception, ..earlier], rules),
+      )
+  }
+}
+
+/// The problems of one exception: its rule, its reason, its path, and an
+/// earlier exception for the same rule and file.
+fn validate_file_exception(
+  exception: FileException,
+  earlier earlier: List(FileException),
+  rules rules: List(Rule),
+) -> List(RuleProblem) {
+  let FileException(rule:, path:, reason:) = exception
+  flatten([
+    validate_exception_rule(rule, path:, rules:),
+    get_problem_if(trim(reason) == "", ExceptionWithoutReason(rule:, path:)),
+    get_problem_if(!is_package_path(path), InvalidExceptionPath(rule:, path:)),
+    get_problem_if(
+      any(earlier, is_same_place(_, exception)),
+      RepeatedException(rule:, path:),
+    ),
+  ])
+}
+
+/// An exception names a rule of the standards that allows exceptions.
+fn validate_exception_rule(
+  rule: String,
+  path path: String,
+  rules rules: List(Rule),
+) -> List(RuleProblem) {
+  case find(rules, has_name(_, rule)) {
+    Ok(found) ->
+      get_problem_if(
+        !is_exceptions_allowed(found),
+        ExceptionNotAllowed(rule:, path:),
+      )
+    Error(Nil) -> [ExceptionForUnknownRule(rule:, path:)]
+  }
+}
+
+fn get_problem_if(condition: Bool, problem: RuleProblem) -> List(RuleProblem) {
+  case condition {
+    True -> [problem]
+    False -> []
+  }
+}
+
+fn is_same_place(earlier: FileException, exception: FileException) -> Bool {
+  earlier.rule == exception.rule && earlier.path == exception.path
+}
+
+/// A path relative to the root of the package: not empty, not from the
+/// root of the file system, and with no empty, `.` or `..` part.
+fn is_package_path(path: String) -> Bool {
+  case path {
+    "" -> False
+    "/" <> _ -> False
+    _ -> has_good_parts(path)
+  }
+}
+
+fn has_good_parts(path: String) -> Bool {
+  !any(split(path, "/"), is_bad_part)
+}
+
+fn is_bad_part(part: String) -> Bool {
+  case part {
+    "" | "." | ".." -> True
+    _ -> False
   }
 }

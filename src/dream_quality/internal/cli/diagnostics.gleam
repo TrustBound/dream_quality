@@ -5,9 +5,11 @@
 import dream_errors.{type Error as DreamError, cause, message}
 import dream_quality.{
   type QualityError, type RuleProblem, BadExampleNotReported, DuplicateRule,
-  ExampleUnparseable, FileUnreadable, GoodExampleReported, InputNotAllowed,
-  InvalidLink, InvalidRuleName, InvalidTextPath, NoRuleToSet, NoTextPath,
-  PlaceOutsideFile, SettingBelowMinimum, SourceUnparseable,
+  ExampleUnparseable, ExceptionForUnknownRule, ExceptionNotAllowed,
+  ExceptionWithoutReason, FileUnreadable, GoodExampleReported, InputNotAllowed,
+  InvalidExceptionPath, InvalidLink, InvalidRuleName, InvalidTextPath,
+  NoRuleToSet, NoTextPath, PlaceOutsideFile, RepeatedException,
+  SettingBelowMinimum, SourceUnparseable,
 }
 import dream_quality/internal/cli/files.{create_read_diagnostic}
 import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
@@ -106,6 +108,34 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       <> " reports the good source of its example "
       <> path
       <> ": correct the check or the example"
+    ExceptionForUnknownRule(rule:, path:) ->
+      "add_exception for "
+      <> path
+      <> " names "
+      <> rule
+      <> ", which is not a rule of the standards: correct the name, or remove the exception"
+    ExceptionNotAllowed(rule:, path:) ->
+      rule
+      <> " allows no exception, so add_exception for "
+      <> path
+      <> " covers nothing: remove it, and change the code"
+    ExceptionWithoutReason(rule:, path:) ->
+      "add_exception for "
+      <> rule
+      <> " in "
+      <> path
+      <> " has no reason: write why the rule does not hold in the file"
+    InvalidExceptionPath(rule:, path:) ->
+      rule
+      <> ": the path \""
+      <> path
+      <> "\" of add_exception is not relative to the root of the package: give a path such as src/shop/parser.gleam, with no empty, . or .. part"
+    RepeatedException(rule:, path:) ->
+      "add_exception repeats an exception for "
+      <> rule
+      <> " in "
+      <> path
+      <> ": remove one of them"
   }
 }
 

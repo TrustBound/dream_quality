@@ -9,10 +9,11 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
-  BothOneToTwo, BothOverlap, FirstOneToTwo, MissingFile, NoNeedlessQualification,
-  NoNew, NoNote, OldToNew, OneToOne, OneToTwo, OneToUnknown, OneToUnused,
-  OrderInFile, OutsideFile, PriceOneToTwo, RateToFactor, RootedStandards,
-  RulesStandards, TextFile, TouchedOneToTwo, TwiceOne, UnsafeOneToTwo, run_in_vm,
+  BothOneToTwo, BothOverlap, ExceptedStandards, FirstOneToTwo, MissingFile,
+  NoNeedlessQualification, NoNew, NoNote, OldToNew, OneToOne, OneToTwo,
+  OneToUnknown, OneToUnused, OrderInFile, OutsideFile, PriceOneToTwo,
+  RateToFactor, RootedStandards, RulesStandards, TextFile, TouchedOneToTwo,
+  TwiceOne, UnsafeOneToTwo, run_in_vm,
 }
 import fixtures/fix_packages.{
   commit_package, create_fix_package, create_linked_package,
@@ -42,6 +43,71 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal("No fix to make.")
       |> or_fail_with("Expected no fix")
+    }),
+    it("makes no fix in a file with an exception of the standards", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "excepted", files: [
+          #(
+            "src/shop.gleam",
+            "import shop/price\n\npub fn get_total() -> Int {\n  price.get_price()\n}\n",
+          ),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        ExceptedStandards(rules: [NoNeedlessQualification], root:, exceptions: [
+          #("Imports.NoNeedlessQualification", "src/shop.gleam"),
+        ])
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal("No fix to make.")
+      |> or_fail_with("Expected the covered problem to have no fix")
+    }),
+    it("fixes the other files of a package with an exception", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "excepted-other", files: [
+          #(
+            "src/shop.gleam",
+            "import shop/price\n\npub fn get_total() -> Int {\n  price.get_price()\n}\n",
+          ),
+          #(
+            "src/shop/tax.gleam",
+            "import shop/price\n\npub fn get_tax() -> Int {\n  price.get_price()\n}\n",
+          ),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        ExceptedStandards(rules: [NoNeedlessQualification], root:, exceptions: [
+          #("Imports.NoNeedlessQualification", "src/shop.gleam"),
+        ])
+      let _outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Act
+      let sources = #(
+        read(root <> "/src/shop.gleam"),
+        read(root <> "/src/shop/tax.gleam"),
+      )
+
+      // Assert
+      sources
+      |> should
+      |> be_equal(#(
+        Ok(
+          "import shop/price\n\npub fn get_total() -> Int {\n  price.get_price()\n}\n",
+        ),
+        Ok(
+          "import shop/price.{get_price}\n\npub fn get_tax() -> Int {\n  get_price()\n}\n",
+        ),
+      ))
+      |> or_fail_with("Expected only the file without the exception to change")
     }),
     it("writes the name without its module, and adds it to the import", fn() {
       // Arrange

@@ -132,6 +132,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reasonless or duplicate exception is a problem of one of four rules:
   `Exceptions.Unused`, `Exceptions.UnknownRule`, `Exceptions.NoReason` and
   `Exceptions.Repeated`. A known name is the name of a rule of the run.
+- Exceptions at three levels: `nolint:` covers one line,
+  `nolint-definition:` covers one function, type or constant, and
+  `nolint-file:` covers the whole file. A definition exception that is
+  not before a definition covers nothing, and `Exceptions.Unused` reports
+  it. A second exception for a rule that covers a line of the first is a
+  problem of `Exceptions.Repeated`.
+- `standards.add_exception(rule, file:, reason:)` gives a whole file an
+  exception in the standards, for a file that cannot hold a comment.
+  `get_file_exceptions` reads them. `validate_standards` refuses an
+  unknown rule, an empty reason, a path outside the root and a repeat.
+- `set_exceptions_allowed(rule, False)`: the rule allows no exception. A
+  comment for it is a problem of the rule itself, and it hides nothing.
+  `is_exceptions_allowed` reads the choice.
 - `dream_quality/rules/exceptions`: the four rules of the exceptions,
   `no_reason`, `unknown_rule`, `repeated` and `unused`, as rules like all
   others. They are on in each new standards, and `set_rule` with

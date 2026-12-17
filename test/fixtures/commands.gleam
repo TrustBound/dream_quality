@@ -19,8 +19,8 @@ import dream_quality/rules/modules.{
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
-  type Standards, add_package, add_reporter, add_rule, create_standards,
-  set_root,
+  type Standards, add_exception, add_package, add_reporter, add_rule,
+  create_standards, set_root,
 }
 import dream_test/vm.{
   type VmError, type VmOutcome, arguments, directory, format_error, new, run,
@@ -99,6 +99,13 @@ pub type TestStandards {
   RulesStandards(rules: List(TestRule))
   /// These rules, with the root at `root`.
   RootedStandards(rules: List(TestRule), root: String)
+  /// These rules, with the root at `root`, and an exception of the
+  /// standards for each pair of a rule name and a path.
+  ExceptedStandards(
+    rules: List(TestRule),
+    root: String,
+    exceptions: List(#(String, String)),
+  )
 }
 
 /// A reporter of the team in the tests, by name.
@@ -294,6 +301,10 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     RootedStandards(rules:, root:) ->
       create_standards_with(map(rules, create_test_rule))
       |> set_root(root)
+    ExceptedStandards(rules:, root:, exceptions:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+      |> fold(exceptions, _, add_test_exception)
   }
 }
 
@@ -374,4 +385,16 @@ fn drop_line_end(stdout: String) -> String {
     True -> drop_end(stdout, 1)
     False -> stdout
   }
+}
+
+fn add_test_exception(
+  standards: Standards,
+  exception: #(String, String),
+) -> Standards {
+  add_exception(
+    standards,
+    exception.0,
+    file: exception.1,
+    reason: "a tool writes it",
+  )
 }

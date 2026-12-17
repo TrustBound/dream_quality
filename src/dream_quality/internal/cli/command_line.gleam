@@ -23,6 +23,7 @@ import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
 }
 import dream_quality/internal/exceptions/exception_rules.{unused}
+import dream_quality/internal/exceptions/file_exceptions.{apply_file_exceptions}
 import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files
@@ -695,6 +696,11 @@ fn get_moved_outcomes(
     get_run_files(moved, list.map(targets, move_target(_, run.root, root)))
 
   run_rules_on_package(files.files, run.rules).files
+  |> apply_file_exceptions(
+    files: files.files,
+    exceptions: standards.get_file_exceptions(run.standards),
+    rules: run.rules,
+  )
 }
 
 /// The target relative to the root `from`, under the root `to`. The run
@@ -740,7 +746,14 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   let RunFiles(files:, expansion:, walked:, texts:, package_files:, checked:) =
     get_run_files(run, targets)
   let outcome = run_rules_on_package(files, run.rules)
-  let lint = add_outcomes(outcome.files, empty_lint)
+  let lint =
+    outcome.files
+    |> apply_file_exceptions(
+      files:,
+      exceptions: standards.get_file_exceptions(run.standards),
+      rules: run.rules,
+    )
+    |> add_outcomes(empty_lint)
   create_result(
     request: run.request,
     standards: run.standards,

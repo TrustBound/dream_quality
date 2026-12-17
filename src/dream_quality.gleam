@@ -12,16 +12,19 @@ import dream_quality/internal/exceptions/exception_rules.{
   no_reason, repeated, unknown_rule,
 }
 import dream_quality/internal/exceptions/nolint.{
-  type CommentProblem, type CommentProblemKind, type ExceptionComment, NoReason,
-  Repeated, UnknownRule, parse_exceptions,
+  type CommentProblem, type CommentProblemKind, type DefinitionLines,
+  type ExceptionComment, DefinitionLines, NoDefinition, NoReason, OneLine,
+  Repeated, ScanFile, UnknownRule, parse_exceptions,
 }
 import dream_quality/internal/syntax/byte
 import dream_quality/severity.{type Severity}
 import glance.{
-  type Module, type Span, Span, UnexpectedEndOfInput, UnexpectedToken,
+  type Constant, type CustomType, type Definition, type Function, type Import,
+  type Module, type Span, type TypeAlias, Span, UnexpectedEndOfInput,
+  UnexpectedToken,
 }
 import gleam/dict.{type Dict, get}
-import gleam/int.{to_string}
+import gleam/int.{max, to_string}
 import gleam/list.{
   any, append, drop, filter, filter_map, flat_map, flatten, fold, group,
   partition, reverse, try_map, unique,
@@ -134,6 +137,7 @@ pub opaque type Rule {
     exclude: List(String),
     settings: Settings,
     check: Check,
+    exceptions_allowed: Bool,
   )
 }
 
@@ -315,6 +319,44 @@ pub type RuleProblem {
     /// The name of the rule.
     rule: String,
     /// The path of the example.
+    path: String,
+  )
+  /// `add_exception` names a rule that the standards do not have.
+  ExceptionForUnknownRule(
+    /// The name that the exception got.
+    rule: String,
+    /// The path of the file of the exception.
+    path: String,
+  )
+  /// `add_exception` names a rule that allows no exception, with
+  /// `set_exceptions_allowed(False)`.
+  ExceptionNotAllowed(
+    /// The name of the rule.
+    rule: String,
+    /// The path of the file of the exception.
+    path: String,
+  )
+  /// `add_exception` has an empty reason.
+  ExceptionWithoutReason(
+    /// The name of the rule.
+    rule: String,
+    /// The path of the file of the exception.
+    path: String,
+  )
+  /// The file of `add_exception` is not a path relative to the root of the
+  /// package: it is empty, starts with `/`, or has an empty, `.` or `..`
+  /// part.
+  InvalidExceptionPath(
+    /// The name of the rule.
+    rule: String,
+    /// The path that the exception got.
+    path: String,
+  )
+  /// A second `add_exception` for the same rule and file.
+  RepeatedException(
+    /// The name of the rule.
+    rule: String,
+    /// The path of the file of the exception.
     path: String,
   )
 }
@@ -892,6 +934,7 @@ pub fn create_rule(
     exclude: [],
     settings: Settings([]),
     check: check,
+    exceptions_allowed: True,
   )
 }
 
@@ -1285,6 +1328,37 @@ pub fn set_allowed_inputs(rule: Rule, inputs: List(Input)) -> Rule {
   Rule(..rule, allowed_inputs: inputs)
 }
 
+/// Sets whether a team can write an exception for the rule, with a
+/// `nolint` comment of any level.
+///
+/// Returns the rule with the new choice. A rule allows exceptions, unless
+/// this changed it. When it allows none, each `nolint` comment for the rule
+/// is a problem of the rule itself, at its severity, and the comment hides
+/// nothing. So a team that turns off the rules of the exceptions still
+/// cannot hide a problem of this rule.
+///
+/// ### Forbid the exceptions of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule, is_exceptions_allowed, set_exceptions_allowed}
+/// import dream_quality/rules/code.{no_error_discard}
+///
+/// /// The rule for dropped reasons, with no exception: a `nolint` comment for
+/// /// it is a problem of the rule, and it hides nothing.
+/// pub fn get_strict_discard_rule() -> Rule {
+///   no_error_discard()
+///   |> set_exceptions_allowed(False)
+/// }
+///
+/// /// Checks whether a team can write an exception for the rule.
+/// pub fn can_have_exceptions(rule: Rule) -> Bool {
+///   is_exceptions_allowed(rule)
+/// }
+/// ```
+pub fn set_exceptions_allowed(rule: Rule, allowed: Bool) -> Rule {
+  Rule(..rule, exceptions_allowed: allowed)
+}
+
 /// Sets the files that the rule reports on, as path patterns relative to the
 /// package root.
 ///
@@ -1570,6 +1644,32 @@ pub fn get_severity(rule: Rule) -> Severity {
 /// ```
 pub fn get_input(rule: Rule) -> Input {
   rule.input
+}
+
+/// Checks whether a team can write an exception for the rule.
+///
+/// Returns `True`, unless `set_exceptions_allowed` changed it.
+///
+/// ### Forbid the exceptions of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule, is_exceptions_allowed, set_exceptions_allowed}
+/// import dream_quality/rules/code.{no_error_discard}
+///
+/// /// The rule for dropped reasons, with no exception: a `nolint` comment for
+/// /// it is a problem of the rule, and it hides nothing.
+/// pub fn get_strict_discard_rule() -> Rule {
+///   no_error_discard()
+///   |> set_exceptions_allowed(False)
+/// }
+///
+/// /// Checks whether a team can write an exception for the rule.
+/// pub fn can_have_exceptions(rule: Rule) -> Bool {
+///   is_exceptions_allowed(rule)
+/// }
+/// ```
+pub fn is_exceptions_allowed(rule: Rule) -> Bool {
+  rule.exceptions_allowed
 }
 
 /// Gets the path patterns of the files that the rule reports on.
@@ -3904,6 +4004,7 @@ fn create_lint_report(
   let covered =
     run_exceptions(
       source: snapshot.source,
+      ast: snapshot.ast,
       path: snapshot.path,
       problems: problems,
       ran_rules: rules,
@@ -3945,11 +4046,13 @@ fn get_finding_fixes(rule_finding: RuleFinding) -> List(Fix) {
   rule_finding.finding.fixes
 }
 
-/// Apply the nolint exceptions to the problems from one file. A
-/// directive on its own line covers the next line of code; a directive after
-/// code covers its own line. An exception removes the problems of its rule
-/// whose span starts on the line that it covers, and keeps each of them as
-/// an exception with its reason. An exception whose rule ran and found
+/// Apply the nolint exceptions to the problems from one file. `nolint:`
+/// covers one line, `nolint-definition:` the function, type or constant
+/// after it, and `nolint-file:` the whole file. An exception removes the
+/// problems of its rule whose span starts on a line that it covers, and
+/// keeps each of them as an exception with its reason. A rule that allows
+/// no exception reports each comment for it, and the comment removes
+/// nothing. An exception whose rule ran and found
 /// nothing there is a problem of `Exceptions.Unused`. An exception for a
 /// rule that did not run, turned off by the config or excluded for the
 /// file, is inert: the rule was never invited, and nothing is reported. An
@@ -3957,20 +4060,22 @@ fn get_finding_fixes(rule_finding: RuleFinding) -> List(Fix) {
 /// of `Exceptions.UnknownRule`, `Exceptions.NoReason` and
 /// `Exceptions.Repeated`.
 ///
-/// Each directive holds the text `nolint:`. A source without it has no
+/// Each directive holds the word `nolint`. A source without it has no
 /// directive, so the run skips the lexer for that file.
 fn run_exceptions(
   source source: String,
+  ast ast: Module,
   path path: String,
   problems problems: List(Problem),
   ran_rules ran_rules: List(Rule),
   known_names known_names: List(String),
 ) -> Applied {
-  case string.contains(source, "nolint:") {
+  case string.contains(source, "nolint") {
     False -> Applied(problems: problems, exceptions: [])
     True ->
       apply_exceptions(
         source: source,
+        ast: ast,
         path: path,
         problems: problems,
         ran_rules: ran_rules,
@@ -3981,18 +4086,29 @@ fn run_exceptions(
 
 fn apply_exceptions(
   source source: String,
+  ast ast: Module,
   path path: String,
   problems problems: List(Problem),
   ran_rules ran_rules: List(Rule),
   known_names known_names: List(String),
 ) -> Applied {
   let ran_names = get_rule_names(ran_rules)
+  let forbidding_names = get_rule_names(filter(ran_rules, is_forbidding))
   let lines = split(source, "\n")
-  let scan = parse_exceptions(source, known_names)
+  let scan =
+    parse_exceptions(
+      source,
+      ScanFile(
+        known_rules: known_names,
+        definitions: get_definition_lines(source, ast),
+        line_count: list.length(lines),
+      ),
+    )
+  let #(forbidden, allowed) =
+    partition(scan.exceptions, is_forbidden(_, forbidding_names))
   let #(covered, surviving) =
-    partition(problems, is_covered(_, source, scan.exceptions))
-  let unused =
-    filter(scan.exceptions, is_unused(_, source, problems, ran_names))
+    partition(problems, is_covered(_, source, allowed))
+  let unused = filter(allowed, is_unused(_, source, problems, ran_names))
   Applied(
     problems: flatten([
       surviving,
@@ -4008,8 +4124,14 @@ fn apply_exceptions(
         path:,
         rules: ran_rules,
       )),
+      filter_map(forbidden, create_forbidden_problem(
+        _,
+        lines:,
+        path:,
+        rules: ran_rules,
+      )),
     ]),
-    exceptions: list.map(covered, create_exception(_, source, scan.exceptions)),
+    exceptions: list.map(covered, create_exception(_, source, allowed)),
   )
 }
 
@@ -4066,16 +4188,75 @@ fn is_match(
   exception exception: ExceptionComment,
 ) -> Bool {
   problem.rule == exception.rule
-  && is_span_on_line(source, problem.span, exception.line)
+  && is_span_in_lines(source, problem.span, exception)
 }
 
-fn is_span_on_line(
+fn is_span_in_lines(
   source source: String,
   span span: Span,
-  line line: Int,
+  exception exception: ExceptionComment,
 ) -> Bool {
   let #(problem_line, _) = byte_to_position(source, span.start)
-  problem_line == line
+  exception.first_line <= problem_line && problem_line <= exception.last_line
+}
+
+/// The lines of each top-level definition of the module. Functions, types
+/// and constants can have a definition exception, and imports cannot.
+fn get_definition_lines(source: String, ast: Module) -> List(DefinitionLines) {
+  flatten([
+    list.map(ast.functions, get_function_lines(_, source)),
+    list.map(ast.custom_types, get_custom_type_lines(_, source)),
+    list.map(ast.type_aliases, get_type_alias_lines(_, source)),
+    list.map(ast.constants, get_constant_lines(_, source)),
+    list.map(ast.imports, get_import_lines(_, source)),
+  ])
+}
+
+fn get_function_lines(
+  definition: Definition(Function),
+  source: String,
+) -> DefinitionLines {
+  create_definition_lines(source, definition.definition.location, True)
+}
+
+fn get_custom_type_lines(
+  definition: Definition(CustomType),
+  source: String,
+) -> DefinitionLines {
+  create_definition_lines(source, definition.definition.location, True)
+}
+
+fn get_type_alias_lines(
+  definition: Definition(TypeAlias),
+  source: String,
+) -> DefinitionLines {
+  create_definition_lines(source, definition.definition.location, True)
+}
+
+fn get_constant_lines(
+  definition: Definition(Constant),
+  source: String,
+) -> DefinitionLines {
+  create_definition_lines(source, definition.definition.location, True)
+}
+
+fn get_import_lines(
+  definition: Definition(Import),
+  source: String,
+) -> DefinitionLines {
+  create_definition_lines(source, definition.definition.location, False)
+}
+
+/// The first and the last line of a span. The end of a span is the byte
+/// after it, so the last line holds the byte before the end.
+fn create_definition_lines(
+  source: String,
+  span span: Span,
+  coverable coverable: Bool,
+) -> DefinitionLines {
+  let #(first_line, _) = byte_to_position(source, span.start)
+  let #(last_line, _) = byte_to_position(source, max(span.start, span.end - 1))
+  DefinitionLines(first_line:, last_line:, coverable:)
 }
 
 /// A problem of `Exceptions.Unused`, when that rule runs on the file.
@@ -4096,9 +4277,38 @@ fn create_unused_exception_problem(
     span: Span(start: exception.byte, end: exception.byte),
     message: "this exception covers no problem of "
       <> exception.rule
-      <> " on line "
-      <> to_string(exception.line)
+      <> get_lines_text(exception)
       <> ": remove it",
+  )
+}
+
+/// A rule that allows no exception, with `set_exceptions_allowed(False)`.
+fn is_forbidding(rule: Rule) -> Bool {
+  !rule.exceptions_allowed
+}
+
+fn is_forbidden(exception: ExceptionComment, names: List(String)) -> Bool {
+  list.contains(names, exception.rule)
+}
+
+/// A problem of the rule itself, for an exception that the rule does not
+/// allow. The rule ran, because only the names of the rules that ran are
+/// on the list.
+fn create_forbidden_problem(
+  exception: ExceptionComment,
+  lines lines: List(String),
+  path path: String,
+  rules rules: List(Rule),
+) -> Result(Problem, Nil) {
+  use rule <- result.map(list.find(rules, has_rule_name(_, exception.rule)))
+  place_problem(
+    lines,
+    path: path,
+    rule: rule.name,
+    severity: rule.severity,
+    span: Span(start: exception.byte, end: exception.byte),
+    message: rule.name
+      <> " allows no exception in these standards, so this comment hides nothing: remove it, and change the code",
   )
 }
 
@@ -4122,11 +4332,25 @@ fn create_comment_problem(
   )
 }
 
+/// The lines of an exception in a message: one line, or the first and the
+/// last.
+fn get_lines_text(exception: ExceptionComment) -> String {
+  case exception.level {
+    OneLine -> " on line " <> to_string(exception.first_line)
+    _ ->
+      " on lines "
+      <> to_string(exception.first_line)
+      <> " to "
+      <> to_string(exception.last_line)
+  }
+}
+
 fn get_problem_rule(kind: CommentProblemKind) -> String {
   case kind {
     UnknownRule -> unknown_rule
     NoReason -> no_reason
     Repeated -> repeated
+    NoDefinition -> exception_rules.unused
   }
 }
 

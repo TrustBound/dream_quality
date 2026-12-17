@@ -1,17 +1,35 @@
 //// The standards of a run: the rules, the paths, the patterns and the root
 //// that a team sets, and the check of the rules before the run.
 
-import dream_quality.{DuplicateRule, NoRuleToSet, get_name}
-import dream_quality/rules/code.{no_error_discard, no_nested_case}
+import dream_quality.{
+  DuplicateRule, ExceptionForUnknownRule, ExceptionNotAllowed,
+  ExceptionWithoutReason, InvalidExceptionPath, NoRuleToSet, RepeatedException,
+  get_name, set_exceptions_allowed,
+}
+import dream_quality/command.{run_standards}
+import dream_quality/result.{get_diagnostics, get_exceptions, get_problems}
+import dream_quality/rules/code.{
+  few_parameters, no_error_discard, no_nested_case,
+}
 import dream_quality/standards.{
-  add_rule, create_standards, get_exclude, get_paths, get_root, get_rules,
-  get_warn_fails, set_exclude, set_paths, set_root, set_rule, set_warn_fails,
-  validate_standards,
+  add_exception, add_rule, create_standards, get_exclude, get_paths, get_root,
+  get_rules, get_warn_fails, set_exclude, set_paths, set_root, set_rule,
+  set_warn_fails, validate_standards,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import gleam/list.{append, drop, map}
+import fixtures/definition_sources.{get_nested_function}
+import fixtures/excepted_packages.{
+  create_excepted_package, create_excepted_standards, get_diagnostic_message,
+  get_exception_reason, get_problem_code, get_problem_place,
+  get_problem_rule_and_path, is_unused_problem,
+}
+import fixtures/packages.{create_package_with}
+import fixtures/rules.{unimported_module_rule}
+import fixtures/text_rules_words.{create_word_rule}
+import gleam/list.{append, drop, filter, map}
+import gleam/string.{join}
 
 const exception_rules = [
   "Exceptions.NoReason", "Exceptions.UnknownRule", "Exceptions.Repeated",
@@ -215,6 +233,780 @@ pub fn tests() -> TestSuite {
         |> be_equal(Error([DuplicateRule("Lint.NoNestedCase")]))
         |> or_fail_with("Expected the rule that is there twice")
       }),
+    ]),
+    group("the exceptions of the standards", [
+      it("pass the check with an exception for a rule of the standards", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(no_nested_case(max_depth: 1))
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/parser.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let checked = validate_standards(standards)
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected the exception to pass")
+      }),
+      it("pass the check with exceptions for one rule in two files", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(no_nested_case(max_depth: 1))
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/parser.gleam",
+            reason: "a tool writes it",
+          )
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/lexer.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let checked = validate_standards(standards)
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected two files to pass")
+      }),
+      it("fail the check for an exception for a rule that is not there", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(no_nested_case(max_depth: 1))
+          |> add_exception(
+            "Lint.NoErrorDiscard",
+            file: "src/shop/parser.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let checked = validate_standards(standards)
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([
+            ExceptionForUnknownRule(
+              rule: "Lint.NoErrorDiscard",
+              path: "src/shop/parser.gleam",
+            ),
+          ]),
+        )
+        |> or_fail_with("Expected the rule that is not in the standards")
+      }),
+      it("fail the check for an exception with an empty reason", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(no_nested_case(max_depth: 1))
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/parser.gleam",
+            reason: "  ",
+          )
+
+        // Act
+        let checked = validate_standards(standards)
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([
+            ExceptionWithoutReason(
+              rule: "Lint.NoNestedCase",
+              path: "src/shop/parser.gleam",
+            ),
+          ]),
+        )
+        |> or_fail_with("Expected a reason of spaces to be empty")
+      }),
+      it(
+        "fail the check for an exception with a path from the root of the file system",
+        fn() {
+          // Arrange
+          let standards =
+            create_standards()
+            |> add_rule(no_nested_case(max_depth: 1))
+            |> add_exception(
+              "Lint.NoNestedCase",
+              file: "/src/shop/parser.gleam",
+              reason: "a tool writes it",
+            )
+
+          // Act
+          let checked = validate_standards(standards)
+
+          // Assert
+          checked
+          |> should
+          |> be_equal(
+            Error([
+              InvalidExceptionPath(
+                rule: "Lint.NoNestedCase",
+                path: "/src/shop/parser.gleam",
+              ),
+            ]),
+          )
+          |> or_fail_with("Expected the path to be refused")
+        },
+      ),
+      it("fail the check for an exception with a path with a part ..", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(no_nested_case(max_depth: 1))
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/../parser.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let checked = validate_standards(standards)
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([
+            InvalidExceptionPath(
+              rule: "Lint.NoNestedCase",
+              path: "src/../parser.gleam",
+            ),
+          ]),
+        )
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("fail the check for an exception with a path that is empty", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(no_nested_case(max_depth: 1))
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let checked = validate_standards(standards)
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([
+            InvalidExceptionPath(rule: "Lint.NoNestedCase", path: ""),
+          ]),
+        )
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("fail the check for an exception with a path with an empty part", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(no_nested_case(max_depth: 1))
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src//parser.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let checked = validate_standards(standards)
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([
+            InvalidExceptionPath(
+              rule: "Lint.NoNestedCase",
+              path: "src//parser.gleam",
+            ),
+          ]),
+        )
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("fail the check for an exception with a path with a part .", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(no_nested_case(max_depth: 1))
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "./src/parser.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let checked = validate_standards(standards)
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([
+            InvalidExceptionPath(
+              rule: "Lint.NoNestedCase",
+              path: "./src/parser.gleam",
+            ),
+          ]),
+        )
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it(
+        "fail the check for a second exception for the same rule and file",
+        fn() {
+          // Arrange
+          let standards =
+            create_standards()
+            |> add_rule(no_nested_case(max_depth: 1))
+            |> add_exception(
+              "Lint.NoNestedCase",
+              file: "src/shop/parser.gleam",
+              reason: "a tool writes it",
+            )
+            |> add_exception(
+              "Lint.NoNestedCase",
+              file: "src/shop/parser.gleam",
+              reason: "again",
+            )
+
+          // Act
+          let checked = validate_standards(standards)
+
+          // Assert
+          checked
+          |> should
+          |> be_equal(
+            Error([
+              RepeatedException(
+                rule: "Lint.NoNestedCase",
+                path: "src/shop/parser.gleam",
+              ),
+            ]),
+          )
+          |> or_fail_with("Expected the second exception to be refused")
+        },
+      ),
+      it("fail the check for an exception for a rule that allows none", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(no_nested_case(max_depth: 1))
+          |> set_rule(
+            no_nested_case(max_depth: 1) |> set_exceptions_allowed(False),
+          )
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/parser.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let checked = validate_standards(standards)
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([
+            ExceptionNotAllowed(
+              rule: "Lint.NoNestedCase",
+              path: "src/shop/parser.gleam",
+            ),
+          ]),
+        )
+        |> or_fail_with("Expected the strict rule to refuse the exception")
+      }),
+      it("give every problem of an exception in one check", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(no_nested_case(max_depth: 1))
+          |> add_exception(
+            "Lint.NoErrorDiscard",
+            file: "/parser.gleam",
+            reason: " ",
+          )
+
+        // Act
+        let checked = validate_standards(standards)
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([
+            ExceptionForUnknownRule(
+              rule: "Lint.NoErrorDiscard",
+              path: "/parser.gleam",
+            ),
+            ExceptionWithoutReason(
+              rule: "Lint.NoErrorDiscard",
+              path: "/parser.gleam",
+            ),
+            InvalidExceptionPath(
+              rule: "Lint.NoErrorDiscard",
+              path: "/parser.gleam",
+            ),
+          ]),
+        )
+        |> or_fail_with("Expected the three problems of the exception")
+      }),
+      it(
+        "put the problems of the exceptions after the rules that set_rule did not find",
+        fn() {
+          // Arrange
+          let standards =
+            create_standards()
+            |> add_rule(no_nested_case(max_depth: 1))
+            |> set_rule(few_parameters(max_unlabelled: 2))
+            |> add_exception(
+              "Lint.NoErrorDiscard",
+              file: "src/a.gleam",
+              reason: "x",
+            )
+
+          // Act
+          let checked = validate_standards(standards)
+
+          // Assert
+          checked
+          |> should
+          |> be_equal(
+            Error([
+              NoRuleToSet("Functions.FewParameters"),
+              ExceptionForUnknownRule(
+                rule: "Lint.NoErrorDiscard",
+                path: "src/a.gleam",
+              ),
+            ]),
+          )
+          |> or_fail_with("Expected the order of the problems")
+        },
+      ),
+      it("covers the problems of its rule in its file", fn() {
+        // Arrange
+        let root =
+          create_excepted_package("covers-the-problems-of-its-rule-in-its-f")
+        let standards =
+          create_excepted_standards(root)
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/parser.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_problems
+        |> map(get_problem_rule_and_path(_, root))
+        |> should
+        |> be_equal([
+          #("Lint.NoNestedCase", "src/shop/grade.gleam"),
+          #("Lint.NoErrorDiscard", "src/shop/parser.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected only the nested case of parser.gleam to be covered",
+        )
+      }),
+      it("lists each covered problem with the reason of the standards", fn() {
+        // Arrange
+        let root =
+          create_excepted_package("lists-each-covered-problem-with-the-reas")
+        let standards =
+          create_excepted_standards(root)
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/parser.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_exceptions
+        |> map(get_exception_reason)
+        |> should
+        |> be_equal(["a tool writes it"])
+        |> or_fail_with("Expected the covered problem with its reason")
+      }),
+      it("reports an exception whose rule finds nothing in its file", fn() {
+        // Arrange
+        let root =
+          create_excepted_package("reports-an-exception-whose-rule-finds-no")
+        let standards =
+          create_excepted_standards(root)
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/missing.gleam",
+            reason: "a tool writes it",
+          )
+          |> add_exception(
+            "Lint.NoErrorDiscard",
+            file: "src/shop/grade.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_problems
+        |> filter(is_unused_problem)
+        |> map(get_problem_place(_, root))
+        |> should
+        |> be_equal([
+          #(
+            "src/shop/grade.gleam",
+            1,
+            "the exception of the standards for Lint.NoErrorDiscard covers no problem in this file: remove its add_exception",
+          ),
+        ])
+        |> or_fail_with(
+          "Expected the unused exception on line 1 of its file, and nothing for a file that is not there",
+        )
+      }),
+      it("reports nothing for an exception whose rule skips the file", fn() {
+        // Arrange
+        let root =
+          create_excepted_package("reports-nothing-for-an-exception-whose-r")
+        let standards =
+          create_excepted_standards(root)
+          |> set_rule(
+            no_error_discard()
+            |> dream_quality.set_exclude(["src/shop/grade.gleam"]),
+          )
+          |> add_exception(
+            "Lint.NoErrorDiscard",
+            file: "src/shop/grade.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_problems
+        |> filter(is_unused_problem)
+        |> should
+        |> be_equal([])
+        |> or_fail_with(
+          "Expected no unused exception for a rule that does not run on the file",
+        )
+      }),
+      it(
+        "gives exit code 2 for an exception for a rule that is not there",
+        fn() {
+          // Arrange
+          let root =
+            create_excepted_package("gives-exit-code-2-for-an-exception-for-a")
+          let standards =
+            create_excepted_standards(root)
+            |> add_exception(
+              "Lint.NoSuchRule",
+              file: "src/shop/parser.gleam",
+              reason: "a tool writes it",
+            )
+
+          // Act
+          let run = run_standards(standards)
+
+          // Assert
+          run
+          |> get_diagnostics
+          |> map(get_diagnostic_message)
+          |> should
+          |> be_equal([
+            "add_exception for src/shop/parser.gleam names Lint.NoSuchRule, which is not a rule of the standards: correct the name, or remove the exception",
+          ])
+          |> or_fail_with("Expected the diagnostic of the unknown rule")
+        },
+      ),
+      it("gives the message of an exception for a rule that allows none", fn() {
+        // Arrange
+        let root =
+          create_package_with("gives-the-message-of-an-exception-for-a-rule", [
+            #("src/shop/parser.gleam", join(get_nested_function("parse"), "\n")),
+          ])
+        let standards =
+          create_excepted_standards(root)
+          |> set_rule(
+            no_nested_case(max_depth: 1) |> set_exceptions_allowed(False),
+          )
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/parser.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_diagnostics
+        |> map(get_diagnostic_message)
+        |> should
+        |> be_equal([
+          "Lint.NoNestedCase allows no exception, so add_exception for src/shop/parser.gleam covers nothing: remove it, and change the code",
+        ])
+        |> or_fail_with("Expected the message of the strict rule")
+      }),
+      it("gives the message of an exception with no reason", fn() {
+        // Arrange
+        let root =
+          create_package_with("gives-the-message-of-an-exception-with-no-re", [
+            #("src/shop/parser.gleam", join(get_nested_function("parse"), "\n")),
+          ])
+        let standards =
+          create_excepted_standards(root)
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/parser.gleam",
+            reason: "",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_diagnostics
+        |> map(get_diagnostic_message)
+        |> should
+        |> be_equal([
+          "add_exception for Lint.NoNestedCase in src/shop/parser.gleam has no reason: write why the rule does not hold in the file",
+        ])
+        |> or_fail_with("Expected the message of the missing reason")
+      }),
+      it("gives the message of an exception with a wrong path", fn() {
+        // Arrange
+        let root =
+          create_package_with("gives-the-message-of-an-exception-with-a-wro", [
+            #("src/shop/parser.gleam", join(get_nested_function("parse"), "\n")),
+          ])
+        let standards =
+          create_excepted_standards(root)
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "../parser.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_diagnostics
+        |> map(get_diagnostic_message)
+        |> should
+        |> be_equal([
+          "Lint.NoNestedCase: the path \"../parser.gleam\" of add_exception is not relative to the root of the package: give a path such as src/shop/parser.gleam, with no empty, . or .. part",
+        ])
+        |> or_fail_with("Expected the message of the wrong path")
+      }),
+      it("gives the message of a second exception for one rule and file", fn() {
+        // Arrange
+        let root =
+          create_package_with("gives-the-message-of-a-second-exception-for-", [
+            #("src/shop/parser.gleam", join(get_nested_function("parse"), "\n")),
+          ])
+        let standards =
+          create_excepted_standards(root)
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/parser.gleam",
+            reason: "a tool writes it",
+          )
+          |> add_exception(
+            "Lint.NoNestedCase",
+            file: "src/shop/parser.gleam",
+            reason: "again",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_diagnostics
+        |> map(get_diagnostic_message)
+        |> should
+        |> be_equal([
+          "add_exception repeats an exception for Lint.NoNestedCase in src/shop/parser.gleam: remove one of them",
+        ])
+        |> or_fail_with("Expected the message of the repeated exception")
+      }),
+      it("covers the problems of a text file", fn() {
+        // Arrange
+        let root =
+          create_package_with("covers-the-problems-of-a-text-file", [
+            #("notes.txt", "TODO: price\n"),
+          ])
+        let standards =
+          create_standards()
+          |> add_rule(create_word_rule())
+          |> set_root(root)
+          |> add_exception(
+            "Test.Word",
+            file: "notes.txt",
+            reason: "the notes are a list of work",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_problems
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected the word in notes.txt to be covered")
+      }),
+      it("lists the covered word of a text file with its reason", fn() {
+        // Arrange
+        let root =
+          create_package_with("lists-the-covered-word-of-a-text-file", [
+            #("notes.txt", "TODO: price\n"),
+          ])
+        let standards =
+          create_standards()
+          |> add_rule(create_word_rule())
+          |> set_root(root)
+          |> add_exception(
+            "Test.Word",
+            file: "notes.txt",
+            reason: "the notes are a list of work",
+          )
+
+        // Act
+        let run = run_standards(standards)
+
+        // Assert
+        run
+        |> get_exceptions
+        |> map(get_exception_reason)
+        |> should
+        |> be_equal(["the notes are a list of work"])
+        |> or_fail_with("Expected the word to be an exception with the reason")
+      }),
+      it(
+        "keeps the diagnostic of a file with an exception that does not parse",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("keeps-the-diagnostic-of-a-file-with-an-excep", [
+              #("src/broken.gleam", "pub fn broken( {\n"),
+            ])
+          let standards =
+            create_excepted_standards(root)
+            |> add_exception(
+              "Lint.NoNestedCase",
+              file: "src/broken.gleam",
+              reason: "a tool writes it",
+            )
+
+          // Act
+          let run = run_standards(standards)
+
+          // Assert
+          run
+          |> get_diagnostics
+          |> map(get_diagnostic_message)
+          |> should
+          |> be_equal(["could not parse: unexpected token \"{\""])
+          |> or_fail_with("Expected the parse error and no crash")
+        },
+      ),
+      it(
+        "shows the whole line of a file with no line break in an unused exception",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("shows-the-whole-line-of-a-file-with-no-line-", [
+              #("src/shop/grade.gleam", "pub fn grade() -> Int { 1 }"),
+            ])
+          let standards =
+            create_excepted_standards(root)
+            |> add_exception(
+              "Lint.NoNestedCase",
+              file: "src/shop/grade.gleam",
+              reason: "a tool writes it",
+            )
+
+          // Act
+          let run = run_standards(standards)
+
+          // Assert
+          run
+          |> get_problems
+          |> map(get_problem_code)
+          |> should
+          |> be_equal(["pub fn grade() -> Int { 1 }"])
+          |> or_fail_with("Expected the one line of the file")
+        },
+      ),
+      it(
+        "reports nothing for an exception for a file outside the paths of the run",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("reports-nothing-for-an-exception-for-a-file-", [
+              #(
+                "src/shop/grade.gleam",
+                join(get_nested_function("grade"), "\n"),
+              ),
+              #("src/shop/parser.gleam", "pub fn parse() -> Int { 1 }\n"),
+            ])
+          let standards =
+            create_excepted_standards(root)
+            |> add_rule(unimported_module_rule())
+            |> set_paths(["src/shop/grade.gleam"])
+            |> add_exception(
+              "Lint.NoNestedCase",
+              file: "src/shop/parser.gleam",
+              reason: "a tool writes it",
+            )
+
+          // Act
+          let run = run_standards(standards)
+
+          // Assert
+          run
+          |> get_problems
+          |> filter(is_unused_problem)
+          |> should
+          |> be_equal([])
+          |> or_fail_with(
+            "Expected no unused exception for a file that the run does not check",
+          )
+        },
+      ),
     ]),
   ])
 }
