@@ -1,5 +1,6 @@
 //// The files of the standards that a full run writes: the file of
-//// `set_document`, the file of `set_short_document`, and the template of a
+//// `set_document`, the section for agents in the file of
+//// `set_agent_document`, and the template of a
 //// pull request when it holds the checklist. The run writes
 //// only the part between the markers, and only when its text changed.
 
@@ -8,10 +9,13 @@ import dream_quality/internal/checklist/checklist_place.{get_template_path}
 import dream_quality/internal/checklist/checklist_text.{
   create_template_part, get_items,
 }
+import dream_quality/internal/document/agent_place.{
+  get_check_command, get_package_name,
+}
 import dream_quality/internal/document/standards_document.{
-  type MarkerError, MarkersOutOfOrder, NoMarkers, TwoMarkers,
-  create_document_part, create_marked_file, create_short_part, end_marker,
-  replace_part, start_marker,
+  type MarkerError, type Markers, MarkersOutOfOrder, NoMarkers, TwoMarkers,
+  create_agent_markers, create_agent_part, create_document_part,
+  create_marked_file, document_markers, replace_part,
 }
 import dream_quality/internal/files/line_ends.{is_same_text}
 import dream_quality/internal/files/root_paths.{get_folder, join_root}
@@ -29,12 +33,12 @@ import simplifile.{
 /// One file of the standards: its path from the root, the part that the
 /// rules give it, and whether the run writes it or only compares.
 type Document {
-  Document(path: String, part: String, writes: Bool)
+  Document(path: String, part: String, markers: Markers, writes: Bool)
 }
 
 /// Writes each file of the standards whose part changed, under `root`.
 ///
-/// Returns the state of each file, in the order full, short, template, and a
+/// Returns the state of each file, in the order full, agents, template, and a
 /// diagnostic for each file that the run could not write. A file that does
 /// not exist is made with the markers. A file with no markers, or with
 /// markers in a wrong place, is not changed.
@@ -66,24 +70,9 @@ fn update_documents(
   let rules = standards.get_rules(standards)
   let written =
     [
-      create_document(
-        standards.get_document(standards),
-        rules:,
-        create_part: create_document_part,
-        writes:,
-      ),
-      create_document(
-        standards.get_short_document(standards),
-        rules:,
-        create_part: create_short_part,
-        writes:,
-      ),
-      create_document(
-        get_template_path(standards),
-        rules: get_items(rules),
-        create_part: create_template_part,
-        writes:,
-      ),
+      create_full_document(standards, rules:, writes:),
+      create_agent_document(standards, rules:, root:, writes:),
+      create_template_document(standards, rules:, writes:),
     ]
     |> values
     |> map(write_document(_, root))
@@ -108,14 +97,62 @@ fn get_diagnostic(
   }
 }
 
-fn create_document(
-  path: Option(String),
+fn create_full_document(
+  standards: Standards,
   rules rules: List(Rule),
-  create_part create_part: fn(List(Rule)) -> String,
   writes writes: Bool,
 ) -> Option(Document) {
-  case path {
-    Some(path) -> Some(Document(path:, part: create_part(rules), writes:))
+  case standards.get_document(standards) {
+    Some(path) ->
+      Some(Document(
+        path:,
+        part: create_document_part(rules),
+        markers: document_markers,
+        writes:,
+      ))
+    None -> None
+  }
+}
+
+/// The section of this package in the file for agents, which other
+/// packages of the repository can share.
+fn create_agent_document(
+  standards: Standards,
+  rules rules: List(Rule),
+  root root: String,
+  writes writes: Bool,
+) -> Option(Document) {
+  case standards.get_agent_document(standards) {
+    Some(path) -> {
+      let package = get_package_name(root)
+      Some(Document(
+        path:,
+        part: create_agent_part(
+          rules,
+          package:,
+          command: get_check_command(root, path:),
+        ),
+        markers: create_agent_markers(package),
+        writes:,
+      ))
+    }
+    None -> None
+  }
+}
+
+fn create_template_document(
+  standards: Standards,
+  rules rules: List(Rule),
+  writes writes: Bool,
+) -> Option(Document) {
+  case get_template_path(standards) {
+    Some(path) ->
+      Some(Document(
+        path:,
+        part: create_template_part(get_items(rules)),
+        markers: document_markers,
+        writes:,
+      ))
     None -> None
   }
 }
@@ -134,7 +171,11 @@ fn write_at(
   case read(full_path) {
     Ok(text) -> update_text(document, text:, full_path:)
     Error(Enoent) ->
-      save_text(document, text: create_marked_file(document.part), full_path:)
+      save_text(
+        document,
+        text: create_marked_file(document.part, markers: document.markers),
+        full_path:,
+      )
     Error(error) -> Error(create_file_diagnostic(document, error))
   }
 }
@@ -144,7 +185,7 @@ fn update_text(
   text text: String,
   full_path full_path: String,
 ) -> Result(DocumentState, Diagnostic) {
-  case replace_part(text, document.part) {
+  case replace_part(text, document.part, markers: document.markers) {
     Ok(new) -> save_changed_text(document, text:, new:, full_path:)
     Error(error) -> Error(create_marker_diagnostic(document, error))
   }
@@ -214,28 +255,28 @@ fn create_marker_diagnostic(
   Diagnostic(
     path: document.path,
     place: None,
-    message: get_marker_message(error),
+    message: get_marker_message(error, document.markers),
   )
 }
 
-fn get_marker_message(error: MarkerError) -> String {
+fn get_marker_message(error: MarkerError, markers: Markers) -> String {
   case error {
     NoMarkers ->
       "this file does not have both markers, so the run did not change it: add the line "
-      <> start_marker
+      <> markers.start
       <> " and, after it, the line "
-      <> end_marker
+      <> markers.end
       <> " where the text of the rules goes"
     TwoMarkers ->
       "this file has more than one start marker or end marker, so the run did not change it: keep one "
-      <> start_marker
+      <> markers.start
       <> " and one "
-      <> end_marker
+      <> markers.end
     MarkersOutOfOrder ->
       "this file has "
-      <> end_marker
+      <> markers.end
       <> " before "
-      <> start_marker
+      <> markers.start
       <> ", so the run did not change it: put the start marker first"
   }
 }

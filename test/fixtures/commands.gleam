@@ -12,7 +12,7 @@ import dream_quality/command.{run_command, run_standards}
 import dream_quality/reporter.{type Reporter, create_reporter}
 import dream_quality/rules/api.{no_hidden_type, no_text_error, shared_error}
 import dream_quality/rules/code.{
-  few_parameters, no_error_discard, no_nested_case,
+  few_parameters, no_error_discard, no_nested_case, no_panic,
 }
 import dream_quality/rules/imports.{allowed_dependencies}
 import dream_quality/rules/modules.{
@@ -21,9 +21,9 @@ import dream_quality/rules/modules.{
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
-  type Standards, AtEachCommit, add_exception, add_package, add_reporter,
-  add_rule, create_standards, set_base_branch, set_checklist_moment,
-  set_checklist_template, set_document, set_root, set_short_document,
+  type ChecklistMoment, type Standards, AtEachCommit, add_exception, add_package,
+  add_reporter, add_rule, create_standards, set_agent_document, set_base_branch,
+  set_checklist_moment, set_checklist_template, set_document, set_root,
 }
 import dream_test/vm.{
   type VmError, type VmOutcome, arguments, directory, environment, format_error,
@@ -103,12 +103,16 @@ pub type TestStandards {
   /// The standards of the kitchen-sink package.
   KitchenSinkStandards
   /// The standards of the snippet `documented_standards`, which write
-  /// `STANDARDS.md` and `STANDARDS_SHORT.md` in the package at `root`.
+  /// `STANDARDS.md` and `AGENTS.md` in the package at `root`.
   DocumentedStandards(root: String)
-  /// Standards that write `STANDARDS.md` and `STANDARDS_SHORT.md` in the
+  /// Standards that write `STANDARDS.md` and `AGENTS.md` in the
   /// package at `root`, with a group of one rule, a setting with an empty
   /// list, and no rule that is off.
   PlainDocumentedStandards(root: String)
+  /// Standards that keep the section for agents of the package at `root`
+  /// in the file at `path`, with a rule that the tool checks, a rule that
+  /// a reader checks, a rule that is off, and the checklist at `moment`.
+  AgentStandards(root: String, path: String, moment: ChecklistMoment)
   /// The standards of the snippet `baseline_standards`, with the baseline
   /// in `standards_baseline` of the package at `root`.
   BaselineStandards(root: String)
@@ -431,7 +435,15 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> add_rule(allowed_dependencies([]))
       |> add_rule(no_error_discard() |> set_name("Errors.Discard"))
       |> set_document("STANDARDS.md")
-      |> set_short_document("STANDARDS_SHORT.md")
+      |> set_agent_document("AGENTS.md")
+      |> set_root(root)
+    AgentStandards(root:, path:, moment:) ->
+      create_standards()
+      |> add_rule(no_nested_case(max_depth: 1))
+      |> add_rule(comments_are_true())
+      |> add_rule(no_panic() |> set_severity(Off))
+      |> set_checklist_moment(moment)
+      |> set_agent_document(path)
       |> set_root(root)
     OurStandards -> get_standards()
     RulesStandards(rules:) ->

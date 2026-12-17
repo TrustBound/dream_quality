@@ -1,17 +1,19 @@
 //// The files of the standards that a full run writes from the rules:
-//// `STANDARDS.md` and `STANDARDS_SHORT.md`, between their markers.
+//// `STANDARDS.md` and `AGENTS.md`, between their markers.
 
 import dream_quality/command.{run_standards}
+import dream_quality/standards.{AtEachCommit, InPullRequest}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
-  DocumentedStandards, PlainDocumentedStandards, run_in_vm,
+  AgentStandards, DocumentedStandards, PlainDocumentedStandards, run_in_vm,
 }
 import fixtures/init_folders.{
   read_output, read_text, set_read_only, set_windows_line_ends,
 }
 import fixtures/packages.{create_package_with}
+import gleam/string.{split_once}
 import simplifile.{is_file}
 import snippets/rules/documented_standards.{get_documented_standards}
 
@@ -42,10 +44,10 @@ pub fn tests() -> TestSuite {
         )
       }),
 
-      it("makes STANDARDS_SHORT.md with one line for each rule", fn() {
+      it("makes AGENTS.md with a line for each rule that the tool checks", fn() {
         // Arrange
         let root =
-          create_package_with("doc-short", [
+          create_package_with("doc-agents", [
             #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
             #(
               "test/shop_test.gleam",
@@ -55,15 +57,13 @@ pub fn tests() -> TestSuite {
 
         // Act
         let _ = run_in_vm(arguments: [], standards: DocumentedStandards(root:))
-        let written = read_text(root <> "/STANDARDS_SHORT.md")
+        let written = read_text(root <> "/AGENTS.md")
 
         // Assert
         written
         |> should
-        |> be_equal(read_text("test/snippets/output/standards_short.md"))
-        |> or_fail_with(
-          "Expected the text of test/snippets/output/standards_short.md",
-        )
+        |> be_equal(read_text("test/snippets/output/agents.md"))
+        |> or_fail_with("Expected the text of test/snippets/output/agents.md")
       }),
 
       it("keeps the text of the team around the markers, byte for byte", fn() {
@@ -138,7 +138,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "Off: Lint.NoPanic\nNo problems. STANDARDS.md is up to date. STANDARDS_SHORT.md is up to date.",
+          "Off: Lint.NoPanic\nNo problems. STANDARDS.md is up to date. AGENTS.md is up to date.",
         )
         |> or_fail_with("Expected both files to be up to date")
       }),
@@ -158,7 +158,7 @@ pub fn tests() -> TestSuite {
           let _ =
             run_in_vm(arguments: [], standards: DocumentedStandards(root:))
           set_windows_line_ends(root <> "/STANDARDS.md")
-          set_windows_line_ends(root <> "/STANDARDS_SHORT.md")
+          set_windows_line_ends(root <> "/AGENTS.md")
 
           // Act
           let outcome =
@@ -168,7 +168,7 @@ pub fn tests() -> TestSuite {
           outcome.output
           |> should
           |> be_equal(
-            "Off: Lint.NoPanic\nNo problems. STANDARDS.md is up to date. STANDARDS_SHORT.md is up to date.",
+            "Off: Lint.NoPanic\nNo problems. STANDARDS.md is up to date. AGENTS.md is up to date.",
           )
           |> or_fail_with("Expected both files to be up to date")
         },
@@ -188,16 +188,16 @@ pub fn tests() -> TestSuite {
           let _ =
             run_in_vm(arguments: [], standards: DocumentedStandards(root:))
           set_windows_line_ends(root <> "/STANDARDS.md")
-          set_windows_line_ends(root <> "/STANDARDS_SHORT.md")
+          set_windows_line_ends(root <> "/AGENTS.md")
 
-          let before = read_text(root <> "/STANDARDS_SHORT.md")
+          let before = read_text(root <> "/AGENTS.md")
 
           // Act
           let _ =
             run_in_vm(arguments: [], standards: DocumentedStandards(root:))
 
           // Assert
-          read_text(root <> "/STANDARDS_SHORT.md")
+          read_text(root <> "/AGENTS.md")
           |> should
           |> be_equal(before)
           |> or_fail_with("Expected the file to keep its line ends")
@@ -226,7 +226,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "Off: Lint.NoPanic\nNo problems. STANDARDS.md was updated. STANDARDS_SHORT.md was updated.",
+          "Off: Lint.NoPanic\nNo problems. STANDARDS.md was updated. AGENTS.md was updated.",
         )
         |> or_fail_with("Expected the changed file to be written")
       }),
@@ -273,7 +273,7 @@ pub fn tests() -> TestSuite {
           // Act
           let _ =
             run_in_vm(arguments: [], standards: PlainDocumentedStandards(root:))
-          let written = read_text(root <> "/STANDARDS_SHORT.md")
+          let written = read_text(root <> "/AGENTS.md")
 
           // Assert
           written
@@ -307,7 +307,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(#(
           2,
-          "STANDARDS.md: this file does not have both markers, so the run did not change it: add the line <!-- dream_quality:start --> and, after it, the line <!-- dream_quality:end --> where the text of the rules goes\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+          "STANDARDS.md: this file does not have both markers, so the run did not change it: add the line <!-- dream_quality:start --> and, after it, the line <!-- dream_quality:end --> where the text of the rules goes\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
         ))
         |> or_fail_with("Expected the two lines to add")
       }),
@@ -358,7 +358,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "STANDARDS.md: this file has more than one start marker or end marker, so the run did not change it: keep one <!-- dream_quality:start --> and one <!-- dream_quality:end -->\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+          "STANDARDS.md: this file has more than one start marker or end marker, so the run did not change it: keep one <!-- dream_quality:start --> and one <!-- dream_quality:end -->\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
         )
         |> or_fail_with("Expected the markers to be named")
       }),
@@ -386,7 +386,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "STANDARDS.md: this file has <!-- dream_quality:end --> before <!-- dream_quality:start -->, so the run did not change it: put the start marker first\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+          "STANDARDS.md: this file has <!-- dream_quality:end --> before <!-- dream_quality:start -->, so the run did not change it: put the start marker first\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
         )
         |> or_fail_with("Expected the order to be named")
       }),
@@ -415,7 +415,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "STANDARDS.md: the run cannot write this file: Permission denied\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+          "STANDARDS.md: the run cannot write this file: Permission denied\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
         )
         |> or_fail_with("Expected the error of the file")
       }),
@@ -439,7 +439,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "STANDARDS.md: this file does not have both markers, so the run did not change it: add the line <!-- dream_quality:start --> and, after it, the line <!-- dream_quality:end --> where the text of the rules goes\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+          "STANDARDS.md: this file does not have both markers, so the run did not change it: add the line <!-- dream_quality:start --> and, after it, the line <!-- dream_quality:end --> where the text of the rules goes\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
         )
         |> or_fail_with("Expected the two lines to add")
       }),
@@ -466,7 +466,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "STANDARDS.md: this file has more than one start marker or end marker, so the run did not change it: keep one <!-- dream_quality:start --> and one <!-- dream_quality:end -->\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+          "STANDARDS.md: this file has more than one start marker or end marker, so the run did not change it: keep one <!-- dream_quality:start --> and one <!-- dream_quality:end -->\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
         )
         |> or_fail_with("Expected the markers to be named")
       }),
@@ -490,7 +490,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "STANDARDS.md: the run cannot write this file: Is a directory\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. STANDARDS_SHORT.md was updated.",
+          "STANDARDS.md: the run cannot write this file: Is a directory\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
         )
         |> or_fail_with("Expected the error of the file")
       }),
@@ -589,5 +589,250 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected no STANDARDS.md")
       }),
     ]),
+    group("the section for agents", [
+      it(
+        "writes the rules of the tool, then the checks of a reader with their steps, and no rule that is off",
+        fn() {
+          // Arrange
+          let root = create_package_with("agents-read", shop_files)
+
+          // Act
+          let _ =
+            run_in_vm(
+              arguments: [],
+              standards: AgentStandards(
+                root:,
+                path: "AGENTS.md",
+                moment: AtEachCommit,
+              ),
+            )
+          let written = read_text(root <> "/AGENTS.md")
+
+          // Assert
+          written
+          |> should
+          |> be_equal(
+            "<!-- dream_quality:agents:start agents-read -->\n\n"
+            <> create_section(
+              package: "agents-read",
+              command: "gleam run -m our_standards",
+              end: "",
+            )
+            <> "\n\n<!-- dream_quality:agents:end agents-read -->\n",
+          )
+          |> or_fail_with("Expected the section of agents-read")
+        },
+      ),
+
+      it(
+        "says to tick the boxes in place of the rules of the boxes, when the checklist is in the pull request",
+        fn() {
+          // Arrange
+          let root = create_package_with("agents-boxes", shop_files)
+
+          // Act
+          let _ =
+            run_in_vm(
+              arguments: [],
+              standards: AgentStandards(
+                root:,
+                path: "AGENTS.md",
+                moment: InPullRequest,
+              ),
+            )
+          let written = read_text(root <> "/AGENTS.md")
+
+          // Assert
+          written
+          |> should
+          |> be_equal(
+            "<!-- dream_quality:agents:start agents-boxes -->\n\n"
+            <> create_section(
+              package: "agents-boxes",
+              command: "gleam run -m our_standards",
+              end: "\n\nThe pull request has a box for each check of the second list. Tick each box after you do its check.",
+            )
+            <> "\n\n<!-- dream_quality:agents:end agents-boxes -->\n",
+          )
+          |> or_fail_with("Expected one line for the boxes, and no box rule")
+        },
+      ),
+
+      it(
+        "changes only the section of its package in a file that two packages share, byte for byte",
+        fn() {
+          // Arrange
+          let repository =
+            create_package_with("agents-two", [
+              #("shop/gleam.toml", "name = \"shop\"\n"),
+              #("shop/src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+              #("store/gleam.toml", "name = \"store\"\n"),
+              #(
+                "store/src/store.gleam",
+                "pub fn get_count() -> Int {\n  2\n}\n",
+              ),
+              #("AGENTS.md", shared_before),
+            ])
+
+          // Act
+          let _ =
+            run_in_vm(
+              arguments: [],
+              standards: AgentStandards(
+                root: repository <> "/shop",
+                path: "../AGENTS.md",
+                moment: AtEachCommit,
+              ),
+            )
+          let after_shop = read_text(repository <> "/AGENTS.md")
+          let _ =
+            run_in_vm(
+              arguments: [],
+              standards: AgentStandards(
+                root: repository <> "/store",
+                path: "../AGENTS.md",
+                moment: AtEachCommit,
+              ),
+            )
+          let after_store = read_text(repository <> "/AGENTS.md")
+
+          // Assert
+          #(after_shop, after_store)
+          |> should
+          |> be_equal(#(
+            "# Team\r\nÜnïcode ✓\n<!-- dream_quality:agents:start shop -->\n\n"
+              <> shop_section
+              <> "\n\n<!-- dream_quality:agents:end shop -->\nBetween\r\n<!-- dream_quality:agents:start store -->\nold store\n<!-- dream_quality:agents:end store -->\nEnd\n",
+            "# Team\r\nÜnïcode ✓\n<!-- dream_quality:agents:start shop -->\n\n"
+              <> shop_section
+              <> "\n\n<!-- dream_quality:agents:end shop -->\nBetween\r\n<!-- dream_quality:agents:start store -->\n\n"
+              <> create_section(
+              package: "store",
+              command: "cd store && gleam run -m our_standards",
+              end: "",
+            )
+              <> "\n\n<!-- dream_quality:agents:end store -->\nEnd\n",
+          ))
+          |> or_fail_with("Expected each run to change only its own section")
+        },
+      ),
+
+      it(
+        "stops with the two lines of its package for a file with only the markers of another package",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("agents-other", [
+              #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+              #("AGENTS.md", other_markers),
+            ])
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: [],
+              standards: AgentStandards(
+                root:,
+                path: "AGENTS.md",
+                moment: AtEachCommit,
+              ),
+            )
+          let kept = read_text(root <> "/AGENTS.md")
+
+          // Assert
+          #(outcome.exit_code, outcome.output, kept)
+          |> should
+          |> be_equal(#(
+            2,
+            "AGENTS.md: this file does not have both markers, so the run did not change it: add the line <!-- dream_quality:agents:start agents-other --> and, after it, the line <!-- dream_quality:agents:end agents-other --> where the text of the rules goes\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+            other_markers,
+          ))
+          |> or_fail_with(
+            "Expected the two lines of agents-other, and the file as it was",
+          )
+        },
+      ),
+
+      it("fails check when the section of its package is out of date", fn() {
+        // Arrange
+        let root =
+          create_package_with("agents-check", [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #(
+              "AGENTS.md",
+              "<!-- dream_quality:agents:start agents-check -->\nold\n<!-- dream_quality:agents:end agents-check -->\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check"],
+            standards: AgentStandards(
+              root:,
+              path: "AGENTS.md",
+              moment: AtEachCommit,
+            ),
+          )
+
+        // Assert
+        #(outcome.exit_code, read_text(root <> "/AGENTS.md"))
+        |> should
+        |> be_equal(#(
+          1,
+          "<!-- dream_quality:agents:start agents-check -->\nold\n<!-- dream_quality:agents:end agents-check -->\n",
+        ))
+        |> or_fail_with("Expected exit code 1, and the file as it was")
+      }),
+    ]),
   ])
+}
+
+const shop_files = [
+  #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+]
+
+const shared_before =
+  "# Team\r\nÜnïcode ✓\n<!-- dream_quality:agents:start shop -->\nold shop\n<!-- dream_quality:agents:end shop -->\nBetween\r\n<!-- dream_quality:agents:start store -->\nold store\n<!-- dream_quality:agents:end store -->\nEnd\n"
+
+const other_markers =
+  "# Ours\n<!-- dream_quality:agents:start store -->\n<!-- dream_quality:agents:end store -->\n"
+
+const shop_section =
+  "Follow these rules in each change to the package `shop`. `cd shop && gleam run -m our_standards` checks the first list.
+
+- `Exceptions.NoReason`: A nolint comment gives its reason after --.
+- `Exceptions.UnknownRule`: A nolint comment names a rule of the run.
+- `Exceptions.Repeated`: A nolint comment does not repeat another for the same rule and line.
+- `Exceptions.Unused`: A nolint comment covers a problem of its rule.
+- `Lint.NoNestedCase`: Factor a nested case into a helper. `max_depth` is `1`.
+
+No tool checks these rules. Do each check before you commit.
+- `Docs.CommentsAreTrue`: Comments say what the code does Only in `src/**`.
+  1. Open each function that you changed, and read its comment next to its body.
+  2. For each thing that the comment states, find the line that does it.
+  - Good: Each statement has a line that does it.
+  - If not: Correct the comment. If the code is wrong, correct the code."
+
+/// The section of the standards `AgentStandards` for a package, with the
+/// command that checks it, and `end` after the second list.
+fn create_section(
+  package package: String,
+  command command: String,
+  end end: String,
+) -> String {
+  "Follow these rules in each change to the package `"
+  <> package
+  <> "`. `"
+  <> command
+  <> "` checks the first list."
+  <> drop_first_line(shop_section)
+  <> end
+}
+
+fn drop_first_line(text: String) -> String {
+  case split_once(text, "\n") {
+    Ok(#(_first, rest)) -> "\n" <> rest
+    Error(Nil) -> ""
+  }
 }

@@ -211,7 +211,7 @@ fn get_problem_path(problem: Problem) -> String {
 
 ## The files of the standards
 
-A full run writes the rules into a Markdown file, such as `STANDARDS.md`, for people and agents to read before they write code. Name the file with `set_document`. A second file with one line for each rule is for an agent that reads it before each task. Name it with `set_short_document`. Both are optional.
+A full run writes the rules into a Markdown file, such as `STANDARDS.md`, for people to read before they write code. Name the file with `set_document`. A full run also keeps a section for agents up to date in a file that you name with `set_agent_document`, such as `AGENTS.md`. The section holds all that an agent must follow, and names no other file. Both are optional. `init` names both.
 
 ### Standards that write both files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/documented_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -223,11 +223,11 @@ import dream_quality.{
 import dream_quality/rules/code.{few_parameters, no_nested_case, no_panic}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
-  type Standards, add_rule, create_standards, set_document, set_root,
-  set_short_document,
+  type Standards, add_rule, create_standards, set_agent_document, set_document,
+  set_root,
 }
 
-/// The standards of a shop that write STANDARDS.md and STANDARDS_SHORT.md
+/// The standards of a shop that write STANDARDS.md and AGENTS.md
 /// at each full run in the package at `root`.
 pub fn get_documented_standards(root: String) -> Standards {
   create_standards()
@@ -257,7 +257,7 @@ pub fn get_documented_standards(root: String) -> Standards {
   )
   |> add_rule(no_panic() |> set_severity(Off))
   |> set_document("STANDARDS.md")
-  |> set_short_document("STANDARDS_SHORT.md")
+  |> set_agent_document("AGENTS.md")
   |> set_root(root)
 }
 ```
@@ -266,30 +266,32 @@ pub fn get_documented_standards(root: String) -> Standards {
 
 ```text
 Off: Lint.NoPanic
-No problems. STANDARDS.md was updated. STANDARDS_SHORT.md was updated.
+No problems. STANDARDS.md was updated. AGENTS.md was updated.
 ```
 
-### The short file that the run writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/standards_short.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The section for agents that the run writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/agents.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```markdown
-<!-- dream_quality:start -->
+<!-- dream_quality:agents:start doc-agents -->
+
+Follow these rules in each change to the package `doc-agents`. `gleam run -m our_standards` checks the first list.
 
 - `Exceptions.NoReason`: A nolint comment gives its reason after --.
 - `Exceptions.UnknownRule`: A nolint comment names a rule of the run.
 - `Exceptions.Repeated`: A nolint comment does not repeat another for the same rule and line.
 - `Exceptions.Unused`: A nolint comment covers a problem of its rule.
-- `Lint.NoNestedCase`: Factor a nested case into a helper.
-- `Functions.FewParameters`: A function with many parameters labels them, or takes a record. A problem is a warning.
-- `Functions.FewParametersInTests`: A function with many parameters labels them, or takes a record.
+- `Lint.NoNestedCase`: Factor a nested case into a helper. `max_depth` is `1`.
+- `Functions.FewParameters`: A function with many parameters labels them, or takes a record. `max_unlabelled` is `2`. Not in `test/**`. A problem is a warning.
+- `Functions.FewParametersInTests`: A function with many parameters labels them, or takes a record. `max_unlabelled` is `4`. Only in `test/**`.
 
-This repository does not ask for these: `Lint.NoPanic`.
-
-<!-- dream_quality:end -->
+<!-- dream_quality:agents:end doc-agents -->
 ```
 
-- **The run writes only between two lines:** `<!-- dream_quality:start -->` and `<!-- dream_quality:end -->`. Your own text before and after them stays, byte for byte. `init` writes a `STANDARDS.md` with both lines.
+- **The run writes only between two lines:** `<!-- dream_quality:start -->` and `<!-- dream_quality:end -->` in `STANDARDS.md`, and `<!-- dream_quality:agents:start NAME -->` and `<!-- dream_quality:agents:end NAME -->` in `AGENTS.md`, with the name of the package from its `gleam.toml`. Your own text before and after them stays, byte for byte. `init` writes a `STANDARDS.md` and an `AGENTS.md` with their lines. When `AGENTS.md` is there already, `init` does not change it, and prints the two lines to add.
+- **The section for agents** starts with what to do and the command that checks the rules. Then it has one line for each rule that the tool checks, with its settings and its files, and then each rule that no tool checks, with its steps, what is good and what to do if not. A rule that is off is not in it. When the checklist is in the pull request, one line says to tick each box, in place of the two rules of the boxes.
+- **Packages can share one file for agents.** `AGENTS.md` is often at the top of a repository, so the path can leave the package, such as `../AGENTS.md`. Each package keeps a section of its own, between markers with its name, and a run changes only that section. The command in the section starts with `cd` to the package when the file is in another folder.
 - **A file that is not there** is made with the two lines and the rules.
-- **A file with no markers stops the run** with exit code 2, and the file stays as it is. The message names the two lines to add. Two start markers, or an end marker before the start marker, stop the run in the same way.
+- **A file with no markers stops the run** with exit code 2, also when `check` compares it, and the file stays as it is. The message names the two lines to add. Two start markers, or an end marker before the start marker, stop the run in the same way.
 - **The full file** has a `##` heading for each group of rules, such as `Lint`, in the order in which the standards first name it. Each rule has a `###` heading, its description, its why, its examples, how it runs and its link. An example with a code fence in it gets a longer fence. The rules that are off are a list at the end. [The full file of the example](https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/standards.md) shows all of these.
 - **The text comes from the rules, not from the code.** So two runs give the same bytes, also when the code has problems. The run writes a file only when its text changed, and says "is up to date" when it did not. Line ends do not count: a file that Git on Windows wrote with `\r\n` is up to date when its text is the same.
 - **The template of a pull request** holds the checklist when a rule is checked by a reader, with the same two markers. See [Write an item of the checklist](writing-rules.md#write-an-item-of-the-checklist). The folder of a new template is made too.

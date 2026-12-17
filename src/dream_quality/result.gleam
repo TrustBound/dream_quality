@@ -2011,12 +2011,12 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 /// }
 /// import gleam/list.{map}
 ///
-/// /// A run that wrote STANDARDS.md, and found STANDARDS_SHORT.md up to date.
+/// /// A run that wrote STANDARDS.md, and found AGENTS.md up to date.
 /// pub fn create_written_run() -> RunResult {
 ///   create_run_result(rules: [], problems: [], diagnostics: [])
 ///   |> set_document_states([
 ///     DocumentWritten(path: "STANDARDS.md"),
-///     DocumentUpToDate(path: "STANDARDS_SHORT.md"),
+///     DocumentUpToDate(path: "AGENTS.md"),
 ///   ])
 /// }
 ///
@@ -2059,12 +2059,12 @@ pub fn set_document_states(
 /// }
 /// import gleam/list.{map}
 ///
-/// /// A run that wrote STANDARDS.md, and found STANDARDS_SHORT.md up to date.
+/// /// A run that wrote STANDARDS.md, and found AGENTS.md up to date.
 /// pub fn create_written_run() -> RunResult {
 ///   create_run_result(rules: [], problems: [], diagnostics: [])
 ///   |> set_document_states([
 ///     DocumentWritten(path: "STANDARDS.md"),
-///     DocumentUpToDate(path: "STANDARDS_SHORT.md"),
+///     DocumentUpToDate(path: "AGENTS.md"),
 ///   ])
 /// }
 ///

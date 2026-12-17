@@ -32,7 +32,7 @@ pub opaque type Standards {
     root: String,
     file_exceptions: List(FileException),
     document: Option(String),
-    short_document: Option(String),
+    agent_document: Option(String),
     baseline: Option(String),
     base_branch: String,
     checklist_moment: ChecklistMoment,
@@ -118,7 +118,7 @@ pub fn create_standards() -> Standards {
     root: ".",
     file_exceptions: [],
     document: None,
-    short_document: None,
+    agent_document: None,
     baseline: None,
     base_branch: "main",
     checklist_moment: InPullRequest,
@@ -655,7 +655,7 @@ pub fn get_packages(standards: Standards) -> List(RulePackage) {
 /// ```gleam
 /// import dream_quality/command.{run_command}
 /// import dream_quality/standards.{
-///   create_standards, set_document, set_exclude, set_root,
+///   create_standards, set_agent_document, set_document, set_exclude, set_root,
 /// }
 ///
 /// pub fn main() -> Nil {
@@ -663,6 +663,7 @@ pub fn get_packages(standards: Standards) -> List(RulePackage) {
 ///   |> set_root("..")
 ///   |> set_exclude(["standards/**"])
 ///   |> set_document("STANDARDS.md")
+///   |> set_agent_document("AGENTS.md")
 ///   |> run_command
 /// }
 /// ```
@@ -705,19 +706,20 @@ pub fn get_root(standards: Standards) -> String {
 ///
 /// ```gleam
 /// import dream_quality/standards.{
-///   create_standards, get_document, get_short_document, set_document,
-///   set_short_document,
+///   create_standards, get_agent_document, get_document, set_agent_document,
+///   set_document,
 /// }
 /// import gleam/option.{type Option}
 ///
-/// /// The files that a full run writes from the rules: the full text and the
-/// /// short text, as `#(Some("STANDARDS.md"), Some("STANDARDS_SHORT.md"))`.
+/// /// The files that a full run keeps up to date from the rules: the full text
+/// /// for people, and the file with the section for agents, as
+/// /// `#(Some("STANDARDS.md"), Some("AGENTS.md"))`.
 /// pub fn get_document_files() -> #(Option(String), Option(String)) {
 ///   let standards =
 ///     create_standards()
 ///     |> set_document("STANDARDS.md")
-///     |> set_short_document("STANDARDS_SHORT.md")
-///   #(get_document(standards), get_short_document(standards))
+///     |> set_agent_document("AGENTS.md")
+///   #(get_document(standards), get_agent_document(standards))
 /// }
 /// ```
 pub fn set_document(standards: Standards, path: String) -> Standards {
@@ -732,80 +734,90 @@ pub fn set_document(standards: Standards, path: String) -> Standards {
 ///
 /// ```gleam
 /// import dream_quality/standards.{
-///   create_standards, get_document, get_short_document, set_document,
-///   set_short_document,
+///   create_standards, get_agent_document, get_document, set_agent_document,
+///   set_document,
 /// }
 /// import gleam/option.{type Option}
 ///
-/// /// The files that a full run writes from the rules: the full text and the
-/// /// short text, as `#(Some("STANDARDS.md"), Some("STANDARDS_SHORT.md"))`.
+/// /// The files that a full run keeps up to date from the rules: the full text
+/// /// for people, and the file with the section for agents, as
+/// /// `#(Some("STANDARDS.md"), Some("AGENTS.md"))`.
 /// pub fn get_document_files() -> #(Option(String), Option(String)) {
 ///   let standards =
 ///     create_standards()
 ///     |> set_document("STANDARDS.md")
-///     |> set_short_document("STANDARDS_SHORT.md")
-///   #(get_document(standards), get_short_document(standards))
+///     |> set_agent_document("AGENTS.md")
+///   #(get_document(standards), get_agent_document(standards))
 /// }
 /// ```
 pub fn get_document(standards: Standards) -> Option(String) {
   standards.document
 }
 
-/// Sets a second file that a full run writes from the rules, with one line
-/// for each rule, such as `STANDARDS_SHORT.md`. An agent can read it
-/// before each task, in place of the full text.
+/// Sets the file that holds the section for agents, such as `AGENTS.md`.
+/// A full run keeps the section up to date between the lines
+/// `<!-- dream_quality:agents:start -->` and
+/// `<!-- dream_quality:agents:end -->`: one line for each rule that the tool
+/// checks, and each rule that a reader checks, with its steps, what is good
+/// and what to do if not. All that an agent must follow is in the section,
+/// so the section names no other file.
 ///
-/// Returns the standards with the file. It has the same markers and the
-/// same rules for writing as the file of `set_document`.
+/// Returns the standards with the file. The text of the file outside the
+/// markers stays the same, byte for byte. A file with no markers is not
+/// changed: the run stops with exit code 2 and says which two lines to add.
+/// A file that does not exist is made with the markers. `check` fails when
+/// the section is not up to date.
 ///
 /// ### Name the files of the standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_documents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/standards.{
-///   create_standards, get_document, get_short_document, set_document,
-///   set_short_document,
+///   create_standards, get_agent_document, get_document, set_agent_document,
+///   set_document,
 /// }
 /// import gleam/option.{type Option}
 ///
-/// /// The files that a full run writes from the rules: the full text and the
-/// /// short text, as `#(Some("STANDARDS.md"), Some("STANDARDS_SHORT.md"))`.
+/// /// The files that a full run keeps up to date from the rules: the full text
+/// /// for people, and the file with the section for agents, as
+/// /// `#(Some("STANDARDS.md"), Some("AGENTS.md"))`.
 /// pub fn get_document_files() -> #(Option(String), Option(String)) {
 ///   let standards =
 ///     create_standards()
 ///     |> set_document("STANDARDS.md")
-///     |> set_short_document("STANDARDS_SHORT.md")
-///   #(get_document(standards), get_short_document(standards))
+///     |> set_agent_document("AGENTS.md")
+///   #(get_document(standards), get_agent_document(standards))
 /// }
 /// ```
-pub fn set_short_document(standards: Standards, path: String) -> Standards {
-  Standards(..standards, short_document: Some(path))
+pub fn set_agent_document(standards: Standards, path: String) -> Standards {
+  Standards(..standards, agent_document: Some(path))
 }
 
-/// Gets the file with one line for each rule that a full run writes.
+/// Gets the file that holds the section for agents.
 ///
-/// Returns the path that `set_short_document` got, or `None`.
+/// Returns the path that `set_agent_document` got, or `None`.
 ///
 /// ### Name the files of the standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_documents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/standards.{
-///   create_standards, get_document, get_short_document, set_document,
-///   set_short_document,
+///   create_standards, get_agent_document, get_document, set_agent_document,
+///   set_document,
 /// }
 /// import gleam/option.{type Option}
 ///
-/// /// The files that a full run writes from the rules: the full text and the
-/// /// short text, as `#(Some("STANDARDS.md"), Some("STANDARDS_SHORT.md"))`.
+/// /// The files that a full run keeps up to date from the rules: the full text
+/// /// for people, and the file with the section for agents, as
+/// /// `#(Some("STANDARDS.md"), Some("AGENTS.md"))`.
 /// pub fn get_document_files() -> #(Option(String), Option(String)) {
 ///   let standards =
 ///     create_standards()
 ///     |> set_document("STANDARDS.md")
-///     |> set_short_document("STANDARDS_SHORT.md")
-///   #(get_document(standards), get_short_document(standards))
+///     |> set_agent_document("AGENTS.md")
+///   #(get_document(standards), get_agent_document(standards))
 /// }
 /// ```
-pub fn get_short_document(standards: Standards) -> Option(String) {
-  standards.short_document
+pub fn get_agent_document(standards: Standards) -> Option(String) {
+  standards.agent_document
 }
 
 /// Sets the folder of the baseline, such as `standards_baseline`, from the

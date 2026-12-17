@@ -107,14 +107,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same code as the old one in Git, except for its own name. The code is
   compared as tokens, with no white space and no comments. Each use of
   the own name, also a call of itself, counts as one sign on both sides.
-- The files of the standards: `standards.set_document` and
-  `set_short_document` name a Markdown file that each full run writes
-  from the rules, between `<!-- dream_quality:start -->` and
-  `<!-- dream_quality:end -->`. The text of the team around the markers
-  stays. A file with no markers stops the run with exit code 2. A run with
-  `--only`, `fix` or a diagnostic writes nothing, and `run_standards`
-  writes nothing. `init` writes a `STANDARDS.md` with the markers and the
-  line `set_document`. `result.get_document_states` says what the run
+- The files of the standards: `standards.set_document` names a Markdown
+  file that each full run writes from the rules, between
+  `<!-- dream_quality:start -->` and `<!-- dream_quality:end -->`.
+  `standards.set_agent_document` names a file, such as `AGENTS.md`, where
+  each full run keeps the section for agents of the package, between
+  `<!-- dream_quality:agents:start NAME -->` and
+  `<!-- dream_quality:agents:end NAME -->`: what to do, the command that
+  checks, one line for each rule that the tool checks, and each rule that
+  no tool checks with its steps. Packages can share one file, such as
+  `../AGENTS.md`, and a run changes only the section of its package. The
+  text of the team around the markers stays. A file with no markers stops
+  the run with exit code 2, and `check` fails when a file is out of date.
+  A run with `--only`, `fix` or a diagnostic writes nothing, and
+  `run_standards` writes nothing. `init` writes a `STANDARDS.md` and an
+  `AGENTS.md` with their markers, and the lines `set_document` and
+  `set_agent_document`; it does not change an `AGENTS.md` that is there.
+  `result.get_document_states` says what the run
   wrote, and the terminal and agent reporters say it.
 - `get_examples` reads the examples of a rule. `Example` is now a record
   with `path`, `bad` and `good`.
