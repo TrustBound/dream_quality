@@ -1,4 +1,4 @@
 Lint.NoAnonymousLogic, 1 error
-src/no_anonymous_logic.gleam:6:17: [Lint.NoAnonymousLogic] this anonymous function does more than one call: move its body into a named function, and pass that function
+src/no_anonymous_logic.gleam:6:17: [Lint.NoAnonymousLogic] the body of this anonymous function is not one call: move it into a named function, and pass that function
 
 1 problem.

@@ -33,7 +33,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "fn(id)",
-          message: "this anonymous function does more than one call: move its body into a named function, and pass that function",
+          message: "the body of this anonymous function is not one call: move it into a named function, and pass that function",
         ),
       ])
       |> or_fail_with(
@@ -65,7 +65,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "fn()",
-          message: "this anonymous function does more than one call: move its body into a named function, and pass that function",
+          message: "the body of this anonymous function is not one call: move it into a named function, and pass that function",
         ),
       ])
       |> or_fail_with("Expected two steps to be reported")
@@ -88,7 +88,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "fn() { 0 }",
-          message: "this anonymous function does more than one call: move its body into a named function, and pass that function",
+          message: "the body of this anonymous function is not one call: move it into a named function, and pass that function",
         ),
       ])
       |> or_fail_with("Expected a body with no call to be reported")

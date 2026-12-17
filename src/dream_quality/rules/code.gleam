@@ -520,7 +520,7 @@ fn find_anonymous_logic(files: Files, _settings: Settings) -> List(Finding) {
   flat_map(get_files(files), find_expressions(
     _,
     match: get_logic_function_span,
-    message: "this anonymous function does more than one call: move its body into a named function, and pass that function",
+    message: "the body of this anonymous function is not one call: move it into a named function, and pass that function",
   ))
 }
 

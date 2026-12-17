@@ -17,7 +17,7 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Lint.NoEcho`](#lintnoecho) | An `echo` | None |
 | [`Lint.NoLetAssert`](#lintnoletassert) | A `let assert` | None |
 | [`Lint.NoAssert`](#lintnoassert) | An `assert` | None |
-| [`Lint.NoAnonymousLogic`](#lintnoanonymouslogic) | An anonymous function that does more than one call | None |
+| [`Lint.NoAnonymousLogic`](#lintnoanonymouslogic) | An anonymous function whose body is not one call | None |
 | [`Lint.NoKeptCapture`](#lintnokeptcapture) | A capture that a function returns or a `let` keeps | None |
 | [`Lint.NoHiddenUnusedParameter`](#lintnohiddenunusedparameter) | A `_` parameter of a private function that the module only calls | None |
 | [`Functions.FewPaths`](#functionsfewpaths) | A function with more than `max_paths` paths that does more than route | `max_paths`, 1 or more |
@@ -605,7 +605,7 @@ fn format_id(id: Int) -> String {
 
 ```text
 Lint.NoAnonymousLogic, 1 error
-src/no_anonymous_logic.gleam:6:17: [Lint.NoAnonymousLogic] this anonymous function does more than one call: move its body into a named function, and pass that function
+src/no_anonymous_logic.gleam:6:17: [Lint.NoAnonymousLogic] the body of this anonymous function is not one call: move it into a named function, and pass that function
 
 1 problem.
 ```
