@@ -1655,7 +1655,7 @@ The README of the example has no code fence, so this rule gives it no report. In
 - **Leave it off when** your READMEs have the sections that each package needs.
 - **Add it:** `readme_sections(sections)`, from `dream_quality/rules/docs`
 
-The rule reads `README.md` at the root. It looks only at headings of level 2, with `##` or underlined with `---`, so a `###` group with the same name is not the section. It compares the text that a reader sees: a badge, an HTML tag, emphasis, backticks and the target of a link do not count. A `*` in a name stands for any text: `What is *?` matches `## What is Shop?`. A missing section has no line, so the report names the file only. The example of `Docs.FenceLanguage` shows the report.
+The rule reads `README.md` at the root. It looks only at headings of level 2, with `##` or underlined with `---`, so a `###` group with the same name is not the section. A section is a heading at the top level of the document: a heading inside a list item or a quote belongs to that item, so it does not make a missing section present. The four section rules all read sections in this way. It compares the text that a reader sees: a badge, an HTML tag, emphasis, backticks and the target of a link do not count. A `*` in a name stands for any text: `What is *?` matches `## What is Shop?`. A missing section has no line, so the report names the file only. The example of `Docs.FenceLanguage` shows the report.
 
 ## Docs.ReadmeExtraSection
 
@@ -1663,7 +1663,7 @@ The rule reads `README.md` at the root. It looks only at headings of level 2, wi
 - **Leave it off when** a package can add a section of its own.
 - **Add it:** `readme_extra_sections(sections)`, from `dream_quality/rules/docs`
 
-The rule reports each `##` heading of `README.md` that matches no name of the list. A `###` heading is not a section, so a group under Features gets no report. The example of `Docs.FenceLanguage` shows the report.
+The rule reports each `##` heading of `README.md` that matches no name of the list. A `###` heading is not a section, so a group under Features gets no report. A heading inside a list item or a quote is not a section, so it gets no report. The example of `Docs.FenceLanguage` shows the report.
 
 ## Docs.ReadmeSectionOrder
 
@@ -1703,7 +1703,7 @@ The rule reads each relative link and image of each Markdown file, from the fold
 - **Leave it off when** some guides explain ideas and have no code.
 - **Add it:** `guide_example(paths)`, from `dream_quality/rules/docs`
 
-Give the paths of the guides, such as `docs/guides/*.md`. The rule reports a guide with no code fence whose language is `gleam`, in any case. A fence in a list item or a quote counts. A `gleam` fence inside a longer fence is code of the outer fence, so it does not count. The example of `Docs.FenceLanguage` has a guide with a `gleam` block, so this rule gives it no report.
+Give the paths of the guides, such as `docs/guides/*.md`. The rule reports a guide with no code fence whose language is `gleam`, in any case. Options after a comma do not count, so `gleam,ignore` is a Gleam block. A fence in a list item or a quote counts. A `gleam` fence inside a longer fence is code of the outer fence, so it does not count. The example of `Docs.FenceLanguage` has a guide with a `gleam` block, so this rule gives it no report.
 
 ## Docs.GuideContents
 

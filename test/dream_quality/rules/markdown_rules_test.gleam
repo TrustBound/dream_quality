@@ -1574,6 +1574,273 @@ pub fn tests() -> TestSuite {
         |> have_problems([])
         |> or_fail_with("Expected the problems of the rule")
       }),
+      it("reports a missing section whose heading is only in a list item", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "## What is Shop?\n## Features\n## Installation\n\n- step\n\n  ## License\n",
+          )
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            readme_sections([
+              "What is *?",
+              "Features",
+              "Installation",
+              "License",
+            ]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_file_problem(
+            path: "README.md",
+            message: "no ## heading is \"License\": add the section",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reports a missing section whose heading is only in a quote", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "## What is Shop?\n## Features\n## Installation\n\n> ## License\n",
+          )
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            readme_sections([
+              "What is *?",
+              "Features",
+              "Installation",
+              "License",
+            ]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_file_problem(
+            path: "README.md",
+            message: "no ## heading is \"License\": add the section",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it(
+        "reports a missing section whose underlined heading is only in a list item",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "README.md",
+              source: "## What is Shop?\n## Features\n## Installation\n\n- License\n  -------\n",
+            )
+
+          // Act
+          let problems =
+            run_rule(
+              sample,
+              readme_sections([
+                "What is *?",
+                "Features",
+                "Installation",
+                "License",
+              ]),
+            )
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_file_problem(
+              path: "README.md",
+              message: "no ## heading is \"License\": add the section",
+            ),
+          ])
+          |> or_fail_with("Expected the problems of the rule")
+        },
+      ),
+      it("does not report a heading in a list item as an extra section", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "## What is Shop?\n## Features\n## Installation\n## License\n\n- step\n\n  ## Extra\n",
+          )
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            readme_extra_sections([
+              "What is *?",
+              "Features",
+              "Installation",
+              "License",
+            ]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("does not report a heading in a quote as an extra section", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "## What is Shop?\n## Features\n## Installation\n## License\n\n> ## Extra\n",
+          )
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            readme_extra_sections([
+              "What is *?",
+              "Features",
+              "Installation",
+              "License",
+            ]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("does not report the order of a heading in a quote", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "## What is Shop?\n## Features\n## Installation\n## License\n\n> ## Features\n",
+          )
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            readme_section_order([
+              "What is *?",
+              "Features",
+              "Installation",
+              "License",
+            ]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it(
+        "reports a missing release note section whose heading is only in a quote",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "releases/v1.md",
+              source: "# v1\n\n> ## Key Highlights\n",
+            )
+
+          // Act
+          let problems =
+            run_rule(sample, release_note_sections(["Key Highlights"]))
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_file_problem(
+              path: "releases/v1.md",
+              message: "no ## heading is \"Key Highlights\": add the section",
+            ),
+          ])
+          |> or_fail_with("Expected the problems of the rule")
+        },
+      ),
+      it(
+        "passes a guide with a gleam block that has options after a comma",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "docs/guides/o.md",
+              source: "# O\n\n```gleam,ignore\npub fn a() { 1 }\n```\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, guide_example(["docs/guides/*.md"]))
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([])
+          |> or_fail_with("Expected the problems of the rule")
+        },
+      ),
+      it(
+        "reports a guide whose block names another language before gleam",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "docs/guides/t.md",
+              source: "# T\n\n```text,gleam\nx\n```\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, guide_example(["docs/guides/*.md"]))
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_file_problem(
+              path: "docs/guides/t.md",
+              message: "this guide has no gleam code fence: show the code of the task in a gleam block",
+            ),
+          ])
+          |> or_fail_with("Expected the problems of the rule")
+        },
+      ),
+      it("reports a guide whose block language only starts with gleam", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/g.md",
+            source: "# G\n\n```gleamish\nx\n```\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_example(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_file_problem(
+            path: "docs/guides/g.md",
+            message: "this guide has no gleam code fence: show the code of the task in a gleam block",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
     ]),
   ])
 }

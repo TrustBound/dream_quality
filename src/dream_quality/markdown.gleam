@@ -26,8 +26,10 @@ import gleam/string.{
 pub type Block {
   /// A heading: its line, its level, and its text as the file has it, with
   /// no `#` signs. An underlined heading has the level 1 for `===` and 2
-  /// for `---`, and the line of its text.
-  Heading(line: Int, level: Int, text: String)
+  /// for `---`, and the line of its text. `in_container` is True for a
+  /// heading inside a list item or a quote: it belongs to that item, so it
+  /// does not start a section of the document.
+  Heading(line: Int, level: Int, text: String, in_container: Bool)
   /// A code fence of three or more backticks or tildes: the first word
   /// after the opening fence, such as `gleam`, the code between the two
   /// fences, and the lines of the two fences. A fence with no end goes to
@@ -964,7 +966,15 @@ fn open_leaf(
     CodeLine ->
       set_leaf(reader, InCode(CodeStart(line: number, last_line: number)))
     HeadingLine(level:, text: title) ->
-      add_block(reader, Heading(line: number, level:, text: title))
+      add_block(
+        reader,
+        Heading(
+          line: number,
+          level:,
+          text: title,
+          in_container: reader.containers != [],
+        ),
+      )
     FenceLine(sign:, size:, indent:, language:) ->
       set_leaf(
         reader,
@@ -1028,6 +1038,7 @@ fn create_underlined(
       line: get_first_number(ordered),
       level:,
       text: trim(join(map(ordered, get_line_text), " ")),
+      in_container: reader.containers != [],
     ),
   )
 }

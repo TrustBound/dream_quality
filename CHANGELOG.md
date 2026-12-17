@@ -274,6 +274,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and HTML links. `parse_links` reads the inline links of a text, and
   skips links in code and in HTML comments. `get_plain_text` gives the text
   that a reader sees.
+- A `Heading` says with `in_container` whether it is inside a list item or
+  a quote. The README and release note section rules read only the
+  headings at the top level of the document. `Docs.GuideExample` reads the
+  language before a comma, so `gleam,ignore` is a Gleam block.
 - In TOML, a `#` line inside a multi-line string is not an exception, and
   the dependency rules never take a line inside such a string as a key or
   a header.

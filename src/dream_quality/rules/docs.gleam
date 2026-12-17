@@ -1084,7 +1084,8 @@ fn get_sections(file: TextFile) -> List(#(String, Int)) {
 
 fn get_section(block: Block) -> Result(#(String, Int), Nil) {
   case block {
-    Heading(level: 2, text:, line:) -> Ok(#(get_plain_text(text), line))
+    Heading(level: 2, text:, line:, in_container: False) ->
+      Ok(#(get_plain_text(text), line))
     _ -> Error(Nil)
   }
 }
@@ -1447,9 +1448,18 @@ fn has_no_example(file: TextFile) -> Bool {
   |> negate
 }
 
+/// The part of the language before a comma, in lower case: `gleam,ignore`
+/// is a Gleam block.
+fn get_language_name(language: String) -> String {
+  case split_once(language, ",") {
+    Ok(#(name, _options)) -> lowercase(name)
+    Error(Nil) -> lowercase(language)
+  }
+}
+
 fn is_gleam_fence(block: Block) -> Bool {
   case block {
-    Fence(language:, ..) -> lowercase(language) == "gleam"
+    Fence(language:, ..) -> get_language_name(language) == "gleam"
     _ -> False
   }
 }

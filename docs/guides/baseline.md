@@ -15,7 +15,7 @@ A team that turns on a rule in old code gets many problems at once. The baseline
 
 ## Start a baseline
 
-Add `set_baseline` with the folder of the baseline, from the root of the package.
+A baseline is a choice. With no `set_baseline`, each problem fails the run. Add `set_baseline` with the folder of the baseline, from the root of the package, when your team accepts the problems of today and wants the run to fail only for new ones.
 
 ### Standards with a baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/baseline_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 

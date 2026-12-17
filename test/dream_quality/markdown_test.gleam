@@ -20,8 +20,8 @@ pub fn tests() -> TestSuite {
       blocks
       |> should
       |> be_equal([
-        Heading(level: 1, text: "Shop", line: 1),
-        Heading(level: 3, text: "Install", line: 2),
+        Heading(level: 1, text: "Shop", line: 1, in_container: False),
+        Heading(level: 3, text: "Install", line: 2, in_container: False),
       ])
       |> or_fail_with("Expected two headings")
     }),
@@ -35,7 +35,7 @@ pub fn tests() -> TestSuite {
       // Assert
       blocks
       |> should
-      |> be_equal([Heading(level: 2, text: "C#", line: 1)])
+      |> be_equal([Heading(level: 2, text: "C#", line: 1, in_container: False)])
       |> or_fail_with("Expected C# to stay")
     }),
     it("reads a heading of signs alone as empty", fn() {
@@ -48,7 +48,7 @@ pub fn tests() -> TestSuite {
       // Assert
       blocks
       |> should
-      |> be_equal([Heading(level: 2, text: "", line: 1)])
+      |> be_equal([Heading(level: 2, text: "", line: 1, in_container: False)])
       |> or_fail_with("Expected an empty heading")
     }),
     it("reads a heading with a tab after its signs", fn() {
@@ -61,7 +61,9 @@ pub fn tests() -> TestSuite {
       // Assert
       blocks
       |> should
-      |> be_equal([Heading(level: 1, text: "Shop", line: 1)])
+      |> be_equal([
+        Heading(level: 1, text: "Shop", line: 1, in_container: False),
+      ])
       |> or_fail_with("Expected a heading")
     }),
     it("reads seven signs as text", fn() {
@@ -296,7 +298,7 @@ x
       blocks
       |> should
       |> be_equal([
-        Heading(level: 1, text: "A", line: 1),
+        Heading(level: 1, text: "A", line: 1, in_container: False),
         Fence(language: "gleam", code: "x", line: 2, last_line: 4),
       ])
       |> or_fail_with("Expected no carriage return")
@@ -326,7 +328,7 @@ x
       |> should
       |> be_equal([
         Comment(text: "nolint:A -- b", line: 1, last_line: 3),
-        Heading(level: 1, text: "C", line: 4),
+        Heading(level: 1, text: "C", line: 4, in_container: False),
       ])
       |> or_fail_with("Expected a comment and a heading")
     }),
@@ -342,7 +344,7 @@ x
       |> should
       |> be_equal([
         Comment(text: "", line: 1, last_line: 1),
-        Heading(level: 1, text: "C", line: 2),
+        Heading(level: 1, text: "C", line: 2, in_container: False),
       ])
       |> or_fail_with("Expected the heading after the comment")
     }),
@@ -653,7 +655,9 @@ x
           // Assert
           blocks
           |> should
-          |> be_equal([Heading(line: 1, level: 1, text: "Shop")])
+          |> be_equal([
+            Heading(line: 1, level: 1, text: "Shop", in_container: False),
+          ])
           |> or_fail_with("Expected the blocks of CommonMark")
         },
       ),
@@ -669,7 +673,9 @@ x
           // Assert
           blocks
           |> should
-          |> be_equal([Heading(line: 1, level: 2, text: "Big shop")])
+          |> be_equal([
+            Heading(line: 1, level: 2, text: "Big shop", in_container: False),
+          ])
           |> or_fail_with("Expected the blocks of CommonMark")
         },
       ),
@@ -741,7 +747,9 @@ x
         // Assert
         blocks
         |> should
-        |> be_equal([Heading(line: 1, level: 1, text: "Shop")])
+        |> be_equal([
+          Heading(line: 1, level: 1, text: "Shop", in_container: True),
+        ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
       it("reads a fence in a block quote", fn() {
@@ -812,7 +820,9 @@ x
         // Assert
         blocks
         |> should
-        |> be_equal([Heading(line: 1, level: 1, text: "Shop")])
+        |> be_equal([
+          Heading(line: 1, level: 1, text: "Shop", in_container: True),
+        ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
       it("reads a quote inside a quote", fn() {
@@ -825,7 +835,9 @@ x
         // Assert
         blocks
         |> should
-        |> be_equal([Heading(line: 1, level: 1, text: "Shop")])
+        |> be_equal([
+          Heading(line: 1, level: 1, text: "Shop", in_container: True),
+        ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
       it("reads a fence in a list item at the indent of its text", fn() {
@@ -904,7 +916,7 @@ x
         |> should
         |> be_equal([
           Paragraph(line: 1, last_line: 1, text: "step"),
-          Heading(line: 2, level: 1, text: "Shop"),
+          Heading(line: 2, level: 1, text: "Shop", in_container: True),
         ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
@@ -948,7 +960,7 @@ x
         blocks
         |> should
         |> be_equal([
-          Heading(line: 1, level: 2, text: "Shop"),
+          Heading(line: 1, level: 2, text: "Shop", in_container: False),
           Paragraph(line: 3, last_line: 3, text: "more"),
         ])
         |> or_fail_with("Expected the blocks of CommonMark")
@@ -991,7 +1003,7 @@ x
         |> should
         |> be_equal([
           OtherBlock(line: 1, last_line: 5),
-          Heading(line: 6, level: 1, text: "c"),
+          Heading(line: 6, level: 1, text: "c", in_container: False),
         ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
@@ -1007,7 +1019,7 @@ x
         |> should
         |> be_equal([
           OtherBlock(line: 1, last_line: 1),
-          Heading(line: 2, level: 1, text: "c"),
+          Heading(line: 2, level: 1, text: "c", in_container: False),
         ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
@@ -1023,7 +1035,7 @@ x
         |> should
         |> be_equal([
           OtherBlock(line: 1, last_line: 2),
-          Heading(line: 4, level: 1, text: "b"),
+          Heading(line: 4, level: 1, text: "b", in_container: False),
         ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
@@ -1052,7 +1064,7 @@ x
         |> should
         |> be_equal([
           OtherBlock(line: 1, last_line: 3),
-          Heading(line: 4, level: 1, text: "b"),
+          Heading(line: 4, level: 1, text: "b", in_container: False),
         ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
@@ -1068,7 +1080,7 @@ x
         |> should
         |> be_equal([
           OtherBlock(line: 1, last_line: 1),
-          Heading(line: 2, level: 1, text: "b"),
+          Heading(line: 2, level: 1, text: "b", in_container: False),
         ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
@@ -1084,7 +1096,7 @@ x
         |> should
         |> be_equal([
           OtherBlock(line: 1, last_line: 3),
-          Heading(line: 4, level: 1, text: "b"),
+          Heading(line: 4, level: 1, text: "b", in_container: False),
         ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
@@ -1100,7 +1112,7 @@ x
         |> should
         |> be_equal([
           OtherBlock(line: 1, last_line: 2),
-          Heading(line: 4, level: 1, text: "b"),
+          Heading(line: 4, level: 1, text: "b", in_container: False),
         ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
@@ -1630,7 +1642,7 @@ x
         |> should
         |> be_equal([
           Paragraph(line: 1, last_line: 1, text: "step"),
-          Heading(line: 2, level: 1, text: "Shop"),
+          Heading(line: 2, level: 1, text: "Shop", in_container: True),
         ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
@@ -1659,7 +1671,7 @@ x
         |> should
         |> be_equal([
           Paragraph(line: 1, last_line: 1, text: "<!1"),
-          Heading(line: 2, level: 1, text: "a"),
+          Heading(line: 2, level: 1, text: "a", in_container: False),
         ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
@@ -1675,7 +1687,7 @@ x
         |> should
         |> be_equal([
           Paragraph(line: 1, last_line: 1, text: "<1a>"),
-          Heading(line: 2, level: 1, text: "a"),
+          Heading(line: 2, level: 1, text: "a", in_container: False),
         ])
         |> or_fail_with("Expected the blocks of CommonMark")
       }),
@@ -1693,7 +1705,7 @@ x
           |> should
           |> be_equal([
             OtherBlock(line: 1, last_line: 2),
-            Heading(line: 4, level: 1, text: "b"),
+            Heading(line: 4, level: 1, text: "b", in_container: False),
           ])
           |> or_fail_with("Expected the blocks of CommonMark")
         },
@@ -1974,6 +1986,24 @@ x
         |> be_equal("A")
         |> or_fail_with("Expected the text that a reader sees")
       }),
+      it(
+        "reads an underlined heading in a list item as a heading inside a container",
+        fn() {
+          // Arrange
+          let text = "- Shop\n  ---"
+
+          // Act
+          let blocks = parse_markdown(text)
+
+          // Assert
+          blocks
+          |> should
+          |> be_equal([
+            Heading(line: 1, level: 2, text: "Shop", in_container: True),
+          ])
+          |> or_fail_with("Expected the blocks of CommonMark")
+        },
+      ),
     ]),
   ])
 }
