@@ -40,6 +40,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line ends, such as `\r\n` from Git on Windows, is up to date. A full
   run does not write it, and `check` does not fail for it.
 - With the root `.`, no message prints `./` before a path.
+- A full run in a branch judges each problem as `check` does, and writes
+  no line for a problem from before the branch. A problem that the branch
+  added, or whose line it removed, fails, and the baseline stays as it is.
+  With no Git, or no commit where the branch began, each problem with no
+  line fails, and the state `DocumentNotCompared` says why.
+- `--git-dir=<folder>` and `--package-path=<path>`, for Git hooks: a full
+  run or `check` of a copy of the package outside the repository compares
+  with the branch of that Git folder. During a merge that is not committed
+  yet, the commit where the branch began counts each branch that comes in.
 - A baseline that the run cannot read shows the diagnostic, and the number
   of problems that the run did not compare, in place of each problem. The
   state `DocumentUnread` gives that number.

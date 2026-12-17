@@ -47,6 +47,11 @@ pub type Parsed {
     /// The word `check`: the run for CI, which compares with the commit
     /// where the branch began, and writes nothing.
     check: Bool,
+    /// The values of `--git-dir`: the Git folder, as a Git hook gives it.
+    git_dirs: List(String),
+    /// The values of `--package-path`: the folder of the package in the
+    /// repository, or an empty text for the root.
+    package_paths: List(String),
   )
 }
 
@@ -102,6 +107,8 @@ pub const empty_parsed =
     writes: False,
     baseline: NoBaselineCommand,
     check: False,
+    git_dirs: [],
+    package_paths: [],
   )
 
 /// The arguments before the first `--`, and after it.
@@ -207,6 +214,13 @@ fn parse_flags(
       parse_flags(rest, Parsed(..parsed, only: [name, ..parsed.only]))
     ["--reporter=" <> name, ..rest] ->
       parse_flags(rest, Parsed(..parsed, reporters: [name, ..parsed.reporters]))
+    ["--git-dir=" <> path, ..rest] ->
+      parse_flags(rest, Parsed(..parsed, git_dirs: [path, ..parsed.git_dirs]))
+    ["--package-path=" <> path, ..rest] ->
+      parse_flags(
+        rest,
+        Parsed(..parsed, package_paths: [path, ..parsed.package_paths]),
+      )
     ["--only", ..] -> Error(only_needs_name)
     ["--reporter", ..] -> Error(reporter_needs_name)
     [first, ..rest] -> parse_plain_argument(first, rest, parsed)
@@ -245,6 +259,7 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
       use _ <- try(check_fix(parsed))
       use _ <- try(check_baseline(parsed))
       use _ <- try(check_check_paths(parsed))
+      use _ <- try(check_git_flags(parsed))
       use _ <- try(check_values(
         parsed.only,
         flag: "--only can name one rule",
@@ -280,6 +295,43 @@ fn check_check_paths(parsed: Parsed) -> Result(Nil, String) {
       )
     _, _ -> Ok(Nil)
   }
+}
+
+/// `--git-dir` and `--package-path` go together, once each, and only with
+/// a full run or `check` of the whole package, as the Git hooks run it.
+fn check_git_flags(parsed: Parsed) -> Result(Nil, String) {
+  case parsed.git_dirs, parsed.package_paths {
+    [], [] -> Ok(Nil)
+    [""], [_] -> Error(git_flags_need_values)
+    [_], [_] -> check_git_run(parsed)
+    _, _ -> Error(git_flags_need_values)
+  }
+}
+
+const git_flags_need_values =
+  "--git-dir=<Git folder> and --package-path=<folder of the package in the repository> go together, once each. The Git hooks give them. --package-path= is empty for a package at the root of the repository"
+
+fn check_git_run(parsed: Parsed) -> Result(Nil, String) {
+  case is_hook_run(parsed) {
+    True -> Ok(Nil)
+    False ->
+      Error(
+        "--git-dir and --package-path go only with a full run or check of the whole package, with no word such as fix, explain or baseline, no path and no --only",
+      )
+  }
+}
+
+fn is_hook_run(parsed: Parsed) -> Bool {
+  is_whole_package(parsed) && is_run_word(parsed)
+}
+
+/// No word, or the word `check`.
+fn is_run_word(parsed: Parsed) -> Bool {
+  parsed.baseline == NoBaselineCommand && !is_other_word(parsed)
+}
+
+fn is_other_word(parsed: Parsed) -> Bool {
+  parsed.explain || parsed.fix
 }
 
 fn is_whole_package(parsed: Parsed) -> Bool {

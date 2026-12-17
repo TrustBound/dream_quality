@@ -11,6 +11,7 @@ A team that turns on a rule in old code gets many problems at once. The baseline
 - [What a full run writes](#what-a-full-run-writes)
 - [A new name](#a-new-name)
 - [Check a branch in CI](#check-a-branch-in-ci)
+- [Flags for Git hooks](#flags-for-git-hooks)
 - [Common pitfalls](#common-pitfalls)
 
 ## Start a baseline
@@ -99,6 +100,8 @@ A full run writes the baseline when each problem is recorded. It removes the lin
 - **A problem that is not recorded stops the write.** The run says that the baseline was not changed. So the lines of a function with a new name stay until `baseline rename` carries them.
 - **These runs write nothing:** a run with `--only`, a run with paths, `fix`, and a run that stopped with a diagnostic.
 - **A small file with a conflict from Git** is read with the lines of both sides. The next full run writes the correct lines. `check` fails for a small file that still has the conflict signs, and says that a full run writes it. In a branch, signs that the file had where the branch began are told, and do not fail: the branch answers only for what it did. On the base branch they fail.
+- **A full run in a branch judges as `check` does.** It compares with the commit where the branch began. A problem from before the branch, with no line, is told and does not fail, and the run writes no line for it. A problem that the branch added fails, and so does a problem whose line the branch removed. Then the baseline stays as it is, so `baseline rename` still finds the old lines. On the base branch, each problem with no line fails.
+- **A full run that cannot compare does not stop.** With no Git, or no commit where the branch began, each problem with no line fails, as on the base branch, and the run says in one line why it could not compare.
 - **A baseline that the run cannot read** stops the run with exit code 2. The run shows why, and the number of problems that it did not compare. It does not show these problems, because it cannot say which ones the baseline accepts.
 
 ## A new name
@@ -163,6 +166,19 @@ No problems, but the check fails. standards_baseline/rules.jsonl is up to date.
 - **A branch that changes the rules gets a strict check.** Then each problem must have its line, each line its problem, and `STANDARDS.md` and `rules.jsonl` must have the text of the rules. The rules are `gleam.toml`, `manifest.toml`, the modules in `dev/`, and each module of the package that they import. A `rules.jsonl` that does not have the rules of the standards makes the check strict too.
 - **With no base commit, `check` stops with exit code 2.** A check must not pass when it cannot compare. In CI, fetch the whole history, such as with `fetch-depth: 0`.
 - **`check` takes no path.** It compares the whole package. `--only` runs one rule, and compares only the lines of that rule.
+
+## Flags for Git hooks
+
+A Git hook can run the tool on a copy of the staged files, outside the repository. Then the run cannot find the repository by its folder. Two flags tell it where the repository is. They go together, once each, and only with a full run or `check` of the whole package.
+
+| Flag | Value |
+| --- | --- |
+| `--git-dir=<folder>` | The Git folder. For a linked worktree, give the Git folder of that worktree, such as `.git/worktrees/feature`, so that the run reads the branch of that worktree. A relative folder starts at the folder where the run started. |
+| `--package-path=<path>` | The folder of the package in the repository. It is empty for a package at the root: `--package-path=` |
+
+The run compares the files of the copy with the commit where the branch began. It reads that commit from the Git folder, and does not use the index or the files of the repository. During a merge that is not committed yet, the branches that come in count as part of the branch, so a problem of the base branch does not fail the merge.
+
+One flag without the other, a flag that comes twice, or a folder that is not a Git folder stops the run with exit code 2.
 
 ## Common pitfalls
 

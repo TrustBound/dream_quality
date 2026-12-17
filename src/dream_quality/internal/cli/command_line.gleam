@@ -20,11 +20,11 @@ import dream_quality.{
 }
 import dream_quality/internal/baseline/baseline_update.{
   type BaselineMode, CheckBranch, CheckOnBaseBranch, CheckStrict, CompareOnly,
-  RecordRule, WriteWhenRecorded, apply_baseline,
+  RecordRule, WriteInBranch, WriteStrict, WriteWhenRecorded, apply_baseline,
 }
 import dream_quality/internal/baseline/branch.{
-  OnBaseBranch, StartedAt, copy_commit, delete_copy, find_branch_start,
-  find_repository, is_rules_change,
+  type BranchStart, type Repository, OnBaseBranch, StartedAt, copy_commit,
+  delete_copy, find_branch_start, find_repository, is_rules_change,
 }
 import dream_quality/internal/baseline/moves.{
   type OldFiles, CopiedCommit, LastCommit, NoOldFiles,
@@ -110,6 +110,9 @@ type Request {
     record: Option(String),
     /// The word `check`.
     check: Bool,
+    /// The Git folder and the path of the package in the repository, from
+    /// `--git-dir` and `--package-path`, which the Git hooks give.
+    git: Option(#(String, String)),
   )
 }
 
@@ -145,6 +148,12 @@ type PackageRun {
     rules: List(Rule),
     request: Request,
   )
+}
+
+/// The copy of the package at the commit where the branch began, and the
+/// folder to delete after the run.
+type StartCopy {
+  StartCopy(root: Result(String, String), folder: String)
 }
 
 /// A run that can start: its package, and the paths of the command line.
@@ -229,6 +238,7 @@ fn create_plain_request(chosen: Reporter) -> Request {
     writes: False,
     record: None,
     check: False,
+    git: None,
   )
 }
 
@@ -349,6 +359,7 @@ fn prepare_run(
       writes: is_writing_run(parsed),
       record: get_record_rule(parsed),
       check: parsed.check,
+      git: get_git_flags(parsed),
     )
   let problems =
     flatten([
@@ -476,6 +487,14 @@ fn choose_run(
 }
 
 /// The flags of `fix`, when the word is `fix`.
+/// The Git folder and the path of the package, which go together.
+fn get_git_flags(parsed: Parsed) -> Option(#(String, String)) {
+  case parsed.git_dirs, parsed.package_paths {
+    [git_dir], [package_path] -> Some(#(git_dir, package_path))
+    _, _ -> None
+  }
+}
+
 fn get_fix_flags(parsed: Parsed) -> Option(FixFlags) {
   case parsed.fix {
     True ->
@@ -986,15 +1005,14 @@ fn get_old_files(run: PackageRun, mode: BaselineMode) -> OldFiles {
   case mode, standards.get_baseline(run.standards) {
     CheckBranch(root:, ..), _ -> CopiedCommit(root:)
     _, None -> NoOldFiles
-    _, Some(_folder) -> get_last_commit(run.root)
+    _, Some(_folder) -> get_last_commit(run)
   }
 }
 
-fn get_last_commit(root: String) -> OldFiles {
-  case find_repository(root) {
-    Some(#(repository, prefix)) -> LastCommit(repository:, prefix:)
-    None -> NoOldFiles
-  }
+fn get_last_commit(run: PackageRun) -> OldFiles {
+  find_repository(run.root, given: run.request.git, who: "the run")
+  |> result.map(LastCommit)
+  |> unwrap(NoOldFiles)
 }
 
 /// Runs the rules on the files of the targets, and writes nothing.
@@ -1053,99 +1071,188 @@ fn find_problems(run: PackageRun, targets: List(String)) -> Found {
   )
 }
 
-/// What the baseline does in this run. `check` asks Git where the branch
-/// began. In a branch that does not change the rules, it runs the same
-/// rules on a copy of the package at that commit.
+/// What the baseline does in this run. `check` and a full run with a
+/// baseline ask Git where the branch began. In a branch that does not
+/// change the rules, they run the same rules on a copy of the package at
+/// that commit.
 fn get_baseline_setup(
   run: PackageRun,
   diagnostics diagnostics: List(Diagnostic),
   targets targets: List(String),
 ) -> BaselineSetup {
-  case run.request.check, diagnostics {
-    True, [] -> get_check_setup(run)
-    _, _ ->
-      BaselineSetup(
-        mode: get_baseline_mode(run.request, diagnostics:, targets:),
-        diagnostics: [],
-        copy: None,
-      )
+  get_baseline_mode(run.request, diagnostics:, targets:)
+  |> choose_baseline_setup(run, diagnostics:, mode: _)
+}
+
+fn choose_baseline_setup(
+  run: PackageRun,
+  diagnostics diagnostics: List(Diagnostic),
+  mode mode: BaselineMode,
+) -> BaselineSetup {
+  case is_branch_check(run, diagnostics), is_branch_writing(run, mode) {
+    True, _ -> get_check_setup(run)
+    False, True -> get_write_setup(run)
+    False, False -> BaselineSetup(mode:, diagnostics: [], copy: None)
   }
+}
+
+fn is_branch_check(run: PackageRun, diagnostics: List(Diagnostic)) -> Bool {
+  run.request.check && diagnostics == []
+}
+
+/// A full run that writes the baseline compares with the start of the
+/// branch.
+fn is_branch_writing(run: PackageRun, mode: BaselineMode) -> Bool {
+  mode == WriteWhenRecorded(None)
+  && standards.get_baseline(run.standards) != None
 }
 
 fn get_check_setup(run: PackageRun) -> BaselineSetup {
-  case find_branch_start(run.root, standards.get_base_branch(run.standards)) {
+  case get_branch_start(run, "check") {
     Error(message) -> create_check_stop(message)
     Ok(OnBaseBranch) -> BaselineSetup(CheckOnBaseBranch, [], None)
-    Ok(StartedAt(commit:, changed:, repository:, prefix:)) ->
-      get_branch_setup(run, changed:, start: #(commit, repository, prefix))
+    Ok(StartedAt(commit:, repository:)) ->
+      copy_start(commit, repository:, who: "check")
+      |> create_check_branch_setup(run, _)
   }
 }
 
-fn get_branch_setup(
+fn get_branch_start(
   run: PackageRun,
-  changed changed: List(String),
-  start start: #(String, String, String),
-) -> BaselineSetup {
-  case is_rules_change(changed, run.root) {
-    True -> BaselineSetup(CheckStrict, [], None)
-    False -> run_on_start(run, start)
+  who: String,
+) -> Result(BranchStart, String) {
+  use repository <- try(find_repository(run.root, given: run.request.git, who:))
+  find_branch_start(
+    repository,
+    base_branch: standards.get_base_branch(run.standards),
+    who:,
+  )
+}
+
+/// A full run in a branch. With no Git or no base commit, it does not
+/// stop: each problem with no line fails, as on the base branch, and the
+/// run says why. A Git folder from the command line must be right.
+fn get_write_setup(run: PackageRun) -> BaselineSetup {
+  case get_branch_start(run, "The run"), run.request.git {
+    Ok(OnBaseBranch), _ -> BaselineSetup(WriteWhenRecorded(None), [], None)
+    Ok(StartedAt(commit:, repository:)), _ ->
+      copy_start(commit, repository:, who: "The run")
+      |> create_write_branch_setup(run, _)
+    Error(message), Some(_given) -> create_check_stop(message)
+    Error(message), None -> create_noted_setup(message, None)
   }
 }
 
-/// Runs the same rules on a copy of the package at the commit where the
-/// branch began. The copy stays until the comparison read it.
-fn run_on_start(
-  run: PackageRun,
-  start: #(String, String, String),
-) -> BaselineSetup {
-  let #(commit, repository, prefix) = start
+fn create_noted_setup(message: String, copy: Option(String)) -> BaselineSetup {
+  BaselineSetup(WriteWhenRecorded(Some(message)), [], copy)
+}
+
+fn copy_start(
+  commit: String,
+  repository repository: Repository,
+  who who: String,
+) -> StartCopy {
   let folder = get_temp_folder()
-  case copy_commit(commit, repository:, prefix:, folder:) {
+  StartCopy(
+    root: copy_commit(commit, repository:, folder:, who:)
+      |> result.map(get_canonical_path),
+    folder:,
+  )
+}
+
+fn create_check_branch_setup(
+  run: PackageRun,
+  copy: StartCopy,
+) -> BaselineSetup {
+  case copy.root {
+    Error(message) ->
+      BaselineSetup(
+        CompareOnly,
+        [create_check_diagnostic(message)],
+        Some(copy.folder),
+      )
+    Ok(root) -> choose_check_mode(run, root:, folder: copy.folder)
+  }
+}
+
+fn choose_check_mode(
+  run: PackageRun,
+  root root: String,
+  folder folder: String,
+) -> BaselineSetup {
+  case is_rules_change(run.root, start: root) {
+    True -> BaselineSetup(CheckStrict, [], Some(folder))
+    False -> run_on_copy(run, root:) |> create_check_mode(root:, folder:)
+  }
+}
+
+fn create_check_mode(
+  found: Result(List(Problem), String),
+  root root: String,
+  folder folder: String,
+) -> BaselineSetup {
+  case found {
+    Ok(problems) ->
+      BaselineSetup(CheckBranch(root:, problems:), [], Some(folder))
     Error(message) ->
       BaselineSetup(
         CompareOnly,
         [create_check_diagnostic(message)],
         Some(folder),
       )
-    Ok(root) -> run_on_copy(run, root: get_canonical_path(root), folder:)
   }
 }
 
-/// The paths of the problems are canonical, so the root of the copy is
-/// too: a temporary folder can be under a link, such as /var on macOS.
-fn run_on_copy(
+fn create_write_branch_setup(
+  run: PackageRun,
+  copy: StartCopy,
+) -> BaselineSetup {
+  case copy.root {
+    Error(message) -> create_noted_setup(message, Some(copy.folder))
+    Ok(root) -> choose_write_mode(run, root:, folder: copy.folder)
+  }
+}
+
+fn choose_write_mode(
   run: PackageRun,
   root root: String,
   folder folder: String,
 ) -> BaselineSetup {
-  let request =
-    Request(..run.request, writes: False, check: False, record: None)
-  find_problems(PackageRun(..run, root:, request:), [])
-  |> create_branch_setup(root:, folder:)
+  case is_rules_change(run.root, start: root) {
+    True -> BaselineSetup(WriteStrict, [], Some(folder))
+    False -> run_on_copy(run, root:) |> create_write_mode(root:, folder:)
+  }
 }
 
-fn create_branch_setup(
-  found: Found,
+fn create_write_mode(
+  found: Result(List(Problem), String),
   root root: String,
   folder folder: String,
 ) -> BaselineSetup {
+  case found {
+    Ok(problems) ->
+      BaselineSetup(WriteInBranch(root:, problems:), [], Some(folder))
+    Error(message) -> create_noted_setup(message, Some(folder))
+  }
+}
+
+/// Runs the same rules on the copy of the package at the commit where the
+/// branch began, and writes nothing. The paths of the problems are
+/// canonical, so the root of the copy is too: a temporary folder can be
+/// under a link, such as /var on macOS.
+fn run_on_copy(
+  run: PackageRun,
+  root root: String,
+) -> Result(List(Problem), String) {
+  let request =
+    Request(..run.request, writes: False, check: False, record: None)
+  let found = find_problems(PackageRun(..run, root:, request:), [])
   case found.diagnostics {
-    [] ->
-      BaselineSetup(
-        CheckBranch(root:, problems: found.lint.problems),
-        [],
-        Some(folder),
-      )
+    [] -> Ok(found.lint.problems)
     [first, ..] ->
-      BaselineSetup(
-        CompareOnly,
-        [
-          create_check_diagnostic(
-            "the same rules stop on the commit where the branch began: "
-            <> first.message,
-          ),
-        ],
-        Some(folder),
+      Error(
+        "the same rules stop on the commit where the branch began: "
+        <> first.message,
       )
   }
 }
@@ -1158,9 +1265,6 @@ fn create_check_diagnostic(message: String) -> Diagnostic {
   Diagnostic(path: "", place: None, message:)
 }
 
-/// A run with a diagnostic writes no baseline. `baseline record` adds the
-/// lines of its rule. A full run of the whole package writes the lines
-/// when each problem is recorded.
 fn get_baseline_mode(
   request: Request,
   diagnostics diagnostics: List(Diagnostic),
@@ -1169,7 +1273,7 @@ fn get_baseline_mode(
   case diagnostics, request.record, is_whole_writing_run(request, targets) {
     [_, ..], _, _ -> CompareOnly
     [], Some(rule), _ -> RecordRule(rule)
-    [], None, True -> WriteWhenRecorded
+    [], None, True -> WriteWhenRecorded(None)
     [], None, False -> CompareOnly
   }
 }

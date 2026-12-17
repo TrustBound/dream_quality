@@ -7,7 +7,7 @@
 import dream_quality/internal/baseline/baseline_files.{
   type BaselineLine, set_line_place,
 }
-import dream_quality/internal/baseline/branch.{read_commit_file}
+import dream_quality/internal/baseline/branch.{type Repository, read_commit_file}
 import dream_quality/internal/baseline/comparison.{get_gone_places}
 import dream_quality/internal/baseline/places.{
   type Item, find_item, get_item_code, get_items,
@@ -24,9 +24,8 @@ import simplifile.{read}
 
 /// Where the run reads the old version of a file.
 pub type OldFiles {
-  /// The last commit: Git shows the file at `HEAD`. `prefix` is the
-  /// folder of the package in the repository, such as `packages/shop/`.
-  LastCommit(repository: String, prefix: String)
+  /// The last commit: Git shows the file at `HEAD`.
+  LastCommit(repository: Repository)
   /// The copy of the package at the commit where the branch began.
   CopiedCommit(root: String)
   /// The package is not in Git, so no line moves.
@@ -152,8 +151,8 @@ fn get_item_pair(item: Item, path: String) -> #(String, String) {
 
 fn read_old_source(old_files: OldFiles, path: String) -> Result(String, Nil) {
   case old_files {
-    LastCommit(repository:, prefix:) ->
-      read_commit_file(repository, "HEAD:" <> prefix <> path)
+    LastCommit(repository:) ->
+      read_commit_file(repository, "HEAD:" <> repository.prefix <> path)
     CopiedCommit(root:) -> read(join_root(root, path)) |> replace_error(Nil)
     NoOldFiles -> Error(Nil)
   }

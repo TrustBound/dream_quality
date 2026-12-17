@@ -9,10 +9,10 @@ import dream_quality/internal/baseline/baseline_files.{
   write_baseline,
 }
 import dream_quality/internal/baseline/comparison.{
-  type CheckBase, type Comparison, type Placed, type PlacedException, BranchBase,
-  OnBaseBranch, Placed, PlacedException, StrictBase, compare_for_check,
-  compare_with_lines, create_lines, create_rules_text, get_gone_places,
-  record_rule,
+  type CheckBase, type CheckComparison, type Comparison, type Placed,
+  type PlacedException, BranchBase, OnBaseBranch, Placed, PlacedException,
+  StrictBase, compare_for_check, compare_with_lines, create_lines,
+  create_rules_text, get_gone_places, record_rule,
 }
 import dream_quality/internal/baseline/moves.{type OldFiles, follow_moves}
 import dream_quality/internal/baseline/places.{type Item, get_items, get_place}
@@ -21,13 +21,16 @@ import dream_quality/internal/files/line_ends.{is_same_text}
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type StaleLines,
-  DocumentConflicted, DocumentKept, DocumentOutOfDate, DocumentUnread,
-  DocumentUpToDate, DocumentWritten,
+  DocumentConflicted, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
+  DocumentUnread, DocumentUpToDate, DocumentWritten,
 } as _run_result
 import dream_quality/standards.{type Standards, get_baseline, get_rules}
 import gleam/dict.{type Dict, from_list, get, keys}
-import gleam/list.{contains, filter_map, flatten, length, map, unique}
-import gleam/option.{None, Some}
+import gleam/list.{
+  append, contains, drop, filter_map, flatten, fold, length, map, split_while,
+  unique,
+}
+import gleam/option.{type Option, None, Some}
 import gleam/result.{map as map_result, unwrap}
 import simplifile.{type FileError, read}
 
@@ -37,8 +40,16 @@ pub type BaselineMode {
   /// with a diagnostic.
   CompareOnly
   /// Compares, and writes the lines of the run when each problem is
-  /// recorded.
-  WriteWhenRecorded
+  /// recorded. `note` says why the run could not compare with the start of
+  /// the branch, when it tried.
+  WriteWhenRecorded(note: Option(String))
+  /// A full run of a branch that changes the rules: it writes when each
+  /// problem is recorded, as on the base branch.
+  WriteStrict
+  /// A full run of a branch, with the problems of the same rules at the
+  /// commit where the branch began. It judges as `check` does, and writes
+  /// the lines of each problem except the old ones that it tells.
+  WriteInBranch(root: String, problems: List(Problem))
   /// Adds the lines of the new and worse problems of one rule, then
   /// compares.
   RecordRule(rule: String)
@@ -89,6 +100,7 @@ type Lines {
     old: Dict(String, List(BaselineLine)),
     current: Dict(String, List(BaselineLine)),
     placed: List(Placed),
+    excepted: List(PlacedException),
     items: Dict(String, List(Item)),
   )
 }
@@ -140,12 +152,13 @@ fn apply_lines(
   let stored = old
   let old = follow_moves(old, items:, root: run.root, old_files: run.old_files)
   let placed = map(run.problems, place_problem(_, items:, root: run.root))
-  let current =
-    create_lines(
-      placed,
-      map(run.exceptions, place_exception(_, items:, root: run.root)),
-    )
-  apply_mode(mode, run:, lines: Lines(stored:, old:, current:, placed:, items:))
+  let excepted = map(run.exceptions, place_exception(_, items:, root: run.root))
+  let current = create_lines(placed, excepted)
+  apply_mode(
+    mode,
+    run:,
+    lines: Lines(stored:, old:, current:, placed:, excepted:, items:),
+  )
 }
 
 fn apply_mode(
@@ -160,7 +173,11 @@ fn apply_mode(
         states: [],
         diagnostics: [],
       )
-    WriteWhenRecorded -> write_when_recorded(run, lines)
+    WriteWhenRecorded(note:) -> write_when_recorded(run, lines, note:)
+    WriteStrict ->
+      write_when_recorded(run, lines, note: None) |> set_strict(True)
+    WriteInBranch(root:, problems:) ->
+      write_in_branch(run, lines:, root:, problems:)
     RecordRule(rule:) ->
       write_lines(
         run,
@@ -283,18 +300,123 @@ fn get_rules_record_path(run: BaselineRun) -> String {
   join_root(run.root, run.folder <> "/" <> rules_file)
 }
 
-fn write_when_recorded(run: BaselineRun, lines: Lines) -> BaselineOutcome {
+fn write_when_recorded(
+  run: BaselineRun,
+  lines: Lines,
+  note note: Option(String),
+) -> BaselineOutcome {
   let compared = compare_with_lines(lines.placed, lines.old)
   case compared.failing {
     [] -> write_lines(run, lines:, new: lines.current)
     _ ->
       create_outcome(
         compared,
-        states: [DocumentKept(run.folder)],
+        states: [DocumentKept(run.folder), ..create_note_states(run, note)],
         diagnostics: [],
       )
       |> set_gone(get_gone_places(lines.old, items: lines.items))
   }
+}
+
+/// Says why the run did not compare with the start of the branch, when
+/// that could change which problems fail.
+fn create_note_states(
+  run: BaselineRun,
+  note: Option(String),
+) -> List(DocumentState) {
+  case note {
+    Some(reason) -> [DocumentNotCompared(path: run.folder, reason:)]
+    None -> []
+  }
+}
+
+/// A full run of a branch. When the branch must answer for a problem, the
+/// baseline stays as it is, so that `baseline rename` still finds the old
+/// lines. Else the run writes the lines of each problem except the old
+/// ones with no line, which it tells and never records.
+fn write_in_branch(
+  run: BaselineRun,
+  lines lines: Lines,
+  root root: String,
+  problems problems: List(Problem),
+) -> BaselineOutcome {
+  case read_baseline(join_root(root, run.folder)) {
+    Ok(old) ->
+      compare_for_check(
+        lines.placed,
+        lines: lines.old,
+        base: create_branch_base(
+          BaselineRun(..run, root:, problems:, exceptions: []),
+          old:,
+        ),
+        ran: run.ran,
+      )
+      |> write_compared(run, lines:, compared: _)
+    Error(unread) ->
+      write_when_recorded(
+        run,
+        lines,
+        note: Some(create_start_note(unread, root:)),
+      )
+  }
+}
+
+/// The note of a full run in a branch whose baseline at the commit where
+/// the branch began cannot be read. The copy of that commit is in a
+/// temporary folder, so the note names the path in the package.
+fn create_start_note(unread: Diagnostic, root root: String) -> String {
+  "The run cannot read the baseline of the commit where the branch began, at "
+  <> get_repo_relative_path(root, unread.path)
+}
+
+fn write_compared(
+  run: BaselineRun,
+  lines lines: Lines,
+  compared compared: CheckComparison,
+) -> BaselineOutcome {
+  case compared.failing {
+    [] -> write_without_old(run, lines:, old: compared.old)
+    _ ->
+      BaselineOutcome(
+        failing: compared.failing,
+        recorded: compared.recorded,
+        gone: get_gone_places(lines.old, items: lines.items),
+        states: [DocumentKept(run.folder)],
+        diagnostics: [],
+        old: compared.old,
+        stale: [],
+        strict: False,
+      )
+  }
+}
+
+/// Writes the lines of the problems that are not `old`, and tells `old`.
+fn write_without_old(
+  run: BaselineRun,
+  lines lines: Lines,
+  old old: List(Problem),
+) -> BaselineOutcome {
+  let placed = fold(old, lines.placed, remove_placed)
+  write_lines(
+    run,
+    lines: Lines(..lines, placed:),
+    new: create_lines(placed, lines.excepted),
+  )
+  |> set_old(old)
+}
+
+/// The placed problems without one of `problem`.
+fn remove_placed(placed: List(Placed), problem: Problem) -> List(Placed) {
+  let #(before, after) = split_while(placed, is_other_problem(_, problem))
+  append(before, drop(after, 1))
+}
+
+fn is_other_problem(placed: Placed, problem: Problem) -> Bool {
+  placed.problem != problem
+}
+
+fn set_old(outcome: BaselineOutcome, old: List(Problem)) -> BaselineOutcome {
+  BaselineOutcome(..outcome, old:)
 }
 
 /// Writes the lines `new` in place of the old lines, and compares the

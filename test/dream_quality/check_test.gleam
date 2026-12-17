@@ -815,7 +815,7 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(Printed(
             exit_code: 0,
-            output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nBefore this branch: 1 problem of Lint.NoNestedCase with no line in the baseline. They do not fail this check.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+            output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nBefore this branch: 1 problem of Lint.NoNestedCase with no line in the baseline. They do not fail this branch.\nNo problems. standards_baseline/rules.jsonl is up to date.",
             errors: "",
           ))
           |> or_fail_with("Expected the old problem to be told")
@@ -1019,7 +1019,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(Printed(
           exit_code: 0,
-          output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nBefore this branch: 1 problem of Lint.NoNestedCase with no line in the baseline. They do not fail this check.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nBefore this branch: 1 problem of Lint.NoNestedCase with no line in the baseline. They do not fail this branch.\nNo problems. standards_baseline/rules.jsonl is up to date.",
           errors: "",
         ))
         |> or_fail_with("Expected the problem of develop to be told")
@@ -1384,7 +1384,7 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(Printed(
             exit_code: 0,
-            output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nBefore this branch: 1 problem of Lint.NoNestedCase with no line in the baseline. They do not fail this check.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+            output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nBefore this branch: 1 problem of Lint.NoNestedCase with no line in the baseline. They do not fail this branch.\nNo problems. standards_baseline/rules.jsonl is up to date.",
             errors: "",
           ))
           |> or_fail_with("Expected the old problem to be told")
@@ -2276,7 +2276,9 @@ pub fn tests() -> TestSuite {
           exit_code: 1,
           output: "Lint.NoNestedCase, 1 error\n"
             <> root
-            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not changed, because the run found a problem that it does not have.",
+            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not changed, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+            <> root
+            <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
           errors: "",
         ))
         |> or_fail_with("Expected the new name to fail")

@@ -3,7 +3,7 @@
 
 import gleam/list.{append, filter_map}
 import gleam/string.{split, split_once, starts_with}
-import simplifile.{delete, read, set_permissions_octal, write}
+import simplifile.{copy_directory, delete, read, set_permissions_octal, write}
 
 /// Makes the package a Git repository on the branch main, with one commit
 /// of all its files.
@@ -26,21 +26,17 @@ pub fn start_branch(root: String, name: String) -> Nil {
 /// Runs one Git command in the package, which must succeed.
 pub fn run_git(root: String, arguments: List(String)) -> Nil {
   let assert #(0, _) =
-    run_program(
-      "env",
-      append(
-        [
-          "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
-          "GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com",
-          "GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com",
-          "git",
-        ],
-        arguments,
-      ),
-      root,
-    )
+    run_program("env", append(git_environment, ["git", ..arguments]), root)
   Nil
 }
+
+/// The settings of each Git command of the tests: no settings of this
+/// computer, a fixed author, and no editor.
+const git_environment = [
+  "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=Test",
+  "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=Test",
+  "GIT_COMMITTER_EMAIL=test@example.com", "GIT_EDITOR=true",
+]
 
 /// Adds a linked worktree of the repository at `folder`, an absolute
 /// path, on a new branch `branch`. A folder of an earlier test run there
@@ -52,6 +48,34 @@ pub fn add_worktree(
 ) -> Nil {
   let _ = delete(folder)
   run_git(root, ["worktree", "add", "--quiet", "-b", branch, folder])
+}
+
+/// Merges `branch`, which stops with a conflict that the test resolves.
+pub fn run_merge_with_conflict(root: String, branch: String) -> Nil {
+  let assert #(1, _) =
+    run_program(
+      "env",
+      append(git_environment, ["git", "merge", "--no-ff", branch]),
+      root,
+    )
+  Nil
+}
+
+/// Rebases on `branch`, which stops with a conflict that the test
+/// resolves.
+pub fn run_rebase_with_conflict(root: String, branch: String) -> Nil {
+  let assert #(1, _) =
+    run_program("env", append(git_environment, ["git", "rebase", branch]), root)
+  Nil
+}
+
+/// Copies the folder `from` to the new folder `to`, without its Git
+/// folder, as a Git hook copies the staged files.
+pub fn copy_without_git(from from: String, to to: String) -> Nil {
+  let _ = delete(to)
+  let assert Ok(Nil) = copy_directory(from, to)
+  let _ = delete(to <> "/.git")
+  Nil
 }
 
 /// Writes a `pre-commit` hook for the repository that saves each `GIT_`

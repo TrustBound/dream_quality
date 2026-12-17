@@ -112,6 +112,15 @@ pub type DocumentState {
     /// Signs that the file had where the branch began do not.
     caused: Bool,
   )
+  /// A full run in a branch could not compare with the commit where the
+  /// branch began, so each problem with no line fails, as on the base
+  /// branch. It does not stop the run.
+  DocumentNotCompared(
+    /// The path of the folder of the baseline.
+    path: String,
+    /// Why the run could not compare, such as a package that is not in Git.
+    reason: String,
+  )
   /// The run could not read the folder of the baseline, so it did not
   /// compare its problems with the baseline, and does not show them. The
   /// diagnostics of the run say why.
@@ -1997,8 +2006,8 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type DocumentState, type RunResult, DocumentConflicted, DocumentKept,
-///   DocumentOutOfDate, DocumentUnread, DocumentUpToDate, DocumentWritten,
-///   create_run_result, get_document_states, set_document_states,
+///   DocumentNotCompared, DocumentOutOfDate, DocumentUnread, DocumentUpToDate,
+///   DocumentWritten, create_run_result, get_document_states, set_document_states,
 /// }
 /// import gleam/list.{map}
 ///
@@ -2023,6 +2032,7 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 ///     DocumentKept(path:) -> path <> " was not changed"
 ///     DocumentOutOfDate(path:) -> path <> " is out of date"
 ///     DocumentConflicted(path:, caused: _) -> path <> " has conflict signs"
+///     DocumentNotCompared(path:, reason: _) -> path <> " was not compared"
 ///     DocumentUnread(path:, problems: _) -> path <> " was not read"
 ///   }
 /// }
@@ -2044,8 +2054,8 @@ pub fn set_document_states(
 /// ```gleam
 /// import dream_quality/result.{
 ///   type DocumentState, type RunResult, DocumentConflicted, DocumentKept,
-///   DocumentOutOfDate, DocumentUnread, DocumentUpToDate, DocumentWritten,
-///   create_run_result, get_document_states, set_document_states,
+///   DocumentNotCompared, DocumentOutOfDate, DocumentUnread, DocumentUpToDate,
+///   DocumentWritten, create_run_result, get_document_states, set_document_states,
 /// }
 /// import gleam/list.{map}
 ///
@@ -2070,6 +2080,7 @@ pub fn set_document_states(
 ///     DocumentKept(path:) -> path <> " was not changed"
 ///     DocumentOutOfDate(path:) -> path <> " is out of date"
 ///     DocumentConflicted(path:, caused: _) -> path <> " has conflict signs"
+///     DocumentNotCompared(path:, reason: _) -> path <> " was not compared"
 ///     DocumentUnread(path:, problems: _) -> path <> " was not read"
 ///   }
 /// }

@@ -2,6 +2,7 @@
 //// the coverage gate that fails the run below 100% line coverage of src.
 
 import dream_quality/baseline_test
+import dream_quality/branch_run_test
 import dream_quality/check_test
 import dream_quality/cli_test
 import dream_quality/command_test
@@ -51,11 +52,14 @@ import dream_test/reporters/progress
 import dream_test/runner.{
   default_timeout_ms, exit_on_failure, progress_reporter, results_reporters, run,
 }
+import fixtures/packages.{keep_git_inside_build}
 import team/long_function_name_test
 
 pub fn main() {
+  keep_git_inside_build()
   runner.new([
     baseline_test.tests(),
+    branch_run_test.tests(),
     check_test.tests(),
     cli_test.tests(),
     command_test.tests(),

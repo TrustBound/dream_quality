@@ -15,6 +15,13 @@ import simplifile.{
 @external(erlang, "dream_quality_main", "get_cwd")
 pub fn get_current_directory() -> String
 
+/// Stops Git at `build/`, where each package of the tests is. Without it,
+/// Git finds the repository of this tool around a package that has no
+/// repository of its own, and a full run compares with its branch.
+pub fn keep_git_inside_build() -> Nil {
+  set_env("GIT_CEILING_DIRECTORIES", get_current_directory() <> "/build")
+}
+
 /// The directory the discovery fixtures live under.
 pub const fixture_root = "build/test-config"
 
@@ -382,3 +389,6 @@ fn run_program(
   arguments arguments: List(String),
   folder folder: String,
 ) -> #(Int, String)
+
+@external(erlang, "dream_quality_test_ffi", "set_env")
+fn set_env(name: String, value: String) -> Nil

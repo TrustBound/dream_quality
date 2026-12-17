@@ -277,6 +277,24 @@ pub fn tests() -> TestSuite {
       |> contain_string(usage_line)
       |> or_fail_with("Expected the usage line")
     }),
+    it("names the flags of the Git hooks in the usage", fn() {
+      // Arrange
+      let arguments = ["--help"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> contain_string(
+        "Git hook options, for a full run or check, and only together:\n  --git-dir=FOLDER",
+      )
+      |> or_fail_with("Expected the Git hook flags in the usage")
+    }),
     it("names SARIF, the OASIS standard, in the usage", fn() {
       // Arrange
       let arguments = ["--help"]
