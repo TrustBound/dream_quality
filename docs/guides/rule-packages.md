@@ -168,7 +168,7 @@ fn check_first_line(file: TextFile) -> Result(Finding, Nil) {
 }
 ```
 
-`explain`, `--times` and the SARIF log name the files of such a rule. When an exact path of `OnTexts` is not in the package, the run stops with exit code 2 and names the file. When each path is a pattern and no file matches, the run stops too. A `nolint` comment does not work in a text file. To leave a file out, a team uses `set_exclude` on the rule.
+`explain`, `--times` and the SARIF log name the files of such a rule. When an exact path of `OnTexts` is not in the package, the run stops with exit code 2 and names the file. When each path is a pattern and no file matches, the run stops too. A Markdown, TOML, YAML or shell file can hold an exception for the rule, as [the exceptions guide](exceptions.md#exceptions-in-markdown-and-other-text-files) shows. To leave a file out, a team uses `set_exclude` on the rule.
 
 The tool reads a text only when it is UTF-8, has no zero byte, and has at most 1,000,000 bytes. For another file, the run stops with exit code 2 and says why. The tool never looks in the folders `build`, `_build`, `ebin`, `gen`, `deps`, `node_modules` and `.git`, at any depth. It reads hidden folders, such as `.github`. It reads a file through a link, but it does not follow a link to a folder.
 

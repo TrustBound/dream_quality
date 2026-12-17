@@ -12,22 +12,23 @@ import gleam/string.{
   split_once, starts_with, trim,
 }
 
-/// One block of a Markdown text. Each line number counts from 1.
+/// One block of a Markdown text. Each block has its first line, counted
+/// from 1, as `block.line`.
 pub type Block {
-  /// A heading of one to six `#`: its level, its text without the `#`
-  /// signs, and its line.
-  Heading(level: Int, text: String, line: Int)
+  /// A heading of one to six `#`: its line, its level, and its text
+  /// without the `#` signs.
+  Heading(line: Int, level: Int, text: String)
   /// A code fence of three or more backticks or tildes: the first word
   /// after the opening fence, such as `gleam`, the code between the two
   /// fences, and the lines of the two fences. A fence with no end goes to
   /// the end of the text.
-  Fence(language: String, code: String, line: Int, last_line: Int)
+  Fence(line: Int, last_line: Int, language: String, code: String)
   /// An HTML comment that starts a line: the text between `<!--` and
   /// `-->`, and its first and last line. A comment with no end goes to the
   /// end of the text.
-  Comment(text: String, line: Int, last_line: Int)
+  Comment(line: Int, last_line: Int, text: String)
   /// Each other line that is not blank, as it is in the text.
-  TextLine(text: String, line: Int)
+  TextLine(line: Int, text: String)
 }
 
 /// What the reader is in, before the line that it reads.

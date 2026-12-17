@@ -214,6 +214,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of patterns that names no file, and a text that is not UTF-8, has a zero
   byte or has more than 1,000,000 bytes stop the run with exit code 2.
   `get_text_paths` gives the paths of a rule.
+- Exceptions in text files: `<!-- nolint: -->`, `<!-- nolint-section: -->`
+  and `<!-- nolint-file: -->` in Markdown, and `# nolint:` and
+  `# nolint-file:` in TOML, YAML, shell, a `Makefile` and a `Dockerfile`.
+  A comment inside a Markdown fence, and a `#` that does not start the
+  line, is not an exception. A file exception also covers a problem
+  about the whole file.
 - `dream_quality/markdown`: `parse_markdown` gives the headings, code
   fences, HTML comments and other lines of a Markdown text, each with its
   line. It knows a fence inside a longer fence, tildes, an indent and

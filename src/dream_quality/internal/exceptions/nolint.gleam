@@ -17,7 +17,7 @@
 import dream_quality/internal/syntax/byte.{get_utf8_byte_count, get_utf8_slice}
 import gleam/int.{compare, to_string}
 import gleam/list.{
-  append, contains, drop, filter, find, first, fold, length, reverse, sort,
+  append, contains, drop, filter, find, first, length, reverse, sort,
 }
 import gleam/order.{type Order}
 import gleam/string.{split, split_once, trim}
@@ -88,19 +88,36 @@ pub type Scan {
 }
 
 /// What the scan knows about the file: the rule names of the run, the
-/// definitions of the module and the number of its lines.
+/// definitions of the module or the sections of a Markdown file, the
+/// number of its lines, and how its comments are written.
 pub type ScanFile {
   ScanFile(
     known_rules: List(String),
     definitions: List(DefinitionLines),
     line_count: Int,
+    syntax: CommentSyntax,
   )
 }
 
-/// One normal comment: its text, the byte it starts at, and the line of
-/// code that it covers.
-type RawComment {
-  RawComment(text: String, byte: Int, covered_line: Int)
+/// How the comments of a file are written, which says the words of its
+/// exceptions and how a message shows one.
+pub type CommentSyntax {
+  /// `// nolint:`, `// nolint-definition:` and `// nolint-file:`.
+  GleamComments
+  /// `<!-- nolint: -->`, `<!-- nolint-section: -->` and
+  /// `<!-- nolint-file: -->`.
+  MarkdownComments
+  /// `# nolint:` and `# nolint-file:`, in TOML, YAML, shell, a Makefile
+  /// and a Dockerfile.
+  HashComments
+}
+
+/// One comment of a file: its text, the byte it starts at, the line that
+/// it covers, and the first line of the part that it covers. In Gleam the
+/// part starts on the covered line. In Markdown it is the heading above
+/// the comment, or 0 when no heading is above it.
+pub type RawComment {
+  RawComment(text: String, byte: Int, covered_line: Int, part_line: Int)
 }
 
 /// One directive of a comment: its level and the text after its `:`.
@@ -121,7 +138,13 @@ type Cursor {
 pub fn parse_exceptions(source: String, file: ScanFile) -> Scan {
   let tokens = lex(new(source))
   get_comments(source, tokens, Cursor(line: 1, byte: 0, last_code_line: 0))
-  |> parse_comments(Scan(exceptions: [], problems: []), file)
+  |> parse_comment_list(file)
+}
+
+/// Scan the comments of any file for nolint directives, as
+/// `parse_exceptions` does for the comments of a Gleam module.
+pub fn parse_comment_list(comments: List(RawComment), file: ScanFile) -> Scan {
+  parse_comments(comments, Scan(exceptions: [], problems: []), file)
 }
 
 fn parse_comments(
@@ -145,8 +168,7 @@ fn parse_comment(
 ) -> Scan {
   split(comment.text, "nolint")
   |> drop(1)
-  |> fold([], add_segment)
-  |> reverse
+  |> add_segments(syntax: file.syntax, directives: [])
   |> add_directives(scan, comment, file)
 }
 
@@ -168,11 +190,28 @@ fn add_directives(
   }
 }
 
+fn add_segments(
+  segments: List(String),
+  syntax syntax: CommentSyntax,
+  directives directives: List(Directive),
+) -> List(Directive) {
+  case segments {
+    [] -> reverse(directives)
+    [segment, ..rest] ->
+      add_segments(
+        rest,
+        syntax:,
+        directives: add_segment(directives, segment:, syntax:),
+      )
+  }
+}
+
 fn add_segment(
   directives: List(Directive),
-  segment: String,
+  segment segment: String,
+  syntax syntax: CommentSyntax,
 ) -> List(Directive) {
-  case get_directive(segment), directives {
+  case get_directive(segment, syntax), directives {
     Ok(directive), _ -> [directive, ..directives]
     Error(Nil), [last, ..rest] -> [
       Directive(..last, body: last.body <> "nolint" <> segment),
@@ -183,13 +222,20 @@ fn add_segment(
 }
 
 /// The level of a segment after the word `nolint`, from the text that
-/// follows the word.
-fn get_directive(segment: String) -> Result(Directive, Nil) {
-  case segment {
-    ":" <> body -> Ok(Directive(level: OneLine, body:))
-    "-definition:" <> body -> Ok(Directive(level: OneDefinition, body:))
-    "-file:" <> body -> Ok(Directive(level: OneFile, body:))
-    _ -> Error(Nil)
+/// follows the word. A Gleam module has definitions, a Markdown file has
+/// sections, and the other files have neither.
+fn get_directive(
+  segment: String,
+  syntax: CommentSyntax,
+) -> Result(Directive, Nil) {
+  case segment, syntax {
+    ":" <> body, _ -> Ok(Directive(level: OneLine, body:))
+    "-definition:" <> body, GleamComments ->
+      Ok(Directive(level: OneDefinition, body:))
+    "-section:" <> body, MarkdownComments ->
+      Ok(Directive(level: OneDefinition, body:))
+    "-file:" <> body, _ -> Ok(Directive(level: OneFile, body:))
+    _, _ -> Error(Nil)
   }
 }
 
@@ -218,14 +264,18 @@ fn add_token(
   cursor cursor: Cursor,
 ) -> List(RawComment) {
   case token {
-    CommentNormal(text) -> [
-      RawComment(
-        text: text,
-        byte: byte_offset,
-        covered_line: get_covered_line(source, rest, cursor),
-      ),
-      ..get_comments(source, rest, cursor)
-    ]
+    CommentNormal(text) -> {
+      let covered_line = get_covered_line(source, rest, cursor)
+      [
+        RawComment(
+          text: text,
+          byte: byte_offset,
+          covered_line:,
+          part_line: covered_line,
+        ),
+        ..get_comments(source, rest, cursor)
+      ]
+    }
     _ ->
       get_comments(source, rest, set_cursor_after_token(source, token, cursor))
   }
@@ -352,26 +402,37 @@ fn add_reasoned_directive(
         scan,
         comment,
         NoReason,
-        get_no_reason_message(rule, directive.level),
+        get_no_reason_message(rule, level: directive.level, syntax: file.syntax),
       )
     _ -> add_placed_directive(scan, directive, comment, rule, reason, file)
   }
 }
 
-fn get_no_reason_message(rule: String, level: ExceptionLevel) -> String {
+fn get_no_reason_message(
+  rule: String,
+  level level: ExceptionLevel,
+  syntax syntax: CommentSyntax,
+) -> String {
   "this exception for "
   <> rule
-  <> " has no reason: write why after --, such as // "
-  <> get_directive_word(level)
-  <> rule
-  <> " -- the reason"
+  <> " has no reason: write why after --, such as "
+  <> get_comment_example(get_directive_word(level, syntax) <> rule, syntax)
 }
 
-fn get_directive_word(level: ExceptionLevel) -> String {
-  case level {
-    OneLine -> "nolint:"
-    OneDefinition -> "nolint-definition:"
-    OneFile -> "nolint-file:"
+fn get_comment_example(directive: String, syntax: CommentSyntax) -> String {
+  case syntax {
+    GleamComments -> "// " <> directive <> " -- the reason"
+    MarkdownComments -> "<!-- " <> directive <> " -- the reason -->"
+    HashComments -> "# " <> directive <> " -- the reason"
+  }
+}
+
+fn get_directive_word(level: ExceptionLevel, syntax: CommentSyntax) -> String {
+  case level, syntax {
+    OneLine, _ -> "nolint:"
+    OneDefinition, MarkdownComments -> "nolint-section:"
+    OneDefinition, _ -> "nolint-definition:"
+    OneFile, _ -> "nolint-file:"
   }
 }
 
@@ -383,7 +444,7 @@ fn add_placed_directive(
   reason reason: String,
   file file: ScanFile,
 ) -> Scan {
-  case get_covered_lines(directive.level, comment.covered_line, file) {
+  case get_covered_lines(directive.level, comment:, file:) {
     Ok(#(first_line, last_line)) ->
       add_exception(
         scan,
@@ -397,26 +458,50 @@ fn add_placed_directive(
         ),
       )
     Error(Nil) ->
-      add_problem(scan, comment, NoDefinition, get_no_definition_message(rule))
+      add_problem(
+        scan,
+        comment,
+        NoDefinition,
+        get_no_definition_message(rule, file.syntax),
+      )
   }
 }
 
-fn get_no_definition_message(rule: String) -> String {
-  "this exception for "
-  <> rule
-  <> " is not before a function, type or constant, so it covers nothing: put it on the line before the definition, or use nolint: for one line"
+fn get_no_definition_message(rule: String, syntax: CommentSyntax) -> String {
+  case syntax {
+    MarkdownComments ->
+      "this exception for "
+      <> rule
+      <> " is not under a heading, so it covers nothing: put it under the heading of its section, or use nolint: for one line"
+    _ ->
+      "this exception for "
+      <> rule
+      <> " is not before a function, type or constant, so it covers nothing: put it on the line before the definition, or use nolint: for one line"
+  }
 }
 
 /// The first and the last line that an exception of this level covers.
 fn get_covered_lines(
   level: ExceptionLevel,
-  line line: Int,
+  comment comment: RawComment,
   file file: ScanFile,
 ) -> Result(#(Int, Int), Nil) {
   case level {
-    OneLine -> Ok(#(line, line))
-    OneDefinition -> get_definition_lines(file.definitions, line)
+    OneLine -> Ok(#(comment.covered_line, comment.covered_line))
+    OneDefinition -> get_part_lines(file.definitions, comment.part_line)
     OneFile -> Ok(#(1, file.line_count))
+  }
+}
+
+/// A part line of 0 is a Markdown comment with no heading above it, so it
+/// is in no section.
+fn get_part_lines(
+  definitions: List(DefinitionLines),
+  line: Int,
+) -> Result(#(Int, Int), Nil) {
+  case line {
+    0 -> Error(Nil)
+    _ -> get_definition_lines(definitions, line)
   }
 }
 

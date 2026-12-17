@@ -108,22 +108,22 @@ pub fn tests() -> TestSuite {
         ])
         |> or_fail_with("Expected the text to be left out")
       }),
-      it("gives a text no exception of a comment", fn() {
+      it("gives a text with no comment form no exception of a comment", fn() {
         // Arrange
         let sample =
           create_sample(
-            path: "gleam.toml",
+            path: "LICENSE",
             source: "# nolint:Test.LineOne -- no reason here\n",
           )
 
         // Act
-        let problems = run_rule(sample, line_one_text_rule(["gleam.toml"]))
+        let problems = run_rule(sample, line_one_text_rule(["LICENSE"]))
 
         // Assert
         problems
         |> should
         |> have_problems([
-          create_expected_problem(at: "# nolint", message: "line of gleam.toml"),
+          create_expected_problem(at: "# nolint", message: "line of LICENSE"),
         ])
         |> or_fail_with("Expected a comment in a text to change nothing")
       }),

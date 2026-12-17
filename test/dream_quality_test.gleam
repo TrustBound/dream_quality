@@ -37,6 +37,7 @@ import dream_quality/sarif_test
 import dream_quality/settings_test
 import dream_quality/snippets_test
 import dream_quality/standards_test
+import dream_quality/text_exceptions_test
 import dream_quality/text_rule_test
 import dream_test/coverage.{
   exclude_with_reason, json_path, minimum_percent, show_missing,
@@ -88,6 +89,7 @@ pub fn main() {
     standards_test.tests(),
     text_rule_test.tests(),
     markdown_test.tests(),
+    text_exceptions_test.tests(),
   ])
   |> default_timeout_ms(60_000)
   |> progress_reporter(progress.new())

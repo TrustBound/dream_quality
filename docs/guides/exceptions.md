@@ -16,6 +16,7 @@ Use the smallest level that holds the problem. An exception never covers a probl
 - [What a comment covers](#what-a-comment-covers)
 - [Turn off one rule in one function, type or constant](#turn-off-one-rule-in-one-function-type-or-constant)
 - [Turn off one rule in one file](#turn-off-one-rule-in-one-file)
+- [Exceptions in Markdown and other text files](#exceptions-in-markdown-and-other-text-files)
 - [A file that cannot hold a comment](#a-file-that-cannot-hold-a-comment)
 - [A rule that allows no exception](#a-rule-that-allows-no-exception)
 - [When an exception is a problem](#when-an-exception-is-a-problem)
@@ -86,6 +87,22 @@ Put `// nolint-definition:Rule -- reason` on its own line above the definition. 
 Put `// nolint-file:Rule -- reason` anywhere in the file. The top of the file is the place where a reader looks for it. It covers each problem of the rule in the file, and the other rules still check every line.
 
 Use it for a file that a tool writes, or for a file that is a list of test cases. For one function, use `nolint-definition:`, so that a new function in the file still follows the rule.
+
+## Exceptions in Markdown and other text files
+
+A rule that reads texts can have exceptions in the text too, with the comment form of the file:
+
+| File | One line | One part | The whole file |
+| --- | --- | --- | --- |
+| Markdown (`.md`) | `<!-- nolint:Rule -- reason -->` | `<!-- nolint-section:Rule -- reason -->` | `<!-- nolint-file:Rule -- reason -->` |
+| TOML, YAML, shell (`.sh`), `Makefile`, `Dockerfile` | `# nolint:Rule -- reason` | None | `# nolint-file:Rule -- reason` |
+
+- A line exception covers the next line that is not blank and not a comment.
+- A section exception covers the section of the heading above it, down to the next heading of the same level or a higher one. With no heading above it, `Exceptions.Unused` reports it.
+- In Markdown, a comment counts only when it starts a line and is not inside a code fence. So an example of an exception in a fence is not an exception.
+- A `#` comment counts only when `#` is the first character of the line. A `#` later in the line can be in a string.
+- A problem about a whole file, such as a missing section, has no line. Only a file exception covers it.
+- Other files, such as JSON and `LICENSE`, have no exception in the file. Give it in the standards, as the next part shows.
 
 ## A file that cannot hold a comment
 

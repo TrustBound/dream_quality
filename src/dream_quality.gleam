@@ -13,9 +13,10 @@ import dream_quality/internal/exceptions/exception_rules.{
 }
 import dream_quality/internal/exceptions/nolint.{
   type CommentProblem, type CommentProblemKind, type DefinitionLines,
-  type ExceptionComment, DefinitionLines, NoDefinition, NoReason, OneLine,
-  Repeated, ScanFile, UnknownRule, parse_exceptions,
+  type ExceptionComment, type Scan, DefinitionLines, GleamComments, NoDefinition,
+  NoReason, OneFile, OneLine, Repeated, ScanFile, UnknownRule, parse_exceptions,
 }
+import dream_quality/internal/exceptions/text_comments.{parse_text_exceptions}
 import dream_quality/internal/files/glob
 import dream_quality/internal/syntax/byte
 import dream_quality/severity.{type Severity}
@@ -4295,7 +4296,29 @@ fn create_text_report(
     source:,
     rule_findings: get_path_findings(run, path:),
   ))
-  LintReport(source:, problems:, exceptions: [], fixes: [])
+  let covered =
+    run_text_exceptions(
+      source:,
+      path:,
+      problems:,
+      ran_rules: append(
+        rules,
+        filter(run.rules, is_exception_rule_for(_, skipped_rules)),
+      ),
+      known_names: run.known_names,
+    )
+  LintReport(
+    source:,
+    problems: covered.problems,
+    exceptions: covered.exceptions,
+    fixes: [],
+  )
+}
+
+/// A rule about exceptions reports the wrong comments of a text too.
+fn is_exception_rule_for(rule: Rule, skipped_rules: List(Rule)) -> Bool {
+  list.contains(exception_rules.names, rule.name)
+  && is_unskipped(rule, skipped_rules)
 }
 
 fn is_module_rule_for(rule: Rule, skipped_rules: List(Rule)) -> Bool {
@@ -4398,41 +4421,68 @@ fn run_exceptions(
     False -> Applied(problems: problems, exceptions: [])
     True ->
       apply_exceptions(
-        source: source,
-        ast: ast,
-        path: path,
-        problems: problems,
-        ran_rules: ran_rules,
-        known_names: known_names,
+        scan_module(source, ast:, known_names:),
+        source:,
+        path:,
+        problems:,
+        ran_rules:,
       )
   }
 }
 
-fn apply_exceptions(
-  source source: String,
+fn scan_module(
+  source: String,
   ast ast: Module,
+  known_names known_names: List(String),
+) -> Scan {
+  parse_exceptions(
+    source,
+    ScanFile(
+      known_rules: known_names,
+      definitions: get_definition_lines(source, ast),
+      line_count: list.length(split(source, "\n")),
+      syntax: GleamComments,
+    ),
+  )
+}
+
+/// Apply the nolint exceptions to the problems from one text file, as
+/// `run_exceptions` does for a module. Only Markdown and the files with
+/// `#` comments have exceptions in the file.
+fn run_text_exceptions(
+  source source: String,
   path path: String,
   problems problems: List(Problem),
   ran_rules ran_rules: List(Rule),
   known_names known_names: List(String),
 ) -> Applied {
+  case string.contains(source, "nolint") {
+    False -> Applied(problems: problems, exceptions: [])
+    True ->
+      apply_exceptions(
+        parse_text_exceptions(source, path:, known_rules: known_names),
+        source:,
+        path:,
+        problems:,
+        ran_rules:,
+      )
+  }
+}
+
+fn apply_exceptions(
+  scan: Scan,
+  source source: String,
+  path path: String,
+  problems problems: List(Problem),
+  ran_rules ran_rules: List(Rule),
+) -> Applied {
   let ran_names = get_rule_names(ran_rules)
   let forbidding_names = get_rule_names(filter(ran_rules, is_forbidding))
   let lines = split(source, "\n")
-  let scan =
-    parse_exceptions(
-      source,
-      ScanFile(
-        known_rules: known_names,
-        definitions: get_definition_lines(source, ast),
-        line_count: list.length(lines),
-      ),
-    )
   let #(forbidden, allowed) =
     partition(scan.exceptions, is_forbidden(_, forbidding_names))
-  let #(covered, surviving) =
-    partition(problems, is_covered(_, source, allowed))
-  let unused = filter(allowed, is_unused(_, source, problems, ran_names))
+  let #(covered, surviving) = partition(problems, is_covered(_, allowed))
+  let unused = filter(allowed, is_unused(_, problems, ran_names))
   Applied(
     problems: flatten([
       surviving,
@@ -4455,7 +4505,7 @@ fn apply_exceptions(
         rules: ran_rules,
       )),
     ]),
-    exceptions: list.map(covered, create_exception(_, source, allowed)),
+    exceptions: list.map(covered, create_exception(_, allowed)),
   )
 }
 
@@ -4463,11 +4513,10 @@ fn apply_exceptions(
 /// comment that covers it.
 fn create_exception(
   problem problem: Problem,
-  source source: String,
   exceptions exceptions: List(ExceptionComment),
 ) -> Exception {
   let reason =
-    list.find(exceptions, is_match(problem, source, _))
+    list.find(exceptions, is_match(problem, _))
     |> result.map(get_reason)
     |> unwrap("")
   Exception(problem: problem, reason: reason)
@@ -4486,42 +4535,37 @@ fn get_rule_names(rules: List(Rule)) -> List(String) {
 
 fn is_covered(
   problem problem: Problem,
-  source source: String,
   exceptions exceptions: List(ExceptionComment),
 ) -> Bool {
-  any(exceptions, is_match(problem, source, _))
+  any(exceptions, is_match(problem, _))
 }
 
 /// An exception is unused when its rule ran and no problem of that rule
 /// starts on the line that it covers.
 fn is_unused(
   exception exception: ExceptionComment,
-  source source: String,
   problems problems: List(Problem),
   ran_names ran_names: List(String),
 ) -> Bool {
   list.contains(ran_names, exception.rule)
-  && !any(problems, is_match(_, source, exception))
+  && !any(problems, is_match(_, exception))
 }
 
 /// An exception matches a problem when the rule is the same and the
-/// problem's span starts on the line that the exception covers.
+/// problem starts on a line that the exception covers. A file exception
+/// also covers a problem about the whole file, at line 0.
 fn is_match(
   problem problem: Problem,
-  source source: String,
   exception exception: ExceptionComment,
 ) -> Bool {
-  problem.rule == exception.rule
-  && is_span_in_lines(source, problem.span, exception)
+  problem.rule == exception.rule && is_line_covered(problem.line, exception)
 }
 
-fn is_span_in_lines(
-  source source: String,
-  span span: Span,
-  exception exception: ExceptionComment,
-) -> Bool {
-  let #(problem_line, _) = byte_to_position(source, span.start)
-  exception.first_line <= problem_line && problem_line <= exception.last_line
+fn is_line_covered(line: Int, exception: ExceptionComment) -> Bool {
+  case exception.level {
+    OneFile -> True
+    _ -> exception.first_line <= line && line <= exception.last_line
+  }
 }
 
 /// The lines of each top-level definition of the module. Functions, types
