@@ -30,7 +30,7 @@ check-snippets:
 check:
 	@gleam format --check src test dev
 	@gleam build --warnings-as-errors
-	@gleam test
+	@ERL_FLAGS="+MIscs 4096" gleam test
 	@gleam run -m our_standards
 	@gleam run -m dream_snippets
 	@gleam docs build
