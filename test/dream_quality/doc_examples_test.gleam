@@ -1,0 +1,505 @@
+//// The examples in the doc comments of src are copies of the files in
+//// test/snippets/doc. These tests run those files, so an example that
+//// stops working fails here.
+
+import dream_quality.{
+  type FileOutcome, type Offense, type Rule, AllFiles, CheckedFile, ContextFile,
+  DuplicateRule, EachFile, NoRuleToSet, get_name, run_rules_on_file,
+  run_rules_on_package,
+}
+import dream_quality/severity.{Warn}
+import dream_quality/standards
+import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, group, it}
+import fixtures/packages.{create_package_with}
+import fixtures/rule_sets.{get_core_rules}
+import gleam/list
+import gleam/result
+import gleam/string
+import snippets/doc/check_rules.{check_twin_rules}
+import snippets/doc/check_standards.{check_missing_rule}
+import snippets/doc/create_rule.{no_todo}
+import snippets/doc/describe_rule.{describe_rule}
+import snippets/doc/dream_error.{describe_missing_file}
+import snippets/doc/explained_rule.{no_nested_case_of_the_team}
+import snippets/doc/few_modules.{few_modules}
+import snippets/doc/lint_copy.{get_offense_paths}
+import snippets/doc/lint_package.{lint_with_context}
+import snippets/doc/list_settings.{list_settings}
+import snippets/doc/max_lines.{max_lines}
+import snippets/doc/no_dev_modules.{no_dev_modules}
+import snippets/doc/no_space_in_path.{no_space_in_path}
+import snippets/doc/pick_rules.{get_rules}
+import snippets/doc/positions.{get_positions}
+import snippets/doc/rule_copy.{get_parameter_rules}
+import snippets/doc/rule_run_settings.{get_rule_run_settings}
+import snippets/doc/standards_settings.{get_standards_settings}
+import snippets/doc/strict_standards.{get_strict_standards}
+
+const nested_source =
+  "pub fn grade(score: Int) -> String {
+  case score {
+    1 -> case score {
+      _ -> \"low\"
+    }
+    _ -> \"high\"
+  }
+}
+"
+
+const clean_source =
+  "pub fn grade(score: Int) -> Int {
+  score
+}
+"
+
+pub fn tests() -> TestSuite {
+  describe("the doc comment examples", [
+    group("rules of your own", [
+      it("reports a module that holds a TODO", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-todo", [
+            #("src/app.gleam", "// TODO: name it\n" <> clean_source),
+          ])
+
+        // Act
+        let result = get_rule_names(root <> "/src/app.gleam", [no_todo()])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(["Team.NoTodo"])
+        |> or_fail_with("Expected the TODO to be reported")
+      }),
+      it("reports nothing in a module without a TODO", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-no-todo", [#("src/app.gleam", clean_source)])
+
+        // Act
+        let result = get_rule_names(root <> "/src/app.gleam", [no_todo()])
+
+        // Assert
+        result
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected no offense")
+      }),
+      it("reports a module with more lines than the setting allows", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-max-lines", [
+            #("src/app.gleam", clean_source),
+          ])
+
+        // Act
+        let result =
+          get_rule_names(root <> "/src/app.gleam", [max_lines(most: 3)])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(["Team.MaxLines"])
+        |> or_fail_with("Expected 4 lines to be more than 3")
+      }),
+      it("reports nothing at exactly the number of lines allowed", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-max-lines-edge", [
+            #("src/app.gleam", clean_source),
+          ])
+
+        // Act
+        let result =
+          get_rule_names(root <> "/src/app.gleam", [max_lines(most: 4)])
+
+        // Assert
+        result
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected 4 lines to be allowed")
+      }),
+      it("lists the setting that the rule set", fn() {
+        // Arrange
+        let rule = max_lines(most: 200)
+
+        // Act
+        let result = list_settings(rule)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(["most = 200: The most lines in one module."])
+        |> or_fail_with("Expected the setting with its value")
+      }),
+      it("reports a module under dev and not one under src", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-dev", [
+            #("src/app.gleam", clean_source),
+            #("dev/tool.gleam", clean_source),
+          ])
+
+        // Act
+        let result =
+          get_package_rule_names(
+            [
+              CheckedFile(root <> "/src/app.gleam", "src/app.gleam", []),
+              CheckedFile(root <> "/dev/tool.gleam", "dev/tool.gleam", []),
+            ],
+            [no_dev_modules()],
+          )
+
+        // Assert
+        result
+        |> should
+        |> be_equal([[], ["Team.NoDevModules"]])
+        |> or_fail_with("Expected only the dev module to be reported")
+      }),
+      it("reports the file whose path holds a space", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-space", [
+            #("src/app.gleam", clean_source),
+            #("src/my app.gleam", clean_source),
+          ])
+
+        // Act
+        let result =
+          get_package_rule_names(
+            [
+              CheckedFile(root <> "/src/app.gleam", "src/app.gleam", []),
+              CheckedFile(root <> "/src/my app.gleam", "src/my app.gleam", []),
+            ],
+            [no_space_in_path()],
+          )
+
+        // Assert
+        result
+        |> should
+        |> be_equal([[], ["Team.NoSpaceInPath"]])
+        |> or_fail_with("Expected only the path with a space")
+      }),
+      it("reports a package with 51 modules on its first file", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-many", [#("src/app.gleam", clean_source)])
+        let path = root <> "/src/app.gleam"
+        let files = [
+          CheckedFile(path, "src/app.gleam", []),
+          ..list.repeat(ContextFile(path, "src/other.gleam"), 50)
+        ]
+
+        // Act
+        let result =
+          get_package_rule_names(files, [few_modules()]) |> list.take(1)
+
+        // Assert
+        result
+        |> should
+        |> be_equal([["Team.FewModules"]])
+        |> or_fail_with("Expected 51 modules to be too many")
+      }),
+      it("reports nothing in a package with 50 modules", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-fifty", [#("src/app.gleam", clean_source)])
+        let path = root <> "/src/app.gleam"
+        let files = [
+          CheckedFile(path, "src/app.gleam", []),
+          ..list.repeat(ContextFile(path, "src/other.gleam"), 49)
+        ]
+
+        // Act
+        let result =
+          get_package_rule_names(files, [few_modules()]) |> list.take(1)
+
+        // Assert
+        result
+        |> should
+        |> be_equal([[]])
+        |> or_fail_with("Expected 50 modules to be allowed")
+      }),
+      it("lets the module count rule run only over all files", fn() {
+        // Arrange
+        let rule = few_modules() |> dream_quality.set_scope(EachFile)
+
+        // Act
+        let result = dream_quality.validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_error()
+        |> be_equal([dream_quality.ScopeNotAllowed("Team.FewModules", EachFile)])
+        |> or_fail_with("Expected EachFile to be refused")
+      }),
+    ]),
+    group("reading a rule", [
+      it("describes a rule with its why and its link", fn() {
+        // Arrange
+        let rule = no_nested_case_of_the_team()
+
+        // Act
+        let result = describe_rule(rule)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Lint.NoNestedCase: Factor a nested case into a helper. A named function says what the inner choice is about. See https://example.com/standards#nested-case",
+        )
+        |> or_fail_with("Expected the why and the link after the description")
+      }),
+      it("describes a rule with no why and no link by its description", fn() {
+        // Arrange
+        let rule = no_todo()
+
+        // Act
+        let result = describe_rule(rule)
+
+        // Assert
+        result
+        |> should
+        |> be_equal("Team.NoTodo: A module holds no TODO. ")
+        |> or_fail_with("Expected no text for the missing why and link")
+      }),
+      it("reads back the copy for the tests as a warning on the tests", fn() {
+        // Arrange
+        let rules = get_parameter_rules()
+
+        // Act
+        let result = list.map(rules, get_rule_run_settings)
+
+        // Assert
+        result
+        |> should
+        |> be_equal([
+          #(severity.Error, EachFile, [], ["test/**"]),
+          #(Warn, EachFile, ["test/**"], []),
+        ])
+        |> or_fail_with("Expected each copy with its own files")
+      }),
+      it("gives each copy of the parameter rule its own name", fn() {
+        // Arrange
+        let rules = get_parameter_rules()
+
+        // Act
+        let result = list.map(rules, get_name)
+
+        // Assert
+        result
+        |> should
+        |> be_equal([
+          "Functions.FewParameters",
+          "Functions.FewParametersInTests",
+        ])
+        |> or_fail_with("Expected two names")
+      }),
+      it("reads the scope that the dev module rule set", fn() {
+        // Arrange
+        let rule = no_dev_modules()
+
+        // Act
+        let result = get_rule_run_settings(rule)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(#(severity.Error, AllFiles, [], []))
+        |> or_fail_with("Expected AllFiles at error severity")
+      }),
+      it("lists the optional rules in the order given", fn() {
+        // Arrange
+        let rules = get_rules()
+
+        // Act
+        let result = list.map(rules, get_name)
+
+        // Assert
+        result
+        |> should
+        |> be_equal([
+          "Lint.NoNestedCase",
+          "Lint.NoErrorDiscard",
+          "Naming.NoModulePrefix",
+          "Functions.FewParameters",
+        ])
+        |> or_fail_with("Expected the four rules")
+      }),
+      it("lets a case inside a case pass with max_depth 2", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-pick", [#("src/app.gleam", nested_source)])
+
+        // Act
+        let result = get_rule_names(root <> "/src/app.gleam", get_rules())
+
+        // Assert
+        result
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected one level of nesting to pass")
+      }),
+    ]),
+    group("checking rules and standards", [
+      it("reports two rules with one name", fn() {
+        // Arrange and act
+        let result = check_twin_rules()
+
+        // Assert
+        result
+        |> should
+        |> be_error()
+        |> be_equal([DuplicateRule("Lint.NoNestedCase")])
+        |> or_fail_with("Expected the duplicate name")
+      }),
+      it("reports a set_rule with no rule to replace", fn() {
+        // Arrange and act
+        let result = check_missing_rule()
+
+        // Assert
+        result
+        |> should
+        |> be_error()
+        |> be_equal([NoRuleToSet("Functions.FewParameters")])
+        |> or_fail_with("Expected the missing rule")
+      }),
+      it("reads back the settings of the strict standards", fn() {
+        // Arrange
+        let strict = get_strict_standards()
+
+        // Act
+        let result = get_standards_settings(strict)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(#(
+          [
+            "Lint.NoNestedCase",
+            "Lint.NoErrorDiscard",
+            "Functions.FewParameters",
+          ],
+          ["src"],
+          ["test/fixtures/**"],
+          True,
+        ))
+        |> or_fail_with("Expected every setting of the run")
+      }),
+      it("replaces the nested case rule in its place", fn() {
+        // Arrange
+        let strict = get_strict_standards()
+
+        // Act
+        let result =
+          standards.get_rules(strict)
+          |> list.flat_map(dream_quality.get_setting_values)
+          |> list.map(dream_quality.format_setting_value)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(["2", "2"])
+        |> or_fail_with("Expected max_depth 2 and max_unlabelled 2")
+      }),
+      it("gives the shared error message for a missing file", fn() {
+        // Arrange and act
+        let result = describe_missing_file()
+
+        // Assert
+        result
+        |> should
+        |> be_equal("could not read src/app.gleam")
+        |> or_fail_with("Expected the message of the Dream error")
+      }),
+    ]),
+    group("running the rules", [
+      it("reports the offenses of a copy at the path of the original", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-copy", [#("tmp/copy.gleam", nested_source)])
+
+        // Act
+        let result =
+          get_offense_paths(root <> "/tmp/copy.gleam", "src/grade.gleam")
+
+        // Assert
+        result
+        |> should
+        |> be_ok()
+        |> be_equal(["src/grade.gleam"])
+        |> or_fail_with("Expected the path of the original")
+      }),
+      it("gives the line and the column of the inner case", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-positions", [
+            #("src/grade.gleam", nested_source),
+          ])
+
+        // Act
+        let result =
+          run_rules_on_file(root <> "/src/grade.gleam", get_rules_default())
+          |> result.map(get_positions)
+
+        // Assert
+        result
+        |> should
+        |> be_ok()
+        |> be_equal([#(3, 10)])
+        |> or_fail_with("Expected line 3, column 10")
+      }),
+      it("reports the checked file and nothing in the context file", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-context", [
+            #("src/a.gleam", nested_source),
+            #("src/b.gleam", nested_source),
+          ])
+
+        // Act
+        let result =
+          lint_with_context(root <> "/src/a.gleam", root <> "/src/b.gleam")
+          |> list.map(get_outcome_rule_names)
+
+        // Assert
+        result
+        |> should
+        |> be_equal([["Lint.NoNestedCase"], []])
+        |> or_fail_with("Expected an offense only in the checked file")
+      }),
+    ]),
+  ])
+}
+
+fn get_rules_default() -> List(Rule) {
+  get_core_rules()
+}
+
+fn get_rule(offense: Offense) -> String {
+  offense.rule
+}
+
+fn get_rule_names(path: String, rules: List(Rule)) -> List(String) {
+  case run_rules_on_file(path, rules) {
+    Ok(report) -> list.map(report.offenses, get_rule)
+    Error(error) -> [string.inspect(error)]
+  }
+}
+
+fn get_package_rule_names(
+  files: List(dream_quality.PackageFile),
+  rules: List(Rule),
+) -> List(List(String)) {
+  list.map(run_rules_on_package(files, rules), get_outcome_rule_names)
+}
+
+fn get_outcome_rule_names(outcome: FileOutcome) -> List(String) {
+  case outcome.report {
+    Ok(report) -> list.map(report.offenses, get_rule)
+    Error(error) -> [string.inspect(error)]
+  }
+}

@@ -1,0 +1,103 @@
+# Dream Quality 0.1.0 Release Notes
+
+**Release Date:** Unreleased
+
+This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It holds no rule set of its own: no rule is on until a team adds it. A team writes its own rules, turns on some of the optional rules that come with the tool, or does both. It reports each offense with its file, line, column, rule and severity.
+
+## Key Highlights
+
+- **Optional rules, all off until you add them**: nested `case` (`Lint.NoNestedCase`), dropped error reasons (`Lint.NoErrorDiscard`), module names in function names (`Naming.NoModulePrefix`), and parameters without labels (`Functions.FewParameters`)
+- **Only certain reports**: a rule claims less when correct code could get a report
+- **Rules as Gleam values**: a rule of your own runs with the same engine as the optional rules
+- **Examples that are checked**: a rule carries a bad and a good source, and each run first checks that the rule gets both right
+- **No empty run**: a run with no rule that is on, no Gleam file to check, or a rule that is on but covers no file of the package stops with exit code 2
+- **Each file, or all files together**: the scope of a rule says whether its check gets one file at a time or every file of the package
+- **Your standards in `dev/`**: `run_command(standards)` in a module of your own gives your rules the whole command
+- **Settings in Gleam**: the settings of a rule are the labelled arguments of its function, such as `no_nested_case(max_depth: 2)`, so a typo does not compile
+- **Suppressions with a reason**: `// nolint:Rule -- reason`, where a stale, unknown or duplicate suppression is an offense of its own
+- **Text or JSON output**, with exit codes for CI, and `--explain` for each rule
+
+## What's New
+
+### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_errors.{type Error}
+import dream_quality.{type Offense, type QualityError, run_rules_on_file}
+import dream_quality/rules/code.{no_error_discard, no_nested_case}
+import gleam/list
+import gleam/result
+
+/// Runs two rules over one file and returns the rule of each offense, in
+/// the order of the file.
+pub fn get_rule_names_in_file(
+  path: String,
+) -> Result(List(String), Error(QualityError)) {
+  let rules = [no_nested_case(max_depth: 1), no_error_discard()]
+  use report <- result.map(run_rules_on_file(path, rules))
+  list.map(report.offenses, get_rule)
+}
+
+fn get_rule(offense: Offense) -> String {
+  offense.rule
+}
+```
+
+`run_rules_on_file` reads the file, parses it, runs the rules that you give it, and applies the `nolint` comments. `run_rules_on_file_at` reads one path and reports another.
+
+### The library
+
+- `dream_quality`: the opaque `Rule` with `create_rule`, `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`, `set_exclude`, `set_name`, `set_int`, `set_link`, `set_why`, `set_examples` and the `get_` functions
+- `dream_quality`: `Check` (`OnModules`), `Files`, `File` with `get_path`, `get_module_name`, `get_kind`, `get_source` and `get_syntax`, and `get_files`
+- `dream_quality`: the opaque `Finding` with `create_finding` and `create_line_finding`, and `Offense`
+- `dream_quality`: `Example` and `create_example`, `RuleProblem` and `validate_rules`
+- `dream_quality`: `IntSetting`, `create_int_setting`, `Settings`, `get_int` and `SettingValue`
+- `dream_quality`: `Scope` (`EachFile` or `AllFiles`) and `ModuleKind` (`Source`, `Test` or `Dev`)
+- `dream_quality`: `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile` and `FileOutcome`, and `byte_to_position`
+- `dream_quality/rules/code`: `no_nested_case`, `no_error_discard` and `few_parameters`
+- `dream_quality/rules/names`: `no_module_prefix`
+- `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `validate_standards` and the `get_` functions
+- `dream_quality/command`: `run_command`, the whole command for your own module
+- `dream_quality/severity`: `Error`, `Warn` and `Off`
+- Each failure is a `dream_errors.Error(QualityError)`, with `FileUnreadable`, `SourceUnparseable` or `PlaceOutsideFile` as its cause
+
+## Known Limits
+
+- Dream Quality runs on Erlang only.
+- `Lint.NoErrorDiscard` does not report a dropped reason in a `case` on a name, because the name can keep the reason.
+- `Naming.NoModulePrefix` does not report a name with `_to_`, because it cannot see whether the first argument has the type of the module.
+
+## Testing
+
+- 452 tests, 0 failed, 100% line coverage of `src` (861 of 861 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
+- The tests run the command line as a function, so the exit codes and the output count toward the coverage
+- Dream Quality runs on its own code with every rule on, and finds no offense
+- The tests compare the output in the docs with the real output, and the list of optional rules with the rules in `src`
+- The tests also run each code block of the README, the guides and the doc comments
+
+## Upgrading
+
+### Migration Guide
+
+This is the first release, so there is nothing to migrate. Add Dream Quality to a package as a dev dependency:
+
+```sh
+gleam add --dev dream_quality
+```
+
+## Documentation
+
+- [dream_quality](https://hexdocs.pm/dream_quality) - v0.1.0
+- [README](https://github.com/TrustBound/dream_quality/blob/main/README.md)
+- [All optional rules](https://github.com/TrustBound/dream_quality/blob/main/docs/rules.md)
+- [Choose the rules of your team](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/choosing-rules.md)
+- [Writing rules](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/writing-rules.md)
+- [Configuration and the command line](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/configuration.md)
+- [Suppressions](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/suppressions.md)
+- [Changelog](https://github.com/TrustBound/dream_quality/blob/main/CHANGELOG.md)
+
+## Community
+
+- [Discussions](https://github.com/TrustBound/dream/discussions)
+- [Report Issues](https://github.com/TrustBound/dream_quality/issues)
+- [Contributing Guide](https://github.com/TrustBound/dream_quality/blob/main/CONTRIBUTING.md)

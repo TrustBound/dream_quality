@@ -1,0 +1,975 @@
+//// The CLI edge: argument parsing, the exit code policy, the human and
+//// JSON forms, the sort order, and the run that keeps going when one file
+//// cannot be parsed.
+
+import dream_test/matchers.{
+  be_equal, contain_string, end_with, or_fail_with, should, start_with,
+}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, it}
+import fixtures/golden
+import fixtures/packages
+import fixtures/standards_sets.{
+  get_kitchen_sink_standards, get_warning_standards,
+}
+import matchers/exit_code.{exit_code}
+import matchers/output.{output}
+import matchers/run_cli.{run_cli}
+import matchers/run_cli_with.{run_cli_with_standards}
+import our_standards
+
+pub fn tests() -> TestSuite {
+  describe("cli", [
+    it("exits 0 for a clean file", fn() {
+      // Arrange
+      let arguments = ["fixtures/cli/clean.gleam"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> exit_code()
+      |> be_equal(0)
+      |> or_fail_with("Expected a clean run to exit 0")
+    }),
+    it("summarizes no offenses for a clean file", fn() {
+      // Arrange
+      let arguments = ["fixtures/cli/clean.gleam"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal("0 offense(s)")
+      |> or_fail_with("Expected the clean summary")
+    }),
+    it("exits 1 when a file has offenses", fn() {
+      // Arrange
+      let arguments = ["fixtures/cli/pool.gleam"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> exit_code()
+      |> be_equal(1)
+      |> or_fail_with("Expected offenses to exit 1")
+    }),
+    it("prints the human form, line by line, then the summary", fn() {
+      // Arrange
+      let arguments = ["fixtures/cli/pool.gleam"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.pool_human)
+      |> or_fail_with("Expected the human form, line by line, then the summary")
+    }),
+    it("sorts offenses by file, then by place in the file", fn() {
+      // Arrange
+      // pool first (two offenses, line 1 before line 3), then sub/a, then
+      // sub/b.
+      let arguments = [
+        "--json",
+        "fixtures/cli/pool.gleam",
+        "fixtures/cli/sub/a.gleam",
+        "fixtures/cli/sub/b.gleam",
+      ]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.json_sorted_offenses)
+      |> or_fail_with("Expected the sorted offenses in the JSON form")
+    }),
+    it("carries the schema version in the JSON output", fn() {
+      // Arrange
+      let arguments = ["--json", "fixtures/cli/clean.gleam"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.json_clean)
+      |> or_fail_with("Expected the schema version and empty lists")
+    }),
+    it("exits 2 when a file cannot be parsed", fn() {
+      // Arrange
+      let arguments = ["fixtures/cli/broken.gleam", "fixtures/cli/pool.gleam"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> exit_code()
+      |> be_equal(2)
+      |> or_fail_with("Expected a parse failure to exit 2")
+    }),
+    it("reports a parse failure as a diagnostic and keeps going", fn() {
+      // Arrange
+      // The diagnostic first, then the offenses of the file that parsed,
+      // then both summaries.
+      let arguments = ["fixtures/cli/broken.gleam", "fixtures/cli/pool.gleam"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.parse_and_continue)
+      |> or_fail_with("Expected the diagnostic and the continued run")
+    }),
+    it("walks a directory for Gleam files and skips the rest", fn() {
+      // Arrange
+      // fixtures/cli holds clean, pool, café, taste, broken, sub/, a
+      // notes.txt, and a hidden file. The walk keeps the Gleam files. The
+      // directory target is a package: it finds its own gleam.toml, so the
+      // default config applies and the raw discards in same_line.gleam and
+      // sub/b.gleam offend.
+      let arguments = ["fixtures/cli"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.cli_walk)
+      |> or_fail_with(
+        "Expected the walked files in path order, with the grapheme column for the emoji clause",
+      )
+    }),
+    it("reports a missing path as a read diagnostic", fn() {
+      // Arrange
+      let arguments = ["fixtures/cli/missing.gleam"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.missing_path)
+      |> or_fail_with("Expected the read diagnostic and the summary")
+    }),
+    it("treats an unknown option as an error", fn() {
+      // Arrange
+      let arguments = ["--nope"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> exit_code()
+      |> be_equal(2)
+      |> or_fail_with("Expected an unknown option to exit 2")
+    }),
+    it("names the unknown option in the error", fn() {
+      // Arrange
+      let arguments = ["--nope"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.unknown_option)
+      |> or_fail_with("Expected the unknown option to be named")
+    }),
+    it("prints the usage with --help", fn() {
+      // Arrange
+      let arguments = ["--help"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> exit_code()
+      |> be_equal(0)
+      |> or_fail_with("Expected help to exit 0")
+    }),
+    it("carries the usage line in the help output", fn() {
+      // Arrange
+      let arguments = ["--help"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> contain_string(golden.usage_line)
+      |> or_fail_with("Expected the usage line")
+    }),
+    it("names the JSON flag in the usage", fn() {
+      // Arrange
+      let arguments = ["--help"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> contain_string(golden.help_json_flag)
+      |> or_fail_with("Expected the JSON flag in the usage")
+    }),
+    it("names warn_fails in the usage", fn() {
+      // Arrange
+      let arguments = ["--help"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> contain_string(golden.help_warn_fails)
+      |> or_fail_with("Expected warn_fails in the usage")
+    }),
+    it("treats -h as a synonym for --help", fn() {
+      // Arrange
+      let arguments = ["-h"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> exit_code()
+      |> be_equal(0)
+      |> or_fail_with("Expected -h to print the usage")
+    }),
+    it("treats a single-dash argument as an option, not a path", fn() {
+      // Arrange
+      let arguments = ["-x"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.single_dash_option)
+      |> or_fail_with("Expected the single-dash option to be an error")
+    }),
+    it("renders an argument error as JSON when --json is present", fn() {
+      // Arrange
+      // The unknown option comes before --json, which is still the command
+      // line's choice of form.
+      let arguments = ["-x", "--json"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.json_arg_error)
+      |> or_fail_with("Expected the argument error in JSON")
+    }),
+    it("renders a parse failure after --json as JSON", fn() {
+      // Arrange
+      // The path comes first, the form switch second.
+      let arguments = ["fixtures/cli/broken.gleam", "--json"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> start_with(golden.json_parse_prefix)
+      |> or_fail_with("Expected the parse diagnostic in JSON")
+    }),
+    it("keeps the empty offenses list after a JSON parse failure", fn() {
+      // Arrange
+      let arguments = ["fixtures/cli/broken.gleam", "--json"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> end_with(golden.json_parse_suffix)
+      |> or_fail_with("Expected the empty offenses list")
+    }),
+    it("lints an absolute file target", fn() {
+      // Arrange
+      // The target is absolute; the leading slash must survive the canonical
+      // form.
+      let arguments = [
+        packages.get_current_directory() <> "/fixtures/cli/clean.gleam",
+      ]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> exit_code()
+      |> be_equal(0)
+      |> or_fail_with("Expected the clean file to exit 0")
+    }),
+    it("canonicalizes the root target and reports the missing package", fn() {
+      // Arrange
+      // The target is the filesystem root. The canonical form keeps the
+      // leading slash, and discovery finds no package at or above it.
+      let arguments = ["/"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.root_target)
+      |> or_fail_with("Expected the root target's no-package diagnostic")
+    }),
+    it("lints an absolute directory target", fn() {
+      // Arrange
+      // The offenses carry the absolute target's spelling, and the run sees
+      // the same files the relative target does.
+      let arguments = [packages.get_current_directory() <> "/fixtures/cli"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> exit_code()
+      |> be_equal(2)
+      |> or_fail_with("Expected the broken fixture to exit 2")
+    }),
+    it("keeps an absolute target's spelling in the offenses", fn() {
+      // Arrange
+      let arguments = [packages.get_current_directory() <> "/fixtures/cli"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> contain_string(
+        packages.get_current_directory() <> "/fixtures/cli/pool.gleam:1:1:",
+      )
+      |> or_fail_with("Expected the absolute path in the offense")
+    }),
+    it("sees the same files the relative target does", fn() {
+      // Arrange
+      let arguments = [packages.get_current_directory() <> "/fixtures/cli"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> end_with("\n10 offense(s)\n1 diagnostic(s)")
+      |> or_fail_with("Expected the same run as the relative target")
+    }),
+    it("sorts diagnostics by path like the offenses", fn() {
+      // Arrange
+      // The targets are given in the order that the sort must fix.
+      let arguments = ["fixtures/cli/notes.txt", "fixtures/cli/broken.gleam"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.diagnostics_sorted)
+      |> or_fail_with("Expected the diagnostics sorted by path")
+    }),
+    it("keeps both diagnostics of a doubly-targeted locked directory", fn() {
+      // Arrange
+      // The locked directory is walked from its parent and targeted itself,
+      // and each route reports it.
+      let dir = packages.create_double_locked()
+
+      // Act
+      let ran = [dir, dir <> "/sub"] |> should |> run_cli()
+      packages.remove_double_locked()
+
+      // Assert
+      ran
+      |> output()
+      |> be_equal(golden.create_double_locked)
+      |> or_fail_with("Expected both routes to report the locked directory")
+    }),
+    it("exits 0 for a warning-only run by default", fn() {
+      // Arrange
+      // A package whose only offense is a warning.
+      let root = packages.create_warn_package("off-exit")
+
+      // Act
+      let result =
+        [root <> "/src"]
+        |> should
+        |> run_cli_with_standards(get_warning_standards(False))
+
+      // Assert
+      result
+      |> exit_code()
+      |> be_equal(0)
+      |> or_fail_with("Expected the warning-only run to exit 0")
+    }),
+    it("shows the warning in the human form of a warning-only run", fn() {
+      // Arrange
+      let root = packages.create_warn_package("off-output")
+
+      // Act
+      let result =
+        [root <> "/src"]
+        |> should
+        |> run_cli_with_standards(get_warning_standards(False))
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.format_warn_only_off("off-output"))
+      |> or_fail_with("Expected the warning in the output")
+    }),
+    it("exits 1 for a warning-only run when warn_fails is on", fn() {
+      // Arrange
+      // The same package with warn_fails on.
+      let root = packages.create_warn_package("on")
+
+      // Act
+      let result =
+        [root <> "/src"]
+        |> should
+        |> run_cli_with_standards(get_warning_standards(True))
+
+      // Assert
+      result
+      |> exit_code()
+      |> be_equal(1)
+      |> or_fail_with("Expected warn_fails to make the warning fail the run")
+    }),
+    it("takes paths after the separator", fn() {
+      // Arrange
+      // Everything after `--` is a path, even a flag-shaped one.
+      let arguments = ["--", "fixtures/cli/clean.gleam"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> exit_code()
+      |> be_equal(0)
+      |> or_fail_with("Expected the path after the separator to lint")
+    }),
+    it("applies the severities of the standards", fn() {
+      // Arrange
+      // The module prefix is a warning, the error discard is off, and the
+      // nested case is an error.
+      let root = packages.create_config_package("severities")
+
+      // Act
+      let result =
+        ["--json", root <> "/src/mixed.gleam"]
+        |> should
+        |> run_cli_with_standards(get_kitchen_sink_standards())
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.json_severities)
+      |> or_fail_with(
+        "Expected the severities of the standards in the offenses",
+      )
+    }),
+    it("applies a rule's exclude patterns", fn() {
+      // Arrange
+      // The rule exclude covers src/named, so the module prefix of pool_open
+      // does not fire; the nested case does.
+      let root = packages.create_config_package("exclude")
+
+      // Act
+      let result =
+        ["--json", root <> "/src/named/pool.gleam"]
+        |> should
+        |> run_cli_with_standards(get_kitchen_sink_standards())
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.json_rule_exclude)
+      |> or_fail_with("Expected the excluded rule to stay silent")
+    }),
+    it("applies the run's exclude over a walked directory", fn() {
+      // Arrange
+      // The walk covers three files; the run's exclude leaves out
+      // whole_file.gleam.
+      let root = packages.create_config_package("walk-exit")
+
+      // Act
+      let result =
+        [root <> "/src"]
+        |> should
+        |> run_cli_with_standards(get_kitchen_sink_standards())
+
+      // Assert
+      result
+      |> exit_code()
+      |> be_equal(1)
+      |> or_fail_with("Expected the offenses to exit 1")
+    }),
+    it("keeps the excluded file out of the walked package", fn() {
+      // Arrange
+      let root = packages.create_config_package("walk-output")
+
+      // Act
+      let result =
+        [root <> "/src"]
+        |> should
+        |> run_cli_with_standards(get_kitchen_sink_standards())
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.create_config_package_walk("walk-output"))
+      |> or_fail_with("Expected the excluded file to stay out")
+    }),
+    it("walks the repo root when the target is the current directory", fn() {
+      // Arrange
+      // The explicit "." target walks the whole repo under the repo's own
+      // standards: the root fixtures offend, and the one test
+      // fixture with a deliberate offense is excluded.
+      let arguments = ["."]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli_with_standards(our_standards.get_standards())
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.repo_walk)
+      |> or_fail_with("Expected the repo walk under the repo's config")
+    }),
+    it("passes its own code with every rule on", fn() {
+      // Arrange: the no-argument run discovers this package from the current
+      // directory. The repo's own standards lint src and test, add the
+      // parameter rule, turn no rule off, and leave out only the two places
+      // that offend on purpose.
+      let arguments = []
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli_with_standards(our_standards.get_standards())
+
+      // Assert
+      result
+      |> output()
+      |> be_equal("0 offense(s)")
+      |> or_fail_with("Expected the tool's own code to pass")
+    }),
+    it("carries the path and message in JSON diagnostics", fn() {
+      // Arrange
+      // The message detail is glance's, so pin the shape around it.
+      let arguments = ["--json", "fixtures/cli/broken.gleam"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> start_with(golden.json_parse_prefix)
+      |> or_fail_with("Expected the diagnostic with its path")
+    }),
+    it("reports a target behind a non-directory as a diagnostic", fn() {
+      // Arrange
+      // A plain file stands where a directory should be, so the manifest
+      // stat fails with not-a-directory.
+      let file = packages.create_notdir()
+
+      // Act
+      let ran = [file <> "/x.gleam"] |> should |> run_cli()
+      packages.remove_notdir()
+
+      // Assert
+      ran
+      |> output()
+      |> be_equal(golden.not_a_directory)
+      |> or_fail_with("Expected the not-a-directory diagnostic")
+    }),
+    it("orders offenses at one place by their message", fn() {
+      // Arrange: one comment holds a stale directive and its duplicate. The
+      // scan makes the stale offense first; the sort puts the duplicate,
+      // whose message sorts first, before it.
+      let root =
+        packages.create_package_with("same-place", [
+          #(
+            "src/twice.gleam",
+            "pub fn twice() -> Int {\n"
+              <> "  1 // nolint:Lint.NoNestedCase -- one nolint:Lint.NoNestedCase -- two\n"
+              <> "}\n",
+          ),
+        ])
+
+      // Act
+      let result =
+        [root]
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(
+        root
+        <> "/src/twice.gleam:2:5: [nolint: error] duplicate nolint suppression for Lint.NoNestedCase\n"
+        <> root
+        <> "/src/twice.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+        <> "2 offense(s)",
+      )
+      |> or_fail_with("Expected the offenses at one place ordered by message")
+    }),
+    it("keeps both stale suppressions at the same spot", fn() {
+      // Arrange
+      let arguments = ["fixtures/cli/twin.gleam"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.twin_stale)
+      |> or_fail_with("Expected both stale suppressions at the same spot")
+    }),
+    it("reports a target it cannot stat as a diagnostic", fn() {
+      // Arrange
+      // Discovery stats the package manifest inside the target's directory
+      // first, so the stat failure surfaces there.
+      let locked = "build/locked-target"
+      packages.create_locked_directory(locked)
+
+      // Act
+      let ran = [locked <> "/x.gleam"] |> should |> run_cli()
+      packages.set_full_permissions(locked)
+      packages.remove_paths([locked])
+
+      // Assert
+      ran
+      |> exit_code()
+      |> be_equal(2)
+      |> or_fail_with("Expected an unreadable target to exit 2")
+    }),
+    it("pins the stat-failure diagnostic of an unreadable target", fn() {
+      // Arrange
+      // Discovery stats the package manifest inside the locked directory,
+      // and the stat failure is the diagnostic.
+      let locked = "build/locked-stat"
+      packages.create_locked_directory(locked)
+
+      // Act
+      let ran = [locked <> "/x.gleam"] |> should |> run_cli()
+      packages.set_full_permissions(locked)
+      packages.remove_paths([locked])
+
+      // Assert
+      ran
+      |> output()
+      |> be_equal(golden.create_locked_manifest("locked-stat"))
+      |> or_fail_with("Expected the manifest stat failure as the diagnostic")
+    }),
+    it("reports a target whose name is too long as a diagnostic", fn() {
+      // Arrange
+      // A component past the filesystem's name limit makes the target's own
+      // stat fail with too-long-name, while the ancestor stats for discovery
+      // stay short and succeed.
+      let target = packages.create_long_name_target()
+
+      // Act
+      let ran = [target] |> should |> run_cli()
+      packages.remove_long_name()
+
+      // Assert
+      ran
+      |> output()
+      |> be_equal(
+        target
+        <> ": could not read: File name too long\n0 offense(s)\n1 diagnostic(s)",
+      )
+      |> or_fail_with("Expected the too-long name as the diagnostic")
+    }),
+    it("reports a locked target's unreadable walk as a diagnostic", fn() {
+      // Arrange
+      // The target is a directory, so discovery checks it first; the locked
+      // directory makes its manifest stat fail, and the failure is the
+      // diagnostic, not an empty walk.
+      let locked = "build/locked-walk"
+      packages.create_locked_directory(locked)
+
+      // Act
+      let ran = [locked] |> should |> run_cli()
+      packages.set_full_permissions(locked)
+      packages.remove_paths([locked])
+
+      // Assert
+      ran
+      |> output()
+      |> be_equal(golden.create_locked_manifest("locked-walk"))
+      |> or_fail_with("Expected the locked manifest as the diagnostic")
+    }),
+    it("diagnoses the entries whose stat fails inside a walked directory", fn() {
+      // Arrange
+      // A tree of its own under build/, so the no-argument walk never meets
+      // its locked entries. The manifest sits in the tree's parent, the
+      // directory discovery reaches for a target, so the tree resolves to
+      // the default config and both rules run. A locked directory and a
+      // symlink into it: the directory cannot be read, the symlink's stat
+      // follows into it and fails. The files beside them still offend.
+      let dir = packages.create_locked_tree()
+
+      // Act
+      let ran = [dir] |> should |> run_cli()
+      packages.remove_locked_tree()
+
+      // Assert
+      ran
+      |> output()
+      |> be_equal(golden.create_locked_tree)
+      |> or_fail_with(
+        "Expected the broken entries as diagnostics and the files as offenses",
+      )
+    }),
+    it("reports an explicit non-Gleam file target as a diagnostic", fn() {
+      // Arrange
+      // The target is a file, and the tool lints Gleam source only.
+      let arguments = ["fixtures/cli/notes.txt"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.non_gleam_file)
+      |> or_fail_with("Expected the not-a-Gleam-file diagnostic")
+    }),
+    it("reports a package root it cannot check, and walks on", fn() {
+      // Arrange
+      // A readable but not traversable directory: reading it works, statting
+      // anything inside it fails. Its gen/ entry asks whether the directory
+      // is a package root; that check fails and is reported, and the entry
+      // is walked as source, which then fails its own stat.
+      let dir = packages.create_pkgmix()
+
+      // Act
+      let ran = [dir] |> should |> run_cli()
+      packages.remove_pkgmix()
+
+      // Assert
+      ran
+      |> output()
+      |> be_equal(golden.pkgmix_stat_failure)
+      |> or_fail_with("Expected the stat failure inside the locked directory")
+    }),
+    it("skips a symlink cycle instead of following it forever", fn() {
+      // Arrange
+      // A directory whose symlink points back at itself. The walk records
+      // each directory's fingerprint and skips a directory it has already
+      // walked.
+      let dir = packages.create_cycle()
+
+      // Act
+      let ran = [dir] |> should |> run_cli()
+      packages.remove_cycle()
+
+      // Assert
+      ran
+      |> output()
+      |> be_equal(golden.cycle_skipped)
+      |> or_fail_with("Expected the cycle to be skipped without looping")
+    }),
+    it("judges the files under a parent target by their package", fn() {
+      // Arrange
+      // The target walks up one directory. Discovery finds the package at
+      // fixtures/cli among the target's ancestors, the files keep the
+      // target's spelling in the output, and the snapshot paths are
+      // root-relative.
+      let arguments = ["fixtures/cli/.."]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.parent_walk)
+      |> or_fail_with("Expected the parent walk with root-relative snapshots")
+    }),
+    it("orders the same-line offenses by column", fn() {
+      // Arrange
+      let arguments = ["fixtures/cli/same_line.gleam"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(golden.same_line_pair)
+      |> or_fail_with("Expected the offenses ordered by column")
+    }),
+    it("reports a target whose stat follows into a locked directory", fn() {
+      // Arrange
+      // A symlink stands where the target is given; the symlink exists, but
+      // following it into the locked directory fails.
+      let link = packages.create_expand_target("exit")
+
+      // Act
+      let ran = [link] |> should |> run_cli()
+      packages.remove_expand_target("exit")
+
+      // Assert
+      ran
+      |> exit_code()
+      |> be_equal(2)
+      |> or_fail_with("Expected the locked target to exit 2")
+    }),
+    it("names the followed stat failure of the expand target", fn() {
+      // Arrange
+      let link = packages.create_expand_target("diagnostic")
+
+      // Act
+      let ran = [link] |> should |> run_cli()
+      packages.remove_expand_target("diagnostic")
+
+      // Assert
+      ran
+      |> output()
+      |> contain_string(golden.expand_target_follow)
+      |> or_fail_with("Expected the followed stat failure to be a diagnostic")
+    }),
+  ])
+}

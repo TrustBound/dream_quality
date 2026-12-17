@@ -1,6 +1,6 @@
 //// A matcher that reads the messages off a list of offenses.
 
-import dream_standards.{type Offense}
+import dream_quality.{type Offense}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 import gleam/list
 

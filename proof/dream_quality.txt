@@ -1,0 +1,15 @@
+fixtures/bad.gleam:1:1: could not parse: unexpected token "let"
+fixtures/cli/broken.gleam:1:16: could not parse: unexpected token "{"
+fixtures/cli/café.gleam:3:12: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper
+fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or name the module after its subject
+fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper
+fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper
+fixtures/cli/same_line.gleam:2:49: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper
+fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard: error] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+fixtures/cli/taste.gleam:3:15: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper
+fixtures/cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2
+fixtures/cli/twin.gleam:2:5: [nolint: error] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2
+fixtures/good.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper
+11 offense(s)
+2 diagnostic(s)

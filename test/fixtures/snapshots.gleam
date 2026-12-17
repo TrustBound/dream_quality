@@ -1,41 +1,43 @@
-//// Builds module snapshots from inline Gleam source for the tests.
+//// Builds samples from inline Gleam source for the tests.
 ////
-//// Unit tests have no external dependencies: the source lives in the test
-//// file, is parsed with glance, and is wrapped in a ModuleSnapshot. Rules
-//// see exactly that.
+//// The source lives in the test file. A matcher saves it under
+//// `build/test-snapshots` and runs the rules on it through the public
+//// API, with the sample's path as the path of the module.
 
-import dream_standards.{type ModuleSnapshot, ModuleSnapshot}
-import glance
+import dream_quality.{type ModuleKind, type Offense, Dev, Source, Test}
 import gleam/list
 import gleam/string
 
-/// Parses the lines as one Gleam module and wraps it in a snapshot named
-/// `test`, kind Source, path `test.gleam`.
-pub fn snapshot_from_lines(lines: List(String)) -> ModuleSnapshot {
-  snapshot_with("test", dream_standards.Source, lines)
+/// Gleam source with the path that the run gives it.
+pub type Sample {
+  Sample(path: String, source: String)
 }
 
-/// Parses the lines as one Gleam module and wraps them in a snapshot with
-/// the given module name and kind.
-pub fn snapshot_with(
+/// The lines as one Gleam module named `test`, under no `src`, `test` or
+/// `dev` folder, so its kind is source.
+pub fn create_snapshot(lines: List(String)) -> Sample {
+  create_snapshot_with("test", Source, lines)
+}
+
+/// The lines as one Gleam module with the given module name and kind.
+pub fn create_snapshot_with(
   name name: String,
-  kind kind: dream_standards.ModuleKind,
+  kind kind: ModuleKind,
   lines lines: List(String),
-) -> ModuleSnapshot {
-  let source = string.join(lines, "\n")
-  let assert Ok(ast) = glance.module(source)
-  ModuleSnapshot(
-    path: name <> ".gleam",
-    name: name,
-    kind: kind,
-    source: source,
-    ast: ast,
-  )
+) -> Sample {
+  let folder = case kind {
+    Source -> ""
+    Test -> "test/"
+    Dev -> "dev/"
+  }
+  Sample(path: folder <> name <> ".gleam", source: string.join(lines, "\n"))
 }
 
 /// The messages of the offenses, in order.
-pub fn offense_messages(
-  offenses: List(dream_standards.Offense),
-) -> List(String) {
-  list.map(offenses, fn(offense) { offense.message })
+pub fn offense_messages(offenses: List(Offense)) -> List(String) {
+  list.map(offenses, get_message)
+}
+
+fn get_message(offense: Offense) -> String {
+  offense.message
 }

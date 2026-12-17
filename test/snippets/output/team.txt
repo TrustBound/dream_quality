@@ -1,0 +1,3 @@
+src/cart.gleam:1:1: [Shop.NoFloatTotal: error] Cart has a total that is a Float
+src/cart.gleam:5:1: [Naming.NoModulePrefix: warn] the function name starts with the module name cart: remove it, or name the module after its subject
+2 offense(s)

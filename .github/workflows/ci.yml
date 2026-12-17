@@ -53,10 +53,10 @@ jobs:
           end.'
 
       - name: Check code format
-        run: gleam format --check src test
+        run: gleam format --check src test dev
 
       - name: Build project
-        run: gleam build
+        run: gleam build --warnings-as-errors
 
       - name: Check that no public item names a hidden type
         # A public function, constant or constructor that names a type of
@@ -71,6 +71,12 @@ jobs:
         env:
           CI: "true"
         run: gleam test
+
+      - name: Run the tool on its own code
+        run: gleam run -m our_standards
+
+      - name: Check docs code blocks against tested snippets
+        run: gleam run -m dream_snippets
 
       - name: Build documentation
         run: gleam docs build

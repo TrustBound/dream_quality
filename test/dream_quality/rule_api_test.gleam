@@ -1,0 +1,708 @@
+//// The API that a rule author uses: the checks of a rule, the place of a
+//// finding, and a run with no rule. Each test tries to break one promise.
+
+import dream_errors.{Failed}
+import dream_quality.{
+  type Offense, BadExampleNotReported, DuplicateRule, ExampleUnparseable,
+  GoodExampleReported, InvalidRuleName, PlaceOutsideFile, create_example,
+  run_rules_on_file, set_examples, set_name, set_severity, to_dream_error,
+  validate_rules,
+}
+import dream_quality/internal/cli
+import dream_quality/rules/code.{no_nested_case}
+import dream_quality/severity.{Off}
+import dream_quality/standards.{add_rule, create_standards}
+import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, group, it}
+import fixtures/packages.{
+  create_directory_if_missing, create_package_with, save_file,
+}
+import fixtures/rules.{bad_word_rule, line_rule, module_names_rule, span_rule}
+import glance
+import gleam/int
+import gleam/list
+import gleam/result
+import snippets/doc/explained_rule.{no_nested_case_of_the_team}
+
+const three_lines = "pub fn a() -> Int {\n  1\n}"
+
+pub fn tests() -> TestSuite {
+  describe("the rule API", [
+    group("checking rules", [
+      it("refuses a rule with an empty name", fn() {
+        // Arrange
+        let rule = span_rule(start: 0, end: 1) |> set_name("")
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Error([InvalidRuleName("")]))
+        |> or_fail_with("Expected the empty name to be invalid")
+      }),
+      it("refuses two rules of their own with the same name", fn() {
+        // Arrange
+        let first = span_rule(start: 0, end: 1)
+        let second = line_rule(1) |> set_name("Test.Span")
+
+        // Act
+        let result = validate_rules([first, second])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Error([DuplicateRule("Test.Span")]))
+        |> or_fail_with("Expected the second rule to clash with the first")
+      }),
+      it("accepts an example whose bad source the rule reports", fn() {
+        // Arrange
+        let rule =
+          bad_word_rule()
+          |> set_examples([
+            create_example(path: "src/a.gleam", bad: "// bad", good: "// fine"),
+          ])
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected a correct example to pass")
+      }),
+      it("refuses an example whose bad source the rule does not report", fn() {
+        // Arrange
+        let rule =
+          bad_word_rule()
+          |> set_examples([
+            create_example(
+              path: "src/a.gleam",
+              bad: "// fine",
+              good: "// also fine",
+            ),
+          ])
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error([
+            BadExampleNotReported(rule: "Test.BadWord", path: "src/a.gleam"),
+          ]),
+        )
+        |> or_fail_with("Expected the unreported bad source")
+      }),
+      it("refuses an example whose good source the rule reports", fn() {
+        // Arrange
+        let rule =
+          bad_word_rule()
+          |> set_examples([
+            create_example(
+              path: "src/a.gleam",
+              bad: "// bad",
+              good: "// not bad",
+            ),
+          ])
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error([GoodExampleReported(rule: "Test.BadWord", path: "src/a.gleam")]),
+        )
+        |> or_fail_with("Expected the reported good source")
+      }),
+      it("gives both problems of an example that is wrong both ways", fn() {
+        // Arrange
+        let rule =
+          bad_word_rule()
+          |> set_examples([
+            create_example(path: "src/a.gleam", bad: "// fine", good: "// bad"),
+          ])
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error([
+            BadExampleNotReported(rule: "Test.BadWord", path: "src/a.gleam"),
+            GoodExampleReported(rule: "Test.BadWord", path: "src/a.gleam"),
+          ]),
+        )
+        |> or_fail_with("Expected both problems of the example")
+      }),
+      it("refuses an example whose bad source does not parse", fn() {
+        // Arrange
+        let rule =
+          bad_word_rule()
+          |> set_examples([
+            create_example(
+              path: "src/a.gleam",
+              bad: "pub fn bad(",
+              good: "// fine",
+            ),
+          ])
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error([ExampleUnparseable(rule: "Test.BadWord", path: "src/a.gleam")]),
+        )
+        |> or_fail_with("Expected the bad source to be unparseable")
+      }),
+      it("refuses an example whose good source does not parse", fn() {
+        // Arrange
+        let rule =
+          bad_word_rule()
+          |> set_examples([
+            create_example(path: "src/a.gleam", bad: "// bad", good: "pub fn {"),
+          ])
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error([ExampleUnparseable(rule: "Test.BadWord", path: "src/a.gleam")]),
+        )
+        |> or_fail_with("Expected the good source to be unparseable")
+      }),
+      it("checks every example of a rule, not only the first", fn() {
+        // Arrange
+        let rule =
+          bad_word_rule()
+          |> set_examples([
+            create_example(path: "src/a.gleam", bad: "// bad", good: "// fine"),
+            create_example(path: "src/b.gleam", bad: "// fine", good: "// fine"),
+          ])
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error([
+            BadExampleNotReported(rule: "Test.BadWord", path: "src/b.gleam"),
+          ]),
+        )
+        |> or_fail_with("Expected the problem of the second example")
+      }),
+      it("gives the example the path that it names", fn() {
+        // Arrange
+        let rule =
+          module_names_rule()
+          |> set_examples([
+            create_example(
+              path: "test/shop/cart_test.gleam",
+              bad: "// a",
+              good: "// b",
+            ),
+          ])
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error([
+            GoodExampleReported(
+              rule: "Test.ModuleNames",
+              path: "test/shop/cart_test.gleam",
+            ),
+          ]),
+        )
+        |> or_fail_with(
+          "Expected the rule to see the example as a file of its own",
+        )
+      }),
+    ]),
+    group("the place of a finding", [
+      it("reports a span that ends at the last byte of the file", fn() {
+        // Arrange
+        let path = save_sample(three_lines)
+
+        // Act
+        let result =
+          run_rules_on_file(path, [span_rule(start: 24, end: 25)])
+          |> result.map(get_spans)
+
+        // Assert
+        result
+        |> should
+        |> be_ok()
+        |> be_equal([glance.Span(start: 24, end: 25)])
+        |> or_fail_with("Expected the last byte to be in the file")
+      }),
+      it("reports an empty span at the end of the file", fn() {
+        // Arrange
+        let path = save_sample(three_lines)
+
+        // Act
+        let result =
+          run_rules_on_file(path, [span_rule(start: 25, end: 25)])
+          |> result.map(get_spans)
+
+        // Assert
+        result
+        |> should
+        |> be_ok()
+        |> be_equal([glance.Span(start: 25, end: 25)])
+        |> or_fail_with("Expected the end of the file to be in the file")
+      }),
+      it("refuses a span that ends past the file", fn() {
+        // Arrange
+        let path = save_sample(three_lines)
+
+        // Act
+        let result = run_rules_on_file(path, [span_rule(start: 20, end: 26)])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Span"))),
+        )
+        |> or_fail_with("Expected the place outside the file to be an error")
+      }),
+      it("refuses a span that starts past the file", fn() {
+        // Arrange
+        let path = save_sample(three_lines)
+
+        // Act
+        let result = run_rules_on_file(path, [span_rule(start: 26, end: 27)])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Span"))),
+        )
+        |> or_fail_with("Expected the place outside the file to be an error")
+      }),
+      it("refuses a span that starts before the file", fn() {
+        // Arrange
+        let path = save_sample(three_lines)
+
+        // Act
+        let result = run_rules_on_file(path, [span_rule(start: -1, end: 2)])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Span"))),
+        )
+        |> or_fail_with("Expected the place outside the file to be an error")
+      }),
+      it("refuses a span that ends before it starts", fn() {
+        // Arrange
+        let path = save_sample(three_lines)
+
+        // Act
+        let result = run_rules_on_file(path, [span_rule(start: 5, end: 4)])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Span"))),
+        )
+        |> or_fail_with("Expected the place outside the file to be an error")
+      }),
+      it("gives a line finding the bytes of the first line", fn() {
+        // Arrange
+        let path = save_sample(three_lines)
+
+        // Act
+        let result =
+          run_rules_on_file(path, [line_rule(1)])
+          |> result.map(get_spans)
+
+        // Assert
+        result
+        |> should
+        |> be_ok()
+        |> be_equal([glance.Span(start: 0, end: 19)])
+        |> or_fail_with("Expected the bytes of line 1 without its line end")
+      }),
+      it("gives a line finding the bytes of a middle line", fn() {
+        // Arrange
+        let path = save_sample(three_lines)
+
+        // Act
+        let result =
+          run_rules_on_file(path, [line_rule(2)])
+          |> result.map(get_spans)
+
+        // Assert
+        result
+        |> should
+        |> be_ok()
+        |> be_equal([glance.Span(start: 20, end: 23)])
+        |> or_fail_with("Expected the bytes of line 2")
+      }),
+      it("gives a line finding the bytes of the last line", fn() {
+        // Arrange
+        let path = save_sample(three_lines)
+
+        // Act
+        let result =
+          run_rules_on_file(path, [line_rule(3)])
+          |> result.map(get_spans)
+
+        // Assert
+        result
+        |> should
+        |> be_ok()
+        |> be_equal([glance.Span(start: 24, end: 25)])
+        |> or_fail_with("Expected the bytes of line 3")
+      }),
+      it(
+        "counts the bytes of a line with characters of more than one byte",
+        fn() {
+          // Arrange
+          let path = save_sample("// é\n// ü")
+
+          // Act
+          let result =
+            run_rules_on_file(path, [line_rule(2)])
+            |> result.map(get_spans)
+
+          // Assert
+          result
+          |> should
+          |> be_ok()
+          |> be_equal([glance.Span(start: 6, end: 11)])
+          |> or_fail_with("Expected byte counts, not character counts")
+        },
+      ),
+      it("refuses line 0", fn() {
+        // Arrange
+        let path = save_sample(three_lines)
+
+        // Act
+        let result = run_rules_on_file(path, [line_rule(0)])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Line"))),
+        )
+        |> or_fail_with("Expected the line outside the file to be an error")
+      }),
+      it("refuses a line past the last line", fn() {
+        // Arrange
+        let path = save_sample(three_lines)
+
+        // Act
+        let result = run_rules_on_file(path, [line_rule(4)])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Line"))),
+        )
+        |> or_fail_with("Expected the line outside the file to be an error")
+      }),
+      it("refuses a negative line", fn() {
+        // Arrange
+        let path = save_sample(three_lines)
+
+        // Act
+        let result = run_rules_on_file(path, [line_rule(-2)])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Line"))),
+        )
+        |> or_fail_with("Expected the line outside the file to be an error")
+      }),
+      it("maps a place outside the file to a failure that names the rule", fn() {
+        // Arrange
+        let error = PlaceOutsideFile(path: "src/a.gleam", rule: "Test.Span")
+
+        // Act
+        let result = to_dream_error(error)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Failed(
+          "Test.Span reported a place outside src/a.gleam",
+          error,
+        ))
+        |> or_fail_with("Expected Failed with the tool error as the cause")
+      }),
+    ]),
+    group("the command", [
+      it("stops with exit code 2 when the run has no rule", fn() {
+        // Arrange
+        let root =
+          create_package_with("api-empty", [
+            #("src/a.gleam", "pub fn a() -> Int {\n  1\n}\n"),
+          ])
+
+        // Act
+        let result = cli.run_with([root], create_standards()).exit_code
+
+        // Assert
+        result
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected a run with no rule to fail")
+      }),
+      it("says how to add a rule when the run has no rule", fn() {
+        // Arrange
+        let root = create_package_with("api-empty-text", [])
+
+        // Act
+        let result = cli.run_with([root], create_standards()).output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected the diagnostic and how to add a rule")
+      }),
+      it("stops with exit code 2 when every rule is off", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(no_nested_case(max_depth: 1) |> set_severity(Off))
+
+        // Act
+        let result = cli.run_with(["src"], standards).exit_code
+
+        // Assert
+        result
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected a run with every rule off to fail")
+      }),
+      it("gives the empty run as a diagnostic in the JSON form", fn() {
+        // Arrange
+        let arguments = ["--json", "src"]
+
+        // Act
+        let result = cli.run_with(arguments, create_standards()).output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "{\"schema_version\":1,\"rules\":[],\"diagnostics\":[{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.\"}],\"offenses\":[]}",
+        )
+        |> or_fail_with("Expected the diagnostic in the JSON form")
+      }),
+      it("shows the help when the run has no rule", fn() {
+        // Arrange
+        let arguments = ["--help"]
+
+        // Act
+        let result = cli.run_with(arguments, create_standards()).exit_code
+
+        // Assert
+        result
+        |> should
+        |> be_equal(0)
+        |> or_fail_with("Expected the help to need no rule")
+      }),
+      it("shows a rule problem before it says that no rule is on", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(bad_word_rule() |> set_name("") |> set_severity(Off))
+
+        // Act
+        let result = cli.run_with(["src"], standards).output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "a rule has an empty name: give it a name with set_name\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected the rule problem, not the empty run")
+      }),
+      it("names the example that the rule does not report", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(
+            bad_word_rule()
+            |> set_examples([
+              create_example(
+                path: "src/a.gleam",
+                bad: "// fine",
+                good: "// fine",
+              ),
+            ]),
+          )
+
+        // Act
+        let result = cli.run_with(["src"], standards).output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Test.BadWord finds nothing in the bad source of its example src/a.gleam: correct the check or the example\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected the problem of the bad source")
+      }),
+      it("names the example whose good source the rule reports", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(
+            bad_word_rule()
+            |> set_examples([
+              create_example(path: "src/a.gleam", bad: "// bad", good: "// bad"),
+            ]),
+          )
+
+        // Act
+        let result = cli.run_with(["src"], standards).output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Test.BadWord reports the good source of its example src/a.gleam: correct the check or the example\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected the problem of the good source")
+      }),
+      it("names the example that does not parse", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(
+            bad_word_rule()
+            |> set_examples([
+              create_example(path: "src/a.gleam", bad: "fn (", good: "// fine"),
+            ]),
+          )
+
+        // Act
+        let result = cli.run_with(["src"], standards).output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Test.BadWord: the example src/a.gleam does not parse\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with("Expected the unparseable example")
+      }),
+      it("reports a place outside the file as a diagnostic", fn() {
+        // Arrange
+        let root =
+          create_package_with("api-outside", [#("src/a.gleam", "// a\n")])
+        let standards = create_standards() |> add_rule(line_rule(9))
+
+        // Act
+        let result = cli.run_with([root], standards).output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          root
+          <> "/src/a.gleam: Test.Line reported a place that is not in the file: correct the check of the rule\n0 offense(s)\n1 diagnostic(s)",
+        )
+        |> or_fail_with(
+          "Expected the diagnostic for the place outside the file",
+        )
+      }),
+      it("shows the why and the link of a rule that has them", fn() {
+        // Arrange
+        let standards =
+          create_standards() |> add_rule(no_nested_case_of_the_team())
+
+        // Act
+        let result =
+          cli.run_with(["--explain", "Lint.NoNestedCase"], standards).output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Lint.NoNestedCase: error, each file\n"
+          <> "Factor a nested case into a helper.\n"
+          <> "max_depth = 1: The most levels of case inside one another.\n"
+          <> "A named function says what the inner choice is about.\n"
+          <> "https://example.com/standards#nested-case",
+        )
+        |> or_fail_with("Expected the why, then the link")
+      }),
+      it("gives the why and the link of a rule in the JSON form", fn() {
+        // Arrange
+        let root =
+          create_package_with("api-json-link", [
+            #("src/a.gleam", "pub fn get_one() -> Int {\n  1\n}\n"),
+          ])
+        let standards =
+          create_standards() |> add_rule(no_nested_case_of_the_team())
+
+        // Act
+        let result = cli.run_with(["--json", root], standards).output
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "{\"schema_version\":1,\"rules\":[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"why\":\"A named function says what the inner choice is about.\",\"link\":\"https://example.com/standards#nested-case\"}],\"diagnostics\":[],\"offenses\":[]}",
+        )
+        |> or_fail_with("Expected the why and the link in the rule")
+      }),
+    ]),
+  ])
+}
+
+fn save_sample(source: String) -> String {
+  create_directory_if_missing("build/test-api")
+  let path =
+    "build/test-api/" <> int.to_string(get_unique_integer()) <> ".gleam"
+  save_file(path, source)
+  path
+}
+
+@external(erlang, "erlang", "unique_integer")
+fn get_unique_integer() -> Int
+
+fn get_spans(report: dream_quality.LintReport) -> List(glance.Span) {
+  list.map(report.offenses, get_span)
+}
+
+fn get_span(offense: Offense) -> glance.Span {
+  offense.span
+}

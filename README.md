@@ -1,85 +1,153 @@
-# dream_standards
+<div align="center">
+  <img src="https://raw.githubusercontent.com/TrustBound/dream/main/ricky_and_lucy.png" alt="Ricky Moony and Lucy, a moon shaped mascot for Dream with the star shaped mascot for Gleam, each with cute cartoon eyes and a smile" width="200">
 
-The linter for the Dream ecosystem. It parses Gleam source with
-[glance](https://hexdocs.pm/glance), runs the Dream coding standards over it
-as data plus functions, and reports offenses with file, line, column, rule,
-and severity.
+<b>Your team's coding standards, checked by machine.</b>
 
-It is the Dream answer to RuboCop:
+</div>
 
-* A full tool, not a thin layer. It owns its engine.
-* No embedded DSL. Config is a TOML data file. A rule is a Gleam value: a
-  record of metadata plus a check function.
-* Every rule links back to the prose it enforces in the
-  [Dream standards](https://github.com/TrustBound/dream/blob/release/3.0.0/docs/).
+<br />
 
-## Rules
+<div align="center">
+  <a href="https://hex.pm/packages/dream_quality"><img src="https://img.shields.io/hexpm/v/dream_quality" alt="Hex Package"></a>
+  <a href="https://github.com/TrustBound/dream_quality/releases"><img src="https://img.shields.io/github/v/release/TrustBound/dream_quality?label=Release" alt="Latest Release"></a>
+  <a href="https://hexdocs.pm/dream_quality"><img src="https://img.shields.io/badge/hex-docs-lightgreen.svg" alt="HexDocs"></a>
+  <a href="https://github.com/TrustBound/dream_quality/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/TrustBound/dream_quality/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/TrustBound/dream_quality/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
+  <a href="https://gleam.run"><img src="https://img.shields.io/badge/gleam-%E2%9C%A8-ffaff3" alt="Gleam"></a>
+</div>
 
-Phase 1 ships four rules:
+<br />
 
-| Rule | Standard |
+## What is Dream Quality?
+
+Your team agrees on coding standards, and then a review misses one. Each reviewer remembers the standards a little differently, and nobody wants to have the same argument again. Dream Quality checks your Gleam code against your standards on every run. It tells you the file, the line and the rule of each problem, and how to fix it.
+
+Your team decides what the standards are. Dream Quality starts with no rule on. Write your own rules, turn on some of the optional rules that come with it, or do both. You write all of it in Gleam, so the compiler checks your settings too.
+
+You can trust what it reports. The optional rules report only what they can know for certain. When correct code could get a report, they claim less. Each rule can carry examples, and each run first checks that the rule reports the bad example and accepts the good one. The tests give each rule the code that it must report, the code that it must accept, and the edges between them. Dream Quality checks its own code with every rule on, and finds nothing.
+
+## Features
+
+### Your standards in Gleam
+
+[The configuration guide](docs/guides/configuration.md) writes the standards of a package, runs them, and reads the output.
+
+| Feature | What you get |
 | --- | --- |
-| `Lint.NoNestedCase` | Factor a nested `case` into a helper. |
-| `Lint.NoErrorDiscard` | Never swallow a failure. An `Error` pattern with an unbound payload and a `Nil` body drops the reason entirely. |
-| `Lint.NoErrorReasonDiscard` | Never discard the reason. An `Error` clause that recovers with a value must bind the payload or pass the reason up. |
-| `Naming.NoModulePrefix` | The module is the namespace. `pool_open` in module `pool` fails. |
+| ✅ **Settings that compile** | A misspelled setting or a value of the wrong type does not compile. |
+| 👯 **One rule, more than once** | Run a rule with one setting in `src` and another in `test`. |
+| 🛑 **Checked before the run** | Two rules with one name, a name that is not `Department.Name`, a wrong example, or a pattern that matches no file stops the run with exit code 2. |
+| 🚦 **No empty run** | A run with no rule that is on, no file to check, or a rule that covers no file stops with exit code 2. |
+| 📄 **Text or JSON** | One line for each offense for people, or the JSON form for tools. |
+| 💡 **`--explain`** | See what a rule checks, its settings in your run, and its why and link when it has them. |
 
-Both Error rules cover `Error` patterns in case-clause alternatives, at any
-depth: tuple patterns, list patterns, as patterns, nested variants, and case
-subjects. They match on the constructor's name, so a custom one-payload
-constructor named `Error` is flagged too. Each repo sets its own severity or
-turns either rule off in `dream_standards.toml`.
+### Rules of your own
 
-## Usage
+[The writing rules guide](docs/guides/writing-rules.md) writes three rules of a team from start to finish.
 
-Add it as a dev dependency:
+| Feature | What you get |
+| --- | --- |
+| 🧩 **A rule is a Gleam value** | Your rules run with the same engine, output and exit codes as the optional rules. |
+| ⚙️ **Settings of its own** | A setting is a labelled argument, and the check reads back the same value. |
+| 📦 **Each file, or all files together** | A check gets one file at a time, or every file of the package, for checks such as a module with no test. |
+| 🧪 **Examples that are checked** | A rule carries a bad and a good source. Before each run, the rule must report the bad one and accept the good one. |
+| 📍 **Places that are checked** | A finding at a place outside its file stops the run for that file, so a broken rule cannot hide. |
+| 💬 **A why and a link** | A rule can say why it exists and link to a page of your team. |
 
-```toml
-[dev-dependencies]
-dream_standards = ">= 0.1.0 and < 0.2.0"
+### Optional rules to pick from
+
+Dream Quality comes with some rules that are ready to use. Each one is off until your team adds it, and you can use Dream Quality with none of them. [The list of all optional rules](docs/rules.md) shows what each one reports, when a team wants it, and when a team does not.
+
+| Feature | What you get |
+| --- | --- |
+| 🧭 **Nested `case`** | Reports a `case` deeper than the level that you set. |
+| 🧯 **Dropped error reasons** | Reports a `case` directly on a call that drops the reason of an `Error`. |
+| 🏷️ **Module names in function names** | Reports a name such as `pool.pool_size`, where `pool.get_size` passes. |
+| 🔢 **Parameters without labels** | Reports a function with more of them than the number that you set. |
+
+### Suppressions with a reason
+
+[The suppressions guide](docs/guides/suppressions.md) turns off one rule on one line, and shows when a suppression is an offense.
+
+| Feature | What you get |
+| --- | --- |
+| 🔕 **One rule on one line** | `// nolint:Rule -- reason` turns off one rule on the next line of code. |
+| 🧹 **No stale suppressions** | A suppression that covers nothing, names an unknown rule or has no reason is an offense. |
+
+## A Quick Example
+
+This team tries one optional rule, as a warning. No other rule runs.
+
+### Start with one rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/one_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#start-with-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{set_severity}
+import dream_quality/command.{run_command}
+import dream_quality/rules/code.{no_nested_case}
+import dream_quality/severity.{Warn}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+pub fn main() -> Nil {
+  run_command(get_standards())
+}
+
+/// One rule that the team tries, as a warning. No other rule runs.
+pub fn get_standards() -> Standards {
+  create_standards()
+  |> add_rule(no_nested_case(max_depth: 2) |> set_severity(Warn))
+}
 ```
 
-Then run the gate:
+Run it with `gleam run -m our_standards`.
 
-```console
-gleam run -m dream_standards -- src test
-```
-
-`--help` (or `-h`) prints the usage. `--json` switches the output to the
-JSON form: schema version, diagnostics, and offenses. In the human form,
-each offense line shows the rule and its severity:
+### What you see when the rule finds something <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#a-report-of-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```text
-src/pool.gleam:1:1: [Naming.NoModulePrefix: error] the function name repeats the module segment pool
+src/price.gleam:6:11: [Lint.NoNestedCase: warn] case nested inside case, factor it into a helper
+1 offense(s)
 ```
 
-## Configuration
+Each line gives the file, the line, the column, the rule, its severity and what to do. The last line gives the count. This rule is a warning, so the command exits with code 0 and your CI still passes.
 
-`dream_standards.toml` at the package root configures the run:
+### What you see when it finds nothing <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/clean.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#a-report-with-nothing-to-fix-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
-```toml
-[standards]
-paths = ["src", "test"]
-exclude = ["test/fixtures/**"]
-warn_fails = false
-
-[standards.Lint.NoErrorDiscard]
-severity = "off"
+```text
+0 offense(s)
 ```
 
-* `paths`: the directories and files to lint when the command line names no
-  paths.
-* `exclude`: glob patterns, relative to the package root, that keep files
-  out of the run.
-* `warn_fails`: whether a warning counts toward the exit code. The default
-  is `false`: a run with only warnings exits `0`.
-* Per department and per rule, `severity` (`"error"`, `"warn"`, or `"off"`)
-  and `exclude` globs.
+## Installation
 
-Exit codes: `0` clean, or only warnings with `warn_fails` off; `1`
-offenses, or warnings with `warn_fails` on; `2` config, I/O, or parse
-failure.
+```sh
+gleam add --dev dream_quality
+```
+
+Dream Quality 0.1.0 is not on Hex yet. Until it is, add it from GitHub as a path or Git dependency.
+
+Then write [the standards module of your package](docs/guides/configuration.md) in `dev/our_standards.gleam`, add the rules that your team picks, and run `gleam run -m our_standards` from the package root. `gleam run -m dream_quality` alone runs no rule: it says how to add one, and stops with exit code 2.
+
+## Guides
+
+- [All optional rules](docs/rules.md): every rule that comes with Dream Quality, on one page.
+- [Choose the rules of your team](docs/guides/choosing-rules.md): try one rule on your code as a warning, then decide.
+- [Writing rules](docs/guides/writing-rules.md): write a rule with a setting, and a rule that sees all files.
+- [Configuration and the command line](docs/guides/configuration.md): write the standards of your package, run them in CI, and read the text and JSON output.
+- [Suppressions](docs/guides/suppressions.md): turn off one rule on one line, with a reason.
+
+## Requirements
+
+- Gleam 1.19.2 or newer.
+- Erlang/OTP 28 or newer. Dream Quality runs on Erlang only.
+
+## About Dream
+
+[Dream](https://github.com/TrustBound/dream) is a collection of Gleam packages for building production web applications. Each package implements its standards completely and is fully tested. All of them share one naming style. TrustBound builds Dream for its own production systems and shares it in the hope that it helps yours.
+
+Dream Quality works on its own. You don't need the rest of Dream to use it.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT. See [LICENSE.md](LICENSE.md).
+[MIT](LICENSE)

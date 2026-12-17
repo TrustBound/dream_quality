@@ -1,13 +1,13 @@
-name = "dream_standards"
+name = "dream_quality"
 version = "0.1.0"
-description = "The linter for the Dream ecosystem. Dream's coding standards, checked by machine."
+description = "Your team's coding standards, checked by machine."
 licences = ["MIT"]
-repository = { type = "github", user = "TrustBound", repo = "dream_standards" }
+repository = { type = "github", user = "TrustBound", repo = "dream_quality" }
 # The modules that are not part of the public API live under
-# src/dream_standards/internal/, which Gleam treats as internal by default.
+# src/dream_quality/internal/, which Gleam treats as internal by default.
 links = [
-    { title = "Documentation", href = "https://hexdocs.pm/dream_standards" },
-    { title = "GitHub", href = "https://github.com/TrustBound/dream_standards" },
+    { title = "Documentation", href = "https://hexdocs.pm/dream_quality" },
+    { title = "GitHub", href = "https://github.com/TrustBound/dream_quality" },
 ]
 
 [dependencies]
@@ -17,7 +17,20 @@ glance = ">= 7.0.1 and < 8.0.0"
 glexer = ">= 2.0.0 and < 3.0.0"
 dream_errors = ">= 1.0.0 and < 2.0.0"
 simplifile = ">= 2.7.0 and < 3.0.0"
-tom = ">= 2.1.0 and < 3.0.0"
 
 [dev-dependencies]
 dream_test = ">= 3.0.0 and < 4.0.0"
+dream_snippets = ">= 1.0.0 and < 2.0.0"
+
+[documentation]
+pages = [
+  { title = "All optional rules", path = "rules.html", source = "./docs/rules.md" },
+  { title = "Choose the rules of your team", path = "choosing-rules.html", source = "./docs/guides/choosing-rules.md" },
+  { title = "Writing rules", path = "writing-rules.html", source = "./docs/guides/writing-rules.md" },
+  { title = "Configuration", path = "configuration.html", source = "./docs/guides/configuration.md" },
+  { title = "Suppressions", path = "suppressions.html", source = "./docs/guides/suppressions.md" },
+]
+
+[tools.dream_snippets]
+checked_from_version = "0.1.0"
+tested_files = ["test", ".github", "gleam.toml", "Makefile"]

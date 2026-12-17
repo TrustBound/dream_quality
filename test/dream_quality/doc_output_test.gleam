@@ -1,0 +1,306 @@
+//// The output blocks of the README and the guides are copies of the files in
+//// test/snippets/output. These tests run the standards of the docs and
+//// compare the real output with those files. The list of the optional rules
+//// in the docs is compared with the rules in src.
+
+import dream_quality.{type Rule}
+import dream_quality/internal/cli
+import dream_quality/rules/code.{
+  few_parameters, no_error_discard, no_nested_case,
+}
+import dream_quality/rules/names.{no_module_prefix}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, group, it}
+import fixtures/packages.{create_package_with}
+import gleam/list
+import gleam/result.{map, try}
+import gleam/string
+import simplifile.{type FileError, read}
+import snippets/one_rule
+import snippets/team_command.{get_team_standards}
+
+const deep_source =
+  "pub fn get_price(size: Int, color: Int, is_sale: Bool) -> Int {
+  case size {
+    1 ->
+      case color {
+        1 ->
+          case is_sale {
+            True -> 5
+            False -> 10
+          }
+        _ -> 12
+      }
+    _ -> 20
+  }
+}
+"
+
+const flat_source =
+  "pub fn get_price(size: Int) -> Int {
+  size * 10
+}
+"
+
+const cart_source =
+  "pub type Cart {
+  Cart(total: Float)
+}
+
+pub fn cart_total(cart: Cart) -> Float {
+  cart.total
+}
+"
+
+pub fn tests() -> TestSuite {
+  describe("the output and the rule list in the docs", [
+    group("the output blocks", [
+      it("shows the report of one rule as a warning", fn() {
+        // Arrange
+        let files = [#("src/price.gleam", deep_source)]
+
+        // Act
+        let output =
+          get_output_and_exit_code(
+            "one-rule",
+            files:,
+            standards: one_rule.get_standards(),
+          )
+
+        // Assert
+        output
+        |> should
+        |> be_equal(get_expected("one_rule", 0))
+        |> or_fail_with("Expected one_rule.txt with exit code 0")
+      }),
+      it("shows a run that finds nothing", fn() {
+        // Arrange
+        let files = [#("src/price.gleam", flat_source)]
+
+        // Act
+        let output =
+          get_output_and_exit_code(
+            "clean",
+            files:,
+            standards: one_rule.get_standards(),
+          )
+
+        // Assert
+        output
+        |> should
+        |> be_equal(get_expected("clean", 0))
+        |> or_fail_with("Expected clean.txt with exit code 0")
+      }),
+      it("shows a run with no rule", fn() {
+        // Arrange
+        let files = [#("src/price.gleam", flat_source)]
+
+        // Act
+        let output =
+          get_output_and_exit_code(
+            "no-rule",
+            files:,
+            standards: create_standards(),
+          )
+
+        // Assert
+        output
+        |> should
+        |> be_equal(get_expected("no_rule", 2))
+        |> or_fail_with("Expected no_rule.txt with exit code 2")
+      }),
+      it("shows the report of the standards of one team", fn() {
+        // Arrange
+        // the standards leave out test/fixtures, so a file must be there
+        let files = [
+          #("src/cart.gleam", cart_source),
+          #("test/fixtures/flat.gleam", flat_source),
+        ]
+
+        // Act
+        let output =
+          get_output_and_exit_code(
+            "team",
+            files:,
+            standards: get_team_standards(),
+          )
+
+        // Assert
+        output
+        |> should
+        |> be_equal(get_expected("team", 1))
+        |> or_fail_with("Expected team.txt with exit code 1")
+      }),
+      it("shows the report of the nested case example", fn() {
+        // Arrange
+        let rule = no_nested_case(max_depth: 1)
+
+        // Act
+        let output = get_example_output("nested_case", rule)
+
+        // Assert
+        output
+        |> should
+        |> be_equal(get_expected("nested_case", 1))
+        |> or_fail_with("Expected nested_case.txt with exit code 1")
+      }),
+      it("shows the report of the dropped reason example", fn() {
+        // Arrange
+        let rule = no_error_discard()
+
+        // Act
+        let output = get_example_output("error_reason_discard", rule)
+
+        // Assert
+        output
+        |> should
+        |> be_equal(get_expected("error_reason_discard", 1))
+        |> or_fail_with("Expected error_reason_discard.txt with exit code 1")
+      }),
+      it("shows the report of the parameters example", fn() {
+        // Arrange
+        let rule = few_parameters(max_unlabelled: 2)
+
+        // Act
+        let output = get_example_output("few_parameters", rule)
+
+        // Assert
+        output
+        |> should
+        |> be_equal(get_expected("few_parameters", 1))
+        |> or_fail_with("Expected few_parameters.txt with exit code 1")
+      }),
+      it("shows the report of the module name example", fn() {
+        // Arrange
+        let rule = no_module_prefix()
+
+        // Act
+        let output = get_example_output("pool", rule)
+
+        // Assert
+        output
+        |> should
+        |> be_equal(get_expected("pool", 1))
+        |> or_fail_with("Expected pool.txt with exit code 1")
+      }),
+    ]),
+    group("the list of all optional rules", [
+      it("has one section for each rule in src", fn() {
+        // Arrange
+        let names = get_rule_names_in_src()
+
+        // Act
+        let sections = get_rule_names_in_list("## ", "\n")
+
+        // Assert
+        sections
+        |> should
+        |> be_equal(names)
+        |> or_fail_with("Expected a section in docs/rules.md for each rule")
+      }),
+      it("has one table row for each rule in src", fn() {
+        // Arrange
+        let names = get_rule_names_in_src()
+
+        // Act
+        let rows = get_rule_names_in_list("| [`", "`]")
+
+        // Assert
+        rows
+        |> should
+        |> be_equal(names)
+        |> or_fail_with("Expected a row in docs/rules.md for each rule")
+      }),
+      it("compares with a real list of rules", fn() {
+        // Arrange
+        let names = get_rule_names_in_src()
+
+        // Act
+        let has_known_rule = map(names, list.contains(_, "Lint.NoNestedCase"))
+
+        // Assert
+        has_known_rule
+        |> should
+        |> be_ok()
+        |> be_equal(True)
+        |> or_fail_with("Expected the names of the rules in src")
+      }),
+    ]),
+  ])
+}
+
+fn get_example_output(
+  example: String,
+  rule: Rule,
+) -> Result(#(Int, String), FileError) {
+  use source <- try(read("test/snippets/rules/" <> example <> ".gleam"))
+  get_output_and_exit_code(
+    "example-" <> example,
+    files: [#("src/" <> example <> ".gleam", source)],
+    standards: create_standards() |> add_rule(rule),
+  )
+}
+
+/// Runs the standards in a package. A user runs the command in the package
+/// root, so the paths show without the folder of the test.
+fn get_output_and_exit_code(
+  name: String,
+  files files: List(#(String, String)),
+  standards standards: Standards,
+) -> Result(#(Int, String), FileError) {
+  let root = create_package_with("doc-output-" <> name, files)
+  let outcome = cli.run_with([root], standards)
+  Ok(#(outcome.exit_code, string.replace(outcome.output, root <> "/", "")))
+}
+
+fn get_expected(
+  name: String,
+  exit_code: Int,
+) -> Result(#(Int, String), FileError) {
+  use text <- map(read("test/snippets/output/" <> name <> ".txt"))
+  #(exit_code, string.trim_end(text))
+}
+
+/// The names that `create_rule` gets in the modules of the optional rules.
+/// The name of a rule has a dot, and the name of a setting has none.
+fn get_rule_names_in_src() -> Result(List(String), FileError) {
+  use files <- try(simplifile.get_files("src/dream_quality/rules"))
+  use sources <- map(list.try_map(files, read))
+  sources
+  |> list.flat_map(get_texts_between(_, before: "\n    name: \"", after: "\""))
+  |> list.filter(string.contains(_, "."))
+  |> list.sort(string.compare)
+}
+
+fn get_rule_names_in_list(
+  before: String,
+  after: String,
+) -> Result(List(String), FileError) {
+  use page <- map(read("docs/rules.md"))
+  page
+  |> get_texts_between(before: "\n" <> before, after: after)
+  |> list.filter(string.contains(_, "."))
+  |> list.sort(string.compare)
+}
+
+fn get_texts_between(
+  text: String,
+  before before: String,
+  after after: String,
+) -> List(String) {
+  text
+  |> string.split(before)
+  |> list.drop(1)
+  |> list.filter_map(get_text_before(_, after))
+}
+
+fn get_text_before(text: String, after: String) -> Result(String, Nil) {
+  string.split_once(text, after)
+  |> map(get_first)
+}
+
+fn get_first(pair: #(String, String)) -> String {
+  pair.0
+}

@@ -4,7 +4,7 @@
 //// and the guard case. The discard version adds the constant and let Error(_)
 //// discards the reason-discard rule reports.
 
-pub fn nested_case_lines() -> List(String) {
+pub fn get_nested_case_lines() -> List(String) {
   [
     "pub type Person {",
     "  Person(name: String)",
@@ -90,7 +90,7 @@ pub fn nested_case_lines() -> List(String) {
   ]
 }
 
-pub fn discard_lines() -> List(String) {
+pub fn get_discard_lines() -> List(String) {
   [
     "pub type Person {",
     "  Person(name: String)",
@@ -124,7 +124,7 @@ pub fn discard_lines() -> List(String) {
     "      assigned",
     "    }",
     "  }",
-    "  let discarded = case assigned {",
+    "  let discarded = case load(assigned) {",
     "    Error(_) -> 0",
     "    Ok(value) -> value",
     "  }",

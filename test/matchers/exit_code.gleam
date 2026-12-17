@@ -1,6 +1,6 @@
 //// A matcher that reads the exit code off a CLI outcome.
 
-import dream_standards/cli.{type CliOutcome}
+import dream_quality/internal/cli.{type CliOutcome}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 
 /// Pass on the run's process exit code.
