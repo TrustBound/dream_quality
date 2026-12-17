@@ -21,8 +21,9 @@ import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
   type Standards, AtEachCommit, add_exception, add_package, add_reporter,
-  add_rule, create_standards, set_base_branch, set_checklist_moment,
-  set_checklist_template, set_document, set_root, set_short_document,
+  add_rule, create_standards, set_base_branch, set_baseline,
+  set_checklist_moment, set_checklist_template, set_document, set_root,
+  set_short_document,
 }
 import dream_test/vm.{
   type VmError, type VmOutcome, arguments, directory, environment, format_error,
@@ -30,9 +31,9 @@ import dream_test/vm.{
 }
 import fixtures/fix_rules.{
   both_one_to_two, both_overlap, first_one_to_two, missing_file, no_new, no_note,
-  old_to_new, one_to_one, one_to_two, one_to_unknown, one_to_unused,
-  outside_file, price_one_to_two, rate_to_factor, text_file, touched_one_to_two,
-  twice_one, unsafe_one_to_two,
+  old_to_new, one_to_one, one_to_two, one_to_two_or_three, one_to_unknown,
+  one_to_unused, outside_file, price_one_to_two, rate_to_factor, text_file,
+  touched_one_to_two, twice_one, unsafe_one_to_two, unsafe_rate_to_factor,
 }
 import fixtures/message_rules.{every_kind, title_form}
 import fixtures/reporters.{create_line_reporter}
@@ -139,6 +140,8 @@ pub type TestStandards {
   RulesStandards(rules: List(TestRule))
   /// These rules, with the root at `root`.
   RootedStandards(rules: List(TestRule), root: String)
+  /// The rules at the root, with a baseline in `standards_baseline`.
+  RecordedStandards(rules: List(TestRule), root: String)
   /// These rules, with the root at `root`, and an exception of the
   /// standards for each pair of a rule name and a path.
   ExceptedStandards(
@@ -219,6 +222,8 @@ pub type TestRule {
   TouchedOneToTwo
   TwiceOne
   UnsafeOneToTwo
+  UnsafeRateToFactor
+  OneToTwoOrThree
 }
 
 /// Runs the command in a new BEAM over `arguments`, with `standards`, and
@@ -406,6 +411,10 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     RootedStandards(rules:, root:) ->
       create_standards_with(map(rules, create_test_rule))
       |> set_root(root)
+    RecordedStandards(rules:, root:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+      |> set_baseline("standards_baseline")
     ExceptedStandards(rules:, root:, exceptions:) ->
       create_standards_with(map(rules, create_test_rule))
       |> set_root(root)
@@ -449,6 +458,8 @@ fn create_test_rule(rule: TestRule) -> Rule {
     MissingFile -> missing_file()
     MissingFilesRule(wanted:) -> missing_file_rule(wanted)
     LineOneTextRule(paths:) -> line_one_text_rule(paths)
+    UnsafeRateToFactor -> unsafe_rate_to_factor()
+    OneToTwoOrThree -> one_to_two_or_three()
     NoNew -> no_new()
     NoNote -> no_note()
     OldToNew -> old_to_new()

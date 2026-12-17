@@ -3,6 +3,7 @@
 //// value flag keeps each value that it gets, so a second value is an error
 //// and not a silent choice.
 
+import dream_quality/internal/fix/runner.{parse_choice}
 import gleam/int.{to_string}
 import gleam/list.{append, contains, flatten, length, reverse}
 import gleam/option.{type Option, None, Some}
@@ -41,6 +42,11 @@ pub type Parsed {
     show: Bool,
     allow_uncommitted: Bool,
     rules: List(String),
+    /// The values of `--choose`: the place of one suggestion of `fix`.
+    chooses: List(String),
+    /// `--recorded`: `fix` also fixes the problems that the baseline
+    /// records.
+    recorded: Bool,
     /// The run may write the files of the standards. The command line
     /// sets it. `run_standards` does not, so it writes nothing.
     writes: Bool,
@@ -48,6 +54,9 @@ pub type Parsed {
     /// The word `check`: the run for CI, which compares with the commit
     /// where the branch began, and writes nothing.
     check: Bool,
+    /// The word `changed`: a run on the files that differ from the commit
+    /// where the branch began, which writes nothing.
+    changed: Bool,
     /// The values of `--git-dir`: the Git folder, as a Git hook gives it.
     git_dirs: List(String),
     /// The values of `--package-path`: the folder of the package in the
@@ -81,6 +90,7 @@ type CommandWord {
   ExplainWord
   FixWord
   CheckWord
+  ChangedWord
 }
 
 /// Splits the arguments at the first `--`, then parses the word and the
@@ -100,6 +110,7 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
       explain: word == ExplainWord,
       fix: word == FixWord,
       check: word == CheckWord,
+      changed: word == ChangedWord,
       writes: is_writing_run(baseline:, word:, message:),
       baseline:,
       message:,
@@ -126,9 +137,12 @@ pub const empty_parsed =
     show: False,
     allow_uncommitted: False,
     rules: [],
+    chooses: [],
+    recorded: False,
     writes: False,
     baseline: NoBaselineCommand,
     check: False,
+    changed: False,
     git_dirs: [],
     package_paths: [],
     save_results: [],
@@ -187,6 +201,7 @@ fn parse_command_word(before: List(String)) -> #(CommandWord, List(String)) {
     ["explain", ..rest] -> #(ExplainWord, rest)
     ["fix", ..rest] -> #(FixWord, rest)
     ["check", ..rest] -> #(CheckWord, rest)
+    ["changed", ..rest] -> #(ChangedWord, rest)
     _ -> #(NoCommandWord, before)
   }
 }
@@ -245,6 +260,11 @@ fn parse_flags(
     ["--quiet", ..rest] -> parse_flags(rest, Parsed(..parsed, quiet: True))
     ["--times", ..rest] -> parse_flags(rest, Parsed(..parsed, times: True))
     ["--unsafe", ..rest] -> parse_flags(rest, Parsed(..parsed, unsafe: True))
+    ["--recorded", ..rest] ->
+      parse_flags(rest, Parsed(..parsed, recorded: True))
+    ["--choose=" <> place, ..rest] ->
+      parse_flags(rest, Parsed(..parsed, chooses: [place, ..parsed.chooses]))
+    ["--choose", ..] -> Error(choose_needs_place)
     ["--show", ..rest] -> parse_flags(rest, Parsed(..parsed, show: True))
     ["--allow-uncommitted", ..rest] ->
       parse_flags(rest, Parsed(..parsed, allow_uncommitted: True))
@@ -295,6 +315,9 @@ const only_needs_name =
 const save_result_needs_path =
   "--save-result needs a file after =, such as --save-result=build/result.txt"
 
+const choose_needs_place =
+  "--choose needs the place of a suggestion after =, as fix lists it, such as --choose=src/shop.gleam:12:1"
+
 const rule_needs_name =
   "--rule needs a rule name after =, such as --rule=Modules.Order"
 
@@ -324,6 +347,7 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
       use _ <- try(check_fix(parsed))
       use _ <- try(check_baseline(parsed))
       use _ <- try(check_check_paths(parsed))
+      use _ <- try(check_changed(parsed))
       use _ <- try(check_git_flags(parsed))
       use _ <- try(check_save_result(parsed))
       use _ <- try(check_message_flags(parsed))
@@ -363,6 +387,33 @@ fn check_check_paths(parsed: Parsed) -> Result(Nil, String) {
         "check compares the whole package with the start of the branch, so it takes no path",
       )
     _, _ -> Ok(Nil)
+  }
+}
+
+/// `changed` asks Git for its files, so it takes no path. It is a quick
+/// run for a person, so it takes no flag of the Git hooks or of CI.
+fn check_changed(parsed: Parsed) -> Result(Nil, String) {
+  let has_run_flag =
+    flatten([
+      parsed.git_dirs,
+      parsed.package_paths,
+      parsed.save_results,
+      parsed.commits,
+      parsed.branches,
+      parsed.heads,
+      parsed.pull_requests,
+    ])
+    != []
+  case parsed.changed, parsed.paths, has_run_flag {
+    True, [_, ..], _ ->
+      Error(
+        "changed asks Git which files differ from the base branch, so it takes no path. To check some files, give their paths with no word",
+      )
+    True, _, True ->
+      Error(
+        "changed takes no --git-dir, --package-path, --save-result, --commits, --branch, --head or --pull-request. They go with a full run or check",
+      )
+    _, _, _ -> Ok(Nil)
   }
 }
 
@@ -493,7 +544,7 @@ fn is_run_word(parsed: Parsed) -> Bool {
 }
 
 fn is_other_word(parsed: Parsed) -> Bool {
-  parsed.explain || parsed.fix
+  parsed.explain || parsed.fix || parsed.changed
 }
 
 fn is_whole_package(parsed: Parsed) -> Bool {
@@ -533,19 +584,52 @@ fn judge_explain(
 }
 
 /// The flags of `fix` go only with `fix`. A rule name is not empty, and
-/// `fix` takes `--rule` in place of `--only`.
+/// `fix` takes `--rule` in place of `--only`. `--choose` names one place,
+/// and makes that one fix, so it takes no `--unsafe` and no `--rule`.
 fn check_fix(parsed: Parsed) -> Result(Nil, String) {
   let has_fix_flag =
     contains(
-      [parsed.unsafe, parsed.show, parsed.allow_uncommitted, parsed.rules != []],
+      [
+        parsed.unsafe,
+        parsed.show,
+        parsed.allow_uncommitted,
+        parsed.rules != [],
+        parsed.chooses != [],
+        parsed.recorded,
+      ],
       True,
     )
-  judge_fix(
+  use Nil <- try(judge_fix(
     parsed.fix,
     has_fix_flag:,
     only: parsed.only,
     empty_rule: contains(parsed.rules, ""),
-  )
+  ))
+  check_choose(parsed)
+}
+
+fn check_choose(parsed: Parsed) -> Result(Nil, String) {
+  case parsed.chooses, parsed.unsafe || parsed.rules != [] {
+    [], _ -> Ok(Nil)
+    [_], True ->
+      Error(
+        "--choose makes the one suggestion at its place, so it takes no --unsafe and no --rule",
+      )
+    [place], False -> check_place(place)
+    _, _ ->
+      Error(
+        "--choose names one suggestion, and it is given "
+        <> to_string(length(parsed.chooses))
+        <> " times. Run fix again for the next one, because the places can change",
+      )
+  }
+}
+
+fn check_place(place: String) -> Result(Nil, String) {
+  case parse_choice(place) {
+    Ok(_choice) -> Ok(Nil)
+    Error(Nil) -> Error(choose_needs_place)
+  }
 }
 
 fn judge_fix(
@@ -557,7 +641,7 @@ fn judge_fix(
   case fix, has_fix_flag, only, empty_rule {
     False, True, _, _ ->
       Error(
-        "--unsafe, --show, --allow-uncommitted and --rule go only with the word fix",
+        "--unsafe, --show, --allow-uncommitted, --rule, --choose and --recorded go only with the word fix",
       )
     True, _, [_, ..], _ -> Error("fix takes --rule=<name> in place of --only")
     _, _, _, True -> Error(rule_needs_name)
@@ -583,14 +667,20 @@ fn check_values(
 }
 
 /// A full run writes the files of the standards. A baseline command, a
-/// check and a check of one commit message write none.
+/// check, a run of the changed files and a check of one commit message
+/// write none.
 fn is_writing_run(
   baseline baseline: BaselineCommand,
   word word: CommandWord,
   message message: Option(String),
 ) -> Bool {
   !contains(
-    [baseline != NoBaselineCommand, word == CheckWord, message != None],
+    [
+      baseline != NoBaselineCommand,
+      word == CheckWord,
+      word == ChangedWord,
+      message != None,
+    ],
     True,
   )
 }

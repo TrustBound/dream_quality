@@ -1811,7 +1811,7 @@ pub fn tests() -> TestSuite {
       outcome.output
       |> should
       |> contain_string(
-        "--unsafe, --show, --allow-uncommitted and --rule go only with the word fix",
+        "--unsafe, --show, --allow-uncommitted, --rule, --choose and --recorded go only with the word fix",
       )
       |> or_fail_with("Expected --unsafe alone to be refused")
     }),

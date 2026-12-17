@@ -8,6 +8,7 @@
 
 import dream_quality/baseline_test
 import dream_quality/branch_run_test
+import dream_quality/changed_command_test
 import dream_quality/check_test
 import dream_quality/checklist_test
 import dream_quality/cli_test
@@ -19,7 +20,10 @@ import dream_quality/engine_test
 import dream_quality/exclude_pattern_test
 import dream_quality/explain_test
 import dream_quality/failure_message_test
+import dream_quality/fix_choices_test
 import dream_quality/fix_command_test
+import dream_quality/fix_halves_test
+import dream_quality/fix_report_test
 import dream_quality/hook_command_test
 import dream_quality/hooks_test
 import dream_quality/init_test
@@ -71,6 +75,7 @@ pub fn main() {
   runner.new([
     baseline_test.tests(),
     branch_run_test.tests(),
+    changed_command_test.tests(),
     check_test.tests(),
     hook_command_test.tests(),
     hooks_test.tests(),
@@ -90,7 +95,10 @@ pub fn main() {
     doc_output_test.tests(),
     engine_test.tests(),
     explain_test.tests(),
+    fix_choices_test.tests(),
     fix_command_test.tests(),
+    fix_halves_test.tests(),
+    fix_report_test.tests(),
     failure_message_test.tests(),
     exclude_pattern_test.tests(),
     imports_test.tests(),

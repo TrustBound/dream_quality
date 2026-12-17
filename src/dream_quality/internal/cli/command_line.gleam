@@ -12,9 +12,10 @@
 //// system, so this module turns typed errors into text.
 
 import dream_quality.{
-  type Exception, type FileOutcome, type PackageFile, type Problem, type Rule,
-  type RulePackage, type RuleRun, type SourceMessage, AllFiles, CheckedFile,
-  CheckedText, Commit, Exception, FileOutcome, ListedFile, Problem,
+  type Edit, type Exception, type FileOutcome, type LintReport, type PackageFile,
+  type Problem, type ProblemFix, type Rule, type RulePackage, type RuleRun,
+  type SourceMessage, AllFiles, CheckedFile, CheckedText, Commit, Edit,
+  Exception, FileOutcome, Fix, LintReport, ListedFile, Problem, ProblemFix,
   UncheckedFile, get_exclude, get_include, get_input, get_message_kinds,
   get_package_rules, get_severity, get_text_paths, is_text_check,
   run_rules_on_messages, run_rules_on_package, set_severity,
@@ -36,6 +37,7 @@ import dream_quality/internal/checklist/commit_checklist.{check_commit_checklist
 import dream_quality/internal/cli/arguments.{
   type Parsed, RecordCommand, RenameCommand, empty_parsed,
 }
+import dream_quality/internal/cli/changed_files.{find_changed_files}
 import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
 import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
@@ -53,7 +55,9 @@ import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files
 import dream_quality/internal/files/text_walk.{walk_package}
-import dream_quality/internal/fix/runner.{type FixFlags, FixFlags, run_fixes}
+import dream_quality/internal/fix/runner.{
+  type FixFlags, FixFlags, parse_choice, run_fixes,
+}
 import dream_quality/internal/messages/commit_exceptions.{
   apply_commit_exceptions,
 }
@@ -71,7 +75,7 @@ import dream_quality/reporter.{
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type RuleResult, type RunResult,
   Diagnostic, RuleResult, create_run_result, get_exit_code, set_document_states,
-  set_exceptions, set_exceptions_listed, set_gone_places, set_notes,
+  set_exceptions, set_exceptions_listed, set_fixes, set_gone_places, set_notes,
   set_off_rules, set_old_problems, set_quiet, set_recorded_problems,
   set_rule_changes, set_rules_not_run, set_stale_lines, set_strict, set_timed,
   set_warn_fails,
@@ -88,7 +92,7 @@ import gleam/option.{type Option, None, Some, from_result}
 import gleam/order.{type Order}
 import gleam/result.{map_error, partition, try, unwrap}
 import gleam/string.{
-  compare, concat, drop_start, ends_with, join, length, starts_with,
+  compare, concat, drop_end, drop_start, ends_with, join, length, starts_with,
   to_graphemes,
 }
 import simplifile.{type FileError, is_file, read_bits}
@@ -123,6 +127,9 @@ type Request {
     record: Option(String),
     /// The word `check`.
     check: Bool,
+    /// The word `changed`: the run checks only the files that differ from
+    /// the start of the branch.
+    changed: Bool,
     /// The Git folder and the path of the package in the repository, from
     /// `--git-dir` and `--package-path`, which the Git hooks give, and the
     /// commit and the branch of `--head` and `--branch`.
@@ -160,6 +167,7 @@ type LintRun {
     problems: List(Problem),
     exceptions: List(Exception),
     diagnostics: List(Diagnostic),
+    fixes: List(ProblemFix),
   )
 }
 
@@ -222,7 +230,8 @@ type TextFiles {
 /// The most bytes of a text that a rule reads.
 const max_text_bytes = 1_000_000
 
-const empty_lint = LintRun(problems: [], exceptions: [], diagnostics: [])
+const empty_lint =
+  LintRun(problems: [], exceptions: [], diagnostics: [], fixes: [])
 
 /// Runs the command line over the arguments with the rules, the settings
 /// and the reporters of `standards`, and returns the exit code and the
@@ -285,6 +294,7 @@ fn create_plain_request(chosen: Reporter) -> Request {
     writes: False,
     record: None,
     check: False,
+    changed: False,
     git: no_git_flags,
     save_result: None,
     messages: no_message_flags,
@@ -571,6 +581,7 @@ fn prepare_run(
       writes: is_writing_run(parsed),
       record: get_record_rule(parsed),
       check: parsed.check,
+      changed: parsed.changed,
       git: get_git_flags(parsed),
       save_result: first(parsed.save_results) |> from_result,
       messages: MessageFlags(
@@ -735,6 +746,10 @@ fn get_fix_flags(parsed: Parsed) -> Option(FixFlags) {
         show: parsed.show,
         allow_uncommitted: parsed.allow_uncommitted,
         rules: parsed.rules,
+        choose: first(parsed.chooses)
+          |> result.try(parse_choice)
+          |> from_result,
+        recorded: parsed.recorded,
       ))
     False -> None
   }
@@ -917,6 +932,7 @@ fn create_result(
   )
   |> set_rule_changes(get_rule_changes(standards))
   |> set_exceptions(lint.exceptions)
+  |> set_fixes(lint.fixes)
   |> set_exceptions_listed(request.exceptions)
   |> set_off_rules(get_off_names(all))
   |> set_rules_not_run(get_names_not_run(all, request.only))
@@ -1003,14 +1019,54 @@ fn run_discovered(
     get_package_root(get_discovery_paths(paths, folder))
     |> map_error(diagnostics.format_discovery_error)
   }
-  case found {
-    Error(diagnostic) -> Error(stop_run(request, standards, [diagnostic]))
-    Ok(root) ->
+  case found, request.changed {
+    Error(diagnostic), _ -> Error(stop_run(request, standards, [diagnostic]))
+    Ok(root), False ->
       Ok(Prepared(
         run: PackageRun(root:, standards:, rules:, request:),
         targets: paths,
       ))
+    Ok(root), True ->
+      prepare_changed(PackageRun(root:, standards:, rules:, request:))
   }
+}
+
+/// The word `changed`: the targets are the changed files that a full run
+/// checks, the Gleam modules and the texts that a rule reads. With no such
+/// file, the run reads nothing and finds nothing. When Git cannot say
+/// which files changed, the run stops with exit code 2.
+fn prepare_changed(run: PackageRun) -> Result(Prepared, RunResult) {
+  case
+    find_changed_files(
+      run.root,
+      base_branch: standards.get_base_branch(run.standards),
+    )
+  {
+    Error(message) ->
+      Error(
+        stop_run(run.request, run.standards, [
+          create_message_diagnostic(message),
+        ]),
+      )
+    Ok(changed) -> choose_changed_targets(run, changed)
+  }
+}
+
+fn choose_changed_targets(
+  run: PackageRun,
+  changed: List(String),
+) -> Result(Prepared, RunResult) {
+  let texts = get_text_files(run, [run.root]).shown
+  case filter(changed, is_checked_change(_, texts)) {
+    [] -> Error(stop_run(run.request, run.standards, []))
+    targets ->
+      Ok(Prepared(run:, targets: list.map(targets, join_to_root(run.root, _))))
+  }
+}
+
+/// A Gleam module, or a text that a rule of the standards reads.
+fn is_checked_change(path: String, texts: List(String)) -> Bool {
+  ends_with(path, ".gleam") || list.contains(texts, path)
 }
 
 /// The root of `set_root` must be the folder of a package, with its own
@@ -1075,9 +1131,94 @@ fn run_fix(
   let root = get_absolute_path(run.root)
   let run = PackageRun(..run, root:)
   let targets = list.map(targets, get_absolute_path)
+  let old_files = get_old_files(run, CompareOnly)
   let outcome =
-    run_fixes(root:, flags:, check: get_moved_outcomes(_, run, targets))
+    run_fixes(root:, flags:, check: fn(root) {
+      get_moved_outcomes(root, run, targets)
+      |> keep_open_fixes(root:, run:, flags:, old_files:)
+    })
   CliOutcome(exit_code: outcome.exit_code, output: outcome.output)
+}
+
+/// The fixes of the problems that the baseline records stay out, unless
+/// `--recorded` asks for them: a change then holds only the fixes of its
+/// own problems, and a team fixes the old ones as a change of its own.
+fn keep_open_fixes(
+  outcomes: List(FileOutcome),
+  root root: String,
+  run run: PackageRun,
+  flags flags: FixFlags,
+  old_files old_files: OldFiles,
+) -> List(FileOutcome) {
+  case flags.recorded, standards.get_baseline(run.standards) {
+    True, _ | _, None -> outcomes
+    False, Some(_folder) -> {
+      let reports = filter_map(outcomes, get_outcome_report)
+      let recorded =
+        apply_baseline(
+          run.standards,
+          root:,
+          problems: flat_map(reports, get_report_problems)
+            |> list.map(move_problem_to_root(_, root)),
+          exceptions: flat_map(reports, get_report_exceptions)
+            |> list.map(move_exception_to_root(_, root)),
+          mode: CompareOnly,
+          ran: list.filter(run.rules, is_on) |> list.map(dream_quality.get_name),
+          old_files:,
+        ).recorded
+      list.map(outcomes, drop_recorded_fixes(_, recorded:, root:))
+    }
+  }
+}
+
+/// The baseline reads a problem at its path under the root, as a run
+/// reports it.
+fn move_problem_to_root(problem: Problem, root: String) -> Problem {
+  set_problem_path(problem, join_to_root(root, problem.path))
+}
+
+fn move_exception_to_root(exception: Exception, root: String) -> Exception {
+  Exception(..exception, problem: move_problem_to_root(exception.problem, root))
+}
+
+fn get_outcome_report(outcome: FileOutcome) -> Result(LintReport, Nil) {
+  result.replace_error(outcome.report, Nil)
+}
+
+fn get_report_problems(report: LintReport) -> List(Problem) {
+  report.problems
+}
+
+fn get_report_exceptions(report: LintReport) -> List(Exception) {
+  report.exceptions
+}
+
+fn drop_recorded_fixes(
+  outcome: FileOutcome,
+  recorded recorded: List(Problem),
+  root root: String,
+) -> FileOutcome {
+  case outcome.report {
+    Ok(report) ->
+      FileOutcome(
+        ..outcome,
+        report: Ok(
+          LintReport(
+            ..report,
+            fixes: list.filter(report.fixes, is_open_fix(_, recorded:, root:)),
+          ),
+        ),
+      )
+    Error(_) -> outcome
+  }
+}
+
+fn is_open_fix(
+  candidate: ProblemFix,
+  recorded recorded: List(Problem),
+  root root: String,
+) -> Bool {
+  !list.contains(recorded, move_problem_to_root(candidate.problem, root))
 }
 
 fn get_absolute_path(path: String) -> String {
@@ -2126,6 +2267,7 @@ fn add_outcome(run: LintRun, outcome: FileOutcome) -> LintRun {
           run.exceptions,
           list.map(report.exceptions, set_exception_path(_, path)),
         ),
+        fixes: append(run.fixes, list.map(report.fixes, set_fix_path(_, path))),
       )
     }
     Error(error) ->
@@ -2141,6 +2283,26 @@ fn add_outcome(run: LintRun, outcome: FileOutcome) -> LintRun {
 /// A problem with the path that the run reports.
 fn set_problem_path(problem: Problem, path: String) -> Problem {
   Problem(..problem, path: path)
+}
+
+/// A fix with the path that the run reports for its problem. Each edit
+/// gets the same folder in front of its path from the root.
+fn set_fix_path(fixed: ProblemFix, path: String) -> ProblemFix {
+  let folder = case ends_with(path, fixed.problem.path) {
+    True -> drop_end(path, length(fixed.problem.path))
+    False -> ""
+  }
+  ProblemFix(
+    problem: set_problem_path(fixed.problem, path),
+    fix: Fix(
+      ..fixed.fix,
+      edits: list.map(fixed.fix.edits, add_edit_folder(_, folder)),
+    ),
+  )
+}
+
+fn add_edit_folder(edit: Edit, folder: String) -> Edit {
+  Edit(..edit, path: folder <> edit.path)
 }
 
 /// An exception with the path that the run reports.

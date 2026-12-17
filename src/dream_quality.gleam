@@ -106,6 +106,11 @@ pub type Safety {
   /// The fix can change what the code does or what its users see.
   /// `fix --unsafe` makes it after it proves that the code compiles.
   Unsafe(because: String)
+  /// One of the answers that a person picks, as a new name: there can be
+  /// more than one good one, or it can compile and still be wrong. `fix`
+  /// lists each one with its place, and `fix --choose=<place>` makes the
+  /// one that a person picks, after it proves that the code compiles.
+  Suggestion
 }
 
 /// One change of a source: the text in place of the bytes of `span`. An
@@ -867,7 +872,8 @@ pub fn create_line_finding(
 
 /// Adds a fix to a finding. The command `fix` makes a fix of a finding
 /// that no `nolint` comment covers. A safe fix needs no flag. An unsafe fix
-/// needs `--unsafe`.
+/// needs `--unsafe`. A suggestion runs only when a person picks it with
+/// `fix --choose`.
 ///
 /// Returns the finding with the fix after its other fixes.
 ///
