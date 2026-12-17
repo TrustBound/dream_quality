@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The test kit, `dream_quality/sample`: `create_sample` and `add_file` make
   sample code, `run_rule` runs one rule on it the same way as the command
   with `--only`, and `validate_problems` compares the problems with the
-  problems that a test expects, made by `expected_problem` and `set_path`.
+  problems that a test expects, made by `create_expected_problem` and `set_path`.
   A test states a place by the code where the problem starts. A rule that
   did not run is a `SampleError`, never an empty list. `format_mismatch`
   and `format_problems` give the text for a test report. The tests compare
@@ -128,4 +128,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `--only`, a `nolint` comment for a rule that the run left out is
   neither unknown nor unused.
 - `QualityError`, with `FileUnreadable`, `SourceUnparseable` and
-  `PlaceOutsideFile`, mapped to `dream_errors.Error` by `to_dream_error`.
+  `PlaceOutsideFile`, mapped to `dream_errors.Error` by `quality_error_to_dream_error`.

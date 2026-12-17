@@ -62,7 +62,7 @@ fn get_rule(problem: Problem) -> String {
 - `dream_quality`: `LintReport` with its `Exception`s, `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile`, `PackageOutcome`, `FileOutcome` and `RuleRun`, and `byte_to_position`
 - `dream_quality/result`: `RunResult` with `create_run_result`, its `set_` and `get_` functions, `is_quiet`, `is_timed`, `is_exceptions_listed`, `is_checked` and `get_exit_code`, and `Diagnostic`, `Place` and `RuleResult`
 - `dream_quality`: `SourceFile` and `run_rules_on_sources`, for code in memory
-- `dream_quality/sample`: the test kit, with `Sample`, `create_sample`, `add_file`, `run_rule`, `SampleRun`, `get_problems`, `SampleError`, `ExpectedProblem`, `expected_problem`, `set_path`, `validate_problems`, `Mismatch`, `TextPlace`, `format_mismatch` and `format_problems`
+- `dream_quality/sample`: the test kit, with `Sample`, `create_sample`, `add_file`, `run_rule`, `SampleRun`, `get_problems`, `SampleError`, `ExpectedProblem`, `create_expected_problem`, `set_path`, `validate_problems`, `Mismatch`, `TextPlace`, `format_mismatch` and `format_problems`
 - `dream_quality/reporter`: `Reporter`, `create_reporter`, `get_name` and `format_result`
 - `dream_quality/rules/code`: `no_nested_case`, `no_error_discard` and `few_parameters`
 - `dream_quality/rules/names`: `no_module_prefix`

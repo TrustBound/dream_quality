@@ -5,6 +5,7 @@
 //// the module.
 
 import dream_quality.{type ModuleKind, type Problem, Dev, Source, Test}
+import dream_quality/sample.{type Sample as KitSample, create_sample}
 import gleam/list
 import gleam/string
 
@@ -40,4 +41,21 @@ pub fn problem_messages(problems: List(Problem)) -> List(String) {
 
 fn get_message(problem: Problem) -> String {
   problem.message
+}
+
+/// The lines as a sample of the test kit: one module named `test`, under
+/// no `src`, `test` or `dev` folder, so its kind is source.
+pub fn create_kit_sample(lines: List(String)) -> KitSample {
+  create_kit_sample_with(name: "test", kind: Source, lines:)
+}
+
+/// The lines as a sample of the test kit, with the given module name and
+/// kind.
+pub fn create_kit_sample_with(
+  name name: String,
+  kind kind: ModuleKind,
+  lines lines: List(String),
+) -> KitSample {
+  let snapshot = create_snapshot_with(name:, kind:, lines:)
+  create_sample(path: snapshot.path, source: snapshot.source)
 }

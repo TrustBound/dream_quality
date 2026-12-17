@@ -137,8 +137,8 @@ pub fn create_sample(path path: String, source source: String) -> Sample {
 ///
 /// ```gleam
 /// import dream_quality/sample.{
-///   type ExpectedProblem, type Sample, add_file, create_sample, expected_problem,
-///   set_path,
+///   type ExpectedProblem, type Sample, add_file, create_expected_problem,
+///   create_sample, set_path,
 /// }
 ///
 /// /// A source module and its test module, with the same function in both.
@@ -152,7 +152,7 @@ pub fn create_sample(path path: String, source source: String) -> Sample {
 ///
 /// /// The problem in the source module only.
 /// pub fn expect_source_problem() -> ExpectedProblem {
-///   expected_problem(
+///   create_expected_problem(
 ///     at: "pub fn cart_total",
 ///     message: "the function name starts with the module name cart: remove it, or name the module after its subject",
 ///   )
@@ -182,7 +182,8 @@ pub fn add_file(
 /// ```gleam
 /// import dream_quality/rules/names.{no_module_prefix}
 /// import dream_quality/sample.{
-///   type Mismatch, create_sample, expected_problem, run_rule, validate_problems,
+///   type Mismatch, create_expected_problem, create_sample, run_rule,
+///   validate_problems,
 /// }
 ///
 /// /// Checks that the rule reports a name that repeats the module name, and
@@ -194,7 +195,7 @@ pub fn add_file(
 ///   )
 ///   |> run_rule(no_module_prefix())
 ///   |> validate_problems([
-///     expected_problem(
+///     create_expected_problem(
 ///       at: "pub fn cart_total",
 ///       message: "the function name starts with the module name cart: remove it, or name the module after its subject",
 ///     ),
@@ -267,7 +268,8 @@ pub fn get_problems(run: SampleRun) -> List(Problem) {
 /// ```gleam
 /// import dream_quality/rules/names.{no_module_prefix}
 /// import dream_quality/sample.{
-///   type Mismatch, create_sample, expected_problem, run_rule, validate_problems,
+///   type Mismatch, create_expected_problem, create_sample, run_rule,
+///   validate_problems,
 /// }
 ///
 /// /// Checks that the rule reports a name that repeats the module name, and
@@ -279,14 +281,14 @@ pub fn get_problems(run: SampleRun) -> List(Problem) {
 ///   )
 ///   |> run_rule(no_module_prefix())
 ///   |> validate_problems([
-///     expected_problem(
+///     create_expected_problem(
 ///       at: "pub fn cart_total",
 ///       message: "the function name starts with the module name cart: remove it, or name the module after its subject",
 ///     ),
 ///   ])
 /// }
 /// ```
-pub fn expected_problem(
+pub fn create_expected_problem(
   at at: String,
   message message: String,
 ) -> ExpectedProblem {
@@ -302,8 +304,8 @@ pub fn expected_problem(
 ///
 /// ```gleam
 /// import dream_quality/sample.{
-///   type ExpectedProblem, type Sample, add_file, create_sample, expected_problem,
-///   set_path,
+///   type ExpectedProblem, type Sample, add_file, create_expected_problem,
+///   create_sample, set_path,
 /// }
 ///
 /// /// A source module and its test module, with the same function in both.
@@ -317,7 +319,7 @@ pub fn expected_problem(
 ///
 /// /// The problem in the source module only.
 /// pub fn expect_source_problem() -> ExpectedProblem {
-///   expected_problem(
+///   create_expected_problem(
 ///     at: "pub fn cart_total",
 ///     message: "the function name starts with the module name cart: remove it, or name the module after its subject",
 ///   )
@@ -341,7 +343,8 @@ pub fn set_path(expected: ExpectedProblem, path: String) -> ExpectedProblem {
 /// ```gleam
 /// import dream_quality/rules/names.{no_module_prefix}
 /// import dream_quality/sample.{
-///   create_sample, expected_problem, format_mismatch, run_rule, validate_problems,
+///   create_expected_problem, create_sample, format_mismatch, run_rule,
+///   validate_problems,
 /// }
 /// import gleam/result
 ///
@@ -355,7 +358,7 @@ pub fn set_path(expected: ExpectedProblem, path: String) -> ExpectedProblem {
 ///     )
 ///     |> run_rule(no_module_prefix())
 ///     |> validate_problems([
-///       expected_problem(
+///       create_expected_problem(
 ///         at: "pub fn cart_total",
 ///         message: "the function name starts with the module name cart: remove it, or name the module after its subject",
 ///       ),
@@ -390,7 +393,8 @@ pub fn validate_problems(
 /// ```gleam
 /// import dream_quality/rules/names.{no_module_prefix}
 /// import dream_quality/sample.{
-///   create_sample, expected_problem, format_mismatch, run_rule, validate_problems,
+///   create_expected_problem, create_sample, format_mismatch, run_rule,
+///   validate_problems,
 /// }
 /// import gleam/result
 ///
@@ -404,7 +408,7 @@ pub fn validate_problems(
 ///     )
 ///     |> run_rule(no_module_prefix())
 ///     |> validate_problems([
-///       expected_problem(
+///       create_expected_problem(
 ///         at: "pub fn cart_total",
 ///         message: "the function name starts with the module name cart: remove it, or name the module after its subject",
 ///       ),
@@ -664,7 +668,7 @@ fn place_expected(
   case expected.at, places {
     "", _ -> Error(create_unclear_place(expected, places: [], run:))
     _, [#(file, start)] ->
-      Ok(create_expected_problem(expected, file:, start:, rule: run.rule))
+      Ok(create_placed_problem(expected, file:, start:, rule: run.rule))
     _, _ -> Error(create_unclear_place(expected, places:, run:))
   }
 }
@@ -737,7 +741,7 @@ fn get_first_grapheme_bytes(text: String) -> Int {
   |> byte.get_utf8_byte_count
 }
 
-fn create_expected_problem(
+fn create_placed_problem(
   expected: ExpectedProblem,
   file file: SampleFile,
   start start: Int,

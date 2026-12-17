@@ -2094,17 +2094,19 @@ pub type QualityError {
 ///
 /// ```gleam
 /// import dream_errors.{message}
-/// import dream_quality.{FileUnreadable, to_dream_error}
+/// import dream_quality.{FileUnreadable, quality_error_to_dream_error}
 /// import simplifile.{Enoent}
 ///
 /// /// Turns a missing file into a `dream_errors` error, and reads its message.
 /// pub fn describe_missing_file() -> String {
 ///   FileUnreadable(path: "src/app.gleam", cause: Enoent)
-///   |> to_dream_error
+///   |> quality_error_to_dream_error
 ///   |> message
 /// }
 /// ```
-pub fn to_dream_error(error: QualityError) -> DreamError(QualityError) {
+pub fn quality_error_to_dream_error(
+  error: QualityError,
+) -> DreamError(QualityError) {
   case error {
     FileUnreadable(path:, ..) -> Unavailable("could not read " <> path, error)
     SourceUnparseable(path:, ..) -> Failed("could not parse " <> path, error)
@@ -2259,7 +2261,10 @@ fn create_problem(
       ))
     Error(Nil) ->
       Error(
-        to_dream_error(PlaceOutsideFile(path: snapshot.path, rule: rule.name)),
+        quality_error_to_dream_error(PlaceOutsideFile(
+          path: snapshot.path,
+          rule: rule.name,
+        )),
       )
   }
 }
@@ -2984,7 +2989,8 @@ fn get_module_place(
 fn load_source(path: String) -> Result(String, DreamError(QualityError)) {
   case simplifile.read(path) {
     Ok(source) -> Ok(source)
-    Error(cause) -> Error(to_dream_error(FileUnreadable(path:, cause:)))
+    Error(cause) ->
+      Error(quality_error_to_dream_error(FileUnreadable(path:, cause:)))
   }
 }
 
@@ -2997,7 +3003,14 @@ fn parse_file(
     Error(cause) -> {
       let #(line, column) =
         byte_to_position(source, get_parse_error_byte(source, cause))
-      Error(to_dream_error(SourceUnparseable(path:, line:, column:, cause:)))
+      Error(
+        quality_error_to_dream_error(SourceUnparseable(
+          path:,
+          line:,
+          column:,
+          cause:,
+        )),
+      )
     }
   }
 }

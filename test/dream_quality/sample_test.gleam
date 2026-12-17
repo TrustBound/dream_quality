@@ -11,7 +11,7 @@ import dream_quality/rules/exceptions
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{
   type ExpectedProblem, type SampleError, type SampleRun, InvalidRule, add_file,
-  create_sample, expected_problem, format_mismatch, format_problems,
+  create_expected_problem, create_sample, format_mismatch, format_problems,
   get_problems, run_rule, set_path, validate_problems,
 }
 import dream_quality/severity.{Off}
@@ -119,8 +119,8 @@ pub fn tests() -> TestSuite {
         run
         |> should
         |> have_problems([
-          expected_problem(at: "pub fn a", message: seen),
-          expected_problem(at: "pub fn b", message: seen),
+          create_expected_problem(at: "pub fn a", message: seen),
+          create_expected_problem(at: "pub fn b", message: seen),
         ])
         |> or_fail_with("Expected the check to see both files in one call")
       }),
@@ -137,8 +137,8 @@ pub fn tests() -> TestSuite {
         run
         |> should
         |> have_problems([
-          expected_problem(at: "pub fn a", message: "seen: src/a.gleam"),
-          expected_problem(at: "pub fn b", message: "seen: test/b.gleam"),
+          create_expected_problem(at: "pub fn a", message: "seen: src/a.gleam"),
+          create_expected_problem(at: "pub fn b", message: "seen: test/b.gleam"),
         ])
         |> or_fail_with("Expected each call to see one file")
       }),
@@ -170,7 +170,7 @@ pub fn tests() -> TestSuite {
         run
         |> should
         |> have_problems([
-          expected_problem(
+          create_expected_problem(
             at: "// nolint",
             message: "this exception covers no problem of Naming.NoModulePrefix on line 2: remove it",
           ),
@@ -318,7 +318,10 @@ pub fn tests() -> TestSuite {
         // Act
         let text =
           get_mismatch_text(run, [
-            expected_problem(at: "pub fn get_total", message: cart_message),
+            create_expected_problem(
+              at: "pub fn get_total",
+              message: cart_message,
+            ),
           ])
 
         // Assert
@@ -342,7 +345,10 @@ pub fn tests() -> TestSuite {
         // Act
         let outcome =
           validate_problems(run, [
-            expected_problem(at: "pub fn cart_total", message: "repeats cart"),
+            create_expected_problem(
+              at: "pub fn cart_total",
+              message: "repeats cart",
+            ),
           ])
 
         // Assert
@@ -454,7 +460,7 @@ pub fn tests() -> TestSuite {
         // Act
         let text =
           get_mismatch_text(run, [
-            expected_problem(at: "11", message: cart_message)
+            create_expected_problem(at: "11", message: cart_message)
             |> set_path(cart_path),
           ])
 
@@ -702,7 +708,10 @@ pub fn tests() -> TestSuite {
         let matched =
           MatchOk(run)
           |> have_problems([
-            expected_problem(at: "pub fn get_total", message: cart_message),
+            create_expected_problem(
+              at: "pub fn get_total",
+              message: cart_message,
+            ),
           ])
 
         // Assert
@@ -775,7 +784,7 @@ fn create_invalid_path_test(path: String) {
 }
 
 fn expect_cart(at: String) -> ExpectedProblem {
-  expected_problem(at:, message: cart_message)
+  create_expected_problem(at:, message: cart_message)
 }
 
 fn get_mismatch_text(

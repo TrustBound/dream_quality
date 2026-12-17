@@ -1,4 +1,4 @@
-import dream_quality/sample.{create_sample, expected_problem, run_rule}
+import dream_quality/sample.{create_expected_problem, create_sample, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -23,7 +23,9 @@ pub fn tests() -> TestSuite {
       // Assert
       run
       |> should
-      |> have_problems([expected_problem(at: "pub fn get_totals", message:)])
+      |> have_problems([
+        create_expected_problem(at: "pub fn get_totals", message:),
+      ])
       |> or_fail_with("Expected get_totals only")
     }),
     it("passes a private name of any length", fn() {

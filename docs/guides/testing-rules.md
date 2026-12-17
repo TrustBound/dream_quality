@@ -46,7 +46,7 @@ import gleam/option.{Some}
 /// sample
 /// |> run_rule(no_module_prefix())
 /// |> should
-/// |> have_problems([expected_problem(at: "pub fn cart_total", message:)])
+/// |> have_problems([create_expected_problem(at: "pub fn cart_total", message:)])
 /// |> or_fail_with("Expected a problem on cart_total")
 /// ```
 pub fn have_problems(
@@ -89,7 +89,7 @@ fn compare_problems(
 
 ## Write the tests
 
-Each test makes a sample with `create_sample`, runs the rule with `run_rule`, and states each problem that it expects with `expected_problem`:
+Each test makes a sample with `create_sample`, runs the rule with `run_rule`, and states each problem that it expects with `create_expected_problem`:
 
 - `at` is the code where the problem starts. It must be in the sample exactly once.
 - `message` is the whole message of the problem.
@@ -99,7 +99,7 @@ The path of the sample decides the module name and the kind, as in a real run: a
 ### The tests of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/team/long_function_name_test.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_quality/sample.{create_sample, expected_problem, run_rule}
+import dream_quality/sample.{create_expected_problem, create_sample, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -124,7 +124,9 @@ pub fn tests() -> TestSuite {
       // Assert
       run
       |> should
-      |> have_problems([expected_problem(at: "pub fn get_totals", message:)])
+      |> have_problems([
+        create_expected_problem(at: "pub fn get_totals", message:),
+      ])
       |> or_fail_with("Expected get_totals only")
     }),
     it("passes a private name of any length", fn() {
@@ -193,7 +195,7 @@ This test expects the wrong message:
 ### A test with the wrong message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/team/long_function_name_failure.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_quality/sample.{create_sample, expected_problem, run_rule}
+import dream_quality/sample.{create_expected_problem, create_sample, run_rule}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -217,7 +219,7 @@ pub fn tests() -> TestSuite {
       run
       |> should
       |> have_problems([
-        expected_problem(
+        create_expected_problem(
           at: "pub fn get_totals",
           message: "get_totals is too long",
         ),
@@ -260,8 +262,8 @@ Add each file with `add_file`. A rule with the scope `AllFiles` gets all the fil
 
 ```gleam
 import dream_quality/sample.{
-  type ExpectedProblem, type Sample, add_file, create_sample, expected_problem,
-  set_path,
+  type ExpectedProblem, type Sample, add_file, create_expected_problem,
+  create_sample, set_path,
 }
 
 /// A source module and its test module, with the same function in both.
@@ -275,7 +277,7 @@ pub fn create_cart_and_test_sample() -> Sample {
 
 /// The problem in the source module only.
 pub fn expect_source_problem() -> ExpectedProblem {
-  expected_problem(
+  create_expected_problem(
     at: "pub fn cart_total",
     message: "the function name starts with the module name cart: remove it, or name the module after its subject",
   )
@@ -294,7 +296,8 @@ A rule that forgets `set_scope(AllFiles)` fails its test, because each call then
 ```gleam
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{
-  create_sample, expected_problem, format_mismatch, run_rule, validate_problems,
+  create_expected_problem, create_sample, format_mismatch, run_rule,
+  validate_problems,
 }
 import gleam/result
 
@@ -308,7 +311,7 @@ pub fn reports_a_name_that_repeats_the_module_test() {
     )
     |> run_rule(no_module_prefix())
     |> validate_problems([
-      expected_problem(
+      create_expected_problem(
         at: "pub fn cart_total",
         message: "the function name starts with the module name cart: remove it, or name the module after its subject",
       ),

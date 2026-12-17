@@ -1,7 +1,7 @@
 //// The engine edge: the error mapping, file linting, and running rules.
 
 import dream_errors.{Failed, Unavailable}
-import dream_quality
+import dream_quality.{type SourceFile, SourceFile, run_rules_on_sources}
 import dream_quality/rules/code.{no_nested_case}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -9,9 +9,8 @@ import dream_test/unit.{describe, it}
 import fixtures/golden
 import fixtures/rule_sets.{get_core_rules}
 import fixtures/rules.{always_offending_rule}
-import fixtures/snapshots
 import glance
-import matchers/lint_with.{lint_with}
+import gleam/list
 import matchers/problem_rules.{problem_rules}
 import simplifile
 
@@ -26,7 +25,7 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let mapped = dream_quality.to_dream_error(error)
+      let mapped = dream_quality.quality_error_to_dream_error(error)
 
       // Assert
       mapped
@@ -45,7 +44,7 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let mapped = dream_quality.to_dream_error(error)
+      let mapped = dream_quality.quality_error_to_dream_error(error)
 
       // Assert
       mapped
@@ -150,16 +149,14 @@ pub fn tests() -> TestSuite {
     }),
     it("runs no rules to no problems", fn() {
       // Arrange
-      let snapshot = snapshots.create_snapshot(["pub fn f() { 1 }"])
+      let files = [create_one_source("pub fn f() { 1 }")]
 
       // Act
-      let problems =
-        snapshot
-        |> should
-        |> lint_with([])
+      let problems = get_source_problems(files, [])
 
       // Assert
       problems
+      |> should
       |> problem_rules()
       |> be_equal([])
       |> or_fail_with("Expected no problems from no rules")
@@ -167,22 +164,41 @@ pub fn tests() -> TestSuite {
     it("runs several rules over one snapshot", fn() {
       // Arrange
       // the second rule is a trivial inline rule with one finding.
-      let snapshot = snapshots.create_snapshot(["pub fn f() { 1 }"])
+      let files = [create_one_source("pub fn f() { 1 }")]
 
       // Act
       let problems =
-        snapshot
-        |> should
-        |> lint_with([
+        get_source_problems(files, [
           no_nested_case(max_depth: 1),
           always_offending_rule(),
         ])
 
       // Assert
       problems
+      |> should
       |> problem_rules()
       |> be_equal(["Test.Always"])
       |> or_fail_with("Expected only the inline rule to offend")
     }),
   ])
+}
+
+fn create_one_source(source: String) -> SourceFile {
+  SourceFile(path: "test.gleam", source:, skipped_rules: [])
+}
+
+/// The problems of each file that was read and parsed.
+fn get_source_problems(
+  files: List(SourceFile),
+  rules: List(dream_quality.Rule),
+) -> List(dream_quality.Problem) {
+  run_rules_on_sources(files, rules)
+  |> list.flat_map(get_outcome_problems)
+}
+
+fn get_outcome_problems(
+  outcome: dream_quality.FileOutcome,
+) -> List(dream_quality.Problem) {
+  let assert Ok(report) = outcome.report
+  report.problems
 }

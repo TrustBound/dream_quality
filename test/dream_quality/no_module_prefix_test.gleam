@@ -4,21 +4,19 @@
 
 import dream_quality
 import dream_quality/rules/names.{no_module_prefix}
-import dream_test/matchers.{
-  be_empty, be_equal, have_length, or_fail_with, should,
-}
+import dream_quality/sample.{create_expected_problem, run_rule}
+import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/snapshots
-import matchers/lint_with.{lint_with}
-import matchers/problem_messages.{problem_messages}
+import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
   describe("Naming.NoModulePrefix", [
     it("passes a name that ends with the module name", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "user",
           kind: dream_quality.Source,
           lines: [
@@ -31,18 +29,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected only the start of a name to count")
     }),
     it("reports a public function that starts with the module name", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "pool",
           kind: dream_quality.Source,
           lines: [
@@ -55,19 +53,24 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> have_length(1)
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "pub fn pool_open(config: Config) -> Pool {",
+          message: "the function name starts with the module name pool: remove it, or name the module after its subject",
+        ),
+      ])
       |> or_fail_with("Expected pool_open to be reported")
     }),
     it("takes the module name from the last segment of the path", fn() {
       // Arrange
       // the module path ends in runner, so the prefix is runner.
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "dream_postgres/internal/query/runner",
           kind: dream_quality.Source,
           lines: [
@@ -80,18 +83,23 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> have_length(1)
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "pub fn runner_open(config: Config) -> Runner {",
+          message: "the function name starts with the module name runner: remove it, or name the module after its subject",
+        ),
+      ])
       |> or_fail_with("Expected runner_open to be reported")
     }),
     it("derives the problem message from the matched segment", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "dream_postgres/internal/query/runner",
           kind: dream_quality.Source,
           lines: [
@@ -104,21 +112,23 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> problem_messages()
-      |> be_equal([
-        "the function name starts with the module name runner: remove it, or name the module after its subject",
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "pub fn runner_open(config: Config) -> Runner {",
+          message: "the function name starts with the module name runner: remove it, or name the module after its subject",
+        ),
       ])
       |> or_fail_with("Expected the message to name the segment")
     }),
     it("lets a private function repeat the module name", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "pool",
           kind: dream_quality.Source,
           lines: [
@@ -131,19 +141,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> problem_messages()
-      |> be_equal([])
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected a private function to pass")
     }),
     it("accepts a conversion from the module's own type", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "vector",
           kind: dream_quality.Source,
           lines: [
@@ -160,19 +169,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> problem_messages()
-      |> be_equal([])
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected vector_to_list on a Vector to pass")
     }),
     it("accepts a conversion from the module's own type alias", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "dream_postgres/vector",
           kind: dream_quality.Source,
           lines: [
@@ -188,19 +196,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> problem_messages()
-      |> be_equal([])
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected a conversion from the alias to pass")
     }),
     it("accepts a conversion from a type whose name has several words", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "http_client",
           kind: dream_quality.Source,
           lines: [
@@ -217,19 +224,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> problem_messages()
-      |> be_equal([])
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected http_client_to_string on an HttpClient to pass")
     }),
     it("passes a name with _to_ whose first argument is another type", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "vector",
           kind: dream_quality.Source,
           lines: [
@@ -246,18 +252,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected no report: the name has _to_")
     }),
     it("passes a name with _to_ from a type of another module", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "vector",
           kind: dream_quality.Source,
           lines: [
@@ -274,12 +280,12 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected no report: the name has _to_")
     }),
     it(
@@ -287,7 +293,7 @@ pub fn tests() -> TestSuite {
       fn() {
         // Arrange
         let snapshot =
-          snapshots.create_snapshot_with(
+          snapshots.create_kit_sample_with(
             name: "vector",
             kind: dream_quality.Source,
             lines: [
@@ -300,19 +306,19 @@ pub fn tests() -> TestSuite {
         // Act
         let problems =
           snapshot
-          |> should
-          |> lint_with([no_module_prefix()])
+          |> run_rule(no_module_prefix())
 
         // Assert
         problems
-        |> be_empty()
+        |> should
+        |> have_problems([])
         |> or_fail_with("Expected no report: the name has _to_")
       },
     ),
     it("passes a name with _to_ from a declared type with another name", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "vector",
           kind: dream_quality.Source,
           lines: [
@@ -329,18 +335,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected no report: the name has _to_")
     }),
     it("passes a name with _to_ whose first argument has no type", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "vector",
           kind: dream_quality.Source,
           lines: [
@@ -357,18 +363,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected no report: the name has _to_")
     }),
     it("passes a name with _to_ and no arguments", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "vector",
           kind: dream_quality.Source,
           lines: [
@@ -385,18 +391,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected no report: the name has _to_")
     }),
     it("passes a name that ends in _to_", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "vector",
           kind: dream_quality.Source,
           lines: [
@@ -413,18 +419,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected no report: the name has _to_")
     }),
     it("reports a property reader that starts with the module name", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "cookie",
           kind: dream_quality.Source,
           lines: [
@@ -441,21 +447,23 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> problem_messages()
-      |> be_equal([
-        "the function name starts with the module name cookie: remove it, or name the module after its subject",
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "pub fn cookie_name(cookie: Cookie) -> String {",
+          message: "the function name starts with the module name cookie: remove it, or name the module after its subject",
+        ),
       ])
       |> or_fail_with("Expected cookie_name to be reported")
     }),
     it("accepts a property reader that starts with get_", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "cookie",
           kind: dream_quality.Source,
           lines: [
@@ -472,19 +480,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> problem_messages()
-      |> be_equal([])
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected get_cookie_name to pass")
     }),
     it("passes a function named after what it does", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "pool",
           kind: dream_quality.Source,
           lines: [
@@ -497,19 +504,19 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected open to pass")
     }),
     it("passes pooled in module pool, no word boundary", fn() {
       // Arrange
       // pooled does not start with pool_.
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "pool",
           kind: dream_quality.Source,
           lines: [
@@ -522,18 +529,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected pooled to pass")
     }),
     it("compares only the last segment of the module path", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "dream_postgres/internal/query/runner",
           kind: dream_quality.Source,
           lines: [
@@ -546,18 +553,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected query_open to pass")
     }),
     it("accepts a factory named exactly after the module", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "runner",
           kind: dream_quality.Source,
           lines: [
@@ -570,18 +577,18 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected the factory exception to pass")
     }),
     it("passes main in any module", fn() {
       // Arrange
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "pool",
           kind: dream_quality.Source,
           lines: [
@@ -594,19 +601,19 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected main to pass")
     }),
     it("passes test files, defined by the snapshot kind", fn() {
       // Arrange
       // the same function, but the file is a test file.
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "pool",
           kind: dream_quality.Test,
           lines: [
@@ -619,19 +626,19 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected the test file to pass")
     }),
     it("passes an external function", fn() {
       // Arrange
       // the implementation is Erlang, the name is the contract.
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "pool",
           kind: dream_quality.Source,
           lines: [
@@ -643,12 +650,12 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> be_empty()
+      |> should
+      |> have_problems([])
       |> or_fail_with("Expected the external function to pass")
     }),
     it(
@@ -657,7 +664,7 @@ pub fn tests() -> TestSuite {
         // Arrange
         // Part 1: StoreFailure is the type of the module failure.
         let snapshot =
-          snapshots.create_snapshot_with(
+          snapshots.create_kit_sample_with(
             name: "failure",
             kind: dream_quality.Source,
             lines: [
@@ -674,12 +681,12 @@ pub fn tests() -> TestSuite {
         // Act
         let problems =
           snapshot
-          |> should
-          |> lint_with([no_module_prefix()])
+          |> run_rule(no_module_prefix())
 
         // Assert
         problems
-        |> be_empty()
+        |> should
+        |> have_problems([])
         |> or_fail_with("Expected no report for failure_to_text")
       },
     ),
@@ -687,7 +694,7 @@ pub fn tests() -> TestSuite {
       // Arrange
       // Part 1 and 4.2: name the module after its subject, not after a verb.
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "format",
           kind: dream_quality.Source,
           lines: [
@@ -700,14 +707,16 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> problem_messages()
-      |> be_equal([
-        "the function name starts with the module name format: remove it, or name the module after its subject",
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "pub fn format_price(cents: Int) -> String {",
+          message: "the function name starts with the module name format: remove it, or name the module after its subject",
+        ),
       ])
       |> or_fail_with("Expected format_price to be reported")
     }),
@@ -715,7 +724,7 @@ pub fn tests() -> TestSuite {
       // Arrange
       // 4.2 allows only {from}_to_{to}. `_into_` holds `to_`, not `_to_`.
       let snapshot =
-        snapshots.create_snapshot_with(
+        snapshots.create_kit_sample_with(
           name: "pool",
           kind: dream_quality.Source,
           lines: [
@@ -732,12 +741,17 @@ pub fn tests() -> TestSuite {
       // Act
       let problems =
         snapshot
-        |> should
-        |> lint_with([no_module_prefix()])
+        |> run_rule(no_module_prefix())
 
       // Assert
       problems
-      |> have_length(1)
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "pub fn pool_into_list(pool: Pool) -> List(Int) {",
+          message: "the function name starts with the module name pool: remove it, or name the module after its subject",
+        ),
+      ])
       |> or_fail_with("Expected pool_into_list to be reported")
     }),
   ])

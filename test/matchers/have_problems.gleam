@@ -21,7 +21,7 @@ import gleam/option.{Some}
 /// sample
 /// |> run_rule(no_module_prefix())
 /// |> should
-/// |> have_problems([expected_problem(at: "pub fn cart_total", message:)])
+/// |> have_problems([create_expected_problem(at: "pub fn cart_total", message:)])
 /// |> or_fail_with("Expected a problem on cart_total")
 /// ```
 pub fn have_problems(

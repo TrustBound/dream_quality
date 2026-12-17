@@ -5,8 +5,8 @@ import dream_errors.{Failed}
 import dream_quality.{
   type Problem, BadExampleNotReported, DuplicateRule, ExampleUnparseable,
   GoodExampleReported, InvalidRuleName, PlaceOutsideFile, create_example,
-  run_rules_on_file, set_examples, set_name, set_severity, to_dream_error,
-  validate_rules,
+  quality_error_to_dream_error, run_rules_on_file, set_examples, set_name,
+  set_severity, validate_rules,
 }
 import dream_quality/internal/cli
 import dream_quality/rules/code.{no_nested_case}
@@ -284,7 +284,12 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Span"))),
+          Error(
+            quality_error_to_dream_error(PlaceOutsideFile(
+              path: path,
+              rule: "Test.Span",
+            )),
+          ),
         )
         |> or_fail_with("Expected the place outside the file to be an error")
       }),
@@ -299,7 +304,12 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Span"))),
+          Error(
+            quality_error_to_dream_error(PlaceOutsideFile(
+              path: path,
+              rule: "Test.Span",
+            )),
+          ),
         )
         |> or_fail_with("Expected the place outside the file to be an error")
       }),
@@ -314,7 +324,12 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Span"))),
+          Error(
+            quality_error_to_dream_error(PlaceOutsideFile(
+              path: path,
+              rule: "Test.Span",
+            )),
+          ),
         )
         |> or_fail_with("Expected the place outside the file to be an error")
       }),
@@ -329,7 +344,12 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Span"))),
+          Error(
+            quality_error_to_dream_error(PlaceOutsideFile(
+              path: path,
+              rule: "Test.Span",
+            )),
+          ),
         )
         |> or_fail_with("Expected the place outside the file to be an error")
       }),
@@ -411,7 +431,12 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Line"))),
+          Error(
+            quality_error_to_dream_error(PlaceOutsideFile(
+              path: path,
+              rule: "Test.Line",
+            )),
+          ),
         )
         |> or_fail_with("Expected the line outside the file to be an error")
       }),
@@ -426,7 +451,12 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Line"))),
+          Error(
+            quality_error_to_dream_error(PlaceOutsideFile(
+              path: path,
+              rule: "Test.Line",
+            )),
+          ),
         )
         |> or_fail_with("Expected the line outside the file to be an error")
       }),
@@ -441,7 +471,12 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          Error(to_dream_error(PlaceOutsideFile(path: path, rule: "Test.Line"))),
+          Error(
+            quality_error_to_dream_error(PlaceOutsideFile(
+              path: path,
+              rule: "Test.Line",
+            )),
+          ),
         )
         |> or_fail_with("Expected the line outside the file to be an error")
       }),
@@ -450,7 +485,7 @@ pub fn tests() -> TestSuite {
         let error = PlaceOutsideFile(path: "src/a.gleam", rule: "Test.Span")
 
         // Act
-        let result = to_dream_error(error)
+        let result = quality_error_to_dream_error(error)
 
         // Assert
         result
