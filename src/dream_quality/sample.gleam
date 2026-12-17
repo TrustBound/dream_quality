@@ -9,13 +9,14 @@ import dream_errors.{type Error as DreamError, cause}
 import dream_quality.{
   type Edit, type FileOutcome, type LintReport, type Problem, type ProblemFix,
   type QualityError, type Rule, type RuleProblem, Problem, SourceFile,
-  byte_to_position, get_name, get_severity, get_text_paths, run_rules_on_sources,
-  validate_rules,
+  byte_to_position, get_name, get_severity, get_text_paths, is_text_check,
+  run_rules_on_sources, validate_rules,
 }
 import dream_quality/internal/cli/diagnostics.{
   format_lint_error, format_rule_problem,
 }
 import dream_quality/internal/exceptions/exception_rules.{names}
+import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files.{is_skipped}
 import dream_quality/internal/fix/edits.{apply_edits}
 import dream_quality/internal/report/lines.{format_diagnostic, join_lines}
@@ -83,9 +84,14 @@ pub type SampleError {
 }
 
 /// A problem that a test expects: the code where it starts, and its
-/// message.
+/// message, or a whole file and its message.
 pub opaque type ExpectedProblem {
-  ExpectedProblem(at: String, path: Option(String), message: String)
+  ExpectedProblem(
+    at: String,
+    path: Option(String),
+    message: String,
+    whole_file: Bool,
+  )
 }
 
 /// A place in a file of the sample where the text of an expected problem
@@ -390,7 +396,46 @@ pub fn create_expected_problem(
   at at: String,
   message message: String,
 ) -> ExpectedProblem {
-  ExpectedProblem(at:, path: None, message:)
+  ExpectedProblem(at:, path: None, message:, whole_file: False)
+}
+
+/// Makes a problem that a test expects about a whole file, such as a file
+/// that must exist and does not. It has no code, so `at` is not needed.
+///
+/// Returns the expected problem, which `validate_problems` compares by its
+/// path and its message.
+///
+/// ### Expect a file that does not exist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_missing_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/sample.{
+///   type Mismatch, create_expected_file_problem, create_sample, run_rule,
+///   validate_problems,
+/// }
+/// import snippets/doc/necessary_file.{necessary_files}
+///
+/// /// Checks that the rule reports the files that a package with only a
+/// /// README.md does not have.
+/// pub fn validate_missing_files() -> Result(Nil, Mismatch) {
+///   create_sample(path: "README.md", source: "# Shop\n")
+///   |> run_rule(necessary_files())
+///   |> validate_problems([
+///     create_expected_file_problem(
+///       path: "CHANGELOG.md",
+///       message: "CHANGELOG.md does not exist: add it",
+///     ),
+///     create_expected_file_problem(
+///       path: "LICENSE",
+///       message: "LICENSE does not exist: add it",
+///     ),
+///   ])
+/// }
+/// ```
+pub fn create_expected_file_problem(
+  path path: String,
+  message message: String,
+) -> ExpectedProblem {
+  ExpectedProblem(at: "", path: Some(path), message:, whole_file: True)
 }
 
 /// Says which file of the sample holds the code of an expected problem,
@@ -591,7 +636,15 @@ fn is_edit_of(edit: Edit, path: String) -> Bool {
   edit.path == path
 }
 
+/// A problem about a whole file has only its path and its message.
 fn format_problem(problem: Problem) -> String {
+  case problem.line {
+    0 -> problem.path <> "\n    " <> join_lines(problem.message)
+    _ -> format_line_problem(problem)
+  }
+}
+
+fn format_line_problem(problem: Problem) -> String {
   problem.path
   <> ":"
   <> to_string(problem.line)
@@ -712,10 +765,16 @@ fn validate_covered(
   rule: Rule,
   files: List(SampleFile),
 ) -> Result(Nil, SampleError) {
-  case all(files, is_skipped_file(_, rule)) {
-    True -> Error(NoFileCovered(get_name(rule)))
-    False -> Ok(Nil)
+  case all(files, is_skipped_file(_, rule)), is_paths_only(rule) {
+    True, False -> Error(NoFileCovered(get_name(rule)))
+    _, _ -> Ok(Nil)
   }
+}
+
+/// A check of texts with no path reads no file, and gets only the paths
+/// of the sample.
+fn is_paths_only(rule: Rule) -> Bool {
+  is_text_check(rule) && get_text_paths(rule) == []
 }
 
 /// A file that the rule does not report in: a module for a rule that reads
@@ -728,14 +787,14 @@ fn is_skipped_file(file: SampleFile, rule: Rule) -> Bool {
 /// A file that the input of the rule does not read: not a module for a
 /// rule of modules, and not one of its paths for a rule of texts.
 fn is_other_input(file: SampleFile, rule: Rule) -> Bool {
-  case get_text_paths(rule) {
-    [] -> !is_module_path(file.path)
-    paths -> is_other_text(file.path, paths)
+  case is_text_check(rule) {
+    False -> !is_module_path(file.path)
+    True -> is_other_text(file.path, get_text_paths(rule))
   }
 }
 
 fn is_other_text(path: String, paths: List(String)) -> Bool {
-  !list.contains(paths, path) || is_module_path(path)
+  !any(paths, is_match(_, path)) || is_module_path(path)
 }
 
 fn create_source_file(
@@ -791,6 +850,31 @@ fn compare_problems(a: Problem, b: Problem) -> Order {
 /// The expected problem at the one place of its text, as a problem of the
 /// rule of the run.
 fn place_expected(
+  expected: ExpectedProblem,
+  run: SampleRun,
+) -> Result(Problem, Mismatch) {
+  case expected.whole_file {
+    True -> Ok(create_whole_file_problem(expected, run.rule))
+    False -> place_code_expected(expected, run)
+  }
+}
+
+/// A problem about a whole file, as a run makes it: the line 0, and no
+/// code.
+fn create_whole_file_problem(expected: ExpectedProblem, rule: Rule) -> Problem {
+  Problem(
+    path: option.unwrap(expected.path, ""),
+    rule: get_name(rule),
+    severity: get_severity(rule),
+    span: Span(start: 0, end: 0),
+    line: 0,
+    column: 0,
+    message: expected.message,
+    code: "",
+  )
+}
+
+fn place_code_expected(
   expected: ExpectedProblem,
   run: SampleRun,
 ) -> Result(Problem, Mismatch) {

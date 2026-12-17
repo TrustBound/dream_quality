@@ -45,6 +45,7 @@ import fixtures/team_reporters.{
   exceptions_standards, exit_reporter, format_count, groups_standards,
   line_five_rule, listed_reporter, reasons_reporter,
 }
+import fixtures/text_rules.{missing_file_rule}
 import gleam/list.{fold, map}
 import gleam/string.{drop_end, ends_with}
 import our_standards.{get_standards}
@@ -159,6 +160,9 @@ pub type TestRule {
   BothOverlap
   FirstOneToTwo
   MissingFile
+  /// `Test.Missing`: a check of texts with no path, which reports each of
+  /// these files that the package does not have.
+  MissingFilesRule(wanted: List(String))
   NoNew
   NoNote
   OldToNew
@@ -342,6 +346,7 @@ fn create_test_rule(rule: TestRule) -> Rule {
     BothOverlap -> both_overlap()
     FirstOneToTwo -> first_one_to_two()
     MissingFile -> missing_file()
+    MissingFilesRule(wanted:) -> missing_file_rule(wanted)
     NoNew -> no_new()
     NoNote -> no_note()
     OldToNew -> old_to_new()

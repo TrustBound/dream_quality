@@ -14,8 +14,9 @@
 import dream_quality.{
   type Exception, type FileOutcome, type PackageFile, type Problem, type Rule,
   type RulePackage, type RuleRun, AllFiles, CheckedFile, CheckedText, Exception,
-  Problem, UncheckedFile, get_exclude, get_include, get_input, get_package_rules,
-  get_severity, get_text_paths, run_rules_on_package, set_severity,
+  FileOutcome, ListedFile, Problem, UncheckedFile, get_exclude, get_include,
+  get_input, get_package_rules, get_severity, get_text_paths, is_text_check,
+  run_rules_on_package, set_severity,
 }
 import dream_quality/internal/cli/arguments.{type Parsed, empty_parsed}
 import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
@@ -27,6 +28,7 @@ import dream_quality/internal/exceptions/file_exceptions.{apply_file_exceptions}
 import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files
+import dream_quality/internal/files/text_walk.{walk_package}
 import dream_quality/internal/fix/runner.{type FixFlags, FixFlags, run_fixes}
 import dream_quality/internal/report/explain.{format_rule, format_unknown_rule}
 import dream_quality/internal/report/rule_changes.{get_rule_changes}
@@ -43,6 +45,8 @@ import dream_quality/result.{
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
+import gleam/bit_array.{byte_size}
+import gleam/int
 import gleam/list.{
   any, append, count, filter, filter_map, find, flat_map, flatten, fold, reverse,
   sort, unique,
@@ -51,9 +55,10 @@ import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order}
 import gleam/result.{map_error, partition, try, unwrap}
 import gleam/string.{
-  compare, concat, drop_start, join, length, starts_with, to_graphemes,
+  compare, concat, drop_start, ends_with, join, length, starts_with,
+  to_graphemes,
 }
-import simplifile.{type FileError, is_file}
+import simplifile.{type FileError, read_bits}
 
 /// One run's result: the process exit code and the output to print.
 pub type CliOutcome {
@@ -114,6 +119,7 @@ type RunFiles {
     texts: TextFiles,
     package_files: List(String),
     checked: List(String),
+    targets: List(String),
   )
 }
 
@@ -125,8 +131,12 @@ type TextFiles {
     files: List(PackageFile),
     diagnostics: List(Diagnostic),
     shown: List(String),
+    paths: List(String),
   )
 }
+
+/// The most bytes of a text that a rule reads.
+const max_text_bytes = 1_000_000
 
 const empty_lint = LintRun(problems: [], exceptions: [], diagnostics: [])
 
@@ -724,14 +734,28 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
     |> filter(is_in_package(_, run))
   let unchecked = get_unchecked_files(run, walked, checked)
   let texts = get_text_files(run, resolved)
-  let files =
+  let read =
     flatten([
       list.map(checked, create_checked_file(_, run)),
       list.map(unchecked, create_unchecked_file(_, run.root)),
       texts.files,
     ])
+  let read_paths = list.map(read, get_package_report_path)
+  let files =
+    texts.paths
+    |> filter(is_missing_path(_, read_paths))
+    |> list.map(create_listed_file(_, run.root))
+    |> append(read, _)
     |> sort(get_package_file_order)
-  RunFiles(files:, expansion:, walked:, texts:, package_files:, checked:)
+  RunFiles(
+    files:,
+    expansion:,
+    walked:,
+    texts:,
+    package_files:,
+    checked:,
+    targets: resolved,
+  )
 }
 
 /// Resolves the target paths, reads every file of the run, then runs the
@@ -742,13 +766,25 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
 /// those files report nothing. Every path pattern must match a file of the
 /// package.
 fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
-  let RunFiles(files:, expansion:, walked:, texts:, package_files:, checked:) =
-    get_run_files(run, targets)
+  let RunFiles(
+    files:,
+    expansion:,
+    walked:,
+    texts:,
+    package_files:,
+    checked:,
+    targets: resolved,
+  ) = get_run_files(run, targets)
   let outcome = run_rules_on_package(files, run.rules)
+  let #(found, missing) = partition_outcomes(outcome.files, files)
+  let missing =
+    missing
+    |> filter(is_shown_outcome(_, run:, targets: resolved))
+    |> list.map(move_to_root(_, run.root))
   let lint =
-    outcome.files
+    append(found, missing)
     |> apply_file_exceptions(
-      files:,
+      files: append(files, list.map(missing, create_missing_file(_, run.root))),
       exceptions: standards.get_file_exceptions(run.standards),
       rules: run.rules,
     )
@@ -774,6 +810,58 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
       ]),
     ),
   )
+}
+
+/// The outcomes of the files of the run, and the outcomes of files that
+/// do not exist, which a check of texts reported.
+fn partition_outcomes(
+  outcomes: List(FileOutcome),
+  files: List(PackageFile),
+) -> #(List(FileOutcome), List(FileOutcome)) {
+  let read_paths = list.map(files, get_package_read_path)
+  list.partition(outcomes, is_outcome_of(_, read_paths))
+}
+
+fn is_outcome_of(outcome: FileOutcome, read_paths: List(String)) -> Bool {
+  list.contains(read_paths, outcome.read_path)
+}
+
+/// A file that does not exist reports only when it is inside the paths of
+/// the run.
+fn is_shown_outcome(
+  outcome: FileOutcome,
+  run run: PackageRun,
+  targets targets: List(String),
+) -> Bool {
+  is_shown_text(outcome.read_path, run:, targets:)
+}
+
+/// The outcome of a file that does not exist, at its place under the root,
+/// as the outcome of each other file.
+fn move_to_root(outcome: FileOutcome, root: String) -> FileOutcome {
+  FileOutcome(..outcome, read_path: join_to_root(root, outcome.read_path))
+}
+
+/// A file that does not exist, as a text, so that an exception of the
+/// standards can cover its problem.
+fn create_missing_file(outcome: FileOutcome, root: String) -> PackageFile {
+  CheckedText(
+    read_path: outcome.read_path,
+    report_path: get_repo_relative_path(root, outcome.read_path),
+    skipped_rules: [],
+  )
+}
+
+fn create_listed_file(path: String, root: String) -> PackageFile {
+  ListedFile(read_path: join_to_root(root, path), report_path: path)
+}
+
+fn get_package_report_path(file: PackageFile) -> String {
+  file.report_path
+}
+
+fn get_package_read_path(file: PackageFile) -> String {
+  file.read_path
 }
 
 /// The rule of a rule run, with its files and its time.
@@ -1041,21 +1129,158 @@ fn is_unlisted(
 /// rule with the input `AllFiles` sees the modules in the same order on
 /// every run.
 /// The text files that the rules with the check `OnTexts` read, each one
-/// time. A file outside the paths of the run reports nothing. A file that
-/// does not exist is a diagnostic.
+/// time, and the paths of all files of the package, which those checks
+/// get. The run walks the package only when such a rule is on. A file
+/// outside the paths of the run reports nothing. A path with no `*` that
+/// names no file, patterns that name no file, and a file that no rule can
+/// read are diagnostics.
 fn get_text_files(run: PackageRun, targets: List(String)) -> TextFiles {
-  let #(found, diagnostics) =
-    run.rules
-    |> filter(is_on)
-    |> flat_map(get_text_paths)
+  case filter(run.rules, is_on) |> filter(is_text_check) {
+    [] -> TextFiles(files: [], diagnostics: [], shown: [], paths: [])
+    rules -> find_text_files(run, targets:, rules:)
+  }
+}
+
+fn find_text_files(
+  run: PackageRun,
+  targets targets: List(String),
+  rules rules: List(Rule),
+) -> TextFiles {
+  let walked = walk_package(run.root)
+  let named =
+    rules
+    |> flat_map(get_named_texts(_, walked.paths))
     |> unique
-    |> list.map(find_text_file(_, run))
+    |> sort(string.compare)
+  let #(found, unreadable) =
+    named
+    |> list.map(check_readable_text(_, run))
     |> partition
   let found = reverse(found)
   TextFiles(
     files: list.map(found, create_text_file(path: _, run: run, targets: targets)),
-    diagnostics: reverse(diagnostics),
-    shown: filter(found, is_shown_text(_, run:, targets:)),
+    diagnostics: flatten([
+      list.map(walked.unread, create_unread_diagnostic),
+      rules
+        |> flat_map(get_exact_text_paths)
+        |> unique
+        |> filter(is_missing_path(_, walked.paths))
+        |> list.map(create_missing_text_diagnostic(_, run)),
+      filter_map(rules, get_unnamed_diagnostic(_, walked.paths)),
+      reverse(unreadable),
+    ]),
+    shown: filter(named, is_shown_text(_, run:, targets:)),
+    paths: walked.paths,
+  )
+}
+
+fn create_unread_diagnostic(unread: #(String, FileError)) -> Diagnostic {
+  files.create_read_diagnostic(unread.0, unread.1)
+}
+
+/// The texts that the paths of a rule name. A Gleam module is never a
+/// text.
+fn get_named_texts(rule: Rule, paths: List(String)) -> List(String) {
+  filter(paths, is_named_text(_, get_text_paths(rule)))
+}
+
+fn is_named_text(path: String, patterns: List(String)) -> Bool {
+  !ends_with(path, ".gleam") && any(patterns, is_match(_, path))
+}
+
+/// The paths of a rule with no `*`, which must each name a file.
+fn get_exact_text_paths(rule: Rule) -> List(String) {
+  filter(get_text_paths(rule), is_exact_path)
+}
+
+fn is_exact_path(path: String) -> Bool {
+  !string.contains(path, "*")
+}
+
+fn is_missing_path(path: String, paths: List(String)) -> Bool {
+  !list.contains(paths, path)
+}
+
+/// Patterns of a rule that all have a `*` and together name no file. A
+/// rule with a path with no `*` gets the diagnostic of that path instead.
+fn get_unnamed_diagnostic(
+  rule: Rule,
+  paths: List(String),
+) -> Result(Diagnostic, Nil) {
+  let patterns = get_text_paths(rule)
+  case get_exact_text_paths(rule), get_named_texts(rule, paths) {
+    [], [] if patterns != [] ->
+      Ok(Diagnostic(
+        path: join(patterns, ", "),
+        place: None,
+        message: "the paths of "
+          <> dream_quality.get_name(rule)
+          <> " name no file, so the rule reads nothing: add a file, or change the paths of the rule",
+      ))
+    _, _ -> Error(Nil)
+  }
+}
+
+/// A text that a rule can read: UTF-8, with no zero byte, and at most
+/// 1,000,000 bytes. Else the run is incomplete, and the diagnostic says
+/// which file it is.
+fn check_readable_text(
+  path: String,
+  run: PackageRun,
+) -> Result(String, Diagnostic) {
+  let full = join_to_root(run.root, path)
+  case read_bits(full) {
+    Ok(bits) -> check_text_bytes(bits, path:)
+    Error(cause) -> Error(files.create_read_diagnostic(full, cause))
+  }
+}
+
+fn check_text_bytes(
+  bits: BitArray,
+  path path: String,
+) -> Result(String, Diagnostic) {
+  let size = byte_size(bits)
+  case size > max_text_bytes {
+    True ->
+      Error(create_unreadable_text_diagnostic(
+        path,
+        reason: "has "
+          <> int.to_string(size)
+          <> " bytes, more than "
+          <> int.to_string(max_text_bytes),
+      ))
+    False -> check_utf8(bits, path:)
+  }
+}
+
+fn check_utf8(bits: BitArray, path path: String) -> Result(String, Diagnostic) {
+  case bit_array.to_string(bits) {
+    Ok(text) -> check_zero_byte(text, path:)
+    Error(Nil) ->
+      Error(create_unreadable_text_diagnostic(path, reason: "is not UTF-8 text"))
+  }
+}
+
+fn check_zero_byte(
+  text: String,
+  path path: String,
+) -> Result(String, Diagnostic) {
+  case string.contains(text, "\u{0000}") {
+    True ->
+      Error(create_unreadable_text_diagnostic(path, reason: "has a zero byte"))
+    False -> Ok(path)
+  }
+}
+
+fn create_unreadable_text_diagnostic(
+  path: String,
+  reason reason: String,
+) -> Diagnostic {
+  Diagnostic(
+    path:,
+    place: None,
+    message: reason
+      <> ", so no rule reads it: take it out of the paths of the rule with set_exclude, or change the paths",
   )
 }
 
@@ -1065,24 +1290,6 @@ fn is_shown_text(
   targets targets: List(String),
 ) -> Bool {
   any(targets, is_under(join_to_root(run.root, path), _))
-}
-
-fn find_text_file(path: String, run: PackageRun) -> Result(String, Diagnostic) {
-  let full = join_to_root(run.root, path)
-  check_text_file(is_file(full), path:, full:, run:)
-}
-
-fn check_text_file(
-  found: Result(Bool, FileError),
-  path path: String,
-  full full: String,
-  run run: PackageRun,
-) -> Result(String, Diagnostic) {
-  case found {
-    Ok(True) -> Ok(path)
-    Ok(False) -> Error(create_missing_text_diagnostic(path, run))
-    Error(cause) -> Error(files.create_read_diagnostic(full, cause))
-  }
 }
 
 fn create_text_file(

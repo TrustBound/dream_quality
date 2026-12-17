@@ -1,6 +1,7 @@
 import dream_quality.{
-  type Finding, type Rule, type Settings, type TextFile, OnTexts, create_rule,
-  create_text_finding, get_text, get_text_path, get_text_paths,
+  type Finding, type Rule, type Settings, type TextFile, type Texts, OnTexts,
+  create_rule, create_text_finding, get_text, get_text_files, get_text_path,
+  get_text_paths,
 }
 import gleam/list.{filter_map}
 import gleam/string.{starts_with}
@@ -19,8 +20,8 @@ pub fn get_licence_paths() -> List(String) {
   get_text_paths(licence_named())
 }
 
-fn find_unnamed(files: List(TextFile), _settings: Settings) -> List(Finding) {
-  filter_map(files, check_first_line)
+fn find_unnamed(texts: Texts, _settings: Settings) -> List(Finding) {
+  filter_map(get_text_files(texts), check_first_line)
 }
 
 fn check_first_line(file: TextFile) -> Result(Finding, Nil) {

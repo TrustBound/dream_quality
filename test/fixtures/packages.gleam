@@ -7,7 +7,7 @@ import gleam/list.{length, take}
 import gleam/string.{join, repeat, split}
 import simplifile.{
   create_directory_all, create_symlink, delete_all, describe_error,
-  set_permissions_octal, write,
+  set_permissions_octal, write, write_bits,
 }
 
 /// The process's current directory, from the Erlang file module: the tests
@@ -31,6 +31,27 @@ pub fn create_directory_if_missing(path: String) -> Nil {
 /// Writes a file, failing the test when the write does not land.
 pub fn save_file(path: String, content: String) -> Nil {
   let assert Ok(Nil) = write(path, content)
+  Nil
+}
+
+/// Writes the bytes to a file, failing the test when the write does not
+/// land.
+pub fn save_bytes(path: String, bytes: BitArray) -> Nil {
+  let assert Ok(Nil) = write_bits(path, bytes)
+  Nil
+}
+
+/// Makes a link at `at` to `target`, which is relative to the folder of
+/// the link.
+pub fn create_link(target target: String, at at: String) -> Nil {
+  let assert Ok(Nil) = create_symlink(to: target, from: at)
+  Nil
+}
+
+/// Makes a FIFO at `path`, an entry that is not a file, a folder or a
+/// link.
+pub fn create_fifo(path: String) -> Nil {
+  let assert #(0, _) = run_program("mkfifo", [path], ".")
   Nil
 }
 
@@ -354,3 +375,10 @@ pub const discard_source =
   <> "    Ok(value) -> value\n"
   <> "  }\n"
   <> "}\n"
+
+@external(erlang, "dream_quality_fix", "run_program")
+fn run_program(
+  program: String,
+  arguments arguments: List(String),
+  folder folder: String,
+) -> #(Int, String)

@@ -3,7 +3,7 @@
 import dream_errors.{cause}
 import dream_quality.{
   FileOutcome, OnTexts, create_example, create_rule, create_text_finding,
-  create_texts_setting, get_text, get_texts, set_name,
+  create_texts_setting, get_text, get_text_files, get_texts, set_name,
 }
 import gleam/list.{filter, flat_map, index_map, map}
 import gleam/option.{None}
@@ -38,7 +38,7 @@ pub fn create_words_rule(paths: List(String)) {
     description: "Reports the words.",
     check: OnTexts(paths:, find: fn(files, settings) {
       let words = get_texts(settings, words_setting())
-      flat_map(files, fn(file) {
+      flat_map(get_text_files(files), fn(file) {
         split(get_text(file), "\n")
         |> index_map(fn(line, index) { #(line, index + 1) })
         |> flat_map(fn(line) {

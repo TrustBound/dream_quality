@@ -60,8 +60,12 @@ fn format_group(group: Group, run: RunResult) -> List(String) {
   [join_lines(header), ..flat_map(group.problems, format_problem)]
 }
 
+/// A problem about a whole file has no line, so it has no code.
 fn format_problem(problem: Problem) -> List(String) {
-  ["- " <> format_problem_message(problem), format_code(problem)]
+  case problem.line {
+    0 -> ["- " <> format_problem_message(problem)]
+    _ -> ["- " <> format_problem_message(problem), format_code(problem)]
+  }
 }
 
 fn format_code(problem: Problem) -> String {

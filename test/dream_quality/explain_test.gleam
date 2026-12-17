@@ -6,7 +6,8 @@ import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
-  NoModulePrefixOff, NoNestedCase, RulesStandards, TestedModule,
+  MissingFilesRule, NoModulePrefixOff, NoNestedCase, RulesStandards,
+  TestedModule,
 }
 import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{create_package_with}
@@ -80,6 +81,24 @@ pub fn tests() -> TestSuite {
         <> "max_depth = 3: The most levels of case inside one another.",
       )
       |> or_fail_with("Expected the explanation to show max_depth 3")
+    }),
+    it("says that a check of texts with no path reads only the paths", fn() {
+      // Arrange
+      let rules = [MissingFilesRule(wanted: ["LICENSE"])]
+
+      // Act
+      let result =
+        ["explain", "Test.Missing"]
+        |> should
+        |> run_cli_in(RulesStandards(rules:))
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(
+        "Test.Missing: error, reads only the paths of the files of the package\nReports the files that are not there.",
+      )
+      |> or_fail_with("Expected the input of a check with no path")
     }),
     it("shows a rule that is off, with the files it covers and skips", fn() {
       // Arrange

@@ -5,7 +5,7 @@ import dream_quality.{
   type Input, type Rule, type SettingValue, AllFiles, EachFile,
   format_setting_value, get_description, get_exclude, get_include, get_input,
   get_link, get_name, get_setting_description, get_setting_name,
-  get_setting_values, get_severity, get_text_paths, get_why,
+  get_setting_values, get_severity, get_text_paths, get_why, is_text_check,
 }
 import dream_quality/internal/report/lines.{join_lines}
 import dream_quality/severity.{type Severity, Off, Warn}
@@ -39,9 +39,10 @@ pub fn format_rule(rule: Rule) -> String {
 /// What the check of the rule gets: each file, all files, or the text
 /// files that it names, such as "reads gleam.toml".
 pub fn format_rule_input(rule: Rule) -> String {
-  case get_text_paths(rule) {
-    [] -> format_input(get_input(rule))
-    paths -> "reads " <> join(paths, ", ")
+  case is_text_check(rule), get_text_paths(rule) {
+    False, _ -> format_input(get_input(rule))
+    True, [] -> "reads only the paths of the files of the package"
+    True, paths -> "reads " <> join(paths, ", ")
   }
 }
 

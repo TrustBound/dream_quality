@@ -4,9 +4,9 @@
 //// adds it to its standards.
 
 import dream_quality.{
-  type Finding, type Rule, type Settings, type TextFile, type TextsSetting,
-  OnTexts, create_rule, create_text_finding, create_texts_setting, get_text,
-  get_texts, set_texts,
+  type Finding, type Rule, type Settings, type TextFile, type Texts,
+  type TextsSetting, OnTexts, create_rule, create_text_finding,
+  create_texts_setting, get_text, get_text_files, get_texts, set_texts,
 }
 import gleam/dict.{type Dict, keys}
 import gleam/int.{to_string}
@@ -149,14 +149,11 @@ fn levels_setting() -> TextsSetting {
   )
 }
 
-fn find_level_problems(
-  files: List(TextFile),
-  settings: Settings,
-) -> List(Finding) {
+fn find_level_problems(texts: Texts, settings: Settings) -> List(Finding) {
   let levels =
     get_texts(settings, levels_setting())
     |> list.map(split_names)
-  flat_map(files, find_level_problems_in_file(_, levels))
+  flat_map(get_text_files(texts), find_level_problems_in_file(_, levels))
 }
 
 fn find_level_problems_in_file(
@@ -253,14 +250,11 @@ fn format_forbidden_entry(entry: #(String, List(String))) -> String {
   entry.0 <> ": " <> join(entry.1, ", ")
 }
 
-fn find_forbidden_problems(
-  files: List(TextFile),
-  settings: Settings,
-) -> List(Finding) {
+fn find_forbidden_problems(texts: Texts, settings: Settings) -> List(Finding) {
   let entries =
     get_texts(settings, forbidden_setting())
     |> list.map(parse_forbidden_entry)
-  flat_map(files, find_forbidden_problems_in_file(_, entries))
+  flat_map(get_text_files(texts), find_forbidden_problems_in_file(_, entries))
 }
 
 fn parse_forbidden_entry(entry: String) -> #(String, List(String)) {

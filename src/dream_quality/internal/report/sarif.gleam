@@ -29,7 +29,7 @@ import dream_quality.{
   type Problem, type Rule, type SettingChange, type SettingValue, AllFiles,
   EachFile, IntValue, OtherChange, TextsValue, ValueChange, get_description,
   get_exclude, get_include, get_input, get_link, get_name, get_setting_name,
-  get_setting_values, get_severity, get_text_paths, get_why,
+  get_setting_values, get_severity, get_text_paths, get_why, is_text_check,
 }
 import dream_quality/internal/report/lines.{is_stopped_unchecked}
 import dream_quality/result.{
@@ -235,10 +235,10 @@ fn get_text_path_properties(rule: Rule) -> List(#(String, Json)) {
 /// The input of the rule: "each_file", "all_files", or "text_files" for a
 /// rule of texts, whose files are in "textPaths".
 fn get_input_name(rule: Rule) -> String {
-  case get_text_paths(rule), get_input(rule) {
-    [_, ..], _ -> "text_files"
-    [], EachFile -> "each_file"
-    [], AllFiles -> "all_files"
+  case is_text_check(rule), get_input(rule) {
+    True, _ -> "text_files"
+    False, EachFile -> "each_file"
+    False, AllFiles -> "all_files"
   }
 }
 
@@ -366,17 +366,23 @@ fn create_result(problem: Problem, ids: List(String)) -> Json {
     #(
       "locations",
       preprocessed_array([
-        create_location(problem.path, [
-          #("startLine", json.int(problem.line)),
-          #(
-            "startColumn",
-            json.int(get_utf16_column(problem.code, problem.column)),
-          ),
-        ]),
+        create_location(problem.path, get_problem_region(problem)),
       ]),
     ),
     #("properties", object([#("code", json.string(problem.code))])),
   ])
+}
+
+/// The line and the column of a problem. A problem about a whole file has
+/// no region.
+fn get_problem_region(problem: Problem) -> List(#(String, Json)) {
+  case problem.line {
+    0 -> []
+    line -> [
+      #("startLine", json.int(line)),
+      #("startColumn", json.int(get_utf16_column(problem.code, problem.column))),
+    ]
+  }
 }
 
 fn create_location(path: String, region: List(#(String, Json))) -> Json {

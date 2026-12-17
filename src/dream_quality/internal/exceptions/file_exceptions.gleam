@@ -5,7 +5,8 @@
 import dream_quality.{
   type Exception, type FileOutcome, type LintReport, type PackageFile,
   type Problem, type ProblemFix, type Rule, CheckedFile, CheckedText, Exception,
-  FileOutcome, LintReport, Problem, UncheckedFile, get_name, get_severity,
+  FileOutcome, LintReport, ListedFile, Problem, UncheckedFile, get_name,
+  get_severity,
 }
 import dream_quality/internal/exceptions/exception_rules.{unused}
 import dream_quality/severity.{Off}
@@ -139,7 +140,7 @@ fn get_skipped_rules(file: PackageFile) -> Result(List(Rule), Nil) {
   case file {
     CheckedFile(skipped_rules:, ..) -> Ok(skipped_rules)
     CheckedText(skipped_rules:, ..) -> Ok(skipped_rules)
-    UncheckedFile(..) -> Error(Nil)
+    UncheckedFile(..) | ListedFile(..) -> Error(Nil)
   }
 }
 

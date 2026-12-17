@@ -4,18 +4,20 @@
 
 import dream_quality.{
   AllFiles, BadExampleNotReported, GoodExampleReported, InvalidTextPath,
-  NoTextPath, PlaceOutsideFile, SourceFile, create_example, create_int_setting,
+  PlaceOutsideFile, SourceFile, create_example, create_int_setting,
   get_setting_description, get_setting_values, get_text_paths,
   run_rules_on_sources, set_examples, set_exclude, set_input, set_int,
   set_severity, set_texts, validate_rules,
 }
+import dream_quality/reporter.{create_agent_reporter, create_sarif_reporter}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/sample.{
   NoFileCovered, add_file, create_expected_problem, create_sample, run_rule,
 }
 import dream_quality/severity.{Off}
 import dream_quality/standards.{
-  add_rule, create_standards, set_paths as set_run_paths, set_root, set_rule,
+  add_exception, add_rule, create_standards, set_paths as set_run_paths,
+  set_root, set_rule,
 }
 import dream_test/matchers.{
   be_equal, contain_string, or_fail_with, should, start_with,
@@ -23,17 +25,23 @@ import dream_test/matchers.{
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/packages.{
-  create_package_with, set_full_permissions, set_no_permissions,
+  create_fifo, create_link, create_package_with, save_bytes, save_file,
+  set_full_permissions, set_no_permissions,
 }
 import fixtures/rule_sets.{create_standards_with}
 import fixtures/rules.{line_rule}
-import fixtures/text_rules.{line_one_text_rule, outside_text_rule}
+import fixtures/standards_runs.{run_with_reporter}
+import fixtures/text_rules.{
+  line_one_text_rule, listed_paths_rule, missing_file_rule, outside_text_rule,
+  whole_text_rule,
+}
 import fixtures/text_rules_words.{
   create_word_example, create_word_rule, create_words_rule, get_error_cause,
   words_setting,
 }
 import gleam/list.{map}
 import gleam/option.{Some}
+import gleam/string.{repeat}
 import matchers/exit_code.{exit_code}
 import matchers/have_problems.{have_problems}
 import matchers/output.{output}
@@ -153,9 +161,9 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("the paths of a check of texts", [
-      it("refuses a check of texts with no path", fn() {
+      it("accepts a check of texts with no path", fn() {
         // Arrange
-        let rule = line_one_text_rule([])
+        let rule = missing_file_rule(["LICENSE"])
 
         // Act
         let checked = validate_rules([rule])
@@ -163,8 +171,8 @@ pub fn tests() -> TestSuite {
         // Assert
         checked
         |> should
-        |> be_equal(Error([NoTextPath("Test.LineOne")]))
-        |> or_fail_with("Expected a rule that reads nothing to be refused")
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected a check that reads only the paths to pass")
       }),
       it("refuses the path \"\"", fn() {
         // Arrange
@@ -446,6 +454,603 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected a number to give no texts")
       }),
     ]),
+    group("patterns and the paths of the package", [
+      it("reads each text that a pattern names, in folders too", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-folders", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #("docs/a.md", "a\n"),
+            #("docs/guide/b.md", "b\n"),
+            #("docs/c.txt", "c\n"),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["docs/**/*.md"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Whole, 2 errors\n"
+          <> root
+          <> "/docs/a.md: [Test.Whole] whole\n"
+          <> root
+          <> "/docs/guide/b.md: [Test.Whole] whole\n\n2 problems.",
+        )
+        |> or_fail_with("Expected the files that the rule reads")
+      }),
+      it("reads no Gleam module through a pattern", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-module", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #("notes.md", "n\n"),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["**/*"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Whole, 2 errors\n"
+          <> root
+          <> "/gleam.toml: [Test.Whole] whole\n"
+          <> root
+          <> "/notes.md: [Test.Whole] whole\n\n2 problems.",
+        )
+        |> or_fail_with("Expected the files that the rule reads")
+      }),
+      it("reads a text in a hidden folder", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-hidden", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #(".github/a.md", "a\n"),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["**/*.md"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Whole, 1 error\n"
+          <> root
+          <> "/.github/a.md: [Test.Whole] whole\n\n1 problem.",
+        )
+        |> or_fail_with("Expected the files that the rule reads")
+      }),
+      it("never reads a text in node_modules", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-node", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #("README.md", "r\n"),
+            #("node_modules/x/a.md", "a\n"),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["**/*.md"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Whole, 1 error\n"
+          <> root
+          <> "/README.md: [Test.Whole] whole\n\n1 problem.",
+        )
+        |> or_fail_with("Expected the files that the rule reads")
+      }),
+      it("never reads a text in .git", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-git", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #("README.md", "r\n"),
+            #(".git/a.md", "a\n"),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["**/*.md"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Whole, 1 error\n"
+          <> root
+          <> "/README.md: [Test.Whole] whole\n\n1 problem.",
+        )
+        |> or_fail_with("Expected the files that the rule reads")
+      }),
+      it("never reads a text in a build folder deep in the package", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-deep-build", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #("README.md", "r\n"),
+            #("docs/build/a.md", "a\n"),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["**/*.md"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Whole, 1 error\n"
+          <> root
+          <> "/README.md: [Test.Whole] whole\n\n1 problem.",
+        )
+        |> or_fail_with("Expected the files that the rule reads")
+      }),
+      it("stops a run whose patterns name no file", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-none", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["docs/*.md"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "docs/*.md: the paths of Test.Whole name no file, so the rule reads nothing: add a file, or change the paths of the rule\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+        )
+        |> or_fail_with(
+          "Expected the patterns that name nothing to stop the run",
+        )
+      }),
+      it("reads the texts of one pattern when another names nothing", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-one-of-two", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #("README.md", "r\n"),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["docs/*.md", "*.md"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Whole, 1 error\n"
+          <> root
+          <> "/README.md: [Test.Whole] whole\n\n1 problem.",
+        )
+        |> or_fail_with("Expected the files that the rule reads")
+      }),
+      it("stops a run at a text that is not UTF-8", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-utf8", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+          ])
+        save_bytes(root <> "/data.txt", <<255, 254, 65>>)
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["data.txt"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "data.txt: is not UTF-8 text, so no rule reads it: take it out of the paths of the rule with set_exclude, or change the paths\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+        )
+        |> or_fail_with("Expected the bytes that are not text to stop the run")
+      }),
+      it("stops a run at a text with a zero byte", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-zero", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+          ])
+        save_bytes(root <> "/data.txt", <<65, 0, 66>>)
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["data.txt"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "data.txt: has a zero byte, so no rule reads it: take it out of the paths of the rule with set_exclude, or change the paths\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+        )
+        |> or_fail_with("Expected the zero byte to stop the run")
+      }),
+      it("stops a run at a text with more than 1,000,000 bytes", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-big", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+          ])
+        save_file(root <> "/big.txt", repeat("a", 1_000_001))
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["big.txt"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "big.txt: has 1000001 bytes, more than 1000000, so no rule reads it: take it out of the paths of the rule with set_exclude, or change the paths\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+        )
+        |> or_fail_with("Expected the size to stop the run")
+      }),
+      it("reads a text of exactly 1,000,000 bytes", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-limit", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+          ])
+        save_file(root <> "/big.txt", repeat("a", 1_000_000))
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["big.txt"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Whole, 1 error\n"
+          <> root
+          <> "/big.txt: [Test.Whole] whole\n\n1 problem.",
+        )
+        |> or_fail_with("Expected the files that the rule reads")
+      }),
+      it("gives a check with no path each path, also of an image", fn() {
+        // Arrange
+        let root =
+          create_package_with("paths-all", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+          ])
+        save_bytes(root <> "/logo.png", <<137, 80, 78, 71, 0, 255>>)
+
+        // Act
+        let text =
+          create_standards_with([listed_paths_rule()])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Paths, 1 error\n"
+          <> root
+          <> "/gleam.toml: [Test.Paths] gleam.toml logo.png src/a.gleam\n\n1 problem.",
+        )
+        |> or_fail_with("Expected each path, and no read of the image")
+      }),
+      it("follows no link to a folder", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-loop", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #("docs/a.md", "a\n"),
+          ])
+        create_link(target: "..", at: root <> "/docs/loop")
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["**/*.md"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Whole, 1 error\n"
+          <> root
+          <> "/docs/a.md: [Test.Whole] whole\n\n1 problem.",
+        )
+        |> or_fail_with("Expected the files that the rule reads")
+      }),
+      it("reads a text through a link to a file", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-file-link", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #("real.md", "r\n"),
+          ])
+        create_link(target: "real.md", at: root <> "/notes.md")
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["notes.md"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Whole, 1 error\n"
+          <> root
+          <> "/notes.md: [Test.Whole] whole\n\n1 problem.",
+        )
+        |> or_fail_with("Expected the files that the rule reads")
+      }),
+      it("reports no missing file when the run checks only src", fn() {
+        // Arrange
+        let root =
+          create_package_with("missing-src", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([missing_file_rule(["LICENSE"])])
+          |> set_root(root)
+          |> set_run_paths(["src"])
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal("No problems.")
+        |> or_fail_with("Expected no problem outside the paths of the run")
+      }),
+      it("reports nothing when the file is there", fn() {
+        // Arrange
+        let root =
+          create_package_with("missing-there", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #("LICENSE", "MIT\n"),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([missing_file_rule(["LICENSE"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal("No problems.")
+        |> or_fail_with("Expected no problem for a file that is there")
+      }),
+      it("covers a missing file with an exception of the standards", fn() {
+        // Arrange
+        let root =
+          create_package_with("missing-excepted", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([missing_file_rule(["LICENSE"])])
+          |> set_root(root)
+          |> add_exception(
+            "Test.Missing",
+            file: "LICENSE",
+            reason: "the package is private",
+          )
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal("Exceptions: 1 in 1 file\nNo problems.")
+        |> or_fail_with("Expected the exception to cover the missing file")
+      }),
+      it("reports a whole text with its path alone", fn() {
+        // Arrange
+        let root =
+          create_package_with("whole-text", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #("NOTES.md", "n\n"),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([whole_text_rule(["NOTES.md"])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Whole, 1 error\n"
+          <> root
+          <> "/NOTES.md: [Test.Whole] whole\n\n1 problem.",
+        )
+        |> or_fail_with("Expected the path with no line")
+      }),
+      it("gives a missing file no line of code in the agent report", fn() {
+        // Arrange
+        let root =
+          create_package_with("missing-agent", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+          ])
+
+        // Act
+        let text =
+          run_with_reporter(
+            create_standards_with([missing_file_rule(["LICENSE"])])
+              |> set_root(root),
+            create_agent_reporter(),
+          ).output
+
+        // Assert
+        text
+        |> should
+        |> be_equal(
+          "Test.Missing, 1 error\n- "
+          <> root
+          <> "/LICENSE: no LICENSE\nResult: 1 problem, exit code 1.",
+        )
+        |> or_fail_with("Expected no code line for a missing file")
+      }),
+      it("gives a missing file no region in the SARIF log", fn() {
+        // Arrange
+        let root =
+          create_package_with("missing-sarif", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+          ])
+
+        // Act
+        let text =
+          run_with_reporter(
+            create_standards_with([missing_file_rule(["LICENSE"])])
+              |> set_root(root),
+            create_sarif_reporter(),
+          ).output
+
+        // Assert
+        text
+        |> should
+        |> contain_string(
+          "\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\""
+          <> root
+          <> "/LICENSE\"}}}]",
+        )
+        |> or_fail_with("Expected a location with no region")
+      }),
+      it("gives no path for a FIFO", fn() {
+        // Arrange
+        let root =
+          create_package_with("paths-fifo", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+          ])
+        create_fifo(root <> "/pipe")
+
+        // Act
+        let text =
+          create_standards_with([listed_paths_rule()])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Paths, 1 error\n"
+          <> root
+          <> "/gleam.toml: [Test.Paths] gleam.toml src/a.gleam\n\n1 problem.",
+        )
+        |> or_fail_with("Expected no path for the FIFO")
+      }),
+      it("gives no path for a link to a folder", fn() {
+        // Arrange
+        let root =
+          create_package_with("paths-dangling", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #("docs/a.md", "a\n"),
+          ])
+        create_link(target: "docs", at: root <> "/manual")
+
+        // Act
+        let text =
+          create_standards_with([listed_paths_rule()])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal(
+          "Test.Paths, 1 error\n"
+          <> root
+          <> "/gleam.toml: [Test.Paths] docs/a.md gleam.toml src/a.gleam\n\n1 problem.",
+        )
+        |> or_fail_with("Expected no path through a link to a folder")
+      }),
+      it("stops a run at a folder that it cannot read", fn() {
+        // Arrange
+        let root =
+          create_package_with("paths-locked", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #("docs/a.md", "a\n"),
+          ])
+        set_no_permissions(root <> "/docs")
+
+        // Act
+        let text =
+          create_standards_with([listed_paths_rule()])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+        set_full_permissions(root <> "/docs")
+
+        // Assert
+        text
+        |> start_with(root <> "/docs: could not read: Permission denied\n")
+        |> or_fail_with("Expected the folder that the walk cannot read")
+      }),
+    ]),
     group("the command", [
       it("reports a text of the package", fn() {
         // Arrange
@@ -598,13 +1203,16 @@ pub fn tests() -> TestSuite {
         |> contain_string("[Test.Line] line")
         |> or_fail_with("Expected the rule of all files to run")
       }),
-      it("says why a check of texts with no path cannot run", fn() {
+      it("reports a file that the package does not have", fn() {
         // Arrange
-        let root = create_package_with("texts-no-path", [])
+        let root =
+          create_package_with("texts-no-license", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+          ])
 
         // Act
         let text =
-          create_standards_with([line_one_text_rule([])])
+          create_standards_with([missing_file_rule(["LICENSE"])])
           |> set_root(root)
           |> should
           |> run_terminal()
@@ -613,9 +1221,11 @@ pub fn tests() -> TestSuite {
         // Assert
         text
         |> be_equal(
-          "Test.LineOne: the check OnTexts names no path, so the rule reads nothing: name a file, such as gleam.toml",
+          "Test.Missing, 1 error\n"
+          <> root
+          <> "/LICENSE: [Test.Missing] no LICENSE\n\n1 problem.",
         )
-        |> or_fail_with("Expected the reason of the refusal")
+        |> or_fail_with("Expected the missing file with its path alone")
       }),
       it("says why a path of a check of texts cannot be read", fn() {
         // Arrange
@@ -636,7 +1246,7 @@ pub fn tests() -> TestSuite {
         )
         |> or_fail_with("Expected the reason of the refusal")
       }),
-      it("says why it cannot look for a text under a file", fn() {
+      it("says that a text under a file does not exist", fn() {
         // Arrange
         let root =
           create_package_with("texts-under-file", [
@@ -654,8 +1264,10 @@ pub fn tests() -> TestSuite {
 
         // Assert
         text
-        |> start_with(root <> "/NOTES.md/inner.md: could not read")
-        |> or_fail_with("Expected the reason of the search")
+        |> start_with(
+          "NOTES.md/inner.md: no such file, and Test.LineOne reads it: add the file, or change the paths of the rule",
+        )
+        |> or_fail_with("Expected the path under a file to be missing")
       }),
       it("reads no text for a rule that is off", fn() {
         // Arrange

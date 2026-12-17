@@ -42,6 +42,7 @@ import snippets/doc/lint_package.{lint_with_unchecked}
 import snippets/doc/lint_sources.{lint_unsaved}
 import snippets/doc/list_settings.{list_settings}
 import snippets/doc/max_lines.{max_lines}
+import snippets/doc/necessary_file.{is_necessary_files_text_check}
 import snippets/doc/no_dev_modules.{no_dev_modules}
 import snippets/doc/no_space_in_path.{no_space_in_path}
 import snippets/doc/package_rule_changes.{get_changes_of_the_team}
@@ -51,6 +52,7 @@ import snippets/doc/positions.{get_positions}
 import snippets/doc/rule_copy.{get_parameter_rules}
 import snippets/doc/rule_run_settings.{get_rule_run_settings}
 import snippets/doc/sample_assert.{reports_a_name_that_repeats_the_module_test}
+import snippets/doc/sample_missing_file.{validate_missing_files}
 import snippets/doc/sample_one_file.{create_cart_sample}
 import snippets/doc/sample_problems.{show_nested_case}
 import snippets/doc/sample_run.{validate_cart_total}
@@ -733,6 +735,32 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(expected)
         |> or_fail_with("Expected LICENCE")
+      }),
+      it("calls a check with no path a check of texts", fn() {
+        // Arrange
+        let expected = True
+
+        // Act
+        let is_text = is_necessary_files_text_check()
+
+        // Assert
+        is_text
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected a check of texts")
+      }),
+      it("passes the missing files of a sample with only a README", fn() {
+        // Arrange
+        let expected = Ok(Nil)
+
+        // Act
+        let checked = validate_missing_files()
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the missing CHANGELOG.md and LICENSE")
       }),
       it("reports each banned word with its line", fn() {
         // Arrange

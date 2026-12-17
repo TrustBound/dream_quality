@@ -8,8 +8,8 @@ import dream_quality.{
   ExampleUnparseable, ExceptionForUnknownRule, ExceptionNotAllowed,
   ExceptionWithoutReason, FileUnreadable, GoodExampleReported, InputNotAllowed,
   InvalidExceptionPath, InvalidLink, InvalidRuleName, InvalidTextPath,
-  NoRuleToSet, NoTextPath, PlaceOutsideFile, RepeatedException,
-  SettingBelowMinimum, SourceUnparseable,
+  NoRuleToSet, PlaceOutsideFile, RepeatedException, SettingBelowMinimum,
+  SourceUnparseable,
 }
 import dream_quality/internal/cli/files.{create_read_diagnostic}
 import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
@@ -69,9 +69,6 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       "the rule name \""
       <> name
       <> "\" must have the form Department.Name, with only letters, digits and underscores in each part"
-    NoTextPath(rule:) ->
-      rule
-      <> ": the check OnTexts names no path, so the rule reads nothing: name a file, such as gleam.toml"
     InvalidTextPath(rule:, path:) ->
       rule
       <> ": the path \""

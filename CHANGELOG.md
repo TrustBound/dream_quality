@@ -205,9 +205,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only for a rule that is on.
 - The check `OnTexts(paths:, find:)`: a rule reads files that are not
   Gleam, such as `gleam.toml`, as a `TextFile` with `get_text_path` and
-  `get_text`, and reports a line with `create_text_finding`. A missing
-  file stops the run with exit code 2. `get_text_paths` gives the paths of
-  a rule.
+  `get_text`, and reports a line with `create_text_finding`. A path can be
+  a pattern with `*` and `**`. The rule gets a `Texts`: `get_text_files`
+  gives the files, and `get_paths` gives the path of each file of the
+  package. A rule with no path gets only the paths. `create_file_finding`
+  reports a whole file, also one that is not there, at line 0.
+  `is_text_check` says if a rule reads texts. A missing exact path, a set
+  of patterns that names no file, and a text that is not UTF-8, has a zero
+  byte or has more than 1,000,000 bytes stop the run with exit code 2.
+  `get_text_paths` gives the paths of a rule.
+- The test kit compares a problem about a whole file with
+  `create_expected_file_problem(path:, message:)`.
 - `TextsSetting`, with `create_texts_setting`, `set_texts` and
   `get_texts`: a setting that is a list of texts.
 - `Imports.DependencyLevels` (`dependency_levels(from_lowest:)`) and

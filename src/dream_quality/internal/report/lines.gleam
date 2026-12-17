@@ -68,7 +68,8 @@ pub fn get_shown_why(run: RunResult, rule: String) -> Option(String) {
   }
 }
 
-/// A problem as `path:line:column: [Rule] message`, on one line.
+/// A problem as `path:line:column: [Rule] message`, on one line, or as
+/// `path: [Rule] message` for a problem about a whole file.
 pub fn format_problem(problem: Problem) -> String {
   join_lines(
     format_place(problem) <> ": [" <> problem.rule <> "] " <> problem.message,
@@ -213,12 +214,14 @@ fn get_rule_why(rule_result: RuleResult) -> Option(String) {
   get_why(rule_result.rule)
 }
 
+/// The path, the line and the column. A problem about a whole file, such
+/// as a file that does not exist, has only its path.
 fn format_place(problem: Problem) -> String {
-  problem.path
-  <> ":"
-  <> to_string(problem.line)
-  <> ":"
-  <> to_string(problem.column)
+  case problem.line {
+    0 -> problem.path
+    line ->
+      problem.path <> ":" <> to_string(line) <> ":" <> to_string(problem.column)
+  }
 }
 
 fn format_exception_count(exceptions: List(Exception)) -> String {

@@ -10,8 +10,9 @@ import dream_quality/rules/code.{no_nested_case}
 import dream_quality/rules/exceptions.{no_reason}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{
-  InvalidRule, add_file, create_expected_problem, create_sample, format_problems,
-  get_problems, run_rule, set_path, validate_problems,
+  InvalidRule, add_file, create_expected_file_problem, create_expected_problem,
+  create_sample, format_problems, get_problems, run_rule, set_path,
+  validate_problems,
 }
 import dream_quality/severity.{Off}
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -22,8 +23,9 @@ import fixtures/rules.{every_module_rule, line_rule}
 import fixtures/sample_checks.{
   cart_message, expect_cart, get_failure_payload, get_mismatch_text, get_rules,
 }
+import fixtures/text_rules.{missing_file_rule}
 import gleam/option.{Some}
-import gleam/result.{is_error, map}
+import gleam/result.{is_error, is_ok, map}
 import matchers/have_problems.{have_problems}
 
 const cart_path = "src/shop/cart.gleam"
@@ -866,6 +868,98 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal("no problems")
         |> or_fail_with("Expected no problems")
+      }),
+      it("shows a problem about a whole file with its path alone", fn() {
+        // Arrange
+        let sample = create_sample(path: "README.md", source: "# Shop\n")
+
+        // Act
+        let text =
+          run_rule(sample, missing_file_rule(["LICENSE"]))
+          |> map(get_problems)
+          |> map(format_problems)
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Ok("LICENSE\n    no LICENSE"))
+        |> or_fail_with("Expected the path and the message")
+      }),
+    ]),
+    group("a problem about a whole file", [
+      it("passes the expected file problem of a missing file", fn() {
+        // Arrange
+        let sample =
+          create_sample(path: "src/a.gleam", source: "pub fn a() { 1 }\n")
+
+        // Act
+        let checked =
+          run_rule(sample, missing_file_rule(["LICENSE"]))
+          |> validate_problems([
+            create_expected_file_problem(path: "LICENSE", message: "no LICENSE"),
+          ])
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected the missing file to match")
+      }),
+      it("fails an expected file problem with another message", fn() {
+        // Arrange
+        let sample =
+          create_sample(path: "src/a.gleam", source: "pub fn a() { 1 }\n")
+
+        // Act
+        let checked =
+          run_rule(sample, missing_file_rule(["LICENSE"]))
+          |> validate_problems([
+            create_expected_file_problem(path: "LICENSE", message: "other"),
+          ])
+          |> is_ok
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(False)
+        |> or_fail_with("Expected another message to fail")
+      }),
+      it("fails an expected file problem for a file that the sample has", fn() {
+        // Arrange
+        let sample =
+          create_sample(path: "src/a.gleam", source: "pub fn a() { 1 }\n")
+
+        // Act
+        let checked =
+          run_rule(sample, missing_file_rule(["LICENSE"]))
+          |> validate_problems([
+            create_expected_file_problem(
+              path: "src/a.gleam",
+              message: "no LICENSE",
+            ),
+          ])
+          |> is_ok
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(False)
+        |> or_fail_with("Expected another path to fail")
+      }),
+      it("reports no missing file that the sample has", fn() {
+        // Arrange
+        let sample = create_sample(path: "LICENSE", source: "MIT\n")
+
+        // Act
+        let checked =
+          run_rule(sample, missing_file_rule(["LICENSE"]))
+          |> validate_problems([])
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected the file of the sample to count as there")
       }),
     ]),
   ])
