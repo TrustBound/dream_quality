@@ -1,12 +1,12 @@
 //// The run settings that the command suites give `cli.run_with`, as Gleam
 //// values: what a package's own `main` would set.
 
-import dream_standards.{
+import dream_quality.{
   default_rules, no_error_reason_discard, no_module_prefix, set_exclude,
   set_severity,
 }
-import dream_standards/severity.{Off, Warn}
-import dream_standards/standards.{type Standards}
+import dream_quality/severity.{Off, Warn}
+import dream_quality/standards.{type Standards}
 
 /// The kitchen-sink run: the paths are `src`, the run leaves out
 /// whole_file.gleam, NoErrorReasonDiscard is off, and NoModulePrefix is a

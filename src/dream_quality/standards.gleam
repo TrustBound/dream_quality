@@ -3,7 +3,7 @@
 //// fails the run. A package's own `main` makes one and gives it to
 //// `cli.run_command`.
 
-import dream_standards.{type Rule, type RuleProblem, NoRuleToSet}
+import dream_quality.{type Rule, type RuleProblem, NoRuleToSet}
 import gleam/list
 import gleam/result
 
@@ -43,7 +43,7 @@ pub fn add_rule(standards: Standards, rule: Rule) -> Standards {
 /// name, the rule is not added: the run stops with exit code 2 and says to
 /// use `add_rule`.
 pub fn set_rule(standards: Standards, rule: Rule) -> Standards {
-  let name = dream_standards.get_name(rule)
+  let name = dream_quality.get_name(rule)
   case list.any(standards.rules, has_name(_, name)) {
     True ->
       Standards(
@@ -59,7 +59,7 @@ pub fn set_rule(standards: Standards, rule: Rule) -> Standards {
 }
 
 fn has_name(rule: Rule, name: String) -> Bool {
-  dream_standards.get_name(rule) == name
+  dream_quality.get_name(rule) == name
 }
 
 fn replace_rule_of_name(
@@ -80,7 +80,7 @@ pub fn validate_standards(
   standards: Standards,
 ) -> Result(Nil, List(RuleProblem)) {
   let unset = list.map(standards.unset_names, NoRuleToSet)
-  case unset, dream_standards.validate_rules(standards.rules) {
+  case unset, dream_quality.validate_rules(standards.rules) {
     [], checked -> checked
     _, checked -> Error(list.append(unset, result.unwrap_error(checked, [])))
   }

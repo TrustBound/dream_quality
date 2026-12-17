@@ -1,5 +1,5 @@
 import dream_errors.{type Error}
-import dream_standards.{
+import dream_quality.{
   type Offense, type StandardsError, default_rules, run_rules_on_file,
 }
 import gleam/list

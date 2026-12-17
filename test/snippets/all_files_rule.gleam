@@ -1,9 +1,9 @@
-import dream_standards.{
+import dream_quality.{
   type File, type FileFinding, type Files, type Rule, type Settings, AllFiles,
   FileFinding, Finding, Source, Test, create_rule, get_files, get_snapshot,
   set_allowed_scopes, set_scope, set_severity,
 }
-import dream_standards/severity.{Warn}
+import dream_quality/severity.{Warn}
 import glance
 import gleam/list
 

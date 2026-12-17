@@ -10,7 +10,7 @@
 //// comments: that is the place `gleam format` leaves alone. A comment after
 //// code covers the line that it shares with the code.
 
-import dream_standards/internal/byte
+import dream_quality/internal/byte
 import gleam/list
 import gleam/string
 import glexer

@@ -1,13 +1,13 @@
-//// The dream_standards engine: snapshots, rules, the runner, and the
+//// The dream_quality engine: snapshots, rules, the runner, and the
 //// reporting helpers. A rule is a Gleam value: its name, description,
 //// severity, scope, files and settings, and a check function that reads the
 //// same settings. The runner composes rules over module snapshots.
 
 import dream_errors.{type Error as DreamError, Failed, Unavailable}
-import dream_standards/internal/byte
-import dream_standards/internal/nolint
-import dream_standards/internal/walker
-import dream_standards/severity.{type Severity}
+import dream_quality/internal/byte
+import dream_quality/internal/nolint
+import dream_quality/internal/walker
+import dream_quality/severity.{type Severity}
 import glance.{type Module, type Span, Span}
 import gleam/int
 import gleam/list
@@ -1430,9 +1430,9 @@ fn get_parse_error_byte(source: String, error: glance.Error) -> Int {
 
 /// The process entrypoint, in Erlang: it reads the plain arguments, calls
 /// the CLI, prints the output, and halts with the exit code the run
-/// decided. Keeping it here means `gleam run -m dream_standards` is the
+/// decided. Keeping it here means `gleam run -m dream_quality` is the
 /// tool, and the halt is the only place the exit code leaves the system.
-@external(erlang, "dream_standards_main", "main")
+@external(erlang, "dream_quality_main", "main")
 pub fn main() -> Nil
 
 fn add_missing_names(

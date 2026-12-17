@@ -1,8 +1,8 @@
 //// Turns the outcomes of a package run into lines a test can compare.
 
 import dream_errors
-import dream_standards.{type FileOutcome, type Offense}
-import dream_standards/severity
+import dream_quality.{type FileOutcome, type Offense}
+import dream_quality/severity
 import gleam/list
 
 /// One line for each offense, `path rule severity: message`, and one line

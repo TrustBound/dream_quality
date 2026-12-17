@@ -1,4 +1,4 @@
-# dream_standards Makefile
+# dream_quality Makefile
 
 .PHONY: build test format lint check-snippets check clean docs
 

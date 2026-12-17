@@ -4,7 +4,7 @@
 //// throwing away the reason, Error(_) -> default_value. The clause body
 //// decides which rule a discard belongs to.
 
-import dream_standards
+import dream_quality
 import dream_test/matchers.{
   be_empty, be_equal, have_length, or_fail_with, should,
 }
@@ -35,7 +35,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_discard()])
+          |> lint_with([dream_quality.no_error_discard()])
 
         // Assert
         offenses
@@ -59,7 +59,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_discard()])
+          |> lint_with([dream_quality.no_error_discard()])
 
         // Assert
         offenses
@@ -82,7 +82,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_discard()])
+          |> lint_with([dream_quality.no_error_discard()])
 
         // Assert
         offenses
@@ -108,7 +108,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_discard()])
+          |> lint_with([dream_quality.no_error_discard()])
 
         // Assert
         offenses
@@ -133,7 +133,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -156,7 +156,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -181,7 +181,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -204,7 +204,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -227,7 +227,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -251,7 +251,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -274,7 +274,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -295,7 +295,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -319,7 +319,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -342,7 +342,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with(dream_standards.default_rules())
+          |> lint_with(dream_quality.default_rules())
 
         // Assert
         offenses
@@ -365,7 +365,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -391,7 +391,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with(dream_standards.default_rules())
+          |> lint_with(dream_quality.default_rules())
 
         // Assert
         offenses
@@ -414,7 +414,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -437,7 +437,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -460,7 +460,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -482,7 +482,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -509,7 +509,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -533,7 +533,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -558,7 +558,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -582,7 +582,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -600,7 +600,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -628,7 +628,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses
@@ -653,7 +653,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_error_reason_discard()])
+          |> lint_with([dream_quality.no_error_reason_discard()])
 
         // Assert
         offenses

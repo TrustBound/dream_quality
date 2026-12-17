@@ -1,4 +1,4 @@
-import dream_standards/cli
+import dream_quality/cli
 import gleam/dynamic/decode
 import gleam/json
 

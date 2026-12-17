@@ -1,13 +1,13 @@
-name = "dream_standards"
+name = "dream_quality"
 version = "0.1.0"
 description = "A Gleam linter for any team's coding standards, written as rules in Gleam. Ships with rules from the Dream standards."
 licences = ["MIT"]
-repository = { type = "github", user = "TrustBound", repo = "dream_standards" }
+repository = { type = "github", user = "TrustBound", repo = "dream_quality" }
 # The modules that are not part of the public API live under
-# src/dream_standards/internal/, which Gleam treats as internal by default.
+# src/dream_quality/internal/, which Gleam treats as internal by default.
 links = [
-    { title = "Documentation", href = "https://hexdocs.pm/dream_standards" },
-    { title = "GitHub", href = "https://github.com/TrustBound/dream_standards" },
+    { title = "Documentation", href = "https://hexdocs.pm/dream_quality" },
+    { title = "GitHub", href = "https://github.com/TrustBound/dream_quality" },
 ]
 
 [dependencies]

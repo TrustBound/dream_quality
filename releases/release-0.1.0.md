@@ -1,8 +1,8 @@
-# Dream Standards 0.1.0 Release Notes
+# Dream Quality 0.1.0 Release Notes
 
 **Release Date:** Unreleased
 
-This is the first release of Dream Standards, a linter for Gleam that checks any team's coding standards. It parses Gleam source, runs the rules you give it, starting with rules from the Dream coding standards, and reports each offense with its file, line, column, rule and severity.
+This is the first release of Dream Quality, a linter for Gleam that checks any team's coding standards. It parses Gleam source, runs the rules you give it, starting with rules from the Dream coding standards, and reports each offense with its file, line, column, rule and severity.
 
 ## Key Highlights
 
@@ -16,11 +16,11 @@ This is the first release of Dream Standards, a linter for Gleam that checks any
 
 ## What's New
 
-### Run the default rules on one file <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run the default rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_errors.{type Error}
-import dream_standards.{
+import dream_quality.{
   type Offense, type StandardsError, default_rules, run_rules_on_file,
 }
 import gleam/list
@@ -44,10 +44,10 @@ fn get_rule(offense: Offense) -> String {
 
 ### The library
 
-- `dream_standards`: the opaque `Rule` with `create_rule`, `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`, `set_exclude`, `set_name`, `set_int` and the `get_` functions; `IntSetting`, `create_int_setting`, `Settings`, `get_int` and `SettingValue`; `Scope` (`EachFile` or `AllFiles`), `Files`, `File`, `Finding`, `FileFinding`, `Offense`, `ModuleSnapshot`, `get_files`, `get_snapshot`, `get_file_findings`; the five rules and `default_rules`; `RuleProblem` and `validate_rules`; `ModuleKind` (`Source`, `Test` or `Dev`); `run_rules`, `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile` and `FileOutcome`, and `byte_to_position`
-- `dream_standards/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `validate_standards` and the `get_` functions
-- `dream_standards/severity`: `Error`, `Warn` and `Off`
-- `dream_standards/cli`: `run`, the command line as a function that returns the exit code and the output; `run_with`, the same with the standards you give it; and `run_command`, the whole command for your own module
+- `dream_quality`: the opaque `Rule` with `create_rule`, `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`, `set_exclude`, `set_name`, `set_int` and the `get_` functions; `IntSetting`, `create_int_setting`, `Settings`, `get_int` and `SettingValue`; `Scope` (`EachFile` or `AllFiles`), `Files`, `File`, `Finding`, `FileFinding`, `Offense`, `ModuleSnapshot`, `get_files`, `get_snapshot`, `get_file_findings`; the five rules and `default_rules`; `RuleProblem` and `validate_rules`; `ModuleKind` (`Source`, `Test` or `Dev`); `run_rules`, `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile` and `FileOutcome`, and `byte_to_position`
+- `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `validate_standards` and the `get_` functions
+- `dream_quality/severity`: `Error`, `Warn` and `Off`
+- `dream_quality/cli`: `run`, the command line as a function that returns the exit code and the output; `run_with`, the same with the standards you give it; and `run_command`, the whole command for your own module
 - Every failure is a `dream_errors.Error(StandardsError)`, with `FileUnreadable` or `SourceUnparseable` as its cause
 
 ## Testing
@@ -61,20 +61,20 @@ fn get_rule(offense: Offense) -> String {
 ## Installing
 
 ```sh
-gleam add --dev dream_standards
+gleam add --dev dream_quality
 ```
 
 ## Documentation
 
-- [dream_standards](https://hexdocs.pm/dream_standards) - v0.1.0
-- [README](https://github.com/TrustBound/dream_standards/blob/main/README.md)
-- [Rules](https://github.com/TrustBound/dream_standards/blob/main/docs/guides/rules.md)
-- [Configuration and the command line](https://github.com/TrustBound/dream_standards/blob/main/docs/guides/configuration.md)
-- [Suppressions](https://github.com/TrustBound/dream_standards/blob/main/docs/guides/suppressions.md)
-- [Changelog](https://github.com/TrustBound/dream_standards/blob/main/CHANGELOG.md)
+- [dream_quality](https://hexdocs.pm/dream_quality) - v0.1.0
+- [README](https://github.com/TrustBound/dream_quality/blob/main/README.md)
+- [Rules](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/rules.md)
+- [Configuration and the command line](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/configuration.md)
+- [Suppressions](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/suppressions.md)
+- [Changelog](https://github.com/TrustBound/dream_quality/blob/main/CHANGELOG.md)
 
 ## Community
 
 - [Discussions](https://github.com/TrustBound/dream/discussions)
-- [Report Issues](https://github.com/TrustBound/dream_standards/issues)
-- [Contributing Guide](https://github.com/TrustBound/dream_standards/blob/main/CONTRIBUTING.md)
+- [Report Issues](https://github.com/TrustBound/dream_quality/issues)
+- [Contributing Guide](https://github.com/TrustBound/dream_quality/blob/main/CONTRIBUTING.md)

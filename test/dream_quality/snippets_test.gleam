@@ -2,12 +2,12 @@
 //// in test/snippets. These tests run those files, so a block that stops
 //// working fails here.
 
-import dream_standards.{
+import dream_quality.{
   type Offense, type Rule, byte_to_position, default_rules, few_parameters,
   run_rules_on_file, run_rules_on_file_at,
 }
-import dream_standards/cli.{CliOutcome}
-import dream_standards/severity.{Warn}
+import dream_quality/cli.{CliOutcome}
+import dream_quality/severity.{Warn}
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}

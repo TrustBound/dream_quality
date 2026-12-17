@@ -2,7 +2,7 @@
 //// and returns the findings inside the row's line range. Unmapped rows stay
 //// visible as future work; they never run, so they never fail.
 
-import dream_standards
+import dream_quality
 import fixtures/corpus_manifest.{type Example}
 import glance
 import gleam/int
@@ -38,22 +38,20 @@ fn get_line_range(lines: String, source: String) -> #(Int, Int) {
   }
 }
 
-fn get_kind(name: String) -> dream_standards.ModuleKind {
+fn get_kind(name: String) -> dream_quality.ModuleKind {
   case name {
-    "test" -> dream_standards.Test
-    _ -> dream_standards.Source
+    "test" -> dream_quality.Test
+    _ -> dream_quality.Source
   }
 }
 
 /// The offenses the row's rule finds inside the row's line range: the
 /// findings whose span starts in the range, in rule order.
-pub fn get_offenses_in_range(
-  example: Example,
-) -> List(dream_standards.Offense) {
+pub fn get_offenses_in_range(example: Example) -> List(dream_quality.Offense) {
   let assert Ok(source) = simplifile.read("corpus/snippets/" <> example.snippet)
   let assert Ok(ast) = glance.module(source)
   let snapshot =
-    dream_standards.ModuleSnapshot(
+    dream_quality.ModuleSnapshot(
       path: example.module <> ".gleam",
       name: example.module,
       kind: get_kind(example.kind),
@@ -61,14 +59,13 @@ pub fn get_offenses_in_range(
       ast: ast,
     )
   let rules =
-    list.filter(dream_standards.default_rules(), fn(rule) {
-      dream_standards.get_name(rule) == example.rule
+    list.filter(dream_quality.default_rules(), fn(rule) {
+      dream_quality.get_name(rule) == example.rule
     })
-  let findings = dream_standards.run_rules(rules, snapshot)
+  let findings = dream_quality.run_rules(rules, snapshot)
   let #(start, end) = get_line_range(example.lines, source)
   list.filter(findings, fn(offense) {
-    let #(line, _) =
-      dream_standards.byte_to_position(source, offense.span.start)
+    let #(line, _) = dream_quality.byte_to_position(source, offense.span.start)
     start <= line && line <= end
   })
 }
@@ -94,14 +91,14 @@ pub fn get_phase1_failures(examples: List(Example)) -> List(String) {
 /// A row is complete when it carries its doc, heading, snippet, verdict,
 /// module, kind, phase, and rule, and its rule is one the tool knows.
 pub fn get_incomplete_rows(examples: List(Example)) -> List(String) {
-  let known_rules = dream_standards.default_rules()
+  let known_rules = dream_quality.default_rules()
   list.filter(examples, fn(example) { !is_complete_row(example, known_rules) })
   |> list.map(fn(example) { example.snippet <> " " <> example.lines })
 }
 
 fn is_complete_row(
   example: Example,
-  known_rules: List(dream_standards.Rule),
+  known_rules: List(dream_quality.Rule),
 ) -> Bool {
   let doc_ok = example.doc != ""
   let heading_ok = example.heading != ""
@@ -113,7 +110,7 @@ fn is_complete_row(
   let rule_ok =
     example.rule == ""
     || list.any(known_rules, fn(rule) {
-      dream_standards.get_name(rule) == example.rule
+      dream_quality.get_name(rule) == example.rule
     })
   doc_ok
   && heading_ok

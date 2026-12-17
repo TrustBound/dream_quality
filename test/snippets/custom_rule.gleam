@@ -1,9 +1,9 @@
-import dream_standards.{
+import dream_quality.{
   type FileFinding, type Files, type Finding, type IntSetting,
   type ModuleSnapshot, type Rule, type Settings, Finding, create_int_setting,
   create_rule, get_file_findings, get_int, set_int, set_severity,
 }
-import dream_standards/severity.{Warn}
+import dream_quality/severity.{Warn}
 import glance.{type Definition, type Function, Definition, Public}
 import gleam/list
 import gleam/string

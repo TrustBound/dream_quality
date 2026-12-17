@@ -2,7 +2,7 @@
 //// whose name repeats the module's last segment says twice what the import
 //// already says.
 
-import dream_standards
+import dream_quality
 import dream_test/matchers.{
   be_empty, be_equal, have_length, or_fail_with, should,
 }
@@ -19,7 +19,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "pool",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub fn pool_open(config: Config) -> Pool {",
             "  Nil",
@@ -31,7 +31,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -44,7 +44,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "dream_postgres/internal/query/runner",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub fn runner_open(config: Config) -> Runner {",
             "  Nil",
@@ -56,7 +56,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -68,7 +68,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "dream_postgres/internal/query/runner",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub fn runner_open(config: Config) -> Runner {",
             "  Nil",
@@ -80,7 +80,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -95,7 +95,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "pool",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "fn pool_open(size: Int) -> Int {",
             "  size",
@@ -107,7 +107,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -120,7 +120,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "vector",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub type Vector {",
             "  Vector(items: List(Float))",
@@ -136,7 +136,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -149,7 +149,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "dream_postgres/vector",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub type Vector =",
             "  List(Float)",
@@ -164,7 +164,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -177,7 +177,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "http_client",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub type HttpClient {",
             "  HttpClient(host: String)",
@@ -193,7 +193,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -206,7 +206,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "vector",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub type Vector {",
             "  Vector(items: List(Float))",
@@ -222,7 +222,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -239,7 +239,7 @@ pub fn tests() -> TestSuite {
         let snapshot =
           snapshots.create_snapshot_with(
             name: "vector",
-            kind: dream_standards.Source,
+            kind: dream_quality.Source,
             lines: [
               "pub type Vector {",
               "  Vector(items: List(Float))",
@@ -255,7 +255,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_module_prefix()])
+          |> lint_with([dream_quality.no_module_prefix()])
 
         // Assert
         offenses
@@ -273,7 +273,7 @@ pub fn tests() -> TestSuite {
         let snapshot =
           snapshots.create_snapshot_with(
             name: "vector",
-            kind: dream_standards.Source,
+            kind: dream_quality.Source,
             lines: [
               "pub fn vector_to_list(vector: Vector) -> List(Float) {",
               "  []",
@@ -285,7 +285,7 @@ pub fn tests() -> TestSuite {
         let offenses =
           snapshot
           |> should
-          |> lint_with([dream_standards.no_module_prefix()])
+          |> lint_with([dream_quality.no_module_prefix()])
 
         // Assert
         offenses
@@ -301,7 +301,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "vector",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub type Options {",
             "  Options(size: Int)",
@@ -317,7 +317,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -334,7 +334,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "vector",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub type Vector {",
             "  Vector(items: List(Float))",
@@ -350,7 +350,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -365,7 +365,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "vector",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub type Vector {",
             "  Vector(items: List(Float))",
@@ -381,7 +381,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -396,7 +396,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "vector",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub type Vector {",
             "  Vector(items: List(Float))",
@@ -412,7 +412,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -427,7 +427,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "cookie",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub type Cookie {",
             "  Cookie(name: String)",
@@ -443,7 +443,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -458,7 +458,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "cookie",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub type Cookie {",
             "  Cookie(name: String)",
@@ -474,7 +474,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -487,7 +487,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "pool",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub fn open(config: Config) -> Pool {",
             "  Nil",
@@ -499,7 +499,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -512,7 +512,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "pool",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub fn pooled(config: Config) -> Pool {",
             "  Nil",
@@ -524,7 +524,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -536,7 +536,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "dream_postgres/internal/query/runner",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub fn query_open(config: Config) -> Runner {",
             "  Nil",
@@ -548,7 +548,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -560,7 +560,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "runner",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub fn runner(config: Config) -> Runner {",
             "  Nil",
@@ -572,7 +572,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -584,7 +584,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "pool",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "pub fn main() -> Nil {",
             "  Nil",
@@ -596,7 +596,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -609,7 +609,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "pool",
-          kind: dream_standards.Test,
+          kind: dream_quality.Test,
           lines: [
             "pub fn pool_open(config: Config) -> Pool {",
             "  Nil",
@@ -621,7 +621,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses
@@ -634,7 +634,7 @@ pub fn tests() -> TestSuite {
       let snapshot =
         snapshots.create_snapshot_with(
           name: "pool",
-          kind: dream_standards.Source,
+          kind: dream_quality.Source,
           lines: [
             "@external(erlang, \"pool_ffi\", \"open\")",
             "pub fn pool_open(config: Config) -> Pool",
@@ -645,7 +645,7 @@ pub fn tests() -> TestSuite {
       let offenses =
         snapshot
         |> should
-        |> lint_with([dream_standards.no_module_prefix()])
+        |> lint_with([dream_quality.no_module_prefix()])
 
       // Assert
       offenses

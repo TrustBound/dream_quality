@@ -1,9 +1,9 @@
 //// Matchers that run the command with the rules or the standards that a
 //// test gives them.
 
-import dream_standards.{type Rule}
-import dream_standards/cli.{type CliOutcome}
-import dream_standards/standards.{type Standards}
+import dream_quality.{type Rule}
+import dream_quality/cli.{type CliOutcome}
+import dream_quality/standards.{type Standards}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 
 /// Run the command over the arguments with `rules` in place of the default

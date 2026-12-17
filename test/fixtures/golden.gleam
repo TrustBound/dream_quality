@@ -2,10 +2,10 @@
 //// JSON form, and the diagnostics, exactly as the tool produced them.
 
 import dream_errors.{Failed, Unavailable}
-import dream_standards.{
+import dream_quality.{
   type LintReport, FileUnreadable, LintReport, SourceUnparseable,
 }
-import dream_standards/severity
+import dream_quality/severity
 import glance
 import glexer
 import glexer/token
@@ -333,8 +333,7 @@ pub const parent_walk =
 pub const expand_target_follow = "could not read: "
 
 /// The usage line of the help text.
-pub const usage_line =
-  "Usage: dream_standards [options] [paths...] [-- paths...]"
+pub const usage_line = "Usage: dream_quality [options] [paths...] [-- paths...]"
 
 /// The JSON flag in the usage.
 pub const help_json_flag = "--json"
@@ -365,7 +364,7 @@ pub const good_report =
     LintReport(
       source: good_source,
       offenses: [
-        dream_standards.Offense(
+        dream_quality.Offense(
           path: "fixtures/good.gleam",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
@@ -393,7 +392,7 @@ pub const valid_test_report =
     LintReport(
       source: valid_test_source,
       offenses: [
-        dream_standards.Offense(
+        dream_quality.Offense(
           path: "test/fixtures/valid.gleam",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
@@ -429,7 +428,7 @@ pub const noext_report =
     LintReport(
       source: noext_source,
       offenses: [
-        dream_standards.Offense(
+        dream_quality.Offense(
           path: "fixtures/noext",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,

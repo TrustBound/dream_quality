@@ -1,6 +1,6 @@
 # Rules
 
-Dream Standards has five rules. Each rule checks one part of the [Dream coding standards](https://github.com/TrustBound/dream/tree/main/docs). The first four are in `default_rules()`, on at error severity. The fifth has a number that each team picks, so a package adds it to its [standards](configuration.md). The standards can also make any rule a warning, turn it off, or change its settings.
+Dream Quality has five rules. Each rule checks one part of the [Dream coding standards](https://github.com/TrustBound/dream/tree/main/docs). The first four are in `default_rules()`, on at error severity. The fifth has a number that each team picks, so a package adds it to its [standards](configuration.md). The standards can also make any rule a warning, turn it off, or change its settings.
 
 | Rule | Settings | What it flags |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ The examples below are files that the tests lint. The tests check that each rule
 
 ## Lint.NoNestedCase
 
-### A nested case and its fix <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/rules/nested_case.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A nested case and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/nested_case.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: a case inside a case clause.
@@ -51,7 +51,7 @@ The offense is on the inner `case`. A helper with a name says what the inner cho
 
 ## Lint.NoErrorDiscard
 
-### A dropped failure and its fix <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/rules/error_discard.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A dropped failure and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/error_discard.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/io
@@ -77,7 +77,7 @@ An `Error` pattern with a discarded payload and a `Nil` body ends the failure th
 
 ## Lint.NoErrorReasonDiscard
 
-### A dropped reason and its fixes <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/rules/error_reason_discard.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A dropped reason and its fixes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/error_reason_discard.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/int
@@ -124,7 +124,7 @@ Both Error rules check `Error` patterns at any depth of a case clause: in tuples
 
 ## Naming.NoModulePrefix
 
-### A name that repeats the module <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/rules/pool.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A name that repeats the module <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/pool.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Pool {
@@ -160,7 +160,7 @@ The module is the namespace: a caller writes `pool.get_size(pool)`, so `pool_siz
 
 ## Functions.FewParameters
 
-### Parameters without labels and their fix <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/rules/few_parameters.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Parameters without labels and their fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/few_parameters.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged with `few_parameters(max_unlabelled: 2)`: which number is the
@@ -188,11 +188,11 @@ fn count(jobs: List(String)) -> Int {
 
 The offense is on the function. Two values of the same type can swap at the call and the code still compiles; a label says what each one is. The rule counts the parameters without a label of every top-level function, public or private, and flags a function with more than `max_unlabelled` of them. `few_parameters(max_unlabelled: 0)` asks for a label on every parameter. The least value is 0.
 
-## Run the default rules on one file <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+## Run the default rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_errors.{type Error}
-import dream_standards.{
+import dream_quality.{
   type Offense, type StandardsError, default_rules, run_rules_on_file,
 }
 import gleam/list
@@ -214,15 +214,15 @@ fn get_rule(offense: Offense) -> String {
 
 `run_rules_on_file` reads the file, parses it, runs the rules you give it, and applies the `nolint` comments of the file. The rules are all its settings: it reads no other file. An error is a `dream_errors.Error(StandardsError)`, with `FileUnreadable` or `SourceUnparseable` as its cause.
 
-## Write a rule of your own <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/custom_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+## Write a rule of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/custom_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_standards.{
+import dream_quality.{
   type FileFinding, type Files, type Finding, type IntSetting,
   type ModuleSnapshot, type Rule, type Settings, Finding, create_int_setting,
   create_rule, get_file_findings, get_int, set_int, set_severity,
 }
-import dream_standards/severity.{Warn}
+import dream_quality/severity.{Warn}
 import glance.{type Definition, type Function, Definition, Public}
 import gleam/list
 import gleam/string
@@ -283,15 +283,15 @@ A setting is a labelled argument of the function that makes the rule. `create_in
 
 The check gets `Files` and the rule's `Settings`, and returns one `FileFinding` for each offense. `get_files` gives the files of the call, and `get_snapshot` gives the `ModuleSnapshot` of one file: the path, the module name as an `import` writes it (`src/shop/cart.gleam` is `shop/cart`), the kind (`Source`, `Test` or `Dev`, from the first `src`, `test` or `dev` folder of the path), the source and the glance AST. A check always reads a list of files, so it never assumes that it got one file. A rule whose findings in a file depend only on that file uses `get_file_findings(files, check)`, which runs a check of one snapshot on each file. Run your rule with `run_rules_on_file(path, [long_function_name(max_length: 30)])`, or add it to your standards with `add_rule`.
 
-## Write a rule that sees all files <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/all_files_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+## Write a rule that sees all files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/all_files_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_standards.{
+import dream_quality.{
   type File, type FileFinding, type Files, type Rule, type Settings, AllFiles,
   FileFinding, Finding, Source, Test, create_rule, get_files, get_snapshot,
   set_allowed_scopes, set_scope, set_severity,
 }
-import dream_standards/severity.{Warn}
+import dream_quality/severity.{Warn}
 import glance
 import gleam/list
 

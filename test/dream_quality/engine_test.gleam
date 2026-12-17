@@ -1,7 +1,7 @@
 //// The engine edge: the error mapping, file linting, and running rules.
 
 import dream_errors.{Failed, Unavailable}
-import dream_standards
+import dream_quality
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -18,13 +18,13 @@ pub fn tests() -> TestSuite {
     it("maps an unreadable file to the ecosystem error", fn() {
       // Arrange
       let error =
-        dream_standards.FileUnreadable(
+        dream_quality.FileUnreadable(
           path: "gone.gleam",
           cause: simplifile.Enoent,
         )
 
       // Act
-      let mapped = dream_standards.to_dream_error(error)
+      let mapped = dream_quality.to_dream_error(error)
 
       // Assert
       mapped
@@ -35,7 +35,7 @@ pub fn tests() -> TestSuite {
     it("maps unparseable source to the ecosystem error", fn() {
       // Arrange
       let error =
-        dream_standards.SourceUnparseable(
+        dream_quality.SourceUnparseable(
           path: "bad.gleam",
           line: 2,
           column: 1,
@@ -43,7 +43,7 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let mapped = dream_standards.to_dream_error(error)
+      let mapped = dream_quality.to_dream_error(error)
 
       // Assert
       mapped
@@ -57,7 +57,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
 
       // Assert
       result
@@ -71,7 +71,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
 
       // Assert
       result
@@ -89,7 +89,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
 
       // Assert
       result
@@ -103,7 +103,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
 
       // Assert
       result
@@ -117,7 +117,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
 
       // Assert
       result
@@ -131,7 +131,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
 
       // Assert
       result
@@ -145,7 +145,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        dream_standards.run_rules_on_file(path, dream_standards.default_rules())
+        dream_quality.run_rules_on_file(path, dream_quality.default_rules())
 
       // Assert
       result
@@ -179,7 +179,7 @@ pub fn tests() -> TestSuite {
         snapshot
         |> should
         |> lint_with([
-          dream_standards.no_nested_case(max_depth: 1),
+          dream_quality.no_nested_case(max_depth: 1),
           always_offending_rule(),
         ])
 

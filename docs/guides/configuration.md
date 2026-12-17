@@ -1,14 +1,14 @@
 # Configuration and the command line
 
-## Your package's standards <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/team_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+## Your package's standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/team_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_standards.{
+import dream_quality.{
   default_rules, few_parameters, no_module_prefix, set_severity,
 }
-import dream_standards/cli.{type CliOutcome}
-import dream_standards/severity.{Warn}
-import dream_standards/standards.{
+import dream_quality/cli.{type CliOutcome}
+import dream_quality/severity.{Warn}
+import dream_quality/standards.{
   type Standards, add_rule, create_standards, set_exclude, set_rule,
 }
 import snippets/all_files_rule.{tested_module}
@@ -37,7 +37,7 @@ fn get_team_standards() -> Standards {
 }
 ```
 
-All settings are Gleam code, so the compiler checks them. A package with standards of its own puts a module like this one in `dev/`, such as `dev/team_standards.gleam`, and runs it with `gleam run -m team_standards`. Without such a module, `gleam run -m dream_standards` runs the default rules with their default settings over the whole package.
+All settings are Gleam code, so the compiler checks them. A package with standards of its own puts a module like this one in `dev/`, such as `dev/team_standards.gleam`, and runs it with `gleam run -m team_standards`. Without such a module, `gleam run -m dream_quality` runs the default rules with their default settings over the whole package.
 
 `cli.run_command(standards)` is the whole command: it reads the arguments, prints the report and exits with the code of the run. `cli.run_with(arguments, standards)` is the same run as a function that returns the exit code and the output, for a test.
 
@@ -57,13 +57,13 @@ All settings are Gleam code, so the compiler checks them. A package with standar
 
 A rule's settings are the labelled arguments of the function that makes it, such as `no_nested_case(max_depth: 2)` or `few_parameters(max_unlabelled: 2)`. A value of the wrong type, a misspelled setting and a setting of another rule do not compile.
 
-### Run one rule more than once <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/rule_copies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run one rule more than once <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rule_copies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_standards.{
+import dream_quality.{
   default_rules, few_parameters, set_exclude, set_include, set_name,
 }
-import dream_standards/standards.{type Standards, add_rule, create_standards}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
 
 /// The default rules with two copies of the parameter rule: at most 2
 /// parameters without a label outside the tests, and at most 4 in them.
@@ -107,7 +107,7 @@ After it finds the package, the run checks each pattern of the run's `exclude` a
 
 ## The command line
 
-The command runs with `gleam run -m dream_standards`, or with your own module, with paths after `--`, such as `gleam run -m dream_standards -- src`. Each path is a file or a folder, and every path must be in the same package. Command line paths replace the paths of the standards.
+The command runs with `gleam run -m dream_quality`, or with your own module, with paths after `--`, such as `gleam run -m dream_quality -- src`. Each path is a file or a folder, and every path must be in the same package. Command line paths replace the paths of the standards.
 
 - `--json` prints the JSON form.
 - `--explain RULE` prints the rule as the run has it: its severity, scope, settings, the files it covers and skips, its description and the link to its standard.
@@ -132,10 +132,10 @@ A file that cannot be read or parsed is a diagnostic: `path:line:column: message
 
 `--json` prints one object. Its `schema_version` is 3. `rules` is a list of the rules of the run, each with `name`, `severity`, `scope` (`each_file` or `all_files`), `include`, `exclude`, `settings` (an object of each setting's name and value) and `standards_url`. `diagnostics` is a list of objects with `path`, `line`, `column` and `message`; `line` and `column` are `null` when there is no place. `offenses` is a list of objects with `path`, `line`, `column`, `rule`, `severity`, `message` and `standards_url`, which is `null` for a `nolint` offense.
 
-### Read the rule of each offense <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/read_json.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read the rule of each offense <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/read_json.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_standards/cli
+import dream_quality/cli
 import gleam/dynamic/decode
 import gleam/json
 

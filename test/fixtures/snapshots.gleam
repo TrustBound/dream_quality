@@ -4,7 +4,7 @@
 //// file, is parsed with glance, and is wrapped in a ModuleSnapshot. Rules
 //// see exactly that.
 
-import dream_standards.{type ModuleSnapshot, ModuleSnapshot}
+import dream_quality.{type ModuleSnapshot, ModuleSnapshot}
 import glance
 import gleam/list
 import gleam/string
@@ -12,14 +12,14 @@ import gleam/string
 /// Parses the lines as one Gleam module and wraps it in a snapshot named
 /// `test`, kind Source, path `test.gleam`.
 pub fn create_snapshot(lines: List(String)) -> ModuleSnapshot {
-  create_snapshot_with("test", dream_standards.Source, lines)
+  create_snapshot_with("test", dream_quality.Source, lines)
 }
 
 /// Parses the lines as one Gleam module and wraps them in a snapshot with
 /// the given module name and kind.
 pub fn create_snapshot_with(
   name name: String,
-  kind kind: dream_standards.ModuleKind,
+  kind kind: dream_quality.ModuleKind,
   lines lines: List(String),
 ) -> ModuleSnapshot {
   let source = string.join(lines, "\n")
@@ -34,8 +34,6 @@ pub fn create_snapshot_with(
 }
 
 /// The messages of the offenses, in order.
-pub fn offense_messages(
-  offenses: List(dream_standards.Offense),
-) -> List(String) {
+pub fn offense_messages(offenses: List(dream_quality.Offense)) -> List(String) {
   list.map(offenses, fn(offense) { offense.message })
 }

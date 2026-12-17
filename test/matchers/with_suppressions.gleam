@@ -1,7 +1,7 @@
 //// A matcher that lints a module snapshot's source the way a file on disk
 //// is linted: the rules run, then the file's nolint suppressions apply.
 
-import dream_standards.{
+import dream_quality.{
   type ModuleSnapshot, type Offense, type Rule, Test, run_rules_on_file_at,
 }
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
@@ -21,7 +21,7 @@ const scratch_folder = "build/test-snapshots"
 /// ```gleam
 /// snapshots.create_snapshot(lines)
 /// |> should
-/// |> with_suppressions(dream_standards.default_rules())
+/// |> with_suppressions(dream_quality.default_rules())
 /// |> offense_messages()
 /// |> be_equal([])
 /// |> or_fail_with("Expected the suppressions to hold")

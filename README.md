@@ -8,21 +8,21 @@
 <br />
 
 <div align="center">
-  <a href="https://hex.pm/packages/dream_standards"><img src="https://img.shields.io/hexpm/v/dream_standards" alt="Hex Package"></a>
-  <a href="https://github.com/TrustBound/dream_standards/releases"><img src="https://img.shields.io/github/v/release/TrustBound/dream_standards?label=Release" alt="Latest Release"></a>
-  <a href="https://hexdocs.pm/dream_standards"><img src="https://img.shields.io/badge/hex-docs-lightgreen.svg" alt="HexDocs"></a>
-  <a href="https://github.com/TrustBound/dream_standards/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/TrustBound/dream_standards/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/TrustBound/dream_standards/blob/main/LICENSE.md"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
+  <a href="https://hex.pm/packages/dream_quality"><img src="https://img.shields.io/hexpm/v/dream_quality" alt="Hex Package"></a>
+  <a href="https://github.com/TrustBound/dream_quality/releases"><img src="https://img.shields.io/github/v/release/TrustBound/dream_quality?label=Release" alt="Latest Release"></a>
+  <a href="https://hexdocs.pm/dream_quality"><img src="https://img.shields.io/badge/hex-docs-lightgreen.svg" alt="HexDocs"></a>
+  <a href="https://github.com/TrustBound/dream_quality/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/TrustBound/dream_quality/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/TrustBound/dream_quality/blob/main/LICENSE.md"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
   <a href="https://gleam.run"><img src="https://img.shields.io/badge/gleam-%E2%9C%A8-ffaff3" alt="Gleam"></a>
 </div>
 
 <br />
 
-## What is Dream Standards?
+## What is Dream Quality?
 
-Dream Standards is a linter for Gleam that checks any team's coding standards. It parses Gleam source with [glance](https://hexdocs.pm/glance), runs the rules you give it over the source, and reports each offense with its file, line, column, rule and severity. A rule is a Gleam value with a name, a description, a link to the standard it checks, a scope, its settings and a check. All settings are Gleam code, so the compiler checks them. It ships with rules from the [Dream coding standards](https://github.com/TrustBound/dream/tree/main/docs), which the Dream packages use, and a team adds its own rules the same way.
+Dream Quality is a linter for Gleam that checks any team's coding standards. It parses Gleam source with [glance](https://hexdocs.pm/glance), runs the rules you give it over the source, and reports each offense with its file, line, column, rule and severity. A rule is a Gleam value with a name, a description, a link to the standard it checks, a scope, its settings and a check. All settings are Gleam code, so the compiler checks them. It ships with rules from the [Dream coding standards](https://github.com/TrustBound/dream/tree/main/docs), which the Dream packages use, and a team adds its own rules the same way.
 
-> Dream Standards 0.1.0 is not released on Hex yet. Until it is, add it from GitHub as a path or git dependency.
+> Dream Quality 0.1.0 is not released on Hex yet. Until it is, add it from GitHub as a path or git dependency.
 
 ## Features
 
@@ -38,11 +38,11 @@ Dream Standards is a linter for Gleam that checks any team's coding standards. I
 
 ## A Quick Example
 
-### Run the default rules on one file <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/docs/guides/rules.md#run-the-default-rules-on-one-file-"><img align="right" alt="Guide: Rules" title="Guide: Rules" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+### Run the default rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/rules.md#run-the-default-rules-on-one-file-"><img align="right" alt="Guide: Rules" title="Guide: Rules" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```gleam
 import dream_errors.{type Error}
-import dream_standards.{
+import dream_quality.{
   type Offense, type StandardsError, default_rules, run_rules_on_file,
 }
 import gleam/list
@@ -67,10 +67,10 @@ fn get_rule(offense: Offense) -> String {
 ## Installation
 
 ```sh
-gleam add --dev dream_standards
+gleam add --dev dream_quality
 ```
 
-Then run `gleam run -m dream_standards` from the package root. It runs the default rules with their default settings over the whole package. To pick your own rules and settings, write [a module of your own](docs/guides/configuration.md#your-packages-standards).
+Then run `gleam run -m dream_quality` from the package root. It runs the default rules with their default settings over the whole package. To pick your own rules and settings, write [a module of your own](docs/guides/configuration.md#your-packages-standards).
 
 ## Guides
 
@@ -81,13 +81,13 @@ Then run `gleam run -m dream_standards` from the package root. It runs the defau
 ## Requirements
 
 - Gleam 1.19.2 or newer.
-- Erlang/OTP 28 or newer. Dream Standards runs on Erlang only.
+- Erlang/OTP 28 or newer. Dream Quality runs on Erlang only.
 
 ## About Dream
 
 [Dream](https://github.com/TrustBound/dream) is a collection of Gleam packages for building production web applications. Each package implements its standards completely and is fully tested. All of them share one naming style. TrustBound builds Dream for its own production systems and shares it in the hope that it helps yours.
 
-Dream Standards works on its own. You don't need the rest of Dream to use it.
+Dream Quality works on its own. You don't need the rest of Dream to use it.
 
 ## Contributing
 

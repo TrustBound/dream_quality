@@ -7,14 +7,14 @@
 //// A setting of the wrong type, a misspelled setting and a setting of
 //// another rule do not compile, so no test here can state them.
 
-import dream_standards.{
+import dream_quality.{
   AllFiles, DuplicateRule, EachFile, InvalidRuleName, NoRuleToSet,
   ScopeNotAllowed, SettingBelowMinimum, default_rules, few_parameters,
   no_module_prefix, no_nested_case, set_exclude, set_include, set_int, set_name,
   set_scope, set_severity, validate_rules,
 }
-import dream_standards/severity.{Off, Warn}
-import dream_standards/standards
+import dream_quality/severity.{Off, Warn}
+import dream_quality/standards
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -316,7 +316,7 @@ pub fn tests() -> TestSuite {
         let rules = default_rules()
 
         // Act
-        let names = list.map(rules, dream_standards.get_name)
+        let names = list.map(rules, dream_quality.get_name)
 
         // Assert
         names
@@ -532,7 +532,7 @@ pub fn tests() -> TestSuite {
         // Arrange
         let rules = [
           no_nested_case(max_depth: 1)
-          |> dream_standards.set_allowed_scopes([EachFile])
+          |> dream_quality.set_allowed_scopes([EachFile])
           |> set_scope(AllFiles),
         ]
 
@@ -634,7 +634,7 @@ pub fn tests() -> TestSuite {
         let names =
           run
           |> standards.get_rules
-          |> list.map(dream_standards.get_name)
+          |> list.map(dream_quality.get_name)
 
         // Assert
         names
@@ -1006,7 +1006,7 @@ pub fn tests() -> TestSuite {
         let rule = few_parameters(max_unlabelled: 2)
 
         // Act
-        let name = dream_standards.get_name(rule)
+        let name = dream_quality.get_name(rule)
 
         // Assert
         name
@@ -1195,7 +1195,7 @@ pub fn tests() -> TestSuite {
           |> standards.add_rule(few_parameters(max_unlabelled: 2))
           |> standards.set_rule(no_nested_case(max_depth: 2))
           |> standards.get_rules
-          |> list.map(dream_standards.get_name)
+          |> list.map(dream_quality.get_name)
 
         // Assert
         names

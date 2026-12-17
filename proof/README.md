@@ -5,15 +5,15 @@ A CLI test that checks for a clean run is not the same as a recorded run.
 These files are the record. Paths in them are relative to the folder that was
 checked.
 
-## dream_standards on itself
+## dream_quality on itself
 
 ```console
 gleam dev -- .
 ```
 
-`gleam dev` runs this repo's own standards, in `dev/dream_standards_dev.gleam`:
+`gleam dev` runs this repo's own standards, in `dev/dream_quality_dev.gleam`:
 the default rules and `few_parameters(max_unlabelled: 2)`. Saved in
-`dream_standards.txt`. Exit code 2: 34 offenses and 2 diagnostics.
+`dream_quality.txt`. Exit code 2: 34 offenses and 2 diagnostics.
 
 The 2 diagnostics come from the fixtures that are there to fail the parse:
 `fixtures/bad.gleam` and `fixtures/cli/broken.gleam`. The 34 offenses are all
@@ -40,7 +40,7 @@ on purpose.
 ## dream_postgres
 
 ```console
-gleam run -m dream_standards -- path/to/dream_postgres
+gleam run -m dream_quality -- path/to/dream_postgres
 ```
 
 Run on a dream_postgres checkout at commit `9a781e5`, saved in

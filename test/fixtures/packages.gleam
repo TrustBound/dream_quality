@@ -9,7 +9,7 @@ import simplifile
 
 /// The process's current directory, from the Erlang file module: the tests
 /// run from the repo root, so an absolute target can be built from it.
-@external(erlang, "dream_standards_main", "get_cwd")
+@external(erlang, "dream_quality_main", "get_cwd")
 pub fn get_current_directory() -> String
 
 /// The directory the discovery fixtures live under.

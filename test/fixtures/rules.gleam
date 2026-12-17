@@ -3,7 +3,7 @@
 //// rule that sees all files, which the scope suite runs, and the rule with
 //// two settings, which the settings suite runs.
 
-import dream_standards.{
+import dream_quality.{
   type File, type FileFinding, type Files, type Finding, type IntSetting,
   type ModuleSnapshot, type Rule, type Settings, AllFiles, Dev, FileFinding,
   Finding, Source, Test, create_int_setting, create_rule, get_file_findings,

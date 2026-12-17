@@ -1,21 +1,21 @@
 //// The test entrypoint: every suite, the progress and BDD reporters, and
 //// the coverage gate that fails the run below 100% line coverage of src.
 
-import dream_standards/cli_test
-import dream_standards/corpus_test
-import dream_standards/discovery_test
-import dream_standards/engine_test
-import dream_standards/exclude_pattern_test
-import dream_standards/explain_test
-import dream_standards/failure_message_test
-import dream_standards/no_error_discard_test
-import dream_standards/no_module_prefix_test
-import dream_standards/no_nested_case_test
-import dream_standards/nolint_test
-import dream_standards/position_test
-import dream_standards/scope_test
-import dream_standards/settings_test
-import dream_standards/snippets_test
+import dream_quality/cli_test
+import dream_quality/corpus_test
+import dream_quality/discovery_test
+import dream_quality/engine_test
+import dream_quality/exclude_pattern_test
+import dream_quality/explain_test
+import dream_quality/failure_message_test
+import dream_quality/no_error_discard_test
+import dream_quality/no_module_prefix_test
+import dream_quality/no_nested_case_test
+import dream_quality/nolint_test
+import dream_quality/position_test
+import dream_quality/scope_test
+import dream_quality/settings_test
+import dream_quality/snippets_test
 import dream_test/coverage.{
   exclude_with_reason, json_path, minimum_percent, show_missing,
 }
@@ -46,7 +46,7 @@ pub fn main() {
   |> runner.coverage(
     coverage.new()
     |> exclude_with_reason(
-      pattern: "src/dream_standards_main.erl",
+      pattern: "src/dream_quality_main.erl",
       reason: "the process entrypoint halts the BEAM with the run's exit code, so the test suite cannot call it",
     )
     |> show_missing()

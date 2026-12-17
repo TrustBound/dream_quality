@@ -2,10 +2,10 @@
 //// run, the files it covers, the values of its settings, and where its
 //// standard is written.
 
-import dream_standards.{
+import dream_quality.{
   no_module_prefix, no_nested_case, set_exclude, set_include, set_severity,
 }
-import dream_standards/severity.{Off}
+import dream_quality/severity.{Off}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}

@@ -1,6 +1,6 @@
 //// A matcher that reads the output off a CLI outcome.
 
-import dream_standards/cli.{type CliOutcome}
+import dream_quality/cli.{type CliOutcome}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 
 /// Pass on the run's output: the human or JSON form, exactly as the process

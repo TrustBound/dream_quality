@@ -2,7 +2,7 @@
 
 A `nolint` comment turns off one rule on one line of code. Each one needs a reason after `--`:
 
-### Two suppressions <a href="https://github.com/TrustBound/dream_standards/blob/0.1.0/test/snippets/rules/suppressed.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Two suppressions <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/suppressed.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// A nolint comment on its own line covers the next line of code.

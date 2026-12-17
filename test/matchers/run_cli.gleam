@@ -1,6 +1,6 @@
 //// A matcher that runs the CLI over the command line's arguments.
 
-import dream_standards/cli.{type CliOutcome}
+import dream_quality/cli.{type CliOutcome}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 
 /// Run the CLI over the arguments and pass the outcome on: the exit code and

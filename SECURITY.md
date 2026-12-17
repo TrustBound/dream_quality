@@ -6,11 +6,11 @@
 | ------- | ------------------ |
 | 0.1.x   | ✅ Active support  |
 
-## What dream_standards Is
+## What dream_quality Is
 
-dream_standards is a linter for Gleam source. It reads the Gleam files and the `dream_standards.toml` of the package you point it at, and prints what it finds. It opens no connections, runs none of the code it reads, and writes no files.
+dream_quality is a linter for Gleam source. It reads the Gleam files and the `dream_quality.toml` of the package you point it at, and prints what it finds. It opens no connections, runs none of the code it reads, and writes no files.
 
-## What dream_standards Is Responsible For
+## What dream_quality Is Responsible For
 
 - **Reading**: it reads only the files under the paths you give it, or under the `paths` of the config.
 - **Parsing**: source or config that it cannot parse is a diagnostic, not a crash of the run.
@@ -31,12 +31,12 @@ Email: **engineering@trustbound.ai**
 ### What to Include
 
 - **Type of vulnerability**
-- **Location** in dream_standards's code (file and function)
+- **Location** in dream_quality's code (file and function)
 - **Steps to reproduce** with a minimal example
 - **Impact**: what can an attacker do?
 - **Proof of concept** if you have one
 
-Report vulnerabilities in **dream_standards's code**, not in your application code or in a rule you wrote.
+Report vulnerabilities in **dream_quality's code**, not in your application code or in a rule you wrote.
 
 ### What to Expect
 
@@ -48,7 +48,7 @@ Report vulnerabilities in **dream_standards's code**, not in your application co
 
 ## Known Non-Issues
 
-These are not dream_standards vulnerabilities:
+These are not dream_quality vulnerabilities:
 
 - An offense that a `nolint` comment or the config hides. That is a choice of the package.
 - Behavior of a rule that you wrote yourself.
@@ -60,5 +60,5 @@ These are not dream_standards vulnerabilities:
 ## Questions?
 
 - **Security questions**: engineering@trustbound.ai
-- **Other issues**: [GitHub Issues](https://github.com/TrustBound/dream_standards/issues)
+- **Other issues**: [GitHub Issues](https://github.com/TrustBound/dream_quality/issues)
 - **General discussion**: [GitHub Discussions](https://github.com/TrustBound/dream/discussions)

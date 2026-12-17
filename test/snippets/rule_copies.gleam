@@ -1,7 +1,7 @@
-import dream_standards.{
+import dream_quality.{
   default_rules, few_parameters, set_exclude, set_include, set_name,
 }
-import dream_standards/standards.{type Standards, add_rule, create_standards}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
 
 /// The default rules with two copies of the parameter rule: at most 2
 /// parameters without a label outside the tests, and at most 4 in them.

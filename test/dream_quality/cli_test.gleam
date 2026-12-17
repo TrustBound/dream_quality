@@ -2,7 +2,7 @@
 //// JSON forms, the sort order, and the run that keeps going when one file
 //// cannot be parsed.
 
-import dream_standards_dev
+import dream_quality_dev
 import dream_test/matchers.{
   be_equal, contain_string, end_with, or_fail_with, should, start_with,
 }
@@ -648,7 +648,7 @@ pub fn tests() -> TestSuite {
       let result =
         arguments
         |> should
-        |> run_cli_with_standards(dream_standards_dev.get_standards())
+        |> run_cli_with_standards(dream_quality_dev.get_standards())
 
       // Assert
       result
@@ -667,7 +667,7 @@ pub fn tests() -> TestSuite {
       let result =
         arguments
         |> should
-        |> run_cli_with_standards(dream_standards_dev.get_standards())
+        |> run_cli_with_standards(dream_quality_dev.get_standards())
 
       // Assert
       result

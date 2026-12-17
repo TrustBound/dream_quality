@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `dream_standards` will be documented in this file.
+All notable changes to `dream_quality` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   paths of a run choose only where offenses are reported. The run's
   `exclude` takes files out of the package; a rule's `exclude` only stops
   the rule reporting in those files.
-- `dream_standards/standards`: the settings of a whole run as a Gleam value,
+- `dream_quality/standards`: the settings of a whole run as a Gleam value,
   `Standards`, with `create_standards`, `set_paths`, `set_exclude` and
   `set_warn_fails`. `cli.run_command(standards)` is the whole command for a
   package's own module; `cli.run_with` is the same run as a function.

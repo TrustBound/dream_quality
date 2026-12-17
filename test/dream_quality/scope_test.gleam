@@ -4,14 +4,14 @@
 //// see a part of the package, or slip past the excludes and nolint.
 
 import dream_errors.{type Error as DreamError}
-import dream_standards.{
+import dream_quality.{
   type FileOutcome, type LintReport, type PackageFile, type StandardsError,
   AllFiles, CheckedFile, ContextFile, EachFile, default_rules, no_nested_case,
   run_rules, run_rules_on_file, run_rules_on_package, set_exclude, set_scope,
   set_severity,
 }
-import dream_standards/severity
-import dream_standards/standards
+import dream_quality/severity
+import dream_quality/standards
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}

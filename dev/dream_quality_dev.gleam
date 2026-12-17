@@ -6,9 +6,9 @@
 //// Run it with `gleam dev`. Command line paths replace the paths here, so
 //// `gleam dev -- src` lints only `src`.
 
-import dream_standards.{default_rules, few_parameters}
-import dream_standards/cli
-import dream_standards/standards.{type Standards}
+import dream_quality.{default_rules, few_parameters}
+import dream_quality/cli
+import dream_quality/standards.{type Standards}
 
 /// Runs this repo's standards from the command line.
 pub fn main() -> Nil {

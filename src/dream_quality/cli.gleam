@@ -10,17 +10,17 @@
 //// where a typed error becomes text.
 
 import dream_errors.{type Error as DreamError, cause, message}
-import dream_standards.{
+import dream_quality.{
   type FileOutcome, type Offense, type PackageFile, type Rule, type RuleProblem,
   type Scope, type SettingValue, type StandardsError, AllFiles, CheckedFile,
   ContextFile, DuplicateRule, EachFile, FileUnreadable, IntValue,
   InvalidRuleName, NoRuleToSet, ScopeNotAllowed, SettingBelowMinimum,
   SourceUnparseable, byte_to_position, default_rules,
 }
-import dream_standards/internal/discovery
-import dream_standards/internal/glob
-import dream_standards/severity.{type Severity}
-import dream_standards/standards.{type Standards}
+import dream_quality/internal/discovery
+import dream_quality/internal/glob
+import dream_quality/severity.{type Severity}
+import dream_quality/standards.{type Standards}
 import glance
 import gleam/int
 import gleam/json
@@ -135,15 +135,15 @@ pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
 /// The whole command with the rules and the settings of `standards`: it
 /// reads the plain arguments, runs `run_with`, prints the output, and halts
 /// with the exit code. A package with rules of its own calls it from its own
-/// `main`. `gleam run -m dream_standards` is this with the default rules.
-@external(erlang, "dream_standards_main", "run_command")
+/// `main`. `gleam run -m dream_quality` is this with the default rules.
+@external(erlang, "dream_quality_main", "run_command")
 pub fn run_command(standards: Standards) -> Nil
 
 /// The usage text: what the tool takes and what its exit codes mean.
 fn format_help() -> String {
-  "dream_standards — a linter for any team's coding standards in Gleam.\n"
+  "dream_quality — a linter for any team's coding standards in Gleam.\n"
   <> "\n"
-  <> "Usage: dream_standards [options] [paths...] [-- paths...]\n"
+  <> "Usage: dream_quality [options] [paths...] [-- paths...]\n"
   <> "\n"
   <> "Options:\n"
   <> "  --json          Emit the JSON form: schema version, diagnostics, and offenses.\n"
@@ -266,23 +266,23 @@ fn run_explain(
 }
 
 fn has_name(rule: Rule, name: String) -> Bool {
-  dream_standards.get_name(rule) == name
+  dream_quality.get_name(rule) == name
 }
 
 fn format_rule(rule: Rule) -> String {
   [
     [
-      dream_standards.get_name(rule)
+      dream_quality.get_name(rule)
         <> ": "
-        <> format_severity(dream_standards.get_severity(rule))
+        <> format_severity(dream_quality.get_severity(rule))
         <> ", "
-        <> format_scope(dream_standards.get_scope(rule)),
-      dream_standards.get_description(rule),
+        <> format_scope(dream_quality.get_scope(rule)),
+      dream_quality.get_description(rule),
     ],
-    list.map(dream_standards.get_setting_values(rule), format_setting),
-    format_patterns("include", dream_standards.get_include(rule)),
-    format_patterns("exclude", dream_standards.get_exclude(rule)),
-    [dream_standards.get_standards_url(rule)],
+    list.map(dream_quality.get_setting_values(rule), format_setting),
+    format_patterns("include", dream_quality.get_include(rule)),
+    format_patterns("exclude", dream_quality.get_exclude(rule)),
+    [dream_quality.get_standards_url(rule)],
   ]
   |> list.flatten
   |> string.join("\n")
@@ -296,11 +296,11 @@ fn format_scope(scope: Scope) -> String {
 }
 
 fn format_setting(value: SettingValue) -> String {
-  dream_standards.get_setting_name(value)
+  dream_quality.get_setting_name(value)
   <> " = "
-  <> dream_standards.format_setting_value(value)
+  <> dream_quality.format_setting_value(value)
   <> ": "
-  <> dream_standards.get_setting_description(value)
+  <> dream_quality.get_setting_description(value)
 }
 
 fn format_patterns(label: String, patterns: List(String)) -> List(String) {
@@ -420,7 +420,7 @@ fn run_package(
     |> list.sort(get_package_file_order)
   let lint =
     files
-    |> dream_standards.run_rules_on_package(run.rules)
+    |> dream_quality.run_rules_on_package(run.rules)
     |> add_outcomes(run.rules, LintRun(located: [], diagnostics: []))
   create_outcome(
     parsed.json,
@@ -466,13 +466,12 @@ fn has_patterns(run: PackageRun) -> Bool {
 }
 
 fn has_rule_patterns(rule: Rule) -> Bool {
-  dream_standards.get_include(rule) != []
-  || dream_standards.get_exclude(rule) != []
+  dream_quality.get_include(rule) != [] || dream_quality.get_exclude(rule) != []
 }
 
 fn is_all_files_rule_on(rule: Rule) -> Bool {
-  dream_standards.get_scope(rule) == AllFiles
-  && dream_standards.get_severity(rule) != severity.Off
+  dream_quality.get_scope(rule) == AllFiles
+  && dream_quality.get_severity(rule) != severity.Off
 }
 
 /// A pattern that matches no file of the package is most likely a typo, so
@@ -496,16 +495,16 @@ fn get_rule_pattern_diagnostics(
   rule: Rule,
   package_files: List(String),
 ) -> List(Diagnostic) {
-  let name = dream_standards.get_name(rule)
+  let name = dream_quality.get_name(rule)
   list.append(
     get_unmatched_diagnostics(
       name <> " include",
-      dream_standards.get_include(rule),
+      dream_quality.get_include(rule),
       package_files,
     ),
     get_unmatched_diagnostics(
       name <> " exclude",
-      dream_standards.get_exclude(rule),
+      dream_quality.get_exclude(rule),
       package_files,
     ),
   )
@@ -591,8 +590,8 @@ fn create_checked_file(path: String, run: PackageRun) -> PackageFile {
 /// A rule skips a file that its `exclude` covers, or that its `include`
 /// leaves out.
 fn is_rule_out_of_scope(rule: Rule, relative: String) -> Bool {
-  let include = dream_standards.get_include(rule)
-  list.any(dream_standards.get_exclude(rule), glob.is_match(_, relative))
+  let include = dream_quality.get_include(rule)
+  list.any(dream_quality.get_exclude(rule), glob.is_match(_, relative))
   || { include != [] && !list.any(include, glob.is_match(_, relative)) }
 }
 
@@ -950,7 +949,7 @@ fn offense_to_located(
 fn get_standards_url(rules: List(Rule), name: String) -> Option(String) {
   list.find(rules, has_name(_, name))
   |> option.from_result
-  |> option.map(dream_standards.get_standards_url)
+  |> option.map(dream_quality.get_standards_url)
 }
 
 fn format_severity(chosen: Severity) -> String {
@@ -1125,28 +1124,28 @@ fn serialize_report(
 /// A rule as the run has it: what an offense's rule name stands for.
 fn rule_to_json(rule: Rule) -> json.Json {
   json.object([
-    #("name", json.string(dream_standards.get_name(rule))),
+    #("name", json.string(dream_quality.get_name(rule))),
     #(
       "severity",
-      json.string(format_severity(dream_standards.get_severity(rule))),
+      json.string(format_severity(dream_quality.get_severity(rule))),
     ),
-    #("scope", json.string(serialize_scope(dream_standards.get_scope(rule)))),
+    #("scope", json.string(serialize_scope(dream_quality.get_scope(rule)))),
     #(
       "include",
-      json.array(from: dream_standards.get_include(rule), of: json.string),
+      json.array(from: dream_quality.get_include(rule), of: json.string),
     ),
     #(
       "exclude",
-      json.array(from: dream_standards.get_exclude(rule), of: json.string),
+      json.array(from: dream_quality.get_exclude(rule), of: json.string),
     ),
     #(
       "settings",
       json.object(list.map(
-        dream_standards.get_setting_values(rule),
+        dream_quality.get_setting_values(rule),
         setting_to_json,
       )),
     ),
-    #("standards_url", json.string(dream_standards.get_standards_url(rule))),
+    #("standards_url", json.string(dream_quality.get_standards_url(rule))),
   ])
 }
 
@@ -1160,7 +1159,7 @@ fn serialize_scope(scope: Scope) -> String {
 fn setting_to_json(value: SettingValue) -> #(String, json.Json) {
   case value {
     IntValue(value: number, ..) -> #(
-      dream_standards.get_setting_name(value),
+      dream_quality.get_setting_name(value),
       json.int(number),
     )
   }

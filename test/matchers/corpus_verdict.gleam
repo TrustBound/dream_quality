@@ -2,7 +2,7 @@
 //// example produced, never a Bool: the verdict the docs promise is judged
 //// by the offenses the chain carries.
 
-import dream_standards.{type Offense}
+import dream_quality.{type Offense}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 import fixtures/corpus
 import fixtures/corpus_manifest.{type Example}

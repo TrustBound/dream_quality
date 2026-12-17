@@ -2,8 +2,8 @@
 //// with a gleam.toml, one package for each run. The paths and patterns of
 //// the run's standards are relative to that folder.
 
-import dream_standards.{default_rules, set_include}
-import dream_standards/standards
+import dream_quality.{default_rules, set_include}
+import dream_quality/standards
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -202,7 +202,7 @@ pub fn tests() -> TestSuite {
       let run =
         standards.create_standards([
           always_offending_rule()
-          |> set_include(["src/dream_standards/severity.gleam"]),
+          |> set_include(["src/dream_quality/severity.gleam"]),
         ])
         |> standards.set_paths([])
         |> standards.set_exclude([
@@ -220,7 +220,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "src/dream_standards/severity.gleam:1:1: [Test.Always: error] always\n1 offense(s)",
+        "src/dream_quality/severity.gleam:1:1: [Test.Always: error] always\n1 offense(s)",
       )
       |> or_fail_with("Expected the walk of the whole package")
     }),

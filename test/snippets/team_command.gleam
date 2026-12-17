@@ -1,9 +1,9 @@
-import dream_standards.{
+import dream_quality.{
   default_rules, few_parameters, no_module_prefix, set_severity,
 }
-import dream_standards/cli.{type CliOutcome}
-import dream_standards/severity.{Warn}
-import dream_standards/standards.{
+import dream_quality/cli.{type CliOutcome}
+import dream_quality/severity.{Warn}
+import dream_quality/standards.{
   type Standards, add_rule, create_standards, set_exclude, set_rule,
 }
 import snippets/all_files_rule.{tested_module}
