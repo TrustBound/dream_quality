@@ -1,4 +1,4 @@
 Erlang.NoAnonymousFun, 1 error
-src/shop_ffi.erl:12:1: [Erlang.NoAnonymousFun] this is an anonymous function: write a named function, and pass it with fun name/arity
+src/shop_ffi.erl:12:15: [Erlang.NoAnonymousFun] this is an anonymous function: write a named function, and pass it with fun name/arity
 
 1 problem.

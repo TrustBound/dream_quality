@@ -27,7 +27,7 @@ pub fn tests() -> TestSuite {
       |> should
       |> have_problems([
         create_expected_problem(
-          at: "    lists:map(fun(Order)",
+          at: "fun(Order)",
           message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
         ),
       ])
@@ -49,8 +49,8 @@ pub fn tests() -> TestSuite {
       |> should
       |> have_problems([
         create_expected_problem(
-          at: "    Loop = fun Loop(0)",
-          message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
+          at: "fun Loop(0)",
+          message: "this is an anonymous function with a name: write a named function, and pass it with fun name/arity",
         ),
       ])
       |> or_fail_with("Expected each anonymous function and nothing else")
@@ -73,8 +73,8 @@ pub fn tests() -> TestSuite {
         |> should
         |> have_problems([
           create_expected_problem(
-            at: "    F = fun _Loop(0)",
-            message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
+            at: "fun _Loop(0)",
+            message: "this is an anonymous function with a name: write a named function, and pass it with fun name/arity",
           ),
         ])
         |> or_fail_with("Expected each anonymous function and nothing else")
@@ -98,7 +98,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> have_problems([
           create_expected_problem(
-            at: "    lists:map(fun",
+            at: "fun",
             message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
           ),
         ])
@@ -123,7 +123,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> have_problems([
           create_expected_problem(
-            at: "    lists:map(fun (Order)",
+            at: "fun (Order)",
             message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
           ),
         ])
@@ -146,11 +146,11 @@ pub fn tests() -> TestSuite {
       |> should
       |> have_problems([
         create_expected_problem(
-          at: "    fun() -> 1",
+          at: "fun() -> 1",
           message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
         ),
         create_expected_problem(
-          at: "    fun() -> 2",
+          at: "fun() -> 2",
           message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
         ),
       ])
@@ -174,7 +174,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> have_problems([
           create_expected_problem(
-            at: "    fun() -> 1",
+            at: "fun() -> 1",
             message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
           ),
         ])
@@ -199,7 +199,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> have_problems([
           create_expected_problem(
-            at: "    fun() -> 1",
+            at: "fun() -> 1",
             message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
           ),
         ])
@@ -222,7 +222,7 @@ pub fn tests() -> TestSuite {
       |> should
       |> have_problems([
         create_expected_problem(
-          at: "    fun() -> X",
+          at: "fun() -> X",
           message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
         ),
       ])
@@ -244,7 +244,7 @@ pub fn tests() -> TestSuite {
       |> should
       |> have_problems([
         create_expected_problem(
-          at: "    fun() -> T",
+          at: "fun() -> T",
           message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
         ),
       ])
@@ -266,7 +266,7 @@ pub fn tests() -> TestSuite {
       |> should
       |> have_problems([
         create_expected_problem(
-          at: "    fun() -> D",
+          at: "fun() -> D",
           message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
         ),
       ])
@@ -288,7 +288,7 @@ pub fn tests() -> TestSuite {
       |> should
       |> have_problems([
         create_expected_problem(
-          at: "    fun() -> {Q, R}",
+          at: "fun() -> {Q, R}",
           message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
         ),
       ])
@@ -312,7 +312,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> have_problems([
           create_expected_problem(
-            at: "    fun() -> P",
+            at: "fun() -> P",
             message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
           ),
         ])
@@ -337,7 +337,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> have_problems([
           create_expected_problem(
-            at: "    fun() -> S",
+            at: "fun() -> S",
             message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
           ),
         ])
@@ -362,7 +362,58 @@ pub fn tests() -> TestSuite {
         |> should
         |> have_problems([
           create_expected_problem(
-            at: "    fun() -> T",
+            at: "fun() -> T",
+            message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
+          ),
+        ])
+        |> or_fail_with("Expected each anonymous function and nothing else")
+      },
+    ),
+    it("reports two anonymous functions on one line at their own columns", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "src/shop_ffi.erl",
+          source: "pair() ->\n    {fun() -> 1 end, fun() -> 2 end}.\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_anonymous_fun())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "fun() -> 1",
+          message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
+        ),
+        create_expected_problem(
+          at: "fun() -> 2",
+          message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
+        ),
+      ])
+      |> or_fail_with("Expected each anonymous function and nothing else")
+    }),
+    it(
+      "reports an anonymous function at its column after letters outside ASCII",
+      fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop_ffi.erl",
+            source: "label() ->\n    {\"é€\", 'ü', fun() -> 1 end}.\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_fun())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fun() -> 1",
             message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
           ),
         ])
@@ -387,7 +438,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> have_problems([
           create_expected_problem(
-            at: "    fun() -> T",
+            at: "fun() -> T",
             message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
           ),
         ])
@@ -410,7 +461,7 @@ pub fn tests() -> TestSuite {
       |> should
       |> have_problems([
         create_expected_problem(
-          at: "    lists:map(fun(I)",
+          at: "fun(I)",
           message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
         ),
       ])
@@ -736,7 +787,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> have_problems([
           create_expected_problem(
-            at: "    fun() -> 1",
+            at: "fun() -> 1",
             message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
           ),
         ])
@@ -759,7 +810,7 @@ pub fn tests() -> TestSuite {
       |> should
       |> have_problems([
         create_expected_problem(
-          at: "    fun() -> 1",
+          at: "fun() -> 1",
           message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
         ),
       ])

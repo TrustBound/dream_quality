@@ -399,3 +399,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ebin`, `gen`, `deps`, `node_modules` and `.git`, at any depth, except
   under `src`, `test` and `dev` beside a `gleam.toml`. No walk follows a
   link to a folder.
+- `create_text_span_finding` reports bytes of a text file, so the report
+  shows the column. `Erlang.NoAnonymousFun` reports at the column of
+  `fun`, and says when the function has a name.

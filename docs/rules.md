@@ -2118,12 +2118,12 @@ format_label(Id) ->
 
 ```text
 Erlang.NoAnonymousFun, 1 error
-src/shop_ffi.erl:12:1: [Erlang.NoAnonymousFun] this is an anonymous function: write a named function, and pass it with fun name/arity
+src/shop_ffi.erl:12:15: [Erlang.NoAnonymousFun] this is an anonymous function: write a named function, and pass it with fun name/arity
 
 1 problem.
 ```
 
-The rule reads each `.erl` file of the package. It reports `fun` with `(` after it, and `fun` with a variable and `(` after it, as in `fun Loop(N) -> ... end`: a function with a name for itself is anonymous too. A reference to a named function, as `fun format_label/1`, `fun lists:map/2` or `fun M:F/A`, is correct. Text in a comment, a string, a quoted atom or a character, as `$(`, is no code. The rule skips each attribute, as `-spec`, `-type` and `-record`, because a type of a function, as `fun((A) -> B)`, is there. So a macro of `-define` that holds an anonymous function gets no report. The rule also stops at the first sigil, as `~"..."`, or triple-quoted string of a file, because their text can hold any character.
+The rule reads each `.erl` file of the package. It reports `fun` with `(` after it, and `fun` with a variable and `(` after it, as in `fun Loop(N) -> ... end`: a function with a name for itself is anonymous too. The report is at the column of `fun`, and its message says when the function has a name. A reference to a named function, as `fun format_label/1`, `fun lists:map/2` or `fun M:F/A`, is correct. Text in a comment, a string, a quoted atom or a character, as `$(`, is no code. The rule skips each attribute, as `-spec`, `-type` and `-record`, because a type of a function, as `fun((A) -> B)`, is there. So a macro of `-define` that holds an anonymous function gets no report. The rule also stops at the first sigil, as `~"..."`, or triple-quoted string of a file, because their text can hold any character.
 
 ## Modules.HiddenOutsideInternal
 

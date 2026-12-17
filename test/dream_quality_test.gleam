@@ -59,6 +59,7 @@ import dream_quality/standards_document_test
 import dream_quality/standards_test
 import dream_quality/text_exceptions_test
 import dream_quality/text_rule_test
+import dream_quality/text_span_finding_test
 import dream_test/coverage.{
   exclude_with_reason, json_path, minimum_percent, show_missing,
 }
@@ -102,6 +103,7 @@ pub fn main() {
     imports_test.tests(),
     local_time_test.tests(),
     skipped_folders_test.tests(),
+    text_span_finding_test.tests(),
     init_test.tests(),
     exceptions_test.tests(),
     git_test.tests(),

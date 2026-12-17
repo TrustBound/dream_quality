@@ -3,14 +3,18 @@
 //// quoted atom and a character become one mark each, so that no text in
 //// them looks like code.
 
+import dream_quality/internal/syntax/byte.{
+  count_line_breaks, get_utf8_byte_count,
+}
 import gleam/list.{reverse}
 import gleam/order.{Gt}
 import gleam/string.{compare, contains, to_graphemes}
 
-/// One token of an Erlang file, with its line.
+/// One token of an Erlang file, with its line. A word also has the byte
+/// where it starts.
 pub type Token {
   /// An atom, a variable, a keyword or a number, as `fun` or `Loop`.
-  Word(text: String, line: Int)
+  Word(text: String, line: Int, start: Int)
   /// Any other sign, as `(` or `-`. A string, a quoted atom and a character
   /// are the mark `quoted`.
   Mark(text: String, line: Int)
@@ -18,10 +22,10 @@ pub type Token {
   End
 }
 
-/// What the reader has read so far: the line that it is on, and the
-/// tokens in reverse.
+/// What the reader has read so far: the line that it is on, the byte that
+/// it is at, and the tokens in reverse.
 type Reader {
-  Reader(line: Int, tokens: List(Token))
+  Reader(line: Int, offset: Int, tokens: List(Token))
 }
 
 /// The characters of an atom, a variable or a number. A code point above
@@ -40,7 +44,7 @@ const space_characters =
 /// triple-quoted string, the tokens stop, because their text can hold any
 /// character.
 pub fn tokenize_erlang(source: String) -> List(Token) {
-  read_tokens(to_graphemes(source), Reader(line: 1, tokens: []))
+  read_tokens(to_graphemes(source), Reader(line: 1, offset: 0, tokens: []))
 }
 
 /// Splits the tokens into forms, at each `End`.
@@ -69,13 +73,14 @@ fn read_tokens(characters: List(String), reader: Reader) -> List(Token) {
     [] -> reverse(reader.tokens)
     ["\"", "\"", "\"", ..] -> reverse(reader.tokens)
     ["~", ..] -> reverse(reader.tokens)
-    ["%", ..rest] -> skip_comment(rest, reader)
-    ["\"", ..rest] -> skip_quoted(rest, reader, quote: "\"")
-    ["'", ..rest] -> skip_quoted(rest, reader, quote: "'")
+    ["%", ..rest] -> skip_comment(rest, move(reader, "%"))
+    ["\"", ..rest] -> skip_quoted(rest, move(reader, "\""), quote: "\"")
+    ["'", ..rest] -> skip_quoted(rest, move(reader, "'"), quote: "'")
     ["$", "\\", character, ..rest] ->
-      read_tokens(rest, add_quoted(reader, character))
-    ["$", character, ..rest] -> read_tokens(rest, add_quoted(reader, character))
-    [".", ..rest] -> read_dot(rest, reader)
+      read_tokens(rest, add_quoted(move(reader, "$\\"), character))
+    ["$", character, ..rest] ->
+      read_tokens(rest, add_quoted(move(reader, "$"), character))
+    [".", ..rest] -> read_dot(rest, move(reader, "."))
     [character, ..rest] -> read_character(rest, reader, character:)
   }
 }
@@ -83,18 +88,21 @@ fn read_tokens(characters: List(String), reader: Reader) -> List(Token) {
 /// Adds the mark of a character, and moves on a line when the character is
 /// a line end.
 fn add_quoted(reader: Reader, character: String) -> Reader {
-  Reader(line: reader.line + count_lines(character), tokens: [
-    Mark("quoted", reader.line),
-    ..reader.tokens
-  ])
+  move(add_token(reader, Mark("quoted", reader.line)), character)
 }
 
 fn add_token(reader: Reader, token: Token) -> Reader {
   Reader(..reader, tokens: [token, ..reader.tokens])
 }
 
-fn move_lines(reader: Reader, character: String) -> Reader {
-  Reader(..reader, line: reader.line + count_lines(character))
+/// Moves the reader past the characters: to the next line at a line end,
+/// and on by their bytes.
+fn move(reader: Reader, characters: String) -> Reader {
+  Reader(
+    ..reader,
+    line: reader.line + count_lines(characters),
+    offset: reader.offset + get_utf8_byte_count(characters),
+  )
 }
 
 /// A `.` ends a form when white space, a comment or the end of the file
@@ -123,37 +131,46 @@ fn read_character(
   character character: String,
 ) -> List(Token) {
   case is_space(character), is_word_character(character) {
-    True, _ -> read_tokens(rest, move_lines(reader, character))
-    False, True -> read_word(rest, reader, word: character)
+    True, _ -> read_tokens(rest, move(reader, character))
+    False, True ->
+      read_word(
+        rest,
+        move(reader, character),
+        word: Word(character, reader.line, reader.offset),
+      )
     False, False ->
-      read_tokens(rest, add_token(reader, Mark(character, reader.line)))
+      read_tokens(
+        rest,
+        move(add_token(reader, Mark(character, reader.line)), character),
+      )
   }
 }
 
 fn read_word(
   characters: List(String),
   reader: Reader,
-  word word: String,
+  word word: Token,
 ) -> List(Token) {
   case characters {
     [character, ..rest] -> read_word_character(rest, reader, word:, character:)
-    [] -> reverse([Word(word, reader.line), ..reader.tokens])
+    [] -> reverse([word, ..reader.tokens])
   }
 }
 
 fn read_word_character(
   rest: List(String),
   reader: Reader,
-  word word: String,
+  word word: Token,
   character character: String,
 ) -> List(Token) {
-  case is_word_character(character) {
-    True -> read_word(rest, reader, word: word <> character)
-    False ->
-      read_tokens(
-        [character, ..rest],
-        add_token(reader, Word(word, reader.line)),
+  case is_word_character(character), word {
+    True, Word(text, line, start) ->
+      read_word(
+        rest,
+        move(reader, character),
+        word: Word(text <> character, line, start),
       )
+    _, _ -> read_tokens([character, ..rest], add_token(reader, word))
   }
 }
 
@@ -161,7 +178,7 @@ fn skip_comment(characters: List(String), reader: Reader) -> List(Token) {
   case characters {
     [] -> reverse(reader.tokens)
     ["\n", ..] | ["\r\n", ..] -> read_tokens(characters, reader)
-    [_, ..rest] -> skip_comment(rest, reader)
+    [character, ..rest] -> skip_comment(rest, move(reader, character))
   }
 }
 
@@ -175,19 +192,18 @@ fn skip_quoted(
   case characters {
     [] -> reverse(reader.tokens)
     ["\\", character, ..rest] ->
-      skip_quoted(rest, move_lines(reader, character), quote:)
+      skip_quoted(rest, move(reader, "\\" <> character), quote:)
     [character, ..rest] if character == quote ->
-      read_tokens(rest, add_token(reader, Mark("quoted", reader.line)))
-    [character, ..rest] ->
-      skip_quoted(rest, move_lines(reader, character), quote:)
+      read_tokens(
+        rest,
+        move(add_token(reader, Mark("quoted", reader.line)), character),
+      )
+    [character, ..rest] -> skip_quoted(rest, move(reader, character), quote:)
   }
 }
 
-fn count_lines(character: String) -> Int {
-  case character {
-    "\n" | "\r\n" -> 1
-    _ -> 0
-  }
+fn count_lines(characters: String) -> Int {
+  count_line_breaks(characters)
 }
 
 fn is_space(character: String) -> Bool {

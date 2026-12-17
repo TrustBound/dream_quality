@@ -3,13 +3,22 @@
 
 import dream_quality.{
   type Finding, type Rule, type Settings, type TextFile, type Texts, OnTexts,
-  create_rule, create_text_finding, get_text, get_text_files,
+  create_rule, create_text_span_finding, get_text, get_text_files,
 }
 import dream_quality/internal/syntax/erlang_tokens.{
   type Token, Mark, Word, get_form_starts, tokenize_erlang,
 }
+import glance.{Span}
 import gleam/list.{any, filter_map, flat_map, reverse}
 import gleam/string.{starts_with}
+
+/// The message for `fun(X) -> ... end`.
+const anonymous_message =
+  "this is an anonymous function: write a named function, and pass it with fun name/arity"
+
+/// The message for `fun Loop(X) -> ... end`.
+const named_message =
+  "this is an anonymous function with a name: write a named function, and pass it with fun name/arity"
 
 /// The first letters of an Erlang variable that the rule knows. A variable
 /// can also start with a capital outside ASCII, and then the rule misses it.
@@ -90,9 +99,10 @@ fn create_fun_finding(
   tokens: List(Token),
 ) -> Result(Finding, Nil) {
   case tokens {
-    [Word("fun", line), Mark("(", _), ..] -> Ok(create_finding(file, line))
-    [Word("fun", line), Word(name, _), Mark("(", _), ..] ->
-      create_named_finding(file, line:, name:)
+    [Word("fun", _, start), Mark("(", _), ..] ->
+      Ok(create_finding(file, start:, message: anonymous_message))
+    [Word("fun", _, start), Word(name, _, _), Mark("(", _), ..] ->
+      create_named_finding(file, start:, name:)
     _ -> Error(Nil)
   }
 }
@@ -101,11 +111,11 @@ fn create_fun_finding(
 /// `fun Loop(X) -> ... end`. A variable starts with a capital or `_`.
 fn create_named_finding(
   file: TextFile,
-  line line: Int,
+  start start: Int,
   name name: String,
 ) -> Result(Finding, Nil) {
   case is_variable(name) {
-    True -> Ok(create_finding(file, line))
+    True -> Ok(create_finding(file, start:, message: named_message))
     False -> Error(Nil)
   }
 }
@@ -114,10 +124,10 @@ fn is_variable(name: String) -> Bool {
   any(capitals, starts_with(name, _))
 }
 
-fn create_finding(file: TextFile, line: Int) -> Finding {
-  create_text_finding(
-    file,
-    line:,
-    message: "this is an anonymous function: write a named function, and pass it with fun name/arity",
-  )
+fn create_finding(
+  file: TextFile,
+  start start: Int,
+  message message: String,
+) -> Finding {
+  create_text_span_finding(file, at: Span(start:, end: start + 3), message:)
 }

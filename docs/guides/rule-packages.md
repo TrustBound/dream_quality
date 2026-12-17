@@ -124,7 +124,7 @@ pub fn describe_package() -> String {
 
 A rule of your package can read a file that is not Gleam, such as `gleam.toml`, `README.md` or `LICENCE`. Give it the check `OnTexts`, with the paths of the files from the root of the package. A path can be a pattern: `*` stands for one part of a name, and `**` for any number of folders, also none. So `docs/**/*.md` names each Markdown file under `docs`. A pattern never names a Gleam module.
 
-The rule gets the files in a `Texts`. `get_text_files` gives the files that the paths name. Each file is a `TextFile`: read its path with `get_text_path` and its text with `get_text`. Report a line with `create_text_finding`.
+The rule gets the files in a `Texts`. `get_text_files` gives the files that the paths name. Each file is a `TextFile`: read its path with `get_text_path` and its text with `get_text`. Report a line with `create_text_finding`, and bytes of a line, such as one word, with `create_text_span_finding`: the report then shows the column.
 
 ### A rule that reads LICENCE <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 

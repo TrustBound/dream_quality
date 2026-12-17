@@ -2869,6 +2869,71 @@ pub fn create_text_finding(
   Finding(path: file.path, place: AtLine(line), message:, fixes: [])
 }
 
+/// Makes a finding at bytes of a text file, such as one word of a line.
+///
+/// Returns the finding. The span counts the bytes from the start of the
+/// text, and the report shows the line and the column of its first byte.
+/// Use `create_text_finding` for a whole line.
+///
+/// ### Report each TODO at its column <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/todo_text_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Finding, type Rule, type Settings, type TextFile, type Texts, OnTexts,
+///   create_rule, create_text_span_finding, get_text, get_text_files,
+/// }
+/// import glance.{Span}
+/// import gleam/bit_array.{byte_size, from_string}
+/// import gleam/list.{flat_map, map}
+/// import gleam/string.{split}
+///
+/// /// Reports each TODO of README.md at its line and column.
+/// pub fn no_todo_in_readme() -> Rule {
+///   create_rule(
+///     name: "Docs.NoTodo",
+///     description: "README.md has no TODO.",
+///     check: OnTexts(paths: ["README.md"], find: find_todos),
+///   )
+/// }
+///
+/// fn find_todos(texts: Texts, _settings: Settings) -> List(Finding) {
+///   flat_map(get_text_files(texts), find_file_todos)
+/// }
+///
+/// fn find_file_todos(file: TextFile) -> List(Finding) {
+///   get_text(file)
+///   |> split("TODO")
+///   |> get_todo_starts(offset: 0)
+///   |> map(create_todo_finding(file, _))
+/// }
+///
+/// /// The byte of each TODO: the end of each part of the text before it.
+/// fn get_todo_starts(parts: List(String), offset offset: Int) -> List(Int) {
+///   case parts {
+///     [] | [_] -> []
+///     [part, ..rest] -> {
+///       let start = offset + byte_size(from_string(part))
+///       [start, ..get_todo_starts(rest, offset: start + 4)]
+///     }
+///   }
+/// }
+///
+/// fn create_todo_finding(file: TextFile, start: Int) -> Finding {
+///   create_text_span_finding(
+///     file,
+///     at: Span(start:, end: start + 4),
+///     message: "this is a TODO: make it an issue, and remove it",
+///   )
+/// }
+/// ```
+pub fn create_text_span_finding(
+  file: TextFile,
+  at span: Span,
+  message message: String,
+) -> Finding {
+  Finding(path: file.path, place: AtSpan(span), message:, fixes: [])
+}
+
 /// Gets the text files that the paths of the rule name, in the order of
 /// their paths.
 ///
