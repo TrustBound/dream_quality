@@ -1,16 +1,16 @@
 # Changelog
 
-All notable changes to `dream_quality` will be documented in this file.
+This file records each notable change to Dream Quality.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.1.0] - Unreleased
 
 ### Added
 - The engine: `Rule`, `Finding`, `Offense` and `ModuleSnapshot`, with
-  `run_rules`, `run_rules_on_file` and `run_rules_on_file_at`. A snapshot's
-  `name` is the module name as an `import` writes it, and its kind is
+  `run_rules`, `run_rules_on_file` and `run_rules_on_file_at`. The
+  `name` of a snapshot is the module name as an `import` writes it, and its kind is
   `Source`, `Test` or `Dev`, from the first `src`, `test` or `dev` folder.
   `Rule` is opaque: `create_rule` makes one, and `set_severity`, `set_scope`,
   `set_allowed_scopes`, `set_include` and `set_exclude` change it.
@@ -22,21 +22,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--explain` and the JSON form show the value that the check uses.
   `create_int_setting` describes a setting: its name, description, default
   and least value.
-- Rule scope: a rule's `scope` is `EachFile` or `AllFiles`, and its check
-  gets `Files`, the files of one call, and the rule's `Settings`, and returns `FileFinding`s that name
+- Rule scope: the `scope` of a rule is `EachFile` or `AllFiles`, and its check
+  gets `Files`, the files of one call, and the `Settings` of the rule, and returns `FileFinding`s that name
   their `File`. `get_file_findings` runs a check of one snapshot on each
   file. `run_rules_on_package` reads and parses every file first, then runs
   the rules. A file that cannot be read or parsed stops the `AllFiles`
   rules.
 - The command reads the whole package when an `AllFiles` rule is on, so the
-  paths of a run choose only where offenses are reported. The run's
-  `exclude` takes files out of the package; a rule's `exclude` only stops
+  paths of a run choose only where the run reports offenses. The `exclude`
+  of the run takes files out of the package. The `exclude` of a rule only stops
   the rule reporting in those files.
 - `dream_quality/standards`: the settings of a whole run as a Gleam value,
   `Standards`, with `create_standards`, `set_paths`, `set_exclude` and
-  `set_warn_fails`. `cli.run_command(standards)` is the whole command for a
-  package's own module; `cli.run_with` is the same run as a function.
-  `standards.add_rule` adds a rule and keeps every rule that is there;
+  `set_warn_fails`. `cli.run_command(standards)` is the whole command for the
+  own module of a package. `cli.run_with` is the same run as a function.
+  `standards.add_rule` adds a rule and keeps every rule that is there.
   `standards.set_rule` replaces the rule with the same name, and stops the
   run with exit code 2 when there is none.
 - `validate_rules`: two rules with the same name, an empty name or one

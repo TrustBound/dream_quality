@@ -1,6 +1,6 @@
 name = "dream_quality"
 version = "0.1.0"
-description = "A Gleam linter for any team's coding standards, written as rules in Gleam. Ships with rules from the Dream standards."
+description = "Your team's coding standards, checked by machine."
 licences = ["MIT"]
 repository = { type = "github", user = "TrustBound", repo = "dream_quality" }
 # The modules that are not part of the public API live under
@@ -25,6 +25,7 @@ dream_snippets = ">= 1.0.0 and < 2.0.0"
 [documentation]
 pages = [
   { title = "Rules", path = "rules.html", source = "./docs/guides/rules.md" },
+  { title = "Writing rules", path = "writing-rules.html", source = "./docs/guides/writing-rules.md" },
   { title = "Configuration", path = "configuration.html", source = "./docs/guides/configuration.md" },
   { title = "Suppressions", path = "suppressions.html", source = "./docs/guides/suppressions.md" },
 ]

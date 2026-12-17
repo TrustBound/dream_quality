@@ -1,6 +1,25 @@
 # Suppressions
 
-A `nolint` comment turns off one rule on one line of code. Each one needs a reason after `--`:
+One function breaks a rule for a good reason, and the rest of the file must still follow it. This guide turns off one rule on one line, writes down the reason, and shows how the tool keeps each suppression honest.
+
+## Contents
+
+- [Turn off one rule on one line](#turn-off-one-rule-on-one-line)
+- [What a comment covers](#what-a-comment-covers)
+- [When a suppression is an offense](#when-a-suppression-is-an-offense)
+- [Common pitfalls](#common-pitfalls)
+- [Where to go next](#where-to-go-next)
+
+## Turn off one rule on one line
+
+You have a `case` inside another `case` that reads best as one table, and `Lint.NoNestedCase` reports it.
+
+1. Find the line where the offense starts. The report gives it as `path:line:column`. For a nested case, it is the line of the inner `case`.
+2. Put `// nolint:Lint.NoNestedCase -- reason` on its own line directly above that line. Write a reason that a reviewer can check.
+3. Run the rules again. The offense is gone, and the other rules still check the line.
+4. When the code changes and the rule finds nothing on the line, the run reports the suppression as stale. Remove it.
+
+This file shows two suppressions. The tests lint it and find no offense.
 
 ### Two suppressions <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/suppressed.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -31,8 +50,6 @@ pub fn get_count(text: String) -> Int {
 }
 ```
 
-The tests lint this file and find no offense.
-
 ## What a comment covers
 
 - A comment on its own line covers the next line of code. Blank lines, other comments and doc comments in between are skipped.
@@ -52,4 +69,19 @@ These are offenses under the rule name `nolint`:
 - A missing reason after `--`.
 - A second suppression for the same rule on the same covered line.
 
-A suppression for a rule that did not run on the file, because the rule is off, is not in the run, or skips the file, is left alone.
+A suppression for a rule that did not run on the file is left alone. That is a rule that is off, that is not in the run, or that skips the file.
+
+## Common pitfalls
+
+- **The comment is on the wrong line.** For a nested case, the comment goes above the inner `case`, not above the outer one.
+- **The reason is missing.** `// nolint:Lint.NoNestedCase` with no `--` and reason is an offense of its own.
+- **The colon is missing.** `// nolint Lint.NoNestedCase` is not a suppression, so the offense stays.
+- **The comment is a doc comment.** A `///` comment never suppresses anything. Use `//`.
+- **The rule name has a typo.** An unknown rule name is an offense. Copy the name from the report.
+- **The suppression is for a second copy of a rule.** It names one copy, and the other copy still reports.
+
+## Where to go next
+
+- [Rules](rules.md): what each rule reports, so that you can fix the code instead.
+- [Configuration and the command line](configuration.md): turn a rule off for a whole folder, or make it a warning.
+- [Writing rules](writing-rules.md): your own rules get the same suppressions.

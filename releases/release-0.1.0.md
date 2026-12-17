@@ -2,15 +2,16 @@
 
 **Release Date:** Unreleased
 
-This is the first release of Dream Quality, a linter for Gleam that checks any team's coding standards. It parses Gleam source, runs the rules you give it, starting with rules from the Dream coding standards, and reports each offense with its file, line, column, rule and severity.
+This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team, and it comes with rules from the Dream standards. It reports each offense with its file, line, column, rule and severity.
 
 ## Key Highlights
 
 - **Four rules from the Dream standards**: `Lint.NoNestedCase`, `Lint.NoErrorDiscard` and `Naming.NoModulePrefix` by default, and `Functions.FewParameters` for a package to add
-- **Rules as Gleam values**: a value and a check, run with the same engine as the built-in rules
-- **Each file, or all files together**: a rule's scope says whether its check gets one file at a time or every file of the package, and the paths of a run choose only where offenses are reported
+- **Only certain reports**: a rule claims less when correct code could get a report
+- **Rules as Gleam values**: a rule of your own runs with the same engine as the built-in rules
+- **Each file, or all files together**: the scope of a rule says whether its check gets one file at a time or every file of the package
 - **Your rules, the same as ours**: `cli.run_command(standards)` in a module of your own gives your rules the whole command
-- **Settings in Gleam**: a rule's settings are the labelled arguments of its function, such as `no_nested_case(max_depth: 2)`, so a typo does not compile; the paths, excludes and `warn_fails` of a run are Gleam values too
+- **Settings in Gleam**: the settings of a rule are the labelled arguments of its function, such as `no_nested_case(max_depth: 2)`, so a typo does not compile
 - **Suppressions with a reason**: `// nolint:Rule -- reason`, where a stale, unknown or duplicate suppression is an offense of its own
 - **Text or JSON output**, with exit codes for CI, and `--explain` for each rule
 
@@ -40,25 +41,39 @@ fn get_rule(offense: Offense) -> String {
 }
 ```
 
-`run_rules_on_file` reads the file, parses it, runs the rules you give it, such as `default_rules()`, and applies the `nolint` comments. `run_rules_on_file_at` reads one path and reports another.
+`run_rules_on_file` reads the file, parses it, runs the rules that you give it, such as `default_rules()`, and applies the `nolint` comments. `run_rules_on_file_at` reads one path and reports another.
 
 ### The library
 
-- `dream_quality`: the opaque `Rule` with `create_rule`, `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`, `set_exclude`, `set_name`, `set_int` and the `get_` functions; `IntSetting`, `create_int_setting`, `Settings`, `get_int` and `SettingValue`; `Scope` (`EachFile` or `AllFiles`), `Files`, `File`, `Finding`, `FileFinding`, `Offense`, `ModuleSnapshot`, `get_files`, `get_snapshot`, `get_file_findings`; the five rules and `default_rules`; `RuleProblem` and `validate_rules`; `ModuleKind` (`Source`, `Test` or `Dev`); `run_rules`, `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile` and `FileOutcome`, and `byte_to_position`
+- `dream_quality`: the opaque `Rule` with `create_rule`, `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`, `set_exclude`, `set_name`, `set_int` and the `get_` functions
+- `dream_quality`: `IntSetting`, `create_int_setting`, `Settings`, `get_int` and `SettingValue`
+- `dream_quality`: `Scope` (`EachFile` or `AllFiles`), `Files`, `File`, `Finding`, `FileFinding`, `Offense`, `ModuleSnapshot`, `get_files`, `get_snapshot` and `get_file_findings`
+- `dream_quality`: the four rules and `default_rules`, `RuleProblem` and `validate_rules`, and `ModuleKind` (`Source`, `Test` or `Dev`)
+- `dream_quality`: `run_rules`, `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile` and `FileOutcome`, and `byte_to_position`
 - `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `validate_standards` and the `get_` functions
 - `dream_quality/severity`: `Error`, `Warn` and `Off`
-- `dream_quality/cli`: `run`, the command line as a function that returns the exit code and the output; `run_with`, the same with the standards you give it; and `run_command`, the whole command for your own module
-- Every failure is a `dream_errors.Error(StandardsError)`, with `FileUnreadable` or `SourceUnparseable` as its cause
+- `dream_quality/cli`: `run`, the command line as a function that returns the exit code and the output; `run_with`, the same with the standards that you give it; and `run_command`, the whole command for your own module
+- Each failure is a `dream_errors.Error(StandardsError)`, with `FileUnreadable` or `SourceUnparseable` as its cause
+
+## Known Limits
+
+- Dream Quality runs on Erlang only.
+- `Lint.NoErrorDiscard` does not report a dropped reason in a `case` on a name, because the name can keep the reason.
+- `Naming.NoModulePrefix` does not report a name with `_to_`, because it cannot see whether the first argument has the type of the module.
 
 ## Testing
 
-- 331 tests, 0 failed, 100% line coverage of `src`. Mode: one `gleam test` with line coverage on. Gleam 1.19.2
+- 379 tests, 0 failed, 100% line coverage of `src` (814 of 814 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
-- A corpus of the examples in the Dream standards checks that each rule flags the bad examples and accepts the good ones
-- The tool runs on its own code with every rule on, and finds no offense
-- The tests also run each code block of the README and the guides
+- A corpus of the examples in the Dream standards checks that each rule reports the bad examples and accepts the good ones
+- Dream Quality runs on its own code with every rule on, and finds no offense
+- The tests also run each code block of the README, the guides and the doc comments
 
-## Installing
+## Upgrading
+
+### Migration Guide
+
+This is the first release, so there is nothing to migrate. Add Dream Quality to a package as a dev dependency:
 
 ```sh
 gleam add --dev dream_quality
@@ -69,6 +84,7 @@ gleam add --dev dream_quality
 - [dream_quality](https://hexdocs.pm/dream_quality) - v0.1.0
 - [README](https://github.com/TrustBound/dream_quality/blob/main/README.md)
 - [Rules](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/rules.md)
+- [Writing rules](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/writing-rules.md)
 - [Configuration and the command line](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/configuration.md)
 - [Suppressions](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/suppressions.md)
 - [Changelog](https://github.com/TrustBound/dream_quality/blob/main/CHANGELOG.md)

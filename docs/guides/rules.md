@@ -1,17 +1,71 @@
 # Rules
 
+Your package has code that breaks the Dream standards, and you want to find it before a review does. This guide runs the built-in rules on one file, reads each report, and fixes the code. Then it shows each rule: the code that gets a report, the code that passes, and the settings.
+
+## Contents
+
+- [Find and fix the offenses in a file](#find-and-fix-the-offenses-in-a-file)
+- [The four rules](#the-four-rules)
+- [Lint.NoNestedCase](#lintnonestedcase)
+- [Lint.NoErrorDiscard](#lintnoerrordiscard)
+- [Naming.NoModulePrefix](#namingnomoduleprefix)
+- [Functions.FewParameters](#functionsfewparameters)
+- [Common pitfalls](#common-pitfalls)
+- [Where to go next](#where-to-go-next)
+
+## Find and fix the offenses in a file
+
+You have a module, `src/app.gleam`, with a `case` inside another `case`. You want a list of what is wrong with it.
+
+1. Add Dream Quality as a dev dependency, as the [installation steps of the README](https://github.com/TrustBound/dream_quality#installation) show.
+2. Copy this function into a test or a dev module. It runs the default rules on one file and returns the rule of each offense.
+
+### Run the default rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_errors.{type Error}
+import dream_quality.{
+  type Offense, type StandardsError, default_rules, run_rules_on_file,
+}
+import gleam/list
+import gleam/result
+
+/// Runs the default rules over one file and returns the rule of each
+/// offense, in the order of the file.
+pub fn get_rule_names_in_file(
+  path: String,
+) -> Result(List(String), Error(StandardsError)) {
+  use report <- result.map(run_rules_on_file(path, default_rules()))
+  list.map(report.offenses, get_rule)
+}
+
+fn get_rule(offense: Offense) -> String {
+  offense.rule
+}
+```
+
+3. Call `get_rule_names_in_file("src/app.gleam")`. For a file with one nested case, it returns `Ok(["Lint.NoNestedCase"])`.
+4. Find each rule in the sections below. Change the code as the example that passes shows.
+5. Call the function again. When it returns `Ok([])`, the file follows the default rules.
+
+`run_rules_on_file` reads the file, parses it, runs the rules that you give it, and applies the `nolint` comments of the file. The rules are all its settings: it reads no other file. An error is a `dream_errors.Error(StandardsError)`, with `FileUnreadable` or `SourceUnparseable` as its cause.
+
+To check the whole package from the command line, run `gleam run -m dream_quality`. The [configuration guide](configuration.md) shows the command and its output.
+
+## The four rules
+
 Dream Quality has four rules. Each rule checks one part of the [Dream coding standards](https://github.com/TrustBound/dream/tree/main/docs). The first three are in `default_rules()`, on at error severity. The fourth has a number that each team picks, so a package adds it to its [standards](configuration.md). The standards can also make any rule a warning, turn it off, or change its settings.
 
-| Rule | Settings | What it flags |
+| Rule | Settings | What it reports |
 | --- | --- | --- |
 | `Lint.NoNestedCase` | `max_depth`, default 1 | A `case` more than `max_depth` levels deep |
 | `Lint.NoErrorDiscard` | | A pattern that drops the reason of an `Error`, in a `case` directly on a call |
 | `Naming.NoModulePrefix` | | A public function whose name starts with the module name and has no `_to_` |
 | `Functions.FewParameters` | `max_unlabelled`, not in the defaults | A function with more than `max_unlabelled` parameters without a label |
 
-The examples below are files that the tests lint. The tests check that each rule flags the first function of its example and nothing else.
+A rule reports only what it can know for certain. When correct code could get a report, the rule claims less.
 
-A rule reports only what it can know for certain. If correct code could get a report, the rule claims less.
+The examples below are files that the tests lint. The tests check that each rule reports the first function of its example and nothing else.
 
 ## Lint.NoNestedCase
 
@@ -48,7 +102,7 @@ fn format_body(body: String) -> String {
 
 The offense is on the inner `case`. A helper with a name says what the inner choice is about, and each function stays one table of clauses.
 
-`no_nested_case(max_depth: 2)` allows one `case` inside another and flags the third level. A `case` in the subject of another `case` counts as one level down, the same as one in a clause. The least value is 1.
+`no_nested_case(max_depth: 2)` allows one `case` inside another and reports the third level. A `case` in the subject of another `case` counts as one level down, the same as one in a clause. The least value is 1.
 
 ## Lint.NoErrorDiscard
 
@@ -118,7 +172,7 @@ The rule looks only at a `case` directly on a function call, also through a pipe
 
 A `case` on a name gets no report, because the name can still hold the reason. To handle the reason first, put the `Result` in a name, as `parse_port_after_log` does. When the error type is `Nil`, as with `int.parse`, write `Error(Nil)`.
 
-A module that declares or imports its own `Error` or `Ok` constructor gets no report for that constructor, because the pattern may not be a `Result`.
+A module that declares or imports its own `Error` or `Ok` constructor gets no report for that constructor, because the pattern can be something other than a `Result`.
 
 ## Naming.NoModulePrefix
 
@@ -154,9 +208,9 @@ fn int_to_string(size: Int) -> String {
 }
 ```
 
-The module is the namespace: a caller writes `pool.get_size(pool)`, so `pool_size` says pool twice. The rule checks only public functions, and only the last segment of the module path (`app/pool` is `pool`). It skips external functions and test modules. A name with `_to_` gets no report, because it can be a conversion from the module's own type, such as `pool_to_string(pool: Pool)`. The rule cannot see whether the first argument has that type, so it claims less.
+The module is the namespace. A caller writes `pool.get_size(pool)`, so `pool_size` says pool twice. The rule checks only public functions in `src`, and only the last part of the module path (`app/pool` is `pool`). It skips external functions and test modules.
 
-When the module name is a verb, such as `format`, the function `format_price` gets a report. Name the module after its subject instead, such as `price`.
+A name with `_to_` gets no report, because it can be a conversion from the type of the module, such as `pool_to_string(pool: Pool)`. The rule cannot see whether the first argument has that type, so it claims less.
 
 ## Functions.FewParameters
 
@@ -186,190 +240,21 @@ fn count(jobs: List(String)) -> Int {
 }
 ```
 
-The offense is on the function. Two values of the same type can swap at the call and the code still compiles; a label says what each one is. The rule counts the parameters without a label of every top-level function, public or private, and flags a function with more than `max_unlabelled` of them. `few_parameters(max_unlabelled: 0)` asks for a label on every parameter. The least value is 0.
+The offense is on the function. Two values of the same type can swap at the call, and the code still compiles. A label says what each value is. The rule counts the parameters without a label of every top-level function, public or private. It reports a function with more than `max_unlabelled` of them. `few_parameters(max_unlabelled: 0)` asks for a label on every parameter. The least value is 0.
 
-## Run the default rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+The rule is not in `default_rules()`. Add it to your standards with `add_rule(few_parameters(max_unlabelled: 2))`.
 
-```gleam
-import dream_errors.{type Error}
-import dream_quality.{
-  type Offense, type StandardsError, default_rules, run_rules_on_file,
-}
-import gleam/list
-import gleam/result
+## Common pitfalls
 
-/// Runs the default rules over one file and returns the rule of each
-/// offense, in the order of the file.
-pub fn get_rule_names_in_file(
-  path: String,
-) -> Result(List(String), Error(StandardsError)) {
-  use report <- result.map(run_rules_on_file(path, default_rules()))
-  list.map(report.offenses, get_rule)
-}
+- **A dropped reason in a `case` on a name gets no report.** The name can keep the reason, so the rule cannot be sure. Look for these in a review.
+- **A name with `_to_` gets no report.** The rule cannot see the type of the first argument. `pool_to_hidden` in module `pool` passes, also when it is not a conversion.
+- **A module named after a verb gets many reports.** In a module `format`, the function `format_price` gets a report. Name the module after its subject instead, such as `price`.
+- **`run_rules_on_file` does not read your standards.** It runs only the rules that you give it, with their settings. The command line reads your standards module.
+- **A file that does not parse gives an error, not an offense.** Fix the syntax first. The error names the line and the column where the parser stopped.
+- **An exclude hides the offense from everybody.** For one exception, use a `nolint` comment with a reason, as the [suppressions guide](suppressions.md) shows.
 
-fn get_rule(offense: Offense) -> String {
-  offense.rule
-}
-```
+## Where to go next
 
-`run_rules_on_file` reads the file, parses it, runs the rules you give it, and applies the `nolint` comments of the file. The rules are all its settings: it reads no other file. An error is a `dream_errors.Error(StandardsError)`, with `FileUnreadable` or `SourceUnparseable` as its cause.
-
-## Write a rule of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/custom_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
-import dream_quality.{
-  type FileFinding, type Files, type Finding, type IntSetting,
-  type ModuleSnapshot, type Rule, type Settings, Finding, create_int_setting,
-  create_rule, get_file_findings, get_int, set_int, set_severity,
-}
-import dream_quality/severity.{Warn}
-import glance.{type Definition, type Function, Definition, Public}
-import gleam/list
-import gleam/string
-
-/// A rule of your own, with a setting: a public function name has at most
-/// `max_length` characters. The setting is a labelled argument, and the
-/// check reads the same value back.
-pub fn long_function_name(max_length max_length: Int) -> Rule {
-  create_rule(
-    name: "Team.LongFunctionName",
-    description: "A public function name is short enough to read at a glance.",
-    standards_url: "https://example.com/standards#long-function-name",
-    check: get_long_name_findings,
-  )
-  |> set_int(max_length_setting(), max_length)
-  |> set_severity(Warn)
-}
-
-fn max_length_setting() -> IntSetting {
-  create_int_setting(
-    name: "max_length",
-    description: "The most characters in a public function name.",
-    default: 30,
-    minimum: 1,
-  )
-}
-
-fn get_long_name_findings(
-  files: Files,
-  settings: Settings,
-) -> List(FileFinding) {
-  let max_length = get_int(settings, max_length_setting())
-  get_file_findings(files, get_long_names_in_module(_, max_length))
-}
-
-fn get_long_names_in_module(
-  snapshot: ModuleSnapshot,
-  max_length: Int,
-) -> List(Finding) {
-  list.filter_map(snapshot.ast.functions, get_long_name_finding(_, max_length))
-}
-
-fn get_long_name_finding(
-  definition: Definition(Function),
-  max_length: Int,
-) -> Result(Finding, Nil) {
-  let Definition(definition: function, ..) = definition
-  case function.publicity, string.length(function.name) > max_length {
-    Public, True -> Ok(Finding(function.location, "shorten the function name"))
-    _, _ -> Error(Nil)
-  }
-}
-```
-
-`create_rule` makes a rule from its name in the form `Department.Name`, a description, the link to the standard it checks, and its check. It starts at error severity, with the scope `EachFile`, covering every file. The `set_` functions change it, as the [configuration guide](configuration.md#the-rules) shows. Built-in rules and your own rules are the same type and run the same way.
-
-A setting is a labelled argument of the function that makes the rule. `create_int_setting` describes a whole-number setting once: its name, a description, its default and its least value. The function passes the argument to `set_int`, and the check reads it back with `get_int`, so `--explain` and the JSON form show the value that the check uses. A value below the least value stops the run with exit code 2. A check that reads a setting that the rule never set gets the setting's default, and `--explain` does not list that setting.
-
-The check gets `Files` and the rule's `Settings`, and returns one `FileFinding` for each offense. `get_files` gives the files of the call, and `get_snapshot` gives the `ModuleSnapshot` of one file: the path, the module name as an `import` writes it (`src/shop/cart.gleam` is `shop/cart`), the kind (`Source`, `Test` or `Dev`, from the first `src`, `test` or `dev` folder of the path), the source and the glance AST. A check always reads a list of files, so it never assumes that it got one file. A rule whose findings in a file depend only on that file uses `get_file_findings(files, check)`, which runs a check of one snapshot on each file. Run your rule with `run_rules_on_file(path, [long_function_name(max_length: 30)])`, or add it to your standards with `add_rule`.
-
-## Write a rule that sees all files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/all_files_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-
-```gleam
-import dream_quality.{
-  type File, type FileFinding, type Files, type Rule, type Settings, AllFiles,
-  FileFinding, Finding, Source, Test, create_rule, get_files, get_snapshot,
-  set_allowed_scopes, set_scope, set_severity,
-}
-import dream_quality/severity.{Warn}
-import glance
-import gleam/list
-
-/// A rule of your own that sees all files together: every module under
-/// `src` has a test module under `test`, so `src/app/user.gleam` needs
-/// `test/app/user_test.gleam`. One file alone cannot answer that, so the
-/// rule allows only the scope `AllFiles`.
-pub fn tested_module() -> Rule {
-  create_rule(
-    name: "Team.TestedModule",
-    description: "Every module under src has a test module under test.",
-    standards_url: "https://example.com/standards#tested-module",
-    check: get_untested_findings,
-  )
-  |> set_scope(AllFiles)
-  |> set_allowed_scopes([AllFiles])
-  |> set_severity(Warn)
-}
-
-fn get_untested_findings(
-  files: Files,
-  _settings: Settings,
-) -> List(FileFinding) {
-  let modules = get_files(files)
-  let test_names =
-    modules
-    |> list.filter(is_test_module)
-    |> list.map(get_module_name)
-  modules
-  |> list.filter(is_untested(_, test_names))
-  |> list.map(create_untested_finding)
-}
-
-fn is_test_module(module: File) -> Bool {
-  get_snapshot(module).kind == Test
-}
-
-fn get_module_name(module: File) -> String {
-  get_snapshot(module).name
-}
-
-fn is_untested(module: File, test_names: List(String)) -> Bool {
-  let snapshot = get_snapshot(module)
-  case snapshot.kind, snapshot.name {
-    Source, name -> !list.contains(test_names, name <> "_test")
-    _, _ -> False
-  }
-}
-
-fn create_untested_finding(module: File) -> FileFinding {
-  FileFinding(
-    file: module,
-    finding: Finding(
-      span: glance.Span(start: 0, end: 0),
-      message: "no test module for this module",
-    ),
-  )
-}
-```
-
-The scope says which files one call of the check gets:
-
-- **`EachFile`**: one call for each file, with that one file. The four built-in rules use it.
-- **`AllFiles`**: one call, with every file of the package. Use it for a check that needs them all, such as public code that nothing uses, or a module with no test.
-
-Each `FileFinding` names the `File` that it belongs to, so the line, the column, the severity, the excludes and the `nolint` comments work the same for both scopes. Only a run makes `Files` or a `File`, so a finding can only name a file that the check got.
-
-What an `AllFiles` rule sees:
-
-- **The whole package, whatever the paths of the run.** When such a rule is on, the command reads every Gleam file under the package root, so a rule such as "nothing uses this" never answers from a part of the package. The paths of the run, from the command line or the standards, choose only which files report offenses.
-- **Not the files that the run's `exclude` covers.** The run's `exclude` takes a file out of the package: use it for files that are not part of the package, such as fixtures that do not parse. The rule does not see those files, so a function that only an excluded file uses can look unused.
-- **The files that the rule's own `exclude` covers.** A rule's `exclude` only stops the rule reporting in those files. The rule still sees them.
-- **Nothing, when a file does not parse.** If a file of the package cannot be read or parsed, the run reports it and exits 2, and no `AllFiles` rule runs. The `EachFile` rules still run on the other files.
-
-With no `AllFiles` rule on, the command reads only the files that it reports on.
-
-`run_rules_on_package(files, rules)` is the same run in the library. Each file is a `CheckedFile`, which reports offenses and can name rules that it skips, or a `ContextFile`, which `AllFiles` rules see and which reports nothing. A file that cannot be read or parsed gives an error in its `FileOutcome`. `run_rules` and `run_rules_on_file` give every check only the one file.
-
-## Run your own rules from the command line
-
-Give your rules to `create_standards` in a module of your own, and run it with `gleam run -m`. The [configuration guide](configuration.md#your-packages-standards) shows the whole module. Your rules get the same severities, include and exclude patterns, `nolint` comments, `--explain`, JSON form and exit codes as the built-in rules.
+- [Configuration and the command line](configuration.md): run these rules over the whole package, with your own settings and severities.
+- [Writing rules](writing-rules.md): check a standard of your team that these rules do not check.
+- [Suppressions](suppressions.md): turn off one rule on one line, with a reason.

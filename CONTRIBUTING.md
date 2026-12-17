@@ -1,6 +1,6 @@
-# Contributing to dream_quality
+# Contributing to Dream Quality
 
-dream_quality checks the code of every Dream package. A wrong offense makes people stop trusting it, and a missed one lets a violation through, so every change comes with tests that show what it does. Open an issue before you add a rule, a setting or a flag, and say what it is for.
+Dream Quality checks the code of every Dream package. A wrong offense makes people stop trusting it, and a missed one lets a violation through, so every change comes with tests that show what it does. Open an issue before you add a rule, a setting or a flag, and say what it is for.
 
 ## Run the tests
 
@@ -33,7 +33,7 @@ Follow the [Dream naming conventions](https://github.com/TrustBound/dream/blob/m
 
 Every code block in the README, the guides, the doc comments and the release notes is a copy of a tested file. `gleam run -m dream_snippets` checks each block against its file.
 
-1. Put the code in a file in `test/snippets`, and add a test for it to `test/dream_quality/snippets_test.gleam`.
+1. Put the code in a file in `test/snippets`, and add a test for it to `test/dream_quality/snippets_test.gleam`. An example for a doc comment goes in `test/snippets/doc`, with its test in `test/dream_quality/doc_examples_test.gleam`. It is a whole file, so that it shows its imports.
 2. Put a heading directly above the block. End the heading with the "Tested snippet" badge, which links to the file at the release tag, for example `https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam`. Add `#L4-L9` to the link for a part of a file.
 3. In the README, add the guide badge after the tested snippet badge. It links to the section of the guide that shows the same code.
 4. Give each fence a language.

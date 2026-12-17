@@ -12,7 +12,7 @@
   <a href="https://github.com/TrustBound/dream_quality/releases"><img src="https://img.shields.io/github/v/release/TrustBound/dream_quality?label=Release" alt="Latest Release"></a>
   <a href="https://hexdocs.pm/dream_quality"><img src="https://img.shields.io/badge/hex-docs-lightgreen.svg" alt="HexDocs"></a>
   <a href="https://github.com/TrustBound/dream_quality/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/TrustBound/dream_quality/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/TrustBound/dream_quality/blob/main/LICENSE.md"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
+  <a href="https://github.com/TrustBound/dream_quality/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
   <a href="https://gleam.run"><img src="https://img.shields.io/badge/gleam-%E2%9C%A8-ffaff3" alt="Gleam"></a>
 </div>
 
@@ -20,21 +20,56 @@
 
 ## What is Dream Quality?
 
-Dream Quality is a linter for Gleam that checks any team's coding standards. It parses Gleam source with [glance](https://hexdocs.pm/glance), runs the rules you give it over the source, and reports each offense with its file, line, column, rule and severity. A rule is a Gleam value with a name, a description, a link to the standard it checks, a scope, its settings and a check. All settings are Gleam code, so the compiler checks them. It ships with rules from the [Dream coding standards](https://github.com/TrustBound/dream/tree/main/docs), which the Dream packages use, and a team adds its own rules the same way.
+Your team agrees on coding standards, and then a review misses one. Each reviewer remembers the standards a little differently, and nobody wants to argue about a nested case again. Dream Quality checks your Gleam code against your standards on every run. It tells you the file, the line and the rule of each problem, and how to fix it.
 
-> Dream Quality 0.1.0 is not released on Hex yet. Until it is, add it from GitHub as a path or git dependency.
+You write the rules and their settings in Gleam, so the compiler checks them too. Dream Quality comes with rules from the Dream standards, and a rule that your team writes runs the same way.
+
+You can trust what it reports. A rule reports only what it can know for certain. When correct code could get a report, the rule claims less. The tests give each rule the code that it must report, the code that it must accept, and the edges between them. Dream Quality checks its own code with every rule on, and finds nothing.
 
 ## Features
 
+### Rules from the Dream standards
+
+[The rules guide](docs/guides/rules.md) finds and fixes the offenses in a file, and shows what each rule reports and what passes.
+
 | Feature | What you get |
 | --- | --- |
-| 🧭 **Four rules from the Dream standards** | No nested `case`, no dropped error reason, no public function that starts with the module name, and labels on functions with many parameters. [Read more](docs/guides/rules.md) |
-| 🧩 **Rules of your own** | A rule is a value and a function, with settings of its own, run with the same engine as the built-in rules. [Read more](docs/guides/rules.md#write-a-rule-of-your-own-) |
-| 📦 **Each file, or all files together** | A rule's scope says whether its check gets one file at a time or every file of the package, for checks such as a module with no test. The paths of a run choose only where offenses are reported. [Read more](docs/guides/rules.md#write-a-rule-that-sees-all-files-) |
-| ⚙️ **Settings in Gleam** | A small module of your own sets the paths, the excludes, and each rule's severity, files and settings, such as `no_nested_case(max_depth: 2)`. A typo does not compile. [Read more](docs/guides/configuration.md) |
-| 🔕 **Suppressions with a reason** | `// nolint:Rule -- reason` turns off one rule on one line. A stale or unknown suppression is an offense of its own. [Read more](docs/guides/suppressions.md) |
-| 📄 **Text or JSON** | One line per offense for people, or the JSON form for tools, with the link to each rule's standard. [Read more](docs/guides/configuration.md#the-json-form) |
-| 💡 **`--explain`** | Shows what a rule checks, how serious it is in your run, the values of its settings, and where its standard is written. [Read more](docs/guides/configuration.md#the-command-line) |
+| 🧭 **No nested `case`** | A `case` inside another `case` gets a report. You set how deep a `case` can go. |
+| 🧯 **No dropped error reason** | A `case` directly on a call that drops the reason of an `Error` gets a report. |
+| 🏷️ **No module name in a function name** | `pool.pool_size` gets a report, and `pool.get_size` passes. |
+| 🔢 **Labels on many parameters** | A function with more parameters without a label than your team allows gets a report. Your team picks the number. |
+| 🎯 **Only certain reports** | A rule claims less when correct code could get a report. |
+
+### Rules of your own
+
+[The writing rules guide](docs/guides/writing-rules.md) writes two rules of a team from start to finish.
+
+| Feature | What you get |
+| --- | --- |
+| 🧩 **A rule is a Gleam value** | Your rules run with the same engine, output and exit codes as the built-in rules. |
+| ⚙️ **Settings of its own** | A setting is a labelled argument, and the check reads back the same value. |
+| 📦 **Each file, or all files together** | A check gets one file at a time, or every file of the package, for checks such as a module with no test. |
+
+### Your standards in Gleam
+
+[The configuration guide](docs/guides/configuration.md) writes the standards of a package, runs them, and reads the output.
+
+| Feature | What you get |
+| --- | --- |
+| ✅ **Settings that compile** | A misspelled setting or a value of the wrong type does not compile. |
+| 👯 **One rule, more than once** | Run a rule with one setting in `src` and another in `test`. |
+| 🛑 **Checked before the run** | Two rules with one name, or a pattern that matches no file, stops the run with exit code 2. |
+| 📄 **Text or JSON** | One line for each offense for people, or the JSON form for tools. |
+| 💡 **`--explain`** | See what a rule checks, its settings in your run, and where its standard is written. |
+
+### Suppressions with a reason
+
+[The suppressions guide](docs/guides/suppressions.md) turns off one rule on one line, and shows when a suppression is an offense.
+
+| Feature | What you get |
+| --- | --- |
+| 🔕 **One rule on one line** | `// nolint:Rule -- reason` turns off one rule on the next line of code. |
+| 🧹 **No stale suppressions** | A suppression that covers nothing, names an unknown rule or has no reason is an offense. |
 
 ## A Quick Example
 
@@ -70,13 +105,16 @@ fn get_rule(offense: Offense) -> String {
 gleam add --dev dream_quality
 ```
 
-Then run `gleam run -m dream_quality` from the package root. It runs the default rules with their default settings over the whole package. To pick your own rules and settings, write [a module of your own](docs/guides/configuration.md#your-packages-standards).
+Dream Quality 0.1.0 is not on Hex yet. Until it is, add it from GitHub as a path or Git dependency.
+
+Then run `gleam run -m dream_quality` from the package root. It runs the default rules with their default settings over the whole package. To pick your own rules and settings, write [the standards module of your package](docs/guides/configuration.md).
 
 ## Guides
 
-- [Rules](docs/guides/rules.md): what each rule flags and what passes, with examples, and how to write a rule of your own.
-- [Configuration and the command line](docs/guides/configuration.md): your package's standards in Gleam, what a run checks first, exit codes, `--explain` and the JSON form.
-- [Suppressions](docs/guides/suppressions.md): where a `nolint` comment goes, what it covers, and when it is an offense.
+- [Rules](docs/guides/rules.md): find and fix the offenses in a file, and see what each rule reports and what passes.
+- [Writing rules](docs/guides/writing-rules.md): write a rule with a setting, and a rule that sees all files.
+- [Configuration and the command line](docs/guides/configuration.md): write the standards of your package, run them in CI, and read the text and JSON output.
+- [Suppressions](docs/guides/suppressions.md): turn off one rule on one line, with a reason.
 
 ## Requirements
 
@@ -95,4 +133,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE.md)
+[MIT](LICENSE)

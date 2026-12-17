@@ -1,6 +1,24 @@
 # Configuration and the command line
 
-## Your package's standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/team_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+Your package needs standards of its own. You want the default rules, with one of them as a warning, the parameter rule, a rule of your team, and the fixtures left out. CI needs an exit code that it can trust. This guide writes the standards module of a package, runs it, and reads its output.
+
+## Contents
+
+- [Write the standards of your package](#write-the-standards-of-your-package)
+- [The rules](#the-rules)
+- [Run one rule more than once](#run-one-rule-more-than-once-)
+- [The run](#the-run)
+- [What the run checks first](#what-the-run-checks-first)
+- [The command line](#the-command-line)
+- [The JSON form](#the-json-form)
+- [Common pitfalls](#common-pitfalls)
+- [Where to go next](#where-to-go-next)
+
+## Write the standards of your package
+
+1. Make a module in `dev/`, such as `dev/team_standards.gleam`, with this code. The rule `tested_module` comes from the [writing rules guide](writing-rules.md#write-a-rule-that-sees-all-files).
+
+### Your package's standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/team_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{
@@ -37,7 +55,12 @@ fn get_team_standards() -> Standards {
 }
 ```
 
-All settings are Gleam code, so the compiler checks them. A package with standards of its own puts a module like this one in `dev/`, such as `dev/team_standards.gleam`, and runs it with `gleam run -m team_standards`. Without such a module, `gleam run -m dream_quality` runs the default rules with their default settings over the whole package.
+2. Run it from the package root with `gleam run -m team_standards`. It prints one line for each offense, then a count.
+3. Fix each offense, or turn off one rule on one line with a [suppression](suppressions.md).
+4. Add the same command to CI. The command exits with code 1 for an offense at error severity, and with code 2 for a diagnostic, so CI fails on both.
+5. Test the standards with `run_team_rules`. It runs the same command as a function, and returns the exit code and the output.
+
+All settings are Gleam code, so the compiler checks them. Without such a module, `gleam run -m dream_quality` runs the default rules with their default settings over the whole package.
 
 `cli.run_command(standards)` is the whole command: it reads the arguments, prints the report and exits with the code of the run. `cli.run_with(arguments, standards)` is the same run as a function that returns the exit code and the output, for a test.
 
@@ -49,13 +72,13 @@ All settings are Gleam code, so the compiler checks them. A package with standar
 | --- | --- |
 | `add_rule(standards, rule)` | Adds a rule at the end and keeps every rule that is there. Use it for a new rule and for each copy of a rule |
 | `set_rule(standards, rule)` | Replaces the rule with the same name, in its place. With no such rule, it adds nothing and the run stops with exit code 2 |
-| `set_severity(rule, severity)` | `Error`, `Warn` or `Off`. A rule that is off does not run, and its `nolint` comments are inert |
+| `set_severity(rule, severity)` | `Error`, `Warn` or `Off`. A rule that is off does not run, and its `nolint` comments do nothing |
 | `set_include(rule, patterns)` | The files that the rule reports on. The default, an empty list, is every file |
-| `set_exclude(rule, patterns)` | The files that the rule does not report on, even when its include matches them |
-| `set_scope(rule, scope)` | `EachFile` or `AllFiles`: what one call of the check gets. See [the rules guide](rules.md#write-a-rule-that-sees-all-files) |
+| `set_exclude(rule, patterns)` | The files that the rule does not report on, also when its include matches them |
+| `set_scope(rule, scope)` | `EachFile` or `AllFiles`: what one call of the check gets. See the [writing rules guide](writing-rules.md#how-a-rule-works) |
 | `set_name(rule, name)` | A name of its own, for a second copy of a rule. Reports, `nolint` comments, `--explain` and the JSON form use it |
 
-A rule's settings are the labelled arguments of the function that makes it, such as `no_nested_case(max_depth: 2)` or `few_parameters(max_unlabelled: 2)`. A value of the wrong type, a misspelled setting and a setting of another rule do not compile.
+The settings of a rule are the labelled arguments of the function that makes it, such as `no_nested_case(max_depth: 2)` or `few_parameters(max_unlabelled: 2)`. A value of the wrong type, a misspelled setting and a setting of another rule do not compile.
 
 ### Run one rule more than once <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rule_copies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -80,7 +103,7 @@ pub fn get_standards_with_copies() -> Standards {
 }
 ```
 
-A package can run the same rule more than once, each copy with a name of its own and its own settings, severity, scope and files. Add each copy with `add_rule`. A copy that you forget to name has the name of the first rule, and the run stops with exit code 2, so neither copy hides the other. When two copies cover the same file, both run and both report; neither wins over the other. A `nolint` comment names one copy and leaves the other reporting. A rule with no name of its own keeps the name that its author gave it.
+A package can run the same rule more than once. Each copy has a name of its own, and its own settings, severity, scope and files. Add each copy with `add_rule`. A copy that you forget to name has the name of the first rule, and the run stops with exit code 2, so neither copy hides the other. When two copies cover the same file, both run and both report. A `nolint` comment names one copy and leaves the other reporting. A rule with no name of its own keeps the name that its author gave it.
 
 ### The run
 
@@ -88,14 +111,14 @@ A package can run the same rule more than once, each copy with a name of its own
 | --- | --- |
 | `create_standards(rules)` | A run of the rules over the whole package, with no excluded files, where only an error fails the run |
 | `set_paths(standards, paths)` | The folders and files to lint when the command line names no paths, relative to the package root |
-| `set_exclude(standards, patterns)` | The files that are not part of the package: no rule reads them, not even an `AllFiles` rule. Use it for files such as fixtures that do not parse |
+| `set_exclude(standards, patterns)` | The files that are not part of the package: no rule reads them, also not an `AllFiles` rule. Use it for files such as fixtures that do not parse |
 | `set_warn_fails(standards, True)` | A warning fails the run with exit code 1 |
 
-Patterns are relative to the package root. `*` matches within one folder name, and `**` matches any number of folders, none included.
+Patterns are relative to the package root. `*` matches within one folder name, and `**` matches any number of folders, also none.
 
 ### What the run checks first
 
-The compiler cannot check everything. Before it reads a file, the run checks the rules, and each problem is a diagnostic with exit code 2:
+The compiler cannot check everything. Before it reads a file, the run checks the rules. Each problem is a diagnostic with exit code 2:
 
 - Two rules with the same name. Give one of them its own name with `set_name`.
 - A rule name that is empty, or that has a character other than a letter, a digit, `.` or `_`, so that a `nolint` comment cannot name it.
@@ -103,14 +126,14 @@ The compiler cannot check everything. Before it reads a file, the run checks the
 - A setting below its least value, such as `max_depth: 0`.
 - A scope that the rule does not allow, such as `EachFile` for a rule that needs the whole package.
 
-After it finds the package, the run checks each pattern of the run's `exclude` and of each rule's include and exclude. A pattern that matches no Gleam file of the package is most likely a typo, so it is a diagnostic with exit code 2. The run still lints the files and reports their offenses.
+After it finds the package, the run checks each pattern: the `exclude` of the run, and the include and exclude of each rule. A pattern that matches no Gleam file of the package is most likely a typo, so it is a diagnostic with exit code 2. The run still lints the files and reports their offenses.
 
 ## The command line
 
-The command runs with `gleam run -m dream_quality`, or with your own module, with paths after `--`, such as `gleam run -m dream_quality -- src`. Each path is a file or a folder, and every path must be in the same package. Command line paths replace the paths of the standards.
+The command runs with `gleam run -m dream_quality`, or with your own module, with paths after `--`, such as `gleam run -m dream_quality -- src`. Each path is a file or a folder, and every path must be in the same package. Paths on the command line replace the paths of the standards.
 
 - `--json` prints the JSON form.
-- `--explain RULE` prints the rule as the run has it: its severity, scope, settings, the files it covers and skips, its description and the link to its standard.
+- `--explain RULE` prints the rule as the run has it: its severity, scope, settings, the files that it covers and skips, its description and the link to its standard.
 - `--help` or `-h` prints the usage.
 
 In the text form, each offense is one line, then a count:
@@ -130,7 +153,12 @@ A file that cannot be read or parsed is a diagnostic: `path:line:column: message
 
 ## The JSON form
 
-`--json` prints one object. Its `schema_version` is 3. `rules` is a list of the rules of the run, each with `name`, `severity`, `scope` (`each_file` or `all_files`), `include`, `exclude`, `settings` (an object of each setting's name and value) and `standards_url`. `diagnostics` is a list of objects with `path`, `line`, `column` and `message`; `line` and `column` are `null` when there is no place. `offenses` is a list of objects with `path`, `line`, `column`, `rule`, `severity`, `message` and `standards_url`, which is `null` for a `nolint` offense.
+`--json` prints one object, with these fields:
+
+- `schema_version`: 3.
+- `rules`: the rules of the run. Each has `name`, `severity`, `scope` (`each_file` or `all_files`), `include`, `exclude`, `settings` (an object of the name and the value of each setting) and `standards_url`.
+- `diagnostics`: objects with `path`, `line`, `column` and `message`. `line` and `column` are `null` when there is no place.
+- `offenses`: objects with `path`, `line`, `column`, `rule`, `severity`, `message` and `standards_url`, which is `null` for a `nolint` offense.
 
 ### Read the rule of each offense <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/read_json.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -149,3 +177,19 @@ pub fn get_offense_rules(
   json.parse(outcome.output, decode.at(["offenses"], decode.list(rule)))
 }
 ```
+
+## Common pitfalls
+
+- **`set_rule` for a rule that is not there.** It adds nothing, and the run stops with exit code 2. Use `add_rule` for a new rule.
+- **A second copy with no name of its own.** Two rules with one name stop the run with exit code 2. Give the copy a name with `set_name`.
+- **A pattern with a typo.** A pattern that matches no Gleam file stops the run with exit code 2, so check the message.
+- **Paths on the command line.** They replace the paths of the standards. They do not add to them.
+- **Paths in two packages.** Every path of one run must be in the same package.
+- **The two excludes.** The `exclude` of the run takes files out of the package for every rule. The `exclude` of a rule only stops that rule from reporting there.
+- **Warnings in CI.** A warning does not fail the run until you call `set_warn_fails(standards, True)`.
+
+## Where to go next
+
+- [Rules](rules.md): what each built-in rule reports, and how to fix it.
+- [Writing rules](writing-rules.md): write a rule of your team and add it here.
+- [Suppressions](suppressions.md): turn off one rule on one line, with a reason.

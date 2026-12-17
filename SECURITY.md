@@ -6,14 +6,14 @@
 | ------- | ------------------ |
 | 0.1.x   | ✅ Active support  |
 
-## What dream_quality Is
+## What Dream Quality Is
 
-dream_quality is a linter for Gleam source. It reads the Gleam files of the package you point it at, finds the package by its `gleam.toml`, and prints what it finds. It opens no connections, runs none of the code it reads, and writes no files.
+Dream Quality is a linter for Gleam source. It reads the Gleam files of the package you point it at, finds the package by its `gleam.toml`, and prints what it finds. It opens no connections, runs none of the code it reads, and writes no files.
 
-## What dream_quality Is Responsible For
+## What Dream Quality Is Responsible For
 
-- **Reading**: it reads only the files under the paths you give it, or under the `paths` of the config.
-- **Parsing**: source or config that it cannot parse is a diagnostic, not a crash of the run.
+- **Reading**: it reads only the files under the paths you give it, or under the paths of the standards of the run.
+- **Parsing**: source that it cannot parse is a diagnostic, not a crash of the run.
 - **The output**: it prints paths, positions, rule names and messages. It does not print the source it read.
 
 ## What You Are Responsible For
@@ -31,12 +31,12 @@ Email: **engineering@trustbound.ai**
 ### What to Include
 
 - **Type of vulnerability**
-- **Location** in dream_quality's code (file and function)
+- **Location** in the code of Dream Quality (file and function)
 - **Steps to reproduce** with a minimal example
 - **Impact**: what can an attacker do?
 - **Proof of concept** if you have one
 
-Report vulnerabilities in **dream_quality's code**, not in your application code or in a rule you wrote.
+Report vulnerabilities in **the code of Dream Quality**, not in your application code or in a rule you wrote.
 
 ### What to Expect
 
@@ -48,14 +48,14 @@ Report vulnerabilities in **dream_quality's code**, not in your application code
 
 ## Known Non-Issues
 
-These are not dream_quality vulnerabilities:
+These are not vulnerabilities of Dream Quality:
 
-- An offense that a `nolint` comment or the config hides. That is a choice of the package.
+- An offense that a `nolint` comment or the standards of the package hide. That is a choice of the package.
 - Behavior of a rule that you wrote yourself.
 
 ## Dependencies
 
-- **gleam_stdlib**, **gleam_json**, **glance**, **glexer**, **dream_errors**, **simplifile**, **tom**
+- **gleam_stdlib**, **gleam_json**, **glance**, **glexer**, **dream_errors**, **simplifile**
 
 ## Questions?
 
