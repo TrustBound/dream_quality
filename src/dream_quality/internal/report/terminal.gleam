@@ -10,9 +10,11 @@ import dream_quality/internal/report/lines.{
   get_groups, get_shown_why, is_stopped_unchecked, join_lines,
 }
 import dream_quality/result.{
-  type RunResult, get_diagnostics, get_exit_code, get_off_rules, get_problems,
+  type DocumentState, type RunResult, DocumentUnread, get_diagnostics,
+  get_document_states, get_exit_code, get_off_rules, get_problems,
 }
-import gleam/list.{append, filter, flatten, length}
+import gleam/int.{sum}
+import gleam/list.{append, filter, flatten, length, map}
 import gleam/option.{values}
 import gleam/string.{join}
 
@@ -94,10 +96,30 @@ fn format_summary(run: RunResult) -> String {
   }
 }
 
+/// A run that could not read the baseline shows none of its problems, so
+/// it gives the number that it did not compare.
 fn format_part_count(run: RunResult) -> String {
-  case length(get_problems(run)) {
-    0 -> "no problems."
-    count -> format_count(count, "problem", "problems") <> "."
+  case length(get_problems(run)), get_unread_count(run) {
+    0, 0 -> "no problems."
+    count, 0 -> format_count(count, "problem", "problems") <> "."
+    _, unread ->
+      format_count(unread, "problem", "problems")
+      <> ", which it did not compare with the baseline."
+  }
+}
+
+/// The problems that the run did not compare, because it could not read
+/// the baseline.
+fn get_unread_count(run: RunResult) -> Int {
+  get_document_states(run)
+  |> map(get_unread_problems)
+  |> sum
+}
+
+fn get_unread_problems(state: DocumentState) -> Int {
+  case state {
+    DocumentUnread(path: _, problems:) -> problems
+    _ -> 0
   }
 }
 

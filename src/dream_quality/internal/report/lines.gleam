@@ -9,11 +9,12 @@ import dream_quality.{
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
   type RuleResult, type RunResult, type StaleLines, DocumentConflicted,
-  DocumentKept, DocumentOutOfDate, DocumentUpToDate, DocumentWritten, GoneFile,
-  GoneItem, Place, get_diagnostics, get_document_states, get_exceptions,
-  get_gone_places, get_old_problems, get_problems, get_recorded_problems,
-  get_rule_changes, get_rules, get_rules_not_run, get_stale_lines, is_checked,
-  is_exceptions_listed, is_quiet, is_strict, is_timed,
+  DocumentKept, DocumentOutOfDate, DocumentUnread, DocumentUpToDate,
+  DocumentWritten, GoneFile, GoneItem, Place, get_diagnostics,
+  get_document_states, get_exceptions, get_gone_places, get_old_problems,
+  get_problems, get_recorded_problems, get_rule_changes, get_rules,
+  get_rules_not_run, get_stale_lines, is_checked, is_exceptions_listed, is_quiet,
+  is_strict, is_timed,
 }
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
@@ -361,9 +362,15 @@ fn format_document(state: DocumentState) -> String {
       path
       <> " was not changed, because the run found a problem that it does not have."
     DocumentOutOfDate(path:) -> path <> " is out of date. A full run writes it."
-    DocumentConflicted(path:) ->
+    DocumentConflicted(path:, caused: True) ->
       path
       <> " has the conflict signs of Git. A full run reads both sides and writes it."
+    DocumentConflicted(path:, caused: False) ->
+      path
+      <> " has the conflict signs of Git, as it had at the start of this branch. A full run reads both sides and writes it."
+    DocumentUnread(path:, problems: _) ->
+      path
+      <> " could not be read, so the run does not show these problems: correct the baseline, and run again."
   }
 }
 

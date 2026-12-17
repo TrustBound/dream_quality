@@ -105,7 +105,22 @@ pub type DocumentState {
   /// `check` found the conflict signs of Git, such as `<<<<<<<`, in this
   /// small file of the baseline. A full run reads both sides, and writes
   /// the file without them.
-  DocumentConflicted(path: String)
+  DocumentConflicted(
+    /// The path of the file.
+    path: String,
+    /// Whether the branch put the signs there. Then they fail the check.
+    /// Signs that the file had where the branch began do not.
+    caused: Bool,
+  )
+  /// The run could not read the folder of the baseline, so it did not
+  /// compare its problems with the baseline, and does not show them. The
+  /// diagnostics of the run say why.
+  DocumentUnread(
+    /// The path of the folder.
+    path: String,
+    /// The number of problems that the run did not compare.
+    problems: Int,
+  )
 }
 
 /// A place where the baseline has more lines than problems, which `check`
@@ -1982,8 +1997,8 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type DocumentState, type RunResult, DocumentConflicted, DocumentKept,
-///   DocumentOutOfDate, DocumentUpToDate, DocumentWritten, create_run_result,
-///   get_document_states, set_document_states,
+///   DocumentOutOfDate, DocumentUnread, DocumentUpToDate, DocumentWritten,
+///   create_run_result, get_document_states, set_document_states,
 /// }
 /// import gleam/list.{map}
 ///
@@ -2007,7 +2022,8 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 ///     DocumentUpToDate(path:) -> path <> " is up to date"
 ///     DocumentKept(path:) -> path <> " was not changed"
 ///     DocumentOutOfDate(path:) -> path <> " is out of date"
-///     DocumentConflicted(path:) -> path <> " has conflict signs"
+///     DocumentConflicted(path:, caused: _) -> path <> " has conflict signs"
+///     DocumentUnread(path:, problems: _) -> path <> " was not read"
 ///   }
 /// }
 /// ```
@@ -2028,8 +2044,8 @@ pub fn set_document_states(
 /// ```gleam
 /// import dream_quality/result.{
 ///   type DocumentState, type RunResult, DocumentConflicted, DocumentKept,
-///   DocumentOutOfDate, DocumentUpToDate, DocumentWritten, create_run_result,
-///   get_document_states, set_document_states,
+///   DocumentOutOfDate, DocumentUnread, DocumentUpToDate, DocumentWritten,
+///   create_run_result, get_document_states, set_document_states,
 /// }
 /// import gleam/list.{map}
 ///
@@ -2053,7 +2069,8 @@ pub fn set_document_states(
 ///     DocumentUpToDate(path:) -> path <> " is up to date"
 ///     DocumentKept(path:) -> path <> " was not changed"
 ///     DocumentOutOfDate(path:) -> path <> " is out of date"
-///     DocumentConflicted(path:) -> path <> " has conflict signs"
+///     DocumentConflicted(path:, caused: _) -> path <> " has conflict signs"
+///     DocumentUnread(path:, problems: _) -> path <> " was not read"
 ///   }
 /// }
 /// ```
@@ -2762,7 +2779,7 @@ fn is_failed_document(run: RunResult) -> Bool {
 
 fn is_conflicted(state: DocumentState) -> Bool {
   case state {
-    DocumentConflicted(..) -> True
+    DocumentConflicted(path: _, caused:) -> caused
     _ -> False
   }
 }

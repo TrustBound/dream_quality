@@ -31,7 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where the branch began has the line, and the branch does not. A move
   that Git proves carries its line, so it still passes. `check` also fails
   for a small file of the baseline with the conflict signs of Git, with
-  the new state `DocumentConflicted`.
+  the new state `DocumentConflicted`. In a branch, signs that the file had
+  where the branch began are told, and do not fail.
 - The tool runs Git and Gleam without the variables that tell Git which
   repository to use, such as `GIT_DIR`. So `check` in a Git hook of a
   linked worktree gives the same result as by hand.
@@ -40,7 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run does not write it, and `check` does not fail for it.
 - With the root `.`, no message prints `./` before a path.
 - A baseline that the run cannot read shows the diagnostic, and the number
-  of problems that the run did not compare, in place of each problem.
+  of problems that the run did not compare, in place of each problem. The
+  state `DocumentUnread` gives that number.
 - `result.get_rule_numbers` gives the count of problems of each rule, and
   the files that it looked at with the files that have none.
   `result.get_percent` gives the percentage, rounded down, so `100` means

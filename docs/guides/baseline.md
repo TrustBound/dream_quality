@@ -98,7 +98,7 @@ A full run writes the baseline when each problem is recorded. It removes the lin
 
 - **A problem that is not recorded stops the write.** The run says that the baseline was not changed. So the lines of a function with a new name stay until `baseline rename` carries them.
 - **These runs write nothing:** a run with `--only`, a run with paths, `fix`, and a run that stopped with a diagnostic.
-- **A small file with a conflict from Git** is read with the lines of both sides. The next full run writes the correct lines. `check` fails for a small file that still has the conflict signs, and says that a full run writes it.
+- **A small file with a conflict from Git** is read with the lines of both sides. The next full run writes the correct lines. `check` fails for a small file that still has the conflict signs, and says that a full run writes it. In a branch, signs that the file had where the branch began are told, and do not fail: the branch answers only for what it did. On the base branch they fail.
 - **A baseline that the run cannot read** stops the run with exit code 2. The run shows why, and the number of problems that it did not compare. It does not show these problems, because it cannot say which ones the baseline accepts.
 
 ## A new name

@@ -662,6 +662,86 @@ pub fn tests() -> TestSuite {
         ))
         |> or_fail_with("Expected the conflict signs to fail")
       }),
+      it(
+        "tells conflict signs that the file had where the branch began, and passes",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-conflict-before", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          save_nested(
+            root <> "/standards_baseline/src/shop.gleam.jsonl",
+            "<<<<<<< ours\n{\"in\":\"fn get_price\",\"rule\":\"Lint.NoNestedCase\",\"code\":\"case member {\"}\n=======\n>>>>>>> theirs\n",
+          )
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(root <> "/README.md", "# Shop\n\nThe prices.\n")
+          commit_all(root)
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 0,
+            output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nNo problems. standards_baseline/rules.jsonl is up to date. standards_baseline/src/shop.gleam.jsonl has the conflict signs of Git, as it had at the start of this branch. A full run reads both sides and writes it.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the old conflict signs to be told")
+        },
+      ),
+      it("fails on the base branch for a small file with conflict signs", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-conflict-main", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        save_nested(
+          root <> "/standards_baseline/src/shop.gleam.jsonl",
+          "<<<<<<< ours\n{\"in\":\"fn get_price\",\"rule\":\"Lint.NoNestedCase\",\"code\":\"case member {\"}\n=======\n>>>>>>> theirs\n",
+        )
+        start_repository(root)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nNo problems, but the check fails. standards_baseline/rules.jsonl is up to date. standards_baseline/src/shop.gleam.jsonl has the conflict signs of Git. A full run reads both sides and writes it.",
+          errors: "",
+        ))
+        |> or_fail_with(
+          "Expected the conflict signs to fail on the base branch",
+        )
+      }),
       it("tells a line that was old before the branch, and passes", fn() {
         // Arrange
         let root =

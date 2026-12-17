@@ -619,9 +619,9 @@ pub fn tests() -> TestSuite {
         |> be_equal(Printed(
           exit_code: 2,
           output: root
-            <> "/standards_baseline: the run did not compare 1 problem with the baseline, because it cannot read the baseline. It does not show the problems: correct the baseline, and run again\n"
+            <> "/standards_baseline/src/shop.gleam.jsonl:1: this line is not a line of the baseline: correct it, or remove it and run the standards again\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 1 problem, which it did not compare with the baseline. "
             <> root
-            <> "/standards_baseline/src/shop.gleam.jsonl:1: this line is not a line of the baseline: correct it, or remove it and run the standards again\n\nOff: Lint.NoPanic\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: no problems.",
+            <> "/standards_baseline could not be read, so the run does not show these problems: correct the baseline, and run again.",
           errors: "",
         ))
         |> or_fail_with("Expected the line to be named")
@@ -656,7 +656,7 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(Printed(
             exit_code: 2,
-            output: "standards_baseline: the run did not compare 1 problem with the baseline, because it cannot read the baseline. It does not show the problems: correct the baseline, and run again\nstandards_baseline/src/shop.gleam.jsonl:1: this line is not a line of the baseline: correct it, or remove it and run the standards again\n\nOff: Lint.NoPanic\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: no problems.",
+            output: "standards_baseline/src/shop.gleam.jsonl:1: this line is not a line of the baseline: correct it, or remove it and run the standards again\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 1 problem, which it did not compare with the baseline. standards_baseline could not be read, so the run does not show these problems: correct the baseline, and run again.",
             errors: "",
           ))
           |> or_fail_with("Expected the path with no ./")
@@ -689,9 +689,9 @@ pub fn tests() -> TestSuite {
           |> be_equal(Printed(
             exit_code: 2,
             output: root
-              <> "/standards_baseline: the run did not compare 2 problems with the baseline, because it cannot read the baseline. It does not show the problems: correct the baseline, and run again\n"
+              <> "/standards_baseline/src/shop.gleam.jsonl:1: this line is not a line of the baseline: correct it, or remove it and run the standards again\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 2 problems, which it did not compare with the baseline. "
               <> root
-              <> "/standards_baseline/src/shop.gleam.jsonl:1: this line is not a line of the baseline: correct it, or remove it and run the standards again\n\nOff: Lint.NoPanic\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: no problems.",
+              <> "/standards_baseline could not be read, so the run does not show these problems: correct the baseline, and run again.",
             errors: "",
           ))
           |> or_fail_with(
@@ -721,9 +721,9 @@ pub fn tests() -> TestSuite {
         |> be_equal(Printed(
           exit_code: 2,
           output: root
-            <> "/standards_baseline: the run cannot read or write the baseline here: Not a directory\n"
+            <> "/standards_baseline: the run cannot read or write the baseline here: Not a directory\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 1 problem, which it did not compare with the baseline. "
             <> root
-            <> "/standards_baseline: the run did not compare 1 problem with the baseline, because it cannot read the baseline. It does not show the problems: correct the baseline, and run again\n\nOff: Lint.NoPanic\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: no problems.",
+            <> "/standards_baseline could not be read, so the run does not show these problems: correct the baseline, and run again.",
           errors: "",
         ))
         |> or_fail_with("Expected the folder error")

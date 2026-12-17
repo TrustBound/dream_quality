@@ -21,13 +21,12 @@ import dream_quality/internal/files/line_ends.{is_same_text}
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type StaleLines,
-  Diagnostic, DocumentConflicted, DocumentKept, DocumentOutOfDate,
+  DocumentConflicted, DocumentKept, DocumentOutOfDate, DocumentUnread,
   DocumentUpToDate, DocumentWritten,
 } as _run_result
 import dream_quality/standards.{type Standards, get_baseline, get_rules}
 import gleam/dict.{type Dict, from_list, get, keys}
-import gleam/int.{to_string}
-import gleam/list.{filter_map, flatten, length, map, unique}
+import gleam/list.{contains, filter_map, flatten, length, map, unique}
 import gleam/option.{None, Some}
 import gleam/result.{map as map_result, unwrap}
 import simplifile.{type FileError, read}
@@ -168,8 +167,9 @@ fn apply_mode(
         lines:,
         new: record_rule(lines.old, current: lines.current, rule:),
       )
-    CheckOnBaseBranch -> check_lines(run, lines:, base: OnBaseBranch)
-    CheckStrict -> check_lines(run, lines:, base: StrictBase)
+    CheckOnBaseBranch ->
+      check_lines(run, lines:, base: OnBaseBranch, before: [])
+    CheckStrict -> check_lines(run, lines:, base: StrictBase, before: [])
     CheckBranch(root:, problems:) -> check_branch(run, lines:, root:, problems:)
   }
 }
@@ -184,7 +184,7 @@ fn check_branch(
   problems problems: List(Problem),
 ) -> BaselineOutcome {
   case is_rules_record_current(run) {
-    False -> check_lines(run, lines:, base: StrictBase)
+    False -> check_lines(run, lines:, base: StrictBase, before: [])
     True -> check_from_base(run, lines:, root:, problems:)
   }
 }
@@ -204,6 +204,7 @@ fn check_from_base(
           BaselineRun(..run, root:, problems:, exceptions: []),
           old:,
         ),
+        before: find_conflicted_files(join_root(root, run.folder)),
       )
     Error(diagnostic) -> create_unread_outcome(run, diagnostic)
   }
@@ -220,10 +221,13 @@ fn create_branch_base(
   )
 }
 
+/// `before` holds the small files with conflict signs where the branch
+/// began. A branch answers only for the signs that it put there.
 fn check_lines(
   run: BaselineRun,
   lines lines: Lines,
   base base: CheckBase,
+  before before: List(String),
 ) -> BaselineOutcome {
   let compared =
     compare_for_check(lines.placed, lines: lines.old, base:, ran: run.ran)
@@ -231,7 +235,7 @@ fn check_lines(
     failing: compared.failing,
     recorded: compared.recorded,
     gone: get_gone_places(lines.old, items: lines.items),
-    states: [get_rules_record_state(run), ..get_conflicted_states(run)],
+    states: [get_rules_record_state(run), ..get_conflicted_states(run, before:)],
     diagnostics: [],
     old: compared.old,
     stale: compared.stale,
@@ -240,14 +244,24 @@ fn check_lines(
 }
 
 /// A state for each small file of the baseline with the conflict signs of
-/// Git, which `check` fails for.
-fn get_conflicted_states(run: BaselineRun) -> List(DocumentState) {
+/// Git. `check` fails for the signs that are not in `before`.
+fn get_conflicted_states(
+  run: BaselineRun,
+  before before: List(String),
+) -> List(DocumentState) {
   find_conflicted_files(join_root(run.root, run.folder))
-  |> map(create_conflicted_state(_, run.folder))
+  |> map(create_conflicted_state(_, folder: run.folder, before:))
 }
 
-fn create_conflicted_state(path: String, folder: String) -> DocumentState {
-  DocumentConflicted(folder <> "/" <> path <> ".jsonl")
+fn create_conflicted_state(
+  path: String,
+  folder folder: String,
+  before before: List(String),
+) -> DocumentState {
+  DocumentConflicted(
+    path: folder <> "/" <> path <> ".jsonl",
+    caused: !contains(before, path),
+  )
 }
 
 /// Whether `rules.jsonl` has the rules of the standards now.
@@ -367,23 +381,15 @@ fn create_unread_outcome(
   run: BaselineRun,
   diagnostic: Diagnostic,
 ) -> BaselineOutcome {
-  create_plain_outcome([], diagnostics: [
-    diagnostic,
-    Diagnostic(
-      path: join_root(run.root, run.folder),
-      place: None,
-      message: "the run did not compare "
-        <> count_problems(length(run.problems))
-        <> " with the baseline, because it cannot read the baseline. It does not show the problems: correct the baseline, and run again",
-    ),
-  ])
-}
-
-fn count_problems(count: Int) -> String {
-  case count {
-    1 -> "1 problem"
-    _ -> to_string(count) <> " problems"
-  }
+  BaselineOutcome(
+    ..create_plain_outcome([], diagnostics: [diagnostic]),
+    states: [
+      DocumentUnread(
+        path: join_root(run.root, run.folder),
+        problems: length(run.problems),
+      ),
+    ],
+  )
 }
 
 fn set_strict(outcome: BaselineOutcome, strict: Bool) -> BaselineOutcome {
