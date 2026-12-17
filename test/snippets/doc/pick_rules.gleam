@@ -4,8 +4,8 @@ import dream_quality/rules/code.{
 }
 import dream_quality/rules/names.{no_module_prefix}
 
-/// The general rules of the tool, with one `case` allowed inside another,
-/// and at most three parameters without a label.
+/// What one team picked, with its own numbers. Leave out each rule that
+/// your team does not want.
 pub fn get_rules() -> List(Rule) {
   [
     no_nested_case(max_depth: 2),

@@ -1,4 +1,4 @@
-//// General rules about names. No rule is on until a team adds it to its
+//// Optional rules about names. No rule is on until a team adds it to its
 //// standards.
 
 import dream_quality.{
@@ -18,7 +18,7 @@ import gleam/string
 ///
 /// Returns the rule. It has no setting.
 ///
-/// ### Pick the general rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Pick your rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule}
@@ -27,8 +27,8 @@ import gleam/string
 /// }
 /// import dream_quality/rules/names.{no_module_prefix}
 ///
-/// /// The general rules of the tool, with one `case` allowed inside another,
-/// /// and at most three parameters without a label.
+/// /// What one team picked, with its own numbers. Leave out each rule that
+/// /// your team does not want.
 /// pub fn get_rules() -> List(Rule) {
 ///   [
 ///     no_nested_case(max_depth: 2),

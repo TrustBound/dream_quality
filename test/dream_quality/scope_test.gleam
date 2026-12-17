@@ -229,7 +229,7 @@ pub fn tests() -> TestSuite {
         |> be_equal(["src/b.gleam Test.EveryModule error: seen: src/b.gleam"])
         |> or_fail_with("Expected no call for the skipped or context file")
       }),
-      it("gives a general rule the same result over all files together", fn() {
+      it("gives an optional rule the same result over all files together", fn() {
         // Arrange
         let root =
           create_package_with("scope-built-in-all", [
@@ -451,7 +451,7 @@ pub fn tests() -> TestSuite {
         |> be_equal([])
         |> or_fail_with("Expected no outcomes")
       }),
-      it("keeps the results of the general rules the same", fn() {
+      it("keeps the results of the optional rules the same", fn() {
         // Arrange
         let root =
           create_package_with("package-same", [

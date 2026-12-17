@@ -18,9 +18,7 @@ import dream_quality/standards.{type Standards}
 /// ```gleam
 /// import dream_quality.{set_severity}
 /// import dream_quality/command.{run_command}
-/// import dream_quality/rules/code.{
-///   few_parameters, no_error_discard, no_nested_case,
-/// }
+/// import dream_quality/rules/code.{few_parameters}
 /// import dream_quality/rules/names.{no_module_prefix}
 /// import dream_quality/severity.{Warn}
 /// import dream_quality/standards.{
@@ -35,15 +33,13 @@ import dream_quality/standards.{type Standards}
 ///   run_command(get_team_standards())
 /// }
 ///
-/// /// Four general rules, one of them as a warning, a rule of the team, and
-/// /// the fixtures left out of the package.
+/// /// What this team picked: a rule of its own, and two optional rules, one
+/// /// of them as a warning. The fixtures are left out of the package.
 /// pub fn get_team_standards() -> Standards {
 ///   create_standards()
-///   |> add_rule(no_nested_case(max_depth: 1))
-///   |> add_rule(no_error_discard())
-///   |> add_rule(no_module_prefix() |> set_severity(Warn))
-///   |> add_rule(few_parameters(max_unlabelled: 2))
 ///   |> add_rule(no_float_total())
+///   |> add_rule(few_parameters(max_unlabelled: 2))
+///   |> add_rule(no_module_prefix() |> set_severity(Warn))
 ///   |> set_exclude(["test/fixtures/**"])
 /// }
 /// ```

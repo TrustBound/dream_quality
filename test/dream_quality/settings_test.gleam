@@ -882,7 +882,7 @@ pub fn tests() -> TestSuite {
         )
         |> or_fail_with("Expected the copy's own name in the diagnostic")
       }),
-      it("refuses a copy named like a general rule of the run", fn() {
+      it("refuses a copy named like an optional rule of the run", fn() {
         // Arrange
         let rules =
           get_core_rules()
@@ -900,7 +900,7 @@ pub fn tests() -> TestSuite {
         |> be_equal(
           "two rules are named Lint.NoNestedCase: give one of them its own name with set_name\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
-        |> or_fail_with("Expected the clash with the general rule")
+        |> or_fail_with("Expected the clash with the optional rule")
       }),
       it("refuses an empty name before it reads a file", fn() {
         // Arrange

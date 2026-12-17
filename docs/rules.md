@@ -1,0 +1,247 @@
+# All optional rules
+
+This page lists every rule that comes with Dream Quality. They are all optional, and they are all off until your team adds them. Use one, some or none of them. Your team can also [write its own rules](guides/writing-rules.md).
+
+A rule on this page is not advice. Teams can disagree about each of them, so each rule says when a team wants it and when a team does not. To try a rule on your code before you decide, read [Choose the rules of your team](guides/choosing-rules.md).
+
+| Rule | What it reports | Settings |
+| --- | --- | --- |
+| [`Lint.NoNestedCase`](#lintnonestedcase) | A `case` more than `max_depth` levels deep | `max_depth`, 1 or more |
+| [`Lint.NoErrorDiscard`](#lintnoerrordiscard) | A `case` directly on a call that drops the reason of an `Error` | None |
+| [`Functions.FewParameters`](#functionsfewparameters) | A function with more than `max_unlabelled` parameters without a label | `max_unlabelled`, 0 or more |
+| [`Naming.NoModulePrefix`](#namingnomoduleprefix) | A public function whose name starts with the name of its module | None |
+
+Each rule reports only what it can know for certain. When correct code could get a report, the rule claims less, and its section says what it skips.
+
+To turn on a rule, import its function and give it to `add_rule` in [the standards of your package](guides/configuration.md). It then reports errors. Make it a warning with `set_severity`.
+
+In each example, "Flagged" marks what the rule reports when it is on. The tests check that it reports that function and nothing else.
+
+## Lint.NoNestedCase
+
+- **Turn it on when** your team wants each choice in a function with a name.
+- **Leave it off when** your team finds two small choices easier to read in one place. Or allow more levels with a higher `max_depth`.
+- **Add it:** `no_nested_case(max_depth: 1)`, from `dream_quality/rules/code`
+
+### A nested case and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/nested_case.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: a case inside a case clause.
+pub fn format_reply(status: Int, body: String) -> String {
+  case status {
+    200 ->
+      case body {
+        "" -> "empty"
+        _ -> body
+      }
+    _ -> "failed"
+  }
+}
+
+/// Passes: the inner case is a helper with a name.
+pub fn format_reply_with_helper(status: Int, body: String) -> String {
+  case status {
+    200 -> format_body(body)
+    _ -> "failed"
+  }
+}
+
+fn format_body(body: String) -> String {
+  case body {
+    "" -> "empty"
+    _ -> body
+  }
+}
+```
+
+### The report for the nested case <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/nested_case.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoNestedCase, 1 error
+src/nested_case.gleam:5:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper
+
+1 problem.
+```
+
+The offense is on the inner `case`. A helper with a name says what the inner choice is about, and each function stays one table of clauses.
+
+`no_nested_case(max_depth: 2)` allows one `case` inside another and reports the third level. A `case` in the subject of another `case` counts as one level down, the same as one in a clause. The least value is 1.
+
+## Lint.NoErrorDiscard
+
+- **Turn it on when** a lost reason costs your team time when something fails.
+- **Leave it off when** your code often falls back to a default on purpose, and nobody needs the reason.
+- **Add it:** `no_error_discard()`, from `dream_quality/rules/code`
+
+### A dropped reason and its fixes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/error_reason_discard.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/int
+import gleam/io
+
+pub type PortError {
+  NotANumber(text: String)
+}
+
+/// Flagged: the fallback hides why the port could not be read.
+pub fn parse_port(text: String) -> Result(Int, PortError) {
+  case parse_port_number(text) {
+    Ok(port) -> Ok(port)
+    Error(_) -> Ok(8080)
+  }
+}
+
+/// Passes: the reason goes up to the caller.
+pub fn parse_port_or_fail(text: String) -> Result(Int, PortError) {
+  case parse_port_number(text) {
+    Ok(port) -> Ok(port)
+    Error(reason) -> Error(reason)
+  }
+}
+
+/// Passes: the `Result` has a name first, and the name keeps the reason.
+pub fn parse_port_after_log(text: String) -> Int {
+  let parsed = parse_port_number(text)
+  log_failure(parsed)
+  case parsed {
+    Ok(port) -> port
+    Error(_) -> 8080
+  }
+}
+
+/// Passes: `int.parse` fails with `Nil`, so there is no reason to keep.
+pub fn parse_port_or_default(text: String) -> Int {
+  case int.parse(text) {
+    Ok(port) -> port
+    Error(Nil) -> 8080
+  }
+}
+
+fn log_failure(parsed: Result(Int, PortError)) -> Nil {
+  case parsed {
+    Ok(_) -> Nil
+    Error(NotANumber(text:)) -> io.println_error("not a port: " <> text)
+  }
+}
+
+fn parse_port_number(text: String) -> Result(Int, PortError) {
+  case int.parse(text) {
+    Ok(port) -> Ok(port)
+    Error(Nil) -> Error(NotANumber(text:))
+  }
+}
+```
+
+### The report for the dropped reason <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/error_reason_discard.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoErrorDiscard, 1 error
+src/error_reason_discard.gleam:12:5: [Lint.NoErrorDiscard] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
+
+1 problem.
+```
+
+The rule looks only at a `case` directly on a function call, also through a pipe. The value of a call has no name, so a pattern that drops its reason loses it for good. Two patterns drop it:
+
+- `Error(_)` or `Error(_reason)`, also inside a tuple, a list, another constructor or one alternative of a clause. A pattern under `as` keeps the whole value, so `Error(_) as failure` passes.
+- `_` or `_name` in a `case` on one call, when every other pattern is `Ok(..)`. Then each `Error` comes to the `_`.
+
+A `case` on a name gets no report, because the name can still hold the reason. To handle the reason first, put the `Result` in a name, as `parse_port_after_log` does. When the error type is `Nil`, as with `int.parse`, write `Error(Nil)`.
+
+A module that declares or imports its own `Error` or `Ok` constructor gets no report for that constructor, because the pattern can be something other than a `Result`.
+
+## Functions.FewParameters
+
+- **Turn it on when** your team mixed up two arguments of the same type before.
+- **Leave it off when** your functions take their arguments by position on purpose, or a framework fixes their shape.
+- **Add it:** `few_parameters(max_unlabelled: 2)`, from `dream_quality/rules/code`
+
+### Parameters without labels and their fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/few_parameters.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged with `few_parameters(max_unlabelled: 2)`: which number is the
+/// timeout?
+pub fn run_jobs(jobs: List(String), limit: Int, timeout: Int) -> Int {
+  limit + timeout + count(jobs)
+}
+
+/// Passes: the labels say what each number is at the call.
+pub fn run_jobs_labelled(
+  jobs: List(String),
+  limit limit: Int,
+  timeout timeout: Int,
+) -> Int {
+  limit + timeout + count(jobs)
+}
+
+fn count(jobs: List(String)) -> Int {
+  case jobs {
+    [] -> 0
+    [_, ..rest] -> 1 + count(rest)
+  }
+}
+```
+
+### The report for the parameters <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/few_parameters.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.FewParameters, 1 error
+src/few_parameters.gleam:3:1: [Functions.FewParameters] run_jobs has 3 parameters without a label, the most is 2: label them, or take a record
+
+1 problem.
+```
+
+The offense is on the function. Two values of the same type can swap at the call, and the code still compiles. A label says what each value is. The rule counts the parameters without a label of every top-level function, public or private. It reports a function with more than `max_unlabelled` of them. `few_parameters(max_unlabelled: 0)` asks for a label on every parameter. The least value is 0.
+
+Your team picks the number.
+
+## Naming.NoModulePrefix
+
+- **Turn it on when** your team calls functions with the module name, as in `pool.get_size`.
+- **Leave it off when** your team imports functions by name. Then `pool_size` says where the function comes from.
+- **Add it:** `no_module_prefix()`, from `dream_quality/rules/names`
+
+### A name that repeats the module <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/pool.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub type Pool {
+  Pool(size: Int)
+}
+
+/// Flagged: the module is the namespace, so `pool.pool_size` says pool
+/// twice.
+pub fn pool_size(pool: Pool) -> Int {
+  pool.size
+}
+
+/// Passes: the name starts with a verb, so a caller writes `pool.get_size`.
+pub fn get_size(pool: Pool) -> Int {
+  pool.size
+}
+
+/// Passes: a conversion from the module's own type may start with the
+/// module name.
+pub fn pool_to_string(pool: Pool) -> String {
+  "pool of " <> int_to_string(pool.size)
+}
+
+fn int_to_string(size: Int) -> String {
+  case size {
+    1 -> "1"
+    _ -> "many"
+  }
+}
+```
+
+### The report for the module name <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/pool.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.NoModulePrefix, 1 error
+src/pool.gleam:7:1: [Naming.NoModulePrefix] the function name starts with the module name pool: remove it, or name the module after its subject
+
+1 problem.
+```
+
+The module is the namespace. When a caller writes `pool.pool_size(pool)`, the call says pool twice. The rule checks only public functions in `src`, and only the last part of the module path (`app/pool` is `pool`). It skips external functions and test modules.
+
+A name with `_to_` gets no report, because it can be a conversion from the type of the module, such as `pool_to_string(pool: Pool)`. The rule cannot see whether the first argument has that type, so it claims less.

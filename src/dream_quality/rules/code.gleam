@@ -1,4 +1,4 @@
-//// General rules about the shape of code: how deep a `case` goes, what a
+//// Optional rules about the shape of code: how deep a `case` goes, what a
 //// `case` does with the reason of an error, and how many parameters have no
 //// label. No rule is on until a team adds it to its standards.
 
@@ -22,7 +22,7 @@ import gleam/order
 /// Returns the rule with the setting `max_depth`: the most levels of `case`
 /// inside one another, at least 1. With 1, no `case` can hold another `case`.
 ///
-/// ### Pick the general rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Pick your rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule}
@@ -31,8 +31,8 @@ import gleam/order
 /// }
 /// import dream_quality/rules/names.{no_module_prefix}
 ///
-/// /// The general rules of the tool, with one `case` allowed inside another,
-/// /// and at most three parameters without a label.
+/// /// What one team picked, with its own numbers. Leave out each rule that
+/// /// your team does not want.
 /// pub fn get_rules() -> List(Rule) {
 ///   [
 ///     no_nested_case(max_depth: 2),
@@ -81,7 +81,7 @@ fn find_nested_cases_in_file(file: File, max_depth: Int) -> List(Finding) {
 ///
 /// Returns the rule. It has no setting.
 ///
-/// ### Pick the general rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Pick your rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule}
@@ -90,8 +90,8 @@ fn find_nested_cases_in_file(file: File, max_depth: Int) -> List(Finding) {
 /// }
 /// import dream_quality/rules/names.{no_module_prefix}
 ///
-/// /// The general rules of the tool, with one `case` allowed inside another,
-/// /// and at most three parameters without a label.
+/// /// What one team picked, with its own numbers. Leave out each rule that
+/// /// your team does not want.
 /// pub fn get_rules() -> List(Rule) {
 ///   [
 ///     no_nested_case(max_depth: 2),

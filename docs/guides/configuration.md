@@ -1,6 +1,6 @@
 # Configuration and the command line
 
-Your package needs standards of its own. You want four general rules, one of them as a warning, a rule of your team, and the fixtures left out. CI needs an exit code that it can trust. This guide writes the standards module of a package, runs it, and reads its output.
+Your team picked its rules, and now CI must check them. This guide writes the standards of one team into its package, runs them, and reads the output. The team in the example uses a rule of its own and two optional rules. Your team can use others. To pick them first, read [Choose the rules of your team](choosing-rules.md).
 
 ## Contents
 
@@ -34,16 +34,14 @@ pub fn main() -> Nil {
 }
 ```
 
-2. Add the rules of your team. The rule `no_float_total` comes from the [writing rules guide](writing-rules.md#give-a-rule-examples-a-why-and-a-link).
+2. Add the rules that your team picked. This is the file of one team. Its own rule, `no_float_total`, comes from the [writing rules guide](writing-rules.md#give-a-rule-examples-a-why-and-a-link).
 
-### Your package's standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/team_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The standards of one team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/team_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{set_severity}
 import dream_quality/command.{run_command}
-import dream_quality/rules/code.{
-  few_parameters, no_error_discard, no_nested_case,
-}
+import dream_quality/rules/code.{few_parameters}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/severity.{Warn}
 import dream_quality/standards.{
@@ -58,20 +56,18 @@ pub fn main() -> Nil {
   run_command(get_team_standards())
 }
 
-/// Four general rules, one of them as a warning, a rule of the team, and
-/// the fixtures left out of the package.
+/// What this team picked: a rule of its own, and two optional rules, one
+/// of them as a warning. The fixtures are left out of the package.
 pub fn get_team_standards() -> Standards {
   create_standards()
-  |> add_rule(no_nested_case(max_depth: 1))
-  |> add_rule(no_error_discard())
-  |> add_rule(no_module_prefix() |> set_severity(Warn))
-  |> add_rule(few_parameters(max_unlabelled: 2))
   |> add_rule(no_float_total())
+  |> add_rule(few_parameters(max_unlabelled: 2))
+  |> add_rule(no_module_prefix() |> set_severity(Warn))
   |> set_exclude(["test/fixtures/**"])
 }
 ```
 
-3. Run it from the package root with `gleam run -m our_standards`. It prints one line for each offense, then a count.
+3. Run it from the package root with `gleam run -m our_standards`. It prints one line for each offense, then a count, as [the report of the team](#the-report-of-the-team-) shows.
 4. Fix each offense, or turn off one rule on one line with a [suppression](suppressions.md).
 5. Add the same command to CI. The command exits with code 1 for an offense at error severity, and with code 2 for a diagnostic, so CI fails on both.
 
@@ -169,13 +165,29 @@ To read a rule as the run has it, use the word `explain`: `gleam run -m our_stan
 
 The terminal reporter puts the problems in groups by rule. This is the output for the team rule of the [writing rules guide](writing-rules.md): Each group starts with the rule and the count, then the why of the rule one time, then one line for each problem. Diagnostics come first, and the summary comes last. A line break in a message, a path or a pattern shows as a space. The text has no color codes, so a pipe or a file gets plain text.
 
-```text illustration
+The team above has a file `src/cart.gleam`, with a `total` that is a `Float` and a function `cart_total`:
+
+### The report of the team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/team.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.NoModulePrefix, 1 warning
+src/cart.gleam:5:1: [Naming.NoModulePrefix] the function name starts with the module name cart: remove it, or name the module after its subject
+
 Shop.NoFloatTotal, 1 error
   A `Float` cannot hold each cent. We lost 3 cents on a real order.
-src/shop/cart.gleam:1:1: [Shop.NoFloatTotal] Cart has a total that is a Float
+src/cart.gleam:1:1: [Shop.NoFloatTotal] Cart has a total that is a Float
 
-Off: Lint.NoErrorDiscard
-1 problem.
+2 problems.
+```
+
+The first problem is an error, so this run exits with code 1. A run that finds nothing prints `No problems.` and exits with code 0. A run that could not check your code says why, and exits with code 2:
+
+### A run with no rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.
+
+The run stopped with 1 diagnostic, so it is not complete. No problems.
 ```
 
 The lines under the groups tell you what did not run:
@@ -265,6 +277,6 @@ The JSON form stays until a SARIF reporter takes its place.
 
 ## Where to go next
 
-- [Rules](rules.md): what each general rule reports, and how to fix it.
+- [All optional rules](../rules.md): what each one reports, and when a team wants it.
 - [Writing rules](writing-rules.md): write a rule of your team and add it here.
 - [Suppressions](suppressions.md): turn off one rule on one line, with a reason.

@@ -24,7 +24,8 @@ dream_snippets = ">= 1.0.0 and < 2.0.0"
 
 [documentation]
 pages = [
-  { title = "Rules", path = "rules.html", source = "./docs/guides/rules.md" },
+  { title = "All optional rules", path = "rules.html", source = "./docs/rules.md" },
+  { title = "Choose the rules of your team", path = "choosing-rules.html", source = "./docs/guides/choosing-rules.md" },
   { title = "Writing rules", path = "writing-rules.html", source = "./docs/guides/writing-rules.md" },
   { title = "Configuration", path = "configuration.html", source = "./docs/guides/configuration.md" },
   { title = "Suppressions", path = "suppressions.html", source = "./docs/guides/suppressions.md" },

@@ -341,7 +341,7 @@ pub fn tests() -> TestSuite {
     ]),
     group("a package's own standards", [
       it(
-        "runs the general rules and the team's own rule with their settings",
+        "runs the optional rules and the team's own rule with their settings",
         fn() {
           // Arrange
           let root =
@@ -368,13 +368,10 @@ pub fn tests() -> TestSuite {
             output: "Functions.FewParameters, 1 error\n"
               <> root
               <> "/src/app.gleam:1:1: [Functions.FewParameters] app_name has 3 parameters without a label, the most is 2: label them, or take a record\n\n"
-              <> "Lint.NoNestedCase, 1 error\n"
-              <> root
-              <> "/src/grade.gleam:3:10: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\n"
               <> "Naming.NoModulePrefix, 1 warning\n"
               <> root
               <> "/src/app.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name app: remove it, or name the module after its subject\n\n"
-              <> "3 problems.",
+              <> "2 problems.",
           ))
           |> or_fail_with(
             "Expected the rules, the warning, and the fixture left out",

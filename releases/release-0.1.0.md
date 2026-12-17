@@ -2,13 +2,13 @@
 
 **Release Date:** Unreleased
 
-This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It holds no rule set of its own: it comes with general rules, each team picks the rules that it uses and their settings, and each team writes rules of its own. It reports each offense with its file, line, column, rule and severity.
+This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It holds no rule set of its own: no rule is on until a team adds it. A team writes its own rules, turns on some of the optional rules that come with the tool, or does both. It reports each offense with its file, line, column, rule and severity.
 
 ## Key Highlights
 
-- **General rules**: no nested `case` (`Lint.NoNestedCase`), no dropped error reason (`Lint.NoErrorDiscard`), no module name at the start of a function name (`Naming.NoModulePrefix`), and labels on many parameters (`Functions.FewParameters`)
+- **Optional rules, all off until you add them**: nested `case` (`Lint.NoNestedCase`), dropped error reasons (`Lint.NoErrorDiscard`), module names in function names (`Naming.NoModulePrefix`), and parameters without labels (`Functions.FewParameters`)
 - **Only certain reports**: a rule claims less when correct code could get a report
-- **Rules as Gleam values**: a rule of your own runs with the same engine as the general rules
+- **Rules as Gleam values**: a rule of your own runs with the same engine as the optional rules
 - **Examples that are checked**: a rule carries a bad and a good source, and each run first checks that the rule gets both right
 - **No empty run**: a run with no rule that is on, no Gleam file to check, or a rule that is on but covers no file of the package stops with exit code 2
 - **Each file, or all files together**: the scope of a rule says whether its check gets one file at a time or every file of the package
@@ -77,6 +77,7 @@ fn get_rule(offense: Offense) -> String {
 - 499 tests, 0 failed, 100% line coverage of `src` (1085 of 1085 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
 - Dream Quality runs on its own code with every rule on, and finds no offense
+- The tests compare the output in the docs with the real output, and the list of optional rules with the rules in `src`
 - The tests also run each code block of the README, the guides and the doc comments
 
 ## Upgrading
@@ -93,7 +94,8 @@ gleam add --dev dream_quality
 
 - [dream_quality](https://hexdocs.pm/dream_quality) - v0.1.0
 - [README](https://github.com/TrustBound/dream_quality/blob/main/README.md)
-- [Rules](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/rules.md)
+- [All optional rules](https://github.com/TrustBound/dream_quality/blob/main/docs/rules.md)
+- [Choose the rules of your team](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/choosing-rules.md)
 - [Writing rules](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/writing-rules.md)
 - [Configuration and the command line](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/configuration.md)
 - [Suppressions](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/suppressions.md)

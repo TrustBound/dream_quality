@@ -58,7 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of that part is correct.
 - A run with no rule that is on stops with exit code 2, and says how to
   add the first rule.
-- General rules, which no run has until a team adds them:
+- Optional rules, which no run has until a team adds them:
   - `dream_quality/rules/code.no_nested_case`: `Lint.NoNestedCase`, a `case`
     more than `max_depth` levels deep.
   - `dream_quality/rules/code.no_error_discard`: `Lint.NoErrorDiscard`, in a

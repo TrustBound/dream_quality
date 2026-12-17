@@ -20,38 +20,13 @@
 
 ## What is Dream Quality?
 
-Your team agrees on coding standards, and then a review misses one. Each reviewer remembers the standards a little differently, and nobody wants to argue about a nested case again. Dream Quality checks your Gleam code against your standards on every run. It tells you the file, the line and the rule of each problem, and how to fix it.
+Your team agrees on coding standards, and then a review misses one. Each reviewer remembers the standards a little differently, and nobody wants to have the same argument again. Dream Quality checks your Gleam code against your standards on every run. It tells you the file, the line and the rule of each problem, and how to fix it.
 
-You write the rules and their settings in Gleam, so the compiler checks them too. Dream Quality holds no rule set of its own. It comes with general rules, such as no nested case and no dropped error reason, and your team picks the rules that it uses and their settings. A rule that your team writes runs the same way. A run with no rule stops with exit code 2, so an empty run never looks clean.
+Your team decides what the standards are. Dream Quality starts with no rule on. Write your own rules, turn on some of the optional rules that come with it, or do both. You write all of it in Gleam, so the compiler checks your settings too.
 
-You can trust what it reports. A rule reports only what it can know for certain. When correct code could get a report, the rule claims less. A rule can carry examples, and each run first checks that the rule reports the bad example and accepts the good one. The tests give each rule the code that it must report, the code that it must accept, and the edges between them. Dream Quality checks its own code with every rule on, and finds nothing.
+You can trust what it reports. The optional rules report only what they can know for certain. When correct code could get a report, they claim less. Each rule can carry examples, and each run first checks that the rule reports the bad example and accepts the good one. The tests give each rule the code that it must report, the code that it must accept, and the edges between them. Dream Quality checks its own code with every rule on, and finds nothing.
 
 ## Features
-
-### General rules
-
-[The rules guide](docs/guides/rules.md) finds and fixes the offenses in a file, and shows what each rule reports and what passes. No rule is on until your team adds it.
-
-| Feature | What you get |
-| --- | --- |
-| 🧭 **No nested `case`** | A `case` inside another `case` gets a report. You set how deep a `case` can go. |
-| 🧯 **No dropped error reason** | A `case` directly on a call that drops the reason of an `Error` gets a report. |
-| 🏷️ **No module name in a function name** | `pool.pool_size` gets a report, and `pool.get_size` passes. |
-| 🔢 **Labels on many parameters** | A function with more parameters without a label than your team allows gets a report. Your team picks the number. |
-| 🎯 **Only certain reports** | A rule claims less when correct code could get a report. |
-
-### Rules of your own
-
-[The writing rules guide](docs/guides/writing-rules.md) writes three rules of a team from start to finish.
-
-| Feature | What you get |
-| --- | --- |
-| 🧩 **A rule is a Gleam value** | Your rules run with the same engine, output and exit codes as the general rules. |
-| ⚙️ **Settings of its own** | A setting is a labelled argument, and the check reads back the same value. |
-| 📦 **Each file, or all files together** | A check gets one file at a time, or every file of the package, for checks such as a module with no test. |
-| 🧪 **Examples that are checked** | A rule carries a bad and a good source. Before each run, the rule must report the bad one and accept the good one. |
-| 📍 **Places that are checked** | A finding at a place outside its file stops the run for that file, so a broken rule cannot hide. |
-| 💬 **A why and a link** | A rule can say why it exists and link to a page of your team. |
 
 ### Your standards in Gleam
 
@@ -67,6 +42,30 @@ You can trust what it reports. A rule reports only what it can know for certain.
 | 🔍 **One rule at a time** | `--only=RULE` runs one rule, and the output names the rules that did not run. `--quiet` and `--times` change what it shows. |
 | 💡 **`explain`** | See what a rule checks, its settings in your run, and its why and link when it has them. |
 
+### Rules of your own
+
+[The writing rules guide](docs/guides/writing-rules.md) writes three rules of a team from start to finish.
+
+| Feature | What you get |
+| --- | --- |
+| 🧩 **A rule is a Gleam value** | Your rules run with the same engine, output and exit codes as the optional rules. |
+| ⚙️ **Settings of its own** | A setting is a labelled argument, and the check reads back the same value. |
+| 📦 **Each file, or all files together** | A check gets one file at a time, or every file of the package, for checks such as a module with no test. |
+| 🧪 **Examples that are checked** | A rule carries a bad and a good source. Before each run, the rule must report the bad one and accept the good one. |
+| 📍 **Places that are checked** | A finding at a place outside its file stops the run for that file, so a broken rule cannot hide. |
+| 💬 **A why and a link** | A rule can say why it exists and link to a page of your team. |
+
+### Optional rules to pick from
+
+Dream Quality comes with some rules that are ready to use. Each one is off until your team adds it, and you can use Dream Quality with none of them. [The list of all optional rules](docs/rules.md) shows what each one reports, when a team wants it, and when a team does not.
+
+| Feature | What you get |
+| --- | --- |
+| 🧭 **Nested `case`** | Reports a `case` deeper than the level that you set. |
+| 🧯 **Dropped error reasons** | Reports a `case` directly on a call that drops the reason of an `Error`. |
+| 🏷️ **Module names in function names** | Reports a name such as `pool.pool_size`, where `pool.get_size` passes. |
+| 🔢 **Parameters without labels** | Reports a function with more of them than the number that you set. |
+
 ### Suppressions with a reason
 
 [The suppressions guide](docs/guides/suppressions.md) turns off one rule on one line, and shows when a suppression is an offense.
@@ -78,31 +77,46 @@ You can trust what it reports. A rule reports only what it can know for certain.
 
 ## A Quick Example
 
-### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/rules.md#run-two-rules-on-one-file-"><img align="right" alt="Guide: Rules" title="Guide: Rules" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+This team tries one optional rule, as a warning. No other rule runs.
+
+### Start with one rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/one_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#start-with-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```gleam
-import dream_errors.{type Error}
-import dream_quality.{type Offense, type QualityError, run_rules_on_file}
-import dream_quality/rules/code.{no_error_discard, no_nested_case}
-import gleam/list
-import gleam/result
+import dream_quality.{set_severity}
+import dream_quality/command.{run_command}
+import dream_quality/rules/code.{no_nested_case}
+import dream_quality/severity.{Warn}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
 
-/// Runs two rules over one file and returns the rule of each offense, in
-/// the order of the file.
-pub fn get_rule_names_in_file(
-  path: String,
-) -> Result(List(String), Error(QualityError)) {
-  let rules = [no_nested_case(max_depth: 1), no_error_discard()]
-  use report <- result.map(run_rules_on_file(path, rules))
-  list.map(report.offenses, get_rule)
+pub fn main() -> Nil {
+  run_command(get_standards())
 }
 
-fn get_rule(offense: Offense) -> String {
-  offense.rule
+/// One rule that the team tries, as a warning. No other rule runs.
+pub fn get_standards() -> Standards {
+  create_standards()
+  |> add_rule(no_nested_case(max_depth: 2) |> set_severity(Warn))
 }
 ```
 
-**Run this:** `get_rule_names_in_file("src/app.gleam")` → `Ok(["Lint.NoNestedCase"])` for a file with one nested case.
+Run it with `gleam run -m our_standards`.
+
+### What you see when the rule finds something <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#a-report-of-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+
+```text
+Lint.NoNestedCase, 1 warning
+src/price.gleam:6:11: [Lint.NoNestedCase] case nested inside case, factor it into a helper
+
+1 problem.
+```
+
+Each line gives the file, the line, the column, the rule, its severity and what to do. The last line gives the count. This rule is a warning, so the command exits with code 0 and your CI still passes.
+
+### What you see when it finds nothing <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/clean.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#a-report-with-nothing-to-fix-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+
+```text
+No problems.
+```
 
 ## Installation
 
@@ -116,7 +130,8 @@ Then write [the standards module of your package](docs/guides/configuration.md) 
 
 ## Guides
 
-- [Rules](docs/guides/rules.md): find and fix the offenses in a file, and see what each rule reports and what passes.
+- [All optional rules](docs/rules.md): every rule that comes with Dream Quality, on one page.
+- [Choose the rules of your team](docs/guides/choosing-rules.md): try one rule on your code as a warning, then decide.
 - [Writing rules](docs/guides/writing-rules.md): write a rule with a setting, and a rule that sees all files.
 - [Configuration and the command line](docs/guides/configuration.md): write the standards of your package, run them in CI, and read the text and JSON output.
 - [Suppressions](docs/guides/suppressions.md): turn off one rule on one line, with a reason.

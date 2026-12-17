@@ -2,7 +2,7 @@
 //// the rules. A rule is a Gleam value with a name, a description, a severity,
 //// a scope, its files, its settings and a check. The check gets files and
 //// returns findings. The tool holds no rules of its own: a team picks the
-//// general rules of `dream_quality/rules/code` and `dream_quality/rules/names`,
+//// optional rules of `dream_quality/rules/code` and `dream_quality/rules/names`,
 //// and writes its own rules with `create_rule`.
 
 import dream_errors.{type Error as DreamError, Failed, Unavailable}
@@ -399,7 +399,7 @@ pub fn create_rule(
 /// import dream_quality.{type Rule, set_link, set_why}
 /// import dream_quality/rules/code.{no_nested_case}
 ///
-/// /// A general rule with the why and the link of a team.
+/// /// An optional rule with the why and the link of a team.
 /// pub fn no_nested_case_of_the_team() -> Rule {
 ///   no_nested_case(max_depth: 1)
 ///   |> set_why("A named function says what the inner choice is about.")
@@ -422,7 +422,7 @@ pub fn set_link(rule: Rule, link: String) -> Rule {
 /// import dream_quality.{type Rule, set_link, set_why}
 /// import dream_quality/rules/code.{no_nested_case}
 ///
-/// /// A general rule with the why and the link of a team.
+/// /// An optional rule with the why and the link of a team.
 /// pub fn no_nested_case_of_the_team() -> Rule {
 ///   no_nested_case(max_depth: 1)
 ///   |> set_why("A named function says what the inner choice is about.")
