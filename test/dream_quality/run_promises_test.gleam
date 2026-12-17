@@ -4,7 +4,7 @@
 
 import dream_quality.{
   type Rule, type RuleProblem, AllFiles, InvalidLink, InvalidRuleName, OnModules,
-  create_rule, set_exclude, set_include, set_link, set_name, set_scope,
+  create_rule, set_exclude, set_include, set_input, set_link, set_name,
   set_severity, set_why, validate_rules,
 }
 import dream_quality/internal/cli.{type CliOutcome}
@@ -204,7 +204,7 @@ pub fn tests() -> TestSuite {
           create_standards()
           |> add_rule(
             span_rule(start: 0, end: 0)
-            |> set_scope(AllFiles)
+            |> set_input(AllFiles)
             |> set_include(["src/**"])
             |> set_exclude(["src/a.gleam"]),
           )

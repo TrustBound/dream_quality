@@ -6,13 +6,13 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 
 ## Key Highlights
 
-- **Optional rules, all off until you add them**: nested `case` (`Lint.NoNestedCase`), dropped error reasons (`Lint.NoErrorDiscard`), module names in function names (`Naming.NoModulePrefix`), and parameters without labels (`Functions.FewParameters`)
+- **Optional rules, all off until you add them**: nested `case` (`Lint.NoNestedCase`), dropped error reasons (`Lint.NoErrorDiscard`), module names in function names (`Naming.NoModulePrefix`), parameters without labels (`Functions.FewParameters`), and the levels and development dependencies of packages (`Imports.DependencyLevels`, `Imports.ForbiddenDevelopmentDependencies`)
 - **Only certain reports**: a rule claims less when correct code could get a report
 - **Rules as Gleam values**: a rule of your own runs with the same engine as the optional rules
 - **A test kit for rules**: `dream_quality/sample` runs one rule on sample code in memory, the same way as the command, and a test states the exact problems by the code where each one starts. A rule that did not run fails the test. The guide "Testing rules" shows it with real output.
 - **Examples that are checked**: a rule carries a bad and a good source, and each run first checks that the rule gets both right
 - **No empty run**: a run with no rule that checks the code stops with exit code 2. So does a run with no Gleam file to check, or with a rule that covers no file
-- **Each file, or all files together**: the scope of a rule says whether its check gets one file at a time or every file of the package
+- **Each file, or all files together**: the input of a rule says whether its check gets one file at a time or every file of the package
 - **Your standards in `dev/`**: `run_command(standards)` gives your own module the whole command
 - **Settings in Gleam**: the settings of a rule are the labelled arguments of its function, such as `no_nested_case(max_depth: 2)`, so a typo does not compile
 - **Exceptions with a reason**: `// nolint:Rule -- reason`. Four rules check them: `Exceptions.Unused`, `Exceptions.UnknownRule`, `Exceptions.NoReason` and `Exceptions.Repeated`. They are rules like all others: on in each new standards, and a team can change or turn off each one.
@@ -22,6 +22,9 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **One rule at a time**: `--only=RULE` runs one rule with the rules of the exceptions and names the rules that did not run, `--quiet` leaves out the why, and `--times` shows the time of each rule
 - **Exit codes for CI**: 0 when each rule of the run ran and found nothing new, 1 for a problem, and 2 when something did not run
 - **`explain RULE`**: what a rule checks, and its settings in your run
+- **Rule packages**: one package gives the same rules to each package of a team. The team can change each rule or turn it off, and each run shows what it changed
+- **`init`**: `gleam run -m dream_quality -- init` writes the first standards of a package, blank or from a rule package. It never changes a file
+- **Rules for other files**: a rule with `OnTexts` reads files such as `gleam.toml`. Two optional rules check the levels and the development dependencies of the packages of a team
 
 ## What's New
 
@@ -53,12 +56,12 @@ fn get_rule(problem: Problem) -> String {
 
 ### The library
 
-- `dream_quality`: the opaque `Rule` with `create_rule`, `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`, `set_exclude`, `set_name`, `set_int`, `set_link`, `set_why`, `set_examples` and the `get_` functions
+- `dream_quality`: the opaque `Rule` with `create_rule`, `set_severity`, `set_input`, `set_allowed_inputs`, `set_include`, `set_exclude`, `set_name`, `set_int`, `set_link`, `set_why`, `set_examples` and the `get_` functions
 - `dream_quality`: `Check` (`OnModules`), `Files`, `File` with `get_path`, `get_module_name`, `get_kind`, `get_source` and `get_syntax`, and `get_files`
 - `dream_quality`: the opaque `Finding` with `create_finding` and `create_line_finding`, and `Problem` with its place and line of code
 - `dream_quality`: `Example` and `create_example`, `RuleProblem` and `validate_rules`
 - `dream_quality`: `IntSetting`, `create_int_setting`, `Settings`, `get_int` and `SettingValue`
-- `dream_quality`: `Scope` (`EachFile` or `AllFiles`) and `ModuleKind` (`Source`, `Test` or `Dev`)
+- `dream_quality`: `Input` (`EachFile` or `AllFiles`) and `ModuleKind` (`Source`, `Test` or `Dev`)
 - `dream_quality`: `LintReport` with its `Exception`s, `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile`, `PackageOutcome`, `FileOutcome` and `RuleRun`, and `byte_to_position`
 - `dream_quality/result`: `RunResult` with `create_run_result`, its `set_` and `get_` functions, `is_quiet`, `is_timed`, `is_exceptions_listed`, `is_checked` and `get_exit_code`, and `Diagnostic`, `Place` and `RuleResult`
 - `dream_quality`: `SourceFile` and `run_rules_on_sources`, for code in memory
@@ -70,6 +73,12 @@ fn get_rule(problem: Problem) -> String {
 - `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `add_reporter`, `validate_standards` and the `get_` functions
 - `dream_quality/command`: `run_command`, the whole command for your own module
 - `dream_quality/severity`: `Error`, `Warn` and `Off`
+- `dream_quality`: `RulePackage` with `create_package`, `get_package_name` and `get_package_rules`, and `SettingChange` with `get_setting_changes`
+- `dream_quality`: `OnTexts`, `TextFile` with `get_text_path` and `get_text`, `create_text_finding` and `get_text_paths`
+- `dream_quality`: `TextsSetting` with `create_texts_setting`, `set_texts` and `get_texts`
+- `dream_quality/standards`: `add_package`, `get_packages`, `set_root` and `get_root`
+- `dream_quality/result`: `RuleChange`, `set_rule_changes` and `get_rule_changes`
+- `dream_quality/rules/imports`: `dependency_levels` and `forbidden_development_dependencies`
 - Each failure is a `dream_errors.Error(QualityError)`, with `FileUnreadable`, `SourceUnparseable` or `PlaceOutsideFile` as its cause
 
 ## Known Limits
@@ -81,7 +90,7 @@ fn get_rule(problem: Problem) -> String {
 
 ## Testing
 
-- 540 tests, 0 failed, 100% line coverage of `src` (1174 of 1174 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
+- 769 tests, 0 failed, 100% line coverage of `src` (1894 of 1894 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
 - Dream Quality runs on its own code with every rule on, and finds no problem
 - The tests compare the output in the docs with the real output
@@ -103,10 +112,12 @@ gleam add --dev dream_quality
 
 - [dream_quality](https://hexdocs.pm/dream_quality) - v0.1.0
 - [README](https://github.com/TrustBound/dream_quality/blob/main/README.md)
+- [Start from an empty folder](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/getting-started.md)
 - [All rules](https://github.com/TrustBound/dream_quality/blob/main/docs/rules.md)
 - [Choose the rules of your team](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/choosing-rules.md)
 - [Writing rules](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/writing-rules.md)
 - [Testing rules](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/testing-rules.md)
+- [Make a rule package](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/rule-packages.md)
 - [Configuration and the command line](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/configuration.md)
 - [Exceptions](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/exceptions.md)
 - [Changelog](https://github.com/TrustBound/dream_quality/blob/main/CHANGELOG.md)

@@ -3,7 +3,7 @@
 //// the problems that it expects. Each failure must name its cause.
 
 import dream_quality.{
-  EachFile, SettingBelowMinimum, set_exclude, set_include, set_name, set_scope,
+  EachFile, SettingBelowMinimum, set_exclude, set_include, set_input, set_name,
   set_severity,
 }
 import dream_quality/rules/code.{no_nested_case}
@@ -105,7 +105,7 @@ pub fn tests() -> TestSuite {
         ])
         |> or_fail_with("Expected both problems of the line")
       }),
-      it("gives a rule with the scope AllFiles every file", fn() {
+      it("gives a rule with the input AllFiles every file", fn() {
         // Arrange
         let sample =
           create_sample(path: "src/a.gleam", source: "pub fn a() { 1 }")
@@ -124,14 +124,14 @@ pub fn tests() -> TestSuite {
         ])
         |> or_fail_with("Expected the check to see both files in one call")
       }),
-      it("gives a rule with the scope EachFile one file at a time", fn() {
+      it("gives a rule with the input EachFile one file at a time", fn() {
         // Arrange
         let sample =
           create_sample(path: "src/a.gleam", source: "pub fn a() { 1 }")
           |> add_file(path: "test/b.gleam", source: "pub fn b() { 2 }")
 
         // Act
-        let run = run_rule(sample, every_module_rule() |> set_scope(EachFile))
+        let run = run_rule(sample, every_module_rule() |> set_input(EachFile))
 
         // Assert
         run
@@ -751,7 +751,6 @@ pub fn tests() -> TestSuite {
 fn list_invalid_path_tests() {
   [
     "",
-    "cart.txt",
     "/src/cart.gleam",
     "src/../cart.gleam",
     "./src/cart.gleam",
@@ -777,7 +776,7 @@ fn create_invalid_path_test(path: String) {
     |> be_equal(Error(
       "The rule did not run: the path \""
       <> path
-      <> "\" is not the path of a Gleam module: give a relative path that ends in .gleam, such as src/shop/cart.gleam",
+      <> "\" is not a path in a package: give a relative path with no empty, . or .. part, such as src/shop/cart.gleam or gleam.toml",
     ))
     |> or_fail_with("Expected the path to be refused")
   })

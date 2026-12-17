@@ -9,7 +9,9 @@ import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }
 import dream_quality/rules/names.{no_module_prefix}
-import dream_quality/standards.{type Standards, add_rule, create_standards}
+import dream_quality/standards.{
+  type Standards, add_package, add_rule, create_standards,
+}
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/reporters/bdd
 import dream_test/runner
@@ -22,8 +24,11 @@ import gleam/list
 import gleam/regexp
 import gleam/result.{map, try}
 import gleam/string
+import shop_standards.{create_shop_standards}
 import simplifile.{type FileError, read}
+import snippets/init/package_changed
 import snippets/one_rule
+import snippets/rules/levels
 import snippets/team_command.{get_team_standards}
 import team/long_function_name_failure
 
@@ -284,6 +289,59 @@ pub fn tests() -> TestSuite {
         |> be_equal(get_expected("few_parameters", 1))
         |> or_fail_with("Expected few_parameters.txt with exit code 1")
       }),
+      it("shows the report of the levels example", fn() {
+        // Arrange
+        let name = "shop_cart"
+
+        // Act
+        let output = get_toml_output(name)
+
+        // Assert
+        output
+        |> should
+        |> be_equal(get_expected("levels", 1))
+        |> or_fail_with("Expected levels.txt with exit code 1")
+      }),
+      it("shows the report of the development dependencies example", fn() {
+        // Arrange
+        let name = "shop_money"
+
+        // Act
+        let output = get_toml_output(name)
+
+        // Assert
+        output
+        |> should
+        |> be_equal(get_expected("forbidden", 1))
+        |> or_fail_with("Expected forbidden.txt with exit code 1")
+      }),
+      it("shows the report of a new package with a rule package", fn() {
+        // Arrange
+        let standards =
+          create_standards() |> add_package(create_shop_standards())
+
+        // Act
+        let output = get_new_package_output("package-run", standards)
+
+        // Assert
+        output
+        |> should
+        |> be_equal(get_expected("package_run", 0))
+        |> or_fail_with("Expected package_run.txt with exit code 0")
+      }),
+      it("shows the report of a team that changed a rule package", fn() {
+        // Arrange
+        let standards = package_changed.get_standards()
+
+        // Act
+        let output = get_new_package_output("package-changed", standards)
+
+        // Assert
+        output
+        |> should
+        |> be_equal(get_expected("package_changed", 0))
+        |> or_fail_with("Expected package_changed.txt with exit code 0")
+      }),
       it("shows the report of the module name example", fn() {
         // Arrange
         let rule = no_module_prefix()
@@ -312,18 +370,20 @@ pub fn tests() -> TestSuite {
         |> be_equal(names)
         |> or_fail_with("Expected a section in docs/rules.md for each rule")
       }),
-      it("has one table row for each rule in src", fn() {
+      it("has one line of the table for each rule in src", fn() {
         // Arrange
         let names = get_rule_names_in_src()
 
         // Act
-        let rows = get_rule_names_in_list("| [`", "`]")
+        let lines = get_rule_names_in_list("| [`", "`]")
 
         // Assert
-        rows
+        lines
         |> should
         |> be_equal(names)
-        |> or_fail_with("Expected a row in docs/rules.md for each rule")
+        |> or_fail_with(
+          "Expected a line of the table in docs/rules.md for each rule",
+        )
       }),
       it("compares with a real list of rules", fn() {
         // Arrange
@@ -354,6 +414,59 @@ fn get_example_output(
     standards: create_standards() |> add_rule(rule),
   )
 }
+
+/// Runs the standards of the shop in a package with the gleam.toml of the
+/// example.
+fn get_toml_output(name: String) -> Result(#(Int, String), FileError) {
+  use config <- try(read("test/snippets/rules/" <> name <> ".toml"))
+  get_output_and_exit_code(
+    "example-" <> name,
+    files: [
+      #("gleam.toml", config),
+      #("src/" <> name <> ".gleam", "pub fn total() -> Int {\n  0\n}\n"),
+    ],
+    standards: levels.get_shop_standards(),
+  )
+}
+
+/// Runs the standards in a package as `gleam new shop` writes it.
+fn get_new_package_output(
+  name: String,
+  standards: Standards,
+) -> Result(#(Int, String), FileError) {
+  get_output_and_exit_code(
+    name,
+    files: [
+      #("src/shop.gleam", new_package_source),
+      #("test/shop_test.gleam", new_package_test),
+    ],
+    standards:,
+  )
+}
+
+const new_package_source =
+  "import gleam/io
+
+pub fn main() -> Nil {
+  io.println(\"Hello from shop!\")
+}
+"
+
+const new_package_test =
+  "import gleeunit
+
+pub fn main() -> Nil {
+  gleeunit.main()
+}
+
+// gleeunit test functions end in `_test`
+pub fn hello_world_test() {
+  let name = \"Joe\"
+  let greeting = \"Hello, \" <> name <> \"!\"
+
+  assert greeting == \"Hello, Joe!\"
+}
+"
 
 /// Runs the standards in a package. A user runs the command in the package
 /// root, so the paths show without the folder of the test.

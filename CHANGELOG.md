@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - The engine: the opaque `Rule`, made by `create_rule(name:, description:,
-  check:)`. `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`,
+  check:)`. `set_severity`, `set_input`, `set_allowed_inputs`, `set_include`,
   `set_exclude` and `set_name` change it. `set_name` gives a copy of a rule
   a name of its own, so a package can run one rule more than once with
   different settings, severities and files.
@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `explain` and SARIF show the value that the check uses.
   `create_int_setting` describes a setting: its name, description, default
   and least value.
-- Rule scope: `EachFile` or `AllFiles`. `run_rules_on_package` reads and
+- Rule input: `EachFile` or `AllFiles`. `run_rules_on_package` reads and
   parses every file first, then runs the rules. It returns a
   `PackageOutcome`: the `FileOutcome` of each file, and a `RuleRun` for
   each rule that is on, with the files that its check looked at and its
@@ -60,7 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for the module of a package in `dev/`.
 - `validate_rules`: two rules with the same name, a name that does not
   have the form `Department.Name`, a setting below its least value, a
-  scope that the rule does not allow, a link that is not a URI of RFC
+  input that the rule does not allow, a link that is not a URI of RFC
   3986, and an example that the rule gets wrong, checked before the run reads a file. The command reports each
   one, and a pattern that matches no file of the package, with exit code 2.
 - A run that checks nothing does not look clean. No Gleam file to check,
@@ -129,3 +129,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   neither unknown nor unused.
 - `QualityError`, with `FileUnreadable`, `SourceUnparseable` and
   `PlaceOutsideFile`, mapped to `dream_errors.Error` by `quality_error_to_dream_error`.
+- Rule packages: `create_package(name:, rules:)` makes a `RulePackage`,
+  and `add_package` adds all its rules to the standards. A team changes a
+  rule of a package with `set_rule`, or turns it off. Nothing is locked.
+  Each run shows what the team changed on the `Changed:` line, such as
+  `Changed: Lint.NoNestedCase (severity: error -> warn)`, in the terminal
+  and agent output, and as `ruleChanges` in the SARIF run.
+  `get_setting_changes(rule, from:)` gives each changed part, and
+  `result.get_rule_changes` gives the changes of a run.
+- An `include` or `exclude` pattern of a rule package that matches no file
+  gives no diagnostic. A pattern that the team wrote still does, and so
+  only for a rule that is on.
+- The check `OnTexts(paths:, find:)`: a rule reads files that are not
+  Gleam, such as `gleam.toml`, as a `TextFile` with `get_text_path` and
+  `get_text`, and reports a line with `create_text_finding`. A missing
+  file stops the run with exit code 2. `get_text_paths` gives the paths of
+  a rule.
+- `TextsSetting`, with `create_texts_setting`, `set_texts` and
+  `get_texts`: a setting that is a list of texts.
+- `Imports.DependencyLevels` (`dependency_levels(from_lowest:)`) and
+  `Imports.ForbiddenDevelopmentDependencies`
+  (`forbidden_development_dependencies(for_packages:)`), in
+  `dream_quality/rules/imports`. They read `gleam.toml`. The levels and
+  lists come from the team.
+- `set_root` and `get_root`: the standards of a project of their own check
+  a package in another folder. Each path of the run is from that root.
+- `gleam run -m dream_quality -- init` writes the first
+  `dev/our_standards.gleam` of a package: blank, with all rules of a rule
+  package (`--package=NAME`), or for the package in another folder
+  (`--root=FOLDER`). It never changes a file, and the file that it writes
+  is formatted and runs at once.

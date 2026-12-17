@@ -130,14 +130,22 @@ gleam add --dev dream_quality
 
 Dream Quality 0.1.0 is not on Hex yet. Until it is, add it from GitHub as a path or Git dependency.
 
-Then write [the standards module of your package](docs/guides/configuration.md) in `dev/our_standards.gleam`, add the rules that your team picks, and run `gleam run -m our_standards` from the package root. `gleam run -m dream_quality` alone runs no rule: it says how to add one, and stops with exit code 2.
+Then let `init` write the standards of your package in `dev/our_standards.gleam`. It starts blank, or with all rules of a rule package of your team (`--package=NAME`). [Start from an empty folder](docs/guides/getting-started.md) shows both starts and their output.
+
+```sh illustration
+gleam run -m dream_quality -- init
+```
+
+Add the rules that your team picks, and run `gleam run -m our_standards` from the package root. `gleam run -m dream_quality` alone runs no rule: it says how to add one, and stops with exit code 2.
 
 ## Guides
 
+- [Start from an empty folder](docs/guides/getting-started.md): write the first standards of a package with `init`, blank or from a rule package.
 - [All rules](docs/rules.md): every rule that comes with Dream Quality, on one page.
 - [Choose the rules of your team](docs/guides/choosing-rules.md): try one rule on your code as a warning, then decide.
 - [Writing rules](docs/guides/writing-rules.md): write a rule with a setting, and a rule that sees all files.
 - [Testing rules](docs/guides/testing-rules.md): test a rule on sample code, and read a test that fails.
+- [Make a rule package](docs/guides/rule-packages.md): give the same rules to each package of your team, and let each team change them.
 - [Configuration and the command line](docs/guides/configuration.md): write the standards of your package, run them in CI, and read the text and SARIF output.
 - [Exceptions](docs/guides/exceptions.md): turn off one rule on one line, with a reason, and list the exceptions of a run.
 

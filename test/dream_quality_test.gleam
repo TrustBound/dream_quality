@@ -9,20 +9,25 @@ import dream_quality/engine_test
 import dream_quality/exclude_pattern_test
 import dream_quality/explain_test
 import dream_quality/failure_message_test
+import dream_quality/imports_test
+import dream_quality/init_test
+import dream_quality/input_test
 import dream_quality/no_error_discard_test
 import dream_quality/no_module_prefix_test
 import dream_quality/no_nested_case_test
 import dream_quality/nolint_test
 import dream_quality/position_test
 import dream_quality/reporters_test
+import dream_quality/root_test
 import dream_quality/rule_api_test
+import dream_quality/rule_package_test
 import dream_quality/run_promises_test
 import dream_quality/sample_parity_test
 import dream_quality/sample_test
 import dream_quality/sarif_test
-import dream_quality/scope_test
 import dream_quality/settings_test
 import dream_quality/snippets_test
+import dream_quality/text_rule_test
 import dream_test/coverage.{
   exclude_with_reason, json_path, minimum_percent, show_missing,
 }
@@ -41,21 +46,26 @@ pub fn main() {
     explain_test.tests(),
     failure_message_test.tests(),
     exclude_pattern_test.tests(),
+    imports_test.tests(),
+    init_test.tests(),
     no_error_discard_test.tests(),
     no_module_prefix_test.tests(),
     nolint_test.tests(),
-    scope_test.tests(),
+    input_test.tests(),
     no_nested_case_test.tests(),
     position_test.tests(),
     rule_api_test.tests(),
+    rule_package_test.tests(),
     run_promises_test.tests(),
     sample_parity_test.tests(),
     long_function_name_test.tests(),
     sample_test.tests(),
     sarif_test.tests(),
     reporters_test.tests(),
+    root_test.tests(),
     settings_test.tests(),
     snippets_test.tests(),
+    text_rule_test.tests(),
   ])
   |> progress_reporter(progress.new())
   |> results_reporters([bdd.new()])

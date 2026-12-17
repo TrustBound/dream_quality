@@ -10,6 +10,9 @@ import dream_quality/internal/cli
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }
+import dream_quality/rules/imports.{
+  dependency_levels, forbidden_development_dependencies,
+}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{
   type Sample, add_file, create_sample, format_mismatch, get_problems, run_rule,
@@ -91,7 +94,26 @@ fn get_cases() -> List(Case) {
     #("src/old/cart.gleam", "/// café 日本\npub fn cart_sum() { 1 }\n"),
     #("test/cart_test.gleam", "pub fn cart_total_test() { 1 }\n"),
   ]
+  let config_files = [
+    #(
+      "gleam.toml",
+      "name = \"shop_money\"\n\n[dependencies]\nshop_cart = \"1.0.0\"\n\n[dev-dependencies]\nshop_checks = \"1.0.0\"\n",
+    ),
+    #("src/shop_money.gleam", "pub fn get_total() { 1 }\n"),
+  ]
   [
+    Case(
+      "parity-levels",
+      config_files,
+      dependency_levels(from_lowest: [["shop_money"], ["shop_cart"]]),
+    ),
+    Case(
+      "parity-forbidden",
+      config_files,
+      forbidden_development_dependencies(for_packages: [
+        #("shop_money", ["shop_checks"]),
+      ]),
+    ),
     Case("parity-prefix", prefix_files, no_module_prefix()),
     Case(
       "parity-include",

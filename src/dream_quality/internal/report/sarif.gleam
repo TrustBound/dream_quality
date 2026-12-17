@@ -17,7 +17,7 @@
 //// - A path is a URI reference: each byte that is not a letter, a digit,
 ////   `-`, `.`, `_`, `~` or `/` is percent-encoded, and an absolute path is
 ////   a `file://` URI.
-//// - What SARIF has no field for is in property bags: the scope, the file
+//// - What SARIF has no field for is in property bags: the input, the file
 ////   patterns, the number of files and the time of a rule, the line of
 ////   code of a problem, and the version of these bags.
 ////
@@ -25,7 +25,7 @@
 //// section 3.11.5 asks. Exceptions are left out: an editor would mark the
 //// lines that a team already allowed.
 
-import dream_quality.{type Problem, type SettingValue, IntValue}
+import dream_quality.{type Problem, type SettingValue, IntValue, TextsValue}
 import dream_quality/internal/report/lines
 import dream_quality/result.{
   type Diagnostic, type Place, type RuleResult, type RunResult,
@@ -104,11 +104,46 @@ fn create_run(
       [
         #(
           "properties",
-          json.object([#("schemaVersion", json.int(properties_version))]),
+          json.object([
+            #("schemaVersion", json.int(properties_version)),
+            ..get_rule_change_properties(run)
+          ]),
         ),
       ],
     ]),
   )
+}
+
+/// The rules of rule packages that the standards changed, when there is
+/// one: for each, its name, its package and what changed.
+fn get_rule_change_properties(run: RunResult) -> List(#(String, Json)) {
+  case result.get_rule_changes(run) {
+    [] -> []
+    changes -> [
+      #("ruleChanges", json.array(changes, create_rule_change_json)),
+    ]
+  }
+}
+
+fn create_rule_change_json(change: result.RuleChange) -> Json {
+  json.object([
+    #("rule", json.string(change.rule)),
+    #("package", json.string(change.package)),
+    #("changes", json.array(change.changes, create_setting_change_json)),
+  ])
+}
+
+fn create_setting_change_json(change: dream_quality.SettingChange) -> Json {
+  case change {
+    dream_quality.ValueChange(part:, before:, after:) ->
+      json.object([
+        #("part", json.string(part)),
+        #("before", json.string(before)),
+        #("after", json.string(after)),
+      ])
+    dream_quality.OtherChange(part:) ->
+      json.object([#("part", json.string(part))])
+  }
 }
 
 fn get_descriptor_id(descriptor: Descriptor) -> String {
@@ -169,19 +204,24 @@ fn create_ran_descriptor(ran: RuleResult) -> Descriptor {
           ),
           #(
             "properties",
-            json.object([
-              #("scope", json.string(get_scope_name(rule))),
-              #(
-                "include",
-                json.array(dream_quality.get_include(rule), json.string),
-              ),
-              #(
-                "exclude",
-                json.array(dream_quality.get_exclude(rule), json.string),
-              ),
-              #("files", json.int(ran.files)),
-              #("microseconds", json.int(ran.microseconds)),
-            ]),
+            json.object(
+              list.flatten([
+                [#("input", json.string(get_input_name(rule)))],
+                get_text_path_properties(rule),
+                [
+                  #(
+                    "include",
+                    json.array(dream_quality.get_include(rule), json.string),
+                  ),
+                  #(
+                    "exclude",
+                    json.array(dream_quality.get_exclude(rule), json.string),
+                  ),
+                  #("files", json.int(ran.files)),
+                  #("microseconds", json.int(ran.microseconds)),
+                ],
+              ]),
+            ),
           ),
         ],
       ]),
@@ -189,10 +229,21 @@ fn create_ran_descriptor(ran: RuleResult) -> Descriptor {
   )
 }
 
-fn get_scope_name(rule: dream_quality.Rule) -> String {
-  case dream_quality.get_scope(rule) {
-    dream_quality.EachFile -> "each_file"
-    dream_quality.AllFiles -> "all_files"
+/// The files that a rule of texts reads. A rule of modules has none.
+fn get_text_path_properties(rule: dream_quality.Rule) -> List(#(String, Json)) {
+  case dream_quality.get_text_paths(rule) {
+    [] -> []
+    paths -> [#("textPaths", json.array(paths, json.string))]
+  }
+}
+
+/// The input of the rule: "each_file", "all_files", or "text_files" for a
+/// rule of texts, whose files are in "textPaths".
+fn get_input_name(rule: dream_quality.Rule) -> String {
+  case dream_quality.get_text_paths(rule), dream_quality.get_input(rule) {
+    [_, ..], _ -> "text_files"
+    [], dream_quality.EachFile -> "each_file"
+    [], dream_quality.AllFiles -> "all_files"
   }
 }
 
@@ -201,6 +252,10 @@ fn create_parameter(value: SettingValue) -> #(String, Json) {
     IntValue(value: number, ..) -> #(
       dream_quality.get_setting_name(value),
       json.int(number),
+    )
+    TextsValue(value: texts, ..) -> #(
+      dream_quality.get_setting_name(value),
+      json.array(texts, json.string),
     )
   }
 }

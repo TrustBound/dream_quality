@@ -1,7 +1,7 @@
 %%% The process entrypoint for `gleam run -m dream_quality`, and for a
 %%% package's own `main` through `command.run_command`. Reads the plain arguments,
-%%% runs the CLI with the rules, prints the output, and halts with the
-%%% exit code the run decided: 0 clean, 1 problems, 2 config, I/O or parse
+%%% runs `init` or the CLI with the rules, prints the output, and halts with
+%%% the exit code the run decided: 0 clean, 1 problems, 2 config, I/O or parse
 %%% failure.
 
 -module(dream_quality_main).
@@ -13,16 +13,28 @@ get_cwd() ->
     {ok, Cwd} = file:get_cwd(),
     list_to_binary(Cwd).
 
+%% `gleam run -m dream_quality`: the word init writes the first standards
+%% of a package. Any other line runs the command with no rule that checks
+%% the code, which says how to add one.
 main() ->
-    run_command('dream_quality@standards':create_standards()).
+    case get_arguments() of
+        [<<"init">> | Rest] ->
+            finish('dream_quality@internal@init':run_init(Rest, <<".">>));
+        _ ->
+            run_command('dream_quality@standards':create_standards())
+    end.
 
 %% The command with the standards that the caller gives, for a package with
 %% rules of its own.
 run_command(Standards) ->
-    Args = [unicode:characters_to_binary(Charlist)
-            || Charlist <- init:get_plain_arguments()],
-    {'cli_outcome', ExitCode, Output} =
-        'dream_quality@internal@cli':run_with(Args, Standards),
+    finish('dream_quality@internal@cli':run_with(get_arguments(), Standards)).
+
+get_arguments() ->
+    [unicode:characters_to_binary(Charlist)
+     || Charlist <- init:get_plain_arguments()].
+
+%% Prints the output of a run and halts with its exit code.
+finish({'cli_outcome', ExitCode, Output}) ->
     %% The Gleam strings are raw UTF-8 bytes. The user group's default
     %% encoding re-encodes them on the way out, so the group speaks latin1
     %% and the bytes go out exactly as the tool produced them.

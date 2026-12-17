@@ -1,9 +1,10 @@
-//// The settings of a whole run, as Gleam values: the rules, the paths to
-//// check, the files that are not part of the package, whether a warning
-//// fails the run, and the reporters of the team. The module of a package in
+//// The settings of a whole run, as Gleam values: the rules and the rule
+//// packages, the root of the package, the paths to check, the files that are
+//// not part of the package, whether a warning fails the run, and the
+//// reporters of the team. The module of a package in
 //// `dev/` makes one and gives it to `command.run_command`.
 
-import dream_quality.{type Rule, type RuleProblem, NoRuleToSet}
+import dream_quality.{type Rule, type RulePackage, type RuleProblem, NoRuleToSet}
 import dream_quality/reporter.{type Reporter}
 import dream_quality/rules/exceptions
 import gleam/list
@@ -18,6 +19,8 @@ pub opaque type Standards {
     warn_fails: Bool,
     unset_names: List(String),
     reporters: List(Reporter),
+    packages: List(RulePackage),
+    root: String,
   )
 }
 
@@ -67,6 +70,8 @@ pub fn create_standards() -> Standards {
     warn_fails: False,
     unset_names: [],
     reporters: [],
+    packages: [],
+    root: ".",
   )
 }
 
@@ -252,7 +257,7 @@ pub fn set_paths(standards: Standards, paths: List(String)) -> Standards {
 /// relative to the package root.
 ///
 /// Returns the standards with the new patterns. No rule reads these files,
-/// also not a rule with the scope `AllFiles`. Use it for files such as
+/// also not a rule with the input `AllFiles`. Use it for files such as
 /// fixtures that do not parse. A run reports a pattern that matches no file,
 /// with exit code 2.
 ///
@@ -516,4 +521,133 @@ pub fn add_reporter(standards: Standards, reporter: Reporter) -> Standards {
 /// ```
 pub fn get_reporters(standards: Standards) -> List(Reporter) {
   standards.reporters
+}
+
+/// Adds each rule of a rule package to the standards, after the rules that
+/// they have.
+///
+/// Returns the standards with the rules of the package. The standards keep
+/// the package too, so each run compares each of its rules with the form
+/// that the package gave, and shows what the team changed. Change a rule of
+/// the package with `set_rule`, and turn it off with `set_severity(Off)`. A
+/// rule of the package with the name of another rule stops the run with
+/// exit code 2, as `add_rule` does.
+///
+/// ### Use a rule package and change it <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/team_with_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_package_name, set_severity}
+/// import dream_quality/severity.{Off, Warn}
+/// import dream_quality/standards.{
+///   type Standards, add_package, create_standards, get_packages, set_rule,
+/// }
+/// import gleam/list
+/// import shop_standards.{create_shop_standards, few_parameters, no_nested_case}
+///
+/// /// The standards of a team that uses the rule package of the shop. The
+/// /// team makes one rule a warning, and turns off another. Each run shows
+/// /// both changes.
+/// pub fn get_team_standards() -> Standards {
+///   create_standards()
+///   |> add_package(create_shop_standards())
+///   |> set_rule(no_nested_case() |> set_severity(Warn))
+///   |> set_rule(few_parameters() |> set_severity(Off))
+/// }
+///
+/// /// The names of the packages of the standards: ["shop_standards"].
+/// pub fn get_package_names() -> List(String) {
+///   list.map(get_packages(get_team_standards()), get_package_name)
+/// }
+/// ```
+pub fn add_package(standards: Standards, package: RulePackage) -> Standards {
+  Standards(
+    ..standards,
+    rules: list.append(
+      standards.rules,
+      dream_quality.get_package_rules(package),
+    ),
+    packages: list.append(standards.packages, [package]),
+  )
+}
+
+/// Gets the rule packages of the standards.
+///
+/// Returns the packages in the order that `add_package` got them, each in
+/// the form that it gave, without the changes of the team.
+///
+/// ### Use a rule package and change it <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/team_with_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_package_name, set_severity}
+/// import dream_quality/severity.{Off, Warn}
+/// import dream_quality/standards.{
+///   type Standards, add_package, create_standards, get_packages, set_rule,
+/// }
+/// import gleam/list
+/// import shop_standards.{create_shop_standards, few_parameters, no_nested_case}
+///
+/// /// The standards of a team that uses the rule package of the shop. The
+/// /// team makes one rule a warning, and turns off another. Each run shows
+/// /// both changes.
+/// pub fn get_team_standards() -> Standards {
+///   create_standards()
+///   |> add_package(create_shop_standards())
+///   |> set_rule(no_nested_case() |> set_severity(Warn))
+///   |> set_rule(few_parameters() |> set_severity(Off))
+/// }
+///
+/// /// The names of the packages of the standards: ["shop_standards"].
+/// pub fn get_package_names() -> List(String) {
+///   list.map(get_packages(get_team_standards()), get_package_name)
+/// }
+/// ```
+pub fn get_packages(standards: Standards) -> List(RulePackage) {
+  standards.packages
+}
+
+/// Sets the folder of the package that the run checks, relative to the
+/// folder where the command runs.
+///
+/// Returns the standards with the root. Use it when the standards are in a
+/// project of their own, such as a folder `standards/` in the package, with
+/// `set_root("..")`. Each path of the run is then relative to that folder:
+/// the paths of the standards, the paths of the command line, and each
+/// pattern. The folder must hold a `gleam.toml`, or the run stops with exit
+/// code 2. The default is `"."`, the folder where the command runs.
+///
+/// ### The standards of a package in another folder <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/init/root.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/command.{run_command}
+/// import dream_quality/standards.{create_standards, set_exclude, set_root}
+///
+/// pub fn main() -> Nil {
+///   create_standards()
+///   |> set_root("..")
+///   |> set_exclude(["standards/**"])
+///   |> run_command
+/// }
+/// ```
+pub fn set_root(standards: Standards, root: String) -> Standards {
+  Standards(..standards, root: root)
+}
+
+/// Gets the root of the package that the run checks.
+///
+/// Returns the folder that `set_root` got, or `"."`.
+///
+/// ### Read the root <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_root.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{create_standards, get_root, set_root}
+///
+/// /// The folder of the package that the standards check: "..".
+/// pub fn get_checked_folder() -> String {
+///   create_standards()
+///   |> set_root("..")
+///   |> get_root
+/// }
+/// ```
+pub fn get_root(standards: Standards) -> String {
+  standards.root
 }

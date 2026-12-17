@@ -1,19 +1,19 @@
 import dream_quality.{
-  type FileOutcome, CheckedFile, ContextFile, run_rules_on_package,
+  type FileOutcome, CheckedFile, UncheckedFile, run_rules_on_package,
 }
 import dream_quality/rules/code.{no_nested_case}
 
-/// Lints one file. A rule with the scope `AllFiles` also sees a second
+/// Lints one file. A rule with the input `AllFiles` also sees a second
 /// file, which reports nothing.
-pub fn lint_with_context(
+pub fn lint_with_unchecked(
   checked: String,
-  context: String,
+  unchecked: String,
 ) -> List(FileOutcome) {
   let outcome =
     run_rules_on_package(
       [
         CheckedFile(read_path: checked, report_path: checked, skipped_rules: []),
-        ContextFile(read_path: context, report_path: context),
+        UncheckedFile(read_path: unchecked, report_path: unchecked),
       ],
       [no_nested_case(max_depth: 1)],
     )

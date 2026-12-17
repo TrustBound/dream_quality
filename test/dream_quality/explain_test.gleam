@@ -21,7 +21,7 @@ import snippets/all_files_rule.{tested_module}
 pub fn tests() -> TestSuite {
   describe("explaining a rule", [
     it(
-      "shows the rule's severity, scope and setting, and no link it does not have",
+      "shows the rule's severity, input and setting, and no link it does not have",
       fn() {
         // Arrange
         let arguments = ["explain", "Lint.NoNestedCase"]
@@ -126,7 +126,7 @@ pub fn tests() -> TestSuite {
         "Team.TestedModule: warn, all files\n"
         <> "Every module under src has a test module under test.",
       )
-      |> or_fail_with("Expected the warning and the scope of all files")
+      |> or_fail_with("Expected the warning and the input of all files")
     }),
     it("does not know a rule that is not in the run", fn() {
       // Arrange: the parameter rule is not one of the core rules of the run.

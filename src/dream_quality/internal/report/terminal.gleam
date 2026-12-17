@@ -53,6 +53,7 @@ fn format_why(why: String) -> String {
 /// times, and the last line.
 fn format_footer(run: RunResult) -> List(String) {
   list.flatten([
+    lines.format_rule_changes(run),
     format_off_rules(run),
     lines.format_exceptions(run),
     lines.format_rules_not_run(run),

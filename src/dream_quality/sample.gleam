@@ -1,7 +1,7 @@
 //// The test kit for a rule. A test puts sample code in memory, runs one
 //// rule on it, and states the exact problems that it expects. The rule
 //// runs the same way as in a run of the command: the same check of the
-//// rule, the same include and exclude, the same scope, and the same
+//// rule, the same include and exclude, the same input, and the same
 //// `nolint` comments with the four rules of the exceptions. The kit needs
 //// no test framework.
 
@@ -45,13 +45,15 @@ pub opaque type SampleRun {
 /// Why a rule did not run on a sample. A test that expects no problem
 /// fails on each of these, so it never passes for the wrong reason.
 pub type SampleError {
-  /// The path is not the path of a Gleam module: it must be relative, end
-  /// in `.gleam`, and have no empty, `.` or `..` part.
+  /// The path is not a path in a package: it must be relative, and have no
+  /// empty, `.` or `..` part. A path that ends in `.gleam` is a module, and
+  /// needs a module name before `.gleam`. Any other path is a text file,
+  /// such as `gleam.toml`, for a rule with the check `OnTexts`.
   InvalidPath(path: String)
   /// Two files of the sample have the same path.
   DuplicatePath(path: String)
   /// The rule has a problem that stops a real run, such as a setting below
-  /// its least value or a scope that it does not allow.
+  /// its least value or an input that it does not allow.
   InvalidRule(problems: List(RuleProblem))
   /// The severity of the rule is `Off`, so a real run does not run it.
   RuleOff(rule: String)
@@ -130,7 +132,7 @@ pub fn create_sample(path path: String, source source: String) -> Sample {
 /// Adds a file to a sample, for a rule that compares files.
 ///
 /// Returns the sample with the new file after the others. Each file of a
-/// sample reports problems, and a rule with the scope `AllFiles` sees them
+/// sample reports problems, and a rule with the input `AllFiles` sees them
 /// all.
 ///
 /// ### Make a sample of two files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_two_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -513,7 +515,7 @@ fn format_sample_error(error: SampleError) -> String {
     InvalidPath(path:) ->
       "the path \""
       <> path
-      <> "\" is not the path of a Gleam module: give a relative path that ends in .gleam, such as src/shop/cart.gleam"
+      <> "\" is not a path in a package: give a relative path with no empty, . or .. part, such as src/shop/cart.gleam or gleam.toml"
     DuplicatePath(path:) ->
       "the sample has two files at " <> path <> ": give each file its own path"
     InvalidRule(problems:) ->
@@ -558,19 +560,21 @@ fn compare_files(a: SampleFile, b: SampleFile) -> order.Order {
 }
 
 fn validate_path(file: SampleFile) -> Result(Nil, SampleError) {
-  case is_module_path(file.path) {
+  case is_sample_path(file.path) {
     True -> Ok(Nil)
     False -> Error(InvalidPath(file.path))
   }
 }
 
-/// A relative path that ends in `.gleam`, with a module name before it,
-/// and no empty, `.` or `..` part.
-fn is_module_path(path: String) -> Bool {
+/// A relative path with no empty, `.` or `..` part and no backslash. A
+/// module needs a name before `.gleam`.
+fn is_sample_path(path: String) -> Bool {
   let parts = string.split(path, "/")
+  !string.contains(path, "\\") && !list.any(parts, is_bad_path_part)
+}
+
+fn is_module_path(path: String) -> Bool {
   string.ends_with(path, ".gleam")
-  && !string.contains(path, "\\")
-  && !list.any(parts, is_bad_path_part)
 }
 
 fn is_bad_path_part(part: String) -> Bool {
@@ -605,8 +609,15 @@ fn validate_covered(
   }
 }
 
+/// A file that the rule does not report in: a module for a rule that reads
+/// texts, a text that the rule does not name, or a file that its include
+/// or exclude leave out.
 fn is_skipped_file(file: SampleFile, rule: Rule) -> Bool {
-  rule_files.is_skipped(rule, file.path)
+  case dream_quality.get_text_paths(rule) {
+    [] -> !is_module_path(file.path)
+    paths -> !list.contains(paths, file.path) || is_module_path(file.path)
+  }
+  || rule_files.is_skipped(rule, file.path)
 }
 
 fn create_source_file(

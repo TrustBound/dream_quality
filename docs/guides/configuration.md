@@ -20,7 +20,7 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 
 ## Write the standards of your package
 
-1. Make a module in `dev/`, such as `dev/our_standards.gleam`. You can start from this blank file. It runs no rule yet, so it stops with exit code 2 and says how to add one.
+1. Make a module in `dev/`, such as `dev/our_standards.gleam`. You can start from this blank file, or let `gleam run -m dream_quality -- init` write it, as [the start guide](getting-started.md) shows. It runs no rule yet, so it stops with exit code 2 and says how to add one.
 
 ### Start your standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/blank_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -84,7 +84,7 @@ All settings are Gleam code, so the compiler checks them. `run_command(standards
 | `set_severity(rule, severity)` | `Error`, `Warn` or `Off`. A rule that is off does not run, and its `nolint` comments do nothing |
 | `set_include(rule, patterns)` | The files that the rule reports on. The default, an empty list, is every file |
 | `set_exclude(rule, patterns)` | The files that the rule does not report on, also when its include matches them |
-| `set_scope(rule, scope)` | `EachFile` or `AllFiles`: what one call of the check gets. See the [writing rules guide](writing-rules.md#how-a-rule-works) |
+| `set_input(rule, input)` | `EachFile` or `AllFiles`: what one call of the check gets. See the [writing rules guide](writing-rules.md#how-a-rule-works) |
 | `set_name(rule, name)` | A name of its own, for a second copy of a rule. Reports, `nolint` comments, `explain` and SARIF use it |
 
 The settings of a rule are the labelled arguments of the function that makes it, such as `no_nested_case(max_depth: 2)` or `few_parameters(max_unlabelled: 2)`. A value of the wrong type, a misspelled setting and a setting of another rule do not compile.
@@ -111,7 +111,7 @@ pub fn get_standards_with_copies() -> Standards {
 }
 ```
 
-A package can run the same rule more than once. Each copy has a name of its own, and its own settings, severity, scope and files. Add each copy with `add_rule`. A copy that you forget to name has the name of the first rule, and the run stops with exit code 2, so neither copy hides the other. When two copies cover the same file, both run and both report. A `nolint` comment names one copy and leaves the other reporting. A rule with no name of its own keeps the name that its author gave it.
+A package can run the same rule more than once. Each copy has a name of its own, and its own settings, severity, input and files. Add each copy with `add_rule`. A copy that you forget to name has the name of the first rule, and the run stops with exit code 2, so neither copy hides the other. When two copies cover the same file, both run and both report. A `nolint` comment names one copy and leaves the other reporting. A rule with no name of its own keeps the name that its author gave it.
 
 ### The rules of the exceptions
 
@@ -159,7 +159,7 @@ The compiler cannot check everything. Before it reads a file, the run checks the
 - A rule name that does not have the form `Department.Name`: two parts or more, split by dots, each made of letters, digits and `_`. A `nolint` comment must be able to name the rule.
 - A `set_rule` with no rule of that name to replace. Use `add_rule` for a rule that is not there yet.
 - A setting below its least value, such as `max_depth: 0`.
-- A scope that the rule does not allow, such as `EachFile` for a rule that needs the whole package.
+- An input that the rule does not allow, such as `EachFile` for a rule that needs the whole package.
 - A link that is not a URI. SARIF tools and editors open the link, so it needs its scheme, such as `https://`, and a space must be `%20`.
 - An example that the rule gets wrong: it does not report the bad source, it reports the good source, or a source does not parse.
 
@@ -178,14 +178,14 @@ The command runs with your own module, with paths after `--`, such as `gleam run
 
 - `--only=RULE` runs one rule of the standards, with the four rules of the exceptions that are on, so the `nolint` comments for the rule are still checked. The rule must be on. A name tells capitals apart. `--only` with a rule of the exceptions runs that rule alone, except `Exceptions.Unused`: it needs the rule of each comment to run, so the run stops and says so.
 - `--quiet` leaves out the why of each rule.
-- `--times` shows the time of each rule, and the number of files that it looked at.
+- `--times` shows the time of each rule, and the number of files that it looked at. For a rule that reads text files, such as `gleam.toml`, it also names them.
 - `--exceptions` lists each problem that a `nolint` comment covers, with its reason. Without it, the run gives only their count.
 - `--reporter=NAME` chooses the reporter: `terminal`, the default, `agent`, `sarif`, or a reporter of your team.
 - `--help` or `-h` prints the usage.
 
 Give `--only` and `--reporter` one time each, with `=`. A name that is empty, wrong or given two times stops the run with exit code 2.
 
-To read a rule as the run has it, use the word `explain`: `gleam run -m our_standards -- explain Lint.NoNestedCase`. It prints the name, severity and scope, then the description and the settings. Then come the include and the exclude patterns, the why and the link, each when the rule has it. Each part is one line. `explain` takes one rule name, and no flag or path.
+To read a rule as the run has it, use the word `explain`: `gleam run -m our_standards -- explain Lint.NoNestedCase`. It prints the name, severity and input, then the description and the settings. Then come the include and the exclude patterns, the why and the link, each when the rule has it. Each part is one line. `explain` takes one rule name, and no flag or path.
 
 ### The terminal reporter
 
@@ -322,7 +322,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
                 "parameters": {}
               },
               "properties": {
-                "scope": "each_file",
+                "input": "each_file",
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -343,7 +343,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
                 "parameters": {}
               },
               "properties": {
-                "scope": "each_file",
+                "input": "each_file",
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -364,7 +364,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
                 "parameters": {}
               },
               "properties": {
-                "scope": "each_file",
+                "input": "each_file",
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -385,7 +385,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
                 "parameters": {}
               },
               "properties": {
-                "scope": "each_file",
+                "input": "each_file",
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -406,7 +406,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
                 "parameters": {}
               },
               "properties": {
-                "scope": "each_file",
+                "input": "each_file",
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -426,7 +426,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
                 }
               },
               "properties": {
-                "scope": "each_file",
+                "input": "each_file",
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -444,7 +444,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
                 "parameters": {}
               },
               "properties": {
-                "scope": "each_file",
+                "input": "each_file",
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -527,7 +527,7 @@ What the log holds:
 - `invocations`: `executionSuccessful` is `false` when a diagnostic stopped the run. A run that stopped before it checked a file has no `results` and no rules, as the schema allows for a log that is not of a scan, so no reader takes it for a clean run. Each diagnostic is a `toolExecutionNotifications` entry, with its place when it has one. `ruleConfigurationOverrides` turns off each rule that `--only` left out.
 - `columnKind` is `utf16CodeUnits`: a column counts UTF-16 code units, as SARIF tools expect. The terminal counts graphemes, so the two columns differ on a line with an emoji before the problem.
 - A path is a URI: a space is `%20`, and a letter outside ASCII is its UTF-8 bytes, such as `%C3%A9`. An absolute path starts with `file://`.
-- What SARIF has no field for is in `properties`: the scope, the patterns, the files and the time of each rule, the line of code of each problem, and the version of the format (`schemaVersion`).
+- What SARIF has no field for is in `properties`: the input, the patterns, the files and the time of each rule (`textPaths` names the files of a rule that reads text files), the line of code of each problem, and the version of the format (`schemaVersion`).
 
 The log does not have the exceptions yet. A later release adds a saved log file and the GitHub reporter.
 

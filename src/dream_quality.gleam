@@ -1,6 +1,6 @@
 //// The engine: rules, the files that a check gets, and the functions that run
 //// the rules. A rule is a Gleam value with a name, a description, a severity,
-//// a scope, its files, its settings and a check. The check gets files and
+//// an input, its files, its settings and a check. The check gets files and
 //// returns findings. The tool holds no rule set of its own: a team picks the
 //// optional rules of `dream_quality/rules/code` and `dream_quality/rules/names`,
 //// and writes its own rules with `create_rule`. The four rules of
@@ -33,6 +33,13 @@ type ModuleSnapshot {
   )
 }
 
+/// One file of a run after the run read it: a module with its syntax, or a
+/// text.
+type Loaded {
+  LoadedModule(snapshot: ModuleSnapshot)
+  LoadedText(path: String, source: String, skipped_rules: List(Rule))
+}
+
 /// What a file is in the project, from the first `src`, `test` or `dev`
 /// folder in its path. A file in none of them is source.
 pub type ModuleKind {
@@ -47,7 +54,7 @@ pub type ModuleKind {
 /// One place in a file that a check reports, with its message. A check makes
 /// one with `create_finding` or `create_line_finding`, for a file that it got.
 pub opaque type Finding {
-  Finding(file: File, place: Place, message: String)
+  Finding(path: String, place: Place, message: String)
 }
 
 /// Where a finding is: bytes of the source, or a whole line.
@@ -140,7 +147,7 @@ pub fn create_finding(
   at span: Span,
   message message: String,
 ) -> Finding {
-  Finding(file: file, place: AtSpan(span), message: message)
+  Finding(path: get_path(file), place: AtSpan(span), message: message)
 }
 
 /// Makes a finding on a whole line of a file, for a check that reads the
@@ -197,11 +204,11 @@ pub fn create_line_finding(
   line line: Int,
   message message: String,
 ) -> Finding {
-  Finding(file: file, place: AtLine(line), message: message)
+  Finding(path: get_path(file), place: AtLine(line), message: message)
 }
 
 /// A rule: a name, a description, a check and its settings, with the severity,
-/// the scope and the files that it covers. Make one with `create_rule`, and
+/// the input and the files that it covers. Make one with `create_rule`, and
 /// change it with the `set_` functions.
 pub opaque type Rule {
   Rule(
@@ -211,8 +218,8 @@ pub opaque type Rule {
     why: Option(String),
     examples: List(Example),
     severity: Severity,
-    scope: Scope,
-    allowed_scopes: List(Scope),
+    input: Input,
+    allowed_inputs: List(Input),
     include: List(String),
     exclude: List(String),
     settings: Settings,
@@ -227,6 +234,20 @@ pub type Check {
     /// Gets the files of one call and the settings of the rule, and gives
     /// one finding for each problem.
     find: fn(Files, Settings) -> List(Finding),
+  )
+  /// The check reads files as text, such as `gleam.toml`. The run reads
+  /// each file that `paths` names, relative to the root of the package, and
+  /// gives the check all of them in one call. A file that does not exist
+  /// stops the run with exit code 2. The `nolint` comments of Gleam do not
+  /// apply to a text file.
+  OnTexts(
+    /// The paths of the files, such as `gleam.toml`: no pattern, no `..`,
+    /// and no Gleam module.
+    paths: List(String),
+    /// Gets the text files and the settings of the rule, and gives one
+    /// finding for each problem. A finding names a line, with
+    /// `create_text_finding`.
+    find: fn(List(TextFile), Settings) -> List(Finding),
   )
 }
 
@@ -323,8 +344,8 @@ pub fn create_example(
 
 /// Makes a rule with a name, a description and a check.
 ///
-/// Returns the rule with the severity `Error`, the scope `EachFile`, both
-/// scopes allowed, no file patterns, no settings, no link, no why and no
+/// Returns the rule with the severity `Error`, the input `EachFile`, both
+/// inputs allowed, no file patterns, no settings, no link, no why and no
 /// examples. The name is the name that reports and `nolint` comments use.
 ///
 /// ### Make a rule of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/create_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -381,13 +402,138 @@ pub fn create_rule(
     why: None,
     examples: [],
     severity: severity.Error,
-    scope: EachFile,
-    allowed_scopes: [EachFile, AllFiles],
+    input: EachFile,
+    allowed_inputs: [EachFile, AllFiles],
     include: [],
     exclude: [],
     settings: Settings([]),
     check: check,
   )
+}
+
+/// A rule package: a name, and the rules that a team gets when it adds the
+/// package with `standards.add_package`. A rule package is a normal Hex
+/// package with one public function that gives a `RulePackage`, and one
+/// public function for each rule.
+pub opaque type RulePackage {
+  RulePackage(name: String, rules: List(Rule))
+}
+
+/// Makes a rule package from its name and its rules.
+///
+/// Returns the package. `name` is the name of the Hex package, so the run
+/// can say where a rule came from. The rules keep their order. A team can
+/// change each rule with `set_rule`, and turn it off with `set_severity(Off)`.
+///
+/// ### The rule package of a team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/shop_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// //// The rule package of a shop team: a small rule package, as a team would
+/// //// publish it on Hex. It gives names, limits, whys and links to the general
+/// //// rules of Dream Quality. The links are placeholders.
+///
+/// import dream_quality.{
+///   type Rule, type RulePackage, create_package, set_exclude, set_link, set_why,
+/// }
+/// import dream_quality/rules/code
+/// import dream_quality/rules/imports
+///
+/// /// All rules of the shop team. A team that adds the package gets each one.
+/// pub fn create_shop_standards() -> RulePackage {
+///   create_package(name: "shop_standards", rules: [
+///     no_nested_case(),
+///     no_error_discard(),
+///     few_parameters(),
+///     dependencies_point_down(),
+///   ])
+/// }
+///
+/// /// No `case` inside a `case`.
+/// pub fn no_nested_case() -> Rule {
+///   code.no_nested_case(max_depth: 1)
+///   |> set_why("A named function says what the inner choice is about.")
+///   |> set_link("https://example.com/shop-standards#nested-case")
+/// }
+///
+/// /// A `case` on a call names the reason of each error.
+/// pub fn no_error_discard() -> Rule {
+///   code.no_error_discard()
+///   |> set_why("The reason of an error is what a person needs to fix it.")
+///   |> set_link("https://example.com/shop-standards#error-reason")
+/// }
+///
+/// /// At most two parameters without a label, except in the tests.
+/// pub fn few_parameters() -> Rule {
+///   code.few_parameters(max_unlabelled: 2)
+///   |> set_exclude(["test/**"])
+///   |> set_why("A label says which value goes where.")
+///   |> set_link("https://example.com/shop-standards#labels")
+/// }
+///
+/// /// The packages of the shop ship only with packages at a lower level.
+/// pub fn dependencies_point_down() -> Rule {
+///   imports.dependency_levels(from_lowest: [
+///     ["shop_money"],
+///     ["shop_cart", "shop_tax"],
+///     ["shop_web"],
+///   ])
+///   |> set_why("If two packages need each other, nobody can release one alone.")
+///   |> set_link("https://example.com/shop-standards#levels")
+/// }
+/// ```
+pub fn create_package(
+  name name: String,
+  rules rules: List(Rule),
+) -> RulePackage {
+  RulePackage(name:, rules:)
+}
+
+/// Gets the name of a rule package.
+///
+/// Returns the name that `create_package` got.
+///
+/// ### Read a rule package <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/package_rule_names.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name, get_package_name, get_package_rules}
+/// import gleam/list
+/// import gleam/string
+/// import shop_standards.{create_shop_standards}
+///
+/// /// The name of a rule package, and the names of its rules in their order:
+/// /// "shop_standards: Lint.NoNestedCase, Lint.NoErrorDiscard, ...".
+/// pub fn describe_package() -> String {
+///   let package = create_shop_standards()
+///   let names = list.map(get_package_rules(package), get_name)
+///   get_package_name(package) <> ": " <> string.join(names, ", ")
+/// }
+/// ```
+pub fn get_package_name(package: RulePackage) -> String {
+  package.name
+}
+
+/// Gets the rules of a rule package.
+///
+/// Returns the rules in the order that `create_package` got them.
+///
+/// ### Read a rule package <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/package_rule_names.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name, get_package_name, get_package_rules}
+/// import gleam/list
+/// import gleam/string
+/// import shop_standards.{create_shop_standards}
+///
+/// /// The name of a rule package, and the names of its rules in their order:
+/// /// "shop_standards: Lint.NoNestedCase, Lint.NoErrorDiscard, ...".
+/// pub fn describe_package() -> String {
+///   let package = create_shop_standards()
+///   let names = list.map(get_package_rules(package), get_name)
+///   get_package_name(package) <> ": " <> string.join(names, ", ")
+/// }
+/// ```
+pub fn get_package_rules(package: RulePackage) -> List(Rule) {
+  package.rules
 }
 
 /// Sets the link of a rule: a page that tells more about the rule.
@@ -521,7 +667,7 @@ pub fn set_examples(rule: Rule, examples: List(Example)) -> Rule {
 /// gave it.
 ///
 /// Returns the rule with the new name. Use it to run the same rule more than
-/// once, each copy with its own settings, severity, scope and files.
+/// once, each copy with its own settings, severity, input and files.
 /// Reports, `nolint` comments, `explain` and SARIF use the name.
 /// When two copies cover the same file, both run and both report. A run
 /// reports a name that does not have the form `Department.Name`, and two
@@ -586,7 +732,7 @@ pub fn set_severity(rule: Rule, severity: Severity) -> Rule {
 
 /// Sets which files one call of the check gets.
 ///
-/// Returns the rule with the new scope. A run reports a scope that the rule
+/// Returns the rule with the new input. A run reports an input that the rule
 /// does not allow, with exit code 2.
 ///
 /// ### Check all files in one call <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/no_dev_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -594,7 +740,7 @@ pub fn set_severity(rule: Rule, severity: Severity) -> Rule {
 /// ```gleam
 /// import dream_quality.{
 ///   type File, type Files, type Finding, type Rule, type Settings, AllFiles, Dev,
-///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_scope,
+///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_input,
 /// }
 /// import gleam/list
 ///
@@ -605,7 +751,7 @@ pub fn set_severity(rule: Rule, severity: Severity) -> Rule {
 ///     description: "The package has no modules under dev.",
 ///     check: OnModules(find_dev_modules),
 ///   )
-///   |> set_scope(AllFiles)
+///   |> set_input(AllFiles)
 /// }
 ///
 /// fn find_dev_modules(files: Files, _settings: Settings) -> List(Finding) {
@@ -618,22 +764,22 @@ pub fn set_severity(rule: Rule, severity: Severity) -> Rule {
 ///   get_kind(file) == Dev
 /// }
 /// ```
-pub fn set_scope(rule: Rule, scope: Scope) -> Rule {
-  Rule(..rule, scope: scope)
+pub fn set_input(rule: Rule, input: Input) -> Rule {
+  Rule(..rule, input: input)
 }
 
-/// Sets the scopes that the rule allows.
+/// Sets the inputs that the rule allows.
 ///
 /// Returns the rule with the new list. A rule such as "nothing uses this
-/// function" allows only `AllFiles`. A run reports a rule whose scope is not
+/// function" allows only `AllFiles`. A run reports a rule whose input is not
 /// in the list, with exit code 2.
 ///
-/// ### Allow only one scope <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/few_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Allow only one input <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/few_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
 ///   type Files, type Finding, type Rule, type Settings, AllFiles, OnModules,
-///   create_line_finding, create_rule, get_files, set_allowed_scopes, set_scope,
+///   create_line_finding, create_rule, get_files, set_allowed_inputs, set_input,
 /// }
 /// import gleam/list
 ///
@@ -645,8 +791,8 @@ pub fn set_scope(rule: Rule, scope: Scope) -> Rule {
 ///     description: "The package has at most 50 modules.",
 ///     check: OnModules(find_too_many_modules),
 ///   )
-///   |> set_scope(AllFiles)
-///   |> set_allowed_scopes([AllFiles])
+///   |> set_input(AllFiles)
+///   |> set_allowed_inputs([AllFiles])
 /// }
 ///
 /// fn find_too_many_modules(files: Files, _settings: Settings) -> List(Finding) {
@@ -659,8 +805,8 @@ pub fn set_scope(rule: Rule, scope: Scope) -> Rule {
 ///   }
 /// }
 /// ```
-pub fn set_allowed_scopes(rule: Rule, scopes: List(Scope)) -> Rule {
-  Rule(..rule, allowed_scopes: scopes)
+pub fn set_allowed_inputs(rule: Rule, inputs: List(Input)) -> Rule {
+  Rule(..rule, allowed_inputs: inputs)
 }
 
 /// Sets the files that the rule reports on, as path patterns relative to the
@@ -699,7 +845,7 @@ pub fn set_include(rule: Rule, patterns: List(String)) -> Rule {
 /// Sets the files that the rule does not report on, as path patterns
 /// relative to the package root.
 ///
-/// Returns the rule with the new patterns. A rule with the scope `AllFiles`
+/// Returns the rule with the new patterns. A rule with the input `AllFiles`
 /// still sees these files. A run reports a pattern that matches no file of
 /// the package, with exit code 2.
 ///
@@ -914,44 +1060,44 @@ pub fn get_why(rule: Rule) -> Option(String) {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Rule, type Scope, get_exclude, get_include, get_scope, get_severity,
+///   type Input, type Rule, get_exclude, get_include, get_input, get_severity,
 /// }
 /// import dream_quality/severity.{type Severity}
 ///
-/// /// Reads back how a rule runs: its severity, its scope, the files that it
+/// /// Reads back how a rule runs: its severity, its input, the files that it
 /// /// reports on, and the files that it skips.
 /// pub fn get_rule_run_settings(
 ///   rule: Rule,
-/// ) -> #(Severity, Scope, List(String), List(String)) {
-///   #(get_severity(rule), get_scope(rule), get_include(rule), get_exclude(rule))
+/// ) -> #(Severity, Input, List(String), List(String)) {
+///   #(get_severity(rule), get_input(rule), get_include(rule), get_exclude(rule))
 /// }
 /// ```
 pub fn get_severity(rule: Rule) -> Severity {
   rule.severity
 }
 
-/// Gets the scope of the rule.
+/// Gets the input of the rule.
 ///
-/// Returns `EachFile`, unless `set_scope` changed it.
+/// Returns `EachFile`, unless `set_input` changed it.
 ///
 /// ### Read how a rule runs <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_run_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Rule, type Scope, get_exclude, get_include, get_scope, get_severity,
+///   type Input, type Rule, get_exclude, get_include, get_input, get_severity,
 /// }
 /// import dream_quality/severity.{type Severity}
 ///
-/// /// Reads back how a rule runs: its severity, its scope, the files that it
+/// /// Reads back how a rule runs: its severity, its input, the files that it
 /// /// reports on, and the files that it skips.
 /// pub fn get_rule_run_settings(
 ///   rule: Rule,
-/// ) -> #(Severity, Scope, List(String), List(String)) {
-///   #(get_severity(rule), get_scope(rule), get_include(rule), get_exclude(rule))
+/// ) -> #(Severity, Input, List(String), List(String)) {
+///   #(get_severity(rule), get_input(rule), get_include(rule), get_exclude(rule))
 /// }
 /// ```
-pub fn get_scope(rule: Rule) -> Scope {
-  rule.scope
+pub fn get_input(rule: Rule) -> Input {
+  rule.input
 }
 
 /// Gets the path patterns of the files that the rule reports on.
@@ -962,16 +1108,16 @@ pub fn get_scope(rule: Rule) -> Scope {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Rule, type Scope, get_exclude, get_include, get_scope, get_severity,
+///   type Input, type Rule, get_exclude, get_include, get_input, get_severity,
 /// }
 /// import dream_quality/severity.{type Severity}
 ///
-/// /// Reads back how a rule runs: its severity, its scope, the files that it
+/// /// Reads back how a rule runs: its severity, its input, the files that it
 /// /// reports on, and the files that it skips.
 /// pub fn get_rule_run_settings(
 ///   rule: Rule,
-/// ) -> #(Severity, Scope, List(String), List(String)) {
-///   #(get_severity(rule), get_scope(rule), get_include(rule), get_exclude(rule))
+/// ) -> #(Severity, Input, List(String), List(String)) {
+///   #(get_severity(rule), get_input(rule), get_include(rule), get_exclude(rule))
 /// }
 /// ```
 pub fn get_include(rule: Rule) -> List(String) {
@@ -986,16 +1132,16 @@ pub fn get_include(rule: Rule) -> List(String) {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Rule, type Scope, get_exclude, get_include, get_scope, get_severity,
+///   type Input, type Rule, get_exclude, get_include, get_input, get_severity,
 /// }
 /// import dream_quality/severity.{type Severity}
 ///
-/// /// Reads back how a rule runs: its severity, its scope, the files that it
+/// /// Reads back how a rule runs: its severity, its input, the files that it
 /// /// reports on, and the files that it skips.
 /// pub fn get_rule_run_settings(
 ///   rule: Rule,
-/// ) -> #(Severity, Scope, List(String), List(String)) {
-///   #(get_severity(rule), get_scope(rule), get_include(rule), get_exclude(rule))
+/// ) -> #(Severity, Input, List(String), List(String)) {
+///   #(get_severity(rule), get_input(rule), get_include(rule), get_exclude(rule))
 /// }
 /// ```
 pub fn get_exclude(rule: Rule) -> List(String) {
@@ -1100,6 +1246,235 @@ pub fn create_int_setting(
   IntSetting(name:, description:, default:, minimum:)
 }
 
+/// A setting that holds a list of texts, such as names. Make one with
+/// `create_texts_setting`, give it a value with `set_texts`, and read it in
+/// the check with `get_texts`.
+pub opaque type TextsSetting {
+  TextsSetting(name: String, description: String, default: List(String))
+}
+
+/// Makes a setting that holds a list of texts.
+///
+/// Returns the setting. `name` is the name that reports show, `description`
+/// says what the texts are, and `default` is the value of a rule that did
+/// not set it.
+///
+/// ### A rule with a list of words <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/allowed_words_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Finding, type Rule, type Settings, type TextFile, type TextsSetting,
+///   OnTexts, create_rule, create_text_finding, create_texts_setting, get_text,
+///   get_texts, set_texts,
+/// }
+/// import gleam/list
+/// import gleam/string
+///
+/// /// The words that README.md must not use. A team gives its own list.
+/// pub fn words_setting() -> TextsSetting {
+///   create_texts_setting(
+///     name: "words",
+///     description: "The words that README.md must not use.",
+///     default: [],
+///   )
+/// }
+///
+/// /// Reports each line of README.md with a word of the list.
+/// pub fn banned_words() -> Rule {
+///   create_rule(
+///     name: "Docs.BannedWords",
+///     description: "README.md uses none of the banned words.",
+///     check: OnTexts(paths: ["README.md"], find: find_banned_words),
+///   )
+///   |> set_texts(setting: words_setting(), value: ["simply", "obviously"])
+/// }
+///
+/// fn find_banned_words(
+///   files: List(TextFile),
+///   settings: Settings,
+/// ) -> List(Finding) {
+///   let words = get_texts(settings, words_setting())
+///   list.flat_map(files, find_in_file(_, words))
+/// }
+///
+/// fn find_in_file(file: TextFile, words: List(String)) -> List(Finding) {
+///   get_text(file)
+///   |> string.split("\n")
+///   |> find_in_lines(file:, words:, number: 1)
+/// }
+///
+/// fn find_in_lines(
+///   lines: List(String),
+///   file file: TextFile,
+///   words words: List(String),
+///   number number: Int,
+/// ) -> List(Finding) {
+///   case lines {
+///     [] -> []
+///     [line, ..rest] ->
+///       list.filter(words, string.contains(line, _))
+///       |> list.map(create_text_finding(file, line: number, message: _))
+///       |> list.append(find_in_lines(rest, file:, words:, number: number + 1))
+///   }
+/// }
+/// ```
+pub fn create_texts_setting(
+  name name: String,
+  description description: String,
+  default default: List(String),
+) -> TextsSetting {
+  TextsSetting(name:, description:, default:)
+}
+
+/// Sets a list of texts on a rule.
+///
+/// Returns the rule with the value. A second value for the same setting
+/// takes the place of the first.
+///
+/// ### A rule with a list of words <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/allowed_words_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Finding, type Rule, type Settings, type TextFile, type TextsSetting,
+///   OnTexts, create_rule, create_text_finding, create_texts_setting, get_text,
+///   get_texts, set_texts,
+/// }
+/// import gleam/list
+/// import gleam/string
+///
+/// /// The words that README.md must not use. A team gives its own list.
+/// pub fn words_setting() -> TextsSetting {
+///   create_texts_setting(
+///     name: "words",
+///     description: "The words that README.md must not use.",
+///     default: [],
+///   )
+/// }
+///
+/// /// Reports each line of README.md with a word of the list.
+/// pub fn banned_words() -> Rule {
+///   create_rule(
+///     name: "Docs.BannedWords",
+///     description: "README.md uses none of the banned words.",
+///     check: OnTexts(paths: ["README.md"], find: find_banned_words),
+///   )
+///   |> set_texts(setting: words_setting(), value: ["simply", "obviously"])
+/// }
+///
+/// fn find_banned_words(
+///   files: List(TextFile),
+///   settings: Settings,
+/// ) -> List(Finding) {
+///   let words = get_texts(settings, words_setting())
+///   list.flat_map(files, find_in_file(_, words))
+/// }
+///
+/// fn find_in_file(file: TextFile, words: List(String)) -> List(Finding) {
+///   get_text(file)
+///   |> string.split("\n")
+///   |> find_in_lines(file:, words:, number: 1)
+/// }
+///
+/// fn find_in_lines(
+///   lines: List(String),
+///   file file: TextFile,
+///   words words: List(String),
+///   number number: Int,
+/// ) -> List(Finding) {
+///   case lines {
+///     [] -> []
+///     [line, ..rest] ->
+///       list.filter(words, string.contains(line, _))
+///       |> list.map(create_text_finding(file, line: number, message: _))
+///       |> list.append(find_in_lines(rest, file:, words:, number: number + 1))
+///   }
+/// }
+/// ```
+pub fn set_texts(
+  rule rule: Rule,
+  setting setting: TextsSetting,
+  value value: List(String),
+) -> Rule {
+  let Settings(stored) = rule.settings
+  Rule(
+    ..rule,
+    settings: Settings([
+      TextsValue(setting:, value:),
+      ..list.filter(stored, is_other_setting(_, setting.name))
+    ]),
+  )
+}
+
+/// Gets the value of a setting that holds a list of texts.
+///
+/// Returns the value that the rule set, or the default of the setting.
+///
+/// ### A rule with a list of words <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/allowed_words_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Finding, type Rule, type Settings, type TextFile, type TextsSetting,
+///   OnTexts, create_rule, create_text_finding, create_texts_setting, get_text,
+///   get_texts, set_texts,
+/// }
+/// import gleam/list
+/// import gleam/string
+///
+/// /// The words that README.md must not use. A team gives its own list.
+/// pub fn words_setting() -> TextsSetting {
+///   create_texts_setting(
+///     name: "words",
+///     description: "The words that README.md must not use.",
+///     default: [],
+///   )
+/// }
+///
+/// /// Reports each line of README.md with a word of the list.
+/// pub fn banned_words() -> Rule {
+///   create_rule(
+///     name: "Docs.BannedWords",
+///     description: "README.md uses none of the banned words.",
+///     check: OnTexts(paths: ["README.md"], find: find_banned_words),
+///   )
+///   |> set_texts(setting: words_setting(), value: ["simply", "obviously"])
+/// }
+///
+/// fn find_banned_words(
+///   files: List(TextFile),
+///   settings: Settings,
+/// ) -> List(Finding) {
+///   let words = get_texts(settings, words_setting())
+///   list.flat_map(files, find_in_file(_, words))
+/// }
+///
+/// fn find_in_file(file: TextFile, words: List(String)) -> List(Finding) {
+///   get_text(file)
+///   |> string.split("\n")
+///   |> find_in_lines(file:, words:, number: 1)
+/// }
+///
+/// fn find_in_lines(
+///   lines: List(String),
+///   file file: TextFile,
+///   words words: List(String),
+///   number number: Int,
+/// ) -> List(Finding) {
+///   case lines {
+///     [] -> []
+///     [line, ..rest] ->
+///       list.filter(words, string.contains(line, _))
+///       |> list.map(create_text_finding(file, line: number, message: _))
+///       |> list.append(find_in_lines(rest, file:, words:, number: number + 1))
+///   }
+/// }
+/// ```
+pub fn get_texts(settings: Settings, setting: TextsSetting) -> List(String) {
+  case list.find(settings.values, is_value_of(_, setting.name)) {
+    Ok(TextsValue(value:, ..)) -> value
+    Ok(IntValue(..)) | Error(Nil) -> setting.default
+  }
+}
+
 /// The settings that a rule's check gets.
 pub opaque type Settings {
   Settings(values: List(SettingValue))
@@ -1114,6 +1489,13 @@ pub type SettingValue {
     setting: IntSetting,
     /// The value that the rule set.
     value: Int,
+  )
+  /// A list of texts, such as names.
+  TextsValue(
+    /// The setting.
+    setting: TextsSetting,
+    /// The value that the rule set.
+    value: List(String),
   )
 }
 
@@ -1167,19 +1549,19 @@ pub type SettingValue {
 /// }
 /// ```
 pub fn get_int(settings: Settings, setting: IntSetting) -> Int {
-  case list.find(settings.values, is_int_value_of(_, setting.name)) {
+  case list.find(settings.values, is_value_of(_, setting.name)) {
     Ok(IntValue(value:, ..)) -> value
-    Error(Nil) -> setting.default
+    Ok(TextsValue(..)) | Error(Nil) -> setting.default
   }
 }
 
-fn is_int_value_of(stored: SettingValue, name: String) -> Bool {
+fn is_value_of(stored: SettingValue, name: String) -> Bool {
   get_setting_name(stored) == name
 }
 
 /// Gets the name of a setting, such as `max_depth`.
 ///
-/// Returns the name from `create_int_setting`.
+/// Returns the name from `create_int_setting` or `create_texts_setting`.
 ///
 /// ### List the settings of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/list_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -1206,12 +1588,13 @@ fn is_int_value_of(stored: SettingValue, name: String) -> Bool {
 pub fn get_setting_name(value: SettingValue) -> String {
   case value {
     IntValue(setting:, ..) -> setting.name
+    TextsValue(setting:, ..) -> setting.name
   }
 }
 
 /// Gets the one-line description of a setting.
 ///
-/// Returns the description from `create_int_setting`.
+/// Returns the description from `create_int_setting` or `create_texts_setting`.
 ///
 /// ### List the settings of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/list_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -1238,6 +1621,7 @@ pub fn get_setting_name(value: SettingValue) -> String {
 pub fn get_setting_description(value: SettingValue) -> String {
   case value {
     IntValue(setting:, ..) -> setting.description
+    TextsValue(setting:, ..) -> setting.description
   }
 }
 
@@ -1270,7 +1654,166 @@ pub fn get_setting_description(value: SettingValue) -> String {
 pub fn format_setting_value(value: SettingValue) -> String {
   case value {
     IntValue(value:, ..) -> int.to_string(value)
+    TextsValue(value:, ..) -> string.join(value, "; ")
   }
+}
+
+/// One part of a rule that is not the same as in the form that its rule
+/// package gave.
+pub type SettingChange {
+  /// A part with a short value: the severity, the input, the include, the
+  /// exclude or a setting.
+  ValueChange(
+    /// The name of the part, such as `severity` or `max_depth`.
+    part: String,
+    /// The value in the package, or `none`.
+    before: String,
+    /// The value in the run, or `none`.
+    after: String,
+  )
+  /// A part with no short value: the description, the why, the link, the
+  /// examples, the allowed inputs or the check.
+  OtherChange(
+    /// The name of the part, such as `why` or `check`.
+    part: String,
+  )
+}
+
+/// Compares a rule with the form that its rule package gave.
+///
+/// Returns each part that is not the same, in this order: the severity, the
+/// input, the include, the exclude, the settings, the description, the why,
+/// the link, the examples, the allowed inputs and the check. The list is
+/// empty when the rule is the same. The run shows these changes, so a team
+/// sees what it changed in a rule package.
+///
+/// ### See what a team changed <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/package_rule_changes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type SettingChange, get_setting_changes, set_severity}
+/// import dream_quality/severity.{Warn}
+/// import shop_standards.{no_nested_case}
+///
+/// /// What a team changed in a rule of a package. The rule is a warning now,
+/// /// so the list holds ValueChange(part: "severity", before: "error",
+/// /// after: "warn").
+/// pub fn get_changes_of_the_team() -> List(SettingChange) {
+///   no_nested_case()
+///   |> set_severity(Warn)
+///   |> get_setting_changes(from: no_nested_case())
+/// }
+/// ```
+pub fn get_setting_changes(
+  rule: Rule,
+  from first: Rule,
+) -> List(SettingChange) {
+  list.flatten([
+    get_value_change(
+      "severity",
+      format_severity(first.severity),
+      format_severity(rule.severity),
+    ),
+    get_value_change(
+      "input",
+      format_input(first.input),
+      format_input(rule.input),
+    ),
+    get_value_change(
+      "include",
+      format_patterns(first.include),
+      format_patterns(rule.include),
+    ),
+    get_value_change(
+      "exclude",
+      format_patterns(first.exclude),
+      format_patterns(rule.exclude),
+    ),
+    get_settings_changes(first.settings.values, rule.settings.values),
+    get_other_change("description", first.description == rule.description),
+    get_other_change("why", first.why == rule.why),
+    get_other_change("link", first.link == rule.link),
+    get_other_change("examples", first.examples == rule.examples),
+    get_other_change(
+      "allowed inputs",
+      first.allowed_inputs == rule.allowed_inputs,
+    ),
+    get_other_change("check", first.check == rule.check),
+  ])
+}
+
+fn get_value_change(
+  part part: String,
+  before before: String,
+  after after: String,
+) -> List(SettingChange) {
+  case before == after {
+    True -> []
+    False -> [ValueChange(part:, before:, after:)]
+  }
+}
+
+fn get_other_change(part: String, same: Bool) -> List(SettingChange) {
+  case same {
+    True -> []
+    False -> [OtherChange(part)]
+  }
+}
+
+fn format_severity(chosen: Severity) -> String {
+  case chosen {
+    severity.Error -> "error"
+    severity.Warn -> "warn"
+    severity.Off -> "off"
+  }
+}
+
+fn format_input(input: Input) -> String {
+  case input {
+    EachFile -> "each file"
+    AllFiles -> "all files"
+  }
+}
+
+fn format_patterns(patterns: List(String)) -> String {
+  case patterns {
+    [] -> "none"
+    _ -> string.join(patterns, ", ")
+  }
+}
+
+/// A change for each setting name of either rule whose value is not the
+/// same: first the names of the package, then the new names.
+fn get_settings_changes(
+  before: List(SettingValue),
+  after: List(SettingValue),
+) -> List(SettingChange) {
+  list.append(before, after)
+  |> list.map(get_setting_name)
+  |> list.unique
+  |> list.flat_map(get_setting_change(_, before:, after:))
+}
+
+fn get_setting_change(
+  name: String,
+  before before: List(SettingValue),
+  after after: List(SettingValue),
+) -> List(SettingChange) {
+  get_value_change(
+    part: name,
+    before: find_setting_text(before, name),
+    after: find_setting_text(after, name),
+  )
+}
+
+fn find_setting_text(values: List(SettingValue), name: String) -> String {
+  values
+  |> list.find(has_setting_name(_, name))
+  |> result.map(format_setting_value)
+  |> result.unwrap("none")
+}
+
+fn has_setting_name(value: SettingValue, name: String) -> Bool {
+  get_setting_name(value) == name
 }
 
 /// What a run cannot run because of how its rules were set.
@@ -1298,12 +1841,12 @@ pub type RuleProblem {
     /// The least value of the setting.
     minimum: Int,
   )
-  /// The rule's scope is not one that the rule allows.
-  ScopeNotAllowed(
+  /// The rule's input is not one that the rule allows.
+  InputNotAllowed(
     /// The name of the rule.
     rule: String,
-    /// The scope that the rule has.
-    scope: Scope,
+    /// The input that the rule has.
+    input: Input,
   )
   /// The link of a rule is not a URI, as RFC 3986 defines one: a scheme
   /// such as `https`, a `:`, and then only the characters that a URI
@@ -1320,6 +1863,20 @@ pub type RuleProblem {
   NoRuleToSet(
     /// The name of the rule that `set_rule` got.
     name: String,
+  )
+  /// A rule with the check `OnTexts` names no path, so it reads nothing.
+  NoTextPath(
+    /// The name of the rule.
+    rule: String,
+  )
+  /// A path of `OnTexts` is not the path of a text file in the package: it
+  /// is empty, starts with `/`, has an empty, `.` or `..` part, or ends in
+  /// `.gleam`. A check of modules reads a Gleam module.
+  InvalidTextPath(
+    /// The name of the rule.
+    rule: String,
+    /// The path that the rule names.
+    path: String,
   )
   /// The bad or the good source of an example does not parse.
   ExampleUnparseable(
@@ -1348,7 +1905,7 @@ pub type RuleProblem {
 ///
 /// Returns `Ok(Nil)` when the rules can run. Otherwise returns `Error` with
 /// every problem: first each bad name, then each duplicate name, then each
-/// setting below its minimum, then each scope that a rule does not allow, then
+/// setting below its minimum, then each input that a rule does not allow, then
 /// each link that is not a URI, then each wrong example. In each group, the problems come in the order of the
 /// rules.
 ///
@@ -1375,10 +1932,32 @@ fn get_rule_problems(rules: List(Rule)) -> List(RuleProblem) {
     list.filter_map(rules, get_name_problem),
     get_duplicate_problems(rules, []),
     list.flat_map(rules, get_setting_problems),
-    list.flat_map(rules, get_scope_problems),
+    list.flat_map(rules, get_input_problems),
     list.filter_map(rules, get_link_problem),
+    list.flat_map(rules, get_text_path_problems),
     list.flat_map(rules, get_example_problems),
   ])
+}
+
+fn get_text_path_problems(rule: Rule) -> List(RuleProblem) {
+  case rule.check {
+    OnTexts(paths: [], ..) -> [NoTextPath(rule.name)]
+    OnTexts(paths:, ..) ->
+      paths
+      |> list.filter(is_bad_text_path)
+      |> list.map(InvalidTextPath(rule.name, _))
+    OnModules(..) -> []
+  }
+}
+
+fn is_bad_text_path(path: String) -> Bool {
+  string.starts_with(path, "/")
+  || string.ends_with(path, ".gleam")
+  || list.any(string.split(path, "/"), is_bad_path_part)
+}
+
+fn is_bad_path_part(part: String) -> Bool {
+  part == "" || part == "." || part == ".."
 }
 
 fn get_example_problems(rule: Rule) -> List(RuleProblem) {
@@ -1387,8 +1966,8 @@ fn get_example_problems(rule: Rule) -> List(RuleProblem) {
 
 fn get_example_problem(rule: Rule, example: Example) -> List(RuleProblem) {
   case
-    parse_example(example.path, example.bad),
-    parse_example(example.path, example.good)
+    run_check_on_example(rule, example.path, example.bad),
+    run_check_on_example(rule, example.path, example.good)
   {
     Ok(bad), Ok(good) -> judge_example(rule, example.path, bad, good)
     _, _ -> [ExampleUnparseable(rule: rule.name, path: example.path)]
@@ -1398,22 +1977,35 @@ fn get_example_problem(rule: Rule, example: Example) -> List(RuleProblem) {
 fn judge_example(
   rule rule: Rule,
   path path: String,
-  bad bad: File,
-  good good: File,
+  bad bad: List(Finding),
+  good good: List(Finding),
 ) -> List(RuleProblem) {
-  let bad_problems = case run_check_on_example(rule, bad) {
+  let bad_problems = case bad {
     [] -> [BadExampleNotReported(rule: rule.name, path: path)]
     _ -> []
   }
-  let good_problems = case run_check_on_example(rule, good) {
+  let good_problems = case good {
     [] -> []
     _ -> [GoodExampleReported(rule: rule.name, path: path)]
   }
   list.append(bad_problems, good_problems)
 }
 
-fn run_check_on_example(rule: Rule, file: File) -> List(Finding) {
-  rule.check.find(Files([file]), rule.settings)
+/// The findings of the check on one source of an example. A check of
+/// modules needs a source that parses. A check of texts reads any text.
+fn run_check_on_example(
+  rule rule: Rule,
+  path path: String,
+  source source: String,
+) -> Result(List(Finding), Nil) {
+  case rule.check {
+    OnModules(find:) -> {
+      use file <- result.map(parse_example(path, source))
+      find(Files([file]), rule.settings)
+    }
+    OnTexts(find:, ..) ->
+      Ok(find([TextFile(path:, text: source)], rule.settings))
+  }
 }
 
 /// Parses the source of an example. The rule problem names only the path
@@ -1552,19 +2144,19 @@ fn get_setting_problem(
         value: value,
         minimum: setting.minimum,
       ))
-    IntValue(..) -> Error(Nil)
+    IntValue(..) | TextsValue(..) -> Error(Nil)
   }
 }
 
-fn get_scope_problems(rule: Rule) -> List(RuleProblem) {
-  case list.contains(rule.allowed_scopes, rule.scope) {
+fn get_input_problems(rule: Rule) -> List(RuleProblem) {
+  case list.contains(rule.allowed_inputs, rule.input) {
     True -> []
-    False -> [ScopeNotAllowed(rule: rule.name, scope: rule.scope)]
+    False -> [InputNotAllowed(rule: rule.name, input: rule.input)]
   }
 }
 
 /// Which files one call of a rule's check gets.
-pub type Scope {
+pub type Input {
   /// The check runs once for each file, and gets a `Files` that holds that
   /// one file.
   EachFile
@@ -1574,8 +2166,8 @@ pub type Scope {
 }
 
 /// The files that one call of a check gets: one file or many, as the
-/// rule's scope says. A check reads them with `get_files`, so the same check
-/// works for either scope. Only a run makes one, so a check sees exactly the
+/// rule's input says. A check reads them with `get_files`, so the same check
+/// works for either input. Only a run makes one, so a check sees exactly the
 /// files that were read.
 pub opaque type Files {
   Files(files: List(File))
@@ -1586,6 +2178,12 @@ pub opaque type Files {
 /// file that the check got.
 pub opaque type File {
   File(snapshot: ModuleSnapshot)
+}
+
+/// One file that a check of texts gets: its path and its text. Only a run
+/// makes one, so a finding can only name a file that the check got.
+pub opaque type TextFile {
+  TextFile(path: String, text: String)
 }
 
 /// Gets the path of a file.
@@ -1637,7 +2235,7 @@ pub fn get_path(file: File) -> String {
 /// import dream_quality.{
 ///   type File, type Files, type Finding, type Rule, type Settings, AllFiles,
 ///   OnModules, Source, Test, create_line_finding, create_rule, get_files, get_kind,
-///   get_module_name, set_allowed_scopes, set_scope, set_severity,
+///   get_module_name, set_allowed_inputs, set_input, set_severity,
 /// }
 /// import dream_quality/severity.{Warn}
 /// import gleam/list
@@ -1645,15 +2243,15 @@ pub fn get_path(file: File) -> String {
 /// /// A rule that sees all files together: every module under `src` has a
 /// /// test module under `test`, so `src/app/user.gleam` needs
 /// /// `test/app/user_test.gleam`. One file alone cannot answer that, so the
-/// /// rule allows only the scope `AllFiles`. It is a warning.
+/// /// rule allows only the input `AllFiles`. It is a warning.
 /// pub fn tested_module() -> Rule {
 ///   create_rule(
 ///     name: "Team.TestedModule",
 ///     description: "Every module under src has a test module under test.",
 ///     check: OnModules(find_untested_modules),
 ///   )
-///   |> set_scope(AllFiles)
-///   |> set_allowed_scopes([AllFiles])
+///   |> set_input(AllFiles)
+///   |> set_allowed_inputs([AllFiles])
 ///   |> set_severity(Warn)
 /// }
 ///
@@ -1701,7 +2299,7 @@ pub fn get_module_name(file: File) -> String {
 /// ```gleam
 /// import dream_quality.{
 ///   type File, type Files, type Finding, type Rule, type Settings, AllFiles, Dev,
-///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_scope,
+///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_input,
 /// }
 /// import gleam/list
 ///
@@ -1712,7 +2310,7 @@ pub fn get_module_name(file: File) -> String {
 ///     description: "The package has no modules under dev.",
 ///     check: OnModules(find_dev_modules),
 ///   )
-///   |> set_scope(AllFiles)
+///   |> set_input(AllFiles)
 /// }
 ///
 /// fn find_dev_modules(files: Files, _settings: Settings) -> List(Finding) {
@@ -1857,8 +2455,8 @@ pub fn get_syntax(file: File) -> Module {
 
 /// Gets the files of one call of a check.
 ///
-/// Returns one file for a rule with the scope `EachFile`. Returns every file
-/// of the package for a rule with the scope `AllFiles`, in the order of the
+/// Returns one file for a rule with the input `EachFile`. Returns every file
+/// of the package for a rule with the input `AllFiles`, in the order of the
 /// run.
 ///
 /// ### Check all files in one call <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/no_dev_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -1866,7 +2464,7 @@ pub fn get_syntax(file: File) -> Module {
 /// ```gleam
 /// import dream_quality.{
 ///   type File, type Files, type Finding, type Rule, type Settings, AllFiles, Dev,
-///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_scope,
+///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_input,
 /// }
 /// import gleam/list
 ///
@@ -1877,7 +2475,7 @@ pub fn get_syntax(file: File) -> Module {
 ///     description: "The package has no modules under dev.",
 ///     check: OnModules(find_dev_modules),
 ///   )
-///   |> set_scope(AllFiles)
+///   |> set_input(AllFiles)
 /// }
 ///
 /// fn find_dev_modules(files: Files, _settings: Settings) -> List(Finding) {
@@ -1894,7 +2492,210 @@ pub fn get_files(files: Files) -> List(File) {
   files.files
 }
 
-/// One file of a package run. A rule with the scope `AllFiles` sees both
+/// Gets the path of a text file.
+///
+/// Returns the path as `OnTexts` names it, relative to the root of the
+/// package. Reports show this path.
+///
+/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Finding, type Rule, type Settings, type TextFile, OnTexts, create_rule,
+///   create_text_finding, get_text, get_text_path, get_text_paths,
+/// }
+/// import gleam/list
+/// import gleam/string
+///
+/// /// Reports a LICENCE file whose first line does not name the licence.
+/// pub fn licence_named() -> Rule {
+///   create_rule(
+///     name: "Package.LicenceNamed",
+///     description: "The first line of LICENCE names the licence.",
+///     check: OnTexts(paths: ["LICENCE"], find: find_unnamed),
+///   )
+/// }
+///
+/// fn find_unnamed(files: List(TextFile), _settings: Settings) -> List(Finding) {
+///   list.filter_map(files, check_first_line)
+/// }
+///
+/// fn check_first_line(file: TextFile) -> Result(Finding, Nil) {
+///   case string.starts_with(get_text(file), "Apache License") {
+///     True -> Error(Nil)
+///     False ->
+///       Ok(create_text_finding(
+///         file,
+///         line: 1,
+///         message: get_text_path(file) <> " does not start with Apache License",
+///       ))
+///   }
+/// }
+///
+/// /// The files that the rule reads: ["LICENCE"].
+/// pub fn get_licence_paths() -> List(String) {
+///   get_text_paths(licence_named())
+/// }
+/// ```
+pub fn get_text_path(file: TextFile) -> String {
+  file.path
+}
+
+/// Gets the text of a text file.
+///
+/// Returns the whole text, as the file holds it.
+///
+/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Finding, type Rule, type Settings, type TextFile, OnTexts, create_rule,
+///   create_text_finding, get_text, get_text_path, get_text_paths,
+/// }
+/// import gleam/list
+/// import gleam/string
+///
+/// /// Reports a LICENCE file whose first line does not name the licence.
+/// pub fn licence_named() -> Rule {
+///   create_rule(
+///     name: "Package.LicenceNamed",
+///     description: "The first line of LICENCE names the licence.",
+///     check: OnTexts(paths: ["LICENCE"], find: find_unnamed),
+///   )
+/// }
+///
+/// fn find_unnamed(files: List(TextFile), _settings: Settings) -> List(Finding) {
+///   list.filter_map(files, check_first_line)
+/// }
+///
+/// fn check_first_line(file: TextFile) -> Result(Finding, Nil) {
+///   case string.starts_with(get_text(file), "Apache License") {
+///     True -> Error(Nil)
+///     False ->
+///       Ok(create_text_finding(
+///         file,
+///         line: 1,
+///         message: get_text_path(file) <> " does not start with Apache License",
+///       ))
+///   }
+/// }
+///
+/// /// The files that the rule reads: ["LICENCE"].
+/// pub fn get_licence_paths() -> List(String) {
+///   get_text_paths(licence_named())
+/// }
+/// ```
+pub fn get_text(file: TextFile) -> String {
+  file.text
+}
+
+/// Makes a finding at a line of a text file, counted from 1.
+///
+/// Returns the finding. The run turns it into a problem with the name and
+/// the severity of the rule. When the file has no such line, the run stops
+/// for that file with the error `PlaceOutsideFile`.
+///
+/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Finding, type Rule, type Settings, type TextFile, OnTexts, create_rule,
+///   create_text_finding, get_text, get_text_path, get_text_paths,
+/// }
+/// import gleam/list
+/// import gleam/string
+///
+/// /// Reports a LICENCE file whose first line does not name the licence.
+/// pub fn licence_named() -> Rule {
+///   create_rule(
+///     name: "Package.LicenceNamed",
+///     description: "The first line of LICENCE names the licence.",
+///     check: OnTexts(paths: ["LICENCE"], find: find_unnamed),
+///   )
+/// }
+///
+/// fn find_unnamed(files: List(TextFile), _settings: Settings) -> List(Finding) {
+///   list.filter_map(files, check_first_line)
+/// }
+///
+/// fn check_first_line(file: TextFile) -> Result(Finding, Nil) {
+///   case string.starts_with(get_text(file), "Apache License") {
+///     True -> Error(Nil)
+///     False ->
+///       Ok(create_text_finding(
+///         file,
+///         line: 1,
+///         message: get_text_path(file) <> " does not start with Apache License",
+///       ))
+///   }
+/// }
+///
+/// /// The files that the rule reads: ["LICENCE"].
+/// pub fn get_licence_paths() -> List(String) {
+///   get_text_paths(licence_named())
+/// }
+/// ```
+pub fn create_text_finding(
+  file: TextFile,
+  line line: Int,
+  message message: String,
+) -> Finding {
+  Finding(path: file.path, place: AtLine(line), message: message)
+}
+
+/// Gets the paths that a rule reads as text.
+///
+/// Returns the paths of a rule with the check `OnTexts`, and an empty list
+/// for a rule that reads modules.
+///
+/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Finding, type Rule, type Settings, type TextFile, OnTexts, create_rule,
+///   create_text_finding, get_text, get_text_path, get_text_paths,
+/// }
+/// import gleam/list
+/// import gleam/string
+///
+/// /// Reports a LICENCE file whose first line does not name the licence.
+/// pub fn licence_named() -> Rule {
+///   create_rule(
+///     name: "Package.LicenceNamed",
+///     description: "The first line of LICENCE names the licence.",
+///     check: OnTexts(paths: ["LICENCE"], find: find_unnamed),
+///   )
+/// }
+///
+/// fn find_unnamed(files: List(TextFile), _settings: Settings) -> List(Finding) {
+///   list.filter_map(files, check_first_line)
+/// }
+///
+/// fn check_first_line(file: TextFile) -> Result(Finding, Nil) {
+///   case string.starts_with(get_text(file), "Apache License") {
+///     True -> Error(Nil)
+///     False ->
+///       Ok(create_text_finding(
+///         file,
+///         line: 1,
+///         message: get_text_path(file) <> " does not start with Apache License",
+///       ))
+///   }
+/// }
+///
+/// /// The files that the rule reads: ["LICENCE"].
+/// pub fn get_licence_paths() -> List(String) {
+///   get_text_paths(licence_named())
+/// }
+/// ```
+pub fn get_text_paths(rule: Rule) -> List(String) {
+  case rule.check {
+    OnTexts(paths:, ..) -> paths
+    OnModules(..) -> []
+  }
+}
+
+/// One file of a package run. A rule with the input `AllFiles` sees both
 /// kinds; only a checked file reports problems.
 pub type PackageFile {
   /// A file that reports the problems of the run's rules, except
@@ -1909,19 +2710,30 @@ pub type PackageFile {
     /// The rules that do not report in this file.
     skipped_rules: List(Rule),
   )
-  /// A file that a rule with the scope `AllFiles` sees and that reports
+  /// A file that a rule with the input `AllFiles` sees and that reports
   /// nothing, such as a file outside the paths of the run.
-  ContextFile(
+  UncheckedFile(
     /// Where the run reads the file.
     read_path: String,
     /// The path that the module carries.
     report_path: String,
   )
+  /// A file that the rules with the check `OnTexts` read as text, such as
+  /// `gleam.toml`. It reports the problems of those rules, except
+  /// `skipped_rules`. No rule that reads modules sees it.
+  CheckedText(
+    /// Where the run reads the file.
+    read_path: String,
+    /// The path that the problems carry, and that `OnTexts` names.
+    report_path: String,
+    /// The rules that do not report in this file.
+    skipped_rules: List(Rule),
+  )
 }
 
 /// What a package run found in one file, named by the path it was read
 /// from: the report, or the error that stopped the file being read or
-/// parsed. A context file's report has no problems.
+/// parsed. an unchecked file's report has no problems.
 pub type FileOutcome {
   /// The outcome of one file.
   FileOutcome(
@@ -1952,8 +2764,8 @@ pub type RuleRun {
   RuleRun(
     /// The name of the rule.
     name: String,
-    /// The number of files that the check looked at. A rule with the scope
-    /// `AllFiles` looks at every file of the package, a rule with the scope
+    /// The number of files that the check looked at. A rule with the input
+    /// `AllFiles` looks at every file of the package, a rule with the input
     /// `EachFile` at each checked file that runs it.
     files: Int,
     /// The time that the check took, in microseconds.
@@ -2131,37 +2943,63 @@ type CheckRun {
   CheckRun(work: RuleRun, findings: List(RuleFinding))
 }
 
-/// Runs each rule's check: a rule with the scope `AllFiles` once over
-/// `all`, a rule with the scope `EachFile` once for each checked file that
-/// runs it. `all` is empty when the package could not be read whole, and
-/// then no `AllFiles` check runs.
-fn run_checks(
-  rules rules: List(Rule),
-  all all: List(File),
-  checked checked: List(#(File, List(Rule))),
-) -> List(CheckRun) {
-  list.map(rules, run_check(rule: _, all: all, checked: checked))
-}
-
-/// Runs the check of one rule over each batch of files that it gets, and
-/// times the whole of it.
+/// Runs the check of one rule, and times it. A check of modules runs once
+/// for each batch of files: all files in one call for a rule with the input
+/// `AllFiles`, and one checked file in each call for `EachFile`. `all` is
+/// empty when the package could not be read whole, and then no `AllFiles`
+/// check runs. A check of texts runs once, with each text that it reports
+/// in, and not at all when there is none.
 fn run_check(
   rule rule: Rule,
   all all: List(File),
   checked checked: List(#(File, List(Rule))),
+  texts texts: List(#(TextFile, List(Rule))),
 ) -> CheckRun {
-  let batches = get_check_batches(rule, all, checked)
   let start = clock.get_microseconds()
-  let findings = list.flat_map(batches, run_check_on_files(rule, _))
+  let #(files, findings) = case rule.check {
+    OnModules(find:) -> {
+      let batches = get_check_batches(rule, all, checked)
+      #(
+        list.fold(batches, 0, add_batch_size),
+        list.flat_map(batches, run_find_on_files(_, find, rule.settings)),
+      )
+    }
+    OnTexts(find:, ..) ->
+      run_find_on_texts(
+        list.filter_map(texts, get_text_for(_, rule)),
+        find,
+        rule.settings,
+      )
+  }
   let microseconds = clock.get_microseconds() - start
   CheckRun(
-    work: RuleRun(
-      name: rule.name,
-      files: list.fold(batches, 0, add_batch_size),
-      microseconds: microseconds,
-    ),
-    findings: findings,
+    work: RuleRun(name: rule.name, files:, microseconds:),
+    findings: list.map(findings, RuleFinding(rule: rule.name, finding: _)),
   )
+}
+
+fn run_find_on_texts(
+  texts texts: List(TextFile),
+  find find: fn(List(TextFile), Settings) -> List(Finding),
+  settings settings: Settings,
+) -> #(Int, List(Finding)) {
+  case texts {
+    [] -> #(0, [])
+    _ -> #(list.length(texts), find(texts, settings))
+  }
+}
+
+fn get_text_for(
+  text: #(TextFile, List(Rule)),
+  rule: Rule,
+) -> Result(TextFile, Nil) {
+  case
+    list.any(text.1, has_rule_name(_, rule.name))
+    && list.contains(get_text_paths(rule), { text.0 }.path)
+  {
+    True -> Ok(text.0)
+    False -> Error(Nil)
+  }
 }
 
 /// The files that each call of the check gets: all files in one call for
@@ -2171,7 +3009,7 @@ fn get_check_batches(
   all all: List(File),
   checked checked: List(#(File, List(Rule))),
 ) -> List(List(File)) {
-  case rule.scope, all {
+  case rule.input, all {
     AllFiles, [] -> []
     AllFiles, _ -> [all]
     EachFile, _ ->
@@ -2201,24 +3039,26 @@ fn is_run_on(checked: #(File, List(Rule)), rule: Rule) -> Bool {
   list.any(checked.1, has_rule_name(_, rule.name))
 }
 
-fn run_check_on_files(rule: Rule, files: List(File)) -> List(RuleFinding) {
-  list.map(rule.check.find(Files(files), rule.settings), RuleFinding(
-    rule: rule.name,
-    finding: _,
-  ))
+fn run_find_on_files(
+  files files: List(File),
+  find find: fn(Files, Settings) -> List(Finding),
+  settings settings: Settings,
+) -> List(Finding) {
+  find(Files(files), settings)
 }
 
 /// The problems of the rules in one file, rule by rule in the order of
 /// the rules. A finding at a place outside the file is an error.
 fn get_problems(
   rules rules: List(Rule),
-  snapshot snapshot: ModuleSnapshot,
+  path path: String,
+  source source: String,
   rule_findings rule_findings: List(RuleFinding),
 ) -> Result(List(Problem), DreamError(QualityError)) {
-  let lines = string.split(snapshot.source, "\n")
+  let lines = string.split(source, "\n")
   rules
-  |> list.flat_map(get_rule_findings(_, snapshot.path, rule_findings))
-  |> list.try_map(create_problem(_, snapshot:, lines:))
+  |> list.flat_map(get_rule_findings(_, path, rule_findings))
+  |> list.try_map(create_problem(_, in: #(path, source), lines:))
 }
 
 fn get_rule_findings(
@@ -2236,7 +3076,7 @@ fn is_finding_of(
   rule rule: String,
   path path: String,
 ) -> Bool {
-  rule_finding.rule == rule && rule_finding.finding.file.snapshot.path == path
+  rule_finding.rule == rule && rule_finding.finding.path == path
 }
 
 fn pair_with_rule(rule_finding: RuleFinding, rule: Rule) -> #(Rule, Finding) {
@@ -2245,15 +3085,16 @@ fn pair_with_rule(rule_finding: RuleFinding, rule: Rule) -> #(Rule, Finding) {
 
 fn create_problem(
   found: #(Rule, Finding),
-  snapshot snapshot: ModuleSnapshot,
+  in file: #(String, String),
   lines lines: List(String),
 ) -> Result(Problem, DreamError(QualityError)) {
   let #(rule, finding) = found
-  case get_place_span(finding.place, snapshot.source) {
+  let #(path, source) = file
+  case get_place_span(finding.place, source) {
     Ok(span) ->
       Ok(place_problem(
         lines,
-        path: snapshot.path,
+        path: path,
         rule: rule.name,
         severity: rule.severity,
         span: span,
@@ -2261,10 +3102,7 @@ fn create_problem(
       ))
     Error(Nil) ->
       Error(
-        quality_error_to_dream_error(PlaceOutsideFile(
-          path: snapshot.path,
-          rule: rule.name,
-        )),
+        quality_error_to_dream_error(PlaceOutsideFile(path:, rule: rule.name)),
       )
   }
 }
@@ -2472,11 +3310,15 @@ pub fn run_rules_on_file_at(
 ) -> Result(LintReport, DreamError(QualityError)) {
   use snapshot <- result.try(load_module(read_path, snapshot_path))
   let file = File(snapshot)
-  let running = list.filter(rules, is_on)
+  let running =
+    list.filter(rules, is_on) |> list.filter(is_module_rule_for(_, []))
   create_lint_report(
     snapshot,
     running,
-    run_checks(running, [file], [#(file, running)])
+    running
+      |> list.map(
+        run_check(rule: _, all: [file], checked: [#(file, running)], texts: []),
+      )
       |> list.flat_map(get_check_findings),
     get_known_names(rules),
   )
@@ -2485,13 +3327,13 @@ pub fn run_rules_on_file_at(
 /// Reads and parses every file, then runs the rules over them.
 ///
 /// Returns one `FileOutcome` for each file, in the order of the files. A
-/// rule with the scope `EachFile` runs on each checked file that does not
-/// skip it. A rule with the scope `AllFiles` runs once, over every file,
-/// context files included, in the order of the files. Each checked file
+/// rule with the input `EachFile` runs on each checked file that does not
+/// skip it. A rule with the input `AllFiles` runs once, over every file,
+/// unchecked files included, in the order of the files. Each checked file
 /// reports the problems of the rules that it does not skip, with its
 /// `nolint` comments applied. A `nolint` comment can name any rule of the
-/// run, so a comment for a rule that the file skips does nothing. A context
-/// file reports no problem.
+/// run, so a comment for a rule that the file skips does nothing. An
+/// unchecked file reports no problem.
 ///
 /// When a file cannot be read or parsed, its outcome is the error, and no
 /// `AllFiles` check runs, because it would see only a part of the package.
@@ -2499,25 +3341,25 @@ pub fn run_rules_on_file_at(
 /// place that is not in a file, the outcome of that file is the error
 /// `PlaceOutsideFile`.
 ///
-/// ### Lint a file with a context file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/lint_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Lint a file with an unchecked file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/lint_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type FileOutcome, CheckedFile, ContextFile, run_rules_on_package,
+///   type FileOutcome, CheckedFile, UncheckedFile, run_rules_on_package,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 ///
-/// /// Lints one file. A rule with the scope `AllFiles` also sees a second
+/// /// Lints one file. A rule with the input `AllFiles` also sees a second
 /// /// file, which reports nothing.
-/// pub fn lint_with_context(
+/// pub fn lint_with_unchecked(
 ///   checked: String,
-///   context: String,
+///   unchecked: String,
 /// ) -> List(FileOutcome) {
 ///   let outcome =
 ///     run_rules_on_package(
 ///       [
 ///         CheckedFile(read_path: checked, report_path: checked, skipped_rules: []),
-///         ContextFile(read_path: context, report_path: context),
+///         UncheckedFile(read_path: unchecked, report_path: unchecked),
 ///       ],
 ///       [no_nested_case(max_depth: 1)],
 ///     )
@@ -2550,7 +3392,7 @@ pub type SourceFile {
 /// same way as `run_rules_on_package`.
 ///
 /// Returns one `FileOutcome` for each file, in the order of the files,
-/// named by its path. Each file reports problems, so a rule with the scope
+/// named by its path. Each file reports problems, so a rule with the input
 /// `AllFiles` sees every file. The errors are the errors of
 /// `run_rules_on_package`, except `FileUnreadable`, because nothing is read.
 /// The test kit in `dream_quality/sample` runs on it, and so can an editor
@@ -2584,33 +3426,63 @@ pub fn run_rules_on_sources(
 }
 
 fn source_to_package_file(file: SourceFile) -> PackageFile {
-  CheckedFile(
-    read_path: file.path,
-    report_path: file.path,
-    skipped_rules: file.skipped_rules,
-  )
+  case is_module_path(file.path) {
+    True ->
+      CheckedFile(
+        read_path: file.path,
+        report_path: file.path,
+        skipped_rules: file.skipped_rules,
+      )
+    False ->
+      CheckedText(
+        read_path: file.path,
+        report_path: file.path,
+        skipped_rules: file.skipped_rules,
+      )
+  }
+}
+
+fn is_module_path(path: String) -> Bool {
+  string.ends_with(path, ".gleam")
 }
 
 fn parse_source_file(
   file: SourceFile,
-) -> Result(ModuleSnapshot, DreamError(QualityError)) {
-  use ast <- result.try(parse_file(file.path, file.source))
-  Ok(create_snapshot(path: file.path, source: file.source, ast: ast))
+) -> Result(Loaded, DreamError(QualityError)) {
+  case is_module_path(file.path) {
+    True -> {
+      use ast <- result.try(parse_file(file.path, file.source))
+      Ok(
+        LoadedModule(create_snapshot(
+          path: file.path,
+          source: file.source,
+          ast: ast,
+        )),
+      )
+    }
+    False ->
+      Ok(LoadedText(
+        path: file.path,
+        source: file.source,
+        skipped_rules: file.skipped_rules,
+      ))
+  }
 }
 
-/// Runs the rules over files that are read and parsed, or that failed.
 fn run_loaded_files(
   files files: List(PackageFile),
-  loaded loaded: List(Result(ModuleSnapshot, DreamError(QualityError))),
+  loaded loaded: List(Result(Loaded, DreamError(QualityError))),
   rules rules: List(Rule),
 ) -> PackageOutcome {
-  let all = case list.all(loaded, result.is_ok) {
-    True -> list.map(result.values(loaded), File)
+  let modules = list.filter_map(loaded, get_loaded_module)
+  let all = case list.all(loaded, is_text_or_parsed) {
+    True -> list.map(modules, File)
     False -> []
   }
   let running = list.filter(rules, is_on)
   let checked = get_checked_files(files, loaded, running)
-  let checks = run_checks(running, all, checked)
+  let texts = get_checked_texts(loaded, running)
+  let checks = list.map(running, run_check(rule: _, all:, checked:, texts:))
   PackageOutcome(
     files: create_file_outcomes(
       files,
@@ -2623,19 +3495,63 @@ fn run_loaded_files(
   )
 }
 
-/// Each checked file that was read and parsed, with the rules it runs.
+fn get_loaded_module(
+  loaded: Result(Loaded, DreamError(QualityError)),
+) -> Result(ModuleSnapshot, Nil) {
+  case loaded {
+    Ok(LoadedModule(snapshot)) -> Ok(snapshot)
+    _ -> Error(Nil)
+  }
+}
+
+/// A file that the rules of the input `AllFiles` do not miss: a module that
+/// parsed, or a text. A text that the run cannot read does not stop them.
+fn is_text_or_parsed(loaded: Result(Loaded, DreamError(QualityError))) -> Bool {
+  case loaded {
+    Ok(_) -> True
+    Error(error) -> is_text_error(error)
+  }
+}
+
+fn is_text_error(error: DreamError(QualityError)) -> Bool {
+  case dream_errors.cause(error) {
+    Some(FileUnreadable(path:, ..)) -> !is_module_path(path)
+    _ -> False
+  }
+}
+
 fn get_checked_files(
   files files: List(PackageFile),
-  loaded loaded: List(Result(ModuleSnapshot, DreamError(QualityError))),
+  loaded loaded: List(Result(Loaded, DreamError(QualityError))),
   rules rules: List(Rule),
 ) -> List(#(File, List(Rule))) {
   case files, loaded {
-    [CheckedFile(skipped_rules:, ..), ..files_rest], [Ok(snapshot), ..rest] -> [
+    [CheckedFile(skipped_rules:, ..), ..files_rest],
+      [Ok(LoadedModule(snapshot)), ..rest]
+    -> [
       #(File(snapshot), list.filter(rules, is_unskipped(_, skipped_rules))),
       ..get_checked_files(files_rest, rest, rules)
     ]
     [_, ..files_rest], [_, ..rest] -> get_checked_files(files_rest, rest, rules)
     _, _ -> []
+  }
+}
+
+/// Each text that the run read, with the rules that report in it.
+fn get_checked_texts(
+  loaded loaded: List(Result(Loaded, DreamError(QualityError))),
+  rules rules: List(Rule),
+) -> List(#(TextFile, List(Rule))) {
+  case loaded {
+    [Ok(LoadedText(path:, source:, skipped_rules:)), ..rest] -> [
+      #(
+        TextFile(path:, text: source),
+        list.filter(rules, is_unskipped(_, skipped_rules)),
+      ),
+      ..get_checked_texts(rest, rules)
+    ]
+    [_, ..rest] -> get_checked_texts(rest, rules)
+    [] -> []
   }
 }
 
@@ -2645,8 +3561,16 @@ fn get_known_names(rules: List(Rule)) -> List(String) {
 
 fn load_package_file(
   file: PackageFile,
-) -> Result(ModuleSnapshot, DreamError(QualityError)) {
-  load_module(file.read_path, file.report_path)
+) -> Result(Loaded, DreamError(QualityError)) {
+  case file {
+    CheckedText(read_path:, report_path:, skipped_rules:) -> {
+      use source <- result.map(load_source(read_path))
+      LoadedText(path: report_path, source:, skipped_rules:)
+    }
+    _ ->
+      load_module(file.read_path, file.report_path)
+      |> result.map(LoadedModule)
+  }
 }
 
 fn load_module(
@@ -2682,7 +3606,7 @@ fn has_rule_name(rule: Rule, name: String) -> Bool {
 
 fn create_file_outcomes(
   files files: List(PackageFile),
-  loaded loaded: List(Result(ModuleSnapshot, DreamError(QualityError))),
+  loaded loaded: List(Result(Loaded, DreamError(QualityError))),
   rules rules: List(Rule),
   rule_findings rule_findings: List(RuleFinding),
   known_names known_names: List(String),
@@ -2720,20 +3644,45 @@ type FileRun {
 }
 
 fn create_file_report(
-  snapshot snapshot: ModuleSnapshot,
+  loaded loaded: Loaded,
   file file: PackageFile,
   run run: FileRun,
 ) -> Result(LintReport, DreamError(QualityError)) {
-  case file {
-    CheckedFile(skipped_rules:, ..) ->
+  case file, loaded {
+    CheckedFile(skipped_rules:, ..), LoadedModule(snapshot) ->
       create_lint_report(
         snapshot,
-        list.filter(run.rules, is_unskipped(_, skipped_rules)),
+        list.filter(run.rules, is_module_rule_for(_, skipped_rules)),
         run.rule_findings,
         run.known_names,
       )
-    ContextFile(..) ->
+    _, LoadedText(path:, source:, skipped_rules:) -> {
+      let rules = list.filter(run.rules, is_text_rule_for(_, skipped_rules))
+      use problems <- result.map(get_problems(
+        rules:,
+        path:,
+        source:,
+        rule_findings: run.rule_findings,
+      ))
+      LintReport(source:, problems:, exceptions: [])
+    }
+    _, LoadedModule(snapshot) ->
       Ok(LintReport(source: snapshot.source, problems: [], exceptions: []))
+  }
+}
+
+fn is_module_rule_for(rule: Rule, skipped_rules: List(Rule)) -> Bool {
+  !is_text_rule(rule) && is_unskipped(rule, skipped_rules)
+}
+
+fn is_text_rule_for(rule: Rule, skipped_rules: List(Rule)) -> Bool {
+  is_text_rule(rule) && is_unskipped(rule, skipped_rules)
+}
+
+fn is_text_rule(rule: Rule) -> Bool {
+  case rule.check {
+    OnTexts(..) -> True
+    OnModules(..) -> False
   }
 }
 
@@ -2743,7 +3692,12 @@ fn create_lint_report(
   rule_findings rule_findings: List(RuleFinding),
   known_names known_names: List(String),
 ) -> Result(LintReport, DreamError(QualityError)) {
-  use problems <- result.map(get_problems(rules, snapshot, rule_findings))
+  use problems <- result.map(get_problems(
+    rules:,
+    path: snapshot.path,
+    source: snapshot.source,
+    rule_findings:,
+  ))
   let covered =
     run_exceptions(
       source: snapshot.source,

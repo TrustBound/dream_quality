@@ -10,6 +10,8 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Lint.NoErrorDiscard`](#lintnoerrordiscard) | A `case` directly on a call that drops the reason of an `Error` | None |
 | [`Functions.FewParameters`](#functionsfewparameters) | A function with more than `max_unlabelled` parameters without a label | `max_unlabelled`, 0 or more |
 | [`Naming.NoModulePrefix`](#namingnomoduleprefix) | A public function whose name starts with the name of its module | None |
+| [`Imports.DependencyLevels`](#importsdependencylevels) | A dependency in `gleam.toml` at the same level or higher | `levels`, the packages of each level |
+| [`Imports.ForbiddenDevelopmentDependencies`](#importsforbiddendevelopmentdependencies) | A development dependency in `gleam.toml` that a package must not have | `forbidden`, the packages and their lists |
 
 These four rules are on from the start. Each one reports a `nolint` comment that a reviewer cannot trust:
 
@@ -256,6 +258,105 @@ The module is the namespace. When a caller writes `pool.pool_size(pool)`, the ca
 A name with `_to_` gets no report, because it can be a conversion from the type of the module, such as `pool_to_string(pool: Pool)`. The rule cannot see whether the first argument has that type, so it claims less.
 
 A module named after a verb gets many reports. In a module `format`, the function `format_price` gets a report. Name the module after its subject instead, such as `price`, and the function `format`.
+
+## Imports.DependencyLevels
+
+- **Turn it on when** your team ships packages that use each other, and wants to release each one alone.
+- **Leave it off when** your team ships one package, or its packages have no order.
+- **Add it:** `dependency_levels(from_lowest: levels)`, from `dream_quality/rules/imports`
+
+### The levels of a shop <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/levels.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/command.{run_command}
+import dream_quality/rules/imports.{
+  dependency_levels, forbidden_development_dependencies,
+}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+pub fn main() -> Nil {
+  run_command(get_shop_standards())
+}
+
+/// The packages of a shop, from the lowest level. A package ships only
+/// with packages at a lower level. The money package must not use the
+/// checks of the shop for its own tests.
+pub fn get_shop_standards() -> Standards {
+  create_standards()
+  |> add_rule(
+    dependency_levels(from_lowest: [
+      ["shop_money"],
+      ["shop_cart", "shop_tax"],
+      ["shop_web"],
+    ]),
+  )
+  |> add_rule(
+    forbidden_development_dependencies(for_packages: [
+      #("shop_money", ["shop_checks"]),
+    ]),
+  )
+}
+```
+
+### A package that ships with a package at its own level <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_cart.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```toml
+name = "shop_cart"
+version = "1.0.0"
+
+[dependencies]
+shop_money = ">= 1.0.0 and < 2.0.0"
+shop_tax = ">= 1.0.0 and < 2.0.0"
+```
+
+### The report for the level <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/levels.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Imports.DependencyLevels, 1 error
+gleam.toml:6:1: [Imports.DependencyLevels] shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level
+
+1 problem.
+```
+
+The levels come from your team. The rule has no level of its own. Give the lowest level first. A package ships only with packages at a lower level, so two packages at the same level cannot use each other. When two packages need each other, nobody can release one of them alone.
+
+The rule reads the `gleam.toml` at the root of the package, and only its `[dependencies]` table. A development dependency does not ship, so it has no level. A package on no level gets no report, and neither does a dependency on no level, such as `gleam_stdlib`. When a name is on two levels, the lower one counts.
+
+When the rule cannot read `gleam.toml`, it reports that on line 1, with the reason. Then it checks nothing in the file.
+
+## Imports.ForbiddenDevelopmentDependencies
+
+- **Turn it on when** some of your packages must not use some others for their tests, such as a package that a tool of your team itself uses.
+- **Leave it off when** each package can use any package for its tests.
+- **Add it:** `forbidden_development_dependencies(for_packages: lists)`, from `dream_quality/rules/imports`
+
+### A package with a development dependency that it must not have <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_money.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```toml
+name = "shop_money"
+version = "1.0.0"
+
+[dependencies]
+gleam_stdlib = ">= 0.44.0 and < 2.0.0"
+
+[dev_dependencies]
+shop_checks = ">= 1.0.0 and < 2.0.0"
+```
+
+### The report for the development dependency <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/forbidden.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Imports.ForbiddenDevelopmentDependencies, 1 error
+gleam.toml:8:1: [Imports.ForbiddenDevelopmentDependencies] shop_checks must not be a development dependency of shop_money: remove it, and check shop_money with it from a project of its own
+
+1 problem.
+```
+
+The lists come from your team, as the levels example above shows. Each entry names a package and the development dependencies that it must not have. Two entries for the same package count as one.
+
+The rule reads the `[dev_dependencies]` and `[dev-dependencies]` tables of `gleam.toml`, because Gleam accepts both. It does not read `[dependencies]`: `Imports.DependencyLevels` checks those. A package that is on no list gets no report.
+
+To check a package with a tool that the package itself must not depend on, run the tool from a project of its own. [The start guide](guides/getting-started.md#standards-in-a-project-of-their-own) shows how.
 
 ## The rules of the exceptions
 

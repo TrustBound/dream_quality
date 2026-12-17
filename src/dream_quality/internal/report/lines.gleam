@@ -188,6 +188,34 @@ fn format_exception(exception: Exception) -> String {
   )
 }
 
+/// The line that names each rule of a rule package that the standards
+/// changed, with what changed, or none when the team changed nothing.
+pub fn format_rule_changes(run: RunResult) -> List(String) {
+  case result.get_rule_changes(run) {
+    [] -> []
+    changes -> [
+      join_lines(
+        "Changed: " <> string.join(list.map(changes, format_rule_change), ", "),
+      ),
+    ]
+  }
+}
+
+fn format_rule_change(change: result.RuleChange) -> String {
+  change.rule
+  <> " ("
+  <> string.join(list.map(change.changes, format_setting_change), ", ")
+  <> ")"
+}
+
+fn format_setting_change(change: dream_quality.SettingChange) -> String {
+  case change {
+    dream_quality.ValueChange(part:, before:, after:) ->
+      part <> ": " <> before <> " -> " <> after
+    dream_quality.OtherChange(part:) -> part <> " changed"
+  }
+}
+
 /// The line that names the rules that did not run, or none when each rule
 /// that is on ran.
 pub fn format_rules_not_run(run: RunResult) -> List(String) {
@@ -219,8 +247,17 @@ fn format_rule_time(rule_result: RuleResult) -> String {
     <> ": "
     <> format_milliseconds(rule_result.microseconds)
     <> ", "
-    <> format_count(rule_result.files, "file", "files"),
+    <> format_count(rule_result.files, "file", "files")
+    <> format_text_paths(rule_result.rule),
   )
+}
+
+/// The files that a rule of texts reads, after the count of its files.
+fn format_text_paths(rule: dream_quality.Rule) -> String {
+  case dream_quality.get_text_paths(rule) {
+    [] -> ""
+    paths -> ", reads " <> string.join(paths, ", ")
+  }
 }
 
 /// Microseconds as milliseconds with one decimal, rounded down.

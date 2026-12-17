@@ -1,13 +1,13 @@
-//// Rule scope: a rule's check gets each file alone or all files together.
-//// The tests run rules of both scopes through the library's package run and
+//// Rule input: a rule's check gets each file alone or all files together.
+//// The tests run rules of both inputs through the library's package run and
 //// through the command, and try to make a rule report in the wrong file,
 //// see a part of the package, or slip past the excludes and nolint.
 
 import dream_errors.{type Error as DreamError}
 import dream_quality.{
   type FileOutcome, type LintReport, type PackageFile, type QualityError,
-  AllFiles, CheckedFile, ContextFile, EachFile, run_rules_on_file,
-  run_rules_on_package, set_exclude, set_scope, set_severity,
+  AllFiles, CheckedFile, EachFile, UncheckedFile, run_rules_on_file,
+  run_rules_on_package, set_exclude, set_input, set_severity,
 }
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/rules/exceptions
@@ -41,7 +41,7 @@ const covered_source =
   "pub fn get_one() -> Int { 1 } // nolint:Team.TestedModule -- generated code\n"
 
 pub fn tests() -> TestSuite {
-  describe("rule scope", [
+  describe("rule input", [
     group("the library's package run", [
       it("reports a finding in the second file, not the first", fn() {
         // Arrange
@@ -53,7 +53,7 @@ pub fn tests() -> TestSuite {
           ])
         let files =
           create_checked_files(root, ["src/a.gleam", "src/b.gleam"])
-          |> list.append([create_context_file(root, "test/a_test.gleam")])
+          |> list.append([create_unchecked_file(root, "test/a_test.gleam")])
 
         // Act
         let outcomes = run_rules_on_package(files, [tested_module()]).files
@@ -65,7 +65,7 @@ pub fn tests() -> TestSuite {
         |> be_equal(["src/b.gleam Team.TestedModule warn: " <> untested])
         |> or_fail_with("Expected the problem in src/b.gleam only")
       }),
-      it("gives an all-files check every file, context files included", fn() {
+      it("gives an all-files check every file, unchecked files included", fn() {
         // Arrange
         let root =
           create_package_with("package-every", [
@@ -73,7 +73,7 @@ pub fn tests() -> TestSuite {
             #("src/b.gleam", plain_source),
           ])
         let files = [
-          create_context_file(root, "src/a.gleam"),
+          create_unchecked_file(root, "src/a.gleam"),
           create_checked_file(root, "src/b.gleam"),
         ]
 
@@ -182,12 +182,12 @@ pub fn tests() -> TestSuite {
       it("gives an each-file check one file in each call", fn() {
         // Arrange
         let root =
-          create_package_with("scope-each", [
+          create_package_with("input-each", [
             #("src/a.gleam", plain_source),
             #("src/b.gleam", plain_source),
           ])
         let files = create_checked_files(root, ["src/a.gleam", "src/b.gleam"])
-        let each_file = every_module_rule() |> set_scope(EachFile)
+        let each_file = every_module_rule() |> set_input(EachFile)
 
         // Act
         let outcomes = run_rules_on_package(files, [each_file]).files
@@ -205,11 +205,11 @@ pub fn tests() -> TestSuite {
       it("runs an each-file check only on the files that do not skip it", fn() {
         // Arrange
         let root =
-          create_package_with("scope-each-skip", [
+          create_package_with("input-each-skip", [
             #("src/a.gleam", plain_source),
             #("src/b.gleam", plain_source),
           ])
-        let each_file = every_module_rule() |> set_scope(EachFile)
+        let each_file = every_module_rule() |> set_input(EachFile)
         let files = [
           CheckedFile(
             read_path: root <> "/src/a.gleam",
@@ -217,7 +217,7 @@ pub fn tests() -> TestSuite {
             skipped_rules: [each_file],
           ),
           create_checked_file(root, "src/b.gleam"),
-          create_context_file(root, "src/b.gleam"),
+          create_unchecked_file(root, "src/b.gleam"),
         ]
 
         // Act
@@ -228,17 +228,17 @@ pub fn tests() -> TestSuite {
         |> format_outcomes()
         |> should
         |> be_equal(["src/b.gleam Test.EveryModule error: seen: src/b.gleam"])
-        |> or_fail_with("Expected no call for the skipped or context file")
+        |> or_fail_with("Expected no call for the skipped or unchecked file")
       }),
       it("gives an optional rule the same result over all files together", fn() {
         // Arrange
         let root =
-          create_package_with("scope-built-in-all", [
+          create_package_with("input-built-in-all", [
             #("src/a.gleam", plain_source),
             #("src/b.gleam", nested_source),
           ])
         let files = create_checked_files(root, ["src/a.gleam", "src/b.gleam"])
-        let together = no_nested_case(max_depth: 1) |> set_scope(AllFiles)
+        let together = no_nested_case(max_depth: 1) |> set_input(AllFiles)
 
         // Act
         let outcomes = run_rules_on_package(files, [together]).files
@@ -369,14 +369,14 @@ pub fn tests() -> TestSuite {
         )
       }),
       it(
-        "reports nothing for a context file, not even its nolint problems",
+        "reports nothing for an unchecked file, not even its nolint problems",
         fn() {
           // Arrange
           let root =
-            create_package_with("package-quiet-context", [
+            create_package_with("package-quiet-unchecked", [
               #("src/a.gleam", "// nolint:Team.Nope\n" <> nested_source),
             ])
-          let files = [create_context_file(root, "src/a.gleam")]
+          let files = [create_unchecked_file(root, "src/a.gleam")]
 
           // Act
           let outcomes = run_rules_on_package(files, get_core_rules()).files
@@ -386,7 +386,7 @@ pub fn tests() -> TestSuite {
           |> format_outcomes()
           |> should
           |> be_equal([])
-          |> or_fail_with("Expected a context file to report nothing")
+          |> or_fail_with("Expected an unchecked file to report nothing")
         },
       ),
       it("runs no all-files check when one file does not parse", fn() {
@@ -414,7 +414,7 @@ pub fn tests() -> TestSuite {
           "Expected the module check, the parse error, and no package problem",
         )
       }),
-      it("runs no all-files check when a context file cannot be read", fn() {
+      it("runs no all-files check when an unchecked file cannot be read", fn() {
         // Arrange
         let root =
           create_package_with("package-missing", [
@@ -422,7 +422,7 @@ pub fn tests() -> TestSuite {
           ])
         let files = [
           create_checked_file(root, "src/a.gleam"),
-          create_context_file(root, "src/gone.gleam"),
+          create_unchecked_file(root, "src/gone.gleam"),
         ]
 
         // Act
@@ -762,7 +762,7 @@ pub fn tests() -> TestSuite {
       it("gives an each-file rule only the file it reports on", fn() {
         // Arrange
         let root =
-          create_package_with("scope-cli-each", [
+          create_package_with("input-cli-each", [
             #("src/a.gleam", plain_source),
             #("src/b.gleam", broken_source),
           ])
@@ -771,7 +771,7 @@ pub fn tests() -> TestSuite {
         let result =
           [root <> "/src/a.gleam"]
           |> should
-          |> run_cli_with([every_module_rule() |> set_scope(EachFile)])
+          |> run_cli_with([every_module_rule() |> set_input(EachFile)])
 
         // Assert
         result
@@ -939,8 +939,8 @@ fn create_checked_file(root: String, path: String) -> PackageFile {
   )
 }
 
-fn create_context_file(root: String, path: String) -> PackageFile {
-  ContextFile(read_path: root <> "/" <> path, report_path: path)
+fn create_unchecked_file(root: String, path: String) -> PackageFile {
+  UncheckedFile(read_path: root <> "/" <> path, report_path: path)
 }
 
 fn get_report(

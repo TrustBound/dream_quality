@@ -13,7 +13,8 @@
 
 import dream_quality.{
   type Exception, type FileOutcome, type PackageFile, type Problem, type Rule,
-  type RuleRun, AllFiles, CheckedFile, ContextFile, Exception, Problem,
+  type RulePackage, type RuleRun, AllFiles, CheckedFile, CheckedText, Exception,
+  Problem, UncheckedFile,
 }
 import dream_quality/internal/cli/arguments.{type Parsed}
 import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
@@ -28,6 +29,7 @@ import dream_quality/internal/report/explain
 import dream_quality/internal/report/sarif
 import dream_quality/internal/report/terminal
 import dream_quality/internal/report/usage
+import dream_quality/internal/rule_changes
 import dream_quality/internal/rule_files
 import dream_quality/reporter.{type Reporter}
 import dream_quality/result.{
@@ -40,6 +42,7 @@ import gleam/option.{None}
 import gleam/order
 import gleam/result
 import gleam/string
+import simplifile
 
 /// One run's result: the process exit code and the output to print.
 pub type CliOutcome {
@@ -96,7 +99,7 @@ const empty_lint = LintRun(problems: [], exceptions: [], diagnostics: [])
 ///
 /// Before it reads a file, the run checks the command line, the rules and
 /// the reporters, and it stops with exit code 2 when no rule that checks
-/// the code is on. When a rule with the scope `AllFiles` is on, the run
+/// the code is on. When a rule with the input `AllFiles` is on, the run
 /// reads every Gleam file of the package that the `exclude` of the run does
 /// not cover. The paths of the run choose only which files report problems.
 pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
@@ -181,7 +184,7 @@ fn run_parsed(parsed: Parsed, standards: Standards) -> CliOutcome {
   }
 }
 
-/// The rule as the run has it: its severity, scope, files and settings, its
+/// The rule as the run has it: its severity, input, files and settings, its
 /// description, its why and its link. An unknown name is an error, like an
 /// unknown option.
 fn run_explain(names: List(String), standards: Standards) -> CliOutcome {
@@ -394,6 +397,7 @@ fn create_result(
     problems: lint.problems,
     diagnostics: lint.diagnostics,
   )
+  |> run_result.set_rule_changes(rule_changes.get_rule_changes(standards))
   |> run_result.set_exceptions(lint.exceptions)
   |> run_result.set_exceptions_listed(request.exceptions)
   |> run_result.set_off_rules(get_off_names(all))
@@ -472,14 +476,58 @@ fn run_discovered(
   standards standards: Standards,
   paths paths: List(String),
 ) -> CliOutcome {
-  let paths = list.map(paths, get_canonical_path)
+  let folder = get_canonical_path(standards.get_root(standards))
+  let paths =
+    list.map(paths, join_to_folder(folder, _)) |> list.map(get_canonical_path)
   let rules = get_run_rules(standards.get_rules(standards), request.only)
-  case discovery.get_package_root(paths) {
-    Error(error) ->
-      stop_run(request, standards, [diagnostics.format_discovery_error(error)])
+  let found = {
+    use Nil <- result.try(check_root(folder))
+    discovery.get_package_root(get_discovery_paths(paths, folder))
+    |> result.map_error(diagnostics.format_discovery_error)
+  }
+  case found {
+    Error(diagnostic) -> stop_run(request, standards, [diagnostic])
     Ok(root) ->
       run_package(PackageRun(root:, standards:, rules:, request:), paths)
   }
+}
+
+/// The root of `set_root` must be the folder of a package, with its own
+/// gleam.toml.
+fn check_root(folder: String) -> Result(Nil, Diagnostic) {
+  case folder, discovery.get_package_root([folder]) {
+    ".", _ -> Ok(Nil)
+    _, Ok(root) if root == folder -> Ok(Nil)
+    _, Ok(_) -> Error(create_root_diagnostic(folder))
+    _, Error(error) -> Error(diagnostics.format_discovery_error(error))
+  }
+}
+
+/// A path of the command line, relative to the root that `set_root` gave.
+/// An absolute path stays as it is.
+fn join_to_folder(folder: String, path: String) -> String {
+  case folder, string.starts_with(path, "/") {
+    ".", _ | _, True -> path
+    _, False -> folder <> "/" <> path
+  }
+}
+
+/// The paths that find the package: the paths of the command line, or the
+/// root of `set_root` when there is none.
+fn get_discovery_paths(paths: List(String), folder: String) -> List(String) {
+  case paths, folder {
+    [], "." -> []
+    [], _ -> [folder]
+    _, _ -> paths
+  }
+}
+
+fn create_root_diagnostic(folder: String) -> Diagnostic {
+  Diagnostic(
+    path: folder,
+    place: None,
+    message: "the root of set_root holds no gleam.toml: give the folder of the package, relative to the folder where the command runs",
+  )
 }
 
 fn get_run_rules(rules: List(Rule), only: List(String)) -> List(Rule) {
@@ -509,7 +557,7 @@ type PackageRun {
 /// Resolves the target paths, reads every file of the run, then runs the
 /// rules. Command line paths replace the paths of the standards; with
 /// neither, the package root is the target. The files that the targets
-/// expand to report problems. When a rule with the scope `AllFiles` is on,
+/// expand to report problems. When a rule with the input `AllFiles` is on,
 /// the rest of the package is read too, so that the rule sees every module;
 /// those files report nothing. Every path pattern must match a file of the
 /// package.
@@ -530,12 +578,14 @@ fn run_package(
   let checked =
     list.unique(expansion.files)
     |> list.filter(is_in_package(_, run))
-  let context = get_context_files(run, walked, checked)
+  let unchecked = get_unchecked_files(run, walked, checked)
+  let texts = get_text_files(run, resolved)
   let files =
-    list.append(
+    list.flatten([
       list.map(checked, create_checked_file(_, run)),
-      list.map(context, create_context_file(_, run.root)),
-    )
+      list.map(unchecked, create_unchecked_file(_, run.root)),
+      texts.files,
+    ])
     |> list.sort(get_package_file_order)
   let outcome = dream_quality.run_rules_on_package(files, run.rules)
   let lint = add_outcomes(outcome.files, empty_lint)
@@ -548,8 +598,14 @@ fn run_package(
       diagnostics: list.flatten([
         expansion.diagnostics,
         walked.diagnostics,
+        texts.diagnostics,
         get_pattern_diagnostics(run, package_files),
-        get_coverage_diagnostics(run, expansion, checked, package_files),
+        get_coverage_diagnostics(
+          run:,
+          expansion:,
+          checked: list.append(checked, texts.shown),
+          package_files:,
+        ),
         lint.diagnostics,
       ]),
     ),
@@ -586,7 +642,7 @@ fn join_to_root(root: String, path: String) -> String {
 }
 
 /// Every Gleam file under the package root, when a path pattern must be
-/// matched against the package or a rule with the scope `AllFiles` is on.
+/// matched against the package or a rule with the input `AllFiles` is on.
 /// Otherwise the run reads only the files that it reports on.
 fn get_walked_files(run: PackageRun) -> Expansion {
   case has_patterns(run) || list.any(run.rules, is_all_files_rule_on) {
@@ -605,7 +661,7 @@ fn has_rule_patterns(rule: Rule) -> Bool {
 }
 
 fn is_all_files_rule_on(rule: Rule) -> Bool {
-  dream_quality.get_scope(rule) == AllFiles
+  dream_quality.get_input(rule) == AllFiles
   && dream_quality.get_severity(rule) != severity.Off
 }
 
@@ -622,8 +678,28 @@ fn get_pattern_diagnostics(
       standards.get_exclude(run.standards),
       package_files,
     ),
-    list.flat_map(run.rules, get_rule_pattern_diagnostics(_, package_files)),
+    run.rules
+      |> list.filter(is_on)
+      |> list.filter(has_team_patterns(_, standards.get_packages(run.standards)))
+      |> list.flat_map(get_rule_pattern_diagnostics(_, package_files)),
   ])
+}
+
+/// A rule whose include and exclude the team wrote: a rule of its own, or a
+/// rule of a rule package with patterns that the team changed. The patterns
+/// of a package fit many packages, so a pattern of a package that matches
+/// nothing here is no typo.
+fn has_team_patterns(rule: Rule, packages: List(RulePackage)) -> Bool {
+  !list.any(
+    list.flat_map(packages, dream_quality.get_package_rules),
+    has_same_patterns(_, rule),
+  )
+}
+
+fn has_same_patterns(first: Rule, rule: Rule) -> Bool {
+  dream_quality.get_name(first) == dream_quality.get_name(rule)
+  && dream_quality.get_include(first) == dream_quality.get_include(rule)
+  && dream_quality.get_exclude(first) == dream_quality.get_exclude(rule)
 }
 
 fn get_rule_pattern_diagnostics(
@@ -631,18 +707,28 @@ fn get_rule_pattern_diagnostics(
   package_files: List(String),
 ) -> List(Diagnostic) {
   let name = dream_quality.get_name(rule)
+  let rule_files = get_rule_files(rule, package_files)
   list.append(
     get_unmatched_diagnostics(
       name <> " include",
       dream_quality.get_include(rule),
-      package_files,
+      rule_files,
     ),
     get_unmatched_diagnostics(
       name <> " exclude",
       dream_quality.get_exclude(rule),
-      package_files,
+      rule_files,
     ),
   )
+}
+
+/// The files that the patterns of a rule are about: the modules of the
+/// package, or the texts that the rule reads.
+fn get_rule_files(rule: Rule, package_files: List(String)) -> List(String) {
+  case dream_quality.get_text_paths(rule) {
+    [] -> package_files
+    paths -> paths
+  }
 }
 
 fn get_unmatched_diagnostics(
@@ -716,7 +802,11 @@ fn is_uncovering_rule(
   dream_quality.get_severity(rule) != severity.Off
   && has_rule_patterns(rule)
   && get_rule_pattern_diagnostics(rule, package_files) == []
-  && !list.any(package_files, is_covered(relative: _, rule: rule, run: run))
+  && !list.any(get_rule_files(rule, package_files), is_covered(
+    relative: _,
+    rule: rule,
+    run: run,
+  ))
 }
 
 fn is_covered(
@@ -744,9 +834,9 @@ fn is_in_package(path: String, run: PackageRun) -> Bool {
 }
 
 /// The files of the package that the targets left out, when a rule with
-/// the scope `AllFiles` is on: the walked package, without the excluded
+/// the input `AllFiles` is on: the walked package, without the excluded
 /// files and the files that the targets already name.
-fn get_context_files(
+fn get_unchecked_files(
   run run: PackageRun,
   walked walked: Expansion,
   checked checked: List(String),
@@ -773,8 +863,107 @@ fn is_unlisted(
 }
 
 /// The package files in the order of their paths in the package, so a
-/// rule with the scope `AllFiles` sees the modules in the same order on
+/// rule with the input `AllFiles` sees the modules in the same order on
 /// every run.
+/// The text files that the rules with the check `OnTexts` read, each one
+/// time. A file outside the paths of the run reports nothing. A file that
+/// does not exist is a diagnostic.
+fn get_text_files(run: PackageRun, targets: List(String)) -> TextFiles {
+  let #(found, diagnostics) =
+    run.rules
+    |> list.filter(is_on)
+    |> list.flat_map(dream_quality.get_text_paths)
+    |> list.unique
+    |> list.map(find_text_file(_, run))
+    |> result.partition
+  let found = list.reverse(found)
+  TextFiles(
+    files: list.map(found, create_text_file(path: _, run: run, targets: targets)),
+    diagnostics: list.reverse(diagnostics),
+    shown: list.filter(found, is_shown_text(_, run:, targets:)),
+  )
+}
+
+/// The texts of the run: each as a file, the diagnostics of the texts
+/// that it cannot read, and the paths of the texts inside the paths of the
+/// run, which report problems.
+type TextFiles {
+  TextFiles(
+    files: List(PackageFile),
+    diagnostics: List(Diagnostic),
+    shown: List(String),
+  )
+}
+
+fn is_shown_text(
+  path: String,
+  run run: PackageRun,
+  targets targets: List(String),
+) -> Bool {
+  list.any(targets, is_under(join_to_root(run.root, path), _))
+}
+
+fn find_text_file(path: String, run: PackageRun) -> Result(String, Diagnostic) {
+  let full = join_to_root(run.root, path)
+  case simplifile.is_file(full) {
+    Ok(True) -> Ok(path)
+    Ok(False) -> Error(create_missing_text_diagnostic(path, run))
+    Error(cause) -> Error(files.create_read_diagnostic(full, cause))
+  }
+}
+
+fn create_text_file(
+  path path: String,
+  run run: PackageRun,
+  targets targets: List(String),
+) -> PackageFile {
+  let read_path = join_to_root(run.root, path)
+  let shown = is_shown_text(path, run:, targets:)
+  CheckedText(
+    read_path:,
+    report_path: path,
+    skipped_rules: list.filter(run.rules, is_text_skipped(
+      rule: _,
+      path: path,
+      shown: shown,
+    )),
+  )
+}
+
+/// A rule that does not report in a text file: its include or exclude
+/// leave it out, or the file is outside the paths of the run. The run gives
+/// a check of texts only the files that it names.
+fn is_text_skipped(
+  rule rule: Rule,
+  path path: String,
+  shown shown: Bool,
+) -> Bool {
+  !shown || rule_files.is_skipped(rule, path)
+}
+
+fn is_under(path: String, target: String) -> Bool {
+  path == target || string.starts_with(path, target <> "/")
+}
+
+fn create_missing_text_diagnostic(path: String, run: PackageRun) -> Diagnostic {
+  let names =
+    run.rules
+    |> list.filter(is_on)
+    |> list.filter(names_text(_, path))
+    |> list.map(dream_quality.get_name)
+  Diagnostic(
+    path: path,
+    place: None,
+    message: "no such file, and "
+      <> string.join(names, ", ")
+      <> " reads it: add the file, or change the paths of the rule",
+  )
+}
+
+fn names_text(rule: Rule, path: String) -> Bool {
+  list.contains(dream_quality.get_text_paths(rule), path)
+}
+
 fn get_package_file_order(a: PackageFile, b: PackageFile) -> order.Order {
   string.compare(a.report_path, b.report_path)
 }
@@ -789,8 +978,11 @@ fn create_checked_file(path: String, run: PackageRun) -> PackageFile {
   )
 }
 
-fn create_context_file(path: String, root: String) -> PackageFile {
-  ContextFile(read_path: path, report_path: get_repo_relative_path(root, path))
+fn create_unchecked_file(path: String, root: String) -> PackageFile {
+  UncheckedFile(
+    read_path: path,
+    report_path: get_repo_relative_path(root, path),
+  )
 }
 
 /// Each file's problems, placed on their lines, or its diagnostic when the

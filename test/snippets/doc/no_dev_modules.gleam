@@ -1,6 +1,6 @@
 import dream_quality.{
   type File, type Files, type Finding, type Rule, type Settings, AllFiles, Dev,
-  OnModules, create_line_finding, create_rule, get_files, get_kind, set_scope,
+  OnModules, create_line_finding, create_rule, get_files, get_kind, set_input,
 }
 import gleam/list
 
@@ -11,7 +11,7 @@ pub fn no_dev_modules() -> Rule {
     description: "The package has no modules under dev.",
     check: OnModules(find_dev_modules),
   )
-  |> set_scope(AllFiles)
+  |> set_input(AllFiles)
 }
 
 fn find_dev_modules(files: Files, _settings: Settings) -> List(Finding) {

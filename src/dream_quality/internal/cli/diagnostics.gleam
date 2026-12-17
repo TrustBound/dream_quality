@@ -5,9 +5,9 @@
 import dream_errors.{type Error as DreamError, cause, message}
 import dream_quality.{
   type QualityError, type RuleProblem, BadExampleNotReported, DuplicateRule,
-  ExampleUnparseable, FileUnreadable, GoodExampleReported, InvalidLink,
-  InvalidRuleName, NoRuleToSet, PlaceOutsideFile, ScopeNotAllowed,
-  SettingBelowMinimum, SourceUnparseable,
+  ExampleUnparseable, FileUnreadable, GoodExampleReported, InputNotAllowed,
+  InvalidLink, InvalidRuleName, InvalidTextPath, NoRuleToSet, NoTextPath,
+  PlaceOutsideFile, SettingBelowMinimum, SourceUnparseable,
 }
 import dream_quality/internal/cli/files
 import dream_quality/internal/discovery
@@ -43,6 +43,14 @@ pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
       "the rule name \""
       <> name
       <> "\" must have the form Department.Name, with only letters, digits and underscores in each part"
+    NoTextPath(rule:) ->
+      rule
+      <> ": the check OnTexts names no path, so the rule reads nothing: name a file, such as gleam.toml"
+    InvalidTextPath(rule:, path:) ->
+      rule
+      <> ": the path \""
+      <> path
+      <> "\" of OnTexts is not the path of a text file in the package: give a path relative to the root of the package, with no empty, . or .. part, such as gleam.toml. A check of modules reads a Gleam module"
     InvalidLink(rule:, link:) ->
       rule
       <> ": the link \""
@@ -60,8 +68,8 @@ pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
       "set_rule found no rule named "
       <> name
       <> " to replace: add a new rule or a copy with add_rule"
-    ScopeNotAllowed(rule:, scope:) ->
-      rule <> " does not allow the scope " <> explain.format_scope(scope)
+    InputNotAllowed(rule:, input:) ->
+      rule <> " does not allow the input " <> explain.format_input(input)
     ExampleUnparseable(rule:, path:) ->
       rule <> ": the example " <> path <> " does not parse"
     BadExampleNotReported(rule:, path:) ->

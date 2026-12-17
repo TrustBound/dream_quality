@@ -2,7 +2,7 @@
 
 You wrote a rule, and you want to know that it reports the right code and nothing else. This guide tests the rule `Team.LongFunctionName` of the [writing rules guide](writing-rules.md) with the test kit, from the first test to a test that fails.
 
-The kit runs one rule on sample code in memory. It runs the rule the same way as the command does: the same check, scope, include and exclude, and the same `nolint` comments. So a rule that passes its tests acts the same way in a real run.
+The kit runs one rule on sample code in memory. It runs the rule the same way as the command does: the same check, input, include and exclude, and the same `nolint` comments. So a rule that passes its tests acts the same way in a real run.
 
 ## Contents
 
@@ -252,11 +252,11 @@ The other failures say what to change:
 
 - **The text of `at` is not in the sample.** The report lists what the rule reported, so you can copy the right code.
 - **The text is in the sample more than once.** The report lists each place. Write a longer text, use other names in the sample, or name the file with `set_path`.
-- **The rule did not run.** The report gives the reason: a file that does not parse, with its line and column, a rule that is off, a setting below its least value, a scope that the rule does not allow, or a rule that covers no file of the sample.
+- **The rule did not run.** The report gives the reason: a file that does not parse, with its line and column, a rule that is off, a setting below its least value, an input that the rule does not allow, or a rule that covers no file of the sample.
 
 ## Test a rule that compares files
 
-Add each file with `add_file`. A rule with the scope `AllFiles` gets all the files of the sample in one call. When two files have the same code, `set_path` says which file holds the problem:
+Add each file with `add_file`. A rule with the input `AllFiles` gets all the files of the sample in one call. When two files have the same code, `set_path` says which file holds the problem:
 
 ### Two files with the same code <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_two_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -285,7 +285,7 @@ pub fn expect_source_problem() -> ExpectedProblem {
 }
 ```
 
-A rule that forgets `set_scope(AllFiles)` fails its test, because each call then gets one file, as in a real run.
+A rule that forgets `set_input(AllFiles)` fails its test, because each call then gets one file, as in a real run.
 
 ## Test without Dream Test
 

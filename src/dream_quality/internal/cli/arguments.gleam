@@ -32,6 +32,7 @@ pub type Parsed {
 /// separator are rule names.
 pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
   let #(before, after) = parse_separator(arguments)
+  use <- refuse_init(before)
   let #(explain, flags) = case before {
     ["explain", ..rest] -> #(True, rest)
     _ -> #(False, before)
@@ -42,6 +43,21 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
     False -> Parsed(..parsed, paths: list.append(parsed.paths, after))
   }
   check_parsed(parsed)
+}
+
+/// `init` belongs to `gleam run -m dream_quality`, which has no standards
+/// yet. The module of a package already has its standards.
+fn refuse_init(
+  before: List(String),
+  next: fn() -> Result(Parsed, String),
+) -> Result(Parsed, String) {
+  case before {
+    ["init", ..] ->
+      Error(
+        "init writes the first standards of a package, and starts with gleam run -m dream_quality -- init",
+      )
+    _ -> next()
+  }
 }
 
 const empty_parsed =

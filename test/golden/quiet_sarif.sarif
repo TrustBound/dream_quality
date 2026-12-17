@@ -23,7 +23,7 @@
                 "parameters": {}
               },
               "properties": {
-                "scope": "each_file",
+                "input": "each_file",
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -44,7 +44,7 @@
                 "parameters": {}
               },
               "properties": {
-                "scope": "each_file",
+                "input": "each_file",
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -65,7 +65,7 @@
                 "parameters": {}
               },
               "properties": {
-                "scope": "each_file",
+                "input": "each_file",
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -86,7 +86,7 @@
                 "parameters": {}
               },
               "properties": {
-                "scope": "each_file",
+                "input": "each_file",
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -107,7 +107,7 @@
                 "parameters": {}
               },
               "properties": {
-                "scope": "each_file",
+                "input": "each_file",
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -125,7 +125,7 @@
                 "parameters": {}
               },
               "properties": {
-                "scope": "each_file",
+                "input": "each_file",
                 "include": [],
                 "exclude": [],
                 "files": 1,

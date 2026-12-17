@@ -3,9 +3,9 @@
 //// stops working fails here.
 
 import dream_quality.{
-  type FileOutcome, type Problem, type Rule, AllFiles, CheckedFile, ContextFile,
-  DuplicateRule, EachFile, NoRuleToSet, get_name, run_rules_on_file,
-  run_rules_on_package,
+  type FileOutcome, type Problem, type Rule, AllFiles, CheckedFile,
+  DuplicateRule, EachFile, NoRuleToSet, UncheckedFile, ValueChange, get_name,
+  run_rules_on_file, run_rules_on_package,
 }
 import dream_quality/internal/cli
 import dream_quality/reporter
@@ -21,22 +21,28 @@ import fixtures/rule_sets.{get_core_rules}
 import gleam/list
 import gleam/result
 import gleam/string
+import matchers/have_problems.{have_problems}
+import snippets/doc/allowed_words_rule.{banned_words}
 import snippets/doc/check_rules.{check_twin_rules}
 import snippets/doc/check_standards.{check_missing_rule}
 import snippets/doc/count_reporter.{count_reporter}
 import snippets/doc/create_rule.{no_todo}
+import snippets/doc/describe_changes.{create_changed_run, describe_changes}
 import snippets/doc/describe_rule.{describe_rule}
 import snippets/doc/describe_run.{create_stopped_run, describe_run}
 import snippets/doc/dream_error.{describe_missing_file}
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/few_modules.{few_modules}
+import snippets/doc/licence_rule.{get_licence_paths, licence_named}
 import snippets/doc/lint_copy.{get_problem_paths}
-import snippets/doc/lint_package.{lint_with_context}
+import snippets/doc/lint_package.{lint_with_unchecked}
 import snippets/doc/lint_sources.{lint_unsaved}
 import snippets/doc/list_settings.{list_settings}
 import snippets/doc/max_lines.{max_lines}
 import snippets/doc/no_dev_modules.{no_dev_modules}
 import snippets/doc/no_space_in_path.{no_space_in_path}
+import snippets/doc/package_rule_changes.{get_changes_of_the_team}
+import snippets/doc/package_rule_names.{describe_package}
 import snippets/doc/pick_rules.{get_rules}
 import snippets/doc/positions.{get_positions}
 import snippets/doc/rule_copy.{get_parameter_rules}
@@ -48,11 +54,13 @@ import snippets/doc/sample_run.{validate_cart_total}
 import snippets/doc/sample_two_files.{
   create_cart_and_test_sample, expect_source_problem,
 }
+import snippets/doc/standards_root.{get_checked_folder}
 import snippets/doc/standards_settings.{get_standards_settings}
 import snippets/doc/strict_standards.{get_strict_standards}
 import snippets/doc/team_reporter.{
   get_counted_standards, get_team_reporter_names,
 }
+import snippets/doc/team_with_package.{get_package_names, get_team_standards}
 import snippets/doc/try_reporter.{try_count_reporter}
 
 const nested_source =
@@ -207,7 +215,7 @@ pub fn tests() -> TestSuite {
         let path = root <> "/src/app.gleam"
         let files = [
           CheckedFile(path, "src/app.gleam", []),
-          ..list.repeat(ContextFile(path, "src/other.gleam"), 50)
+          ..list.repeat(UncheckedFile(path, "src/other.gleam"), 50)
         ]
 
         // Act
@@ -227,7 +235,7 @@ pub fn tests() -> TestSuite {
         let path = root <> "/src/app.gleam"
         let files = [
           CheckedFile(path, "src/app.gleam", []),
-          ..list.repeat(ContextFile(path, "src/other.gleam"), 49)
+          ..list.repeat(UncheckedFile(path, "src/other.gleam"), 49)
         ]
 
         // Act
@@ -242,7 +250,7 @@ pub fn tests() -> TestSuite {
       }),
       it("lets the module count rule run only over all files", fn() {
         // Arrange
-        let rule = few_modules() |> dream_quality.set_scope(EachFile)
+        let rule = few_modules() |> dream_quality.set_input(EachFile)
 
         // Act
         let result = dream_quality.validate_rules([rule])
@@ -251,7 +259,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_error()
-        |> be_equal([dream_quality.ScopeNotAllowed("Team.FewModules", EachFile)])
+        |> be_equal([dream_quality.InputNotAllowed("Team.FewModules", EachFile)])
         |> or_fail_with("Expected EachFile to be refused")
       }),
     ]),
@@ -316,7 +324,7 @@ pub fn tests() -> TestSuite {
         ])
         |> or_fail_with("Expected two names")
       }),
-      it("reads the scope that the dev module rule set", fn() {
+      it("reads the input that the dev module rule set", fn() {
         // Arrange
         let rule = no_dev_modules()
 
@@ -470,17 +478,17 @@ pub fn tests() -> TestSuite {
         |> be_equal([#(3, 10)])
         |> or_fail_with("Expected line 3, column 10")
       }),
-      it("reports the checked file and nothing in the context file", fn() {
+      it("reports the checked file and nothing in the unchecked file", fn() {
         // Arrange
         let root =
-          create_package_with("doc-context", [
+          create_package_with("doc-unchecked", [
             #("src/a.gleam", nested_source),
             #("src/b.gleam", nested_source),
           ])
 
         // Act
         let result =
-          lint_with_context(root <> "/src/a.gleam", root <> "/src/b.gleam")
+          lint_with_unchecked(root <> "/src/a.gleam", root <> "/src/b.gleam")
           |> list.map(get_outcome_rule_names)
 
         // Assert
@@ -648,6 +656,154 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(Ok(1))
         |> or_fail_with("Expected the one problem of the sample")
+      }),
+    ]),
+    group("rule packages and texts", [
+      it("reports a LICENCE that does not name the licence", fn() {
+        // Arrange
+        let sample =
+          sample.create_sample(path: "LICENCE", source: "MIT License\n")
+
+        // Act
+        let problems = run_rule(sample, licence_named())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          sample.create_expected_problem(
+            at: "MIT License",
+            message: "LICENCE does not start with Apache License",
+          ),
+        ])
+        |> or_fail_with("Expected the first line")
+      }),
+      it("passes a LICENCE that names the licence", fn() {
+        // Arrange
+        let sample =
+          sample.create_sample(path: "LICENCE", source: "Apache License\n")
+
+        // Act
+        let problems = run_rule(sample, licence_named())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected no problem")
+      }),
+      it("gives the paths that the licence rule reads", fn() {
+        // Arrange
+        let expected = ["LICENCE"]
+
+        // Act
+        let paths = get_licence_paths()
+
+        // Assert
+        paths
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected LICENCE")
+      }),
+      it("reports each banned word with its line", fn() {
+        // Arrange
+        let sample =
+          sample.create_sample(
+            path: "README.md",
+            source: "# Shop\nIt simply works.\nObviously fine.\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, banned_words())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          sample.create_expected_problem(at: "It simply", message: "simply"),
+        ])
+        |> or_fail_with("Expected only the word of the list, in its case")
+      }),
+      it("names a rule package and its rules", fn() {
+        // Arrange
+        let expected =
+          "shop_standards: Lint.NoNestedCase, Lint.NoErrorDiscard, Functions.FewParameters, Imports.DependencyLevels"
+
+        // Act
+        let text = describe_package()
+
+        // Assert
+        text
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the name and the rules in order")
+      }),
+      it("finds what a team changed in a rule of a package", fn() {
+        // Arrange
+        let expected = [
+          ValueChange(part: "severity", before: "error", after: "warn"),
+        ]
+
+        // Act
+        let changes = get_changes_of_the_team()
+
+        // Assert
+        changes
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the change of the severity")
+      }),
+      it("names the packages of the standards", fn() {
+        // Arrange
+        let expected = ["shop_standards"]
+
+        // Act
+        let names = get_package_names()
+
+        // Assert
+        names
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the package")
+      }),
+      it("accepts the standards of a team that changes a package", fn() {
+        // Arrange
+        let team = get_team_standards()
+
+        // Act
+        let checked = standards.validate_standards(team)
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected the changes to be valid")
+      }),
+      it("gives the root of the standards", fn() {
+        // Arrange
+        let expected = ".."
+
+        // Act
+        let root = get_checked_folder()
+
+        // Assert
+        root
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the root")
+      }),
+      it("describes the changes of a run", fn() {
+        // Arrange
+        let run = create_changed_run()
+
+        // Act
+        let lines = describe_changes(run)
+
+        // Assert
+        lines
+        |> should
+        |> be_equal(["Lint.NoNestedCase of shop_standards, 1 change"])
+        |> or_fail_with("Expected one line")
       }),
     ]),
   ])

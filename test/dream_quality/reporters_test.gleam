@@ -3,7 +3,7 @@
 //// compared with a file in `test/golden/`.
 
 import dream_quality.{
-  type Exception, type Rule, AllFiles, set_name, set_scope, set_severity,
+  type Exception, type Rule, AllFiles, set_input, set_name, set_severity,
   set_why,
 }
 import dream_quality/internal/cli
@@ -1082,7 +1082,7 @@ pub fn tests() -> TestSuite {
           ])
         let standards =
           create_standards()
-          |> add_rule(every_module_rule() |> set_scope(AllFiles))
+          |> add_rule(every_module_rule() |> set_input(AllFiles))
         let expected = read_golden("times_all_files")
 
         // Act
