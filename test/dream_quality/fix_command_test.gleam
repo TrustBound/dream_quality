@@ -307,7 +307,9 @@ pub fn tests() -> TestSuite {
             "import shop/price\n\npub fn get_total() -> Int {\n  price.get_price()\n}\n",
           ),
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+          #(".gitignore", "src/shop.gleam\n"),
         ])
+      commit_package(root)
       let standards =
         create_standards_with([no_needless_qualification()])
         |> set_root(root)
@@ -318,10 +320,10 @@ pub fn tests() -> TestSuite {
       // Assert
       outcome.output
       |> should
-      |> contain_string("these files have changes that are not committed")
-      |> or_fail_with(
-        "Expected a file under build/, which Git ignores, to stop the write",
+      |> contain_string(
+        "these files have changes that are not committed: src/shop.gleam",
       )
+      |> or_fail_with("Expected the file that Git ignores to stop the write")
     }),
     it("refuses a package outside Git", fn() {
       // Arrange
