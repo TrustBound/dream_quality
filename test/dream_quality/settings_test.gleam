@@ -1,5 +1,5 @@
 //// Rule settings are the labelled arguments of the function that makes the
-//// rule. The check reads the same value that `--explain` and the JSON show.
+//// rule. The check reads the same value that `explain` and SARIF show.
 //// What the compiler cannot catch, a value out of range, two rules with
 //// one name, a scope the rule does not allow or a pattern that matches no
 //// file, stops the run with exit code 2.
@@ -20,6 +20,7 @@ import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/expected.{nested_source}
+import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{create_package_with}
 import fixtures/rule_sets.{create_standards_with, get_core_rules}
 import fixtures/rules.{limit_rule, limit_setting, size_setting}
@@ -30,6 +31,7 @@ import matchers/lint_with.{lint_with}
 import matchers/offense_messages.{offense_messages}
 import matchers/output.{output}
 import matchers/run_cli_with.{run_cli_with, run_cli_with_standards}
+import matchers/sarif_value.{sarif_value}
 import snippets/all_files_rule.{tested_module}
 
 const deep_source =
@@ -393,13 +395,13 @@ pub fn tests() -> TestSuite {
         |> be_equal(Ok(Nil))
         |> or_fail_with("Expected -3 to be the least the limit can be")
       }),
-      it("shows each rule's settings in the JSON form", fn() {
+      it("shows each rule's settings in SARIF", fn() {
         // Arrange
         let root = create_package_with("settings-json", [])
 
         // Act
         let result =
-          ["--json", root]
+          ["--reporter=sarif", root]
           |> should
           |> run_cli_with([
             few_parameters(max_unlabelled: 0)
@@ -411,17 +413,9 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> output()
-        |> be_equal(
-          "{\"schema_version\":1,\"rules\":["
-          <> "{\"name\":\"Functions.FewParameters\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[\"src/**\"],\"exclude\":[\"src/gen/**\"],\"settings\":{\"max_unlabelled\":0},\"why\":null,\"link\":null},"
-          <> "{\"name\":\"Team.TestedModule\",\"severity\":\"warn\",\"scope\":\"all_files\",\"include\":[],\"exclude\":[],\"settings\":{},\"why\":null,\"link\":null}"
-          <> "],\"diagnostics\":["
-          <> "{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"Functions.FewParameters exclude pattern \\\"src/gen/**\\\" matches no file of the package\"},"
-          <> "{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"Functions.FewParameters include pattern \\\"src/**\\\" matches no file of the package\"},"
-          <> "{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\"}"
-          <> "],\"offenses\":[],\"not_run\":[]}",
-        )
-        |> or_fail_with("Expected the rules with their settings and files")
+        |> sarif_value()
+        |> be_equal(read_golden_sarif("settings"))
+        |> or_fail_with("Expected the log in test/golden/settings.sarif")
       }),
     ]),
     group("what the run checks before it reads a file", [
@@ -787,7 +781,7 @@ pub fn tests() -> TestSuite {
         |> be_equal(
           "Functions.FewParameters, 1 error\n"
           <> root
-          <> "/src/math.gleam:2:1: [Functions.FewParameters] add has 3 parameters without a label, the most is 2: label them, or take a record\n\n1 problem.",
+          <> "/src/math.gleam:2:1: [Functions.FewParameters] add has 3 parameters without a label, the most is 2: label them, or take a record\n\nExceptions: 1 in 1 file\n1 problem.",
         )
         |> or_fail_with("Expected the nolint to silence only the copy it names")
       }),
@@ -818,7 +812,7 @@ pub fn tests() -> TestSuite {
         |> be_equal(
           "Functions.EveryParameterLabelled, 1 error\n"
           <> root
-          <> "/src/math.gleam:2:1: [Functions.EveryParameterLabelled] add has 3 parameters without a label, the most is 0: label them, or take a record\n\n1 problem.",
+          <> "/src/math.gleam:2:1: [Functions.EveryParameterLabelled] add has 3 parameters without a label, the most is 0: label them, or take a record\n\nExceptions: 1 in 1 file\n1 problem.",
         )
         |> or_fail_with("Expected the copy to keep reporting")
       }),

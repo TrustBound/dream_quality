@@ -14,6 +14,7 @@ pub fn format_agent(run: RunResult) -> String {
   list.flatten([
     list.flat_map(lines.get_groups(run), format_group(_, run)),
     format_stop(run),
+    lines.format_exceptions(run),
     lines.format_rules_not_run(run),
     lines.format_times(run),
     [format_result_line(run)],

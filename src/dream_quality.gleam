@@ -8,6 +8,7 @@
 import dream_errors.{type Error as DreamError, Failed, Unavailable}
 import dream_quality/internal/byte
 import dream_quality/internal/clock
+import dream_quality/internal/exception_rules
 import dream_quality/internal/nolint
 import dream_quality/severity.{type Severity}
 import glance.{type Module, type Span, Span}
@@ -390,7 +391,7 @@ pub fn create_rule(
 
 /// Sets the link of a rule: a page that tells more about the rule.
 ///
-/// Returns the rule with the link. `--explain` and the JSON form show it. A
+/// Returns the rule with the link. `explain` and SARIF show it. A
 /// rule has no link until you set one.
 ///
 /// ### Explain a rule to your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/explained_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -413,7 +414,7 @@ pub fn set_link(rule: Rule, link: String) -> Rule {
 /// Sets the why of a rule: the reason that the rule exists, in one or two
 /// sentences.
 ///
-/// Returns the rule with the why. `--explain` and the JSON form show it. A
+/// Returns the rule with the why. `explain` and SARIF show it. A
 /// rule has no why until you set one.
 ///
 /// ### Explain a rule to your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/explained_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -520,7 +521,7 @@ pub fn set_examples(rule: Rule, examples: List(Example)) -> Rule {
 ///
 /// Returns the rule with the new name. Use it to run the same rule more than
 /// once, each copy with its own settings, severity, scope and files.
-/// Reports, `nolint` comments, `--explain` and the JSON form use the name.
+/// Reports, `nolint` comments, `explain` and SARIF use the name.
 /// When two copies cover the same file, both run and both report. A run
 /// reports a name that does not have the form `Department.Name`, the
 /// reserved name `nolint`, and two rules with one name, with exit code 2.
@@ -732,7 +733,7 @@ pub fn set_exclude(rule: Rule, patterns: List(String)) -> Rule {
 /// Returns the rule with the value. A second call for the same setting
 /// replaces the first value. The function that makes the rule calls it with
 /// the value of its labelled argument, and the check reads the same value
-/// with `get_int`, so `--explain` shows the value that the check uses. A run
+/// with `get_int`, so `explain` shows the value that the check uses. A run
 /// reports a value below the minimum of the setting, with exit code 2.
 ///
 /// ### Give a rule a setting <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/max_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -800,7 +801,7 @@ fn is_other_setting(stored: SettingValue, name: String) -> Bool {
 
 /// Gets the name of a rule.
 ///
-/// Returns the name that reports, `nolint` comments and `--explain` use.
+/// Returns the name that reports, `nolint` comments and `explain` use.
 ///
 /// ### Describe a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -1014,7 +1015,7 @@ pub fn get_exclude(rule: Rule) -> List(String) {
 /// }
 /// import gleam/list
 ///
-/// /// Lists the settings of a rule, one line each, as `--explain` shows them.
+/// /// Lists the settings of a rule, one line each, as `explain` shows them.
 /// pub fn list_settings(rule: Rule) -> List(String) {
 ///   list.map(get_setting_values(rule), format_setting)
 /// }
@@ -1188,7 +1189,7 @@ fn is_int_value_of(stored: SettingValue, name: String) -> Bool {
 /// }
 /// import gleam/list
 ///
-/// /// Lists the settings of a rule, one line each, as `--explain` shows them.
+/// /// Lists the settings of a rule, one line each, as `explain` shows them.
 /// pub fn list_settings(rule: Rule) -> List(String) {
 ///   list.map(get_setting_values(rule), format_setting)
 /// }
@@ -1220,7 +1221,7 @@ pub fn get_setting_name(value: SettingValue) -> String {
 /// }
 /// import gleam/list
 ///
-/// /// Lists the settings of a rule, one line each, as `--explain` shows them.
+/// /// Lists the settings of a rule, one line each, as `explain` shows them.
 /// pub fn list_settings(rule: Rule) -> List(String) {
 ///   list.map(get_setting_values(rule), format_setting)
 /// }
@@ -1241,7 +1242,7 @@ pub fn get_setting_description(value: SettingValue) -> String {
 
 /// Formats the value of a setting as Gleam source, such as `2`.
 ///
-/// Returns the text that `--explain` shows for the value.
+/// Returns the text that `explain` shows for the value.
 ///
 /// ### List the settings of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/list_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -1252,7 +1253,7 @@ pub fn get_setting_description(value: SettingValue) -> String {
 /// }
 /// import gleam/list
 ///
-/// /// Lists the settings of a rule, one line each, as `--explain` shows them.
+/// /// Lists the settings of a rule, one line each, as `explain` shows them.
 /// pub fn list_settings(rule: Rule) -> List(String) {
 ///   list.map(get_setting_values(rule), format_setting)
 /// }
@@ -1285,8 +1286,9 @@ pub type RuleProblem {
     /// The name of the rule.
     name: String,
   )
-  /// A rule name that the tool keeps for itself: `nolint`, in any case,
-  /// which is the name of the offenses of `nolint` comments.
+  /// A rule name that the tool keeps for itself, in any case:
+  /// `Exceptions.NoReason`, `Exceptions.UnknownRule`, `Exceptions.Repeated`
+  /// and `Exceptions.Unused`, the rules of the `nolint` comments.
   ReservedRuleName(
     /// The name of the rule.
     name: String,
@@ -1444,15 +1446,15 @@ fn get_duplicate_problems_from(
 /// made of letters, digits and underscores.
 fn get_name_problem(rule: Rule) -> Result(RuleProblem, Nil) {
   let parts = string.split(rule.name, ".")
-  case string.lowercase(rule.name) == nolint_name, list.length(parts) >= 2 {
+  case
+    exception_rules.is_exception_rule_name(rule.name),
+    list.length(parts) >= 2
+  {
     True, _ -> Ok(ReservedRuleName(rule.name))
     False, True -> get_parts_problem(rule.name, parts)
     False, False -> Ok(InvalidRuleName(rule.name))
   }
 }
-
-/// The name of the offenses of `nolint` comments.
-const nolint_name = "nolint"
 
 fn get_parts_problem(
   name: String,
@@ -1906,8 +1908,9 @@ pub type Offense {
   Offense(
     /// The path of the file.
     path: String,
-    /// The name of the rule, or `nolint` for a problem of a `nolint`
-    /// comment.
+    /// The name of the rule. A problem of a `nolint` comment has the name
+    /// of one of the four rules of the exceptions, such as
+    /// `Exceptions.Unused`.
     rule: String,
     /// The severity of the rule in the run.
     severity: Severity,
@@ -2219,7 +2222,8 @@ fn get_prefix_grapheme_count(line: String, prefix_bytes: Int) -> Int {
 }
 
 /// The result of linting one file: the source it was read from, so the
-/// reporter can derive positions, and the offenses the rules found.
+/// reporter can derive positions, the offenses the rules found, and the
+/// offenses that a `nolint` comment covers.
 pub type LintReport {
   /// The report of one file.
   LintReport(
@@ -2227,6 +2231,20 @@ pub type LintReport {
     source: String,
     /// The offenses that the rules found, after the `nolint` comments.
     offenses: List(Offense),
+    /// The offenses that a `nolint` comment covers, each with its reason.
+    exceptions: List(Exception),
+  )
+}
+
+/// An offense that a `nolint` comment covers, with the reason of the
+/// comment. A run counts these, so an exception never goes away unseen.
+pub type Exception {
+  /// One exception.
+  Exception(
+    /// The offense that the comment covers.
+    offense: Offense,
+    /// The reason after `--` in the comment.
+    reason: String,
   )
 }
 
@@ -2498,7 +2516,8 @@ fn create_file_report(
         run.rule_findings,
         run.known_names,
       )
-    ContextFile(..) -> Ok(LintReport(source: snapshot.source, offenses: []))
+    ContextFile(..) ->
+      Ok(LintReport(source: snapshot.source, offenses: [], exceptions: []))
   }
 }
 
@@ -2509,28 +2528,38 @@ fn create_lint_report(
   known_names known_names: List(String),
 ) -> Result(LintReport, DreamError(QualityError)) {
   use offenses <- result.map(get_offenses(rules, snapshot, rule_findings))
+  let suppressed =
+    run_suppressions(
+      source: snapshot.source,
+      path: snapshot.path,
+      offenses: offenses,
+      ran_rules: rules,
+      known_names: known_names,
+    )
   LintReport(
     source: snapshot.source,
-    offenses: run_suppressions(
-      snapshot.source,
-      snapshot.path,
-      offenses,
-      rules,
-      known_names,
-    ),
+    offenses: suppressed.offenses,
+    exceptions: suppressed.exceptions,
   )
+}
+
+/// The offenses after the `nolint` comments, and the offenses that the
+/// comments cover, with their reasons.
+type Suppressed {
+  Suppressed(offenses: List(Offense), exceptions: List(Exception))
 }
 
 /// Apply the nolint suppressions to the offenses from one file. A
 /// directive on its own line covers the next line of code; a directive after
 /// code covers its own line. A suppression removes the offenses of its rule
-/// whose span starts on the line that it covers. A stale suppression — one
-/// whose rule ran and found nothing there — becomes an offense of its own
-/// under the rule name nolint. A suppression for a rule that did not run,
-/// turned off by the config or excluded for the file, is inert: the
-/// directive is honest, the rule was never invited, and nothing is reported.
-/// A dishonest directive, an unknown rule, a missing reason, or a duplicate,
-/// is an offense.
+/// whose span starts on the line that it covers, and keeps each of them as
+/// an exception with its reason. A suppression whose rule ran and found
+/// nothing there is an offense of `Exceptions.Unused`. A suppression for a
+/// rule that did not run, turned off by the config or excluded for the
+/// file, is inert: the rule was never invited, and nothing is reported. An
+/// unknown rule, a missing reason and a repeated suppression are offenses
+/// of `Exceptions.UnknownRule`, `Exceptions.NoReason` and
+/// `Exceptions.Repeated`.
 ///
 /// Each directive holds the text `nolint:`. A source without it has no
 /// directive, so the run skips the lexer for that file.
@@ -2540,9 +2569,9 @@ fn run_suppressions(
   offenses offenses: List(Offense),
   ran_rules ran_rules: List(Rule),
   known_names known_names: List(String),
-) -> List(Offense) {
+) -> Suppressed {
   case string.contains(source, "nolint:") {
-    False -> offenses
+    False -> Suppressed(offenses: offenses, exceptions: [])
     True ->
       apply_suppressions(
         source: source,
@@ -2560,18 +2589,39 @@ fn apply_suppressions(
   offenses offenses: List(Offense),
   ran_rules ran_rules: List(Rule),
   known_names known_names: List(String),
-) -> List(Offense) {
+) -> Suppressed {
   let ran_names = get_rule_names(ran_rules)
   let scan = nolint.parse_suppressions(source, known_names)
-  let surviving =
-    list.filter(offenses, is_unsuppressed(_, source, scan.suppressions))
+  let #(covered, surviving) =
+    list.partition(offenses, is_suppressed(_, source, scan.suppressions))
   let stale =
     list.filter(scan.suppressions, is_stale(_, source, offenses, ran_names))
-  list.flatten([
-    surviving,
-    list.map(stale, create_stale_suppression_offense(_, path)),
-    list.map(scan.problems, create_suppression_problem_offense(_, path)),
-  ])
+  Suppressed(
+    offenses: list.flatten([
+      surviving,
+      list.map(stale, create_stale_suppression_offense(_, path)),
+      list.map(scan.problems, create_suppression_problem_offense(_, path)),
+    ]),
+    exceptions: list.map(covered, create_exception(_, source, scan.suppressions)),
+  )
+}
+
+/// The exception of a covered offense, with the reason of the first
+/// comment that covers it.
+fn create_exception(
+  offense offense: Offense,
+  source source: String,
+  suppressions suppressions: List(nolint.Suppression),
+) -> Exception {
+  let reason =
+    list.find(suppressions, is_match(offense, source, _))
+    |> result.map(get_reason)
+    |> result.unwrap("")
+  Exception(offense: offense, reason: reason)
+}
+
+fn get_reason(suppression: nolint.Suppression) -> String {
+  suppression.reason
 }
 
 fn get_rule_names(rules: List(Rule)) -> List(String) {
@@ -2581,12 +2631,12 @@ fn get_rule_names(rules: List(Rule)) -> List(String) {
   }
 }
 
-fn is_unsuppressed(
+fn is_suppressed(
   offense offense: Offense,
   source source: String,
   suppressions suppressions: List(nolint.Suppression),
 ) -> Bool {
-  !list.any(suppressions, is_match(offense, source, _))
+  list.any(suppressions, is_match(offense, source, _))
 }
 
 /// A suppression is stale when its rule ran and no offense of that rule
@@ -2627,7 +2677,7 @@ fn create_stale_suppression_offense(
 ) -> Offense {
   Offense(
     path: path,
-    rule: nolint_name,
+    rule: exception_rules.unused,
     severity: severity.Error,
     span: Span(start: suppression.byte, end: suppression.byte),
     message: "stale nolint suppression, no "
@@ -2643,11 +2693,19 @@ fn create_suppression_problem_offense(
 ) -> Offense {
   Offense(
     path: path,
-    rule: nolint_name,
+    rule: get_problem_rule(problem.kind),
     severity: severity.Error,
     span: Span(start: problem.byte, end: problem.byte),
     message: problem.message,
   )
+}
+
+fn get_problem_rule(kind: nolint.ProblemKind) -> String {
+  case kind {
+    nolint.UnknownRule -> exception_rules.unknown_rule
+    nolint.NoReason -> exception_rules.no_reason
+    nolint.Repeated -> exception_rules.repeated
+  }
 }
 
 fn path_to_module_name(path: String) -> String {

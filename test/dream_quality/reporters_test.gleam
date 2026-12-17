@@ -2,10 +2,15 @@
 //// each proved on a real package through the command line. Each output is
 //// compared with a file in `test/golden/`.
 
-import dream_quality.{AllFiles, set_scope, set_severity, set_why}
+import dream_quality.{
+  type Rule, AllFiles, set_name, set_scope, set_severity, set_why,
+}
 import dream_quality/internal/cli
 import dream_quality/reporter.{type Reporter, create_reporter}
-import dream_quality/result.{type RunResult, get_exit_code, get_problems}
+import dream_quality/result.{
+  type Exception, type RunResult, get_exceptions, get_exit_code, get_problems,
+  is_exceptions_listed,
+}
 import dream_quality/rules/code.{no_error_discard, no_nested_case}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
@@ -14,11 +19,14 @@ import dream_quality/standards.{
 import dream_test/matchers.{be_equal, be_false, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/golden_files.{mask_times, read_golden}
+import fixtures/golden_files.{
+  mask_times, parse_sarif, read_golden, read_golden_sarif,
+}
 import fixtures/packages.{create_package_with}
 import fixtures/rules.{
   every_line_rule, every_module_rule, line_rule, message_rule, span_rule,
 }
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/string
@@ -61,6 +69,56 @@ fn exit_reporter() -> Reporter {
 
 fn format_exit(run: RunResult) -> String {
   run |> get_exit_code |> int.to_string
+}
+
+/// A module with an exception for Test.Line on line 3.
+const exception_a =
+  "pub fn get_one() -> Int {\n  // nolint:Test.Line -- the reason of a\n  1\n}\n"
+
+/// A second module with an exception for Test.Line on line 3.
+const exception_b =
+  "pub fn get_two() -> Int {\n  // nolint:Test.Line -- the reason of b\n  2\n}\n"
+
+/// A module with two exceptions, for Test.Line on line 3 and on line 5.
+const exception_twice =
+  "pub fn get_one() -> Int {\n  // nolint:Test.Line -- one reason\n  1\n  // nolint:Test.Every -- another reason\n  |> add(0)\n}\n"
+
+fn exceptions_standards() -> Standards {
+  create_standards()
+  |> add_rule(line_rule(3))
+}
+
+/// A rule that reports line 5, under a second name.
+fn line_five_rule() -> Rule {
+  line_rule(5) |> set_name("Test.Every")
+}
+
+/// A reporter of the team that prints each exception with the end of its
+/// path, its line, its rule and its reason.
+fn format_reasons(run: RunResult) -> String {
+  run
+  |> get_exceptions
+  |> list.map(format_reason)
+  |> string.join("|")
+}
+
+fn format_reason(exception: Exception) -> String {
+  let path =
+    exception.problem.path
+    |> string.split("/")
+    |> list.drop(2)
+    |> string.join("/")
+  path
+  <> ":"
+  <> int.to_string(exception.problem.line)
+  <> " "
+  <> exception.problem.rule
+  <> " "
+  <> exception.reason
+}
+
+fn format_listed(run: RunResult) -> String {
+  run |> is_exceptions_listed |> bool.to_string
 }
 
 pub fn tests() -> TestSuite {
@@ -485,7 +543,7 @@ pub fn tests() -> TestSuite {
         let expected = read_golden("reporter_unknown")
 
         // Act
-        let outcome = cli.run_with(["--reporter=sarif", root], standards)
+        let outcome = cli.run_with(["--reporter=nope", root], standards)
 
         // Assert
         outcome.output
@@ -605,7 +663,7 @@ pub fn tests() -> TestSuite {
         |> be_equal(expected)
         |> or_fail_with("Expected the output in test/golden/reporter_two.txt")
       }),
-      it("refuses --reporter together with --json", fn() {
+      it("stops a run that gives the old flag --json", fn() {
         // Arrange
         let root = create_package_with("rep-json", [#("src/a.gleam", clean)])
         let standards = groups_standards()
@@ -823,56 +881,61 @@ pub fn tests() -> TestSuite {
           "Expected the output in test/golden/only_nolint_all.txt",
         )
       }),
-      it("names the rules that did not run in the JSON form", fn() {
+      it("names the rules that did not run in SARIF", fn() {
         // Arrange
         let root = create_package_with("only-json", [#("src/a.gleam", clean)])
         let standards =
           create_standards()
           |> add_rule(no_nested_case(max_depth: 1))
           |> add_rule(line_rule(1))
-        let expected = read_golden("only_json")
 
         // Act
         let outcome =
-          cli.run_with(["--json", "--only=Lint.NoNestedCase", root], standards)
+          cli.run_with(
+            ["--reporter=sarif", "--only=Lint.NoNestedCase", root],
+            standards,
+          )
 
         // Assert
         outcome.output
+        |> parse_sarif
         |> should
-        |> be_equal(expected)
-        |> or_fail_with("Expected the output in test/golden/only_json.txt")
+        |> be_equal(read_golden_sarif("only_sarif"))
+        |> or_fail_with("Expected the log in test/golden/only_sarif.sarif")
       }),
     ]),
     group("--quiet and --times with the other flags", [
-      it("refuses --quiet together with --json", fn() {
+      it("keeps the whole log with --quiet", fn() {
         // Arrange
         let root = create_package_with("quiet-json", [#("src/a.gleam", clean)])
         let standards = groups_standards()
-        let expected = read_golden("quiet_json")
 
         // Act
-        let outcome = cli.run_with(["--json", "--quiet", root], standards)
+        let outcome =
+          cli.run_with(["--reporter=sarif", "--quiet", root], standards)
 
         // Assert
         outcome.output
+        |> parse_sarif
         |> should
-        |> be_equal(expected)
-        |> or_fail_with("Expected the output in test/golden/quiet_json.txt")
+        |> be_equal(read_golden_sarif("quiet_sarif"))
+        |> or_fail_with("Expected the log in test/golden/quiet_sarif.sarif")
       }),
-      it("refuses --times together with --json", fn() {
+      it("keeps the whole log with --times", fn() {
         // Arrange
         let root = create_package_with("times-json", [#("src/a.gleam", clean)])
         let standards = groups_standards()
-        let expected = read_golden("times_json")
 
         // Act
-        let outcome = cli.run_with(["--json", "--times", root], standards)
+        let outcome =
+          cli.run_with(["--reporter=sarif", "--times", root], standards)
 
         // Assert
         outcome.output
+        |> parse_sarif
         |> should
-        |> be_equal(expected)
-        |> or_fail_with("Expected the output in test/golden/times_json.txt")
+        |> be_equal(read_golden_sarif("times_sarif"))
+        |> or_fail_with("Expected the log in test/golden/times_sarif.sarif")
       }),
       it(
         "leaves out the why and shows the times with --quiet and --times",
@@ -1052,6 +1115,189 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(expected)
         |> or_fail_with("Expected the output in test/golden/explain_case.txt")
+      }),
+    ]),
+    group("exceptions", [
+      it("counts the exceptions of two files in the terminal", fn() {
+        // Arrange
+        let root =
+          create_package_with("exc-count", [
+            #("src/a.gleam", exception_a),
+            #("src/b.gleam", exception_b),
+          ])
+        let standards = exceptions_standards()
+        let expected = read_golden("exceptions_count")
+
+        // Act
+        let outcome = cli.run_with([root], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with(
+          "Expected the output in test/golden/exceptions_count.txt",
+        )
+      }),
+      it("counts two exceptions of one file as one file", fn() {
+        // Arrange
+        let root =
+          create_package_with("exc-one-file", [
+            #("src/c.gleam", exception_twice),
+          ])
+        let standards = exceptions_standards() |> add_rule(line_five_rule())
+        let expected = read_golden("exceptions_one_file")
+
+        // Act
+        let outcome = cli.run_with([root], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with(
+          "Expected the output in test/golden/exceptions_one_file.txt",
+        )
+      }),
+      it("lists each exception with its reason after --exceptions", fn() {
+        // Arrange
+        let root =
+          create_package_with("exc-listed", [
+            #("src/a.gleam", exception_a),
+            #("src/b.gleam", exception_b),
+          ])
+        let standards = exceptions_standards()
+        let expected = read_golden("exceptions_listed")
+
+        // Act
+        let outcome = cli.run_with(["--exceptions", root], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with(
+          "Expected the output in test/golden/exceptions_listed.txt",
+        )
+      }),
+      it("lists each exception with its reason in the agent form", fn() {
+        // Arrange
+        let root =
+          create_package_with("exc-agent", [
+            #("src/a.gleam", exception_a),
+            #("src/b.gleam", exception_b),
+          ])
+        let standards = exceptions_standards()
+        let expected = read_golden("agent_exceptions")
+
+        // Act
+        let outcome =
+          cli.run_with(["--reporter=agent", "--exceptions", root], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with(
+          "Expected the output in test/golden/agent_exceptions.txt",
+        )
+      }),
+      it("shows no exception line in a run without exceptions", fn() {
+        // Arrange
+        let root =
+          create_package_with("exc-none", [
+            #("src/a.gleam", clean),
+          ])
+        let standards = exceptions_standards()
+        let expected = read_golden("exceptions_none")
+
+        // Act
+        let outcome = cli.run_with(["--exceptions", root], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with(
+          "Expected the output in test/golden/exceptions_none.txt",
+        )
+      }),
+      it("refuses --exceptions after the word explain", fn() {
+        // Arrange
+        let standards = exceptions_standards()
+        let expected = read_golden("explain_exceptions")
+
+        // Act
+        let outcome =
+          cli.run_with(["explain", "Test.Line", "--exceptions"], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with(
+          "Expected the output in test/golden/explain_exceptions.txt",
+        )
+      }),
+      it("gives a reporter of the team each exception with its reason", fn() {
+        // Arrange
+        let root =
+          create_package_with("exc-team", [
+            #("src/a.gleam", exception_a),
+            #("src/b.gleam", exception_b),
+          ])
+        let standards =
+          exceptions_standards()
+          |> add_reporter(create_reporter(
+            name: "reasons",
+            format: format_reasons,
+          ))
+
+        // Act
+        let outcome = cli.run_with(["--reporter=reasons", root], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "src/a.gleam:3 Test.Line the reason of a|src/b.gleam:3 Test.Line the reason of b",
+        )
+        |> or_fail_with("Expected each exception with its place and reason")
+      }),
+      it("tells a reporter of the team that --exceptions was given", fn() {
+        // Arrange
+        let root =
+          create_package_with("exc-listed-flag", [#("src/a.gleam", exception_a)])
+        let standards =
+          exceptions_standards()
+          |> add_reporter(create_reporter(name: "listed", format: format_listed))
+
+        // Act
+        let outcome =
+          cli.run_with(["--reporter=listed", "--exceptions", root], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal("True")
+        |> or_fail_with("Expected the run to say that the list was asked for")
+      }),
+      it("tells a reporter of the team when --exceptions was not given", fn() {
+        // Arrange
+        let root =
+          create_package_with("exc-not-listed", [#("src/a.gleam", exception_a)])
+        let standards =
+          exceptions_standards()
+          |> add_reporter(create_reporter(name: "listed", format: format_listed))
+
+        // Act
+        let outcome = cli.run_with(["--reporter=listed", root], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal("False")
+        |> or_fail_with("Expected the run to say that no list was asked for")
       }),
     ]),
   ])

@@ -4,10 +4,11 @@
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/golden
+import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{create_package_with, discard_source}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
+import matchers/sarif_value.{sarif_value}
 
 pub fn tests() -> TestSuite {
   describe("failure messages", [
@@ -80,7 +81,7 @@ pub fn tests() -> TestSuite {
       )
       |> or_fail_with("Expected the column in characters")
     }),
-    it("gives the line and column of a parse fault in the JSON form", fn() {
+    it("gives the line and column of a parse fault in SARIF", fn() {
       // Arrange
       let root =
         create_package_with("parse-json", [
@@ -89,27 +90,20 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        ["--json", root]
+        ["--reporter=sarif", root]
         |> should
         |> run_cli()
 
       // Assert
       result
       |> output()
-      |> be_equal(
-        "{\"schema_version\":1,\"rules\":"
-        <> golden.core_rules_json
-        <> ",\"diagnostics\":[{\"path\":\""
-        <> root
-        <> "/src/open.gleam\",\"line\":3,\"column\":1,"
-        <> "\"message\":\"could not parse: unexpected end of file\"}],"
-        <> "\"offenses\":[],\"not_run\":[]}",
-      )
-      |> or_fail_with("Expected the place in the JSON diagnostic")
+      |> sarif_value()
+      |> be_equal(read_golden_sarif("parse_place"))
+      |> or_fail_with("Expected the log in test/golden/parse_place.sarif")
     }),
-    it("gives a null place to a diagnostic that has none", fn() {
+    it("gives no location to a diagnostic that has none in SARIF", fn() {
       // Arrange
-      let arguments = ["--json", "-x"]
+      let arguments = ["--reporter=sarif", "-x"]
 
       // Act
       let result =
@@ -120,14 +114,9 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(
-        "{\"schema_version\":1,\"rules\":"
-        <> golden.core_rules_json
-        <> ",\"diagnostics\":[{\"path\":\"\",\"line\":null,"
-        <> "\"column\":null,\"message\":\"unknown option: -x\"}],"
-        <> "\"offenses\":[],\"not_run\":[]}",
-      )
-      |> or_fail_with("Expected a null line and column")
+      |> sarif_value()
+      |> be_equal(read_golden_sarif("no_place"))
+      |> or_fail_with("Expected the log in test/golden/no_place.sarif")
     }),
     it("reports a source file it cannot read and lints the others", fn() {
       // Arrange

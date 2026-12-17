@@ -39,11 +39,12 @@ fn format_why(why: String) -> String {
   "  " <> lines.join_lines(why)
 }
 
-/// The rules that are off, the rules that did not run, the times, and the
-/// last line.
+/// The rules that are off, the exceptions, the rules that did not run, the
+/// times, and the last line.
 fn format_footer(run: RunResult) -> List(String) {
   list.flatten([
     format_off_rules(run),
+    lines.format_exceptions(run),
     lines.format_rules_not_run(run),
     lines.format_times(run),
     [format_summary(run)],

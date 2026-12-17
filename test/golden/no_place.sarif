@@ -1,0 +1,77 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "dream_quality",
+          "version": "0.1.0",
+          "informationUri": "https://github.com/TrustBound/dream_quality",
+          "rules": [
+            {
+              "id": "Exceptions.NoReason",
+              "shortDescription": {
+                "text": "A nolint comment gives its reason after --."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error"
+              }
+            },
+            {
+              "id": "Exceptions.UnknownRule",
+              "shortDescription": {
+                "text": "A nolint comment names a rule of the run."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error"
+              }
+            },
+            {
+              "id": "Exceptions.Repeated",
+              "shortDescription": {
+                "text": "A nolint comment does not repeat another for the same rule and line."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error"
+              }
+            },
+            {
+              "id": "Exceptions.Unused",
+              "shortDescription": {
+                "text": "A nolint comment covers a problem of its rule."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error"
+              }
+            }
+          ]
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": false,
+          "ruleConfigurationOverrides": [],
+          "toolExecutionNotifications": [
+            {
+              "level": "error",
+              "message": {
+                "text": "unknown option: -x"
+              },
+              "locations": []
+            }
+          ]
+        }
+      ],
+      "columnKind": "utf16CodeUnits",
+      "results": [],
+      "properties": {
+        "schemaVersion": 1
+      }
+    }
+  ]
+}

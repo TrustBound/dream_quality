@@ -1,4 +1,4 @@
-unknown reporter: sarif. The reporters are terminal, agent, count
+unknown reporter: nope. The reporters are terminal, agent, sarif, count
 
 Off: Test.Span
 The run stopped with 1 diagnostic, so it is not complete. No problems.

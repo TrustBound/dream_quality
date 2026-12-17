@@ -1,0 +1,33 @@
+//// The usage text of the command.
+
+/// The usage text: what the tool takes and what its exit codes mean.
+pub fn format_usage() -> String {
+  "dream_quality — a linter for any team's coding standards in Gleam.\n"
+  <> "\n"
+  <> "Usage: dream_quality [options] [paths...] [-- paths...]\n"
+  <> "       dream_quality explain RULE\n"
+  <> "\n"
+  <> "Words:\n"
+  <> "  explain RULE       Show what a rule checks, its settings, its why and its link.\n"
+  <> "\n"
+  <> "Options:\n"
+  <> "  --only=RULE        Run only this rule. The output names the rules that did not run.\n"
+  <> "  --reporter=NAME    Choose the output: terminal (the default), agent, sarif\n"
+  <> "                     (SARIF 2.1.0, the OASIS standard), or a reporter of the team.\n"
+  <> "  --quiet            Leave out the why of each rule.\n"
+  <> "  --times            Show the time and the files of each rule.\n"
+  <> "  --exceptions       List each exception, with its reason.\n"
+  <> "  --help             Show this help. -h is a synonym.\n"
+  <> "  --                 End the options; every argument after it is a path.\n"
+  <> "\n"
+  <> "Paths are files or directories to lint. Command line paths replace the\n"
+  <> "paths that the run's standards set; with neither, the package root is\n"
+  <> "the target.\n"
+  <> "\n"
+  <> "Exit codes:\n"
+  <> "  0  each rule ran, and found nothing that fails the run\n"
+  <> "  1  a problem at severity error, or a warning with warn_fails on\n"
+  <> "  2  a part of the run did not happen: a wrong argument, a problem of the\n"
+  <> "     rules or the reporters, no rule that is on, or a file that cannot be\n"
+  <> "     read or parsed\n"
+}

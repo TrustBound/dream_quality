@@ -1,0 +1,124 @@
+//// The diagnostics of a run, as text: a problem of the rules, a file that
+//// cannot be read or parsed, and a path outside a package. The console is
+//// the edge of the system, so typed errors become text here.
+
+import dream_errors.{type Error as DreamError, cause, message}
+import dream_quality.{
+  type QualityError, type RuleProblem, BadExampleNotReported, DuplicateRule,
+  ExampleUnparseable, FileUnreadable, GoodExampleReported, InvalidRuleName,
+  NoRuleToSet, PlaceOutsideFile, ReservedRuleName, ScopeNotAllowed,
+  SettingBelowMinimum, SourceUnparseable,
+}
+import dream_quality/internal/cli/files
+import dream_quality/internal/discovery
+import dream_quality/internal/report/explain
+import dream_quality/result.{type Diagnostic, Diagnostic, Place}
+import glance
+import gleam/int
+import gleam/option.{None, Some}
+import glexer/token
+
+pub fn create_message_diagnostic(message: String) -> Diagnostic {
+  Diagnostic(path: "", place: None, message: message)
+}
+
+/// A run with no rule that is on checks nothing, so it must not look clean.
+pub const no_rule_diagnostic =
+  Diagnostic(
+    path: "",
+    place: None,
+    message: "No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.",
+  )
+
+pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
+  let message = case problem {
+    DuplicateRule(name:) ->
+      "two rules are named "
+      <> name
+      <> ": give one of them its own name with set_name"
+    InvalidRuleName(name: "") ->
+      "a rule has an empty name: give it a name with set_name"
+    InvalidRuleName(name:) ->
+      "the rule name \""
+      <> name
+      <> "\" must have the form Department.Name, with only letters, digits and underscores in each part"
+    ReservedRuleName(name:) ->
+      "the rule name \""
+      <> name
+      <> "\" is reserved: the tool reports the problems of nolint comments under it, so give the rule another name"
+    SettingBelowMinimum(rule:, setting:, value:, minimum:) ->
+      rule
+      <> ": "
+      <> setting
+      <> " is "
+      <> int.to_string(value)
+      <> ", the least it can be is "
+      <> int.to_string(minimum)
+    NoRuleToSet(name:) ->
+      "set_rule found no rule named "
+      <> name
+      <> " to replace: add a new rule or a copy with add_rule"
+    ScopeNotAllowed(rule:, scope:) ->
+      rule <> " does not allow the scope " <> explain.format_scope(scope)
+    ExampleUnparseable(rule:, path:) ->
+      rule <> ": the example " <> path <> " does not parse"
+    BadExampleNotReported(rule:, path:) ->
+      rule
+      <> " finds nothing in the bad source of its example "
+      <> path
+      <> ": correct the check or the example"
+    GoodExampleReported(rule:, path:) ->
+      rule
+      <> " reports the good source of its example "
+      <> path
+      <> ": correct the check or the example"
+  }
+  Diagnostic(path: "", place: None, message: message)
+}
+
+/// A diagnostic from the engine's error. The typed cause says what went
+/// wrong; the path is the one the target named, so the diagnostic matches
+/// the offenses of the same file. Every error the engine returns carries
+/// its cause, and the shared error's own message is the fallback.
+pub fn format_lint_error(
+  error: DreamError(QualityError),
+  path: String,
+) -> Diagnostic {
+  cause(error)
+  |> option.map(format_standards_error(_, path))
+  |> option.unwrap(Diagnostic(path: path, place: None, message: message(error)))
+}
+
+fn format_standards_error(error: QualityError, path: String) -> Diagnostic {
+  case error {
+    FileUnreadable(cause:, ..) -> files.create_read_diagnostic(path, cause)
+    SourceUnparseable(line:, column:, cause:, ..) ->
+      Diagnostic(
+        path: path,
+        place: Some(Place(line:, column:)),
+        message: "could not parse: " <> format_parse_error(cause),
+      )
+    PlaceOutsideFile(rule:, ..) ->
+      Diagnostic(
+        path: path,
+        place: None,
+        message: rule
+          <> " reported a place that is not in the file: correct the check of the rule",
+      )
+  }
+}
+
+fn format_parse_error(error: glance.Error) -> String {
+  case error {
+    glance.UnexpectedToken(token:, ..) ->
+      "unexpected token \"" <> token.to_source(token) <> "\""
+    glance.UnexpectedEndOfInput -> "unexpected end of file"
+  }
+}
+
+/// A diagnostic from an error in finding the package, with the path that
+/// the error names.
+pub fn format_discovery_error(error: discovery.DiscoveryError) -> Diagnostic {
+  let #(path, text) = discovery.format_error(error)
+  Diagnostic(path: path, place: None, message: text)
+}

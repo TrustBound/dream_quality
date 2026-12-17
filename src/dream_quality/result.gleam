@@ -36,8 +36,9 @@ import gleam/string
 pub type Problem {
   /// One problem.
   Problem(
-    /// The name of the rule, or `nolint` for a problem of a `nolint`
-    /// comment.
+    /// The name of the rule. A problem of a `nolint` comment has the name
+    /// of one of the four rules of the exceptions, such as
+    /// `Exceptions.Unused`.
     rule: String,
     /// The severity of the rule: `Error` or `Warn`.
     severity: Severity,
@@ -93,6 +94,18 @@ pub type RuleResult {
   )
 }
 
+/// A problem that a `nolint` comment covers, with the reason of the
+/// comment. It does not fail the run, but each run counts it.
+pub type Exception {
+  /// One exception.
+  Exception(
+    /// The problem that the comment covers.
+    problem: Problem,
+    /// The reason after `--` in the comment.
+    reason: String,
+  )
+}
+
 /// The result of one run.
 pub opaque type RunResult {
   RunResult(
@@ -100,10 +113,12 @@ pub opaque type RunResult {
     off_rules: List(String),
     rules_not_run: List(String),
     problems: List(Problem),
+    exceptions: List(Exception),
     diagnostics: List(Diagnostic),
     warn_fails: Bool,
     quiet: Bool,
     timed: Bool,
+    exceptions_listed: Bool,
   )
 }
 
@@ -112,9 +127,9 @@ pub opaque type RunResult {
 ///
 /// Returns a result with the problems in order of path, line, column,
 /// message and rule, and the diagnostics in order of path and message. It
-/// has no rule that is off, no rule that did not run, and the run asked
-/// for neither `--quiet` nor `--times`. A warning does not fail it. Use it
-/// to test a reporter of your own.
+/// has no rule that is off, no rule that did not run and no exception, and
+/// the run asked for none of `--quiet`, `--times` and `--exceptions`. A
+/// warning does not fail it. Use it to test a reporter of your own.
 ///
 /// ### Try a reporter on a result <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/try_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -154,11 +169,393 @@ pub fn create_run_result(
     off_rules: [],
     rules_not_run: [],
     problems: list.sort(problems, compare_problems),
+    exceptions: [],
     diagnostics: list.sort(diagnostics, compare_diagnostics),
     warn_fails: False,
     quiet: False,
     timed: False,
+    exceptions_listed: False,
   )
+}
+
+/// Sets the exceptions of the run: the problems that a `nolint` comment
+/// covers, each with its reason.
+///
+/// Returns the result with the exceptions in the order of their problems.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn set_exceptions(
+  run: RunResult,
+  exceptions: List(Exception),
+) -> RunResult {
+  RunResult(..run, exceptions: list.sort(exceptions, compare_exceptions))
+}
+
+fn compare_exceptions(a: Exception, b: Exception) -> order.Order {
+  compare_problems(a.problem, b.problem)
+  |> order.break_tie(string.compare(a.reason, b.reason))
+}
+
+/// Sets whether the run asked for the list of its exceptions, with
+/// `--exceptions`.
+///
+/// Returns the result. A reporter lists each exception with its reason when
+/// this is `True`, and gives only their count when it is `False`.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
+  RunResult(..run, exceptions_listed: listed)
+}
+
+/// Gets the exceptions of the run.
+///
+/// Returns each problem that a `nolint` comment covers, with its reason, in
+/// the order of the problems, or `[]`.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn get_exceptions(run: RunResult) -> List(Exception) {
+  run.exceptions
+}
+
+/// Checks whether the run asked for the list of its exceptions.
+///
+/// Returns `True` after `--exceptions`.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
+/// import gleam/int
+/// import gleam/list
+/// import gleam/option.{Some}
+/// import gleam/string
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = list.map(get_rules(run), get_rule_line)
+///   string.join(
+///     [
+///       "ran " <> string.join(ran, ", "),
+///       "off " <> string.join(get_off_rules(run), ", "),
+///       "not run " <> string.join(get_rules_not_run(run), ", "),
+///       int.to_string(list.length(get_problems(run))) <> " problems",
+///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "exit code " <> int.to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> int.to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn is_exceptions_listed(run: RunResult) -> Bool {
+  run.exceptions_listed
 }
 
 /// Problems sort by path, then line, then column, then message, then rule,
@@ -186,19 +583,23 @@ fn compare_diagnostics(a: Diagnostic, b: Diagnostic) -> order.Order {
 /// ```gleam
 /// import dream_quality.{get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
-///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
-///   set_rules_not_run, set_timed, set_warn_fails,
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
 /// import gleam/string
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -208,7 +609,22 @@ fn compare_diagnostics(a: Diagnostic, b: Diagnostic) -> order.Order {
 ///       place: Some(Place(line: 1, column: 16)),
 ///       message: "could not parse: unexpected token \"{\"",
 ///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
 ///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
 ///   |> set_warn_fails(True)
@@ -225,6 +641,8 @@ fn compare_diagnostics(a: Diagnostic, b: Diagnostic) -> order.Order {
 ///       "not run " <> string.join(get_rules_not_run(run), ", "),
 ///       int.to_string(list.length(get_problems(run))) <> " problems",
 ///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "exit code " <> int.to_string(get_exit_code(run)),
@@ -259,19 +677,23 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 /// ```gleam
 /// import dream_quality.{get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
-///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
-///   set_rules_not_run, set_timed, set_warn_fails,
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
 /// import gleam/string
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -281,7 +703,22 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 ///       place: Some(Place(line: 1, column: 16)),
 ///       message: "could not parse: unexpected token \"{\"",
 ///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
 ///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
 ///   |> set_warn_fails(True)
@@ -298,6 +735,8 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 ///       "not run " <> string.join(get_rules_not_run(run), ", "),
 ///       int.to_string(list.length(get_problems(run))) <> " problems",
 ///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "exit code " <> int.to_string(get_exit_code(run)),
@@ -331,19 +770,23 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 /// ```gleam
 /// import dream_quality.{get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
-///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
-///   set_rules_not_run, set_timed, set_warn_fails,
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
 /// import gleam/string
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -353,7 +796,22 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 ///       place: Some(Place(line: 1, column: 16)),
 ///       message: "could not parse: unexpected token \"{\"",
 ///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
 ///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
 ///   |> set_warn_fails(True)
@@ -370,6 +828,8 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 ///       "not run " <> string.join(get_rules_not_run(run), ", "),
 ///       int.to_string(list.length(get_problems(run))) <> " problems",
 ///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "exit code " <> int.to_string(get_exit_code(run)),
@@ -440,19 +900,23 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 /// ```gleam
 /// import dream_quality.{get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
-///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
-///   set_rules_not_run, set_timed, set_warn_fails,
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
 /// import gleam/string
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -462,7 +926,22 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 ///       place: Some(Place(line: 1, column: 16)),
 ///       message: "could not parse: unexpected token \"{\"",
 ///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
 ///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
 ///   |> set_warn_fails(True)
@@ -479,6 +958,8 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 ///       "not run " <> string.join(get_rules_not_run(run), ", "),
 ///       int.to_string(list.length(get_problems(run))) <> " problems",
 ///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "exit code " <> int.to_string(get_exit_code(run)),
@@ -512,19 +993,23 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 /// ```gleam
 /// import dream_quality.{get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
-///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
-///   set_rules_not_run, set_timed, set_warn_fails,
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
 /// import gleam/string
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -534,7 +1019,22 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 ///       place: Some(Place(line: 1, column: 16)),
 ///       message: "could not parse: unexpected token \"{\"",
 ///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
 ///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
 ///   |> set_warn_fails(True)
@@ -551,6 +1051,8 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 ///       "not run " <> string.join(get_rules_not_run(run), ", "),
 ///       int.to_string(list.length(get_problems(run))) <> " problems",
 ///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "exit code " <> int.to_string(get_exit_code(run)),
@@ -583,19 +1085,23 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 /// ```gleam
 /// import dream_quality.{get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
-///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
-///   set_rules_not_run, set_timed, set_warn_fails,
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
 /// import gleam/string
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -605,7 +1111,22 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 ///       place: Some(Place(line: 1, column: 16)),
 ///       message: "could not parse: unexpected token \"{\"",
 ///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
 ///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
 ///   |> set_warn_fails(True)
@@ -622,6 +1143,8 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 ///       "not run " <> string.join(get_rules_not_run(run), ", "),
 ///       int.to_string(list.length(get_problems(run))) <> " problems",
 ///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "exit code " <> int.to_string(get_exit_code(run)),
@@ -656,19 +1179,23 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 /// ```gleam
 /// import dream_quality.{get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
-///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
-///   set_rules_not_run, set_timed, set_warn_fails,
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
 /// import gleam/string
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -678,7 +1205,22 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 ///       place: Some(Place(line: 1, column: 16)),
 ///       message: "could not parse: unexpected token \"{\"",
 ///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
 ///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
 ///   |> set_warn_fails(True)
@@ -695,6 +1237,8 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 ///       "not run " <> string.join(get_rules_not_run(run), ", "),
 ///       int.to_string(list.length(get_problems(run))) <> " problems",
 ///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "exit code " <> int.to_string(get_exit_code(run)),
@@ -757,19 +1301,23 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 /// ```gleam
 /// import dream_quality.{get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
-///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
-///   set_rules_not_run, set_timed, set_warn_fails,
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
 /// import gleam/string
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -779,7 +1327,22 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 ///       place: Some(Place(line: 1, column: 16)),
 ///       message: "could not parse: unexpected token \"{\"",
 ///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
 ///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
 ///   |> set_warn_fails(True)
@@ -796,6 +1359,8 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 ///       "not run " <> string.join(get_rules_not_run(run), ", "),
 ///       int.to_string(list.length(get_problems(run))) <> " problems",
 ///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "exit code " <> int.to_string(get_exit_code(run)),
@@ -831,19 +1396,23 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 /// ```gleam
 /// import dream_quality.{get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
-///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
-///   set_rules_not_run, set_timed, set_warn_fails,
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
 /// import gleam/string
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -853,7 +1422,22 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 ///       place: Some(Place(line: 1, column: 16)),
 ///       message: "could not parse: unexpected token \"{\"",
 ///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
 ///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
 ///   |> set_warn_fails(True)
@@ -870,6 +1454,8 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 ///       "not run " <> string.join(get_rules_not_run(run), ", "),
 ///       int.to_string(list.length(get_problems(run))) <> " problems",
 ///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "exit code " <> int.to_string(get_exit_code(run)),
@@ -911,19 +1497,23 @@ fn is_failing(problem: Problem, warn_fails: Bool) -> Bool {
 /// ```gleam
 /// import dream_quality.{get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
-///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
-///   set_rules_not_run, set_timed, set_warn_fails,
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
 /// import gleam/string
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -933,7 +1523,22 @@ fn is_failing(problem: Problem, warn_fails: Bool) -> Bool {
 ///       place: Some(Place(line: 1, column: 16)),
 ///       message: "could not parse: unexpected token \"{\"",
 ///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
 ///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
 ///   |> set_warn_fails(True)
@@ -950,6 +1555,8 @@ fn is_failing(problem: Problem, warn_fails: Bool) -> Bool {
 ///       "not run " <> string.join(get_rules_not_run(run), ", "),
 ///       int.to_string(list.length(get_problems(run))) <> " problems",
 ///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "exit code " <> int.to_string(get_exit_code(run)),
@@ -982,19 +1589,23 @@ pub fn is_quiet(run: RunResult) -> Bool {
 /// ```gleam
 /// import dream_quality.{get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exit_code, get_off_rules, get_problems,
-///   get_rules, get_rules_not_run, is_quiet, is_timed, set_off_rules,
-///   set_rules_not_run, set_timed, set_warn_fails,
+///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
+///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run,
+///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
 /// import gleam/string
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
-/// /// that ran, one rule that is off and one rule that `--only` left out.
+/// /// that ran, one rule that is off, one rule that `--only` left out and one
+/// /// exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
 ///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
@@ -1004,7 +1615,22 @@ pub fn is_quiet(run: RunResult) -> Bool {
 ///       place: Some(Place(line: 1, column: 16)),
 ///       message: "could not parse: unexpected token \"{\"",
 ///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
 ///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
 ///   |> set_off_rules(["Lint.NoErrorDiscard"])
 ///   |> set_rules_not_run(["Functions.FewParameters"])
 ///   |> set_warn_fails(True)
@@ -1021,6 +1647,8 @@ pub fn is_quiet(run: RunResult) -> Bool {
 ///       "not run " <> string.join(get_rules_not_run(run), ", "),
 ///       int.to_string(list.length(get_problems(run))) <> " problems",
 ///       int.to_string(list.length(get_diagnostics(run))) <> " diagnostics",
+///       int.to_string(list.length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
 ///       "exit code " <> int.to_string(get_exit_code(run)),

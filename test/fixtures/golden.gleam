@@ -1,5 +1,5 @@
 //// The golden outputs the CLI suite pins whole-value: the human form, the
-//// JSON form, and the diagnostics, exactly as the tool produced them.
+//// SARIF form, and the diagnostics, exactly as the tool produced them.
 
 import dream_errors.{Failed, Unavailable}
 import dream_quality.{
@@ -17,19 +17,6 @@ pub const nested_message = "case nested inside case, factor it into a helper"
 /// The offense message of Lint.NoErrorDiscard.
 pub const discard_message =
   "This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`."
-
-/// The rules of a run with the core rules of the tests, in the JSON form.
-pub const core_rules_json =
-  "[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"why\":null,\"link\":null},"
-  <> "{\"name\":\"Lint.NoErrorDiscard\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"why\":null,\"link\":null},"
-  <> "{\"name\":\"Naming.NoModulePrefix\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"why\":null,\"link\":null}]"
-
-/// The rules of the kitchen-sink run in the JSON form: NoErrorDiscard
-/// is off, and NoModulePrefix is a warning that skips the named folder.
-pub const kitchen_sink_rules_json =
-  "[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"why\":null,\"link\":null},"
-  <> "{\"name\":\"Lint.NoErrorDiscard\",\"severity\":\"off\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"why\":null,\"link\":null},"
-  <> "{\"name\":\"Naming.NoModulePrefix\",\"severity\":\"warn\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[\"**/named/**\"],\"settings\":{},\"why\":null,\"link\":null}]"
 
 /// The human form of the pool fixture's two offenses.
 pub const pool_human =
@@ -63,6 +50,10 @@ pub const parse_and_continue =
 pub const cli_walk =
   "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
   <> "\n"
+  <> "Exceptions.Unused, 2 errors\n"
+  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
+  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+  <> "\n"
   <> "Lint.NoErrorDiscard, 2 errors\n"
   <> "fixtures/cli/same_line.gleam:2:49: [Lint.NoErrorDiscard] "
   <> discard_message
@@ -81,51 +72,7 @@ pub const cli_walk =
   <> "Naming.NoModulePrefix, 1 error\n"
   <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name pool: remove it, or name the module after its subject\n"
   <> "\n"
-  <> "nolint, 2 errors\n"
-  <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
-  <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
-  <> "\n"
   <> "The run stopped with 1 diagnostic, so it is not complete. 10 problems."
-
-/// The sorted offenses of the three fixtures in the JSON form: pool first
-/// (two offenses, line 1 before line 3), then sub/a, then sub/b.
-pub const json_sorted_offenses =
-  "{\"schema_version\":1,\"rules\":"
-  <> core_rules_json
-  <> ",\"diagnostics\":[],\"offenses\":["
-  <> "{\"path\":\"fixtures/cli/pool.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"error\",\"message\":\"the function name starts with the module name pool: remove it, or name the module after its subject\",\"link\":null},"
-  <> "{\"path\":\"fixtures/cli/pool.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
-  <> nested_message
-  <> "\",\"link\":null},"
-  <> "{\"path\":\"fixtures/cli/sub/a.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
-  <> nested_message
-  <> "\",\"link\":null},"
-  <> "{\"path\":\"fixtures/cli/sub/b.gleam\",\"line\":3,\"column\":5,\"rule\":\"Lint.NoErrorDiscard\",\"severity\":\"error\",\"message\":\""
-  <> discard_message
-  <> "\",\"link\":null}],\"not_run\":[]}"
-
-/// The JSON of a clean run: the schema version and the empty lists.
-pub const json_clean =
-  "{\"schema_version\":1,\"rules\":"
-  <> core_rules_json
-  <> ",\"diagnostics\":[],\"offenses\":[],\"not_run\":[]}"
-
-/// The JSON of an unknown option before --json: the argument error in the
-/// command line's chosen form.
-pub const json_arg_error =
-  "{\"schema_version\":1,\"rules\":"
-  <> core_rules_json
-  <> ",\"diagnostics\":[{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"unknown option: -x\"}],\"offenses\":[],\"not_run\":[]}"
-
-/// The prefix of the JSON parse diagnostic: the shape around glance's own
-/// detail, which is pinned separately.
-pub const json_parse_prefix =
-  "{\"schema_version\":1,\"rules\":"
-  <> core_rules_json
-  <> ",\"diagnostics\":[{\"path\":\"fixtures/cli/broken.gleam\",\"line\":1,\"column\":16,\"message\":\"could not parse:"
-
-/// The suffix of the JSON form with no offenses.
-pub const json_parse_suffix = "\"}],\"offenses\":[],\"not_run\":[]}"
 
 /// The diagnostics sorted by path: the broken parse before the non-Gleam
 /// file, however the targets were given.
@@ -150,27 +97,6 @@ pub fn format_warn_only_off(name: String) -> String {
   <> name
   <> "/src/warn.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name warn: remove it, or name the module after its subject\n\n1 problem."
 }
-
-/// The severities of the kitchen-sink standards in the JSON form: the module prefix is a
-/// warning, the error discard is off, and the nested case is an error.
-pub const json_severities =
-  "{\"schema_version\":1,\"rules\":"
-  <> kitchen_sink_rules_json
-  <> ",\"diagnostics\":[],\"offenses\":["
-  <> "{\"path\":\"build/test-cli-severities/src/mixed.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"warn\",\"message\":\"the function name starts with the module name mixed: remove it, or name the module after its subject\",\"link\":null},"
-  <> "{\"path\":\"build/test-cli-severities/src/mixed.gleam\",\"line\":4,\"column\":18,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
-  <> nested_message
-  <> "\",\"link\":null}],\"not_run\":[]}"
-
-/// The rule exclude at work: the excluded rule stays silent, the nested case
-/// does not.
-pub const json_rule_exclude =
-  "{\"schema_version\":1,\"rules\":"
-  <> kitchen_sink_rules_json
-  <> ",\"diagnostics\":[],\"offenses\":["
-  <> "{\"path\":\"build/test-cli-exclude/src/named/pool.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
-  <> nested_message
-  <> "\",\"link\":null}],\"not_run\":[]}"
 
 /// The walk of the kitchen-sink package's src: the run's exclude keeps
 /// whole_file.gleam out. The package directory names the walk.
@@ -197,6 +123,10 @@ pub const repo_walk =
   "fixtures/bad.gleam:1:1: could not parse: unexpected token \"let\"\n"
   <> "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
   <> "\n"
+  <> "Exceptions.Unused, 2 errors\n"
+  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
+  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+  <> "\n"
   <> "Lint.NoErrorDiscard, 2 errors\n"
   <> "fixtures/cli/same_line.gleam:2:49: [Lint.NoErrorDiscard] "
   <> discard_message
@@ -216,10 +146,7 @@ pub const repo_walk =
   <> "Naming.NoModulePrefix, 1 error\n"
   <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name pool: remove it, or name the module after its subject\n"
   <> "\n"
-  <> "nolint, 2 errors\n"
-  <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
-  <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
-  <> "\n"
+  <> "Exceptions: 2 in 2 files\n"
   <> "The run stopped with 2 diagnostics, so it is not complete. 11 problems."
 
 /// The no-argument run: only the configured paths are walked, and they are
@@ -260,9 +187,9 @@ pub const non_gleam_file =
 /// The two stale suppressions of the twin fixture, at the same spot: the
 /// sort falls through to the rule.
 pub const twin_stale =
-  "nolint, 2 errors\n"
-  <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
-  <> "fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+  "Exceptions.Unused, 2 errors\n"
+  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
+  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
   <> "\n"
   <> "2 problems."
 
@@ -331,6 +258,10 @@ pub const parent_walk =
   "fixtures/cli/../bad.gleam:1:1: could not parse: unexpected token \"let\"\n"
   <> "fixtures/cli/../cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
   <> "\n"
+  <> "Exceptions.Unused, 2 errors\n"
+  <> "fixtures/cli/../cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
+  <> "fixtures/cli/../cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+  <> "\n"
   <> "Lint.NoErrorDiscard, 2 errors\n"
   <> "fixtures/cli/../cli/same_line.gleam:2:49: [Lint.NoErrorDiscard] "
   <> discard_message
@@ -350,10 +281,7 @@ pub const parent_walk =
   <> "Naming.NoModulePrefix, 1 error\n"
   <> "fixtures/cli/../cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name pool: remove it, or name the module after its subject\n"
   <> "\n"
-  <> "nolint, 2 errors\n"
-  <> "fixtures/cli/../cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
-  <> "fixtures/cli/../cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
-  <> "\n"
+  <> "Exceptions: 1 in 1 file\n"
   <> "The run stopped with 2 diagnostics, so it is not complete. 11 problems."
 
 /// The followed stat failure of the expand target.
@@ -362,8 +290,9 @@ pub const expand_target_follow = "could not read: "
 /// The usage line of the help text.
 pub const usage_line = "Usage: dream_quality [options] [paths...] [-- paths...]"
 
-/// The JSON flag in the usage.
-pub const help_json_flag = "--json"
+/// The SARIF reporter in the usage.
+pub const help_sarif =
+  "sarif\n                     (SARIF 2.1.0, the OASIS standard)"
 
 /// warn_fails in the usage.
 pub const help_warn_fails = "warn_fails"
@@ -399,6 +328,7 @@ pub const good_report =
           message: nested_message,
         ),
       ],
+      exceptions: [],
     ),
   )
 
@@ -427,6 +357,7 @@ pub const valid_test_report =
           message: nested_message,
         ),
       ],
+      exceptions: [],
     ),
   )
 
@@ -437,7 +368,7 @@ pub const mid_path_test_source =
 /// The report of the mid-path test file: a test module, so the module prefix
 /// rule does not report inner_probe.
 pub const mid_path_test_report =
-  Ok(LintReport(source: mid_path_test_source, offenses: []))
+  Ok(LintReport(source: mid_path_test_source, offenses: [], exceptions: []))
 
 /// The source of fixtures/noext, byte for byte.
 pub const noext_source =
@@ -463,6 +394,7 @@ pub const noext_report =
           message: nested_message,
         ),
       ],
+      exceptions: [],
     ),
   )
 
@@ -506,8 +438,22 @@ pub const unparseable_noext_error =
   )
 
 /// The nolint fixture's suppressed report: the directive above the function
-/// holds, no offenses.
+/// holds, so there is no offense, and the offense that it covers is an
+/// exception with its reason.
 pub fn get_nolint_fixture_report() -> Result(LintReport, a) {
   let assert Ok(source) = simplifile.read("fixtures/nolint.gleam")
-  Ok(LintReport(source: source, offenses: []))
+  Ok(
+    LintReport(source: source, offenses: [], exceptions: [
+      dream_quality.Exception(
+        offense: dream_quality.Offense(
+          path: "fixtures/nolint.gleam",
+          rule: "Naming.NoModulePrefix",
+          severity: severity.Error,
+          span: glance.Span(start: 65, end: 116),
+          message: "the function name starts with the module name nolint: remove it, or name the module after its subject",
+        ),
+        reason: "the legacy API keeps its name",
+      ),
+    ]),
+  )
 }

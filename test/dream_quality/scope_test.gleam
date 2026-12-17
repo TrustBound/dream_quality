@@ -335,7 +335,7 @@ pub fn tests() -> TestSuite {
           |> format_outcomes()
           |> should
           |> be_equal([
-            "src/a.gleam nolint error: stale nolint suppression, no Team.TestedModule offense starts on line 1",
+            "src/a.gleam Exceptions.Unused error: stale nolint suppression, no Team.TestedModule offense starts on line 1",
           ])
           |> or_fail_with("Expected the stale suppression to be an offense")
         },

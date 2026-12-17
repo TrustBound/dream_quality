@@ -4,7 +4,7 @@ import dream_quality.{
 }
 import gleam/list
 
-/// Lists the settings of a rule, one line each, as `--explain` shows them.
+/// Lists the settings of a rule, one line each, as `explain` shows them.
 pub fn list_settings(rule: Rule) -> List(String) {
   list.map(get_setting_values(rule), format_setting)
 }

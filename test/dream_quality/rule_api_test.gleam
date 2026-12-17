@@ -15,6 +15,7 @@ import dream_quality/standards.{add_rule, create_standards}
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/golden_files.{parse_sarif, read_golden_sarif}
 import fixtures/packages.{
   create_directory_if_missing, create_package_with, save_file,
 }
@@ -508,20 +509,19 @@ pub fn tests() -> TestSuite {
         |> be_equal(2)
         |> or_fail_with("Expected a run with every rule off to fail")
       }),
-      it("gives the empty run as a diagnostic in the JSON form", fn() {
+      it("gives the empty run as a notification in SARIF", fn() {
         // Arrange
-        let arguments = ["--json", "src"]
+        let arguments = ["--reporter=sarif", "src"]
 
         // Act
         let result = cli.run_with(arguments, create_standards()).output
 
         // Assert
         result
+        |> parse_sarif
         |> should
-        |> be_equal(
-          "{\"schema_version\":1,\"rules\":[],\"diagnostics\":[{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.\"}],\"offenses\":[],\"not_run\":[]}",
-        )
-        |> or_fail_with("Expected the diagnostic in the JSON form")
+        |> be_equal(read_golden_sarif("no_rule"))
+        |> or_fail_with("Expected the log in test/golden/no_rule.sarif")
       }),
       it("shows the help when the run has no rule", fn() {
         // Arrange
@@ -664,7 +664,7 @@ pub fn tests() -> TestSuite {
         )
         |> or_fail_with("Expected the why, then the link")
       }),
-      it("gives the why and the link of a rule in the JSON form", fn() {
+      it("gives the why and the link of a rule in SARIF", fn() {
         // Arrange
         let root =
           create_package_with("api-json-link", [
@@ -674,15 +674,14 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_rule(no_nested_case_of_the_team())
 
         // Act
-        let result = cli.run_with(["--json", root], standards).output
+        let result = cli.run_with(["--reporter=sarif", root], standards).output
 
         // Assert
         result
+        |> parse_sarif
         |> should
-        |> be_equal(
-          "{\"schema_version\":1,\"rules\":[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"why\":\"A named function says what the inner choice is about.\",\"link\":\"https://example.com/standards#nested-case\"}],\"diagnostics\":[],\"offenses\":[],\"not_run\":[]}",
-        )
-        |> or_fail_with("Expected the why and the link in the rule")
+        |> be_equal(read_golden_sarif("why_and_link"))
+        |> or_fail_with("Expected the log in test/golden/why_and_link.sarif")
       }),
     ]),
   ])

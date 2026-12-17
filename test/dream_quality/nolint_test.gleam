@@ -360,7 +360,7 @@ pub fn tests() -> TestSuite {
       // Assert
       offenses
       |> offense_rules()
-      |> be_equal(["nolint"])
+      |> be_equal(["Exceptions.Unused"])
       |> or_fail_with("Expected the stale suppression to be a nolint offense")
     }),
     it("names the rule and line in the stale message", fn() {
@@ -477,7 +477,7 @@ pub fn tests() -> TestSuite {
       // Assert
       offenses
       |> offense_rules()
-      |> be_equal(["nolint"])
+      |> be_equal(["Exceptions.Repeated"])
       |> or_fail_with("Expected the duplicate to be a nolint offense")
     }),
     it("names the duplicated rule in the message", fn() {
@@ -754,7 +754,7 @@ pub fn tests() -> TestSuite {
       // Assert
       offenses
       |> offense_rules()
-      |> be_equal(["Lint.NoNestedCase", "nolint"])
+      |> be_equal(["Lint.NoNestedCase", "Exceptions.Unused"])
       |> or_fail_with("Expected the finding first, then the stale suppression")
     }),
     it("suppresses a host rule the defaults do not know", fn() {

@@ -1,13 +1,14 @@
 //// The CLI edge: argument parsing, the exit code policy, the human and
-//// JSON forms, the sort order, and the run that keeps going when one file
+//// SARIF forms, the sort order, and the run that keeps going when one file
 //// cannot be parsed.
 
 import dream_test/matchers.{
-  be_equal, contain_string, end_with, or_fail_with, should, start_with,
+  be_equal, contain_string, end_with, or_fail_with, should,
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/golden
+import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages
 import fixtures/standards_sets.{
   get_kitchen_sink_standards, get_warning_standards,
@@ -16,6 +17,7 @@ import matchers/exit_code.{exit_code}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
 import matchers/run_cli_with.{run_cli_with_standards}
+import matchers/sarif_value.{sarif_value}
 import our_standards
 
 pub fn tests() -> TestSuite {
@@ -89,7 +91,7 @@ pub fn tests() -> TestSuite {
       // pool first (two offenses, line 1 before line 3), then sub/a, then
       // sub/b.
       let arguments = [
-        "--json",
+        "--reporter=sarif",
         "fixtures/cli/pool.gleam",
         "fixtures/cli/sub/a.gleam",
         "fixtures/cli/sub/b.gleam",
@@ -104,12 +106,13 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.json_sorted_offenses)
-      |> or_fail_with("Expected the sorted offenses in the JSON form")
+      |> sarif_value()
+      |> be_equal(read_golden_sarif("sorted_problems"))
+      |> or_fail_with("Expected the log in test/golden/sorted_problems.sarif")
     }),
-    it("carries the schema version in the JSON output", fn() {
+    it("gives a clean file an empty list of results in SARIF", fn() {
       // Arrange
-      let arguments = ["--json", "fixtures/cli/clean.gleam"]
+      let arguments = ["--reporter=sarif", "fixtures/cli/clean.gleam"]
 
       // Act
       let result =
@@ -120,8 +123,9 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.json_clean)
-      |> or_fail_with("Expected the schema version and empty lists")
+      |> sarif_value()
+      |> be_equal(read_golden_sarif("clean"))
+      |> or_fail_with("Expected the log in test/golden/clean.sarif")
     }),
     it("exits 2 when a file cannot be parsed", fn() {
       // Arrange
@@ -260,7 +264,7 @@ pub fn tests() -> TestSuite {
       |> contain_string(golden.usage_line)
       |> or_fail_with("Expected the usage line")
     }),
-    it("names the JSON flag in the usage", fn() {
+    it("names SARIF, the OASIS standard, in the usage", fn() {
       // Arrange
       let arguments = ["--help"]
 
@@ -273,8 +277,8 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> contain_string(golden.help_json_flag)
-      |> or_fail_with("Expected the JSON flag in the usage")
+      |> contain_string(golden.help_sarif)
+      |> or_fail_with("Expected the SARIF reporter in the usage")
     }),
     it("names warn_fails in the usage", fn() {
       // Arrange
@@ -324,57 +328,49 @@ pub fn tests() -> TestSuite {
       |> be_equal(golden.single_dash_option)
       |> or_fail_with("Expected the single-dash option to be an error")
     }),
-    it("renders an argument error as JSON when --json is present", fn() {
-      // Arrange
-      // The unknown option comes before --json, which is still the command
-      // line's choice of form.
-      let arguments = ["-x", "--json"]
+    it(
+      "gives an argument error in SARIF when --reporter=sarif comes after it",
+      fn() {
+        // Arrange
+        // The unknown option comes before --reporter=sarif, which is still
+        // the command line's choice of form.
+        let arguments = ["-x", "--reporter=sarif"]
 
-      // Act
-      let result =
-        arguments
-        |> should
-        |> run_cli()
+        // Act
+        let result =
+          arguments
+          |> should
+          |> run_cli()
 
-      // Assert
-      result
-      |> output()
-      |> be_equal(golden.json_arg_error)
-      |> or_fail_with("Expected the argument error in JSON")
-    }),
-    it("renders a parse failure after --json as JSON", fn() {
-      // Arrange
-      // The path comes first, the form switch second.
-      let arguments = ["fixtures/cli/broken.gleam", "--json"]
+        // Assert
+        result
+        |> output()
+        |> sarif_value()
+        |> be_equal(read_golden_sarif("argument_error"))
+        |> or_fail_with("Expected the log in test/golden/argument_error.sarif")
+      },
+    ),
+    it(
+      "gives a parse failure in SARIF when --reporter=sarif comes after the path",
+      fn() {
+        // Arrange
+        // The path comes first, the form switch second.
+        let arguments = ["fixtures/cli/broken.gleam", "--reporter=sarif"]
 
-      // Act
-      let result =
-        arguments
-        |> should
-        |> run_cli()
+        // Act
+        let result =
+          arguments
+          |> should
+          |> run_cli()
 
-      // Assert
-      result
-      |> output()
-      |> start_with(golden.json_parse_prefix)
-      |> or_fail_with("Expected the parse diagnostic in JSON")
-    }),
-    it("keeps the empty offenses list after a JSON parse failure", fn() {
-      // Arrange
-      let arguments = ["fixtures/cli/broken.gleam", "--json"]
-
-      // Act
-      let result =
-        arguments
-        |> should
-        |> run_cli()
-
-      // Assert
-      result
-      |> output()
-      |> end_with(golden.json_parse_suffix)
-      |> or_fail_with("Expected the empty offenses list")
-    }),
+        // Assert
+        result
+        |> output()
+        |> sarif_value()
+        |> be_equal(read_golden_sarif("parse_failure"))
+        |> or_fail_with("Expected the log in test/golden/parse_failure.sarif")
+      },
+    ),
     it("lints an absolute file target", fn() {
       // Arrange
       // The target is absolute; the leading slash must survive the canonical
@@ -575,17 +571,16 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        ["--json", root <> "/src/mixed.gleam"]
+        ["--reporter=sarif", root <> "/src/mixed.gleam"]
         |> should
         |> run_cli_with_standards(get_kitchen_sink_standards())
 
       // Assert
       result
       |> output()
-      |> be_equal(golden.json_severities)
-      |> or_fail_with(
-        "Expected the severities of the standards in the offenses",
-      )
+      |> sarif_value()
+      |> be_equal(read_golden_sarif("severities"))
+      |> or_fail_with("Expected the log in test/golden/severities.sarif")
     }),
     it("applies a rule's exclude patterns", fn() {
       // Arrange
@@ -595,15 +590,16 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        ["--json", root <> "/src/named/pool.gleam"]
+        ["--reporter=sarif", root <> "/src/named/pool.gleam"]
         |> should
         |> run_cli_with_standards(get_kitchen_sink_standards())
 
       // Assert
       result
       |> output()
-      |> be_equal(golden.json_rule_exclude)
-      |> or_fail_with("Expected the excluded rule to stay silent")
+      |> sarif_value()
+      |> be_equal(read_golden_sarif("rule_exclude"))
+      |> or_fail_with("Expected the log in test/golden/rule_exclude.sarif")
     }),
     it("applies the run's exclude over a walked directory", fn() {
       // Arrange
@@ -674,13 +670,13 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal("No problems.")
+      |> be_equal("Exceptions: 1 in 1 file\nNo problems.")
       |> or_fail_with("Expected the tool's own code to pass")
     }),
-    it("carries the path and message in JSON diagnostics", fn() {
+    it("gives a parse failure in SARIF when --reporter=sarif comes first", fn() {
       // Arrange
       // The message detail is glance's, so pin the shape around it.
-      let arguments = ["--json", "fixtures/cli/broken.gleam"]
+      let arguments = ["--reporter=sarif", "fixtures/cli/broken.gleam"]
 
       // Act
       let result =
@@ -691,8 +687,9 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> start_with(golden.json_parse_prefix)
-      |> or_fail_with("Expected the diagnostic with its path")
+      |> sarif_value()
+      |> be_equal(read_golden_sarif("parse_failure"))
+      |> or_fail_with("Expected the log in test/golden/parse_failure.sarif")
     }),
     it("reports a target behind a non-directory as a diagnostic", fn() {
       // Arrange
@@ -710,7 +707,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(golden.not_a_directory)
       |> or_fail_with("Expected the not-a-directory diagnostic")
     }),
-    it("orders offenses at one place by their message", fn() {
+    it("puts two problems of one place in the groups of their rules", fn() {
       // Arrange: one comment holds a stale directive and its duplicate. The
       // scan makes the stale offense first; the sort puts the duplicate,
       // whose message sorts first, before it.
@@ -734,13 +731,14 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "nolint, 2 errors\n"
+        "Exceptions.Repeated, 1 error\n"
         <> root
-        <> "/src/twice.gleam:2:5: [nolint] duplicate nolint suppression for Lint.NoNestedCase\n"
+        <> "/src/twice.gleam:2:5: [Exceptions.Repeated] duplicate nolint suppression for Lint.NoNestedCase\n\n"
+        <> "Exceptions.Unused, 1 error\n"
         <> root
-        <> "/src/twice.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n\n2 problems.",
+        <> "/src/twice.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n\n2 problems.",
       )
-      |> or_fail_with("Expected the offenses at one place ordered by message")
+      |> or_fail_with("Expected each problem in the group of its rule")
     }),
     it("keeps both stale suppressions at the same spot", fn() {
       // Arrange

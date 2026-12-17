@@ -4,7 +4,8 @@
 
 import dream_quality
 import dream_quality/result.{
-  type Diagnostic, type Problem, type RuleResult, type RunResult, Place,
+  type Diagnostic, type Exception, type Problem, type RuleResult, type RunResult,
+  Place,
 }
 import dream_quality/severity
 import gleam/dict
@@ -149,6 +150,43 @@ pub fn format_count(
     1 -> "1 " <> singular
     _ -> int.to_string(count) <> " " <> plural
   }
+}
+
+/// The count of the exceptions and of their files, and with
+/// `--exceptions` one line for each, with its reason. A run with no
+/// exception has no line.
+pub fn format_exceptions(run: RunResult) -> List(String) {
+  let exceptions = result.get_exceptions(run)
+  case exceptions, result.is_exceptions_listed(run) {
+    [], _ -> []
+    _, False -> [format_exception_count(exceptions)]
+    _, True -> [
+      format_exception_count(exceptions),
+      ..list.map(exceptions, format_exception)
+    ]
+  }
+}
+
+fn format_exception_count(exceptions: List(Exception)) -> String {
+  let files =
+    exceptions
+    |> list.map(get_exception_path)
+    |> list.unique
+    |> list.length
+  "Exceptions: "
+  <> int.to_string(list.length(exceptions))
+  <> " in "
+  <> format_count(files, singular: "file", plural: "files")
+}
+
+fn get_exception_path(exception: Exception) -> String {
+  exception.problem.path
+}
+
+fn format_exception(exception: Exception) -> String {
+  join_lines(
+    "  " <> format_problem(exception.problem) <> " -- " <> exception.reason,
+  )
 }
 
 /// The line that names the rules that did not run, or none when each rule

@@ -14,6 +14,7 @@ import dream_quality/standards.{add_rule, create_standards}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/golden_files.{parse_sarif, read_golden_sarif}
 import fixtures/packages.{create_package_with}
 import fixtures/rules.{message_rule, span_rule}
 import gleam/list
@@ -296,7 +297,58 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("rule names", [
-      it("refuses the rule name nolint", fn() {
+      it("refuses each name of the four rules of the exceptions", fn() {
+        // Arrange
+        let rules = [
+          span_rule(start: 0, end: 0) |> set_name("Exceptions.NoReason"),
+          span_rule(start: 0, end: 0) |> set_name("Exceptions.UnknownRule"),
+          span_rule(start: 0, end: 0) |> set_name("Exceptions.Repeated"),
+          span_rule(start: 0, end: 0) |> set_name("Exceptions.Unused"),
+        ]
+
+        // Act
+        let result = validate_rules(rules)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error([
+            ReservedRuleName("Exceptions.NoReason"),
+            ReservedRuleName("Exceptions.UnknownRule"),
+            ReservedRuleName("Exceptions.Repeated"),
+            ReservedRuleName("Exceptions.Unused"),
+          ]),
+        )
+        |> or_fail_with("Expected the four names to be reserved")
+      }),
+      it("refuses a name of the exceptions in other capitals", fn() {
+        // Arrange
+        let rule = span_rule(start: 0, end: 0) |> set_name("exceptions.UNUSED")
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Error([ReservedRuleName("exceptions.UNUSED")]))
+        |> or_fail_with("Expected the reserved name in any case")
+      }),
+      it("accepts another rule in the department Exceptions", fn() {
+        // Arrange
+        let rule = span_rule(start: 0, end: 0) |> set_name("Exceptions.Mine")
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected only the four names to be reserved")
+      }),
+      it("refuses the word nolint as a name with no department", fn() {
         // Arrange
         let rule = span_rule(start: 0, end: 0) |> set_name("nolint")
 
@@ -306,21 +358,8 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(Error([ReservedRuleName("nolint")]))
-        |> or_fail_with("Expected nolint to be reserved")
-      }),
-      it("refuses the rule name nolint in capitals", fn() {
-        // Arrange
-        let rule = span_rule(start: 0, end: 0) |> set_name("NoLint")
-
-        // Act
-        let result = validate_rules([rule])
-
-        // Assert
-        result
-        |> should
-        |> be_equal(Error([ReservedRuleName("NoLint")]))
-        |> or_fail_with("Expected the reserved name in any case")
+        |> be_equal(Error([InvalidRuleName("nolint")]))
+        |> or_fail_with("Expected nolint to have no department")
       }),
       it("refuses a rule name with no department", fn() {
         // Arrange
@@ -400,11 +439,13 @@ pub fn tests() -> TestSuite {
         |> be_equal(Ok(Nil))
         |> or_fail_with("Expected a name with a department to be free")
       }),
-      it("says why the rule name nolint is refused", fn() {
+      it("says why a name of the exceptions is refused", fn() {
         // Arrange
         let standards =
           create_standards()
-          |> add_rule(span_rule(start: 0, end: 0) |> set_name("nolint"))
+          |> add_rule(
+            span_rule(start: 0, end: 0) |> set_name("Exceptions.Unused"),
+          )
 
         // Act
         let result = cli.run_with(["src"], standards) |> get_output
@@ -413,7 +454,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "the rule name \"nolint\" is reserved: the tool reports the problems of nolint comments under it, so give the rule another name\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "the rule name \"Exceptions.Unused\" is reserved: the tool reports the problems of nolint comments under it, so give the rule another name\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
         |> or_fail_with("Expected the reason for the reserved name")
       }),
@@ -583,7 +624,7 @@ pub fn tests() -> TestSuite {
         )
         |> or_fail_with("Expected one line for the offense")
       }),
-      it("keeps the line break of a message in the JSON form", fn() {
+      it("keeps the line break of a message in SARIF", fn() {
         // Arrange
         let root =
           create_package_with("line-json", [
@@ -594,15 +635,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with(["--json", root], standards)
+          cli.run_with(["--reporter=sarif", root], standards)
           |> get_output
-          |> string.contains("\"message\":\"first\\nsecond\"")
 
         // Assert
         result
+        |> parse_sarif
         |> should
-        |> be_equal(True)
-        |> or_fail_with("Expected the JSON form to keep the message as it is")
+        |> be_equal(read_golden_sarif("line_break"))
+        |> or_fail_with("Expected the log in test/golden/line_break.sarif")
       }),
       it(
         "keeps an offense in a file whose name has a line break on one line",

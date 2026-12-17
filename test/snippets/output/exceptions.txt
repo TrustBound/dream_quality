@@ -1,0 +1,4 @@
+Exceptions: 2 in 1 file
+  src/suppressed.gleam:8:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper -- the two cases read as one table here
+  src/suppressed.gleam:22:5: [Lint.NoErrorDiscard] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`. -- an example of a recovered default
+No problems.

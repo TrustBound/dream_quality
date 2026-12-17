@@ -9,12 +9,13 @@ import dream_quality/severity.{Off}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/golden
+import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{create_package_with}
 import matchers/exit_code.{exit_code}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
 import matchers/run_cli_with.{run_cli_with}
+import matchers/sarif_value.{sarif_value}
 import snippets/all_files_rule.{tested_module}
 
 pub fn tests() -> TestSuite {
@@ -173,7 +174,7 @@ pub fn tests() -> TestSuite {
       )
       |> or_fail_with("Expected the missing rule name as a diagnostic")
     }),
-    it("gives a nolint offense no link in the JSON form", fn() {
+    it("gives an Exceptions.Unused result its rule in SARIF", fn() {
       // Arrange
       let root =
         create_package_with("json-links", [
@@ -188,23 +189,16 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        ["--json", root]
+        ["--reporter=sarif", root]
         |> should
         |> run_cli()
 
       // Assert
       result
       |> output()
-      |> be_equal(
-        "{\"schema_version\":1,\"rules\":"
-        <> golden.core_rules_json
-        <> ",\"diagnostics\":[],\"offenses\":[{\"path\":\""
-        <> root
-        <> "/src/stale.gleam\",\"line\":2,\"column\":3,\"rule\":\"nolint\","
-        <> "\"severity\":\"error\",\"message\":\"stale nolint suppression, no "
-        <> "Lint.NoNestedCase offense starts on line 3\",\"link\":null}],\"not_run\":[]}",
-      )
-      |> or_fail_with("Expected a null link for the nolint offense")
+      |> sarif_value()
+      |> be_equal(read_golden_sarif("unused_exception"))
+      |> or_fail_with("Expected the log in test/golden/unused_exception.sarif")
     }),
   ])
 }

@@ -1,0 +1,7 @@
+Naming.NoModulePrefix, 1 warning
+- src/cart.gleam:5:1: the function name starts with the module name cart: remove it, or name the module after its subject
+  code: pub fn cart_total(cart: Cart) -> Float {
+Shop.NoFloatTotal, 1 error. Why: A `Float` cannot hold each cent. We lost 3 cents on a real order.
+- src/cart.gleam:1:1: Cart has a total that is a Float
+  code: pub type Cart {
+Result: 2 problems, exit code 1.

@@ -23,10 +23,22 @@ pub type Suppression {
   Suppression(byte: Int, line: Int, rule: String, reason: String)
 }
 
-/// A dishonest suppression: an unknown rule name, a missing reason, or a
-/// duplicate for the same line. Each is an offense of its own.
+/// A wrong suppression: an unknown rule name, a missing reason, or a
+/// second suppression of one rule for the same line. Each is an offense of
+/// its own rule.
 pub type Problem {
-  Problem(byte: Int, line: Int, message: String)
+  Problem(byte: Int, line: Int, kind: ProblemKind, message: String)
+}
+
+/// What is wrong with a suppression. Each kind has a rule of its own, so a
+/// report names one thing.
+pub type ProblemKind {
+  /// The suppression names a rule that the run does not have.
+  UnknownRule
+  /// The suppression has no reason after `--`.
+  NoReason
+  /// The suppression repeats one for the same rule and line.
+  Repeated
 }
 
 /// The scan result: the valid suppressions and the problems, in source
@@ -244,6 +256,7 @@ fn add_directive(
         Problem(
           byte: comment.byte,
           line: comment.covered_line,
+          kind: UnknownRule,
           message: "unknown rule " <> rule <> " in nolint",
         ),
       )
@@ -264,6 +277,7 @@ fn add_reasoned_directive(
         Problem(
           byte: comment.byte,
           line: comment.covered_line,
+          kind: NoReason,
           message: "nolint needs a reason after --",
         ),
       )
@@ -288,6 +302,7 @@ fn add_suppression(scan: Scan, suppression: Suppression) -> Scan {
         Problem(
           byte: suppression.byte,
           line: suppression.line,
+          kind: Repeated,
           message: "duplicate nolint suppression for " <> suppression.rule,
         ),
       )
