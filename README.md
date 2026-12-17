@@ -43,7 +43,7 @@ You can trust what it reports. The optional rules report only what they can know
 | 🙋 **Exceptions that are counted** | A `nolint` comment needs a reason. Each run counts the problems that the comments cover, and `--exceptions` lists them with their reasons. |
 | 🔍 **One rule at a time** | `--only=RULE` runs one rule with the rules of the exceptions, and the output names the rules that did not run. `--quiet` and `--times` change what it shows. |
 | 💡 **`explain`** | See what a rule checks, its settings in your run, and its why and link when it has them. |
-| 🔧 **`fix`, with proof** | Makes the fixes in a copy of the package. Writes them only when the copy compiles with no new warning, and has the same compiled code and the same public interface. |
+| 🔧 **`fix`, with proof** | Makes the fixes in a copy of the package. Writes them only when the copy compiles with no new warning, has the same compiled code and the same public interface, and passes its tests. |
 
 ### Rules of your own
 

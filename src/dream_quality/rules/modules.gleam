@@ -422,13 +422,16 @@ fn find_module_directly_in_internal(file: File) -> Result(Finding, Nil) {
 /// Returns the rule. It has no setting. It reports `list.map` when no
 /// other name `map` could be meant. When a name of the module, such as a
 /// variable `list`, hides a module name, the rule skips that module. These
-/// names clash: each name that the module gives anywhere (a function, a constant, a type, a constructor, a
-/// field, a label, a parameter, a variable), each name that an import
-/// gives, each module name, the names that Gleam always has, such as `Ok`
-/// and `Int`, and the same name from another module. Its safe fix writes
+/// names clash: each name that the module gives anywhere (a function, a
+/// constant, a type, a constructor, a field, a label, a parameter, a
+/// variable), each name that an import gives, each module name, the names
+/// that Gleam always has, such as `Ok` and `Int`, and the same name from
+/// another module. Its safe fix writes
 /// the name without the module, and adds it to the import, with `type`
-/// for a type. There is no fix when the import holds the name under
-/// another name, or when the import holds a comment.
+/// for a type. When no use of an `as` name stays, the fix removes the
+/// `as` part, or writes `as _` when another import ends with the same name.
+/// There is no fix when the import holds the name under another name, or
+/// when the import holds a comment.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_needless_qualification.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -501,6 +504,7 @@ fn find_needless_qualifications_in_file(file: File) -> List(Finding) {
       source: get_source(file),
       imports: module.imports,
       uses: map(found, create_qualified_use(_, type_starts)),
+      written: map(qualified, get_qualified_alias),
     )
   list.zip(found, fixes)
   |> map(create_qualification_finding(file, _, modules))
@@ -512,6 +516,10 @@ fn get_qualified_type_start(type_: Type) -> Result(Int, Nil) {
     NamedType(location:, module: Some(_), ..) -> Ok(location.start)
     _ -> Error(Nil)
   }
+}
+
+fn get_qualified_alias(qualified: QualifiedName) -> String {
+  qualified.alias
 }
 
 fn create_qualified_use(

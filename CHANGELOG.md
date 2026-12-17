@@ -30,9 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rounds, until a run finds no fix. It writes the changed files only when
   the copy compiles with no new warning, has the same compiled code and the
   same public interface, has no rule with more problems in a file, and has
-  the same comment lines. `--show` writes nothing, `--rule=RULE` makes the
-  fixes of one rule, `--unsafe` also makes the unsafe fixes, and
-  `--allow-uncommitted` writes to files that Git has not committed.
+  the same comment lines, and when the tests of the copy pass. `--show`
+  writes nothing, `--rule=RULE` makes the fixes of one rule, `--unsafe`
+  also makes the unsafe fixes, and `--allow-uncommitted` writes to files
+  that Git has not committed.
 - The fixes of `Modules.Order` and `Imports.NoNeedlessQualification`.
 - `get_fixes` and `get_fixed_source` in the test kit, and the sample errors
   `NoSuchFile` and `EditsOverlap`.

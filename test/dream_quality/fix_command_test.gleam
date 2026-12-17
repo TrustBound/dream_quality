@@ -22,6 +22,7 @@ import fixtures/packages.{
   get_current_directory, save_file, set_full_permissions, set_no_permissions,
 }
 import fixtures/rule_sets.{create_standards_with}
+import gleam/string
 import simplifile
 
 pub fn tests() -> TestSuite {
@@ -81,6 +82,10 @@ pub fn tests() -> TestSuite {
             "import shop/price\n\npub fn get_total() -> Int {\n  price.get_price()\n}\n",
           ),
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+          #(
+            "test/shop_test.gleam",
+            "import shop.{get_total}\n\npub fn main() -> Nil {\n  case get_total() < 2 {\n    True -> Nil\n    False -> panic as \"the total grew\"\n  }\n}\n",
+          ),
         ])
       commit_package(root)
       let standards =
@@ -95,6 +100,31 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(simplifile.read("test/snippets/output/fix.txt"))
       |> or_fail_with("Expected the fix and the proof of the docs")
+    }),
+    it("fixes a file where a crash names its place in the source", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "crash-place", files: [
+          #(
+            "src/shop.gleam",
+            "import shop/price\n\npub fn get_total() -> Int {\n  price.get_price()\n}\n\npub fn get_first(totals: List(Int)) -> Int {\n  let assert [first, ..] = totals as \"no total\"\n  first\n}\n",
+          ),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        create_standards_with([no_needless_qualification()])
+        |> set_root(root)
+
+      // Act
+      let _ = cli.run_with(["fix", "--allow-uncommitted"], standards)
+
+      // Assert
+      simplifile.read(root <> "/src/shop.gleam")
+      |> should
+      |> be_equal(Ok(
+        "import shop/price.{get_price}\n\npub fn get_total() -> Int {\n  get_price()\n}\n\npub fn get_first(totals: List(Int)) -> Int {\n  let assert [first, ..] = totals as \"no total\"\n  first\n}\n",
+      ))
+      |> or_fail_with("Expected the fix, with the places of the crash moved")
     }),
     it("moves each part with its comments, then fixes the moved names", fn() {
       // Arrange
@@ -498,6 +528,83 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the new label to stop the write")
       },
     ),
+    it("writes nothing when the tests fail after the fixes", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "tests-fail", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #(
+            "test/shop_test.gleam",
+            "import shop.{get_total}\n\npub fn main() -> Nil {\n  case get_total() < 2 {\n    True -> Nil\n    False -> panic as \"the total grew\"\n  }\n}\n",
+          ),
+        ])
+      let standards =
+        create_standards_with([unsafe_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let _ =
+        cli.run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      simplifile.read(root <> "/src/shop.gleam")
+      |> should
+      |> be_equal(Ok("pub fn get_total() -> Int {\n  1\n}\n"))
+      |> or_fail_with("Expected the source that the tests need")
+    }),
+    it("says that the tests fail, with the end of their output", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "tests-fail-output", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #(
+            "test/shop_test.gleam",
+            "import shop.{get_total}\n\npub fn main() -> Nil {\n  case get_total() < 2 {\n    True -> Nil\n    False -> panic as \"the total grew\"\n  }\n}\n",
+          ),
+        ])
+      let standards =
+        create_standards_with([unsafe_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        cli.run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      #(
+        string.starts_with(
+          outcome.output,
+          "fix wrote nothing: the tests fail after the fixes.",
+        ),
+        string.contains(outcome.output, "the total grew"),
+        outcome.exit_code,
+      )
+      |> should
+      |> be_equal(#(True, True, 2))
+      |> or_fail_with("Expected the failure and the message of the test")
+    }),
+    it("says that it ran no tests when the package has no test module", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "no-tests", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        create_standards_with([unsafe_one_to_two()])
+        |> set_root(root)
+
+      // Act
+      let outcome =
+        cli.run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string(
+        "The tool ran no tests: the package has no test module that gleam test runs.",
+      )
+      |> or_fail_with("Expected the note that no test ran")
+    }),
     it("makes an unsafe fix with --unsafe", fn() {
       // Arrange
       let root =

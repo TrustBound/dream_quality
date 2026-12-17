@@ -1,5 +1,5 @@
 Fixed 1 problem in 1 file:
   src/shop.gleam:4  Imports.NoNeedlessQualification  Import get_price
 
-In a copy, the tool proved: the code compiles with no new warning, the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make.
+In a copy, the tool proved: the code compiles with no new warning, the tests pass, the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make.
 The compiled code and the public interface are the same.

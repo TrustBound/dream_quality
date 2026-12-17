@@ -224,6 +224,71 @@ fn find_twice_one(files: Files, _settings: Settings) -> List(Finding) {
   )
 }
 
+/// Puts `0` before each `1` and makes the `1` a `2`, in one fix: an insert
+/// at the start of the span that the other edit changes.
+pub fn one_to_zero_two() -> Rule {
+  create_rule(
+    name: "Fix.OneToZeroTwo",
+    description: "No 1.",
+    check: OnModules(find_one_to_zero_two),
+  )
+}
+
+fn find_one_to_zero_two(files: Files, _settings: Settings) -> List(Finding) {
+  flat_map(get_files(files), find_zero_two_in_file)
+}
+
+fn find_zero_two_in_file(file: File) -> List(Finding) {
+  get_text_starts(get_source(file), "1")
+  |> list.map(create_zero_two_finding(_, file))
+}
+
+fn create_zero_two_finding(start: Int, file: File) -> Finding {
+  let path = get_path(file)
+  create_finding(file, at: Span(start, start + 1), message: "this is 1")
+  |> add_fix(
+    Fix(title: "Put 02", safety: Safe, edits: [
+      Edit(path:, span: Span(start, start), text: "0"),
+      Edit(path:, span: Span(start, start + 1), text: "2"),
+    ]),
+  )
+}
+
+/// Two findings on each `1`, whose fixes insert `a` and `b` at its start:
+/// two inserts at one place, with no certain order.
+pub fn twice_insert() -> Rule {
+  create_rule(
+    name: "Fix.TwiceInsert",
+    description: "No 1.",
+    check: OnModules(find_twice_insert),
+  )
+}
+
+fn find_twice_insert(files: Files, _settings: Settings) -> List(Finding) {
+  list.append(
+    flat_map(get_files(files), find_insert_in_file(_, "a")),
+    flat_map(get_files(files), find_insert_in_file(_, "b")),
+  )
+}
+
+fn find_insert_in_file(file: File, text: String) -> List(Finding) {
+  get_text_starts(get_source(file), "1")
+  |> list.map(create_insert_finding(_, file:, text:))
+}
+
+fn create_insert_finding(
+  start: Int,
+  file file: File,
+  text text: String,
+) -> Finding {
+  create_finding(file, at: Span(start, start + 1), message: "this is 1")
+  |> add_fix(
+    Fix(title: "Put " <> text, safety: Safe, edits: [
+      Edit(path: get_path(file), span: Span(start, start), text:),
+    ]),
+  )
+}
+
 fn find_text(files: Files, replace: Replace) -> List(Finding) {
   flat_map(get_files(files), find_in_file(_, replace))
 }

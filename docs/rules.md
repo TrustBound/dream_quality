@@ -1613,7 +1613,7 @@ src/no_needless_qualification.gleam:6:3: [Imports.NoNeedlessQualification] list.
 
 These names clash: each name that the file gives anywhere (a function, a constant, a type, a constructor, a field, a label, a parameter, a variable), each name that an import gives, each module name, the names that Gleam always has, as `Ok` and `Int`, and the same name through another module. The rule takes no risk: a field with the same name also counts as a clash. When a name of the file, such as a variable `list`, hides a module name, `list.size` can be a field of the variable, so the rule skips that module.
 
-**The fix.** The command `fix` writes the name without its module, and adds the name to the import: `type Option` for a type, and `Some` or `map` for a value. It gives no fix when the import already holds the name under another name, as in `{length as count}`, or when the text of the import holds a comment, because a fix could move the comment. See [Fix problems](guides/configuration.md#fix-problems).
+**The fix.** The command `fix` writes the name without its module, and adds the name to the import: `type Option` for a type, and `Some` or `map` for a value. When the fixes remove each use of a name that the import gives with `as`, the fix also removes the `as` part, because Gleam warns about a name that is not used. When another import ends with the same name, as `gleam/list` and `shop/list` do, it writes `as _` in its place. It gives no fix when the import already holds the name under another name, as in `{length as count}`, or when the text of the import holds a comment, because a fix could move the comment. See [Fix problems](guides/configuration.md#fix-problems).
 
 ## Imports.Forbidden
 

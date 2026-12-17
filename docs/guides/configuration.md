@@ -203,10 +203,11 @@ The tool does not change your files until it has proof. It copies the package to
 Then the tool builds the copy and compares it with the package before the fixes:
 
 - The code compiles, with no new warning.
-- The compiled code of each module is the same. The tool reads the Erlang forms that Gleam writes, with no line numbers, and in any order.
+- The compiled code of each module is the same. The tool reads the Erlang forms that Gleam writes, in any order, with no line numbers. A crash, such as a failed `let assert`, holds the place of its code in the source, and the tool also leaves out these places: a longer import moves them.
 - The public interface, from `gleam export package-interface`, is the same. A new name for a label of a public function gives the same compiled code, but each caller that writes the label no longer compiles.
 - No rule has more problems in a file than before.
 - Each changed file has the same comment lines.
+- The tests pass: the tool runs `gleam test` in the copy. A test can read a line number or the text of a file, so the same compiled code is not enough. When the package has no `test/<package>_test.gleam`, Gleam has no tests to run, and the output says so.
 
 When each proof passes, the tool writes the changed files. When one fails, it writes nothing and says why, with exit code 2. A run without the word `fix` never writes a file.
 
@@ -218,7 +219,7 @@ In this package, `src/shop.gleam` writes `price.get_price()` on line 4, and no o
 Fixed 1 problem in 1 file:
   src/shop.gleam:4  Imports.NoNeedlessQualification  Import get_price
 
-In a copy, the tool proved: the code compiles with no new warning, the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make.
+In a copy, the tool proved: the code compiles with no new warning, the tests pass, the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make.
 The compiled code and the public interface are the same.
 ```
 
@@ -229,6 +230,8 @@ The compiled code and the public interface are the same.
 - Paths after `fix` choose the files that get fixes, as for a run.
 
 The tool holds the fixes of a file, and says so, when the file is not formatted, because the formatter would change other lines too. It also holds them when two fixes change the same place.
+
+When the tests fail after the fixes, `fix` writes nothing and prints the output of `gleam test`. Run the tests without the fixes first. When they pass there, a fix changed something that a test reads, such as a fixture whose line numbers a test checks, or a file whose imports a test compares. Leave that file out of the rule with `set_exclude`, and run `fix` again.
 
 ### The terminal reporter
 

@@ -26,13 +26,13 @@ fn compare_edits(a: Edit, b: Edit) -> Order {
 }
 
 /// Two edits overlap when one starts before the other ends, or when both
-/// insert at one place.
+/// change the same span, as two inserts at one place. An insert at the
+/// start of a span that another edit changes is not an overlap: the insert
+/// goes first, as the sort puts it first.
 fn has_overlap(edits: List(Edit)) -> Bool {
   case edits {
     [a, b, ..rest] ->
-      a.span.end > b.span.start
-      || a.span.start == b.span.start
-      || has_overlap([b, ..rest])
+      a.span.end > b.span.start || a.span == b.span || has_overlap([b, ..rest])
     _ -> False
   }
 }

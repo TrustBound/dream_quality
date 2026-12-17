@@ -12,7 +12,7 @@ import dream_quality/sample.{
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/fix_rules.{no_float, twice_one}
+import fixtures/fix_rules.{no_float, one_to_zero_two, twice_insert, twice_one}
 import gleam/list
 import gleam/result
 import snippets/doc/sample_fixes.{show_fixed_import}
@@ -105,7 +105,7 @@ pub fn tests() -> TestSuite {
       ))
       |> or_fail_with("Expected length before map")
     }),
-    it("adds the names before the alias of an import", fn() {
+    it("removes the alias of an import when no use of it stays", fn() {
       // Arrange
       let sample =
         create_sample(
@@ -122,9 +122,134 @@ pub fn tests() -> TestSuite {
       fixed
       |> should
       |> be_equal(Ok(
-        "import gleam/list.{length} as items\n\npub fn get_count(values: List(Int)) -> Int {\n  length(values)\n}\n",
+        "import gleam/list.{length}\n\npub fn get_count(values: List(Int)) -> Int {\n  length(values)\n}\n",
       ))
-      |> or_fail_with("Expected the names before the alias")
+      |> or_fail_with("Expected the import with no alias")
+    }),
+    it("removes the alias after the names that an import has", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "src/shop.gleam",
+          source: "import gleam/list.{reverse} as items\n\npub fn get_count(values: List(Int)) -> Int {\n  items.length(reverse(values))\n}\n",
+        )
+
+      // Act
+      let fixed =
+        run_rule(sample, no_needless_qualification())
+        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+
+      // Assert
+      fixed
+      |> should
+      |> be_equal(Ok(
+        "import gleam/list.{length, reverse}\n\npub fn get_count(values: List(Int)) -> Int {\n  length(reverse(values))\n}\n",
+      ))
+      |> or_fail_with("Expected the names and no alias")
+    }),
+    it("keeps the alias when a use of it clashes", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "src/shop.gleam",
+          source: "import gleam/list as items\n\npub fn get_count(values: List(Int)) -> Int {\n  items.length(items.filter(values, filter))\n}\n\nfn filter(value: Int) -> Bool {\n  value > 0\n}\n",
+        )
+
+      // Act
+      let fixed =
+        run_rule(sample, no_needless_qualification())
+        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+
+      // Assert
+      fixed
+      |> should
+      |> be_equal(Ok(
+        "import gleam/list.{length} as items\n\npub fn get_count(values: List(Int)) -> Int {\n  length(items.filter(values, filter))\n}\n\nfn filter(value: Int) -> Bool {\n  value > 0\n}\n",
+      ))
+      |> or_fail_with("Expected the alias that a clash still uses")
+    }),
+    it(
+      "writes as _ when the module would take the name of another import",
+      fn() {
+        // Arrange
+        let source =
+          "import gleam/list as items\nimport shop/list\n\npub fn get_count(values: List(Int)) -> Int {\n  items.length(values)\n}\n"
+        let sample = create_sample(path: "src/shop.gleam", source:)
+
+        // Act
+        let fixed =
+          run_rule(sample, no_needless_qualification())
+          |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+
+        // Assert
+        fixed
+        |> should
+        |> be_equal(Ok(
+          "import gleam/list.{length} as _\nimport shop/list\n\npub fn get_count(values: List(Int)) -> Int {\n  length(values)\n}\n",
+        ))
+        |> or_fail_with("Expected as _, where two imports would be list")
+      },
+    ),
+    it("writes as _ in both imports that would take one name", fn() {
+      // Arrange
+      let source =
+        "import gleam/list as items\nimport shop/list as shop_list\n\npub fn get_count(values: List(Int)) -> Int {\n  items.length(values) + shop_list.size()\n}\n"
+      let sample = create_sample(path: "src/shop.gleam", source:)
+
+      // Act
+      let fixed =
+        run_rule(sample, no_needless_qualification())
+        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+
+      // Assert
+      fixed
+      |> should
+      |> be_equal(Ok(
+        "import gleam/list.{length} as _\nimport shop/list.{size} as _\n\npub fn get_count(values: List(Int)) -> Int {\n  length(values) + size()\n}\n",
+      ))
+      |> or_fail_with("Expected as _ in both imports")
+    }),
+    it(
+      "gives no fix when the as part of the import is not in its plain form",
+      fn() {
+        // Arrange
+        let source =
+          "import gleam/list as  items\n\npub fn get_count(values: List(Int)) -> Int {\n  items.length(values)\n}\n"
+        let sample = create_sample(path: "src/shop.gleam", source:)
+
+        // Act
+        let fixed =
+          run_rule(sample, no_needless_qualification())
+          |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+
+        // Assert
+        fixed
+        |> should
+        |> be_equal(Ok(source))
+        |> or_fail_with("Expected no fix where the fix cannot find as items")
+      },
+    ),
+    it("writes each use without the alias in one fix that removes it", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "src/shop.gleam",
+          source: "import gleam/list as items\n\npub fn get_count(values: List(Int)) -> Int {\n  items.length(items.reverse(values))\n}\n",
+        )
+
+      // Act
+      let edit_count =
+        run_rule(sample, no_needless_qualification())
+        |> result.map(get_fixes)
+        |> result.map(list.map(_, fn(found) { list.length(found.fix.edits) }))
+
+      // Assert
+      edit_count
+      |> should
+      |> be_equal(Ok([4, 4]))
+      |> or_fail_with(
+        "Expected two names, the import and the alias in each fix",
+      )
     }),
     it("leaves a name that the import has under another name", fn() {
       // Arrange
@@ -319,6 +444,38 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(Error(EditsOverlap("src/shop.gleam")))
       |> or_fail_with("Expected the overlap")
+    }),
+    it("puts an insert before a change that starts at the same place", fn() {
+      // Arrange
+      let sample =
+        create_sample(path: "src/shop.gleam", source: "pub fn get() { 1 }\n")
+
+      // Act
+      let fixed =
+        run_rule(sample, one_to_zero_two())
+        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+
+      // Assert
+      fixed
+      |> should
+      |> be_equal(Ok("pub fn get() { 02 }\n"))
+      |> or_fail_with("Expected 0 before the 2")
+    }),
+    it("names a file where two fixes insert at the same place", fn() {
+      // Arrange
+      let sample =
+        create_sample(path: "src/shop.gleam", source: "pub fn get() { 1 }\n")
+
+      // Act
+      let fixed =
+        run_rule(sample, twice_insert())
+        |> result.try(get_fixed_source(_, path: "src/shop.gleam"))
+
+      // Assert
+      fixed
+      |> should
+      |> be_equal(Error(EditsOverlap("src/shop.gleam")))
+      |> or_fail_with("Expected two inserts at one place to overlap")
     }),
     it("says which file has edits that overlap", fn() {
       // Arrange

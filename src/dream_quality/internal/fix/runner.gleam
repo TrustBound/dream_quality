@@ -48,6 +48,7 @@ type FixError {
   NewWarnings(before: Int, after: Int)
   CodeChanged(modules: List(String))
   InterfaceChanged
+  TestsFailed(output: String)
   FileFailed(path: String)
   FixKeptProblem(path: String, rule: String)
   ProblemsRose(path: String, rule: String)
@@ -86,6 +87,17 @@ type Held {
 type HeldReason {
   NotFormatted
   EditsOverlap
+}
+
+/// What the tests of the copy proved.
+type TestProof {
+  /// `gleam test` exited with 0 after the fixes.
+  TestsPassed
+  /// The package has no `test/<package>_test.gleam`, so Gleam has no tests
+  /// to run.
+  NoTestModule
+  /// No fix was made, so the code is the same.
+  NothingToTest
 }
 
 /// What every step of a run shares.
@@ -139,12 +151,14 @@ fn run_in_copy(
       1,
     ))
     use Nil <- try(check_result(run, baseline, rounds, outcomes))
+    use proof <- try(check_tests(run, rounds))
     use Nil <- try(write_files(run, rounds))
-    Ok(rounds)
+    Ok(#(rounds, proof))
   }
   let _ = simplifile.delete(copy)
   case result {
-    Ok(rounds) -> FixOutcome(exit_code: 0, output: format_made(flags, rounds))
+    Ok(#(rounds, proof)) ->
+      FixOutcome(exit_code: 0, output: format_made(flags, rounds:, proof:))
     Error(error) ->
       FixOutcome(
         exit_code: 2,
@@ -328,6 +342,24 @@ fn check_result(
     True -> Ok(Nil)
     False -> check_same_code(run, baseline)
   }
+}
+
+/// Runs the tests of the copy after the fixes. The compiled code can be the
+/// same apart from its lines, and a test can still read a line, as a test
+/// of coverage or of a stack trace does. So the tests must pass.
+fn check_tests(run: FixRun, rounds: Rounds) -> Result(TestProof, FixError) {
+  let test_module = run.copy <> "/test/" <> run.package <> "_test.gleam"
+  case rounds.made, simplifile.is_file(test_module) {
+    [], _ -> Ok(NothingToTest)
+    _, Ok(True) -> run_tests(run)
+    _, _ -> Ok(NoTestModule)
+  }
+}
+
+fn run_tests(run: FixRun) -> Result(TestProof, FixError) {
+  let #(status, output) = run_gleam(run, ["test"])
+  use <- check_status(status, TestsFailed(output))
+  Ok(TestsPassed)
 }
 
 fn is_unsafe_made(made: Made) -> Bool {
@@ -703,7 +735,11 @@ fn is_named_in(path: String, output: String) -> Bool {
 
 // --- The output -------------------------------------------------------------
 
-fn format_made(flags: FixFlags, rounds: Rounds) -> String {
+fn format_made(
+  flags: FixFlags,
+  rounds rounds: Rounds,
+  proof proof: TestProof,
+) -> String {
   let count =
     format_count(length(rounds.made), "problem", "problems")
     <> " in "
@@ -718,12 +754,27 @@ fn format_made(flags: FixFlags, rounds: Rounds) -> String {
   }
   [head, ..map(rounds.made, format_one_made)]
   |> list.append(format_held(rounds.held))
-  |> list.append([
-    "",
-    "In a copy, the tool proved: the code compiles with no new warning, the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make.",
-    format_code_proof(rounds),
-  ])
+  |> list.append(["", ..format_proof(rounds, proof)])
   |> join("\n")
+}
+
+fn format_proof(rounds: Rounds, proof: TestProof) -> List(String) {
+  let tests = case proof {
+    TestsPassed -> " the tests pass,"
+    NoTestModule | NothingToTest -> ""
+  }
+  let proved =
+    "In a copy, the tool proved: the code compiles with no new warning,"
+    <> tests
+    <> " the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make."
+  case proof {
+    NoTestModule -> [
+      proved,
+      format_code_proof(rounds),
+      "The tool ran no tests: the package has no test module that gleam test runs.",
+    ]
+    TestsPassed | NothingToTest -> [proved, format_code_proof(rounds)]
+  }
 }
 
 fn format_count(count: Int, one one: String, more more: String) -> String {
@@ -783,6 +834,9 @@ fn format_fix_error(error: FixError) -> String {
     CodeChanged(modules:) ->
       "the fixes change the compiled code of " <> join(modules, ", ")
     InterfaceChanged -> "the fixes change the public interface"
+    TestsFailed(output:) ->
+      "the tests fail after the fixes. When they pass without the fixes, a fix changes what a test sees, such as the line of a function in a file that a test reads. Leave that file out of the rule with set_exclude. The output of gleam test:\n"
+      <> output
     FileFailed(path:) -> "the tool could not read or write " <> path
     FixKeptProblem(path:, rule:) ->
       "a fix of " <> rule <> " in " <> path <> " did not remove its problem"

@@ -1,8 +1,12 @@
 //// The fix of a needless module name: write the name without its module,
 //// and add it to the import of the module. All fixes of one import add the
-//// same names, so the command makes them together.
+//// same names, so the command makes them together. When the fixes remove
+//// each use of a module name that the import gives with `as`, they also
+//// remove the `as` part, because Gleam warns about a name that is not used.
+//// When another import ends with the same name, they write `as _` in its
+//// place, because two imports with one name do not compile.
 
-import dream_quality.{type Fix, Edit, Fix, Safe}
+import dream_quality.{type Edit, type Fix, Edit, Fix, Safe}
 import dream_quality/internal/byte.{get_utf8_byte_count, get_utf8_slice}
 import dream_quality/internal/syntax/calls.{get_last_segment}
 import glance.{
@@ -11,7 +15,7 @@ import glance.{
 import gleam/list.{any, filter, find, map, unique}
 import gleam/option.{Some}
 import gleam/result.{try}
-import gleam/string.{contains, join, split_once, starts_with}
+import gleam/string.{contains, ends_with, join, split_once, starts_with}
 
 /// A name that the source writes with its module, as `list.map`.
 pub type QualifiedUse {
@@ -27,41 +31,129 @@ pub type QualifiedUse {
   )
 }
 
-/// The fix of each use, in the order of the uses. A use has no fix when
-/// the import already holds the name under another name, or when the text
-/// of the import is not the plain form that the fix can change, such as an
-/// import with a comment.
+/// The fix of each use, in the order of the uses. `written` holds the
+/// module name of each name that the source writes with its module, also
+/// the uses that clash. A use has no fix when the import already holds the
+/// name under another name, or when the text of the import is not the
+/// plain form that the fix can change, such as an import with a comment.
 pub fn create_import_fixes(
   path path: String,
   source source: String,
   imports imports: List(Definition(Import)),
   uses uses: List(QualifiedUse),
+  written written: List(String),
 ) -> List(Result(Fix, Nil)) {
   let fixable = filter(uses, is_new_in_import(_, imports))
-  map(uses, create_import_fix(_, path:, source:, imports:, fixable:))
+  let context = FixContext(path:, source:, imports:, fixable:, written:)
+  map(uses, create_import_fix(_, context))
+}
+
+/// What each fix of a file needs.
+type FixContext {
+  FixContext(
+    path: String,
+    source: String,
+    imports: List(Definition(Import)),
+    fixable: List(QualifiedUse),
+    written: List(String),
+  )
 }
 
 fn create_import_fix(
   use_: QualifiedUse,
-  path path: String,
-  source source: String,
-  imports imports: List(Definition(Import)),
-  fixable fixable: List(QualifiedUse),
+  context: FixContext,
 ) -> Result(Fix, Nil) {
-  use <- guard_fixable(use_, fixable)
-  use definition <- try(find_import(imports, use_.alias))
+  use <- guard_fixable(use_, context.fixable)
+  use definition <- try(find_import(context.imports, use_.alias))
+  let same_module = filter(context.fixable, has_alias(_, use_.alias))
   let items =
-    fixable
-    |> filter(has_alias(_, use_.alias))
+    same_module
     |> map(get_item)
     |> unique
-  use insert <- try(create_insert(source, definition.definition, items))
-  Ok(
-    Fix(title: "Import " <> use_.name, safety: Safe, edits: [
-      Edit(path:, span: use_.at, text: use_.name),
-      Edit(path:, span: insert.0, text: insert.1),
+  use insert <- try(create_insert(context.source, definition.definition, items))
+  use alias_edits <- try(get_alias_edits(
+    definition.definition,
+    context:,
+    fixed: same_module,
+  ))
+  let name_edits = case alias_edits {
+    [] -> [create_name_edit(use_, context.path)]
+    _ -> map(same_module, create_name_edit(_, context.path))
+  }
+  Ok(Fix(
+    title: "Import " <> use_.name,
+    safety: Safe,
+    edits: list.flatten([
+      name_edits,
+      [Edit(path: context.path, span: insert.0, text: insert.1)],
+      alias_edits,
     ]),
-  )
+  ))
+}
+
+/// The edits that change ` as name` of the import, when the fixes leave no
+/// use of the name. An empty list when uses stay, or when the import has no
+/// `as` part. An error when the text of the import does not end with
+/// ` as name`.
+fn get_alias_edits(
+  import_: Import,
+  context context: FixContext,
+  fixed fixed: List(QualifiedUse),
+) -> Result(List(Edit), Nil) {
+  case import_.alias {
+    Some(Named(name)) -> get_named_alias_edits(import_, name:, context:, fixed:)
+    _ -> Ok([])
+  }
+}
+
+/// Removes ` as name`, or puts ` as _` in its place when another import
+/// ends with the last name of the module. The other import counts with its
+/// last name too, because a fix of the same file can remove its `as` part.
+fn get_named_alias_edits(
+  import_: Import,
+  name name: String,
+  context context: FixContext,
+  fixed fixed: List(QualifiedUse),
+) -> Result(List(Edit), Nil) {
+  let start = import_.location.start
+  let text =
+    get_utf8_slice(context.source, start:, length: import_.location.end - start)
+  let tail = " as " <> name
+  let module_name = get_last_segment(import_.module)
+  let leaves_uses =
+    list.count(context.written, is_equal(_, name)) > list.length(fixed)
+  let clashes =
+    context.imports
+    |> filter(is_other_import(_, import_))
+    |> any(could_be_named(_, module_name))
+  let at = import_.location.end - get_utf8_byte_count(tail)
+  let span = Span(at, import_.location.end)
+  case leaves_uses, ends_with(text, tail), clashes {
+    True, _, _ -> Ok([])
+    False, False, _ -> Error(Nil)
+    False, True, False -> Ok([Edit(path: context.path, span:, text: "")])
+    False, True, True -> Ok([Edit(path: context.path, span:, text: " as _")])
+  }
+}
+
+/// When the fix also removes the `as` part, one fix alone must write each
+/// fixed name of the module without the module, or the code would not
+/// compile.
+fn create_name_edit(use_: QualifiedUse, path: String) -> Edit {
+  Edit(path:, span: use_.at, text: use_.name)
+}
+
+fn is_equal(text: String, other: String) -> Bool {
+  text == other
+}
+
+fn could_be_named(definition: Definition(Import), name: String) -> Bool {
+  is_import_of(definition, name)
+  || get_last_segment(definition.definition.module) == name
+}
+
+fn is_other_import(definition: Definition(Import), import_: Import) -> Bool {
+  definition.definition != import_
 }
 
 fn guard_fixable(
