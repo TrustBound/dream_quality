@@ -654,7 +654,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(golden.repo_walk)
       |> or_fail_with("Expected the repo walk under the repo's config")
     }),
-    it("passes its own code with every rule on", fn() {
+    it("passes its own code with the rules of its own standards", fn() {
       // Arrange: the no-argument run discovers this package from the current
       // directory. The repo's own standards lint src and test, add the
       // parameter rule, turn no rule off, and leave out only the two places

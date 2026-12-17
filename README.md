@@ -24,7 +24,7 @@ Your team agrees on coding standards, and then a review misses one. Each reviewe
 
 Your team decides what the standards are. Dream Quality starts with no rule that checks your code. Only the four rules that check the `nolint` comments are on. Write your own rules, turn on some of the optional rules that come with it, or do both. You write all of it in Gleam, so the compiler checks your settings too.
 
-You can trust what it reports. The optional rules report only what they can know for certain. When correct code could get a report, they claim less. Each rule can carry examples, and each run first checks that the rule reports the bad example and accepts the good one. The tests give each rule the code that it must report, the code that it must accept, and the edges between them. Dream Quality checks its own code with every rule on, and finds nothing.
+You can trust what it reports. The optional rules report only what they can know for certain. When correct code could get a report, they claim less. Each rule can carry examples, and each run first checks that the rule reports the bad example and accepts the good one. The tests give each rule the code that it must report, the code that it must accept, and the edges between them. Dream Quality checks its own code with the rules of its own standards, and finds nothing.
 
 ## Features
 

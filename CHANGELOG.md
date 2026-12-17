@@ -82,6 +82,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `dream_quality/rules/names.no_module_prefix`: `Naming.NoModulePrefix`, a
     public function in `src` whose name starts with the last segment of the
     module path and has no `_to_`.
+  - The rules of the code, in `dream_quality/rules/code`: `Lint.NoPanic`,
+    `Lint.NoTodo`, `Lint.NoEcho`, `Lint.NoLetAssert`, `Lint.NoAssert`,
+    `Lint.NoAnonymousLogic`, `Lint.NoKeptCapture`,
+    `Lint.NoHiddenUnusedParameter`, `Functions.FewPaths`,
+    `Functions.MaxLines`, `Files.MaxLines`, `Lint.BannedCalls`,
+    `Lint.NoCopiedFunction`, `Types.MaxBoolFields`, `Types.NoPairedOptions`,
+    `Functions.NoFixedOption`, `Functions.NoFixedText` and
+    `Functions.ClientPlace`. A limit or a list is a setting with no default.
+  - The rules of names, in `dream_quality/rules/names`:
+    `Naming.NoPropertyWithoutGet`, `Naming.BannedWords`,
+    `Naming.BannedFirstWords`, `Naming.NoGetFromStorage` and
+    `Naming.MaxWords`.
+  - The rules of doc comments, in `dream_quality/rules/docs`:
+    `Docs.ModuleDoc`, `Docs.FunctionDoc`, `Docs.TypeDoc`,
+    `Docs.ConstructorDoc`, `Docs.ConstantDoc` and `Docs.FunctionExample`.
+  - The rules of modules and imports, in `dream_quality/rules/modules`:
+    `Modules.Order` with the type `FilePart`, `Modules.NoModuleAndFolder`,
+    `Modules.InternalFolders`, `Imports.NoNeedlessQualification` and
+    `Imports.Forbidden`.
+  - The rules of tests, in `dream_quality/rules/tests`:
+    `Tests.NoLostAssertion`, `Tests.NoComparedBool`,
+    `Tests.OneMatcherPerFile` and `Tests.TestFileForModule`. The functions
+    and the types of the test package are settings.
 - `nolint` comments: a comment on its own line covers the next line of
   code, and a comment after code covers its own line. An unused, unknown,
   reasonless or duplicate exception is a problem of one of four rules:
