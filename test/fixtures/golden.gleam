@@ -80,7 +80,7 @@ pub const cli_walk =
 /// file, however the targets were given.
 pub const diagnostics_sorted =
   "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
-  <> "fixtures/cli/notes.txt: not a Gleam file"
+  <> "fixtures/cli/notes.txt: not a Gleam file, and no rule of the run reads it as text"
 
 /// The doubly-targeted locked directory: the walk from the parent and the
 /// walk of the target each report the unreadable directory.
@@ -170,7 +170,8 @@ pub const single_dash_option =
 pub const root_target = "/: no gleam.toml in this folder or in a folder above it"
 
 /// The explicit non-Gleam file target as a diagnostic.
-pub const non_gleam_file = "fixtures/cli/notes.txt: not a Gleam file"
+pub const non_gleam_file =
+  "fixtures/cli/notes.txt: not a Gleam file, and no rule of the run reads it as text"
 
 /// The two unused exceptions of the twin fixture, at the same spot: the
 /// sort falls through to the rule.

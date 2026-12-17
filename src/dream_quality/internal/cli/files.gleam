@@ -126,15 +126,13 @@ fn get_existing_files(target: String) -> Expansion {
   }
 }
 
-/// An explicit file target is a Gleam file to lint or a diagnostic: the tool
-/// lints Gleam source, and a file named otherwise is not linted.
+/// An explicit file target is a Gleam file to lint. Any other file is a
+/// text: the run reads it when a rule of texts names it, and else gives a
+/// diagnostic.
 fn get_file(target: String) -> Expansion {
   case ends_with(target, ".gleam") {
     True -> Expansion([target], [])
-    False ->
-      Expansion([], [
-        Diagnostic(path: target, place: None, message: "not a Gleam file"),
-      ])
+    False -> Expansion([], [])
   }
 }
 

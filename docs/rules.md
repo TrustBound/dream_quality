@@ -1647,7 +1647,7 @@ LICENSE: [Files.Necessary] LICENSE is not in the package: add it
 
 The package of the example also has `releases/release-1.0.0.md` with the sections Key Highlights and What's New, a guide `docs/guides/checkout.md` with one `gleam` block and no list of contents, and no `LICENSE` or `CHANGELOG.md`.
 
-The README of the example has no code fence, so this rule gives it no report. In a fence that starts with three backticks and nothing after them, the rule reports the line of the fence. The rule reads each Markdown file of the package, with the paths `**/*.md`. A fence inside a longer fence is code of the outer fence, so it needs no language. The rule does not read a fence inside a list or a quote. Leave out a file with `set_exclude`.
+The README of the example has no code fence, so this rule gives it no report. In a fence that starts with three backticks and nothing after them, the rule reports the line of the fence. The rule reads each Markdown file of the package, with the paths `**/*.md`. A fence inside a longer fence is code of the outer fence, so it needs no language. The rule also reads a fence inside a list item or a quote, as CommonMark does. Leave out a file with `set_exclude`.
 
 ## Docs.ReadmeMissingSection
 
@@ -1655,7 +1655,7 @@ The README of the example has no code fence, so this rule gives it no report. In
 - **Leave it off when** your READMEs have the sections that each package needs.
 - **Add it:** `readme_sections(sections)`, from `dream_quality/rules/docs`
 
-The rule reads `README.md` at the root. It looks only at `##` headings, so a `###` group with the same name is not the section. A `*` in a name stands for any text: `What is *?` matches `## What is Shop?`. A missing section has no line, so the report names the file only. The example of `Docs.FenceLanguage` shows the report.
+The rule reads `README.md` at the root. It looks only at headings of level 2, with `##` or underlined with `---`, so a `###` group with the same name is not the section. It compares the text that a reader sees: a badge, an HTML tag, emphasis, backticks and the target of a link do not count. A `*` in a name stands for any text: `What is *?` matches `## What is Shop?`. A missing section has no line, so the report names the file only. The example of `Docs.FenceLanguage` shows the report.
 
 ## Docs.ReadmeExtraSection
 
@@ -1695,7 +1695,7 @@ The rule reports a link whose whole text is on the list, in any case. A text tha
 - **Leave it off when** a tool makes the files of your links after the run.
 - **Add it:** `link_target()`, from `dream_quality/rules/docs`
 
-The rule reads each relative link and image of each Markdown file, from the folder of the file. A link to a folder needs a file in the folder. The part after `#` or `?` does not count. These targets get no report, because the rule cannot know if they exist: a web address, a `mailto:` address, a heading of the same file, an `.html` page that HexDocs makes, a target with `%`, a target that starts with `/`, and a target above the root. The rule reads no link in code, in a line with an indent of four or more, or in HTML. The example of `Docs.FenceLanguage` shows the report.
+The rule reads each relative link and image of each Markdown file, from the folder of the file. A link to a folder needs a file in the folder. The part after `#` or `?` does not count. These targets get no report, because the rule cannot know if they exist: a web address, a `mailto:` address, a heading of the same file, an `.html` page that HexDocs makes, a target with `%`, a target that starts with `/`, and a target above the root. The rule reads the links of paragraphs and headings, also in list items and quotes, with reference links and links over two lines. It reads no link in code, in indented code, in an HTML block or in an HTML comment, and it does not check the target of an HTML link. The example of `Docs.FenceLanguage` shows the report.
 
 ## Docs.GuideExample
 
@@ -1703,7 +1703,7 @@ The rule reads each relative link and image of each Markdown file, from the fold
 - **Leave it off when** some guides explain ideas and have no code.
 - **Add it:** `guide_example(paths)`, from `dream_quality/rules/docs`
 
-Give the paths of the guides, such as `docs/guides/*.md`. The rule reports a guide with no code fence whose language is `gleam`. A `gleam` fence inside a longer fence is code of the outer fence, so it does not count. The example of `Docs.FenceLanguage` has a guide with a `gleam` block, so this rule gives it no report.
+Give the paths of the guides, such as `docs/guides/*.md`. The rule reports a guide with no code fence whose language is `gleam`, in any case. A fence in a list item or a quote counts. A `gleam` fence inside a longer fence is code of the outer fence, so it does not count. The example of `Docs.FenceLanguage` has a guide with a `gleam` block, so this rule gives it no report.
 
 ## Docs.GuideContents
 
@@ -1711,7 +1711,7 @@ Give the paths of the guides, such as `docs/guides/*.md`. The rule reports a gui
 - **Leave it off when** your guides are short.
 - **Add it:** `guide_contents(paths)`, from `dream_quality/rules/docs`
 
-Give the paths of the guides. The rule reports a guide with no link that starts with `#`. It does not check that the link names a heading that exists, because the rules that make the name of a heading differ between hosts. A link to a heading of another file does not count. The example of `Docs.FenceLanguage` shows the report.
+Give the paths of the guides. The rule reports a guide with no link that starts with `#`. A reference link, a link over two lines and an HTML link such as `<a href="#install">` count. It does not check that the link names a heading that exists, because the rules that make the name of a heading differ between hosts. A link to a heading of another file does not count. The example of `Docs.FenceLanguage` shows the report.
 
 ## Files.Necessary
 

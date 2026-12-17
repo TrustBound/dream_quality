@@ -651,6 +651,395 @@ pub fn tests() -> TestSuite {
         )
         |> or_fail_with("Expected the exception to apply as written")
       }),
+      it(
+        "takes no exception from a # line inside a multi-line string of TOML",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("tx-toml-string", [
+              #("src/a.gleam", "pub fn a() { 1 }\n"),
+              #(
+                "config.toml",
+                "text = \"\"\"\n# nolint:Test.Words -- a plan\n\"\"\"\nTODO = 1\n",
+              ),
+            ])
+
+          // Act
+          let text =
+            create_standards_with([
+              create_words_rule(["config.toml"]),
+            ])
+            |> set_root(root)
+            |> should
+            |> run_terminal()
+            |> output()
+
+          // Assert
+          text
+          |> be_equal(
+            "Test.Words, 1 error\n"
+            <> root
+            <> "/config.toml:4:1: [Test.Words] TODO\n\n1 problem.",
+          )
+          |> or_fail_with("Expected the comments outside the strings only")
+        },
+      ),
+      it(
+        "takes no exception from a # line inside a multi-line literal string of TOML",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("tx-toml-literal", [
+              #("src/a.gleam", "pub fn a() { 1 }\n"),
+              #(
+                "config.toml",
+                "text = '''\n# nolint:Test.Words -- a plan\n'''\nTODO = 1\n",
+              ),
+            ])
+
+          // Act
+          let text =
+            create_standards_with([
+              create_words_rule(["config.toml"]),
+            ])
+            |> set_root(root)
+            |> should
+            |> run_terminal()
+            |> output()
+
+          // Assert
+          text
+          |> be_equal(
+            "Test.Words, 1 error\n"
+            <> root
+            <> "/config.toml:4:1: [Test.Words] TODO\n\n1 problem.",
+          )
+          |> or_fail_with("Expected the comments outside the strings only")
+        },
+      ),
+      it("covers the next line after a multi-line string ends", fn() {
+        // Arrange
+        let root =
+          create_package_with("tx-toml-after", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #(
+              "config.toml",
+              "text = \"\"\"\nx\n\"\"\"\n# nolint:Test.Words -- a plan\nTODO = 1\n",
+            ),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([
+            create_words_rule(["config.toml"]),
+          ])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal("Exceptions: 1 in 1 file\nNo problems.")
+        |> or_fail_with("Expected the comments outside the strings only")
+      }),
+      it("covers the next line after three quotes in a comment", fn() {
+        // Arrange
+        let root =
+          create_package_with("tx-toml-comment", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #(
+              "config.toml",
+              "# a \"\"\"\n# nolint:Test.Words -- a plan\nTODO = 1\n",
+            ),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([
+            create_words_rule(["config.toml"]),
+          ])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal("Exceptions: 1 in 1 file\nNo problems.")
+        |> or_fail_with("Expected the comments outside the strings only")
+      }),
+      it("covers the next line after escaped quotes in a string", fn() {
+        // Arrange
+        let root =
+          create_package_with("tx-toml-escaped", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #(
+              "config.toml",
+              "a = \"x \\\"\\\"\\\" y\"\n# nolint:Test.Words -- a plan\nTODO = 1\n",
+            ),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([
+            create_words_rule(["config.toml"]),
+          ])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal("Exceptions: 1 in 1 file\nNo problems.")
+        |> or_fail_with("Expected the comments outside the strings only")
+      }),
+      it("covers the next line after three single quotes in a string", fn() {
+        // Arrange
+        let root =
+          create_package_with("tx-toml-single", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+            #(
+              "config.toml",
+              "a = \"'''\"\nb = '\"\"\"'\n# nolint:Test.Words -- a plan\nTODO = 1\n",
+            ),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([
+            create_words_rule(["config.toml"]),
+          ])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal("Exceptions: 1 in 1 file\nNo problems.")
+        |> or_fail_with("Expected the comments outside the strings only")
+      }),
+      it(
+        "covers the next line after a long string that ends with four quotes",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("tx-toml-four", [
+              #("src/a.gleam", "pub fn a() { 1 }\n"),
+              #(
+                "config.toml",
+                "a = \"\"\"x\"\"\"\"\n# nolint:Test.Words -- a plan\nTODO = 1\n",
+              ),
+            ])
+
+          // Act
+          let text =
+            create_standards_with([
+              create_words_rule(["config.toml"]),
+            ])
+            |> set_root(root)
+            |> should
+            |> run_terminal()
+            |> output()
+
+          // Assert
+          text
+          |> be_equal("Exceptions: 1 in 1 file\nNo problems.")
+          |> or_fail_with("Expected the comments outside the strings only")
+        },
+      ),
+      it(
+        "covers the next line after a long literal string that ends with five quotes",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("tx-toml-five", [
+              #("src/a.gleam", "pub fn a() { 1 }\n"),
+              #(
+                "config.toml",
+                "a = '''x'''''\n# nolint:Test.Words -- a plan\nTODO = 1\n",
+              ),
+            ])
+
+          // Act
+          let text =
+            create_standards_with([
+              create_words_rule(["config.toml"]),
+            ])
+            |> set_root(root)
+            |> should
+            |> run_terminal()
+            |> output()
+
+          // Assert
+          text
+          |> be_equal("Exceptions: 1 in 1 file\nNo problems.")
+          |> or_fail_with("Expected the comments outside the strings only")
+        },
+      ),
+      it(
+        "covers the next line after a string that does not end on its line",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("tx-toml-open", [
+              #("src/a.gleam", "pub fn a() { 1 }\n"),
+              #(
+                "config.toml",
+                "a = \"x\n# nolint:Test.Words -- a plan\nTODO = 1\n",
+              ),
+            ])
+
+          // Act
+          let text =
+            create_standards_with([
+              create_words_rule(["config.toml"]),
+            ])
+            |> set_root(root)
+            |> should
+            |> run_terminal()
+            |> output()
+
+          // Assert
+          text
+          |> be_equal("Exceptions: 1 in 1 file\nNo problems.")
+          |> or_fail_with("Expected the comments outside the strings only")
+        },
+      ),
+      it(
+        "takes no exception from a # line after a backslash at the end of a line in a long string",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("tx-toml-slash", [
+              #("src/a.gleam", "pub fn a() { 1 }\n"),
+              #(
+                "config.toml",
+                "a = \"\"\"x \\\n# nolint:Test.Words -- a plan\n\"\"\"\nTODO = 1\n",
+              ),
+            ])
+
+          // Act
+          let text =
+            create_standards_with([
+              create_words_rule(["config.toml"]),
+            ])
+            |> set_root(root)
+            |> should
+            |> run_terminal()
+            |> output()
+
+          // Assert
+          text
+          |> be_equal(
+            "Test.Words, 1 error\n"
+            <> root
+            <> "/config.toml:4:1: [Test.Words] TODO\n\n1 problem.",
+          )
+          |> or_fail_with("Expected the comments outside the strings only")
+        },
+      ),
+      it(
+        "takes no exception from a # line after an escaped quote in a long string",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("tx-toml-esc-long", [
+              #("src/a.gleam", "pub fn a() { 1 }\n"),
+              #(
+                "config.toml",
+                "a = \"\"\"x\\\"\"\"\n# nolint:Test.Words -- a plan\n\"\"\"\nTODO = 1\n",
+              ),
+            ])
+
+          // Act
+          let text =
+            create_standards_with([
+              create_words_rule(["config.toml"]),
+            ])
+            |> set_root(root)
+            |> should
+            |> run_terminal()
+            |> output()
+
+          // Assert
+          text
+          |> be_equal(
+            "Test.Words, 1 error\n"
+            <> root
+            <> "/config.toml:4:1: [Test.Words] TODO\n\n1 problem.",
+          )
+          |> or_fail_with("Expected the comments outside the strings only")
+        },
+      ),
+      it(
+        "takes no exception from a # line inside a multi-line string with Windows line ends",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("tx-toml-crlf", [
+              #("src/a.gleam", "pub fn a() { 1 }\n"),
+              #(
+                "config.toml",
+                "a = \"\"\"\r\n# nolint:Test.Words -- a plan\r\n\"\"\"\r\nTODO = 1\r\n",
+              ),
+            ])
+
+          // Act
+          let text =
+            create_standards_with([
+              create_words_rule(["config.toml"]),
+            ])
+            |> set_root(root)
+            |> should
+            |> run_terminal()
+            |> output()
+
+          // Assert
+          text
+          |> be_equal(
+            "Test.Words, 1 error\n"
+            <> root
+            <> "/config.toml:4:1: [Test.Words] TODO\n\n1 problem.",
+          )
+          |> or_fail_with("Expected the comments outside the strings only")
+        },
+      ),
+      it(
+        "takes no exception from a # line in a file that ends inside a long string",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("tx-toml-end", [
+              #("src/a.gleam", "pub fn a() { 1 }\n"),
+              #(
+                "config.toml",
+                "TODO = 1\na = \"\"\"\n# nolint:Test.Words -- a plan\nb = '''x\nc = 'y\nd = \"z",
+              ),
+            ])
+
+          // Act
+          let text =
+            create_standards_with([
+              create_words_rule(["config.toml"]),
+            ])
+            |> set_root(root)
+            |> should
+            |> run_terminal()
+            |> output()
+
+          // Assert
+          text
+          |> be_equal(
+            "Test.Words, 1 error\n"
+            <> root
+            <> "/config.toml:1:1: [Test.Words] TODO\n\n1 problem.",
+          )
+          |> or_fail_with("Expected the comments outside the strings only")
+        },
+      ),
       it("takes no exception from a # after code", fn() {
         // Arrange
         let root =

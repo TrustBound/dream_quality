@@ -7,7 +7,10 @@ import dream_test/matchers.{
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/commands.{KitchenSinkStandards, OurStandards, WarningStandards}
+import fixtures/commands.{
+  KitchenSinkStandards, LineOneTextRule, MissingFilesRule, OurStandards,
+  RulesStandards, WarningStandards,
+}
 import fixtures/golden.{
   cli_walk, create_config_package_walk, create_locked_manifest, cycle_skipped,
   diagnostics_sorted, expand_target_follow, format_warn_only_off, help_sarif,
@@ -977,6 +980,84 @@ pub fn tests() -> TestSuite {
       |> output()
       |> contain_string(expand_target_follow)
       |> or_fail_with("Expected the followed stat failure to be a diagnostic")
+    }),
+    it(
+      "reports a text with no ./ before its path, when the command has no paths",
+      fn() {
+        // Arrange
+        let rules = [LineOneTextRule(paths: ["README.md"])]
+
+        // Act
+        let result =
+          []
+          |> should
+          |> run_cli_in(RulesStandards(rules:))
+
+        // Assert
+        result
+        |> output()
+        |> end_with(
+          "\nTest.LineOne, 1 error\nREADME.md:1:1: [Test.LineOne] line of README.md\n\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 7 problems.",
+        )
+        |> or_fail_with("Expected the path of the text with no ./")
+      },
+    ),
+    it(
+      "reports a missing file with no ./ before its path, when the command has no paths",
+      fn() {
+        // Arrange
+        let rules = [MissingFilesRule(wanted: ["NO_SUCH_FILE.md"])]
+
+        // Act
+        let result =
+          []
+          |> should
+          |> run_cli_in(RulesStandards(rules:))
+
+        // Assert
+        result
+        |> output()
+        |> end_with(
+          "\nTest.Missing, 1 error\nNO_SUCH_FILE.md: [Test.Missing] no NO_SUCH_FILE.md\n\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 7 problems.",
+        )
+        |> or_fail_with("Expected the path of the missing file with no ./")
+      },
+    ),
+    it("reads a named text file that a rule of the run reads", fn() {
+      // Arrange
+      let rules = [LineOneTextRule(paths: ["README.md"])]
+
+      // Act
+      let result =
+        ["README.md"]
+        |> should
+        |> run_cli_in(RulesStandards(rules:))
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(
+        "Test.LineOne, 1 error\nREADME.md:1:1: [Test.LineOne] line of README.md\n\n1 problem.",
+      )
+      |> or_fail_with("Expected the report of the text")
+    }),
+    it("refuses a named file that no rule of the run reads", fn() {
+      // Arrange
+      let rules = [LineOneTextRule(paths: ["README.md"])]
+
+      // Act
+      let result =
+        ["CHANGELOG.md"]
+        |> should
+        |> run_cli_in(RulesStandards(rules:))
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(
+        "CHANGELOG.md: not a Gleam file, and no rule of the run reads it as text",
+      )
+      |> or_fail_with("Expected the diagnostic of the file")
     }),
   ])
 }

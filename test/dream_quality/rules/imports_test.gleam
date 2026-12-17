@@ -120,6 +120,122 @@ pub fn tests() -> TestSuite {
       |> have_problems([])
       |> or_fail_with("Expected the problems of the dependencies")
     }),
+    it("reports a path in an inline table of dependencies on line 1", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\ndependencies = { shop_money = { path = \"../shop_money\" } }\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "name = \"shop_web\"",
+          message: "shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("reports a path in a dotted key at the header of the table", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dependencies]\nshop_money.path = \"../shop_money\"\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "[dependencies]",
+          message: "shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("reports a path in a dotted key with no header on line 1", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\ndependencies.shop_money.path = \"../shop_money\"\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "name = \"shop_web\"",
+          message: "shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it(
+      "reports the real line of a path after a header in a multi-line string",
+      fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "gleam.toml",
+            source: "name = \"shop_web\"\ndescription = \"\"\"\n[dependencies]\nshop_money = 1\n\"\"\"\n\n[dependencies]\nshop_money = { path = \"../shop_money\" }\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, no_path_dependencies())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "shop_money = { path",
+            message: "shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the dependencies")
+      },
+    ),
+    it(
+      "reports the real line of a path after a key in a multi-line string",
+      fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "gleam.toml",
+            source: "name = \"shop_web\"\n\n[dependencies]\nnote = '''\nshop_money = 1\n'''\nshop_money = { path = \"../shop_money\" }\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, no_path_dependencies())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "shop_money = { path",
+            message: "shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the dependencies")
+      },
+    ),
     it("passes a dependency whose name holds the word path", fn() {
       // Arrange
       let sample =

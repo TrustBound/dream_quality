@@ -265,8 +265,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in `dream_quality/rules/docs`. `Files.Necessary`
   (`necessary_files(paths)`), in `dream_quality/rules/modules`, reports a
   file, a folder or a pattern that the package does not have.
-- `parse_links` of `dream_quality/markdown` gives the links and images of
-  a line, also an image inside a link, and skips links in code.
+- `dream_quality/markdown` follows the block rules of CommonMark:
+  `parse_markdown` reads quotes, list items, underlined headings, the seven
+  kinds of HTML block and link reference definitions, and gives each
+  `Heading`, `Fence`, `Comment`, `Paragraph`, `Definition` and
+  `OtherBlock`. `get_block_links` gives the links of the headings and
+  paragraphs with their lines, also reference links, links over two lines
+  and HTML links. `parse_links` reads the inline links of a text, and
+  skips links in code and in HTML comments. `get_plain_text` gives the text
+  that a reader sees.
+- In TOML, a `#` line inside a multi-line string is not an exception, and
+  the dependency rules never take a line inside such a string as a key or
+  a header.
+- With no paths, a report names a text file with no `./` before its path.
+  A named file that a rule of texts reads is checked; any other file that
+  is not a Gleam module gets a diagnostic that says so.
 - `Imports.NoPathDependency` (`no_path_dependencies()`),
   `Imports.NoGitDependency` (`no_git_dependencies()`) and
   `Imports.AllowedDependencies` (`allowed_dependencies(names)`): a

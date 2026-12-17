@@ -939,5 +939,641 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the problems of the rule")
       }),
     ]),
+    group("correct Markdown in each form of CommonMark", [
+      it("passes a README whose sections are underlined headings", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "What is Shop?\n-------------\n\nFeatures\n--------\n\nInstallation\n---\n\n## License\n",
+          )
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            readme_sections([
+              "What is *?",
+              "Features",
+              "Installation",
+              "License",
+            ]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("passes a release note whose section is underlined with dashes", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "releases/v1.md",
+            source: "# v1\n\nKey Highlights\n---\n\ntext\n",
+          )
+
+        // Act
+        let problems =
+          run_rule(sample, release_note_sections(["Key Highlights"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("does not read a line of dashes after a blank line as a heading", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "## What is Shop?\n## Features\n## Installation\n## License\n\nTrial\n\n---\n",
+          )
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            readme_extra_sections([
+              "What is *?",
+              "Features",
+              "Installation",
+              "License",
+            ]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it(
+        "does not read a line of equal signs in a list as a heading of the README",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "README.md",
+              source: "## What is Shop?\n## Features\n## Installation\n## License\n\n- Extra\n===\n",
+            )
+
+          // Act
+          let problems =
+            run_rule(
+              sample,
+              readme_extra_sections([
+                "What is *?",
+                "Features",
+                "Installation",
+                "License",
+              ]),
+            )
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([])
+          |> or_fail_with("Expected the problems of the rule")
+        },
+      ),
+      it("passes a section whose heading has a badge", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "## What is Shop?\n## Features\n## Installation\n## License <a href=\"x\"><img alt=\"t\" src=\"y\"></a>\n",
+          )
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            readme_sections([
+              "What is *?",
+              "Features",
+              "Installation",
+              "License",
+            ]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("does not report a heading with a badge as an extra section", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "## What is Shop?\n## Features\n## Installation\n## License <a href=\"x\"><img alt=\"t\" src=\"y\"></a>\n",
+          )
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            readme_extra_sections([
+              "What is *?",
+              "Features",
+              "Installation",
+              "License",
+            ]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("passes a section whose heading has emphasis and code", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "## What is **Shop**?\n## `Features`\n## _Installation_\n## License ![badge](b.svg)\n",
+          )
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            readme_sections([
+              "What is *?",
+              "Features",
+              "Installation",
+              "License",
+            ]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reads no link inside a pre block", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "<pre>\n## in html\n[h](nope10.md)\n</pre>\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, link_target())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reads no heading inside a pre block", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "## What is Shop?\n## Features\n## Installation\n## License\n\n<pre>\n## in html\n</pre>\n",
+          )
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            readme_extra_sections([
+              "What is *?",
+              "Features",
+              "Installation",
+              "License",
+            ]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reads no link in a details block before its blank line", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "<details>\n[y](gone10.md)\n</details>\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, link_target())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reads a link in a details block after its blank line", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "<details>\n\n[y](gone10.md)\n\n</details>\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, link_target())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "[y](gone10.md)",
+            message: "gone10.md is not a file of the package: correct the link, or add the file",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reads a link after the end of a pre block on its line", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "<pre>\nx\n</pre>\n[y](gone.md)\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, link_target())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "[y](gone.md)",
+            message: "gone.md is not a file of the package: correct the link, or add the file",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reads no link in a fence in a quote", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "> ```sh\n> [z](nope8.md)\n> ```\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, link_target())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("passes a guide whose gleam block is in a quote", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/q.md",
+            source: "# Q\n\n> ```gleam\n> pub fn a() { 1 }\n> ```\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_example(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reports a fence in a quote that names no language", fn() {
+        // Arrange
+        let sample =
+          create_sample(path: "README.md", source: "> ```\n> x\n> ```\n")
+
+        // Act
+        let problems = run_rule(sample, fence_language())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "> ```\n> x",
+            message: "this code fence names no language: write it after the opening fence, such as gleam, or text illustration for a drawing",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it(
+        "passes a guide whose gleam block is in an ordered list at four spaces",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "docs/guides/h.md",
+              source: "# H\n\n10. step\n\n    ```gleam\n    pub fn a() { 1 }\n    ```\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, guide_example(["docs/guides/*.md"]))
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([])
+          |> or_fail_with("Expected the problems of the rule")
+        },
+      ),
+      it("passes a guide whose gleam block is in a bullet list", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/g.md",
+            source: "# G\n\n- step\n\n  ```gleam\n  pub fn a() { 1 }\n  ```\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_example(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reports a fence in a list item that names no language", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "- step\n\n  ```\n  x\n  ```\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, fence_language())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "  ```\n  x",
+            message: "this code fence names no language: write it after the opening fence, such as gleam, or text illustration for a drawing",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reads no link in a fence in a list item", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "- step\n\n  ```sh\n  [x](nope6.md)\n  ```\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, link_target())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reads no link in indented code in a list item", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "- step\n\n      [y](nope7.md)\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, link_target())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("passes a guide with a reference link to its heading", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/w.md",
+            source: "# W\n\n[Overview][o]\n\n```gleam\n```\n\n[o]: #w\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_contents(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("passes a guide with an HTML link to its heading", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/p.md",
+            source: "# P\n<a href=\"#p\">P</a>\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_contents(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("passes a guide with a link to its heading over two lines", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/m.md",
+            source: "# M\n\n[the\nlist](#m)\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_contents(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reports a guide whose only heading link is in a code span", fn() {
+        // Arrange
+        let sample =
+          create_sample(path: "docs/guides/c.md", source: "# C\n\n`[x](#c)`\n")
+
+        // Act
+        let problems = run_rule(sample, guide_contents(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_file_problem(
+            path: "docs/guides/c.md",
+            message: "this guide has no link to one of its own headings: add a list of contents with links to its sections",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reads no link in a comment that starts in the middle of a line", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "text <!-- a\n[z](gone9.md)\n-->\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, link_target())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reads a link after a comment that ends in the middle of a line", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "text <!-- a\nb --> [z](gone9.md)\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, link_target())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "b --> [z](gone9.md)",
+            message: "gone9.md is not a file of the package: correct the link, or add the file",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("passes a guide whose block names Gleam with a capital letter", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "docs/guides/p.md",
+            source: "# P\n\n```Gleam\npub fn a() { 1 }\n```\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, guide_example(["docs/guides/*.md"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it(
+        "reports a reference link to a file that the package does not have",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "README.md",
+              source: "Read [the guide][g].\n\n[g]: docs/guide.md\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, link_target())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "Read [the guide][g].",
+              message: "docs/guide.md is not a file of the package: correct the link, or add the file",
+            ),
+          ])
+          |> or_fail_with("Expected the problems of the rule")
+        },
+      ),
+      it("reports the line where a link over two lines starts", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "Intro.\nRead [the\nguide](docs/guide.md).\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, link_target())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "Read [the\nguide]",
+            message: "docs/guide.md is not a file of the package: correct the link, or add the file",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("reads no link from a reference with no definition", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "Read [the guide][nothing].\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, link_target())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+      it("does not check the target of an HTML link", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "README.md",
+            source: "<a href=\"docs/x.md\">x</a>\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, link_target())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the problems of the rule")
+      }),
+    ]),
   ])
 }

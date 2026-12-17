@@ -216,7 +216,7 @@ fn create_missing_finding(path: String) -> Finding {
 
 ### Read Markdown
 
-`parse_markdown` of `dream_quality/markdown` gives the blocks of a Markdown text with their lines: each `Heading`, `Fence`, `Comment` and other `TextLine`. A heading or a comment inside a fence is code of the fence. The reader does not know a heading that is underlined with `===`, or a fence inside a list or a quote. The tool has no reader for TOML or YAML: a rule package that needs one adds it as its own dependency.
+`parse_markdown` of `dream_quality/markdown` gives the blocks of a Markdown text with their lines: each `Heading`, `Fence`, `Comment`, `Paragraph`, `Definition` and `OtherBlock`. It follows the block rules of CommonMark, with quotes, list items, underlined headings and HTML blocks. A heading or a comment inside a fence, indented code or an HTML block is not a block. `get_block_links` gives the links of the headings and paragraphs with their lines, and `get_plain_text` gives the text of a heading as a reader sees it. The tool has no reader for TOML or YAML: a rule package that needs one adds it as its own dependency.
 
 A rule with a list setting uses a `TextsSetting`. A team gives its own list with `set_texts`.
 

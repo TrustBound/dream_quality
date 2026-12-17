@@ -78,7 +78,7 @@ import gleam/string.{
   compare, concat, drop_start, ends_with, join, length, starts_with,
   to_graphemes,
 }
-import simplifile.{type FileError, read_bits}
+import simplifile.{type FileError, is_file, read_bits}
 
 /// One run's result: the process exit code and the output to print.
 pub type CliOutcome {
@@ -856,6 +856,28 @@ fn get_moved_outcomes(
   )
 }
 
+/// A file that the paths name, that is not a Gleam module, and that no
+/// rule of the run reads as text.
+fn is_unread_target(
+  target: String,
+  run run: PackageRun,
+  shown shown: List(String),
+) -> Bool {
+  case ends_with(target, ".gleam"), is_file(target) {
+    False, Ok(True) ->
+      !list.contains(shown, get_repo_relative_path(run.root, target))
+    _, _ -> False
+  }
+}
+
+fn create_unread_target_diagnostic(target: String) -> Diagnostic {
+  Diagnostic(
+    path: target,
+    place: None,
+    message: "not a Gleam file, and no rule of the run reads it as text",
+  )
+}
+
 /// The target relative to the root `from`, under the root `to`. The run
 /// checks only targets in its package.
 fn move_target(target: String, from from: String, to to: String) -> String {
@@ -878,6 +900,16 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
     |> filter(is_in_package(_, run))
   let unchecked = get_unchecked_files(run, walked, checked)
   let texts = get_text_files(run, resolved)
+  let expansion =
+    Expansion(
+      ..expansion,
+      diagnostics: append(
+        expansion.diagnostics,
+        resolved
+          |> filter(is_unread_target(_, run:, shown: texts.shown))
+          |> list.map(create_unread_target_diagnostic),
+      ),
+    )
   let read =
     flatten([
       list.map(checked, create_checked_file(_, run)),
@@ -1249,8 +1281,9 @@ fn get_target_paths(run: PackageRun, cli_paths: List(String)) -> List(String) {
   }
 }
 
+/// The path under the root, with no `./` before it, as the docs show it.
 fn join_to_root(root: String, path: String) -> String {
-  root <> "/" <> path
+  get_canonical_path(root <> "/" <> path)
 }
 
 /// Every Gleam file under the package root, when a path pattern must be
@@ -1682,7 +1715,15 @@ fn is_text_skipped(
   !shown || rule_files.is_skipped(rule, path)
 }
 
+/// Each relative path is under the root `.`.
 fn is_under(path: String, target: String) -> Bool {
+  case target {
+    "." -> !starts_with(path, "/")
+    _ -> is_within(path, target)
+  }
+}
+
+fn is_within(path: String, target: String) -> Bool {
   path == target || starts_with(path, target <> "/")
 }
 

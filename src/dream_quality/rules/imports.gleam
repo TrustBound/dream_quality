@@ -8,6 +8,7 @@ import dream_quality.{
   type TextsSetting, OnTexts, create_rule, create_text_finding,
   create_texts_setting, get_text, get_text_files, get_texts, set_texts,
 }
+import dream_quality/internal/syntax/toml_strings.{get_string_lines}
 import gleam/dict.{type Dict, keys}
 import gleam/int.{to_string}
 import gleam/list.{
@@ -608,17 +609,20 @@ fn is_not_empty(text: String) -> Bool {
 /// `key = ...` under the header of the table, or the header
 /// `[table.key]`. When the file writes the key in another way, such as in
 /// an inline table, the line of the first header of the tables, and else
-/// line 1.
+/// line 1. A line that starts inside a multi-line string is text of the
+/// string, so it is never a key or a header.
 fn find_key_line(
   text: String,
   tables tables: List(String),
   key key: String,
 ) -> Int {
+  let strings = get_string_lines(text)
   let lines =
     split(text, "\n")
+    |> index_map(create_numbered_line)
+    |> filter(is_outside_strings(_, strings))
     |> map_fold("", get_line_table)
     |> pair_second
-    |> index_map(create_config_line)
   lines
   |> find(is_key_line(_, tables:, key:))
   |> or(find(lines, is_table_header(_, tables)))
@@ -626,9 +630,16 @@ fn find_key_line(
   |> unwrap(1)
 }
 
-fn pair_second(
-  pair: #(String, List(#(String, String))),
-) -> List(#(String, String)) {
+/// A line with its number, counted from 1.
+fn create_numbered_line(text: String, index: Int) -> #(String, Int) {
+  #(text, index + 1)
+}
+
+fn is_outside_strings(line: #(String, Int), strings: List(Int)) -> Bool {
+  !contains(strings, line.1)
+}
+
+fn pair_second(pair: #(String, List(ConfigLine))) -> List(ConfigLine) {
   pair.1
 }
 
@@ -636,12 +647,12 @@ fn pair_second(
 /// is in the table that it opens.
 fn get_line_table(
   current: String,
-  line: String,
-) -> #(String, #(String, String)) {
-  let text = trim(line)
+  line: #(String, Int),
+) -> #(String, ConfigLine) {
+  let text = trim(line.0)
   case get_header(text) {
-    Ok(table) -> #(table, #(table, text))
-    Error(Nil) -> #(current, #(current, text))
+    Ok(table) -> #(table, ConfigLine(table:, text:, number: line.1))
+    Error(Nil) -> #(current, ConfigLine(table: current, text:, number: line.1))
   }
 }
 
@@ -650,10 +661,6 @@ fn get_header(text: String) -> Result(String, Nil) {
     True, True -> Ok(text |> drop_start(1) |> drop_end(1) |> trim)
     _, _ -> Error(Nil)
   }
-}
-
-fn create_config_line(line: #(String, String), index: Int) -> ConfigLine {
-  ConfigLine(table: line.0, text: line.1, number: index + 1)
 }
 
 fn is_key_line(

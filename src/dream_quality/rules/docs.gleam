@@ -20,8 +20,8 @@ import dream_quality/internal/syntax/comments.{
   get_doc_comment, has_module_comment,
 }
 import dream_quality/markdown.{
-  type Block, type Link, Fence, Heading, ImageLink, TextLine, TextLink,
-  parse_links, parse_markdown,
+  type Block, type Link, Fence, Heading, HtmlLink, ImageLink, TextLink,
+  get_block_links, get_plain_text, parse_markdown,
 }
 import glance.{
   type Constant, type CustomType, type Definition, type Function, type Module,
@@ -1084,7 +1084,7 @@ fn get_sections(file: TextFile) -> List(#(String, Int)) {
 
 fn get_section(block: Block) -> Result(#(String, Int), Nil) {
   case block {
-    Heading(level: 2, text:, line:) -> Ok(#(text, line))
+    Heading(level: 2, text:, line:) -> Ok(#(get_plain_text(text), line))
     _ -> Error(Nil)
   }
 }
@@ -1283,7 +1283,7 @@ fn create_link_text_finding(
   case link.0 {
     TextLink(text:, ..) ->
       check_link_text(trim(text), line: link.1, file:, banned:)
-    ImageLink(..) -> Error(Nil)
+    ImageLink(..) | HtmlLink(..) -> Error(Nil)
   }
 }
 
@@ -1306,31 +1306,11 @@ fn check_link_text(
   }
 }
 
-/// Each link of the file with its line: the links of each heading and
-/// each line of text. A line with an indent of four or more can be code,
-/// so it gives no link.
+/// Each link of the headings and paragraphs of the file, with its line.
 fn get_file_links(file: TextFile) -> List(#(Link, Int)) {
   get_text(file)
   |> parse_markdown
-  |> flat_map(get_block_links)
-}
-
-fn get_block_links(block: Block) -> List(#(Link, Int)) {
-  case block {
-    Heading(text:, line:, ..) -> pair_links(text, line)
-    TextLine(text: "    " <> _, ..) | TextLine(text: "\t" <> _, ..) -> []
-    TextLine(text:, line:) -> pair_links(text, line)
-    _ -> []
-  }
-}
-
-fn pair_links(text: String, line: Int) -> List(#(Link, Int)) {
-  parse_links(text)
-  |> list.map(pair_line(_, line))
-}
-
-fn pair_line(link: Link, line: Int) -> #(Link, Int) {
-  #(link, line)
+  |> get_block_links
 }
 
 fn find_missing_targets(texts: Texts, _settings: Settings) -> List(Finding) {
@@ -1353,7 +1333,8 @@ fn check_link_target(
   folder folder: List(String),
   paths paths: List(String),
 ) -> Result(Finding, Nil) {
-  use path <- try(get_local_target(get_link_target(link.0), folder:))
+  use target <- try(get_markdown_target(link.0))
+  use path <- try(get_local_target(target, folder:))
   case is_package_path(path, paths) {
     True -> Error(Nil)
     False ->
@@ -1368,8 +1349,16 @@ fn check_link_target(
 
 fn get_link_target(link: Link) -> String {
   case link {
-    TextLink(target:, ..) -> target
-    ImageLink(target:, ..) -> target
+    TextLink(target:, ..) | ImageLink(target:, ..) | HtmlLink(target:) -> target
+  }
+}
+
+/// The target of a Markdown link. The rule does not check the targets of
+/// HTML links.
+fn get_markdown_target(link: Link) -> Result(String, Nil) {
+  case link {
+    TextLink(target:, ..) | ImageLink(target:, ..) -> Ok(target)
+    HtmlLink(..) -> Error(Nil)
   }
 }
 
@@ -1460,7 +1449,7 @@ fn has_no_example(file: TextFile) -> Bool {
 
 fn is_gleam_fence(block: Block) -> Bool {
   case block {
-    Fence(language: "gleam", ..) -> True
+    Fence(language:, ..) -> lowercase(language) == "gleam"
     _ -> False
   }
 }

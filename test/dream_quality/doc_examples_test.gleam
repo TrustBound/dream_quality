@@ -740,7 +740,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reads the targets of the links of a line", fn() {
         // Arrange
-        let expected = ["logo.png", "docs/guides/start.md"]
+        let expected = ["logo.png", "docs/guides/start.md", "#install"]
 
         // Act
         let targets = get_example_targets()
@@ -749,7 +749,7 @@ pub fn tests() -> TestSuite {
         targets
         |> should
         |> be_equal(expected)
-        |> or_fail_with("Expected the image and the guide")
+        |> or_fail_with("Expected the image, the guide and the heading")
       }),
       it("finds the fence of a guide that names no language", fn() {
         // Arrange

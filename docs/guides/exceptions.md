@@ -100,7 +100,7 @@ A rule that reads texts can have exceptions in the text too, with the comment fo
 - A line exception covers the next line that is not blank and not a comment.
 - A section exception covers the section of the heading above it, down to the next heading of the same level or a higher one. With no heading above it, `Exceptions.Unused` reports it.
 - In Markdown, a comment counts only when it starts a line and is not inside a code fence. So an example of an exception in a fence is not an exception.
-- A `#` comment counts only when `#` is the first character of the line. A `#` later in the line can be in a string.
+- A `#` comment counts only when `#` is the first character of the line. A `#` later in the line can be in a string. In TOML, a line inside a multi-line string, with `"""` or `'''`, is text of the string, so a `#` at its start is not a comment. In a shell here-document, a line that starts with `#` still counts as a comment, so do not start such a line with `# nolint`.
 - A problem about a whole file, such as a missing section, has no line. Only a file exception covers it.
 - Other files, such as JSON and `LICENSE`, have no exception in the file. Give it in the standards, as the next part shows.
 
