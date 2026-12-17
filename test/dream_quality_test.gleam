@@ -38,6 +38,7 @@ import dream_quality/rule_package_test
 import dream_quality/rules/checklist_test as checklist_rules_test
 import dream_quality/rules/code_test
 import dream_quality/rules/docs_test
+import dream_quality/rules/erlang_test
 import dream_quality/rules/exceptions_test
 import dream_quality/rules/imports_test
 import dream_quality/rules/markdown_rules_test
@@ -83,6 +84,7 @@ pub fn main() {
     tests_test.tests(),
     modules_test.tests(),
     docs_test.tests(),
+    erlang_test.tests(),
     names_test.tests(),
     code_test.tests(),
     discovery_test.tests(),
