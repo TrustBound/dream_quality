@@ -1,0 +1,6 @@
+import dream_quality.{type RuleProblem, no_nested_case, validate_rules}
+
+/// Checks two copies of one rule that have the same name.
+pub fn check_twin_rules() -> Result(Nil, List(RuleProblem)) {
+  validate_rules([no_nested_case(max_depth: 1), no_nested_case(max_depth: 2)])
+}

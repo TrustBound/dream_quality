@@ -18,8 +18,31 @@ pub opaque type Standards {
   )
 }
 
-/// A run of the rules over the whole package, with no excluded files, where
-/// only an error fails the run.
+/// Makes the standards of a run from its rules.
+///
+/// Returns standards that lint the whole package, exclude no file, and fail
+/// only on an offense at error severity.
+///
+/// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{default_rules, few_parameters, no_nested_case}
+/// import dream_quality/standards.{
+///   type Standards, add_rule, create_standards, set_exclude, set_paths, set_rule,
+///   set_warn_fails,
+/// }
+///
+/// /// Standards that allow one `case` inside another, add the parameter rule,
+/// /// lint only `src`, leave out the fixtures, and fail on a warning.
+/// pub fn get_strict_standards() -> Standards {
+///   create_standards(default_rules())
+///   |> set_rule(no_nested_case(max_depth: 2))
+///   |> add_rule(few_parameters(max_unlabelled: 2))
+///   |> set_paths(["src"])
+///   |> set_exclude(["test/fixtures/**"])
+///   |> set_warn_fails(True)
+/// }
+/// ```
 pub fn create_standards(rules: List(Rule)) -> Standards {
   Standards(
     rules: rules,
@@ -30,18 +53,63 @@ pub fn create_standards(rules: List(Rule)) -> Standards {
   )
 }
 
-/// Adds the rule at the end of the run's rules, and keeps every rule that
-/// is there. Use it for a new rule and for each copy of a rule. A copy
-/// needs a name of its own from `set_name`: two rules with one name stop
-/// the run with exit code 2.
+/// Adds the rule at the end of the rules of the run, and keeps every rule
+/// that is there.
+///
+/// Returns the standards with the new rule. Use it for a new rule and for
+/// each copy of a rule. A copy needs a name of its own from `set_name`: two
+/// rules with one name stop the run with exit code 2.
+///
+/// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{default_rules, few_parameters, no_nested_case}
+/// import dream_quality/standards.{
+///   type Standards, add_rule, create_standards, set_exclude, set_paths, set_rule,
+///   set_warn_fails,
+/// }
+///
+/// /// Standards that allow one `case` inside another, add the parameter rule,
+/// /// lint only `src`, leave out the fixtures, and fail on a warning.
+/// pub fn get_strict_standards() -> Standards {
+///   create_standards(default_rules())
+///   |> set_rule(no_nested_case(max_depth: 2))
+///   |> add_rule(few_parameters(max_unlabelled: 2))
+///   |> set_paths(["src"])
+///   |> set_exclude(["test/fixtures/**"])
+///   |> set_warn_fails(True)
+/// }
+/// ```
 pub fn add_rule(standards: Standards, rule: Rule) -> Standards {
   Standards(..standards, rules: list.append(standards.rules, [rule]))
 }
 
-/// Replaces the run's rule that has the same name, in its place. Use it to
-/// change a rule of `default_rules()`. When the run has no rule with that
-/// name, the rule is not added: the run stops with exit code 2 and says to
-/// use `add_rule`.
+/// Replaces the rule of the run that has the same name, in its place.
+///
+/// Returns the standards with the rule replaced. Use it to change a rule of
+/// `default_rules()`. When the run has no rule with that name, the rule is
+/// not added: the run stops with exit code 2, and says to use `add_rule`.
+///
+/// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{default_rules, few_parameters, no_nested_case}
+/// import dream_quality/standards.{
+///   type Standards, add_rule, create_standards, set_exclude, set_paths, set_rule,
+///   set_warn_fails,
+/// }
+///
+/// /// Standards that allow one `case` inside another, add the parameter rule,
+/// /// lint only `src`, leave out the fixtures, and fail on a warning.
+/// pub fn get_strict_standards() -> Standards {
+///   create_standards(default_rules())
+///   |> set_rule(no_nested_case(max_depth: 2))
+///   |> add_rule(few_parameters(max_unlabelled: 2))
+///   |> set_paths(["src"])
+///   |> set_exclude(["test/fixtures/**"])
+///   |> set_warn_fails(True)
+/// }
+/// ```
 pub fn set_rule(standards: Standards, rule: Rule) -> Standards {
   let name = dream_quality.get_name(rule)
   case list.any(standards.rules, has_name(_, name)) {
@@ -73,9 +141,25 @@ fn replace_rule_of_name(
   }
 }
 
-/// Checks the run's rules before the run reads a file: `Ok(Nil)`, or every
-/// problem. A `set_rule` that found nothing to replace comes first, then
+/// Checks the rules of the run before the run reads a file.
+///
+/// Returns `Ok(Nil)` when the rules can run. Otherwise returns `Error` with
+/// every problem: first each `set_rule` that found no rule to replace, then
 /// the problems of `validate_rules`.
+///
+/// ### Find a rule that is not there to replace <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type RuleProblem, few_parameters, no_nested_case}
+/// import dream_quality/standards.{create_standards, set_rule, validate_standards}
+///
+/// /// Checks standards that replace a rule that they do not have.
+/// pub fn check_missing_rule() -> Result(Nil, List(RuleProblem)) {
+///   create_standards([no_nested_case(max_depth: 1)])
+///   |> set_rule(few_parameters(max_unlabelled: 2))
+///   |> validate_standards
+/// }
+/// ```
 pub fn validate_standards(
   standards: Standards,
 ) -> Result(Nil, List(RuleProblem)) {
@@ -86,41 +170,212 @@ pub fn validate_standards(
   }
 }
 
-/// Sets the folders and files to lint when the command line names no
-/// paths, relative to the package root. Command line paths replace them.
+/// Sets the folders and files to lint when the command line names no paths.
+///
+/// Returns the standards with the new paths, relative to the package root.
+/// Paths on the command line replace them.
+///
+/// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{default_rules, few_parameters, no_nested_case}
+/// import dream_quality/standards.{
+///   type Standards, add_rule, create_standards, set_exclude, set_paths, set_rule,
+///   set_warn_fails,
+/// }
+///
+/// /// Standards that allow one `case` inside another, add the parameter rule,
+/// /// lint only `src`, leave out the fixtures, and fail on a warning.
+/// pub fn get_strict_standards() -> Standards {
+///   create_standards(default_rules())
+///   |> set_rule(no_nested_case(max_depth: 2))
+///   |> add_rule(few_parameters(max_unlabelled: 2))
+///   |> set_paths(["src"])
+///   |> set_exclude(["test/fixtures/**"])
+///   |> set_warn_fails(True)
+/// }
+/// ```
 pub fn set_paths(standards: Standards, paths: List(String)) -> Standards {
   Standards(..standards, paths: paths)
 }
 
-/// Sets the path patterns of the files that are not part of the package,
-/// relative to the package root: no rule reads them, not even a rule with
-/// the scope `AllFiles`. Use it for files such as fixtures that do not
-/// parse. A run reports a pattern that matches no file, with exit code 2.
+/// Sets the files that are not part of the package, as path patterns
+/// relative to the package root.
+///
+/// Returns the standards with the new patterns. No rule reads these files,
+/// also not a rule with the scope `AllFiles`. Use it for files such as
+/// fixtures that do not parse. A run reports a pattern that matches no file,
+/// with exit code 2.
+///
+/// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{default_rules, few_parameters, no_nested_case}
+/// import dream_quality/standards.{
+///   type Standards, add_rule, create_standards, set_exclude, set_paths, set_rule,
+///   set_warn_fails,
+/// }
+///
+/// /// Standards that allow one `case` inside another, add the parameter rule,
+/// /// lint only `src`, leave out the fixtures, and fail on a warning.
+/// pub fn get_strict_standards() -> Standards {
+///   create_standards(default_rules())
+///   |> set_rule(no_nested_case(max_depth: 2))
+///   |> add_rule(few_parameters(max_unlabelled: 2))
+///   |> set_paths(["src"])
+///   |> set_exclude(["test/fixtures/**"])
+///   |> set_warn_fails(True)
+/// }
+/// ```
 pub fn set_exclude(standards: Standards, patterns: List(String)) -> Standards {
   Standards(..standards, exclude: patterns)
 }
 
-/// Sets whether a warning fails the run with exit code 1.
+/// Sets whether a warning fails the run.
+///
+/// Returns the standards with the new value. With `True`, a warning gives
+/// exit code 1.
+///
+/// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{default_rules, few_parameters, no_nested_case}
+/// import dream_quality/standards.{
+///   type Standards, add_rule, create_standards, set_exclude, set_paths, set_rule,
+///   set_warn_fails,
+/// }
+///
+/// /// Standards that allow one `case` inside another, add the parameter rule,
+/// /// lint only `src`, leave out the fixtures, and fail on a warning.
+/// pub fn get_strict_standards() -> Standards {
+///   create_standards(default_rules())
+///   |> set_rule(no_nested_case(max_depth: 2))
+///   |> add_rule(few_parameters(max_unlabelled: 2))
+///   |> set_paths(["src"])
+///   |> set_exclude(["test/fixtures/**"])
+///   |> set_warn_fails(True)
+/// }
+/// ```
 pub fn set_warn_fails(standards: Standards, warn_fails: Bool) -> Standards {
   Standards(..standards, warn_fails: warn_fails)
 }
 
-/// The rules of the run.
+/// Gets the rules of the run.
+///
+/// Returns the rules in the order of the run.
+///
+/// ### Read back the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/standards.{
+///   type Standards, get_exclude, get_paths, get_rules, get_warn_fails,
+/// }
+/// import gleam/list
+///
+/// /// Reads back the settings of a run: the rule names, the paths, the
+/// /// excluded files, and whether a warning fails the run.
+/// pub fn get_standards_settings(
+///   standards: Standards,
+/// ) -> #(List(String), List(String), List(String), Bool) {
+///   #(
+///     list.map(get_rules(standards), get_name),
+///     get_paths(standards),
+///     get_exclude(standards),
+///     get_warn_fails(standards),
+///   )
+/// }
+/// ```
 pub fn get_rules(standards: Standards) -> List(Rule) {
   standards.rules
 }
 
-/// The paths to lint when the command line names none.
+/// Gets the paths to lint when the command line names none.
+///
+/// Returns `["."]`, the whole package, unless `set_paths` changed them.
+///
+/// ### Read back the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/standards.{
+///   type Standards, get_exclude, get_paths, get_rules, get_warn_fails,
+/// }
+/// import gleam/list
+///
+/// /// Reads back the settings of a run: the rule names, the paths, the
+/// /// excluded files, and whether a warning fails the run.
+/// pub fn get_standards_settings(
+///   standards: Standards,
+/// ) -> #(List(String), List(String), List(String), Bool) {
+///   #(
+///     list.map(get_rules(standards), get_name),
+///     get_paths(standards),
+///     get_exclude(standards),
+///     get_warn_fails(standards),
+///   )
+/// }
+/// ```
 pub fn get_paths(standards: Standards) -> List(String) {
   standards.paths
 }
 
-/// The path patterns of the files that are not part of the package.
+/// Gets the path patterns of the files that are not part of the package.
+///
+/// Returns an empty list, unless `set_exclude` changed it.
+///
+/// ### Read back the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/standards.{
+///   type Standards, get_exclude, get_paths, get_rules, get_warn_fails,
+/// }
+/// import gleam/list
+///
+/// /// Reads back the settings of a run: the rule names, the paths, the
+/// /// excluded files, and whether a warning fails the run.
+/// pub fn get_standards_settings(
+///   standards: Standards,
+/// ) -> #(List(String), List(String), List(String), Bool) {
+///   #(
+///     list.map(get_rules(standards), get_name),
+///     get_paths(standards),
+///     get_exclude(standards),
+///     get_warn_fails(standards),
+///   )
+/// }
+/// ```
 pub fn get_exclude(standards: Standards) -> List(String) {
   standards.exclude
 }
 
-/// Whether a warning fails the run.
+/// Gets whether a warning fails the run.
+///
+/// Returns `False`, unless `set_warn_fails` changed it.
+///
+/// ### Read back the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{get_name}
+/// import dream_quality/standards.{
+///   type Standards, get_exclude, get_paths, get_rules, get_warn_fails,
+/// }
+/// import gleam/list
+///
+/// /// Reads back the settings of a run: the rule names, the paths, the
+/// /// excluded files, and whether a warning fails the run.
+/// pub fn get_standards_settings(
+///   standards: Standards,
+/// ) -> #(List(String), List(String), List(String), Bool) {
+///   #(
+///     list.map(get_rules(standards), get_name),
+///     get_paths(standards),
+///     get_exclude(standards),
+///     get_warn_fails(standards),
+///   )
+/// }
+/// ```
 pub fn get_warn_fails(standards: Standards) -> Bool {
   standards.warn_fails
 }

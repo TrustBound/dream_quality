@@ -1,13 +1,13 @@
-//// The command edge: arguments in, output and exit code out. The CLI is
-//// pure logic over the engine and the run's standards. The effectful parts live at
-//// the main entrypoint: reading the argument list and halting the process
-//// with the code decided here.
+//// The command line: arguments in, output and an exit code out. The
+//// functions here are pure, except `run_command`, which reads the
+//// arguments, prints the output and halts with the exit code of the run.
 ////
-//// The exit code is the tool's policy, not the error taxonomy's: 0 means
-//// clean, 1 means offenses, 2 means config, I/O or parse failure. A parse
-//// failure is a diagnostic carrying the path, and the run continues over
-//// the other files. The console is the system boundary, so this module is
-//// where a typed error becomes text.
+//// The exit code is 0 for no offense, 1 for an offense that fails the run,
+//// and 2 for a diagnostic: a problem of the rules, a file that cannot be
+//// read, or a file that does not parse. A file that does not parse is a
+//// diagnostic with its path, and the run goes on over the other files. The
+//// console is the edge of the system, so this module turns typed errors
+//// into text.
 
 import dream_errors.{type Error as DreamError, cause, message}
 import dream_quality.{
@@ -42,7 +42,14 @@ pub const json_schema_version = 3
 
 /// One run's result: the process exit code and the output to print.
 pub type CliOutcome {
-  CliOutcome(exit_code: Int, output: String)
+  /// The outcome of one run.
+  CliOutcome(
+    /// 0 for no offense, 1 for an offense that fails the run, and 2 for a
+    /// diagnostic.
+    exit_code: Int,
+    /// The text that the command prints.
+    output: String,
+  )
 }
 
 /// A diagnostic: something went wrong outside the rules, with the path it
@@ -97,29 +104,67 @@ type LintRun {
 /// control, not source.
 const skipped_directories = ["build", "ebin", "gen", "_build", ".git", "deps"]
 
-/// Runs the tool with the default rules over the arguments. `--json`
-/// switches the output to the JSON form and `--help` (or `-h`) prints the
-/// usage; `--` ends the flags, everything after it is a path. Without the
-/// separator, the flags are the tool's own and every other argument is a
-/// path.
+/// Runs the command line with the default rules over the arguments.
+///
+/// Returns a `CliOutcome` with the exit code and the output, and prints
+/// nothing. `--json` gives the JSON form, and `--help` or `-h` gives the
+/// usage. `--` ends the flags, and each argument after it is a path. Without
+/// `--`, the flags are the tool's own and every other argument is a path.
+///
+/// ### Read the rule of each offense <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/read_json.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/cli
+/// import gleam/dynamic/decode
+/// import gleam/json
+///
+/// /// Runs the command line with `--json` and reads the rule of each offense
+/// /// from the JSON form.
+/// pub fn get_offense_rules(
+///   path: String,
+/// ) -> Result(List(String), json.DecodeError) {
+///   let outcome = cli.run(["--json", path])
+///   let rule = decode.at(["rule"], decode.string)
+///   json.parse(outcome.output, decode.at(["offenses"], decode.list(rule)))
+/// }
+/// ```
 pub fn run(arguments: List(String)) -> CliOutcome {
   run_with(arguments, standards.create_standards(default_rules()))
 }
 
-/// Runs the tool over the arguments with the rules and the settings of
-/// `standards`. The built-in command is `run` with the default rules; a
-/// package's own rules run the same way, with the same output, checks and
-/// exit codes.
+/// Runs the command line over the arguments with the rules and the settings
+/// of `standards`.
 ///
-/// Before it reads any file, the run checks the rules: two rules with the
-/// same name, a setting out of range, or a scope that the rule does not
-/// allow is a diagnostic with exit code 2. A path pattern that matches no
-/// file of the package is a diagnostic too. When a rule with the scope
-/// `AllFiles` is on, the run reads every Gleam file of the package that the
-/// run's `exclude` does not cover, so the rule sees the whole package. The
-/// paths of the run choose only which files report offenses. A file of the
-/// package that cannot be read or parsed is a diagnostic, and the `AllFiles`
-/// rules do not run.
+/// Returns a `CliOutcome` with the exit code and the output, and prints
+/// nothing. `run` is this function with the default rules. A package's own
+/// rules run the same way, with the same output, checks and exit codes.
+///
+/// Before it reads a file, the run checks the rules. Two rules with the same
+/// name, a setting out of range, or a scope that the rule does not allow is
+/// a diagnostic with exit code 2. A path pattern that matches no file of the
+/// package is a diagnostic too. When a rule with the scope `AllFiles` is on,
+/// the run reads every Gleam file of the package that the `exclude` of the
+/// run does not cover, so the rule sees the whole package. The paths of the
+/// run choose only which files report offenses. A file of the package that
+/// cannot be read or parsed is a diagnostic, and the `AllFiles` rules do not
+/// run.
+///
+/// ### Run your own standards in a test <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/run_src.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{default_rules, few_parameters}
+/// import dream_quality/cli.{type CliOutcome}
+/// import dream_quality/standards.{add_rule, create_standards}
+///
+/// /// Runs the default rules and the parameter rule over `src`, as a test of
+/// /// a package's own command can.
+/// pub fn run_src() -> CliOutcome {
+///   let standards =
+///     create_standards(default_rules())
+///     |> add_rule(few_parameters(max_unlabelled: 2))
+///   cli.run_with(["src"], standards)
+/// }
+/// ```
 pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
   let rules = standards.get_rules(standards)
   case parse_arguments(arguments) {
@@ -132,10 +177,49 @@ pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
   }
 }
 
-/// The whole command with the rules and the settings of `standards`: it
-/// reads the plain arguments, runs `run_with`, prints the output, and halts
-/// with the exit code. A package with rules of its own calls it from its own
-/// `main`. `gleam run -m dream_quality` is this with the default rules.
+/// Runs the whole command with the rules and the settings of `standards`.
+///
+/// Returns nothing. It reads the plain arguments, runs `run_with`, prints
+/// the output, and halts with the exit code. A package with rules of its own
+/// calls it from its own `main`. `gleam run -m dream_quality` is this
+/// function with the default rules.
+///
+/// ### Your own command <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/team_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   default_rules, few_parameters, no_module_prefix, set_severity,
+/// }
+/// import dream_quality/cli.{type CliOutcome}
+/// import dream_quality/severity.{Warn}
+/// import dream_quality/standards.{
+///   type Standards, add_rule, create_standards, set_exclude, set_rule,
+/// }
+/// import snippets/all_files_rule.{tested_module}
+///
+/// /// The package's own command: `gleam run -m team_standards`. It runs the
+/// /// team's standards, prints the report, and exits with the code of the run.
+/// pub fn main() -> Nil {
+///   cli.run_command(get_team_standards())
+/// }
+///
+/// /// The same run as a function, for a test: the outcome holds the exit code
+/// /// and the output.
+/// pub fn run_team_rules(arguments: List(String)) -> CliOutcome {
+///   cli.run_with(arguments, get_team_standards())
+/// }
+///
+/// /// The default rules with one of them made a warning, the parameter rule
+/// /// and the team's own rule added, and the fixtures left out of the package.
+/// /// `set_rule` changes a rule that is there; `add_rule` adds a new one.
+/// fn get_team_standards() -> Standards {
+///   create_standards(default_rules())
+///   |> set_rule(no_module_prefix() |> set_severity(Warn))
+///   |> add_rule(few_parameters(max_unlabelled: 2))
+///   |> add_rule(tested_module())
+///   |> set_exclude(["test/fixtures/**"])
+/// }
+/// ```
 @external(erlang, "dream_quality_main", "run_command")
 pub fn run_command(standards: Standards) -> Nil
 
