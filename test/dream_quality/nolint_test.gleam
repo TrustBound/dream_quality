@@ -560,6 +560,34 @@ pub fn tests() -> TestSuite {
       |> be_equal([golden.discard_message])
       |> or_fail_with("Expected only the discard, the string is data")
     }),
+    it("keeps the offense under a nolint word that has no colon", fn() {
+      // Arrange
+      // a directive needs the word nolint and a colon. Without the colon,
+      // the comment is plain text: it hides nothing and is no problem.
+      let snapshot =
+        [
+          "pub fn f(result: Result(Int, String)) -> Int {",
+          "  case load(result) {",
+          "    // nolint Lint.NoErrorDiscard -- no colon",
+          "    Error(_) -> 0",
+          "    Ok(value) -> value",
+          "  }",
+          "}",
+        ]
+        |> snapshots.create_snapshot()
+
+      // Act
+      let offenses =
+        snapshot
+        |> should
+        |> with_suppressions(dream_quality.default_rules())
+
+      // Assert
+      offenses
+      |> offense_messages()
+      |> be_equal([golden.discard_message])
+      |> or_fail_with("Expected the discard, and no nolint problem")
+    }),
     it("ignores nolint in a doc comment", fn() {
       // Arrange
       // /// is a doc comment, not a nolint site.

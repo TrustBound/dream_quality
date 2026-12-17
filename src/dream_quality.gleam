@@ -1139,7 +1139,30 @@ fn create_lint_report(
 /// directive is honest, the rule was never invited, and nothing is reported.
 /// A dishonest directive, an unknown rule, a missing reason, or a duplicate,
 /// is an offense.
+///
+/// Each directive holds the text `nolint:`. A source without it has no
+/// directive, so the run skips the lexer for that file.
 fn run_suppressions(
+  source source: String,
+  path path: String,
+  offenses offenses: List(Offense),
+  ran_rules ran_rules: List(Rule),
+  known_names known_names: List(String),
+) -> List(Offense) {
+  case string.contains(source, "nolint:") {
+    False -> offenses
+    True ->
+      apply_suppressions(
+        source: source,
+        path: path,
+        offenses: offenses,
+        ran_rules: ran_rules,
+        known_names: known_names,
+      )
+  }
+}
+
+fn apply_suppressions(
   source source: String,
   path path: String,
   offenses offenses: List(Offense),
