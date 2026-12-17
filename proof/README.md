@@ -12,9 +12,11 @@ gleam run -m our_standards -- .
 
 The 2 diagnostics come from the fixtures that must fail the parse: `fixtures/bad.gleam` and `fixtures/cli/broken.gleam`.
 
-All 11 problems are in `fixtures/good.gleam` and `fixtures/cli`: café, pool, same_line, sub/a, sub/b, taste and twin.
+All 11 problems are in `fixtures/good.gleam` and `fixtures/cli`: café, pool, same_line, sub/a, sub/b, taste and twin. The 2 problems of twin are `Exceptions.Unused`: its two `nolint` comments cover no problem.
 
-The check of the repository, `gleam run -m our_standards` with no arguments over the paths `src` and `test`, is clean: no problems, exit code 0, with every rule on.
+The line `Exceptions: 2 in 2 files` counts the problems that a `nolint` comment covers. One is in `fixtures/nolint.gleam`, and one is in `src/dream_quality/internal/discovery.gleam`. `--exceptions` lists each one with its reason.
+
+The check of the repository, `gleam run -m our_standards` with no arguments over the paths `src` and `test`, is clean: no problems, exit code 0, with every rule on. It has one exception, in `discovery.gleam`, with its reason.
 
 False positives: none. Every problem is in a file that breaks a rule on purpose.
 

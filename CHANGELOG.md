@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rule settings in Gleam: a setting is a labelled argument of the function
   that makes the rule, such as `no_nested_case(max_depth: 2)`. The rule
   stores it with `set_int`, and the check reads it with `get_int`, so
-  `explain` and the JSON form show the value that the check uses.
+  `explain` and SARIF show the value that the check uses.
   `create_int_setting` describes a setting: its name, description, default
   and least value.
 - Rule scope: `EachFile` or `AllFiles`. `run_rules_on_package` reads and
@@ -47,8 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `dream_quality/command`: `run_command(standards)` is the whole command
   for the module of a package in `dev/`.
 - `validate_rules`: two rules with the same name, a name that does not
-  have the form `Department.Name`, the reserved name `nolint`, a setting
-  below its least value, a
+  have the form `Department.Name`, a name of the four rules of the
+  exceptions, a setting below its least value, a
   scope that the rule does not allow, and an example that the rule gets
   wrong, checked before the run reads a file. The command reports each
   one, and a pattern that matches no file of the package, with exit code 2.
@@ -73,26 +73,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     module path and has no `_to_`.
 - `nolint` comments: a comment on its own line covers the next line of
   code, and a comment after code covers its own line. A stale, unknown,
-  reasonless or duplicate suppression is an offense under the rule name
-  `nolint`. A known name is the name of a rule of the run.
+  reasonless or duplicate suppression is an offense of one of four rules:
+  `Exceptions.Unused`, `Exceptions.UnknownRule`, `Exceptions.NoReason` and
+  `Exceptions.Repeated`. These names belong to the tool. A known name is
+  the name of a rule of the run.
+- Exceptions: an offense that a `nolint` comment covers is an `Exception`
+  with its reason, in `LintReport` and in `RunResult`. Each run counts
+  them, and `--exceptions` lists them with their reasons.
 - `dream_quality/result`: the result of a run as one typed value,
   `RunResult`, with each `RuleResult` (files and time), each `Problem`
   (rule, severity, place, message and line of code), each `Diagnostic`,
-  the rules that are off and the rules that did not run. `get_exit_code`
+  each `Exception` with its reason, the rules that are off and the rules
+  that did not run. `get_exit_code`
   gives the exit code of the run.
 - `dream_quality/reporter`: a reporter is a name and a function of the
   `RunResult`, made by `create_reporter`. `standards.add_reporter` adds a
   reporter of the team. A name holds only letters, digits, `_` and `-`,
-  and `terminal` and `agent` belong to the tool.
-- The command line: two reporters and the JSON form. The `terminal`
+  and `terminal`, `agent` and `sarif` belong to the tool.
+- The command line: three reporters. The `terminal`
   reporter puts the problems in groups by rule, with the why of each rule
   one time. The `agent` reporter is short, with the line of code of each
   problem and the exit code. Neither writes color codes. `--reporter=NAME`
   chooses a reporter, `--only=RULE` runs one rule and names the rules that
   did not run, `--quiet` leaves out the why, and `--times` shows the time
-  and the files of each rule. The JSON form (schema version 1) has the
-  rules of the run, their settings, their why and their link, and
-  `not_run`. `explain RULE` prints a rule as the run has it. `--help`
+  and the files of each rule. The `sarif` reporter prints one SARIF 2.1.0
+  log, the OASIS standard: each rule with its description, why, link,
+  severity and settings, each problem with its place, level and message,
+  and each diagnostic as a tool notification. A run that did not finish
+  has `executionSuccessful: false`. Columns count UTF-16 code units, and
+  a path is a URI. The tests check each log against the schema of OASIS.
+  `--exceptions` lists the exceptions. `explain RULE` prints a rule as the run has it. `--help`
   prints the usage. Exit code 0 means that each rule of the run ran and
   found nothing new, 1 a problem, and 2 that something did not run.
   Diagnostics carry the line and the column where the parser stopped. In

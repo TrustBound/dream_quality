@@ -38,7 +38,9 @@ You can trust what it reports. The optional rules report only what they can know
 | 👯 **One rule, more than once** | Run a rule with one setting in `src` and another in `test`. |
 | 🛑 **Checked before the run** | Two rules with one name, a name that is not `Department.Name`, a wrong example, or a pattern that matches no file stops the run with exit code 2. |
 | 🚦 **No empty run** | A run with no rule that is on, no file to check, or a rule that covers no file stops with exit code 2. |
-| 📄 **Reporters** | Problems in groups by rule, with the why one time, for people. A short form for a coding agent. The JSON form for tools. A reporter of your team, as one Gleam function. |
+| 📄 **Reporters** | Problems in groups by rule, with the why one time, for people. A short form for a coding agent. A reporter of your team, as one Gleam function. |
+| 🤝 **SARIF for other tools** | The machine output is SARIF 2.1.0, the OASIS standard: `--reporter=sarif`. The tests check it against the schema of OASIS. |
+| 🙋 **Exceptions that are counted** | A `nolint` comment needs a reason. Each run counts the problems that the comments cover, and `--exceptions` lists them with their reasons. |
 | 🔍 **One rule at a time** | `--only=RULE` runs one rule, and the output names the rules that did not run. `--quiet` and `--times` change what it shows. |
 | 💡 **`explain`** | See what a rule checks, its settings in your run, and its why and link when it has them. |
 
@@ -133,8 +135,8 @@ Then write [the standards module of your package](docs/guides/configuration.md) 
 - [All optional rules](docs/rules.md): every rule that comes with Dream Quality, on one page.
 - [Choose the rules of your team](docs/guides/choosing-rules.md): try one rule on your code as a warning, then decide.
 - [Writing rules](docs/guides/writing-rules.md): write a rule with a setting, and a rule that sees all files.
-- [Configuration and the command line](docs/guides/configuration.md): write the standards of your package, run them in CI, and read the text and JSON output.
-- [Suppressions](docs/guides/suppressions.md): turn off one rule on one line, with a reason.
+- [Configuration and the command line](docs/guides/configuration.md): write the standards of your package, run them in CI, and read the text and SARIF output.
+- [Suppressions](docs/guides/suppressions.md): turn off one rule on one line, with a reason, and list the exceptions of a run.
 
 ## Requirements
 

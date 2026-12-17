@@ -1,6 +1,10 @@
 fixtures/bad.gleam:1:1: could not parse: unexpected token "let"
 fixtures/cli/broken.gleam:1:16: could not parse: unexpected token "{"
 
+Exceptions.Unused, 2 errors
+fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2
+fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2
+
 Lint.NoErrorDiscard, 2 errors
 fixtures/cli/same_line.gleam:2:49: [Lint.NoErrorDiscard] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
 fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.
@@ -16,8 +20,5 @@ fixtures/good.gleam:3:10: [Lint.NoNestedCase] case nested inside case, factor it
 Naming.NoModulePrefix, 1 error
 fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name pool: remove it, or name the module after its subject
 
-nolint, 2 errors
-fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2
-fixtures/cli/twin.gleam:2:5: [nolint] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2
-
+Exceptions: 2 in 2 files
 The run stopped with 2 diagnostics, so it is not complete. 11 problems.

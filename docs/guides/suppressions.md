@@ -7,6 +7,7 @@ Your team turned on a rule. One function breaks it for a good reason, and the re
 - [Turn off one rule on one line](#turn-off-one-rule-on-one-line)
 - [What a comment covers](#what-a-comment-covers)
 - [When a suppression is an offense](#when-a-suppression-is-an-offense)
+- [Each run counts its exceptions](#each-run-counts-its-exceptions)
 - [Common pitfalls](#common-pitfalls)
 - [Where to go next](#where-to-go-next)
 
@@ -62,14 +63,35 @@ One comment can hold several: `// nolint:Lint.NoErrorDiscard -- first reason nol
 
 ## When a suppression is an offense
 
-These are offenses under the rule name `nolint`:
+Four rules check the suppressions in each run. Each problem has the name of its rule:
 
-- A stale suppression: its rule ran on the file and found nothing on the covered line.
-- An unknown rule name.
-- A missing reason after `--`.
-- A second suppression for the same rule on the same covered line.
+| Rule | It reports |
+| --- | --- |
+| `Exceptions.Unused` | A stale suppression: its rule ran on the file and found nothing on the covered line |
+| `Exceptions.UnknownRule` | An unknown rule name |
+| `Exceptions.NoReason` | A missing reason after `--` |
+| `Exceptions.Repeated` | A second suppression for the same rule on the same covered line |
+
+These names belong to the tool, so a rule of your own cannot have one of them.
 
 A known rule name is the name of a rule of the run. A suppression for a rule of the run that did not run on the file is left alone: a rule that is off, or that skips the file. A rule that is not in the run is unknown, because the tool has no list of rules beside the run. A run with `--only` runs one rule, but the other rules of the standards are still known: a suppression for one of them is neither unknown nor stale.
+
+## Each run counts its exceptions
+
+An offense that a suppression covers is an exception. It does not fail the run, but the run counts it, so a reviewer sees each one. The terminal reporter puts the count, such as `Exceptions: 2 in 1 file`, above the summary.
+
+`--exceptions` lists each exception under the count, with its reason. Here, one team picked `Lint.NoNestedCase` and `Lint.NoErrorDiscard`. It runs them on the file above with `gleam run -m our_standards -- --exceptions`:
+
+### The exceptions of the file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/exceptions.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Exceptions: 2 in 1 file
+  src/suppressed.gleam:8:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper -- the two cases read as one table here
+  src/suppressed.gleam:22:5: [Lint.NoErrorDiscard] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`. -- an example of a recovered default
+No problems.
+```
+
+A reporter of your team gets the exceptions from `result.get_exceptions`, each with its problem and its reason.
 
 ## Common pitfalls
 

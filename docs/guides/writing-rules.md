@@ -246,7 +246,7 @@ Give your rules to your standards with `add_rule`, in a module of your own, and 
 
 `create_rule` makes a rule from its name in the form `Department.Name`, a description, and its check. It starts at error severity, with the scope `EachFile`, and covers every file. It has no link, no why and no examples until you set them. The `set_` functions change it, as the [configuration guide](configuration.md#the-rules) shows. The optional rules and your own rules are the same type and run the same way.
 
-A setting is a labelled argument of the function that makes the rule. `create_int_setting` describes a whole-number setting once: its name, a description, its default and its least value. The function gives the argument to `set_int`, and the check reads it back with `get_int`. So `explain` and the JSON form show the value that the check uses. A value below the least value stops the run with exit code 2. A check that reads a setting that the rule never set gets the default of the setting, and `explain` does not list that setting.
+A setting is a labelled argument of the function that makes the rule. `create_int_setting` describes a whole-number setting once: its name, a description, its default and its least value. The function gives the argument to `set_int`, and the check reads it back with `get_int`. So `explain` and SARIF show the value that the check uses. A value below the least value stops the run with exit code 2. A check that reads a setting that the rule never set gets the default of the setting, and `explain` does not list that setting.
 
 The check is `OnModules(find)`. The function `find` gets `Files` and the `Settings` of the rule, and returns one `Finding` for each offense. `get_files` gives the files of the call. For one file:
 
