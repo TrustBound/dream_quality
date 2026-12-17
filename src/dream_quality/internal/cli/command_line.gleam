@@ -85,7 +85,7 @@ import gleam/list.{
   any, append, count, filter, filter_map, find, first, flat_map, flatten, fold,
   reverse, sort, unique,
 }
-import gleam/option.{type Option, None, Some, from_result}
+import gleam/option.{type Option, None, Some, from_result, to_result}
 import gleam/order.{type Order}
 import gleam/result.{map_error, partition, try, unwrap}
 import gleam/string.{
@@ -1194,13 +1194,20 @@ fn create_types_note(
   run: PackageRun,
   note: Option(String),
 ) -> List(DocumentState) {
-  case note, standards.get_baseline(run.standards) {
-    Some(reason), Some(folder) -> [
-      DocumentTypesNotCompared(path: folder, reason:),
+  case note {
+    Some(reason) -> [
+      DocumentTypesNotCompared(path: get_baseline_path(run), reason:),
     ]
-    Some(reason), None -> [DocumentTypesNotCompared(path: "", reason:)]
-    None, _ -> []
+    None -> []
   }
+}
+
+/// The folder of the baseline. The old side runs only with a baseline, so
+/// the empty path is never written.
+fn get_baseline_path(run: PackageRun) -> String {
+  standards.get_baseline(run.standards)
+  |> to_result(Nil)
+  |> unwrap("")
 }
 
 /// Where the proof of a move reads the old files: the copy of the start of

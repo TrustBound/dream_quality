@@ -18,7 +18,8 @@ import fixtures/init_folders.{
 import fixtures/packages.{
   create_directory_if_missing, create_empty_directory, get_current_directory,
 }
-import gleam/string.{trim_end}
+import gleam/list.{take}
+import gleam/string.{split, split_once, trim_end}
 
 pub fn tests() -> TestSuite {
   describe("init", [
@@ -203,6 +204,26 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the file as it was, and the two lines")
       },
     ),
+    it("names only the module when STANDARDS.md and AGENTS.md are there", fn() {
+      // Arrange
+      let folder = create_init_folder("both-kept")
+      save_nested(folder <> "/STANDARDS.md", "# Ours\n")
+      save_nested(folder <> "/AGENTS.md", "# Ours\n")
+
+      // Act
+      let outcome = run_init_in_vm(arguments: [], folder:)
+
+      // Assert
+      split_once(outcome.output, "\n")
+      |> should
+      |> be_equal(
+        Ok(#(
+          "Wrote dev/our_standards.gleam.",
+          "STANDARDS.md exists, so init did not change it. Each full run writes the rules between the lines <!-- dream_quality:start --> and <!-- dream_quality:end --> in it, so add them if they are not there.\nAGENTS.md exists, so init did not change it. Each full run writes the rules for agents between these two lines in it, so add them if they are not there:\n<!-- dream_quality:agents:start shop -->\n<!-- dream_quality:agents:end shop -->\n\nNo rule is on yet. Next:\n1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html\n2. Add each one to the file with add_rule. The guide shows how: https://hexdocs.pm/dream_quality/choosing-rules.html\n3. Run the checks: gleam run -m our_standards\nUntil you add a rule, the run says that no rule is on, and stops with exit code 2.",
+        )),
+      )
+      |> or_fail_with("Expected only the module to be written")
+    }),
     it("never changes a STANDARDS.md that is there", fn() {
       // Arrange
       let folder = create_init_folder("standards-kept")
@@ -823,6 +844,33 @@ pub fn tests() -> TestSuite {
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
+    it(
+      "puts a name of the import on a new line when it passes 80 characters",
+      fn() {
+        // Arrange
+        let folder = create_package_folder("fill", source: shop_source())
+
+        // Act
+        let _ =
+          run_init_in_vm(
+            arguments: ["--root=..", "--package=shop_standards"],
+            folder:,
+          )
+        let written = read_text(folder <> "/dev/our_standards.gleam")
+
+        // Assert
+        take(split(written, "\n"), 5)
+        |> should
+        |> be_equal([
+          "import dream_quality/command.{run_command}",
+          "import dream_quality/standards.{",
+          "  add_package, create_standards, set_agent_document, set_document, set_exclude,",
+          "  set_root,",
+          "}",
+        ])
+        |> or_fail_with("Expected set_root on a line of its own")
+      },
+    ),
     it("writes a root and a rule package together", fn() {
       // Arrange
       let _ = create_init_folder("both-root")

@@ -19,9 +19,7 @@ import dream_quality/result.{
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
 import gleam/int.{to_string}
-import gleam/list.{
-  any, filter, filter_map, find, first, length, map, reverse, sort, unique,
-}
+import gleam/list.{any, filter, find, first, length, map, reverse, sort, unique}
 import gleam/option.{type Option, None, Some, from_result, then, unwrap}
 import gleam/order.{type Order}
 import gleam/string.{compare, join, replace, split}
@@ -149,17 +147,19 @@ pub fn format_documents(run: RunResult) -> List(String) {
 /// The note of a run whose rules that read types were not compared with
 /// the start of the branch, on a line of its own.
 pub fn format_types_note(run: RunResult) -> List(String) {
-  filter_map(get_document_states(run), get_types_reason)
+  get_document_states(run)
+  |> filter(is_types_state)
+  |> map(format_document)
 }
 
 fn is_file_state(state: DocumentState) -> Bool {
-  get_types_reason(state) == Error(Nil)
+  !is_types_state(state)
 }
 
-fn get_types_reason(state: DocumentState) -> Result(String, Nil) {
+fn is_types_state(state: DocumentState) -> Bool {
   case state {
-    DocumentTypesNotCompared(path: _, reason:) -> Ok(reason <> ".")
-    _ -> Error(Nil)
+    DocumentTypesNotCompared(..) -> True
+    _ -> False
   }
 }
 

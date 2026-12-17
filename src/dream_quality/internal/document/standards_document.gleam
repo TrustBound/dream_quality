@@ -395,13 +395,30 @@ fn add_full_stop(text: String) -> String {
 }
 
 fn is_long_setting(value: SettingValue) -> Bool {
-  length(format_setting_value(value)) > longest_inline_setting
+  get_long_texts(value) != Error(Nil)
+}
+
+/// The texts of a setting that is too long for the line of its rule. A
+/// whole number is always short.
+fn get_long_texts(value: SettingValue) -> Result(List(String), Nil) {
+  case value {
+    TextsValue(value: texts, ..) -> check_long(texts)
+    IntValue(..) -> Error(Nil)
+  }
+}
+
+fn check_long(texts: List(String)) -> Result(List(String), Nil) {
+  case length(join(texts, "; ")) > longest_inline_setting {
+    True -> Ok(texts)
+    False -> Error(Nil)
+  }
 }
 
 /// A long setting below its rule: its name, then one item for each text,
 /// numbered when the order of the texts is their meaning.
 fn format_long_setting(value: SettingValue) -> String {
-  join([format_long_name(value), ..format_long_items(value)], "\n")
+  let texts = unwrap(get_long_texts(value), [])
+  join([format_long_name(value), ..format_long_items(value, texts)], "\n")
 }
 
 fn format_long_name(value: SettingValue) -> String {
@@ -411,11 +428,10 @@ fn format_long_name(value: SettingValue) -> String {
   }
 }
 
-fn format_long_items(value: SettingValue) -> List(String) {
-  case value, is_ordered_setting(value) {
-    TextsValue(value: texts, ..), True -> index_map(texts, format_numbered_item)
-    TextsValue(value: texts, ..), False -> map(texts, format_bullet_item)
-    IntValue(..), _ -> [format_bullet_item(format_setting_value(value))]
+fn format_long_items(value: SettingValue, texts: List(String)) -> List(String) {
+  case is_ordered_setting(value) {
+    True -> index_map(texts, format_numbered_item)
+    False -> map(texts, format_bullet_item)
   }
 }
 

@@ -8,7 +8,7 @@ import dream_quality.{
   run_rules_on_file, set_input, set_texts, validate_rules,
 }
 import dream_quality/reporter
-import dream_quality/rules/code.{no_error_discard}
+import dream_quality/rules/code.{no_error_discard, no_nested_case}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{get_problems, run_rule, validate_problems}
 import dream_quality/severity.{Warn}
@@ -689,11 +689,11 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the size of shop/cart and shop/price")
       }),
       it(
-        "names an ordered setting with its order, and a plain one without",
+        "names an ordered setting with its order, and a plain one or a number without",
         fn() {
           // Arrange
           let rule =
-            no_module_prefix()
+            no_nested_case(max_depth: 1)
             |> set_texts(levels_setting(), ["a", "b"])
             |> set_texts(banned_words_setting(), ["ctx"])
 
@@ -703,7 +703,7 @@ pub fn tests() -> TestSuite {
           // Assert
           names
           |> should
-          |> be_equal(["levels, in order", "words"])
+          |> be_equal(["max_depth", "levels, in order", "words"])
           |> or_fail_with("Expected only the levels to be in order")
         },
       ),

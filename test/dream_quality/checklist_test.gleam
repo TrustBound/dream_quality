@@ -1106,10 +1106,10 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string(
-          "items = Comments say what the code does: The title of each item of the checklist.",
+          "items = Comments say what the code does.: The title of each item of the checklist.",
         )
         |> or_fail_with(
-          "Expected: items = Comments say what the code does: The title of each item of the checklist.",
+          "Expected: items = Comments say what the code does.: The title of each item of the checklist.",
         )
       }),
       it("explains the steps of an item", fn() {
