@@ -2177,10 +2177,18 @@ pub fn get_message_standards() -> Standards {
 }
 ```
 
+The message `update the cart`, with only the section `## Why`, gets this report:
+
 ### The report for a commit message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/git_rules.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
+Git.CommitSections, 1 error
+commit message:1:1: [Git.CommitSections] the text has no line "## What": add the section with that heading
 
+Git.CommitTitle, 1 error
+commit message:1:1: [Git.CommitTitle] the title does not have the form type(scope): text, with a type from feat, fix, docs: write it in that form
+
+2 problems.
 ```
 
 The title is `type(scope): text`. With `OptionalScope`, `type: text` is correct too. A `!` for a breaking change can stand before or after the scope, as `feat!(cart):` and `feat(cart)!:`. The scope is any text that is not blank, also with a space, a `/`, a parenthesis or `: ` in it. After the `:` comes a space and a text that is not blank, so a tab in place of the space gets a report. The rule reads commits with one parent. A merge and a fixup are their own kinds, and a title that Git writes for a revert, as `Revert "feat(cart): add it"`, gets no report.
@@ -2191,7 +2199,7 @@ The title is `type(scope): text`. With `OptionalScope`, `type: text` is correct 
 - **Leave it off when** your commit messages have no fixed sections.
 - **Add it:** `commit_sections(["## Why", "## What"])`, from `dream_quality/rules/git`
 
-The rule reports each line of the list that is not a line of the text of the commit. It compares whole lines, with the spaces at their end removed, so `### Why` and ` ## Why` are other lines. It reads commits with one parent, and skips a revert that Git wrote. Whether the text under a heading is good is a question for a reader. The example of `Git.CommitTitle` shows the report.
+The rule reports each line of the list that is not a line of the text of the commit. It compares whole lines, with the spaces at their end removed, so `### Why` and ` ## Why` are other lines. It reads commits with one parent, and skips a revert that Git wrote. Whether the text under a heading is good is a question for a reader. The rule reads the text as Git keeps it. When Git cleans a message with `strip`, which is the default when an editor opens, it removes each line that starts with `#`, so a heading such as `## Why` is gone from the commit and gets a report. To keep Markdown headings, set `git config commit.cleanup whitespace`, or commit with `-m` or `-F`. The example of `Git.CommitTitle` shows the report.
 
 ## Git.BranchName
 

@@ -10,13 +10,13 @@ import dream_quality/rules/git.{
   NeedsScope, OptionalScope, branch_prefixes, commit_sections, commit_title,
   pull_request_labels,
 }
-import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   GitRulesStandards, PullRequestLabels, RootedStandards, run_in_vm,
 }
-import fixtures/git_branches.{start_repository}
+import fixtures/git_branches.{run_git, start_repository}
 import fixtures/init_folders.{save_nested}
 import fixtures/message_rules.{get_message}
 import fixtures/packages.{create_package_with}
@@ -28,6 +28,42 @@ import gleam/string.{contains}
 pub fn tests() -> TestSuite {
   describe("the rules of Git messages", [
     group("the title of a commit", [
+      it("passes the correct example of a commit in the standards", fn() {
+        // Arrange
+        let message =
+          Message(
+            kind: Commit,
+            title: "fix(DRM-123): keep the folder's excludes when a rule sets only severity",
+            body: "",
+            author: "",
+            labels: None,
+          )
+
+        // Act
+        let problems =
+          run_rules_on_messages([SourceMessage(place: "message", message:)], [
+            commit_title(
+              types: [
+                "feat",
+                "fix",
+                "docs",
+                "refactor",
+                "test",
+                "perf",
+                "build",
+                "ci",
+                "chore",
+              ],
+              scope: NeedsScope,
+            ),
+          ])
+
+        // Assert
+        map(problems, get_message)
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected the problems of the message")
+      }),
       it("passes a title with a type, a scope and a text", fn() {
         // Arrange
         let message =
@@ -678,6 +714,40 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("the sections of a commit", [
+      it("passes the correct example of a commit in the standards", fn() {
+        // Arrange
+        let message =
+          Message(
+            kind: Commit,
+            title: "fix(DRM-123): keep the folder's excludes when a rule sets only severity",
+            body: "## Why This Change Was Made
+- A user who set one severity got offenses in files that they had excluded.
+
+## What Was Changed
+- setting_exclude uses the folder's list when the rule has none of its own.
+
+## Note to Future Engineer
+- An empty list on a rule means \"not set\".",
+            author: "",
+            labels: None,
+          )
+
+        // Act
+        let problems =
+          run_rules_on_messages([SourceMessage(place: "message", message:)], [
+            commit_sections([
+              "## Why This Change Was Made",
+              "## What Was Changed",
+              "## Note to Future Engineer",
+            ]),
+          ])
+
+        // Assert
+        map(problems, get_message)
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected the problems of the message")
+      }),
       it("passes a text with each heading", fn() {
         // Arrange
         let message =
@@ -1193,6 +1263,67 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the problems of the message")
       }),
     ]),
+    group("the headings that Git removes", [
+      it("reports a heading that the cleanup strip removes as a comment", fn() {
+        // Arrange
+        let root =
+          create_package_with("git-sections-strip", [
+            #("src/shop.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+          ])
+        start_repository(root)
+        run_git(root, ["config", "commit.cleanup", "strip"])
+        save_nested(
+          root <> "/msg.txt",
+          "feat(cart): update the total\n\n## Why\n- It was wrong.\n\n## What\n- The sum.\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["message", root <> "/msg.txt"],
+            standards: GitRulesStandards(root:),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(
+          "[Git.CommitSections] the text has no line \"## Why\": add the section with that heading",
+        )
+        |> or_fail_with("Expected the heading that Git strips to be missing")
+      }),
+      it(
+        "passes headings with spaces at their end under the cleanup whitespace",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("git-sections-spaces", [
+              #("src/shop.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+            ])
+          start_repository(root)
+          run_git(root, ["config", "commit.cleanup", "whitespace"])
+          save_nested(
+            root <> "/msg.txt",
+            "feat(cart): update the total\n\n## Why  \n- It was wrong.\n\n## What\t\n- The sum.\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["message", root <> "/msg.txt"],
+              standards: GitRulesStandards(root:),
+            )
+
+          // Assert
+          #(outcome.exit_code, outcome.output)
+          |> should
+          |> be_equal(#(0, "No problems."))
+          |> or_fail_with(
+            "Expected the headings with spaces at their end to pass",
+          )
+        },
+      ),
+    ]),
     group("the report of the example in the docs", [
       it("shows the report of the example of the Git rules", fn() {
         // Arrange
@@ -1201,6 +1332,7 @@ pub fn tests() -> TestSuite {
             #("src/shop.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
           ])
         start_repository(root)
+        run_git(root, ["config", "commit.cleanup", "whitespace"])
         save_nested(
           root <> "/msg.txt",
           "update the cart\n\n## Why\n- The total was wrong.\n",
