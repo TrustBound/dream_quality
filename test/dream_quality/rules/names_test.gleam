@@ -420,7 +420,7 @@ pub fn tests() -> TestSuite {
         },
       ),
     ]),
-    // The rule Naming.MaxWords: a name has few words.
+    // The rule Naming.MaxWords: a name has at most `max_words` words.
     group("Naming.MaxWords", [
       it("reports a function name with more words than the most", fn() {
         // Arrange

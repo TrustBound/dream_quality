@@ -36,7 +36,7 @@ pub fn tests() -> TestSuite {
         |> output()
         |> be_equal(
           "Lint.NoNestedCase: error, each file\n"
-          <> "Factor a nested case into a helper.\n"
+          <> "Cases are nested at most `max_depth` levels deep.\n"
           <> "max_depth = 1: The most levels of case inside one another.",
         )
         |> or_fail_with("Expected the explanation of the rule")
@@ -77,7 +77,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         "Lint.NoNestedCase: error, each file\n"
-        <> "Factor a nested case into a helper.\n"
+        <> "Cases are nested at most `max_depth` levels deep.\n"
         <> "max_depth = 3: The most levels of case inside one another.",
       )
       |> or_fail_with("Expected the explanation to show max_depth 3")

@@ -51,7 +51,7 @@ type ConfigLine {
   ConfigLine(table: String, text: String, number: Int)
 }
 
-/// Makes the rule `Imports.DependencyLevels`: a package ships only with
+/// Makes the rule `Imports.DependencyLevels`: a package depends only on
 /// packages at a lower level. These are the packages under `[dependencies]`
 /// in `gleam.toml`. The development dependencies have no level, because they
 /// never reach a user.
@@ -75,8 +75,8 @@ type ConfigLine {
 ///   run_command(get_shop_standards())
 /// }
 ///
-/// /// The packages of a shop, from the lowest level. A package ships only
-/// /// with packages at a lower level. The money package must not use the
+/// /// The packages of a shop, from the lowest level. A package depends
+/// /// only on packages at a lower level. The money package must not use the
 /// /// checks of the shop for its own tests.
 /// pub fn get_shop_standards() -> Standards {
 ///   create_standards()
@@ -97,14 +97,14 @@ type ConfigLine {
 pub fn dependency_levels(from_lowest levels: List(List(String))) -> Rule {
   create_rule(
     name: "Imports.DependencyLevels",
-    description: "A package ships only with packages at a lower level.",
+    description: "Each package under `[dependencies]` is at a lower level than the package.",
     check: OnTexts(paths: ["gleam.toml"], find: find_level_problems),
   )
   |> set_texts(levels_setting(), list.map(levels, join(_, ", ")))
 }
 
-/// Makes the rule `Imports.ForbiddenDevelopmentDependencies`: some packages
-/// must not use some others for their own tests and checks. These are the
+/// Makes the rule `Imports.ForbiddenDevelopmentDependencies`: no development
+/// dependency of a package is one that `forbidden` forbids for it. These are the
 /// packages under `[dev-dependencies]` or `[dev_dependencies]` in
 /// `gleam.toml`.
 ///
@@ -125,8 +125,8 @@ pub fn dependency_levels(from_lowest levels: List(List(String))) -> Rule {
 ///   run_command(get_shop_standards())
 /// }
 ///
-/// /// The packages of a shop, from the lowest level. A package ships only
-/// /// with packages at a lower level. The money package must not use the
+/// /// The packages of a shop, from the lowest level. A package depends
+/// /// only on packages at a lower level. The money package must not use the
 /// /// checks of the shop for its own tests.
 /// pub fn get_shop_standards() -> Standards {
 ///   create_standards()
@@ -149,7 +149,7 @@ pub fn forbidden_development_dependencies(
 ) -> Rule {
   create_rule(
     name: "Imports.ForbiddenDevelopmentDependencies",
-    description: "Some packages must not use some others for their tests and checks.",
+    description: "No development dependency of a package is one that `forbidden` forbids for it.",
     check: OnTexts(paths: ["gleam.toml"], find: find_forbidden_problems),
   )
   |> set_texts(forbidden_setting(), list.map(packages, format_forbidden_entry))
@@ -446,11 +446,11 @@ fn create_level_finding(
     message: config.name
       <> " is at level "
       <> to_string(level)
-      <> " and ships with "
+      <> " and depends on "
       <> name
       <> " at level "
       <> to_string(high_level)
-      <> ": a package ships only with packages at a lower level",
+      <> ": a package depends only on packages at a lower level",
   )
 }
 

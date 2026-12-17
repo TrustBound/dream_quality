@@ -1012,7 +1012,7 @@ pub fn tests() -> TestSuite {
         |> output()
         |> be_equal(
           "Functions.ParameterCountInTests: error, each file\n"
-          <> "A function with many parameters labels them, or takes a record.\n"
+          <> "A function has at most `max_unlabelled` parameters without a label: the others have labels, or are in a record.\n"
           <> "max_unlabelled = 4: The most parameters without a label in one function.",
         )
         |> or_fail_with("Expected the copy under its own name")

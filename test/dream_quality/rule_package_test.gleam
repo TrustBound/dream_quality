@@ -56,7 +56,7 @@ pub fn tests() -> TestSuite {
           <> "Imports.DependencyLevels, 1 error\n"
           <> "  If two packages need each other, nobody can release one alone.\n"
           <> root
-          <> "/gleam.toml:4:1: [Imports.DependencyLevels] shop_cart is at level 1 and ships with shop_web at level 2: a package ships only with packages at a lower level\n\n"
+          <> "/gleam.toml:4:1: [Imports.DependencyLevels] shop_cart is at level 1 and depends on shop_web at level 2: a package depends only on packages at a lower level\n\n"
           <> "Lint.NoNestedCase, 1 error\n"
           <> "  A named function says what the inner choice is about.\n"
           <> root
@@ -106,7 +106,7 @@ pub fn tests() -> TestSuite {
             "Imports.DependencyLevels, 1 error\n"
             <> "  If two packages need each other, nobody can release one alone.\n"
             <> root
-            <> "/gleam.toml:4:1: [Imports.DependencyLevels] shop_cart is at level 1 and ships with shop_web at level 2: a package ships only with packages at a lower level\n\n"
+            <> "/gleam.toml:4:1: [Imports.DependencyLevels] shop_cart is at level 1 and depends on shop_web at level 2: a package depends only on packages at a lower level\n\n"
             <> "Lint.NoNestedCase, 1 error\n"
             <> "  A named function says what the inner choice is about.\n"
             <> root

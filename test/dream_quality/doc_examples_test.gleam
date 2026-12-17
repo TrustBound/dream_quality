@@ -292,7 +292,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Lint.NoNestedCase: Factor a nested case into a helper. A named function says what the inner choice is about. See https://example.com/standards#nested-case",
+          "Lint.NoNestedCase: Cases are nested at most `max_depth` levels deep. A named function says what the inner choice is about. See https://example.com/standards#nested-case",
         )
         |> or_fail_with("Expected the why and the link after the description")
       }),

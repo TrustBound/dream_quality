@@ -103,7 +103,7 @@ type QualifiedName {
 pub fn order_in_file(order order: List(FilePart)) -> Rule {
   create_rule(
     name: "Modules.Order",
-    description: "The parts of a file come in the agreed order.",
+    description: "The parts of a file are in the order of `order`.",
     check: OnModules(find_order_problems),
   )
   |> set_texts(order_setting(), map(order, format_part_key))

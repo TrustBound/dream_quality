@@ -341,8 +341,8 @@ pub fn main() -> Nil {
   run_command(get_shop_standards())
 }
 
-/// The packages of a shop, from the lowest level. A package ships only
-/// with packages at a lower level. The money package must not use the
+/// The packages of a shop, from the lowest level. A package depends
+/// only on packages at a lower level. The money package must not use the
 /// checks of the shop for its own tests.
 pub fn get_shop_standards() -> Standards {
   create_standards()
@@ -361,7 +361,7 @@ pub fn get_shop_standards() -> Standards {
 }
 ```
 
-### A package that ships with a package at its own level <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_cart.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A package that depends on a package at its own level <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_cart.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
 name = "shop_cart"
@@ -376,12 +376,12 @@ shop_tax = ">= 1.0.0 and < 2.0.0"
 
 ```text
 Imports.DependencyLevels, 1 error
-gleam.toml:6:1: [Imports.DependencyLevels] shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level
+gleam.toml:6:1: [Imports.DependencyLevels] shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level
 
 1 problem.
 ```
 
-The levels come from your team. The rule has no level of its own. Give the lowest level first. A package ships only with packages at a lower level, so two packages at the same level cannot use each other. When two packages need each other, nobody can release one of them alone.
+The levels come from your team. The rule has no level of its own. Give the lowest level first. A package depends only on packages at a lower level, so two packages at the same level cannot use each other. When two packages need each other, nobody can release one of them alone.
 
 The rule reads the `gleam.toml` at the root of the package, and only its `[dependencies]` table. A development dependency does not ship, so it has no level. A package on no level gets no report, and neither does a dependency on no level, such as `gleam_stdlib`. When a name is on two levels, the lower one counts.
 

@@ -8,8 +8,8 @@ pub fn main() -> Nil {
   run_command(get_shop_standards())
 }
 
-/// The packages of a shop, from the lowest level. A package ships only
-/// with packages at a lower level. The money package must not use the
+/// The packages of a shop, from the lowest level. A package depends
+/// only on packages at a lower level. The money package must not use the
 /// checks of the shop for its own tests.
 pub fn get_shop_standards() -> Standards {
   create_standards()

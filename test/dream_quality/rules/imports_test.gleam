@@ -488,7 +488,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "shop_tax = \">= 1.0.0 and < 2.0.0\"",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected the same level to be reported")
@@ -511,7 +511,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "shop_web =",
-          message: "shop_money is at level 0 and ships with shop_web at level 2: a package ships only with packages at a lower level",
+          message: "shop_money is at level 0 and depends on shop_web at level 2: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected a higher level to be reported")
@@ -534,11 +534,11 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "shop_web =",
-          message: "shop_cart is at level 1 and ships with shop_web at level 2: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_web at level 2: a package depends only on packages at a lower level",
         ),
         create_expected_problem(
           at: "shop_tax =",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected both high dependencies")
@@ -639,7 +639,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "[dependencies.shop_tax]",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected the header of the dotted table")
@@ -662,7 +662,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "\"shop_tax\" =",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected the line of the quoted key")
@@ -685,7 +685,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "  shop_tax   =",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected the line of the key")
@@ -708,7 +708,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "shop_tax = {",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected the line in the table of dependencies")
@@ -731,7 +731,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "name = \"shop_cart\"",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected line 1 when no line names the key")
@@ -754,7 +754,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "[dependencies]",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected the header when no line names the key alone")

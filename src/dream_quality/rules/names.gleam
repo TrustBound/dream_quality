@@ -200,7 +200,7 @@ pub fn no_get_from_storage(storage storage: List(String)) -> Rule {
 pub fn name_words(max_words max_words: Int) -> Rule {
   create_rule(
     name: "Naming.MaxWords",
-    description: "A name has few words.",
+    description: "A name has at most `max_words` words.",
     check: OnModules(find_long_names),
   )
   |> set_int(max_words_setting(), max_words)

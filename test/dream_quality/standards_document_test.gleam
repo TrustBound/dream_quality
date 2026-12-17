@@ -91,7 +91,7 @@ pub fn tests() -> TestSuite {
         written
         |> should
         |> be_equal(
-          "# Shop\r\nWe like small functions: Ünïcode ✓\r\n\n<!-- dream_quality:start -->\n\n## Exceptions\n\n### Exceptions.NoReason\n\nA nolint comment gives its reason after --.\n\n**Why?** A reviewer can only check an exception that says why the rule does not hold here.\n\n*A problem fails the check*\n\n### Exceptions.UnknownRule\n\nA nolint comment names a rule of the run.\n\n**Why?** A comment with a misspelled rule name covers nothing, and the problem that it was meant for stays.\n\n*A problem fails the check*\n\n### Exceptions.Repeated\n\nA nolint comment does not repeat another for the same rule and line.\n\n**Why?** Two reasons for one exception leave a reviewer to guess which one is true.\n\n*A problem fails the check*\n\n### Exceptions.Unused\n\nA nolint comment covers a problem of its rule.\n\n**Why?** When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.\n\n*A problem fails the check*\n\n## Lint\n\n### Lint.NoNestedCase\n\nFactor a nested case into a helper.\n\n**Why?** Each level adds a condition that the reader must remember. A function gives that condition a name.\n\n❌ **Bad**\n\n```gleam\n// src/shop/cart.gleam\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n```\n\n✅ **Good**\n\n````gleam\n// src/shop/cart.gleam\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n\npub fn get_fence() -> String {\n  \"\n```gleam\n\"\n}\n````\n\n*A problem fails the check · `max_depth` is `1`*\n\nMore: <https://example.com/shop/nested-case>\n\n## Functions\n\n### Functions.FewParameters\n\nA function with many parameters labels them, or takes a record.\n\n*A problem is a warning · `max_unlabelled` is `2` · not in `test/**`*\n\n### Functions.FewParametersInTests\n\nA function with many parameters labels them, or takes a record.\n\n*A problem fails the check · `max_unlabelled` is `4` · only in `test/**`*\n\n## Rules that are off\n\nThis repository does not ask for these: `Lint.NoPanic`.\n\n<!-- dream_quality:end -->\n\n## Who to ask\r\nAda\n",
+          "# Shop\r\nWe like small functions: Ünïcode ✓\r\n\n<!-- dream_quality:start -->\n\n## Exceptions\n\n### Exceptions.NoReason\n\nA nolint comment gives its reason after --.\n\n**Why?** A reviewer can only check an exception that says why the rule does not hold here.\n\n*A problem fails the check*\n\n### Exceptions.UnknownRule\n\nA nolint comment names a rule of the run.\n\n**Why?** A comment with a misspelled rule name covers nothing, and the problem that it was meant for stays.\n\n*A problem fails the check*\n\n### Exceptions.Repeated\n\nA nolint comment does not repeat another for the same rule and line.\n\n**Why?** Two reasons for one exception leave a reviewer to guess which one is true.\n\n*A problem fails the check*\n\n### Exceptions.Unused\n\nA nolint comment covers a problem of its rule.\n\n**Why?** When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.\n\n*A problem fails the check*\n\n## Lint\n\n### Lint.NoNestedCase\n\nCases are nested at most `max_depth` levels deep.\n\n**Why?** Each level adds a condition that the reader must remember. A function gives that condition a name.\n\n❌ **Bad**\n\n```gleam\n// src/shop/cart.gleam\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n```\n\n✅ **Good**\n\n````gleam\n// src/shop/cart.gleam\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n\npub fn get_fence() -> String {\n  \"\n```gleam\n\"\n}\n````\n\n*A problem fails the check · `max_depth` is `1`*\n\nMore: <https://example.com/shop/nested-case>\n\n## Functions\n\n### Functions.FewParameters\n\nA function has at most `max_unlabelled` parameters without a label: the others have labels, or are in a record.\n\n*A problem is a warning · `max_unlabelled` is `2` · not in `test/**`*\n\n### Functions.FewParametersInTests\n\nA function has at most `max_unlabelled` parameters without a label: the others have labels, or are in a record.\n\n*A problem fails the check · `max_unlabelled` is `4` · only in `test/**`*\n\n## Rules that are off\n\nThis repository does not ask for these: `Lint.NoPanic`.\n\n<!-- dream_quality:end -->\n\n## Who to ask\r\nAda\n",
         )
         |> or_fail_with("Expected the new part between the old text")
       }),
@@ -788,7 +788,7 @@ pub fn tests() -> TestSuite {
               <> repeat("c", 59)
               <> "`\n    - `"
               <> repeat("d", 60)
-              <> "`\n- `Imports.DependencyLevels`: A package ships only with packages at a lower level. `levels` is `gleam_stdlib`.",
+              <> "`\n- `Imports.DependencyLevels`: Each package under `[dependencies]` is at a lower level than the package. `levels` is `gleam_stdlib`.",
           ))
           |> or_fail_with("Expected 120 characters on the line, and 121 below")
         },
@@ -818,7 +818,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(create_setting_file(
           package: "agents-levels",
-          lines: "- `Naming.BannedWords`: No name has a banned word. `words` is `ctx`.\n- `Naming.BannedFirstWords`: No function name starts with a banned word. `words` is `do`.\n- `Imports.DependencyLevels`: A package ships only with packages at a lower level.\n  - `levels`, in order:\n    1. `"
+          lines: "- `Naming.BannedWords`: No name has a banned word. `words` is `ctx`.\n- `Naming.BannedFirstWords`: No function name starts with a banned word. `words` is `do`.\n- `Imports.DependencyLevels`: Each package under `[dependencies]` is at a lower level than the package.\n  - `levels`, in order:\n    1. `"
             <> repeat("e", 60)
             <> "`\n    2. `"
             <> repeat("f", 30)
@@ -857,7 +857,7 @@ pub fn tests() -> TestSuite {
             package: "agents-marks",
             lines: "- `Naming.BannedWords`: No name has a banned word. `words` is `` a`b ``.\n- `Naming.BannedFirstWords`: No function name starts with a banned word.\n  - `words`:\n    - `c\\nd`\n    - ``` e``f ```\n    - empty\n    - `"
               <> repeat("h", 120)
-              <> "`\n- `Imports.DependencyLevels`: A package ships only with packages at a lower level. `levels` is `gleam_stdlib`.",
+              <> "`\n- `Imports.DependencyLevels`: Each package under `[dependencies]` is at a lower level than the package. `levels` is `gleam_stdlib`.",
           ))
           |> or_fail_with("Expected each text as one code span on its line")
         },
@@ -981,7 +981,7 @@ const shop_section =
 - `Exceptions.UnknownRule`: A nolint comment names a rule of the run.
 - `Exceptions.Repeated`: A nolint comment does not repeat another for the same rule and line.
 - `Exceptions.Unused`: A nolint comment covers a problem of its rule.
-- `Lint.NoNestedCase`: Factor a nested case into a helper. `max_depth` is `1`.
+- `Lint.NoNestedCase`: Cases are nested at most `max_depth` levels deep. `max_depth` is `1`.
 
 No tool checks these rules. Do each check before you commit.
 - `Docs.CommentsAreTrue`: Comments say what the code does. Only in `src/**`.
