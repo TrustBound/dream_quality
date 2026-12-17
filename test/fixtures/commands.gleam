@@ -13,6 +13,7 @@ import dream_quality/reporter.{type Reporter, create_reporter}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }
+import dream_quality/rules/git.{pull_request_labels}
 import dream_quality/rules/imports.{allowed_dependencies}
 import dream_quality/rules/modules.{
   type FilePart, no_needless_qualification, order_in_file,
@@ -219,6 +220,8 @@ pub type TestRule {
   TouchedOneToTwo
   TwiceOne
   UnsafeOneToTwo
+  /// `Git.PullRequestLabel`.
+  PullRequestLabels
 }
 
 /// Runs the command in a new BEAM over `arguments`, with `standards`, and
@@ -442,6 +445,7 @@ fn create_test_rule(rule: TestRule) -> Rule {
     NamedFewParameters(max_unlabelled:, name:) ->
       few_parameters(max_unlabelled:) |> set_name(name)
     NoNeedlessQualification -> no_needless_qualification()
+    PullRequestLabels -> pull_request_labels()
     OrderInFile(order:) -> order_in_file(order:)
     BothOneToTwo -> both_one_to_two()
     BothOverlap -> both_overlap()

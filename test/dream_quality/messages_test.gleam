@@ -27,6 +27,7 @@ import fixtures/message_rules.{
 import fixtures/packages.{create_package_with, get_current_directory}
 import glance.{Span}
 import gleam/list.{map}
+import gleam/option.{None}
 import gleam/string.{slice}
 import simplifile.{delete}
 import snippets/doc/branch_name_rule.{check_branch, get_branch_kinds}
@@ -107,6 +108,7 @@ pub fn tests() -> TestSuite {
               title: "update",
               body: "",
               author: "",
+              labels: None,
             ),
           )
 
@@ -129,6 +131,7 @@ pub fn tests() -> TestSuite {
               title: "update",
               body: "",
               author: "",
+              labels: None,
             ),
           )
 
@@ -152,6 +155,7 @@ pub fn tests() -> TestSuite {
               title: "fix: the price",
               body: "Why\nTODO later",
               author: "",
+              labels: None,
             ),
           )
 
@@ -175,6 +179,7 @@ pub fn tests() -> TestSuite {
               title: "update",
               body: "",
               author: "",
+              labels: None,
             ),
           )
 
@@ -198,6 +203,7 @@ pub fn tests() -> TestSuite {
               title: "update",
               body: "Nolint: Git.TitleForm -- copied",
               author: "",
+              labels: None,
             ),
           )
 
@@ -227,6 +233,7 @@ pub fn tests() -> TestSuite {
               title: "update",
               body: "Nolint: Git.TitleForm -- copied\nNolint: Git.TitleForm -- again",
               author: "",
+              labels: None,
             ),
           )
 
@@ -251,6 +258,7 @@ pub fn tests() -> TestSuite {
               title: "update",
               body: "See Nolint: Git.TitleForm -- copied",
               author: "",
+              labels: None,
             ),
           )
 

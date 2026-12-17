@@ -40,6 +40,7 @@ import dream_quality/rules/code_test
 import dream_quality/rules/docs_test
 import dream_quality/rules/erlang_test
 import dream_quality/rules/exceptions_test
+import dream_quality/rules/git_test
 import dream_quality/rules/hidden_modules_test
 import dream_quality/rules/imports_test
 import dream_quality/rules/markdown_rules_test
@@ -99,6 +100,7 @@ pub fn main() {
     imports_test.tests(),
     init_test.tests(),
     exceptions_test.tests(),
+    git_test.tests(),
     hidden_modules_test.tests(),
     checklist_rules_test.tests(),
     input_test.tests(),

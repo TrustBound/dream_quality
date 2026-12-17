@@ -236,6 +236,10 @@ pub type Message {
     /// empty for a branch and a pull request. Anybody can write any name,
     /// so a rule that trusts it says so in its settings.
     author: String,
+    /// The labels of a pull request, as GitHub gives them. It is `None`
+    /// for a commit and a branch, and for a pull request whose file has no
+    /// `labels`.
+    labels: Option(List(String)),
   )
 }
 
@@ -3131,6 +3135,7 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 ///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
+/// import gleam/option.{None}
 /// import gleam/string.{starts_with}
 ///
 /// /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -3149,7 +3154,8 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 ///
 /// /// The problems of the rule for the name of a branch.
 /// pub fn check_branch(name: String) -> List(Problem) {
-///   let message = Message(kind: BranchName, title: name, body: "", author: "")
+///   let message =
+///     Message(kind: BranchName, title: name, body: "", author: "", labels: None)
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
 ///   ])
@@ -3513,6 +3519,7 @@ pub fn get_reader_fix(rule: Rule) -> String {
 ///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
+/// import gleam/option.{None}
 /// import gleam/string.{starts_with}
 ///
 /// /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -3531,7 +3538,8 @@ pub fn get_reader_fix(rule: Rule) -> String {
 ///
 /// /// The problems of the rule for the name of a branch.
 /// pub fn check_branch(name: String) -> List(Problem) {
-///   let message = Message(kind: BranchName, title: name, body: "", author: "")
+///   let message =
+///     Message(kind: BranchName, title: name, body: "", author: "", labels: None)
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
 ///   ])
@@ -3579,6 +3587,7 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 ///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
+/// import gleam/option.{None}
 /// import gleam/string.{starts_with}
 ///
 /// /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -3597,7 +3606,8 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 ///
 /// /// The problems of the rule for the name of a branch.
 /// pub fn check_branch(name: String) -> List(Problem) {
-///   let message = Message(kind: BranchName, title: name, body: "", author: "")
+///   let message =
+///     Message(kind: BranchName, title: name, body: "", author: "", labels: None)
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
 ///   ])
@@ -5658,6 +5668,7 @@ fn parse_example_message(source: String, kinds: List(MessageKind)) -> Message {
     title:,
     body: drop_first_line(rest),
     author: "",
+    labels: None,
   )
 }
 
