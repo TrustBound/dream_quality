@@ -1366,15 +1366,35 @@ fn get_branch_start(
 
 /// A full run in a branch. With no Git or no base commit, it does not
 /// stop: each problem with no line fails, as on the base branch, and the
-/// run says why. A Git folder from the command line must be right.
+/// run says why. A Git folder from the command line must be right, but
+/// it can have no base branch, such as in a new repository.
 fn get_write_setup(run: PackageRun) -> BaselineSetup {
-  case get_branch_start(run, "The run"), run.request.git.place {
-    Ok(OnBaseBranch), _ -> BaselineSetup(WriteWhenRecorded(None), [], None)
-    Ok(StartedAt(commit:, repository:)), _ ->
-      copy_start(commit, repository:, who: "The run")
-      |> create_write_branch_setup(run, _)
+  case
+    find_repository(run.root, given: run.request.git, who: "The run"),
+    run.request.git.place
+  {
+    Ok(repository), _ -> get_branch_write_setup(run, repository)
     Error(message), Some(_given) -> create_check_stop(message)
     Error(message), None -> create_noted_setup(message, None)
+  }
+}
+
+fn get_branch_write_setup(
+  run: PackageRun,
+  repository: Repository,
+) -> BaselineSetup {
+  case
+    find_branch_start(
+      repository,
+      base_branch: standards.get_base_branch(run.standards),
+      who: "The run",
+    )
+  {
+    Ok(OnBaseBranch) -> BaselineSetup(WriteWhenRecorded(None), [], None)
+    Ok(StartedAt(commit:, repository:)) ->
+      copy_start(commit, repository:, who: "The run")
+      |> create_write_branch_setup(run, _)
+    Error(message) -> create_noted_setup(message, None)
   }
 }
 

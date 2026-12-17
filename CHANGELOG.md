@@ -67,6 +67,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   --tree=<id>` reads the staged files from a tree.
 - A later commit can cover a problem of an earlier commit with
   `Nolint: Rule <commit> -- reason`.
+- A full run and the hooks in a repository with no base branch judge as
+  on the base branch, and say why; only `check` stops with exit code 2.
+  A full run then reads no commit, and a note says so.
 - The first commit of a repository is checked as a run with no base
   commit. With no branch checked out, a full run leaves out the rules of
   the branch name, and a note says so: `result.get_notes`.

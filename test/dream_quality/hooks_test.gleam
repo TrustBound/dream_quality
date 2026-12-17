@@ -1010,8 +1010,8 @@ git commit -qam bad --no-verify",
         // Assert
         output
         |> should
-        |> contain_string("CI will fail for this push")
-        |> or_fail_with("Expected: CI will fail for this push")
+        |> contain_string("CI will fail for feature")
+        |> or_fail_with("Expected: CI will fail for feature")
       }),
       it("does not stop a push that CI will fail", fn() {
         // Arrange
@@ -1086,8 +1086,8 @@ git commit --no-verify -q --allow-empty -m 'WIP: the page'",
         // Assert
         output
         |> should
-        |> contain_string("CI will fail for this push of feature")
-        |> or_fail_with("Expected: CI will fail for this push of feature")
+        |> contain_string("CI will fail for feature.")
+        |> or_fail_with("Expected: CI will fail for feature.")
       }),
       it("says nothing for the push of a tag", fn() {
         // Arrange
@@ -1137,8 +1137,8 @@ git commit -qam 'fix: the page' > /dev/null 2>&1",
         // Assert
         output
         |> should
-        |> contain_string("CI will fail for this push of WIP-page")
-        |> or_fail_with("Expected: CI will fail for this push of WIP-page")
+        |> contain_string("CI will fail for WIP-page.")
+        |> or_fail_with("Expected: CI will fail for WIP-page.")
       }),
       it("builds again and tells when a push has a broken private build", fn() {
         // Arrange
@@ -1161,8 +1161,8 @@ git commit -qam bad --no-verify",
         // Assert
         output
         |> should
-        |> contain_string("CI will fail for this push")
-        |> or_fail_with("Expected: CI will fail for this push")
+        |> contain_string("CI will fail for feature")
+        |> or_fail_with("Expected: CI will fail for feature")
       }),
     ]),
     group("a private folder", [
@@ -1896,8 +1896,8 @@ git commit --no-verify -q --allow-empty -m 'WIP: the page'",
         // Assert
         output
         |> should
-        |> contain_string("CI will fail for this push")
-        |> or_fail_with("Expected: CI will fail for this push")
+        |> contain_string("CI will fail for feature")
+        |> or_fail_with("Expected: CI will fail for feature")
       }),
     ]),
     group("the checklist", [
@@ -2609,6 +2609,153 @@ git mv two three",
         |> contain_string("the package in two/ is not in this commit")
         |> or_fail_with("Expected: the package in two/ is not in this commit")
       }),
+      it(
+        "shows the report of each package when a commit has a problem in two packages",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("m10")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+add_package two
+bad extra >> src/shop/page.gleam
+bad extra >> two/src/shop/page.gleam
+git add src two",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "git commit -qm 'fix: the pages' 2>&1 | grep -c 'Lint.NoNestedCase]'",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("2")
+          |> or_fail_with("Expected: 2")
+        },
+      ),
+      it(
+        "names each package with a problem in one line when a commit stops",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("m11")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+add_package two
+bad extra >> src/shop/page.gleam
+bad extra >> two/src/shop/page.gleam
+git add src two",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm 'fix: the pages' 2>&1")
+
+          // Assert
+          output
+          |> should
+          |> contain_string(
+            "the commit stops. The reports are about the staged files of the package at the root and of the package in two.",
+          )
+          |> or_fail_with(
+            "Expected: the commit stops. The reports are about the staged files of the package at the root and of the package in two.",
+          )
+        },
+      ),
+      it(
+        "shows one heading for each package in the checklist of two packages",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("m12")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+add_package two
+ask_checklist AtEachCommit
+(cd two && ask_checklist AtEachCommit)
+good w >> src/shop/page.gleam
+good w >> two/src/shop/page.gleam
+git add src two",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "no_tty git commit -qm 'fix: the pages' 2>&1 | grep -c 'The checklist of this commit'",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("0")
+          |> or_fail_with("Expected: 0")
+        },
+      ),
+      it(
+        "says one time what to add when the checklist of two packages stops a commit",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("m13")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+add_package two
+ask_checklist AtEachCommit
+(cd two && ask_checklist AtEachCommit)
+good w >> src/shop/page.gleam
+good w >> two/src/shop/page.gleam
+git add src two",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "no_tty git commit -qm 'fix: the pages' 2>&1 | grep -c 'Checklist: done'",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("1")
+          |> or_fail_with("Expected: 1")
+        },
+      ),
+      it("names the package in a folder when CI will fail for a push", fn() {
+        // Arrange
+        let root = create_hooked_repository("m15")
+        let _arranged =
+          run_steps(
+            root,
+            "git init -q --bare ../test-hook-m15-remote
+git checkout -qb feature
+add_package two
+bad extra >> two/src/shop/page.gleam
+git add two
+git commit -qm 'fix: the page' --no-verify",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git push -q ../test-hook-m15-remote feature 2>&1")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("CI will fail for feature, for the package in two.")
+        |> or_fail_with(
+          "Expected: CI will fail for feature, for the package in two.",
+        )
+      }),
     ]),
     group("a new repository", [
       it("checks the message of the first commit of a repository", fn() {
@@ -2670,6 +2817,86 @@ git add -A",
       }),
     ]),
     group("no branch", [
+      it("asks for no flag when Git checked out no branch", fn() {
+        // Arrange
+        let root = create_hooked_repository("d3")
+        let _arranged =
+          run_steps(
+            root,
+            "ask_branch_rule
+git checkout -q --detach
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git commit -qm 'fix: the page' 2>&1 | grep -c -e '--branch'",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("0")
+        |> or_fail_with("Expected: 0")
+      }),
+      it(
+        "stops a commit with a new problem when the repository has no base branch",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("nb1")
+          let _arranged =
+            run_steps(
+              root,
+              "git branch -m feat/a
+bad extra >> src/shop/page.gleam
+git add src",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "git commit -qm 'fix: the page' > /dev/null 2>&1; echo \"exit $?\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 1")
+          |> or_fail_with("Expected: exit 1")
+        },
+      ),
+      it(
+        "says why each problem fails when the repository has no base branch",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("nb2")
+          let _arranged =
+            run_steps(
+              root,
+              "git branch -m feat/a
+bad extra >> src/shop/page.gleam
+git add src",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm 'fix: the page' 2>&1")
+
+          // Assert
+          output
+          |> should
+          |> contain_string(
+            "finds no branch main and no origin/main to compare with",
+          )
+          |> or_fail_with(
+            "Expected: finds no branch main and no origin/main to compare with",
+          )
+        },
+      ),
       it("checks the files when Git checked out no branch", fn() {
         // Arrange
         let root = create_hooked_repository("d1")

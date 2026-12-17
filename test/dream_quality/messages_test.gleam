@@ -778,6 +778,106 @@ pub fn tests() -> TestSuite {
         },
       ),
       it(
+        "leaves out the rules of commits in a full run when the repository has no base branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-nobase-note", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["branch", "--move", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "WIP: the price",
+          ])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string(
+            "The rules of commits did not run: the rules of commits finds no branch main and no origin/main to compare with. Fetch it first. In CI, fetch the whole history, such as with fetch-depth: 0.",
+          )
+          |> or_fail_with(
+            "Expected: The rules of commits did not run: the rules of commits finds no branch main and no origin/main to compare with. Fetch it first. In CI, fetch the whole history, such as with fetch-depth: 0.",
+          )
+        },
+      ),
+      it(
+        "passes a full run with no problem when the repository has no base branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-nobase-pass", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["branch", "--move", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "WIP: the price",
+          ])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.exit_code
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected exit code 0")
+        },
+      ),
+      it("stops check when the repository has no base branch", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-nobase-check", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["branch", "--move", "feature/cart"])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "WIP: the price",
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: MessageStandards(root:))
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected exit code 2")
+      }),
+      it(
         "leaves out the rules of the branch name in a full run when Git checked out no branch",
         fn() {
           // Arrange

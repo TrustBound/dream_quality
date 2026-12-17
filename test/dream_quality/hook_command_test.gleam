@@ -516,6 +516,75 @@ The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.",
           "Expected: writes the folder of the package into the script",
         )
       }),
+      it("deletes each script of a package in a folder", fn() {
+        // Arrange
+        let repository = "build/test-cli-hk-remove-sub"
+        create_empty_directory(repository)
+        let root =
+          create_package_with("hk-remove-sub/one", [
+            #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+            #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+          ])
+        start_repository(repository)
+        let _ =
+          run_in_vm(
+            arguments: ["hook", "install"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "Deleted .git/dream_quality-hooks/%2Fone/pre-commit\nDeleted .git/dream_quality-hooks/%2Fone/post-commit\nDeleted .git/dream_quality-hooks/%2Fone/commit-msg\nDeleted .git/dream_quality-hooks/%2Fone/pre-push\nDeleted .git/hooks/pre-commit\nDeleted .git/hooks/post-commit\nDeleted .git/hooks/commit-msg\nDeleted .git/hooks/pre-push\nDeleted .git/dream_quality-hooks/pre-commit\nDeleted .git/dream_quality-hooks/post-commit\nDeleted .git/dream_quality-hooks/commit-msg\nDeleted .git/dream_quality-hooks/pre-push",
+        )
+        |> or_fail_with(
+          "Expected: deletes each script of a package in a folder",
+        )
+      }),
+      it(
+        "deletes each script of a package in a folder with a quote and a space",
+        fn() {
+          // Arrange
+          let repository = "build/test-cli-hk-remove-quote"
+          create_empty_directory(repository)
+          let root =
+            create_package_with("hk-remove-quote/pkg it's ü", [
+              #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+              #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+            ])
+          start_repository(repository)
+          let _ =
+            run_in_vm(
+              arguments: ["hook", "install"],
+              standards: BaselineStandards(root:),
+            )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["hook", "remove"],
+              standards: BaselineStandards(root:),
+            )
+
+          // Assert
+          outcome.output
+          |> should
+          |> be_equal(
+            "Deleted .git/dream_quality-hooks/%2Fpkg%20it%27s%20%C3%BC/pre-commit\nDeleted .git/dream_quality-hooks/%2Fpkg%20it%27s%20%C3%BC/post-commit\nDeleted .git/dream_quality-hooks/%2Fpkg%20it%27s%20%C3%BC/commit-msg\nDeleted .git/dream_quality-hooks/%2Fpkg%20it%27s%20%C3%BC/pre-push\nDeleted .git/hooks/pre-commit\nDeleted .git/hooks/post-commit\nDeleted .git/hooks/commit-msg\nDeleted .git/hooks/pre-push\nDeleted .git/dream_quality-hooks/pre-commit\nDeleted .git/dream_quality-hooks/post-commit\nDeleted .git/dream_quality-hooks/commit-msg\nDeleted .git/dream_quality-hooks/pre-push",
+          )
+          |> or_fail_with(
+            "Expected: deletes each script of a package in a folder with a quote and a space",
+          )
+        },
+      ),
       it("deletes the hooks that hook install wrote", fn() {
         {
           // Arrange

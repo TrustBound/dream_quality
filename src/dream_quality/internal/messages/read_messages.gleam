@@ -17,7 +17,8 @@ import dream_quality/internal/messages/message_text.{
 import gleam/dynamic/decode.{type Decoder, field, optional, success}
 import gleam/json.{parse}
 import gleam/list.{
-  any, contains, drop, filter_map, find, first, flatten, length, map, reverse,
+  any, append, contains, drop, filter_map, find, first, flatten, length, map,
+  reverse,
 }
 import gleam/option.{type Option, None, Some, from_result}
 import gleam/result.{is_ok, map_error, replace_error, try, unwrap, values}
@@ -151,17 +152,17 @@ fn read_kinds(
   base_branch base_branch: String,
   flags flags: MessageFlags,
 ) -> MessagesRead {
-  let #(branch, notes) =
+  let #(branch, branch_notes) =
     read_branch_kind(kinds, repository:, base_branch:, check: flags.check)
-  let commits =
-    read_commit_kinds(kinds, repository:, base_branch:, range: flags.commits)
+  let #(commits, commit_notes) =
+    read_commit_kinds(kinds, repository:, base_branch:, flags:)
   MessagesRead(
     ..combine_reads([
       result.map(commits, map(_, create_commit_source)),
       branch,
       read_pull_request_kind(kinds, file: flags.pull_request),
     ]),
-    notes:,
+    notes: append(commit_notes, branch_notes),
     commits: commits |> unwrap([]) |> map(get_hash),
   )
 }
@@ -207,15 +208,18 @@ fn keep_reason(
   }
 }
 
+/// The commits, and the notes of a full run. A full run that finds no
+/// start of the branch, such as in a repository with no base branch,
+/// reads no commit and says so. `check` stops for it.
 fn read_commit_kinds(
   kinds: List(MessageKind),
   repository repository: Result(Repository, String),
   base_branch base_branch: String,
-  range range: Option(String),
-) -> Result(List(LoggedCommit), String) {
+  flags flags: MessageFlags,
+) -> #(Result(List(LoggedCommit), String), List(String)) {
   case any(kinds, is_commit_kind) {
-    True -> read_commits(repository, base_branch:, range:)
-    False -> Ok([])
+    True -> read_commits(repository, base_branch:, flags:)
+    False -> #(Ok([]), [])
   }
 }
 
@@ -226,11 +230,28 @@ fn is_commit_kind(kind: MessageKind) -> Bool {
 fn read_commits(
   repository: Result(Repository, String),
   base_branch base_branch: String,
-  range range: Option(String),
-) -> Result(List(LoggedCommit), String) {
-  use repository <- try(repository)
-  use range <- try(get_range(repository, base_branch:, range:))
-  read_range(repository, range)
+  flags flags: MessageFlags,
+) -> #(Result(List(LoggedCommit), String), List(String)) {
+  case repository {
+    Ok(repository) -> read_commits_of(repository, base_branch:, flags:)
+    Error(reason) -> #(Error(reason), [])
+  }
+}
+
+fn read_commits_of(
+  repository: Repository,
+  base_branch base_branch: String,
+  flags flags: MessageFlags,
+) -> #(Result(List(LoggedCommit), String), List(String)) {
+  case get_range(repository, base_branch:, range: flags.commits), flags.check {
+    Ok(range), _ -> #(read_range(repository, range), [])
+    Error(reason), True -> #(Error(reason), [])
+    Error(reason), False -> #(Ok([]), [create_no_start_note(reason)])
+  }
+}
+
+fn create_no_start_note(reason: String) -> String {
+  "The rules of commits did not run: " <> reason <> "."
 }
 
 /// The commits of `--commits`, else those that the branch adds. On the base
