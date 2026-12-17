@@ -13,6 +13,7 @@ import dream_quality/internal/exception_rules
 import dream_quality/internal/nolint
 import dream_quality/severity.{type Severity}
 import glance.{type Module, type Span, Span}
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -3488,7 +3489,7 @@ fn run_loaded_files(
       files,
       loaded,
       running,
-      list.flat_map(checks, get_check_findings),
+      group_by_path(list.flat_map(checks, get_check_findings)),
       get_known_names(rules),
     ),
     rules: list.map(checks, get_check_work),
@@ -3604,11 +3605,29 @@ fn has_rule_name(rule: Rule, name: String) -> Bool {
   rule.name == name
 }
 
+/// The findings of each path, in the order of the findings. Each file
+/// then reads only its own findings.
+fn group_by_path(
+  rule_findings: List(RuleFinding),
+) -> Dict(String, List(RuleFinding)) {
+  rule_findings
+  |> list.reverse
+  |> list.group(get_finding_path)
+}
+
+fn get_finding_path(rule_finding: RuleFinding) -> String {
+  rule_finding.finding.path
+}
+
+fn get_path_findings(run: FileRun, path path: String) -> List(RuleFinding) {
+  dict.get(run.rule_findings, path) |> result.unwrap([])
+}
+
 fn create_file_outcomes(
   files files: List(PackageFile),
   loaded loaded: List(Result(Loaded, DreamError(QualityError))),
   rules rules: List(Rule),
-  rule_findings rule_findings: List(RuleFinding),
+  rule_findings rule_findings: Dict(String, List(RuleFinding)),
   known_names known_names: List(String),
 ) -> List(FileOutcome) {
   case files, loaded {
@@ -3634,11 +3653,11 @@ fn create_file_outcomes(
 }
 
 /// What every file of a package run shares: the run's rules, the findings
-/// of their checks, and the rule names a nolint comment may name.
+/// of their checks by path, and the rule names a nolint comment may name.
 type FileRun {
   FileRun(
     rules: List(Rule),
-    rule_findings: List(RuleFinding),
+    rule_findings: Dict(String, List(RuleFinding)),
     known_names: List(String),
   )
 }
@@ -3653,7 +3672,7 @@ fn create_file_report(
       create_lint_report(
         snapshot,
         list.filter(run.rules, is_module_rule_for(_, skipped_rules)),
-        run.rule_findings,
+        get_path_findings(run, path: snapshot.path),
         run.known_names,
       )
     _, LoadedText(path:, source:, skipped_rules:) -> {
@@ -3662,7 +3681,7 @@ fn create_file_report(
         rules:,
         path:,
         source:,
-        rule_findings: run.rule_findings,
+        rule_findings: get_path_findings(run, path:),
       ))
       LintReport(source:, problems:, exceptions: [])
     }
