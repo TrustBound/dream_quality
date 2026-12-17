@@ -617,6 +617,30 @@ pub fn tests() -> TestSuite {
         |> be_empty()
         |> or_fail_with("Expected no report: the name keeps the reason")
       }),
+      it("passes _ next to Ok in a case on a name that keeps the reason", fn() {
+        // Arrange
+        // `found` holds the reason, so the _ loses nothing for good.
+        let snapshot =
+          snapshots.create_snapshot([
+            "pub fn count(found: Result(Int, String)) -> Int {",
+            "  case found {",
+            "    Ok(number) -> number",
+            "    _ -> 0",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let offenses =
+          snapshot
+          |> should
+          |> lint_with([no_error_discard()])
+
+        // Assert
+        offenses
+        |> be_empty()
+        |> or_fail_with("Expected no report: the name keeps the reason")
+      }),
       it("passes Error(_) after the reason went to the log", fn() {
         // Arrange
         // Part 1 and 6.1: the Result has a name first.

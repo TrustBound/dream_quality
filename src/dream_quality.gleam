@@ -797,21 +797,38 @@ fn get_module_prefix_finding(
   definition: glance.Definition(glance.Function),
   module_name: String,
 ) -> List(Finding) {
-  let function = definition.definition
-  case
-    function.publicity == glance.Public
-    && string.starts_with(function.name, module_name <> "_")
-    && !string.contains(function.name, "_to_")
-    && !has_external_attribute(definition.attributes)
-  {
+  case is_reported_name(definition, module_name) {
     False -> []
     True -> [
       Finding(
-        span: function.location,
+        span: definition.definition.location,
         message: format_module_prefix_message(module_name),
       ),
     ]
   }
+}
+
+/// A public Gleam function whose name repeats the module name.
+fn is_reported_name(
+  definition: glance.Definition(glance.Function),
+  module_name: String,
+) -> Bool {
+  is_public_gleam_function(definition)
+  && has_module_prefix(definition.definition.name, module_name)
+}
+
+/// An external function gets its name from the code that it calls.
+fn is_public_gleam_function(
+  definition: glance.Definition(glance.Function),
+) -> Bool {
+  definition.definition.publicity == glance.Public
+  && !has_external_attribute(definition.attributes)
+}
+
+/// A name with `_to_` can be a conversion from the module's own type, which
+/// 4.2 allows. The rule cannot see the type, so it skips the name.
+fn has_module_prefix(name: String, module_name: String) -> Bool {
+  string.starts_with(name, module_name <> "_") && !string.contains(name, "_to_")
 }
 
 fn has_external_attribute(attributes: List(glance.Attribute)) -> Bool {

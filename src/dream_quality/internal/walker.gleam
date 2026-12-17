@@ -363,13 +363,27 @@ fn get_patterns(clause: Clause) -> List(List(Pattern)) {
   clause.patterns
 }
 
+/// Each step makes one choice: the subject is a call, every pattern is
+/// `Ok(..)` or `_`, and at least one is `Ok(..)`.
 fn get_catch_all_spans(
   on_call on_call: Bool,
   patterns patterns: List(Pattern),
 ) -> List(Span) {
-  case
-    on_call && all(patterns, is_ok_or_discard) && any(patterns, is_ok_pattern)
-  {
+  case on_call {
+    True -> get_result_catch_all_spans(patterns)
+    False -> []
+  }
+}
+
+fn get_result_catch_all_spans(patterns: List(Pattern)) -> List(Span) {
+  case all(patterns, is_ok_or_discard) {
+    True -> get_spans_next_to_ok(patterns)
+    False -> []
+  }
+}
+
+fn get_spans_next_to_ok(patterns: List(Pattern)) -> List(Span) {
+  case any(patterns, is_ok_pattern) {
     True -> filter_map(patterns, get_discard_span)
     False -> []
   }
