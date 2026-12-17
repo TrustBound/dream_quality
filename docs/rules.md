@@ -894,7 +894,7 @@ src/no_copied_function.gleam:6:1: [Lint.NoCopiedFunction] get_cart_total has the
 1 problem.
 ```
 
-Two functions are copies when they have the same parameter types, the same result type and the same body, with the parameters renamed. The rule compares only functions that give a type to each parameter and to the result, and that have a Gleam body. It reports the later copy, and names the earlier one.
+Two functions are copies when they have the same parameter types, the same result type and the same body, with the parameters renamed. The rule compares only functions that give a type to each parameter and to the result, and that have a Gleam body. It reports the later copy, and names the earlier one. A body of only `todo` holds no code yet, so it is no copy.
 
 ## Types.MaxBoolFields
 

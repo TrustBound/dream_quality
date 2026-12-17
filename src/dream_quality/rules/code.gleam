@@ -1107,7 +1107,8 @@ fn create_external_finding(
 /// not hide a copy. The rule compares only functions with a type on each
 /// parameter and a result type, and only in one module, because the same
 /// name can mean another function in another module. It reports the
-/// second function.
+/// second function. A body of only `todo` holds no code yet, so it is no
+/// copy.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_copied_function.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///

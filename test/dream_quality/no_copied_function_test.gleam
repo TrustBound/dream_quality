@@ -238,5 +238,99 @@ pub fn tests() -> TestSuite {
         "Expected an external function to pass, as it runs other code",
       )
     }),
+    it("accepts two functions whose bodies are only todo", fn() {
+      // Arrange
+      let sample =
+        snapshots.create_kit_sample_with(
+          name: "shop",
+          kind: dream_quality.Source,
+          lines: [
+            "fn load_invoice(id: Int) -> Nil {",
+            "  todo",
+            "}",
+            "",
+            "fn approve_invoice(id: Int) -> Nil {",
+            "  todo",
+            "}",
+          ],
+        )
+
+      // Act
+      let problems = run_rule(sample, no_copied_function())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected a body of only todo to hold no code to copy")
+    }),
+    it(
+      "accepts two functions whose bodies are only todo with the same text",
+      fn() {
+        // Arrange
+        let sample =
+          snapshots.create_kit_sample_with(
+            name: "shop",
+            kind: dream_quality.Source,
+            lines: [
+              "fn load_invoice(id: Int) -> Nil {",
+              "  todo as \"later\"",
+              "}",
+              "",
+              "fn approve_invoice(id: Int) -> Nil {",
+              "  todo as \"later\"",
+              "}",
+            ],
+          )
+
+        // Act
+        let problems = run_rule(sample, no_copied_function())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected a todo with a text to hold no code to copy")
+      },
+    ),
+    it("reports a copy with a todo after other code", fn() {
+      // Arrange
+      let sample =
+        snapshots.create_kit_sample_with(
+          name: "shop",
+          kind: dream_quality.Source,
+          lines: [
+            "fn load_invoice(id: Int) -> Nil {",
+            "  log(id)",
+            "  todo",
+            "}",
+            "",
+            "fn approve_invoice(id: Int) -> Nil {",
+            "  log(id)",
+            "  todo",
+            "}",
+            "",
+            "fn log(id: Int) -> Nil {",
+            "  Nil",
+            "}",
+          ],
+        )
+
+      // Act
+      let problems = run_rule(sample, no_copied_function())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "fn approve_invoice",
+          message: "approve_invoice has the same parameter types, result type and body as load_invoice at line 1: keep one of them",
+        ),
+      ])
+      |> or_fail_with(
+        "Expected a body with code before the todo to be compared",
+      )
+    }),
   ])
 }

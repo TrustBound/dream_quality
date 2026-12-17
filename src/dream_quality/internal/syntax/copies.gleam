@@ -10,7 +10,7 @@ import dream_quality/internal/syntax/names.{get_assignment_text}
 import dream_quality/internal/syntax/tree.{walk_body_expressions}
 import glance.{
   type Definition, type Function, type FunctionParameter, type Span,
-  type Statement, type Type, Assert, Assignment, Expression, Use,
+  type Statement, type Type, Assert, Assignment, Expression, Todo, Use,
 }
 import gleam/int.{to_string}
 import gleam/list.{filter, first, index_map, last, map, try_map}
@@ -38,13 +38,15 @@ pub fn get_shape(definition: Definition(Function)) -> Shape {
 }
 
 /// The key of the function, when it has a type on each parameter, a result
-/// type and a body.
+/// type and a body. A body of only `todo` holds no code yet, so it has no
+/// key.
 pub fn get_copy_key(
   source: String,
   definition: Definition(Function),
 ) -> Result(String, Nil) {
   let function = definition.definition
   use <- guard_not_external(definition)
+  use <- guard_written(function.body)
   use types <- try(try_map(function.parameters, get_parameter_type))
   use result_type <- try(option.to_result(function.return, Nil))
   use body <- try(get_body_span(function.body))
@@ -68,6 +70,16 @@ fn guard_not_external(
   case is_external(definition) {
     True -> Error(Nil)
     False -> next()
+  }
+}
+
+fn guard_written(
+  body: List(Statement),
+  next: fn() -> Result(String, Nil),
+) -> Result(String, Nil) {
+  case body {
+    [Expression(Todo(..))] -> Error(Nil)
+    _ -> next()
   }
 }
 
