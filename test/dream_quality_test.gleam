@@ -26,6 +26,7 @@ import dream_quality/init_test
 import dream_quality/input_test
 import dream_quality/markdown_test
 import dream_quality/messages_test
+import dream_quality/named_types_test
 import dream_quality/position_test
 import dream_quality/reporter_test
 import dream_quality/reporters_test
@@ -102,6 +103,7 @@ pub fn main() {
     checklist_rules_test.tests(),
     input_test.tests(),
     position_test.tests(),
+    named_types_test.tests(),
     rule_api_test.tests(),
     rule_package_test.tests(),
     run_promises_test.tests(),
