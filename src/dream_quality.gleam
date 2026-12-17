@@ -1,7 +1,9 @@
-//// The engine of Dream Quality: rules, the files that a check gets, and
-//// the functions that run the rules. A rule is a Gleam value with a name,
-//// a description, a severity, a scope, its files and its settings, and a
-//// check that reads the same settings.
+//// The engine: rules, the files that a check gets, and the functions that run
+//// the rules. A rule is a Gleam value with a name, a description, a severity,
+//// a scope, its files, its settings and a check. The check gets files and
+//// returns findings. The tool holds no rules of its own: a team picks the
+//// general rules of `dream_quality/rules/code` and `dream_quality/rules/names`,
+//// and writes its own rules with `create_rule`.
 
 import dream_errors.{type Error as DreamError, Failed, Unavailable}
 import dream_quality/internal/byte
@@ -39,7 +41,8 @@ pub type ModuleKind {
   Dev
 }
 
-/// A place in a file that a check reports, with its message.
+/// One place in a file that a check reports, with its message. A check makes
+/// one with `create_finding` or `create_line_finding`, for a file that it got.
 pub opaque type Finding {
   Finding(file: File, place: Place, message: String)
 }
@@ -50,7 +53,85 @@ type Place {
   AtLine(line: Int)
 }
 
-/// Makes a finding at a place in the syntax tree of a file.
+/// Makes a finding at bytes of a file, such as the span of a node in its
+/// syntax tree. glance gives each node such a span.
+///
+/// Returns the finding. The run turns it into an offense with the name and
+/// the severity of the rule. When the span is not in the file, the run stops
+/// for that file with the error `PlaceOutsideFile`.
+///
+/// ### Write a rule of your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/no_float_total.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type File, type Files, type Finding, type Rule, type Settings, OnModules,
+///   create_example, create_finding, create_rule, get_files, get_syntax,
+///   set_examples, set_why,
+/// }
+/// import glance.{
+///   type CustomType, type Definition, type Variant, type VariantField,
+///   LabelledVariantField, NamedType,
+/// }
+/// import gleam/list.{any, filter, flat_map, map}
+/// import gleam/option.{None}
+///
+/// /// No field with the name `total` has the type `Float`.
+/// pub fn no_float_total() -> Rule {
+///   create_rule(
+///     name: "Shop.NoFloatTotal",
+///     description: "A field named `total` is not a `Float`.",
+///     check: OnModules(find_float_totals),
+///   )
+///   |> set_why(
+///     "A `Float` cannot hold each cent. We lost 3 cents on a real order.",
+///   )
+///   |> set_examples([
+///     create_example(
+///       path: "src/shop/cart.gleam",
+///       bad: "pub type Cart { Cart(total: Float) }",
+///       good: "pub type Cart { Cart(total: Int) }",
+///     ),
+///   ])
+/// }
+///
+/// fn find_float_totals(files: Files, _settings: Settings) -> List(Finding) {
+///   flat_map(get_files(files), find_in_file)
+/// }
+///
+/// fn find_in_file(file: File) -> List(Finding) {
+///   get_syntax(file).custom_types
+///   |> filter(has_float_total)
+///   |> map(create_total_finding(_, file))
+/// }
+///
+/// fn has_float_total(type_: Definition(CustomType)) -> Bool {
+///   type_.definition.variants
+///   |> flat_map(get_fields)
+///   |> any(is_float_total)
+/// }
+///
+/// fn get_fields(variant: Variant) -> List(VariantField) {
+///   variant.fields
+/// }
+///
+/// fn is_float_total(field: VariantField) -> Bool {
+///   case field {
+///     LabelledVariantField(
+///       label: "total",
+///       item: NamedType(name: "Float", module: None, ..),
+///     ) -> True
+///     _ -> False
+///   }
+/// }
+///
+/// fn create_total_finding(type_: Definition(CustomType), file: File) -> Finding {
+///   create_finding(
+///     file,
+///     at: type_.definition.location,
+///     message: type_.definition.name <> " has a total that is a Float",
+///   )
+/// }
+/// ```
 pub fn create_finding(
   file: File,
   at span: Span,
@@ -59,7 +140,55 @@ pub fn create_finding(
   Finding(file: file, place: AtSpan(span), message: message)
 }
 
-/// Makes a finding on a whole line of a file.
+/// Makes a finding on a whole line of a file, for a check that reads the
+/// source as text. The first line is line 1.
+///
+/// Returns the finding. The offense covers the bytes of the line, without its
+/// line end. When the file has no such line, the run stops for that file with
+/// the error `PlaceOutsideFile`.
+///
+/// ### Report a whole line <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/create_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type File, type Files, type Finding, type Rule, type Settings, OnModules,
+///   create_line_finding, create_rule, get_files, get_source,
+/// }
+/// import gleam/list
+/// import gleam/string
+///
+/// /// A rule of your own: no line of a module holds `TODO`.
+/// pub fn no_todo() -> Rule {
+///   create_rule(
+///     name: "Team.NoTodo",
+///     description: "A module holds no TODO.",
+///     check: OnModules(find_todos),
+///   )
+/// }
+///
+/// fn find_todos(files: Files, _settings: Settings) -> List(Finding) {
+///   list.flat_map(get_files(files), find_todos_in_file)
+/// }
+///
+/// fn find_todos_in_file(file: File) -> List(Finding) {
+///   get_source(file)
+///   |> string.split("\n")
+///   |> list.index_map(get_todo_line)
+///   |> list.filter_map(create_todo_finding(file, _))
+/// }
+///
+/// fn get_todo_line(text: String, index: Int) -> #(Int, Bool) {
+///   #(index + 1, string.contains(text, "TODO"))
+/// }
+///
+/// fn create_todo_finding(file: File, line: #(Int, Bool)) -> Result(Finding, Nil) {
+///   case line {
+///     #(number, True) ->
+///       Ok(create_line_finding(file, line: number, message: "finish the TODO"))
+///     #(_, False) -> Error(Nil)
+///   }
+/// }
+/// ```
 pub fn create_line_finding(
   file: File,
   line line: Int,
@@ -68,7 +197,9 @@ pub fn create_line_finding(
   Finding(file: file, place: AtLine(line), message: message)
 }
 
-/// A rule.
+/// A rule: a name, a description, a check and its settings, with the severity,
+/// the scope and the files that it covers. Make one with `create_rule`, and
+/// change it with the `set_` functions.
 pub opaque type Rule {
   Rule(
     name: String,
@@ -96,12 +227,89 @@ pub type Check {
   )
 }
 
-/// A file that a rule must report, and a file that it must not report.
+/// Two sources for one path: a source that the rule must report, and a source
+/// that it must not report. `validate_rules` runs the check on each one.
 pub opaque type Example {
   Example(path: String, bad: String, good: String)
 }
 
-/// Makes an example.
+/// Makes an example for a rule. The path decides the module name and the kind
+/// of the file, as for a file of a run.
+///
+/// Returns the example. Give it to the rule with `set_examples`.
+///
+/// ### Write a rule of your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/no_float_total.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type File, type Files, type Finding, type Rule, type Settings, OnModules,
+///   create_example, create_finding, create_rule, get_files, get_syntax,
+///   set_examples, set_why,
+/// }
+/// import glance.{
+///   type CustomType, type Definition, type Variant, type VariantField,
+///   LabelledVariantField, NamedType,
+/// }
+/// import gleam/list.{any, filter, flat_map, map}
+/// import gleam/option.{None}
+///
+/// /// No field with the name `total` has the type `Float`.
+/// pub fn no_float_total() -> Rule {
+///   create_rule(
+///     name: "Shop.NoFloatTotal",
+///     description: "A field named `total` is not a `Float`.",
+///     check: OnModules(find_float_totals),
+///   )
+///   |> set_why(
+///     "A `Float` cannot hold each cent. We lost 3 cents on a real order.",
+///   )
+///   |> set_examples([
+///     create_example(
+///       path: "src/shop/cart.gleam",
+///       bad: "pub type Cart { Cart(total: Float) }",
+///       good: "pub type Cart { Cart(total: Int) }",
+///     ),
+///   ])
+/// }
+///
+/// fn find_float_totals(files: Files, _settings: Settings) -> List(Finding) {
+///   flat_map(get_files(files), find_in_file)
+/// }
+///
+/// fn find_in_file(file: File) -> List(Finding) {
+///   get_syntax(file).custom_types
+///   |> filter(has_float_total)
+///   |> map(create_total_finding(_, file))
+/// }
+///
+/// fn has_float_total(type_: Definition(CustomType)) -> Bool {
+///   type_.definition.variants
+///   |> flat_map(get_fields)
+///   |> any(is_float_total)
+/// }
+///
+/// fn get_fields(variant: Variant) -> List(VariantField) {
+///   variant.fields
+/// }
+///
+/// fn is_float_total(field: VariantField) -> Bool {
+///   case field {
+///     LabelledVariantField(
+///       label: "total",
+///       item: NamedType(name: "Float", module: None, ..),
+///     ) -> True
+///     _ -> False
+///   }
+/// }
+///
+/// fn create_total_finding(type_: Definition(CustomType), file: File) -> Finding {
+///   create_finding(
+///     file,
+///     at: type_.definition.location,
+///     message: type_.definition.name <> " has a total that is a Float",
+///   )
+/// }
+/// ```
 pub fn create_example(
   path path: String,
   bad bad: String,
@@ -110,7 +318,54 @@ pub fn create_example(
   Example(path:, bad:, good:)
 }
 
-/// Makes a rule.
+/// Makes a rule with a name, a description and a check.
+///
+/// Returns the rule with the severity `Error`, the scope `EachFile`, both
+/// scopes allowed, no file patterns, no settings, no link, no why and no
+/// examples. The name is the name that reports and `nolint` comments use.
+///
+/// ### Make a rule of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/create_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type File, type Files, type Finding, type Rule, type Settings, OnModules,
+///   create_line_finding, create_rule, get_files, get_source,
+/// }
+/// import gleam/list
+/// import gleam/string
+///
+/// /// A rule of your own: no line of a module holds `TODO`.
+/// pub fn no_todo() -> Rule {
+///   create_rule(
+///     name: "Team.NoTodo",
+///     description: "A module holds no TODO.",
+///     check: OnModules(find_todos),
+///   )
+/// }
+///
+/// fn find_todos(files: Files, _settings: Settings) -> List(Finding) {
+///   list.flat_map(get_files(files), find_todos_in_file)
+/// }
+///
+/// fn find_todos_in_file(file: File) -> List(Finding) {
+///   get_source(file)
+///   |> string.split("\n")
+///   |> list.index_map(get_todo_line)
+///   |> list.filter_map(create_todo_finding(file, _))
+/// }
+///
+/// fn get_todo_line(text: String, index: Int) -> #(Int, Bool) {
+///   #(index + 1, string.contains(text, "TODO"))
+/// }
+///
+/// fn create_todo_finding(file: File, line: #(Int, Bool)) -> Result(Finding, Nil) {
+///   case line {
+///     #(number, True) ->
+///       Ok(create_line_finding(file, line: number, message: "finish the TODO"))
+///     #(_, False) -> Error(Nil)
+///   }
+/// }
+/// ```
 pub fn create_rule(
   name name: String,
   description description: String,
@@ -132,17 +387,129 @@ pub fn create_rule(
   )
 }
 
-/// Sets the link.
+/// Sets the link of a rule: a page that tells more about the rule.
+///
+/// Returns the rule with the link. `--explain` and the JSON form show it. A
+/// rule has no link until you set one.
+///
+/// ### Explain a rule to your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/explained_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule, set_link, set_why}
+/// import dream_quality/rules/code.{no_nested_case}
+///
+/// /// A general rule with the why and the link of a team.
+/// pub fn no_nested_case_of_the_team() -> Rule {
+///   no_nested_case(max_depth: 1)
+///   |> set_why("A named function says what the inner choice is about.")
+///   |> set_link("https://example.com/standards#nested-case")
+/// }
+/// ```
 pub fn set_link(rule: Rule, link: String) -> Rule {
   Rule(..rule, link: Some(link))
 }
 
-/// Sets the why.
+/// Sets the why of a rule: the reason that the rule exists, in one or two
+/// sentences.
+///
+/// Returns the rule with the why. `--explain` and the JSON form show it. A
+/// rule has no why until you set one.
+///
+/// ### Explain a rule to your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/explained_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule, set_link, set_why}
+/// import dream_quality/rules/code.{no_nested_case}
+///
+/// /// A general rule with the why and the link of a team.
+/// pub fn no_nested_case_of_the_team() -> Rule {
+///   no_nested_case(max_depth: 1)
+///   |> set_why("A named function says what the inner choice is about.")
+///   |> set_link("https://example.com/standards#nested-case")
+/// }
+/// ```
 pub fn set_why(rule: Rule, why: String) -> Rule {
   Rule(..rule, why: Some(why))
 }
 
-/// Sets the examples.
+/// Sets the examples of a rule, and replaces the examples that it had.
+///
+/// Returns the rule with the examples. Before a run reads a file, the run
+/// checks each example: the rule must report the bad source and must not
+/// report the good source. Each wrong example stops the run with exit code 2.
+///
+/// ### Write a rule of your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/no_float_total.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type File, type Files, type Finding, type Rule, type Settings, OnModules,
+///   create_example, create_finding, create_rule, get_files, get_syntax,
+///   set_examples, set_why,
+/// }
+/// import glance.{
+///   type CustomType, type Definition, type Variant, type VariantField,
+///   LabelledVariantField, NamedType,
+/// }
+/// import gleam/list.{any, filter, flat_map, map}
+/// import gleam/option.{None}
+///
+/// /// No field with the name `total` has the type `Float`.
+/// pub fn no_float_total() -> Rule {
+///   create_rule(
+///     name: "Shop.NoFloatTotal",
+///     description: "A field named `total` is not a `Float`.",
+///     check: OnModules(find_float_totals),
+///   )
+///   |> set_why(
+///     "A `Float` cannot hold each cent. We lost 3 cents on a real order.",
+///   )
+///   |> set_examples([
+///     create_example(
+///       path: "src/shop/cart.gleam",
+///       bad: "pub type Cart { Cart(total: Float) }",
+///       good: "pub type Cart { Cart(total: Int) }",
+///     ),
+///   ])
+/// }
+///
+/// fn find_float_totals(files: Files, _settings: Settings) -> List(Finding) {
+///   flat_map(get_files(files), find_in_file)
+/// }
+///
+/// fn find_in_file(file: File) -> List(Finding) {
+///   get_syntax(file).custom_types
+///   |> filter(has_float_total)
+///   |> map(create_total_finding(_, file))
+/// }
+///
+/// fn has_float_total(type_: Definition(CustomType)) -> Bool {
+///   type_.definition.variants
+///   |> flat_map(get_fields)
+///   |> any(is_float_total)
+/// }
+///
+/// fn get_fields(variant: Variant) -> List(VariantField) {
+///   variant.fields
+/// }
+///
+/// fn is_float_total(field: VariantField) -> Bool {
+///   case field {
+///     LabelledVariantField(
+///       label: "total",
+///       item: NamedType(name: "Float", module: None, ..),
+///     ) -> True
+///     _ -> False
+///   }
+/// }
+///
+/// fn create_total_finding(type_: Definition(CustomType), file: File) -> Finding {
+///   create_finding(
+///     file,
+///     at: type_.definition.location,
+///     message: type_.definition.name <> " has a total that is a Float",
+///   )
+/// }
+/// ```
 pub fn set_examples(rule: Rule, examples: List(Example)) -> Rule {
   Rule(..rule, examples: examples)
 }
@@ -161,8 +528,9 @@ pub fn set_examples(rule: Rule, examples: List(Example)) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Rule, few_parameters, set_exclude, set_include, set_name, set_severity,
+///   type Rule, set_exclude, set_include, set_name, set_severity,
 /// }
+/// import dream_quality/rules/code.{few_parameters}
 /// import dream_quality/severity.{Warn}
 ///
 /// /// Two copies of one rule: at most 2 parameters without a label outside
@@ -191,8 +559,9 @@ pub fn set_name(rule: Rule, name: String) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Rule, few_parameters, set_exclude, set_include, set_name, set_severity,
+///   type Rule, set_exclude, set_include, set_name, set_severity,
 /// }
+/// import dream_quality/rules/code.{few_parameters}
 /// import dream_quality/severity.{Warn}
 ///
 /// /// Two copies of one rule: at most 2 parameters without a label outside
@@ -221,10 +590,9 @@ pub fn set_severity(rule: Rule, severity: Severity) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type File, type FileFinding, type Files, type Rule, type Settings, AllFiles,
-///   Dev, FileFinding, Finding, create_rule, get_files, get_snapshot, set_scope,
+///   type File, type Files, type Finding, type Rule, type Settings, AllFiles, Dev,
+///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_scope,
 /// }
-/// import glance.{Span}
 /// import gleam/list
 ///
 /// /// A rule that reports each module under `dev`, once over all files.
@@ -232,27 +600,19 @@ pub fn set_severity(rule: Rule, severity: Severity) -> Rule {
 ///   create_rule(
 ///     name: "Team.NoDevModules",
 ///     description: "The package has no modules under dev.",
-///     standards_url: "https://example.com/standards#no-dev-modules",
-///     check: get_dev_findings,
+///     check: OnModules(find_dev_modules),
 ///   )
 ///   |> set_scope(AllFiles)
 /// }
 ///
-/// fn get_dev_findings(files: Files, _settings: Settings) -> List(FileFinding) {
+/// fn find_dev_modules(files: Files, _settings: Settings) -> List(Finding) {
 ///   get_files(files)
 ///   |> list.filter(is_dev_module)
-///   |> list.map(create_dev_finding)
+///   |> list.map(create_line_finding(_, line: 1, message: "move it to src"))
 /// }
 ///
 /// fn is_dev_module(file: File) -> Bool {
-///   get_snapshot(file).kind == Dev
-/// }
-///
-/// fn create_dev_finding(file: File) -> FileFinding {
-///   FileFinding(
-///     file: file,
-///     finding: Finding(span: Span(start: 0, end: 0), message: "move it to src"),
-///   )
+///   get_kind(file) == Dev
 /// }
 /// ```
 pub fn set_scope(rule: Rule, scope: Scope) -> Rule {
@@ -269,10 +629,9 @@ pub fn set_scope(rule: Rule, scope: Scope) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type FileFinding, type Files, type Rule, type Settings, AllFiles, FileFinding,
-///   Finding, create_rule, get_files, set_allowed_scopes, set_scope,
+///   type Files, type Finding, type Rule, type Settings, AllFiles, OnModules,
+///   create_line_finding, create_rule, get_files, set_allowed_scopes, set_scope,
 /// }
-/// import glance.{Span}
 /// import gleam/list
 ///
 /// /// A rule that needs the whole package: it has at most 50 modules. One
@@ -281,24 +640,17 @@ pub fn set_scope(rule: Rule, scope: Scope) -> Rule {
 ///   create_rule(
 ///     name: "Team.FewModules",
 ///     description: "The package has at most 50 modules.",
-///     standards_url: "https://example.com/standards#few-modules",
-///     check: get_module_count_findings,
+///     check: OnModules(find_too_many_modules),
 ///   )
 ///   |> set_scope(AllFiles)
 ///   |> set_allowed_scopes([AllFiles])
 /// }
 ///
-/// fn get_module_count_findings(
-///   files: Files,
-///   _settings: Settings,
-/// ) -> List(FileFinding) {
+/// fn find_too_many_modules(files: Files, _settings: Settings) -> List(Finding) {
 ///   let modules = get_files(files)
 ///   case list.length(modules) > 50, modules {
 ///     True, [first, ..] -> [
-///       FileFinding(
-///         file: first,
-///         finding: Finding(span: Span(start: 0, end: 0), message: "split it"),
-///       ),
+///       create_line_finding(first, line: 1, message: "split the package"),
 ///     ]
 ///     _, _ -> []
 ///   }
@@ -319,8 +671,9 @@ pub fn set_allowed_scopes(rule: Rule, scopes: List(Scope)) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Rule, few_parameters, set_exclude, set_include, set_name, set_severity,
+///   type Rule, set_exclude, set_include, set_name, set_severity,
 /// }
+/// import dream_quality/rules/code.{few_parameters}
 /// import dream_quality/severity.{Warn}
 ///
 /// /// Two copies of one rule: at most 2 parameters without a label outside
@@ -351,8 +704,9 @@ pub fn set_include(rule: Rule, patterns: List(String)) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Rule, few_parameters, set_exclude, set_include, set_name, set_severity,
+///   type Rule, set_exclude, set_include, set_name, set_severity,
 /// }
+/// import dream_quality/rules/code.{few_parameters}
 /// import dream_quality/severity.{Warn}
 ///
 /// /// Two copies of one rule: at most 2 parameters without a label outside
@@ -384,11 +738,10 @@ pub fn set_exclude(rule: Rule, patterns: List(String)) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type FileFinding, type Files, type Finding, type IntSetting,
-///   type ModuleSnapshot, type Rule, type Settings, Finding, create_int_setting,
-///   create_rule, get_file_findings, get_int, set_int,
+///   type File, type Files, type Finding, type IntSetting, type Rule, type Settings,
+///   OnModules, create_int_setting, create_line_finding, create_rule, get_files,
+///   get_int, get_source, set_int,
 /// }
-/// import glance.{Span}
 /// import gleam/list
 /// import gleam/string
 ///
@@ -398,8 +751,7 @@ pub fn set_exclude(rule: Rule, patterns: List(String)) -> Rule {
 ///   create_rule(
 ///     name: "Team.MaxLines",
 ///     description: "A module is short enough to read.",
-///     standards_url: "https://example.com/standards#max-lines",
-///     check: get_long_module_findings,
+///     check: OnModules(find_long_modules),
 ///   )
 ///   |> set_int(most_setting(), most)
 /// }
@@ -413,22 +765,15 @@ pub fn set_exclude(rule: Rule, patterns: List(String)) -> Rule {
 ///   )
 /// }
 ///
-/// fn get_long_module_findings(
-///   files: Files,
-///   settings: Settings,
-/// ) -> List(FileFinding) {
-///   get_file_findings(files, get_long_module_finding(
-///     _,
-///     get_int(settings, most_setting()),
-///   ))
+/// fn find_long_modules(files: Files, settings: Settings) -> List(Finding) {
+///   let most = get_int(settings, most_setting())
+///   list.flat_map(get_files(files), find_long_module(_, most))
 /// }
 ///
-/// fn get_long_module_finding(
-///   snapshot: ModuleSnapshot,
-///   most: Int,
-/// ) -> List(Finding) {
-///   case list.length(string.split(snapshot.source, "\n")) > most {
-///     True -> [Finding(span: Span(start: 0, end: 0), message: "split the module")]
+/// fn find_long_module(file: File, most: Int) -> List(Finding) {
+///   let count = list.length(string.split(get_source(file), "\n"))
+///   case count > most {
+///     True -> [create_line_finding(file, line: most + 1, message: "split it")]
 ///     False -> []
 ///   }
 /// }
@@ -452,40 +797,108 @@ fn is_other_setting(stored: SettingValue, name: String) -> Bool {
   get_setting_name(stored) != name
 }
 
-/// Gets the name of the rule, such as `Lint.NoNestedCase`.
+/// Gets the name of a rule.
 ///
-/// Returns the name from `create_rule`, or from `set_name` when it changed
-/// the name.
+/// Returns the name that reports, `nolint` comments and `--explain` use.
 ///
 /// ### Describe a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{type Rule, get_description, get_name, get_standards_url}
+/// import dream_quality.{type Rule, get_description, get_link, get_name, get_why}
+/// import gleam/option
 ///
-/// /// Describes a rule in one line, as a help page can show it.
+/// /// Describes a rule in one line, as a help page can show it. A rule with
+/// /// no why and no link gives only its name and description.
 /// pub fn describe_rule(rule: Rule) -> String {
-///   get_name(rule)
-///   <> ": "
-///   <> get_description(rule)
-///   <> " See "
-///   <> get_standards_url(rule)
+///   let why = option.unwrap(get_why(rule), "")
+///   let link = option.map(get_link(rule), add_see) |> option.unwrap("")
+///   get_name(rule) <> ": " <> get_description(rule) <> " " <> why <> link
+/// }
+///
+/// fn add_see(link: String) -> String {
+///   " See " <> link
 /// }
 /// ```
 pub fn get_name(rule: Rule) -> String {
   rule.name
 }
 
-/// Gets the description.
+/// Gets the description of a rule.
+///
+/// Returns the one sentence that says what the rule checks.
+///
+/// ### Describe a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule, get_description, get_link, get_name, get_why}
+/// import gleam/option
+///
+/// /// Describes a rule in one line, as a help page can show it. A rule with
+/// /// no why and no link gives only its name and description.
+/// pub fn describe_rule(rule: Rule) -> String {
+///   let why = option.unwrap(get_why(rule), "")
+///   let link = option.map(get_link(rule), add_see) |> option.unwrap("")
+///   get_name(rule) <> ": " <> get_description(rule) <> " " <> why <> link
+/// }
+///
+/// fn add_see(link: String) -> String {
+///   " See " <> link
+/// }
+/// ```
 pub fn get_description(rule: Rule) -> String {
   rule.description
 }
 
-/// Gets the link.
+/// Gets the link of a rule.
+///
+/// Returns `Some` with the link that `set_link` gave, or `None` when the rule
+/// has no link.
+///
+/// ### Describe a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule, get_description, get_link, get_name, get_why}
+/// import gleam/option
+///
+/// /// Describes a rule in one line, as a help page can show it. A rule with
+/// /// no why and no link gives only its name and description.
+/// pub fn describe_rule(rule: Rule) -> String {
+///   let why = option.unwrap(get_why(rule), "")
+///   let link = option.map(get_link(rule), add_see) |> option.unwrap("")
+///   get_name(rule) <> ": " <> get_description(rule) <> " " <> why <> link
+/// }
+///
+/// fn add_see(link: String) -> String {
+///   " See " <> link
+/// }
+/// ```
 pub fn get_link(rule: Rule) -> Option(String) {
   rule.link
 }
 
-/// Gets the why.
+/// Gets the why of a rule.
+///
+/// Returns `Some` with the why that `set_why` gave, or `None` when the rule
+/// has no why.
+///
+/// ### Describe a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule, get_description, get_link, get_name, get_why}
+/// import gleam/option
+///
+/// /// Describes a rule in one line, as a help page can show it. A rule with
+/// /// no why and no link gives only its name and description.
+/// pub fn describe_rule(rule: Rule) -> String {
+///   let why = option.unwrap(get_why(rule), "")
+///   let link = option.map(get_link(rule), add_see) |> option.unwrap("")
+///   get_name(rule) <> ": " <> get_description(rule) <> " " <> why <> link
+/// }
+///
+/// fn add_see(link: String) -> String {
+///   " See " <> link
+/// }
+/// ```
 pub fn get_why(rule: Rule) -> Option(String) {
   rule.why
 }
@@ -635,11 +1048,10 @@ pub opaque type IntSetting {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type FileFinding, type Files, type Finding, type IntSetting,
-///   type ModuleSnapshot, type Rule, type Settings, Finding, create_int_setting,
-///   create_rule, get_file_findings, get_int, set_int,
+///   type File, type Files, type Finding, type IntSetting, type Rule, type Settings,
+///   OnModules, create_int_setting, create_line_finding, create_rule, get_files,
+///   get_int, get_source, set_int,
 /// }
-/// import glance.{Span}
 /// import gleam/list
 /// import gleam/string
 ///
@@ -649,8 +1061,7 @@ pub opaque type IntSetting {
 ///   create_rule(
 ///     name: "Team.MaxLines",
 ///     description: "A module is short enough to read.",
-///     standards_url: "https://example.com/standards#max-lines",
-///     check: get_long_module_findings,
+///     check: OnModules(find_long_modules),
 ///   )
 ///   |> set_int(most_setting(), most)
 /// }
@@ -664,22 +1075,15 @@ pub opaque type IntSetting {
 ///   )
 /// }
 ///
-/// fn get_long_module_findings(
-///   files: Files,
-///   settings: Settings,
-/// ) -> List(FileFinding) {
-///   get_file_findings(files, get_long_module_finding(
-///     _,
-///     get_int(settings, most_setting()),
-///   ))
+/// fn find_long_modules(files: Files, settings: Settings) -> List(Finding) {
+///   let most = get_int(settings, most_setting())
+///   list.flat_map(get_files(files), find_long_module(_, most))
 /// }
 ///
-/// fn get_long_module_finding(
-///   snapshot: ModuleSnapshot,
-///   most: Int,
-/// ) -> List(Finding) {
-///   case list.length(string.split(snapshot.source, "\n")) > most {
-///     True -> [Finding(span: Span(start: 0, end: 0), message: "split the module")]
+/// fn find_long_module(file: File, most: Int) -> List(Finding) {
+///   let count = list.length(string.split(get_source(file), "\n"))
+///   case count > most {
+///     True -> [create_line_finding(file, line: most + 1, message: "split it")]
 ///     False -> []
 ///   }
 /// }
@@ -719,11 +1123,10 @@ pub type SettingValue {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type FileFinding, type Files, type Finding, type IntSetting,
-///   type ModuleSnapshot, type Rule, type Settings, Finding, create_int_setting,
-///   create_rule, get_file_findings, get_int, set_int,
+///   type File, type Files, type Finding, type IntSetting, type Rule, type Settings,
+///   OnModules, create_int_setting, create_line_finding, create_rule, get_files,
+///   get_int, get_source, set_int,
 /// }
-/// import glance.{Span}
 /// import gleam/list
 /// import gleam/string
 ///
@@ -733,8 +1136,7 @@ pub type SettingValue {
 ///   create_rule(
 ///     name: "Team.MaxLines",
 ///     description: "A module is short enough to read.",
-///     standards_url: "https://example.com/standards#max-lines",
-///     check: get_long_module_findings,
+///     check: OnModules(find_long_modules),
 ///   )
 ///   |> set_int(most_setting(), most)
 /// }
@@ -748,22 +1150,15 @@ pub type SettingValue {
 ///   )
 /// }
 ///
-/// fn get_long_module_findings(
-///   files: Files,
-///   settings: Settings,
-/// ) -> List(FileFinding) {
-///   get_file_findings(files, get_long_module_finding(
-///     _,
-///     get_int(settings, most_setting()),
-///   ))
+/// fn find_long_modules(files: Files, settings: Settings) -> List(Finding) {
+///   let most = get_int(settings, most_setting())
+///   list.flat_map(get_files(files), find_long_module(_, most))
 /// }
 ///
-/// fn get_long_module_finding(
-///   snapshot: ModuleSnapshot,
-///   most: Int,
-/// ) -> List(Finding) {
-///   case list.length(string.split(snapshot.source, "\n")) > most {
-///     True -> [Finding(span: Span(start: 0, end: 0), message: "split the module")]
+/// fn find_long_module(file: File, most: Int) -> List(Finding) {
+///   let count = list.length(string.split(get_source(file), "\n"))
+///   case count > most {
+///     True -> [create_line_finding(file, line: most + 1, message: "split it")]
 ///     False -> []
 ///   }
 /// }
@@ -938,13 +1333,15 @@ pub type RuleProblem {
 ///
 /// Returns `Ok(Nil)` when the rules can run. Otherwise returns `Error` with
 /// every problem: first each bad name, then each duplicate name, then each
-/// setting below its minimum, then each scope that a rule does not allow. In
-/// each group, the problems come in the order of the rules.
+/// setting below its minimum, then each scope that a rule does not allow, then
+/// each wrong example. In each group, the problems come in the order of the
+/// rules.
 ///
 /// ### Find two rules with one name <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{type RuleProblem, no_nested_case, validate_rules}
+/// import dream_quality.{type RuleProblem, validate_rules}
+/// import dream_quality/rules/code.{no_nested_case}
 ///
 /// /// Checks two copies of one rule that have the same name.
 /// pub fn check_twin_rules() -> Result(Nil, List(RuleProblem)) {
@@ -1097,33 +1494,276 @@ pub opaque type Files {
   Files(files: List(File))
 }
 
-/// One file that a check gets. Only a run makes one, so a finding can only
-/// name a file that the check got.
+/// One file that a check gets: its path, its module name, its kind, its source
+/// and its syntax tree. Only a run makes one, so a finding can only name a
+/// file that the check got.
 pub opaque type File {
   File(snapshot: ModuleSnapshot)
 }
 
-/// Gets the path of the file.
+/// Gets the path of a file.
+///
+/// Returns the path that reports show, relative to the root of the package.
+///
+/// ### Read the path of a file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/no_space_in_path.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type File, type Files, type Finding, type Rule, type Settings, OnModules,
+///   create_line_finding, create_rule, get_files, get_path,
+/// }
+/// import gleam/list
+/// import gleam/string
+///
+/// /// A rule that reads the path of each file: no path holds a space.
+/// pub fn no_space_in_path() -> Rule {
+///   create_rule(
+///     name: "Team.NoSpaceInPath",
+///     description: "A file path holds no space.",
+///     check: OnModules(find_spaces),
+///   )
+/// }
+///
+/// fn find_spaces(files: Files, _settings: Settings) -> List(Finding) {
+///   get_files(files)
+///   |> list.filter(has_space)
+///   |> list.map(create_line_finding(_, line: 1, message: "rename the file"))
+/// }
+///
+/// fn has_space(file: File) -> Bool {
+///   string.contains(get_path(file), " ")
+/// }
+/// ```
 pub fn get_path(file: File) -> String {
   file.snapshot.path
 }
 
-/// Gets the module name.
+/// Gets the module name of a file.
+///
+/// Returns the name as an `import` writes it: the path after the first `src`,
+/// `test` or `dev` folder, without `.gleam`. For `src/shop/cart.gleam` it is
+/// `shop/cart`.
+///
+/// ### Check all files together <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/all_files_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type File, type Files, type Finding, type Rule, type Settings, AllFiles,
+///   OnModules, Source, Test, create_line_finding, create_rule, get_files, get_kind,
+///   get_module_name, set_allowed_scopes, set_scope, set_severity,
+/// }
+/// import dream_quality/severity.{Warn}
+/// import gleam/list
+///
+/// /// A rule that sees all files together: every module under `src` has a
+/// /// test module under `test`, so `src/app/user.gleam` needs
+/// /// `test/app/user_test.gleam`. One file alone cannot answer that, so the
+/// /// rule allows only the scope `AllFiles`. It is a warning.
+/// pub fn tested_module() -> Rule {
+///   create_rule(
+///     name: "Team.TestedModule",
+///     description: "Every module under src has a test module under test.",
+///     check: OnModules(find_untested_modules),
+///   )
+///   |> set_scope(AllFiles)
+///   |> set_allowed_scopes([AllFiles])
+///   |> set_severity(Warn)
+/// }
+///
+/// fn find_untested_modules(files: Files, _settings: Settings) -> List(Finding) {
+///   let modules = get_files(files)
+///   let test_names =
+///     modules
+///     |> list.filter(is_test_module)
+///     |> list.map(get_module_name)
+///   modules
+///   |> list.filter(is_untested(_, test_names))
+///   |> list.map(create_untested_finding)
+/// }
+///
+/// fn is_test_module(module: File) -> Bool {
+///   get_kind(module) == Test
+/// }
+///
+/// fn is_untested(module: File, test_names: List(String)) -> Bool {
+///   case get_kind(module) {
+///     Source -> !list.contains(test_names, get_module_name(module) <> "_test")
+///     _ -> False
+///   }
+/// }
+///
+/// fn create_untested_finding(module: File) -> Finding {
+///   create_line_finding(
+///     module,
+///     line: 1,
+///     message: "no test module for this module",
+///   )
+/// }
+/// ```
 pub fn get_module_name(file: File) -> String {
   file.snapshot.name
 }
 
-/// Gets the kind.
+/// Gets the kind of a file.
+///
+/// Returns `Source`, `Test` or `Dev`, from the first `src`, `test` or `dev`
+/// folder of the path. A file in none of them is `Source`.
+///
+/// ### Check all files in one call <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/no_dev_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type File, type Files, type Finding, type Rule, type Settings, AllFiles, Dev,
+///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_scope,
+/// }
+/// import gleam/list
+///
+/// /// A rule that reports each module under `dev`, once over all files.
+/// pub fn no_dev_modules() -> Rule {
+///   create_rule(
+///     name: "Team.NoDevModules",
+///     description: "The package has no modules under dev.",
+///     check: OnModules(find_dev_modules),
+///   )
+///   |> set_scope(AllFiles)
+/// }
+///
+/// fn find_dev_modules(files: Files, _settings: Settings) -> List(Finding) {
+///   get_files(files)
+///   |> list.filter(is_dev_module)
+///   |> list.map(create_line_finding(_, line: 1, message: "move it to src"))
+/// }
+///
+/// fn is_dev_module(file: File) -> Bool {
+///   get_kind(file) == Dev
+/// }
+/// ```
 pub fn get_kind(file: File) -> ModuleKind {
   file.snapshot.kind
 }
 
-/// Gets the source.
+/// Gets the source of a file.
+///
+/// Returns the text of the file, for a check that reads lines or words.
+///
+/// ### Give a rule a setting <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/max_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type File, type Files, type Finding, type IntSetting, type Rule, type Settings,
+///   OnModules, create_int_setting, create_line_finding, create_rule, get_files,
+///   get_int, get_source, set_int,
+/// }
+/// import gleam/list
+/// import gleam/string
+///
+/// /// A rule with a setting: a module has at most `most` lines. The check
+/// /// reads back the value that the rule set.
+/// pub fn max_lines(most most: Int) -> Rule {
+///   create_rule(
+///     name: "Team.MaxLines",
+///     description: "A module is short enough to read.",
+///     check: OnModules(find_long_modules),
+///   )
+///   |> set_int(most_setting(), most)
+/// }
+///
+/// fn most_setting() -> IntSetting {
+///   create_int_setting(
+///     name: "most",
+///     description: "The most lines in one module.",
+///     default: 400,
+///     minimum: 1,
+///   )
+/// }
+///
+/// fn find_long_modules(files: Files, settings: Settings) -> List(Finding) {
+///   let most = get_int(settings, most_setting())
+///   list.flat_map(get_files(files), find_long_module(_, most))
+/// }
+///
+/// fn find_long_module(file: File, most: Int) -> List(Finding) {
+///   let count = list.length(string.split(get_source(file), "\n"))
+///   case count > most {
+///     True -> [create_line_finding(file, line: most + 1, message: "split it")]
+///     False -> []
+///   }
+/// }
+/// ```
 pub fn get_source(file: File) -> String {
   file.snapshot.source
 }
 
-/// Gets the syntax tree.
+/// Gets the syntax tree of a file.
+///
+/// Returns the glance module: its imports, types, constants and functions,
+/// each with its span. Give a span to `create_finding`.
+///
+/// ### Read the syntax tree <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/custom_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type File, type Files, type Finding, type IntSetting, type Rule, type Settings,
+///   OnModules, create_finding, create_int_setting, create_rule, get_files, get_int,
+///   get_syntax, set_int, set_severity,
+/// }
+/// import dream_quality/severity.{Warn}
+/// import glance.{type Definition, type Function, Public}
+/// import gleam/list
+/// import gleam/string
+///
+/// /// A rule with a setting, as a warning: a public function name has at most
+/// /// `max_length` characters. The setting is a labelled argument, and the check reads the
+/// /// same value back.
+/// pub fn long_function_name(max_length max_length: Int) -> Rule {
+///   create_rule(
+///     name: "Team.LongFunctionName",
+///     description: "A public function name is short enough to read at a glance.",
+///     check: OnModules(find_long_names),
+///   )
+///   |> set_int(max_length_setting(), max_length)
+///   |> set_severity(Warn)
+/// }
+///
+/// fn max_length_setting() -> IntSetting {
+///   create_int_setting(
+///     name: "max_length",
+///     description: "The most characters in a public function name.",
+///     default: 30,
+///     minimum: 1,
+///   )
+/// }
+///
+/// fn find_long_names(files: Files, settings: Settings) -> List(Finding) {
+///   let max_length = get_int(settings, max_length_setting())
+///   list.flat_map(get_files(files), find_long_names_in_file(_, max_length))
+/// }
+///
+/// fn find_long_names_in_file(file: File, max_length: Int) -> List(Finding) {
+///   get_syntax(file).functions
+///   |> list.filter(is_long_public_name(_, max_length))
+///   |> list.map(create_long_name_finding(file, _))
+/// }
+///
+/// fn is_long_public_name(
+///   definition: Definition(Function),
+///   max_length: Int,
+/// ) -> Bool {
+///   let function = definition.definition
+///   function.publicity == Public && string.length(function.name) > max_length
+/// }
+///
+/// fn create_long_name_finding(
+///   file: File,
+///   definition: Definition(Function),
+/// ) -> Finding {
+///   create_finding(
+///     file,
+///     at: definition.definition.location,
+///     message: "shorten the function name",
+///   )
+/// }
+/// ```
 pub fn get_syntax(file: File) -> Module {
   file.snapshot.ast
 }
@@ -1138,10 +1778,9 @@ pub fn get_syntax(file: File) -> Module {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type File, type FileFinding, type Files, type Rule, type Settings, AllFiles,
-///   Dev, FileFinding, Finding, create_rule, get_files, get_snapshot, set_scope,
+///   type File, type Files, type Finding, type Rule, type Settings, AllFiles, Dev,
+///   OnModules, create_line_finding, create_rule, get_files, get_kind, set_scope,
 /// }
-/// import glance.{Span}
 /// import gleam/list
 ///
 /// /// A rule that reports each module under `dev`, once over all files.
@@ -1149,27 +1788,19 @@ pub fn get_syntax(file: File) -> Module {
 ///   create_rule(
 ///     name: "Team.NoDevModules",
 ///     description: "The package has no modules under dev.",
-///     standards_url: "https://example.com/standards#no-dev-modules",
-///     check: get_dev_findings,
+///     check: OnModules(find_dev_modules),
 ///   )
 ///   |> set_scope(AllFiles)
 /// }
 ///
-/// fn get_dev_findings(files: Files, _settings: Settings) -> List(FileFinding) {
+/// fn find_dev_modules(files: Files, _settings: Settings) -> List(Finding) {
 ///   get_files(files)
 ///   |> list.filter(is_dev_module)
-///   |> list.map(create_dev_finding)
+///   |> list.map(create_line_finding(_, line: 1, message: "move it to src"))
 /// }
 ///
 /// fn is_dev_module(file: File) -> Bool {
-///   get_snapshot(file).kind == Dev
-/// }
-///
-/// fn create_dev_finding(file: File) -> FileFinding {
-///   FileFinding(
-///     file: file,
-///     finding: Finding(span: Span(start: 0, end: 0), message: "move it to src"),
-///   )
+///   get_kind(file) == Dev
 /// }
 /// ```
 pub fn get_files(files: Files) -> List(File) {
@@ -1263,7 +1894,26 @@ pub type QualityError {
   )
 }
 
-/// Turns a tool error into the shared Dream error.
+/// Turns a tool error into the error type of `dream_errors`.
+///
+/// Returns `Unavailable` for `FileUnreadable`, and `Failed` for
+/// `SourceUnparseable` and `PlaceOutsideFile`. The message names the path, and
+/// the cause is the tool error.
+///
+/// ### Read the message of a tool error <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/dream_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_errors.{message}
+/// import dream_quality.{FileUnreadable, to_dream_error}
+/// import simplifile.{Enoent}
+///
+/// /// Turns a missing file into a `dream_errors` error, and reads its message.
+/// pub fn describe_missing_file() -> String {
+///   FileUnreadable(path: "src/app.gleam", cause: Enoent)
+///   |> to_dream_error
+///   |> message
+/// }
+/// ```
 pub fn to_dream_error(error: QualityError) -> DreamError(QualityError) {
   case error {
     FileUnreadable(path:, ..) -> Unavailable("could not read " <> path, error)
@@ -1498,25 +2148,27 @@ pub type LintReport {
 /// Returns a `LintReport` with the source and the offenses, after the
 /// `nolint` comments of the file are applied. Returns an `Error` with the
 /// cause `FileUnreadable` when the file cannot be read, and with the cause
-/// `SourceUnparseable` when it does not parse. The module name and the kind
-/// come from the path, as `ModuleSnapshot` says.
+/// `SourceUnparseable` when it does not parse, and with the cause
+/// `PlaceOutsideFile` when a rule reports a place that is not in the file.
+/// The module name and the kind come from the path, as `get_module_name`
+/// and `get_kind` say. A `nolint` comment can name only a rule of `rules`.
 ///
-/// ### Run the default rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
-/// import dream_quality.{
-///   type Offense, type QualityError, default_rules, run_rules_on_file,
-/// }
+/// import dream_quality.{type Offense, type QualityError, run_rules_on_file}
+/// import dream_quality/rules/code.{no_error_discard, no_nested_case}
 /// import gleam/list
 /// import gleam/result
 ///
-/// /// Runs the default rules over one file and returns the rule of each
-/// /// offense, in the order of the file.
+/// /// Runs two rules over one file and returns the rule of each offense, in
+/// /// the order of the file.
 /// pub fn get_rule_names_in_file(
 ///   path: String,
 /// ) -> Result(List(String), Error(QualityError)) {
-///   use report <- result.map(run_rules_on_file(path, default_rules()))
+///   let rules = [no_nested_case(max_depth: 1), no_error_discard()]
+///   use report <- result.map(run_rules_on_file(path, rules))
 ///   list.map(report.offenses, get_rule)
 /// }
 ///
@@ -1544,9 +2196,8 @@ pub fn run_rules_on_file(
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
-/// import dream_quality.{
-///   type Offense, type QualityError, default_rules, run_rules_on_file_at,
-/// }
+/// import dream_quality.{type Offense, type QualityError, run_rules_on_file_at}
+/// import dream_quality/rules/code.{no_nested_case}
 /// import gleam/list
 /// import gleam/result
 ///
@@ -1556,11 +2207,11 @@ pub fn run_rules_on_file(
 ///   copy: String,
 ///   original: String,
 /// ) -> Result(List(String), Error(QualityError)) {
-///   use report <- result.map(run_rules_on_file_at(
-///     read_path: copy,
-///     snapshot_path: original,
-///     rules: default_rules(),
-///   ))
+///   use report <- result.map(
+///     run_rules_on_file_at(read_path: copy, snapshot_path: original, rules: [
+///       no_nested_case(max_depth: 1),
+///     ]),
+///   )
 ///   list.map(report.offenses, get_path)
 /// }
 ///
@@ -1597,15 +2248,17 @@ pub fn run_rules_on_file_at(
 ///
 /// When a file cannot be read or parsed, its outcome is the error, and no
 /// `AllFiles` check runs, because it would see only a part of the package.
-/// The `EachFile` checks of the other files still run.
+/// The `EachFile` checks of the other files still run. When a rule reports a
+/// place that is not in a file, the outcome of that file is the error
+/// `PlaceOutsideFile`.
 ///
 /// ### Lint a file with a context file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/lint_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type FileOutcome, CheckedFile, ContextFile, default_rules,
-///   run_rules_on_package,
+///   type FileOutcome, CheckedFile, ContextFile, run_rules_on_package,
 /// }
+/// import dream_quality/rules/code.{no_nested_case}
 ///
 /// /// Lints one file. A rule with the scope `AllFiles` also sees a second
 /// /// file, which reports nothing.
@@ -1618,7 +2271,7 @@ pub fn run_rules_on_file_at(
 ///       CheckedFile(read_path: checked, report_path: checked, skipped_rules: []),
 ///       ContextFile(read_path: context, report_path: context),
 ///     ],
-///     default_rules(),
+///     [no_nested_case(max_depth: 1)],
 ///   )
 /// }
 /// ```
@@ -1969,22 +2622,21 @@ fn get_parse_error_byte(source: String, error: glance.Error) -> Int {
   }
 }
 
-/// Runs the built-in command: the default rules over the paths of the
-/// command line.
+/// Runs the command with no rule: `gleam run -m dream_quality`.
 ///
-/// Returns nothing. It prints the output and halts with the exit code of the
-/// run: 0, 1 or 2. `gleam run -m dream_quality` runs it. The tests compile
-/// the example below, but they do not call it, because it halts.
+/// Returns nothing. It says that no rule is on and how to add one, and halts
+/// with exit code 2. A team starts its own standards from the blank file below
+/// in `dev/`, and runs it with `gleam run -m our_standards`.
 ///
-/// ### Run the built-in command from your own module <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/own_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Start your standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/blank_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality
+/// import dream_quality/command.{run_command}
+/// import dream_quality/standards.{create_standards}
 ///
-/// /// A module of your own that runs the built-in command. It is the same as
-/// /// `gleam run -m dream_quality`.
 /// pub fn main() -> Nil {
-///   dream_quality.main()
+///   create_standards()
+///   |> run_command
 /// }
 /// ```
 @external(erlang, "dream_quality_main", "main")

@@ -69,7 +69,7 @@ These are offenses under the rule name `nolint`:
 - A missing reason after `--`.
 - A second suppression for the same rule on the same covered line.
 
-A suppression for a rule that did not run on the file is left alone. That is a rule that is off, that is not in the run, or that skips the file.
+A known rule name is the name of a rule of the run. A suppression for a rule of the run that did not run on the file is left alone: a rule that is off, or that skips the file. A rule that is not in the run is unknown, because the tool has no list of rules beside the run.
 
 ## Common pitfalls
 
@@ -78,6 +78,7 @@ A suppression for a rule that did not run on the file is left alone. That is a r
 - **The colon is missing.** `// nolint Lint.NoNestedCase` is not a suppression, so the offense stays.
 - **The comment is a doc comment.** A `///` comment never suppresses anything. Use `//`.
 - **The rule name has a typo.** An unknown rule name is an offense. Copy the name from the report.
+- **A rule that left the run.** Its suppressions now name an unknown rule. To keep them for later, turn the rule off with `set_severity(rule, Off)` instead.
 - **The suppression is for a second copy of a rule.** It names one copy, and the other copy still reports.
 
 ## Where to go next

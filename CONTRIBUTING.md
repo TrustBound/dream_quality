@@ -1,6 +1,6 @@
 # Contributing to Dream Quality
 
-Dream Quality checks the code of every Dream package. A wrong offense makes people stop trusting it, and a missed one lets a violation through, so every change comes with tests that show what it does. Open an issue before you add a rule, a setting or a flag, and say what it is for.
+Teams use Dream Quality to check their code against their standards. A wrong offense makes people stop trusting it, and a missed one lets a violation through, so every change comes with tests that show what it does. Open an issue before you add a rule, a setting or a flag, and say what it is for.
 
 ## Run the tests
 
@@ -11,23 +11,23 @@ The tests use [dream_test](https://github.com/TrustBound/dream_test). Each test 
 
 - Each test is its own `it`, written out. Do not make tests from a list of cases.
 - A test name says what a user of the package gets, not which function runs.
-- Test through the public API: `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package`, `run_rules` and the command line in `dream_quality/cli`. Nothing is public only for a test.
+- Test through the public API: `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` and `validate_rules`. A test can also call the command line as a function, `run_with` in `dream_quality/internal/cli`. Nothing is public only for a test.
 - Try to make the code fail. For a rule, test the code it must flag, the code it must accept, and the edges between them.
 - Every assertion is a matcher. A custom matcher goes in its own file in `test/matchers`, and is written so that other tests can use it.
 - Test data goes in `test/fixtures`.
 
-## Add a rule
+## Add a general rule
 
-1. Find the part of the [Dream standards](https://github.com/TrustBound/dream/tree/main/docs) that the rule checks, and the heading that the rule links to.
-2. Add a function in `src/dream_quality.gleam` that returns the `Rule` from `create_rule`: its name in the form `Department.Name`, a one-line description, the link and its check. Each setting is a labelled argument of the function, stored with `set_int` and read in the check with `get_int`. A rule uses only the public API that a team's own rule can use. Put the AST walk in a module under `src/dream_quality/internal/`.
-3. Add the rule to `default_rules()` when every package should run it with its default settings. A rule whose number each team picks stays out, as `few_parameters` does. `nolint` comments learn the names of the default rules from there.
-4. Add a test file in `test/dream_quality/` with code the rule flags, code it accepts, and the edges. Add a case for the rule's examples in the standards to the corpus in `corpus/`.
-5. Add the rule to `docs/guides/rules.md`, with an example file in `test/snippets/rules/` and a test for it in `test/dream_quality/snippets_test.gleam`.
-6. Run the tool on its own code with `gleam dev`, which runs this repo's standards in `dev/dream_quality_dev.gleam`. Fix what it finds; do not hide it with a `nolint` comment or an exclude.
+A general rule checks something that many teams want, with no link and no why of its own. A team adds those with `set_link` and `set_why`.
+
+1. Add a function to a module under `src/dream_quality/rules/`, such as `rules/code.gleam` or `rules/names.gleam`, that returns the `Rule` from `create_rule`: its name in the form `Department.Name`, a one-line description and its check. Each setting is a labelled argument of the function, stored with `set_int` and read in the check with `get_int`. A rule uses only the public API that a team's own rule can use. Put a long AST walk in a module under `src/dream_quality/internal/`.
+2. Add a test file in `test/dream_quality/` with code the rule reports, code it accepts, and the edges. Add the cases of the corpus in `corpus/` that the rule checks.
+3. Add the rule to `docs/guides/rules.md`, with an example file in `test/snippets/rules/` and a test for it in `test/dream_quality/snippets_test.gleam`.
+4. Add the rule to `dev/our_standards.gleam`, and run the tool on its own code with `gleam run -m our_standards`. Fix what it finds; do not hide it with a `nolint` comment or an exclude.
 
 ## Write the code
 
-Follow the [Dream naming conventions](https://github.com/TrustBound/dream/blob/main/docs/reference/naming-conventions.md). Import names unqualified, and qualify a name only when two names clash. Give each module and each function one job. Do not nest `case` expressions, and do not use `panic` or `let assert` in `src`. Keep errors typed: they become text only at the console.
+Name a function by what it does, with a verb such as `get_`, `create_`, `set_` or `is_`, and do not repeat the module name in it. Import names unqualified, and qualify a name only when two names clash. Give each module and each function one job. Do not nest `case` expressions, and do not use `panic` or `let assert` in `src`. Keep errors typed: they become text only at the console.
 
 ## Write the docs
 

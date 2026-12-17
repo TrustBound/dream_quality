@@ -1,5 +1,6 @@
-//// The corpus manifest: every tested example in four Dream standards docs
-//// (naming conventions, testing, design principles, contributing), with the
+//// The corpus manifest: real code to try the general rules on. It holds every
+//// tested example of four docs of the `dream` web framework package (naming
+//// conventions, testing, design principles, contributing), with the
 //// rule that judges it or an empty rule for future work, the module path and
 //// kind needed to judge it, the verdict the docs promise, and the phase in
 //// which it becomes active. "Bad" and "Not acceptable" examples promise an
@@ -8,9 +9,9 @@
 ////
 //// One example breaks the standard it sits under: the permission check in
 //// naming_auth.gleam drops an error reason, and the rule reports it. Its row
-//// records that offense until the Dream docs change the example.
+//// records that offense until those docs change the example.
 ////
-//// Source: TrustBound/dream standards docs, as updated to the ecosystem standards.
+//// Source: the docs of the `dream` package, version 3.0.0.
 
 /// One manifest row.
 pub type Example {

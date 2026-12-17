@@ -23,7 +23,7 @@ pub fn get_kitchen_sink_standards() -> Standards {
   |> standards.set_exclude(["**/whole_file.gleam"])
 }
 
-/// The default rules with NoModulePrefix a warning; `warn_fails` says
+/// The core rules with NoModulePrefix a warning; `warn_fails` says
 /// whether the warning fails the run.
 pub fn get_warning_standards(warn_fails: Bool) -> Standards {
   create_standards_with(get_core_rules())
@@ -31,7 +31,7 @@ pub fn get_warning_standards(warn_fails: Bool) -> Standards {
   |> standards.set_warn_fails(warn_fails)
 }
 
-/// The default rules, with the run leaving out the files that the patterns
+/// The core rules, with the run leaving out the files that the patterns
 /// match.
 pub fn get_excluding_standards(patterns: List(String)) -> Standards {
   create_standards_with(get_core_rules())

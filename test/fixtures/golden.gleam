@@ -18,8 +18,8 @@ pub const nested_message = "case nested inside case, factor it into a helper"
 pub const discard_message =
   "This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`."
 
-/// The rules of a run with the default rules, in the JSON form.
-pub const default_rules_json =
+/// The rules of a run with the core rules of the tests, in the JSON form.
+pub const core_rules_json =
   "[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"why\":null,\"link\":null},"
   <> "{\"name\":\"Lint.NoErrorDiscard\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"why\":null,\"link\":null},"
   <> "{\"name\":\"Naming.NoModulePrefix\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{},\"why\":null,\"link\":null}]"
@@ -86,7 +86,7 @@ pub const cli_walk =
 /// (two offenses, line 1 before line 3), then sub/a, then sub/b.
 pub const json_sorted_offenses =
   "{\"schema_version\":4,\"rules\":"
-  <> default_rules_json
+  <> core_rules_json
   <> ",\"diagnostics\":[],\"offenses\":["
   <> "{\"path\":\"fixtures/cli/pool.gleam\",\"line\":1,\"column\":1,\"rule\":\"Naming.NoModulePrefix\",\"severity\":\"error\",\"message\":\"the function name starts with the module name pool: remove it, or name the module after its subject\",\"link\":null},"
   <> "{\"path\":\"fixtures/cli/pool.gleam\",\"line\":3,\"column\":10,\"rule\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"message\":\""
@@ -102,21 +102,21 @@ pub const json_sorted_offenses =
 /// The JSON of a clean run: the schema version and the empty lists.
 pub const json_clean =
   "{\"schema_version\":4,\"rules\":"
-  <> default_rules_json
+  <> core_rules_json
   <> ",\"diagnostics\":[],\"offenses\":[]}"
 
 /// The JSON of an unknown option before --json: the argument error in the
 /// command line's chosen form.
 pub const json_arg_error =
   "{\"schema_version\":4,\"rules\":"
-  <> default_rules_json
+  <> core_rules_json
   <> ",\"diagnostics\":[{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"unknown option: -x\"}],\"offenses\":[]}"
 
 /// The prefix of the JSON parse diagnostic: the shape around glance's own
 /// detail, which is pinned separately.
 pub const json_parse_prefix =
   "{\"schema_version\":4,\"rules\":"
-  <> default_rules_json
+  <> core_rules_json
   <> ",\"diagnostics\":[{\"path\":\"fixtures/cli/broken.gleam\",\"line\":1,\"column\":16,\"message\":\"could not parse:"
 
 /// The suffix of the JSON form with no offenses.
@@ -184,8 +184,9 @@ pub fn create_config_package_walk(name: String) -> String {
 
 /// The repo-root walk under the repo's own standards: the corpus and the
 /// root fixtures offend, and the two places in test with deliberate offenses
-/// are left out. The corpus copies the Dream docs, whose controllers take
-/// three parameters without a label, so the parameter rule reports them.
+/// are left out. The corpus copies the docs of the `dream` package, whose
+/// controllers take three parameters without a label, so the parameter rule
+/// reports them.
 pub const repo_walk =
   "fixtures/bad.gleam:1:1: could not parse: unexpected token \"let\"\n"
   <> "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"

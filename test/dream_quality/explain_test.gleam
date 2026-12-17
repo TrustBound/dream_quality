@@ -108,7 +108,7 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected the warning and the scope of all files")
     }),
     it("does not know a rule that is not in the run", fn() {
-      // Arrange: the parameter rule is not one of the default rules.
+      // Arrange: the parameter rule is not one of the core rules of the run.
       let arguments = ["--explain", "Functions.FewParameters"]
 
       // Act
@@ -197,7 +197,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         "{\"schema_version\":4,\"rules\":"
-        <> golden.default_rules_json
+        <> golden.core_rules_json
         <> ",\"diagnostics\":[],\"offenses\":[{\"path\":\""
         <> root
         <> "/src/stale.gleam\",\"line\":2,\"column\":3,\"rule\":\"nolint\","

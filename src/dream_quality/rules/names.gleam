@@ -1,5 +1,5 @@
-//// General rules about names. No rule here is on until a team adds it to
-//// its standards.
+//// General rules about names. No rule is on until a team adds it to its
+//// standards.
 
 import dream_quality.{
   type File, type Files, type Finding, type Rule, type Settings, OnModules,
@@ -10,7 +10,34 @@ import glance.{type Attribute, type Definition, type Function, Public}
 import gleam/list
 import gleam/string
 
-/// Makes the rule.
+/// Makes the rule `Naming.NoModulePrefix`: the name of a public function does
+/// not start with the last part of the module name and `_`. In `shop/cart`,
+/// `cart_total` breaks the rule, and `get_total` does not. The rule checks
+/// only source modules, skips external functions, and allows a name with
+/// `_to_`, such as `cart_to_json`.
+///
+/// Returns the rule. It has no setting.
+///
+/// ### Pick the general rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/code.{
+///   few_parameters, no_error_discard, no_nested_case,
+/// }
+/// import dream_quality/rules/names.{no_module_prefix}
+///
+/// /// The general rules of the tool, with one `case` allowed inside another,
+/// /// and at most three parameters without a label.
+/// pub fn get_rules() -> List(Rule) {
+///   [
+///     no_nested_case(max_depth: 2),
+///     no_error_discard(),
+///     no_module_prefix(),
+///     few_parameters(max_unlabelled: 3),
+///   ]
+/// }
+/// ```
 pub fn no_module_prefix() -> Rule {
   create_rule(
     name: "Naming.NoModulePrefix",

@@ -17,7 +17,7 @@ import simplifile
 
 pub fn tests() -> TestSuite {
   describe("engine", [
-    it("maps an unreadable file to the ecosystem error", fn() {
+    it("maps an unreadable file to an Unavailable error", fn() {
       // Arrange
       let error =
         dream_quality.FileUnreadable(
@@ -34,7 +34,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(Unavailable("could not read gone.gleam", error))
       |> or_fail_with("Expected Unavailable with the tool error as the cause")
     }),
-    it("maps unparseable source to the ecosystem error", fn() {
+    it("maps unparseable source to a Failed error", fn() {
       // Arrange
       let error =
         dream_quality.SourceUnparseable(

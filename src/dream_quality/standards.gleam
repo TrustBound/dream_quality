@@ -1,7 +1,7 @@
 //// The settings of a whole run, as Gleam values: the rules, the paths to
-//// lint, the files that are not part of the package, and whether a warning
-//// fails the run. A package's own `main` makes one and gives it to
-//// `cli.run_command`.
+//// check, the files that are not part of the package, and whether a warning
+//// fails the run. The module of a package in `dev/` makes one and gives it to
+//// `command.run_command`.
 
 import dream_quality.{type Rule, type RuleProblem, NoRuleToSet}
 import gleam/list
@@ -18,24 +18,35 @@ pub opaque type Standards {
   )
 }
 
-/// Makes the standards of a run from its rules.
+/// Makes the standards of a run, with no rule.
 ///
-/// Returns standards that lint the whole package, exclude no file, and fail
-/// only on an offense at error severity.
+/// Returns standards that check the whole package, exclude no file, and fail
+/// only on an offense at error severity. Add each rule with `add_rule`. A run
+/// with no rule that is on stops with exit code 2, so an empty run never looks
+/// clean.
 ///
 /// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{default_rules, few_parameters, no_nested_case}
+/// import dream_quality/rules/code.{
+///   few_parameters, no_error_discard, no_nested_case,
+/// }
 /// import dream_quality/standards.{
 ///   type Standards, add_rule, create_standards, set_exclude, set_paths, set_rule,
 ///   set_warn_fails,
 /// }
 ///
-/// /// Standards that allow one `case` inside another, add the parameter rule,
-/// /// lint only `src`, leave out the fixtures, and fail on a warning.
+/// /// The standards that the team shares.
+/// pub fn get_team_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_rule(no_error_discard())
+/// }
+///
+/// /// The standards of the team, with one `case` allowed inside another, the
+/// /// parameter rule, only `src`, no fixtures, and a failure on a warning.
 /// pub fn get_strict_standards() -> Standards {
-///   create_standards(default_rules())
+///   get_team_standards()
 ///   |> set_rule(no_nested_case(max_depth: 2))
 ///   |> add_rule(few_parameters(max_unlabelled: 2))
 ///   |> set_paths(["src"])
@@ -63,16 +74,25 @@ pub fn create_standards() -> Standards {
 /// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{default_rules, few_parameters, no_nested_case}
+/// import dream_quality/rules/code.{
+///   few_parameters, no_error_discard, no_nested_case,
+/// }
 /// import dream_quality/standards.{
 ///   type Standards, add_rule, create_standards, set_exclude, set_paths, set_rule,
 ///   set_warn_fails,
 /// }
 ///
-/// /// Standards that allow one `case` inside another, add the parameter rule,
-/// /// lint only `src`, leave out the fixtures, and fail on a warning.
+/// /// The standards that the team shares.
+/// pub fn get_team_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_rule(no_error_discard())
+/// }
+///
+/// /// The standards of the team, with one `case` allowed inside another, the
+/// /// parameter rule, only `src`, no fixtures, and a failure on a warning.
 /// pub fn get_strict_standards() -> Standards {
-///   create_standards(default_rules())
+///   get_team_standards()
 ///   |> set_rule(no_nested_case(max_depth: 2))
 ///   |> add_rule(few_parameters(max_unlabelled: 2))
 ///   |> set_paths(["src"])
@@ -87,22 +107,32 @@ pub fn add_rule(standards: Standards, rule: Rule) -> Standards {
 /// Replaces the rule of the run that has the same name, in its place.
 ///
 /// Returns the standards with the rule replaced. Use it to change a rule of
-/// `default_rules()`. When the run has no rule with that name, the rule is
-/// not added: the run stops with exit code 2, and says to use `add_rule`.
+/// standards that another module made, such as the shared standards of a team.
+/// When the run has no rule with that name, the rule is not added: the run
+/// stops with exit code 2, and says to use `add_rule`.
 ///
 /// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{default_rules, few_parameters, no_nested_case}
+/// import dream_quality/rules/code.{
+///   few_parameters, no_error_discard, no_nested_case,
+/// }
 /// import dream_quality/standards.{
 ///   type Standards, add_rule, create_standards, set_exclude, set_paths, set_rule,
 ///   set_warn_fails,
 /// }
 ///
-/// /// Standards that allow one `case` inside another, add the parameter rule,
-/// /// lint only `src`, leave out the fixtures, and fail on a warning.
+/// /// The standards that the team shares.
+/// pub fn get_team_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_rule(no_error_discard())
+/// }
+///
+/// /// The standards of the team, with one `case` allowed inside another, the
+/// /// parameter rule, only `src`, no fixtures, and a failure on a warning.
 /// pub fn get_strict_standards() -> Standards {
-///   create_standards(default_rules())
+///   get_team_standards()
 ///   |> set_rule(no_nested_case(max_depth: 2))
 ///   |> add_rule(few_parameters(max_unlabelled: 2))
 ///   |> set_paths(["src"])
@@ -150,12 +180,16 @@ fn replace_rule_of_name(
 /// ### Find a rule that is not there to replace <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{type RuleProblem, few_parameters, no_nested_case}
-/// import dream_quality/standards.{create_standards, set_rule, validate_standards}
+/// import dream_quality.{type RuleProblem}
+/// import dream_quality/rules/code.{few_parameters, no_nested_case}
+/// import dream_quality/standards.{
+///   add_rule, create_standards, set_rule, validate_standards,
+/// }
 ///
 /// /// Checks standards that replace a rule that they do not have.
 /// pub fn check_missing_rule() -> Result(Nil, List(RuleProblem)) {
-///   create_standards([no_nested_case(max_depth: 1)])
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
 ///   |> set_rule(few_parameters(max_unlabelled: 2))
 ///   |> validate_standards
 /// }
@@ -178,16 +212,25 @@ pub fn validate_standards(
 /// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{default_rules, few_parameters, no_nested_case}
+/// import dream_quality/rules/code.{
+///   few_parameters, no_error_discard, no_nested_case,
+/// }
 /// import dream_quality/standards.{
 ///   type Standards, add_rule, create_standards, set_exclude, set_paths, set_rule,
 ///   set_warn_fails,
 /// }
 ///
-/// /// Standards that allow one `case` inside another, add the parameter rule,
-/// /// lint only `src`, leave out the fixtures, and fail on a warning.
+/// /// The standards that the team shares.
+/// pub fn get_team_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_rule(no_error_discard())
+/// }
+///
+/// /// The standards of the team, with one `case` allowed inside another, the
+/// /// parameter rule, only `src`, no fixtures, and a failure on a warning.
 /// pub fn get_strict_standards() -> Standards {
-///   create_standards(default_rules())
+///   get_team_standards()
 ///   |> set_rule(no_nested_case(max_depth: 2))
 ///   |> add_rule(few_parameters(max_unlabelled: 2))
 ///   |> set_paths(["src"])
@@ -210,16 +253,25 @@ pub fn set_paths(standards: Standards, paths: List(String)) -> Standards {
 /// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{default_rules, few_parameters, no_nested_case}
+/// import dream_quality/rules/code.{
+///   few_parameters, no_error_discard, no_nested_case,
+/// }
 /// import dream_quality/standards.{
 ///   type Standards, add_rule, create_standards, set_exclude, set_paths, set_rule,
 ///   set_warn_fails,
 /// }
 ///
-/// /// Standards that allow one `case` inside another, add the parameter rule,
-/// /// lint only `src`, leave out the fixtures, and fail on a warning.
+/// /// The standards that the team shares.
+/// pub fn get_team_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_rule(no_error_discard())
+/// }
+///
+/// /// The standards of the team, with one `case` allowed inside another, the
+/// /// parameter rule, only `src`, no fixtures, and a failure on a warning.
 /// pub fn get_strict_standards() -> Standards {
-///   create_standards(default_rules())
+///   get_team_standards()
 ///   |> set_rule(no_nested_case(max_depth: 2))
 ///   |> add_rule(few_parameters(max_unlabelled: 2))
 ///   |> set_paths(["src"])
@@ -239,16 +291,25 @@ pub fn set_exclude(standards: Standards, patterns: List(String)) -> Standards {
 /// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{default_rules, few_parameters, no_nested_case}
+/// import dream_quality/rules/code.{
+///   few_parameters, no_error_discard, no_nested_case,
+/// }
 /// import dream_quality/standards.{
 ///   type Standards, add_rule, create_standards, set_exclude, set_paths, set_rule,
 ///   set_warn_fails,
 /// }
 ///
-/// /// Standards that allow one `case` inside another, add the parameter rule,
-/// /// lint only `src`, leave out the fixtures, and fail on a warning.
+/// /// The standards that the team shares.
+/// pub fn get_team_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_rule(no_error_discard())
+/// }
+///
+/// /// The standards of the team, with one `case` allowed inside another, the
+/// /// parameter rule, only `src`, no fixtures, and a failure on a warning.
 /// pub fn get_strict_standards() -> Standards {
-///   create_standards(default_rules())
+///   get_team_standards()
 ///   |> set_rule(no_nested_case(max_depth: 2))
 ///   |> add_rule(few_parameters(max_unlabelled: 2))
 ///   |> set_paths(["src"])

@@ -1,6 +1,6 @@
 //// General rules about the shape of code: how deep a `case` goes, what a
-//// `case` does with the reason of an error, and how many parameters have
-//// no label. No rule here is on until a team adds it to its standards.
+//// `case` does with the reason of an error, and how many parameters have no
+//// label. No rule is on until a team adds it to its standards.
 
 import dream_quality.{
   type File, type Files, type Finding, type IntSetting, type Rule, type Settings,
@@ -16,7 +16,32 @@ import gleam/list
 import gleam/option.{None}
 import gleam/order
 
-/// Makes the rule.
+/// Makes the rule `Lint.NoNestedCase`: a `case` inside another `case` goes into
+/// a function of its own, with a name that says what the inner choice is about.
+///
+/// Returns the rule with the setting `max_depth`: the most levels of `case`
+/// inside one another, at least 1. With 1, no `case` can hold another `case`.
+///
+/// ### Pick the general rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/code.{
+///   few_parameters, no_error_discard, no_nested_case,
+/// }
+/// import dream_quality/rules/names.{no_module_prefix}
+///
+/// /// The general rules of the tool, with one `case` allowed inside another,
+/// /// and at most three parameters without a label.
+/// pub fn get_rules() -> List(Rule) {
+///   [
+///     no_nested_case(max_depth: 2),
+///     no_error_discard(),
+///     no_module_prefix(),
+///     few_parameters(max_unlabelled: 3),
+///   ]
+/// }
+/// ```
 pub fn no_nested_case(max_depth max_depth: Int) -> Rule {
   create_rule(
     name: "Lint.NoNestedCase",
@@ -50,7 +75,32 @@ fn find_nested_cases_in_file(file: File, max_depth: Int) -> List(Finding) {
   ))
 }
 
-/// Makes the rule.
+/// Makes the rule `Lint.NoErrorDiscard`: a `case` directly on a call names the
+/// reason of each `Error`, and does not write `Error(_)`. When the call gives
+/// no reason, the code writes `Error(Nil)`.
+///
+/// Returns the rule. It has no setting.
+///
+/// ### Pick the general rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/code.{
+///   few_parameters, no_error_discard, no_nested_case,
+/// }
+/// import dream_quality/rules/names.{no_module_prefix}
+///
+/// /// The general rules of the tool, with one `case` allowed inside another,
+/// /// and at most three parameters without a label.
+/// pub fn get_rules() -> List(Rule) {
+///   [
+///     no_nested_case(max_depth: 2),
+///     no_error_discard(),
+///     no_module_prefix(),
+///     few_parameters(max_unlabelled: 3),
+///   ]
+/// }
+/// ```
 pub fn no_error_discard() -> Rule {
   create_rule(
     name: "Lint.NoErrorDiscard",
@@ -72,7 +122,34 @@ fn find_dropped_reasons_in_file(file: File) -> List(Finding) {
   ))
 }
 
-/// Makes the rule.
+/// Makes the rule `Functions.FewParameters`: a function with more parameters
+/// without a label than the most labels them, or takes a record.
+///
+/// Returns the rule with the setting `max_unlabelled`: the most parameters
+/// without a label in one function, at least 0.
+///
+/// ### Run one rule twice <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, set_exclude, set_include, set_name, set_severity,
+/// }
+/// import dream_quality/rules/code.{few_parameters}
+/// import dream_quality/severity.{Warn}
+///
+/// /// Two copies of one rule: at most 2 parameters without a label outside
+/// /// the tests, and at most 4 in the tests, as a warning.
+/// pub fn get_parameter_rules() -> List(Rule) {
+///   let tests = ["test/**"]
+///   [
+///     few_parameters(max_unlabelled: 2) |> set_exclude(tests),
+///     few_parameters(max_unlabelled: 4)
+///       |> set_name("Functions.FewParametersInTests")
+///       |> set_include(tests)
+///       |> set_severity(Warn),
+///   ]
+/// }
+/// ```
 pub fn few_parameters(max_unlabelled max_unlabelled: Int) -> Rule {
   create_rule(
     name: "Functions.FewParameters",

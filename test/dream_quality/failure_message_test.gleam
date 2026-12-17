@@ -104,7 +104,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         "{\"schema_version\":4,\"rules\":"
-        <> golden.default_rules_json
+        <> golden.core_rules_json
         <> ",\"diagnostics\":[{\"path\":\""
         <> root
         <> "/src/open.gleam\",\"line\":3,\"column\":1,"
@@ -128,7 +128,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         "{\"schema_version\":4,\"rules\":"
-        <> golden.default_rules_json
+        <> golden.core_rules_json
         <> ",\"diagnostics\":[{\"path\":\"\",\"line\":null,"
         <> "\"column\":null,\"message\":\"unknown option: -x\"}],"
         <> "\"offenses\":[]}",

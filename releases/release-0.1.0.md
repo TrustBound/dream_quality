@@ -2,37 +2,39 @@
 
 **Release Date:** Unreleased
 
-This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It comes with general rules, and each team picks the rules that it uses and their settings. It reports each offense with its file, line, column, rule and severity.
+This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It holds no rule set of its own: it comes with general rules, each team picks the rules that it uses and their settings, and each team writes rules of its own. It reports each offense with its file, line, column, rule and severity.
 
 ## Key Highlights
 
 - **General rules**: no nested `case` (`Lint.NoNestedCase`), no dropped error reason (`Lint.NoErrorDiscard`), no module name at the start of a function name (`Naming.NoModulePrefix`), and labels on many parameters (`Functions.FewParameters`)
 - **Only certain reports**: a rule claims less when correct code could get a report
-- **Rules as Gleam values**: a rule of your own runs with the same engine as the built-in rules
+- **Rules as Gleam values**: a rule of your own runs with the same engine as the general rules
+- **Examples that are checked**: a rule carries a bad and a good source, and each run first checks that the rule gets both right
+- **No empty run**: a run with no rule that is on stops with exit code 2, and says how to add the first rule
 - **Each file, or all files together**: the scope of a rule says whether its check gets one file at a time or every file of the package
-- **Your rules, the same as ours**: `cli.run_command(standards)` in a module of your own gives your rules the whole command
+- **Your standards in `dev/`**: `run_command(standards)` in a module of your own gives your rules the whole command
 - **Settings in Gleam**: the settings of a rule are the labelled arguments of its function, such as `no_nested_case(max_depth: 2)`, so a typo does not compile
 - **Suppressions with a reason**: `// nolint:Rule -- reason`, where a stale, unknown or duplicate suppression is an offense of its own
 - **Text or JSON output**, with exit codes for CI, and `--explain` for each rule
 
 ## What's New
 
-### Run the default rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_errors.{type Error}
-import dream_quality.{
-  type Offense, type StandardsError, default_rules, run_rules_on_file,
-}
+import dream_quality.{type Offense, type QualityError, run_rules_on_file}
+import dream_quality/rules/code.{no_error_discard, no_nested_case}
 import gleam/list
 import gleam/result
 
-/// Runs the default rules over one file and returns the rule of each
-/// offense, in the order of the file.
+/// Runs two rules over one file and returns the rule of each offense, in
+/// the order of the file.
 pub fn get_rule_names_in_file(
   path: String,
-) -> Result(List(String), Error(StandardsError)) {
-  use report <- result.map(run_rules_on_file(path, default_rules()))
+) -> Result(List(String), Error(QualityError)) {
+  let rules = [no_nested_case(max_depth: 1), no_error_discard()]
+  use report <- result.map(run_rules_on_file(path, rules))
   list.map(report.offenses, get_rule)
 }
 
@@ -41,19 +43,23 @@ fn get_rule(offense: Offense) -> String {
 }
 ```
 
-`run_rules_on_file` reads the file, parses it, runs the rules that you give it, such as `default_rules()`, and applies the `nolint` comments. `run_rules_on_file_at` reads one path and reports another.
+`run_rules_on_file` reads the file, parses it, runs the rules that you give it, and applies the `nolint` comments. `run_rules_on_file_at` reads one path and reports another.
 
 ### The library
 
-- `dream_quality`: the opaque `Rule` with `create_rule`, `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`, `set_exclude`, `set_name`, `set_int` and the `get_` functions
+- `dream_quality`: the opaque `Rule` with `create_rule`, `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`, `set_exclude`, `set_name`, `set_int`, `set_link`, `set_why`, `set_examples` and the `get_` functions
+- `dream_quality`: `Check` (`OnModules`), `Files`, `File` with `get_path`, `get_module_name`, `get_kind`, `get_source` and `get_syntax`, and `get_files`
+- `dream_quality`: the opaque `Finding` with `create_finding` and `create_line_finding`, and `Offense`
+- `dream_quality`: `Example` and `create_example`, `RuleProblem` and `validate_rules`
 - `dream_quality`: `IntSetting`, `create_int_setting`, `Settings`, `get_int` and `SettingValue`
-- `dream_quality`: `Scope` (`EachFile` or `AllFiles`), `Files`, `File`, `Finding`, `FileFinding`, `Offense`, `ModuleSnapshot`, `get_files`, `get_snapshot` and `get_file_findings`
-- `dream_quality`: the built-in rules and `default_rules`, `RuleProblem` and `validate_rules`, and `ModuleKind` (`Source`, `Test` or `Dev`)
-- `dream_quality`: `run_rules`, `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile` and `FileOutcome`, and `byte_to_position`
+- `dream_quality`: `Scope` (`EachFile` or `AllFiles`) and `ModuleKind` (`Source`, `Test` or `Dev`)
+- `dream_quality`: `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile` and `FileOutcome`, and `byte_to_position`
+- `dream_quality/rules/code`: `no_nested_case`, `no_error_discard` and `few_parameters`
+- `dream_quality/rules/names`: `no_module_prefix`
 - `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `validate_standards` and the `get_` functions
+- `dream_quality/command`: `run_command`, the whole command for your own module
 - `dream_quality/severity`: `Error`, `Warn` and `Off`
-- `dream_quality/cli`: `run`, the command line as a function that returns the exit code and the output; `run_with`, the same with the standards that you give it; and `run_command`, the whole command for your own module
-- Each failure is a `dream_errors.Error(StandardsError)`, with `FileUnreadable` or `SourceUnparseable` as its cause
+- Each failure is a `dream_errors.Error(QualityError)`, with `FileUnreadable`, `SourceUnparseable` or `PlaceOutsideFile` as its cause
 
 ## Known Limits
 

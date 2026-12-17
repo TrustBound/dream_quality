@@ -22,15 +22,15 @@
 
 Your team agrees on coding standards, and then a review misses one. Each reviewer remembers the standards a little differently, and nobody wants to argue about a nested case again. Dream Quality checks your Gleam code against your standards on every run. It tells you the file, the line and the rule of each problem, and how to fix it.
 
-You write the rules and their settings in Gleam, so the compiler checks them too. Dream Quality comes with general rules, such as no nested case and no dropped error reason. Your team picks the rules that it uses and their settings. A rule that your team writes runs the same way.
+You write the rules and their settings in Gleam, so the compiler checks them too. Dream Quality holds no rule set of its own. It comes with general rules, such as no nested case and no dropped error reason, and your team picks the rules that it uses and their settings. A rule that your team writes runs the same way. A run with no rule stops with exit code 2, so an empty run never looks clean.
 
-You can trust what it reports. A rule reports only what it can know for certain. When correct code could get a report, the rule claims less. The tests give each rule the code that it must report, the code that it must accept, and the edges between them. Dream Quality checks its own code with every rule on, and finds nothing.
+You can trust what it reports. A rule reports only what it can know for certain. When correct code could get a report, the rule claims less. A rule can carry examples, and each run first checks that the rule reports the bad example and accepts the good one. The tests give each rule the code that it must report, the code that it must accept, and the edges between them. Dream Quality checks its own code with every rule on, and finds nothing.
 
 ## Features
 
-### Built-in rules
+### General rules
 
-[The rules guide](docs/guides/rules.md) finds and fixes the offenses in a file, and shows what each rule reports and what passes.
+[The rules guide](docs/guides/rules.md) finds and fixes the offenses in a file, and shows what each rule reports and what passes. No rule is on until your team adds it.
 
 | Feature | What you get |
 | --- | --- |
@@ -46,9 +46,12 @@ You can trust what it reports. A rule reports only what it can know for certain.
 
 | Feature | What you get |
 | --- | --- |
-| 🧩 **A rule is a Gleam value** | Your rules run with the same engine, output and exit codes as the built-in rules. |
+| 🧩 **A rule is a Gleam value** | Your rules run with the same engine, output and exit codes as the general rules. |
 | ⚙️ **Settings of its own** | A setting is a labelled argument, and the check reads back the same value. |
 | 📦 **Each file, or all files together** | A check gets one file at a time, or every file of the package, for checks such as a module with no test. |
+| 🧪 **Examples that are checked** | A rule carries a bad and a good source. Before each run, the rule must report the bad one and accept the good one. |
+| 📍 **Places that are checked** | A finding at a place outside its file stops the run for that file, so a broken rule cannot hide. |
+| 💬 **A why and a link** | A rule can say why it exists and link to a page of your team. |
 
 ### Your standards in Gleam
 
@@ -58,9 +61,10 @@ You can trust what it reports. A rule reports only what it can know for certain.
 | --- | --- |
 | ✅ **Settings that compile** | A misspelled setting or a value of the wrong type does not compile. |
 | 👯 **One rule, more than once** | Run a rule with one setting in `src` and another in `test`. |
-| 🛑 **Checked before the run** | Two rules with one name, or a pattern that matches no file, stops the run with exit code 2. |
+| 🛑 **Checked before the run** | Two rules with one name, a wrong example, or a pattern that matches no file stops the run with exit code 2. |
+| 🚦 **No empty run** | A run with no rule that is on stops with exit code 2, and says how to add the first rule. |
 | 📄 **Text or JSON** | One line for each offense for people, or the JSON form for tools. |
-| 💡 **`--explain`** | See what a rule checks, its settings in your run, and where its standard is written. |
+| 💡 **`--explain`** | See what a rule checks, its settings in your run, and its why and link when it has them. |
 
 ### Suppressions with a reason
 
@@ -73,22 +77,22 @@ You can trust what it reports. A rule reports only what it can know for certain.
 
 ## A Quick Example
 
-### Run the default rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/rules.md#run-the-default-rules-on-one-file-"><img align="right" alt="Guide: Rules" title="Guide: Rules" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/rules.md#run-two-rules-on-one-file-"><img align="right" alt="Guide: Rules" title="Guide: Rules" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```gleam
 import dream_errors.{type Error}
-import dream_quality.{
-  type Offense, type StandardsError, default_rules, run_rules_on_file,
-}
+import dream_quality.{type Offense, type QualityError, run_rules_on_file}
+import dream_quality/rules/code.{no_error_discard, no_nested_case}
 import gleam/list
 import gleam/result
 
-/// Runs the default rules over one file and returns the rule of each
-/// offense, in the order of the file.
+/// Runs two rules over one file and returns the rule of each offense, in
+/// the order of the file.
 pub fn get_rule_names_in_file(
   path: String,
-) -> Result(List(String), Error(StandardsError)) {
-  use report <- result.map(run_rules_on_file(path, default_rules()))
+) -> Result(List(String), Error(QualityError)) {
+  let rules = [no_nested_case(max_depth: 1), no_error_discard()]
+  use report <- result.map(run_rules_on_file(path, rules))
   list.map(report.offenses, get_rule)
 }
 
@@ -107,7 +111,7 @@ gleam add --dev dream_quality
 
 Dream Quality 0.1.0 is not on Hex yet. Until it is, add it from GitHub as a path or Git dependency.
 
-Then run `gleam run -m dream_quality` from the package root. It runs the default rules with their default settings over the whole package. To pick your own rules and settings, write [the standards module of your package](docs/guides/configuration.md).
+Then write [the standards module of your package](docs/guides/configuration.md) in `dev/our_standards.gleam`, add the rules that your team picks, and run `gleam run -m our_standards` from the package root. `gleam run -m dream_quality` alone runs no rule: it says how to add one, and stops with exit code 2.
 
 ## Guides
 

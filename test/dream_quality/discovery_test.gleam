@@ -118,9 +118,9 @@ pub fn tests() -> TestSuite {
       )
       |> or_fail_with("Expected the manifest that could not be checked")
     }),
-    it("lints with the default rules when no standards are given", fn() {
+    it("checks a package that holds only gleam.toml and src", fn() {
       // Arrange
-      let root = packages.create_package("no-config-file")
+      let root = packages.create_package("plain-package")
       packages.save_file(root <> "/src/grade.gleam", nested_source)
 
       // Act
@@ -133,7 +133,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(format_nested_offense(root, "src/grade.gleam", "error"))
-      |> or_fail_with("Expected the default rules")
+      |> or_fail_with("Expected the nested case of the package")
     }),
     it("lints several paths of the same package", fn() {
       // Arrange

@@ -1,11 +1,11 @@
 # Rules
 
-Your package has code that is hard to read or that loses the reason of an error, and you want to find it before a review does. This guide runs the built-in rules on one file, reads each report, and fixes the code. Then it shows each rule: the code that gets a report, the code that passes, and the settings.
+Your package has code that is hard to read or that loses the reason of an error, and you want to find it before a review does. This guide runs two general rules on one file, reads each report, and fixes the code. Then it shows each general rule: the code that gets a report, the code that passes, and the settings.
 
 ## Contents
 
 - [Find and fix the offenses in a file](#find-and-fix-the-offenses-in-a-file)
-- [The built-in rules](#the-built-in-rules)
+- [The general rules](#the-general-rules)
 - [Lint.NoNestedCase](#lintnonestedcase)
 - [Lint.NoErrorDiscard](#lintnoerrordiscard)
 - [Naming.NoModulePrefix](#namingnomoduleprefix)
@@ -18,24 +18,24 @@ Your package has code that is hard to read or that loses the reason of an error,
 You have a module, `src/app.gleam`, with a `case` inside another `case`. You want a list of what is wrong with it.
 
 1. Add Dream Quality as a dev dependency, as the [installation steps of the README](https://github.com/TrustBound/dream_quality#installation) show.
-2. Copy this function into a test or a dev module. It runs the default rules on one file and returns the rule of each offense.
+2. Copy this function into a test or a dev module. It runs two rules on one file and returns the rule of each offense.
 
-### Run the default rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_errors.{type Error}
-import dream_quality.{
-  type Offense, type StandardsError, default_rules, run_rules_on_file,
-}
+import dream_quality.{type Offense, type QualityError, run_rules_on_file}
+import dream_quality/rules/code.{no_error_discard, no_nested_case}
 import gleam/list
 import gleam/result
 
-/// Runs the default rules over one file and returns the rule of each
-/// offense, in the order of the file.
+/// Runs two rules over one file and returns the rule of each offense, in
+/// the order of the file.
 pub fn get_rule_names_in_file(
   path: String,
-) -> Result(List(String), Error(StandardsError)) {
-  use report <- result.map(run_rules_on_file(path, default_rules()))
+) -> Result(List(String), Error(QualityError)) {
+  let rules = [no_nested_case(max_depth: 1), no_error_discard()]
+  use report <- result.map(run_rules_on_file(path, rules))
   list.map(report.offenses, get_rule)
 }
 
@@ -46,22 +46,22 @@ fn get_rule(offense: Offense) -> String {
 
 3. Call `get_rule_names_in_file("src/app.gleam")`. For a file with one nested case, it returns `Ok(["Lint.NoNestedCase"])`.
 4. Find each rule in the sections below. Change the code as the example that passes shows.
-5. Call the function again. When it returns `Ok([])`, the file follows the default rules.
+5. Call the function again. When it returns `Ok([])`, the file follows the two rules.
 
-`run_rules_on_file` reads the file, parses it, runs the rules that you give it, and applies the `nolint` comments of the file. The rules are all its settings: it reads no other file. An error is a `dream_errors.Error(StandardsError)`, with `FileUnreadable` or `SourceUnparseable` as its cause.
+`run_rules_on_file` reads the file, parses it, runs the rules that you give it, and applies the `nolint` comments of the file. The rules are all its settings: it reads no other file. An error is a `dream_errors.Error(QualityError)`, with `FileUnreadable`, `SourceUnparseable` or `PlaceOutsideFile` as its cause.
 
-To check the whole package from the command line, run `gleam run -m dream_quality`. The [configuration guide](configuration.md) shows the command and its output.
+To check the whole package from the command line, write the standards module of your package. The [configuration guide](configuration.md) shows the module, the command and its output.
 
-## The built-in rules
+## The general rules
 
-Each built-in rule checks one thing that makes code easier to read or safer to change. Each rule also carries a link to a page that explains it. Today these links go to the docs of Dream. The first three are in `default_rules()`, on at error severity. The fourth has a number that each team picks, so a package adds it to its [standards](configuration.md). The standards can also make any rule a warning, turn it off, or change its settings.
+Each general rule checks one thing that makes code easier to read or safer to change. No rule is on until your team adds it to its [standards](configuration.md). A rule is at error severity when you add it. The standards can make it a warning, turn it off, or change its settings. A general rule has no link and no why. To add those of your team, use `set_link` and `set_why`, as the [writing rules guide](writing-rules.md) shows.
 
-| Rule | Settings | What it reports |
-| --- | --- | --- |
-| `Lint.NoNestedCase` | `max_depth`, default 1 | A `case` more than `max_depth` levels deep |
-| `Lint.NoErrorDiscard` | | A pattern that drops the reason of an `Error`, in a `case` directly on a call |
-| `Naming.NoModulePrefix` | | A public function whose name starts with the module name and has no `_to_` |
-| `Functions.FewParameters` | `max_unlabelled`, not in the defaults | A function with more than `max_unlabelled` parameters without a label |
+| Rule | Module | Settings | What it reports |
+| --- | --- | --- | --- |
+| `Lint.NoNestedCase` | `dream_quality/rules/code` | `max_depth`, at least 1 | A `case` more than `max_depth` levels deep |
+| `Lint.NoErrorDiscard` | `dream_quality/rules/code` | | A pattern that drops the reason of an `Error`, in a `case` directly on a call |
+| `Functions.FewParameters` | `dream_quality/rules/code` | `max_unlabelled`, at least 0 | A function with more than `max_unlabelled` parameters without a label |
+| `Naming.NoModulePrefix` | `dream_quality/rules/names` | | A public function whose name starts with the module name and has no `_to_` |
 
 A rule reports only what it can know for certain. When correct code could get a report, the rule claims less.
 
@@ -242,7 +242,7 @@ fn count(jobs: List(String)) -> Int {
 
 The offense is on the function. Two values of the same type can swap at the call, and the code still compiles. A label says what each value is. The rule counts the parameters without a label of every top-level function, public or private. It reports a function with more than `max_unlabelled` of them. `few_parameters(max_unlabelled: 0)` asks for a label on every parameter. The least value is 0.
 
-The rule is not in `default_rules()`. Add it to your standards with `add_rule(few_parameters(max_unlabelled: 2))`.
+Add it to your standards with `add_rule(few_parameters(max_unlabelled: 2))`. Your team picks the number.
 
 ## Common pitfalls
 

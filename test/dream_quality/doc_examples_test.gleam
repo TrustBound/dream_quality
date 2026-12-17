@@ -29,6 +29,7 @@ import snippets/doc/lint_package.{lint_with_context}
 import snippets/doc/list_settings.{list_settings}
 import snippets/doc/max_lines.{max_lines}
 import snippets/doc/no_dev_modules.{no_dev_modules}
+import snippets/doc/no_space_in_path.{no_space_in_path}
 import snippets/doc/pick_rules.{get_rules}
 import snippets/doc/positions.{get_positions}
 import snippets/doc/rule_copy.{get_parameter_rules}
@@ -156,6 +157,30 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal([[], ["Team.NoDevModules"]])
         |> or_fail_with("Expected only the dev module to be reported")
+      }),
+      it("reports the file whose path holds a space", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-space", [
+            #("src/app.gleam", clean_source),
+            #("src/my app.gleam", clean_source),
+          ])
+
+        // Act
+        let result =
+          get_package_rule_names(
+            [
+              CheckedFile(root <> "/src/app.gleam", "src/app.gleam", []),
+              CheckedFile(root <> "/src/my app.gleam", "src/my app.gleam", []),
+            ],
+            [no_space_in_path()],
+          )
+
+        // Assert
+        result
+        |> should
+        |> be_equal([[], ["Team.NoSpaceInPath"]])
+        |> or_fail_with("Expected only the path with a space")
       }),
       it("reports a package with 51 modules on its first file", fn() {
         // Arrange
@@ -286,7 +311,7 @@ pub fn tests() -> TestSuite {
         |> be_equal(#(severity.Error, AllFiles, [], []))
         |> or_fail_with("Expected AllFiles at error severity")
       }),
-      it("lists the built-in rules in the order given", fn() {
+      it("lists the general rules in the order given", fn() {
         // Arrange
         let rules = get_rules()
 
