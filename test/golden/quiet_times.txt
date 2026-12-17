@@ -1,0 +1,17 @@
+Test.Line, 2 errors
+build/test-cli-quiet-times/src/a.gleam:2:1: [Test.Line] line
+build/test-cli-quiet-times/src/b.gleam:2:1: [Test.Line] line
+
+Test.Message, 2 errors
+build/test-cli-quiet-times/src/a.gleam:1:1: [Test.Message] first
+build/test-cli-quiet-times/src/b.gleam:1:1: [Test.Message] first
+
+Off: Test.Span
+Times:
+  Exceptions.NoReason: # ms, 2 files
+  Exceptions.UnknownRule: # ms, 2 files
+  Exceptions.Repeated: # ms, 2 files
+  Exceptions.Unused: # ms, 2 files
+  Test.Message: # ms, 2 files
+  Test.Line: # ms, 2 files
+4 problems.

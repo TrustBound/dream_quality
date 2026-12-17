@@ -9,12 +9,13 @@ import dream_quality/severity.{Off}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/golden
+import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{create_package_with}
 import matchers/exit_code.{exit_code}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
 import matchers/run_cli_with.{run_cli_with}
+import matchers/sarif_value.{sarif_value}
 import snippets/all_files_rule.{tested_module}
 
 pub fn tests() -> TestSuite {
@@ -23,7 +24,7 @@ pub fn tests() -> TestSuite {
       "shows the rule's severity, scope and setting, and no link it does not have",
       fn() {
         // Arrange
-        let arguments = ["--explain", "Lint.NoNestedCase"]
+        let arguments = ["explain", "Lint.NoNestedCase"]
 
         // Act
         let result =
@@ -42,13 +43,33 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the explanation of the rule")
       },
     ),
+    it("explains a rule of the exceptions, which each standards has", fn() {
+      // Arrange
+      let arguments = ["explain", "Exceptions.Unused"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(
+        "Exceptions.Unused: error, each file\n"
+        <> "A nolint comment covers a problem of its rule.\n"
+        <> "When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.",
+      )
+      |> or_fail_with("Expected the explanation of the rule of the exceptions")
+    }),
     it("shows the value that the run's rule was given", fn() {
       // Arrange
       let rules = [no_nested_case(max_depth: 3)]
 
       // Act
       let result =
-        ["--explain", "Lint.NoNestedCase"]
+        ["explain", "Lint.NoNestedCase"]
         |> should
         |> run_cli_with(rules)
 
@@ -73,7 +94,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        ["--explain", "Naming.NoModulePrefix"]
+        ["explain", "Naming.NoModulePrefix"]
         |> should
         |> run_cli_with(rules)
 
@@ -94,7 +115,7 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        ["--explain", "Team.TestedModule"]
+        ["explain", "Team.TestedModule"]
         |> should
         |> run_cli_with(rules)
 
@@ -109,7 +130,7 @@ pub fn tests() -> TestSuite {
     }),
     it("does not know a rule that is not in the run", fn() {
       // Arrange: the parameter rule is not one of the core rules of the run.
-      let arguments = ["--explain", "Functions.FewParameters"]
+      let arguments = ["explain", "Functions.FewParameters"]
 
       // Act
       let result =
@@ -121,33 +142,31 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "unknown rule: Functions.FewParameters\n0 offense(s)\n1 diagnostic(s)",
+        "unknown rule: Functions.FewParameters. The rules of the standards are Exceptions.NoReason, Exceptions.UnknownRule, Exceptions.Repeated, Exceptions.Unused, Lint.NoNestedCase, Lint.NoErrorDiscard, Naming.NoModulePrefix",
       )
       |> or_fail_with("Expected the rule outside the run to be unknown")
     }),
     it("refuses a rule that does not exist", fn() {
       // Arrange
-      let root = create_package_with("explain-unknown", [])
-
       // Act
       let result =
-        ["--explain", "Lint.Nope", root]
+        ["explain", "Lint.Nope"]
         |> should
         |> run_cli()
 
       // Assert
       result
       |> output()
-      |> be_equal("unknown rule: Lint.Nope\n0 offense(s)\n1 diagnostic(s)")
+      |> be_equal(
+        "unknown rule: Lint.Nope. The rules of the standards are Exceptions.NoReason, Exceptions.UnknownRule, Exceptions.Repeated, Exceptions.Unused, Lint.NoNestedCase, Lint.NoErrorDiscard, Naming.NoModulePrefix",
+      )
       |> or_fail_with("Expected the unknown rule as a diagnostic")
     }),
     it("exits 2 for a rule that does not exist", fn() {
       // Arrange
-      let root = create_package_with("explain-unknown-exit", [])
-
       // Act
       let result =
-        ["--explain", "Lint.Nope", root]
+        ["explain", "Lint.Nope"]
         |> should
         |> run_cli()
 
@@ -157,9 +176,9 @@ pub fn tests() -> TestSuite {
       |> be_equal(2)
       |> or_fail_with("Expected an unknown rule to exit 2")
     }),
-    it("asks for a rule name when none follows the option", fn() {
+    it("asks for a rule name when none follows the word", fn() {
       // Arrange
-      let arguments = ["--explain"]
+      let arguments = ["explain"]
 
       // Act
       let result =
@@ -170,15 +189,17 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal("--explain needs a rule name\n0 offense(s)\n1 diagnostic(s)")
+      |> be_equal(
+        "explain needs a rule name, such as explain Lint.NoNestedCase. Add --help to see the options",
+      )
       |> or_fail_with("Expected the missing rule name as a diagnostic")
     }),
-    it("gives a nolint offense no link in the JSON form", fn() {
+    it("gives an Exceptions.Unused result its rule in SARIF", fn() {
       // Arrange
       let root =
         create_package_with("json-links", [
           #(
-            "src/stale.gleam",
+            "src/unused.gleam",
             "pub fn one() -> Int {\n"
               <> "  // nolint:Lint.NoNestedCase -- nothing nested here\n"
               <> "  1\n"
@@ -188,23 +209,16 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        ["--json", root]
+        ["--reporter=sarif", root]
         |> should
         |> run_cli()
 
       // Assert
       result
       |> output()
-      |> be_equal(
-        "{\"schema_version\":1,\"rules\":"
-        <> golden.core_rules_json
-        <> ",\"diagnostics\":[],\"offenses\":[{\"path\":\""
-        <> root
-        <> "/src/stale.gleam\",\"line\":2,\"column\":3,\"rule\":\"nolint\","
-        <> "\"severity\":\"error\",\"message\":\"stale nolint suppression, no "
-        <> "Lint.NoNestedCase offense starts on line 3\",\"link\":null}]}",
-      )
-      |> or_fail_with("Expected a null link for the nolint offense")
+      |> sarif_value()
+      |> be_equal(read_golden_sarif("unused_exception"))
+      |> or_fail_with("Expected the log in test/golden/unused_exception.sarif")
     }),
   ])
 }

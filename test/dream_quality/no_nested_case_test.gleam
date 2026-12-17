@@ -15,8 +15,8 @@ import fixtures/golden
 import fixtures/kitchen_sink
 import fixtures/snapshots
 import matchers/lint_with.{lint_with}
-import matchers/offense_messages.{offense_messages}
-import matchers/offense_spans.{offense_spans}
+import matchers/problem_messages.{problem_messages}
+import matchers/problem_spans.{problem_spans}
 
 pub fn tests() -> TestSuite {
   describe("Lint.NoNestedCase", [
@@ -37,14 +37,14 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([golden.nested_message])
       |> or_fail_with("Expected the case in the block to count as nested")
     }),
@@ -67,14 +67,14 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([golden.nested_message])
       |> or_fail_with("Expected the rule to check test modules too")
     }),
@@ -93,15 +93,15 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
+      problems
       |> have_length(1)
-      |> or_fail_with("Expected exactly one offense for the nested case")
+      |> or_fail_with("Expected exactly one problem for the nested case")
     }),
     it("reports the inner case with the standard message", fn() {
       // Arrange
@@ -118,14 +118,14 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([golden.nested_message])
       |> or_fail_with("Expected the rule's standard message")
     }),
@@ -144,18 +144,18 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
-      |> offense_spans()
+      problems
+      |> problem_spans()
       |> be_equal([golden.get_inner_case_span()])
       |> or_fail_with("Expected the inner case's span, byte 61 to 96")
     }),
-    it("attaches the file, rule, and default severity to the offense", fn() {
+    it("attaches the file, rule, and default severity to the problem", fn() {
       // Arrange
       let snapshot =
         snapshots.create_snapshot([
@@ -170,23 +170,26 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
+      problems
       |> be_equal([
-        dream_quality.Offense(
+        dream_quality.Problem(
           path: "test.gleam",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
           span: golden.get_inner_case_span(),
+          line: 3,
+          column: 10,
           message: golden.nested_message,
+          code: "    1 -> case score {",
         ),
       ])
-      |> or_fail_with("Expected the offense to carry file, rule, and severity")
+      |> or_fail_with("Expected the problem to carry file, rule, and severity")
     }),
     it("reports a case in a clause guard", fn() {
       // Arrange
@@ -203,13 +206,13 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
+      problems
       |> have_length(1)
       |> or_fail_with("Expected the guard case to be reported")
     }),
@@ -227,13 +230,13 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
+      problems
       |> have_length(1)
       |> or_fail_with("Expected the subject case to be reported")
     }),
@@ -255,13 +258,13 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
+      problems
       |> have_length(1)
       |> or_fail_with("Expected the callback case to be reported")
     }),
@@ -277,13 +280,13 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
+      problems
       |> have_length(1)
       |> or_fail_with("Expected the constant case to be reported")
     }),
@@ -305,13 +308,13 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected sibling cases to pass")
     }),
@@ -333,13 +336,13 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected the callback case to pass")
     }),
@@ -355,13 +358,13 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected the list case to pass")
     }),
@@ -377,13 +380,13 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected a single case to pass")
     }),
@@ -396,13 +399,13 @@ pub fn tests() -> TestSuite {
         snapshots.create_snapshot(kitchen_sink.get_nested_case_lines())
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_nested_case(max_depth: 1)])
 
       // Assert
-      offenses
+      problems
       |> have_length(3)
       |> or_fail_with(
         "Expected three nested cases: the constant, the subject, the guard",

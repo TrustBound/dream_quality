@@ -9,11 +9,13 @@ pub fn lint_with_context(
   checked: String,
   context: String,
 ) -> List(FileOutcome) {
-  run_rules_on_package(
-    [
-      CheckedFile(read_path: checked, report_path: checked, skipped_rules: []),
-      ContextFile(read_path: context, report_path: context),
-    ],
-    [no_nested_case(max_depth: 1)],
-  )
+  let outcome =
+    run_rules_on_package(
+      [
+        CheckedFile(read_path: checked, report_path: checked, skipped_rules: []),
+        ContextFile(read_path: context, report_path: context),
+      ],
+      [no_nested_case(max_depth: 1)],
+    )
+  outcome.files
 }

@@ -1,12 +1,12 @@
 import dream_errors.{type Error}
-import dream_quality.{type Offense, type QualityError, run_rules_on_file_at}
+import dream_quality.{type Problem, type QualityError, run_rules_on_file_at}
 import dream_quality/rules/code.{no_nested_case}
 import gleam/list
 import gleam/result
 
-/// Lints a copy of a file, and reports each offense at the path of the
+/// Lints a copy of a file, and reports each problem at the path of the
 /// original.
-pub fn get_offense_paths(
+pub fn get_problem_paths(
   copy: String,
   original: String,
 ) -> Result(List(String), Error(QualityError)) {
@@ -15,9 +15,9 @@ pub fn get_offense_paths(
       no_nested_case(max_depth: 1),
     ]),
   )
-  list.map(report.offenses, get_path)
+  list.map(report.problems, get_path)
 }
 
-fn get_path(offense: Offense) -> String {
-  offense.path
+fn get_path(problem: Problem) -> String {
+  problem.path
 }

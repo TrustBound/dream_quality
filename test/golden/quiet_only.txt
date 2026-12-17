@@ -1,0 +1,7 @@
+Test.Message, 2 errors
+build/test-cli-quiet-only/src/a.gleam:1:1: [Test.Message] first
+build/test-cli-quiet-only/src/b.gleam:1:1: [Test.Message] first
+
+Off: Test.Span
+Not run: Test.Line. Only a part of the rules ran.
+2 problems.

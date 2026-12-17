@@ -22,7 +22,7 @@
 
 Your team agrees on coding standards, and then a review misses one. Each reviewer remembers the standards a little differently, and nobody wants to have the same argument again. Dream Quality checks your Gleam code against your standards on every run. It tells you the file, the line and the rule of each problem, and how to fix it.
 
-Your team decides what the standards are. Dream Quality starts with no rule on. Write your own rules, turn on some of the optional rules that come with it, or do both. You write all of it in Gleam, so the compiler checks your settings too.
+Your team decides what the standards are. Dream Quality starts with no rule that checks your code. Only the four rules that check the `nolint` comments are on. Write your own rules, turn on some of the optional rules that come with it, or do both. You write all of it in Gleam, so the compiler checks your settings too.
 
 You can trust what it reports. The optional rules report only what they can know for certain. When correct code could get a report, they claim less. Each rule can carry examples, and each run first checks that the rule reports the bad example and accepts the good one. The tests give each rule the code that it must report, the code that it must accept, and the edges between them. Dream Quality checks its own code with every rule on, and finds nothing.
 
@@ -36,10 +36,13 @@ You can trust what it reports. The optional rules report only what they can know
 | --- | --- |
 | ✅ **Settings that compile** | A misspelled setting or a value of the wrong type does not compile. |
 | 👯 **One rule, more than once** | Run a rule with one setting in `src` and another in `test`. |
-| 🛑 **Checked before the run** | Two rules with one name, a name that is not `Department.Name`, a wrong example, or a pattern that matches no file stops the run with exit code 2. |
-| 🚦 **No empty run** | A run with no rule that is on, no file to check, or a rule that covers no file stops with exit code 2. |
-| 📄 **Text or JSON** | One line for each offense for people, or the JSON form for tools. |
-| 💡 **`--explain`** | See what a rule checks, its settings in your run, and its why and link when it has them. |
+| 🛑 **Checked before the run** | Two rules with one name, a name that is not `Department.Name`, a link that is not a URI, a wrong example, or a pattern that matches no file stops the run with exit code 2. |
+| 🚦 **No empty run** | A run with no rule that checks the code, no file to check, or a rule that covers no file stops with exit code 2. |
+| 📄 **Reporters** | Problems in groups by rule, with the why one time, for people. A short form for a coding agent. A reporter of your team, as one Gleam function. |
+| 🤝 **SARIF for other tools** | The machine output is SARIF 2.1.0, the OASIS standard: `--reporter=sarif`. The tests check it against the schema of OASIS. |
+| 🙋 **Exceptions that are counted** | A `nolint` comment needs a reason. Each run counts the problems that the comments cover, and `--exceptions` lists them with their reasons. |
+| 🔍 **One rule at a time** | `--only=RULE` runs one rule with the rules of the exceptions, and the output names the rules that did not run. `--quiet` and `--times` change what it shows. |
+| 💡 **`explain`** | See what a rule checks, its settings in your run, and its why and link when it has them. |
 
 ### Rules of your own
 
@@ -65,18 +68,18 @@ Dream Quality comes with some rules that are ready to use. Each one is off until
 | 🏷️ **Module names in function names** | Reports a name such as `pool.pool_size`, where `pool.get_size` passes. |
 | 🔢 **Parameters without labels** | Reports a function with more of them than the number that you set. |
 
-### Suppressions with a reason
+### Exceptions with a reason
 
-[The suppressions guide](docs/guides/suppressions.md) turns off one rule on one line, and shows when a suppression is an offense.
+[The exceptions guide](docs/guides/exceptions.md) turns off one rule on one line, and shows when an exception is a problem.
 
 | Feature | What you get |
 | --- | --- |
 | 🔕 **One rule on one line** | `// nolint:Rule -- reason` turns off one rule on the next line of code. |
-| 🧹 **No stale suppressions** | A suppression that covers nothing, names an unknown rule or has no reason is an offense. |
+| 🧹 **No unused exceptions** | Four rules, on by default, report an exception that covers nothing, names an unknown rule, has no reason or repeats another. Each one is a rule like all others, so your team can turn it off. |
 
 ## A Quick Example
 
-This team tries one optional rule, as a warning. No other rule runs.
+This team tries one optional rule, as a warning. No other rule checks the code.
 
 ### Start with one rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/one_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#start-with-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
@@ -91,7 +94,8 @@ pub fn main() -> Nil {
   run_command(get_standards())
 }
 
-/// One rule that the team tries, as a warning. No other rule runs.
+/// One rule that the team tries, as a warning. No other rule checks the
+/// code. The four rules of the exceptions check the `nolint` comments.
 pub fn get_standards() -> Standards {
   create_standards()
   |> add_rule(no_nested_case(max_depth: 2) |> set_severity(Warn))
@@ -103,16 +107,18 @@ Run it with `gleam run -m our_standards`.
 ### What you see when the rule finds something <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#a-report-of-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```text
-src/price.gleam:6:11: [Lint.NoNestedCase: warn] case nested inside case, factor it into a helper
-1 offense(s)
+Lint.NoNestedCase, 1 warning
+src/price.gleam:6:11: [Lint.NoNestedCase] case nested inside case, factor it into a helper
+
+1 problem.
 ```
 
-Each line gives the file, the line, the column, the rule, its severity and what to do. The last line gives the count. This rule is a warning, so the command exits with code 0 and your CI still passes.
+The first line names the rule, the count and the severity. Then each problem has one line: the file, the line, the column, the rule and what to do. The last line gives the count. This rule is a warning, so the command exits with code 0 and your CI still passes.
 
 ### What you see when it finds nothing <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/clean.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#a-report-with-nothing-to-fix-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```text
-0 offense(s)
+No problems.
 ```
 
 ## Installation
@@ -127,11 +133,11 @@ Then write [the standards module of your package](docs/guides/configuration.md) 
 
 ## Guides
 
-- [All optional rules](docs/rules.md): every rule that comes with Dream Quality, on one page.
+- [All rules](docs/rules.md): every rule that comes with Dream Quality, on one page.
 - [Choose the rules of your team](docs/guides/choosing-rules.md): try one rule on your code as a warning, then decide.
 - [Writing rules](docs/guides/writing-rules.md): write a rule with a setting, and a rule that sees all files.
-- [Configuration and the command line](docs/guides/configuration.md): write the standards of your package, run them in CI, and read the text and JSON output.
-- [Suppressions](docs/guides/suppressions.md): turn off one rule on one line, with a reason.
+- [Configuration and the command line](docs/guides/configuration.md): write the standards of your package, run them in CI, and read the text and SARIF output.
+- [Exceptions](docs/guides/exceptions.md): turn off one rule on one line, with a reason, and list the exceptions of a run.
 
 ## Requirements
 

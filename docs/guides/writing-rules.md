@@ -234,21 +234,21 @@ fn create_total_finding(type_: Definition(CustomType), file: File) -> Finding {
 ```
 
 2. Before each run reads a file, the run checks each example. The rule must report the `bad` source and must not report the `good` source. A wrong example stops the run with exit code 2, and the message names the rule and the path of the example.
-3. Run `gleam run -m our_standards -- --explain Shop.NoFloatTotal`. It shows the description, then the why. A rule with `set_link` also shows its link.
+3. Run `gleam run -m our_standards -- explain Shop.NoFloatTotal`. It shows the description, then the why. A rule with `set_link` also shows its link.
 
 The path of an example decides its module name and its kind, as for a file of the package. So an example for a rule that skips tests uses a path under `src`.
 
 ## Add your rules to your standards
 
-Give your rules to your standards with `add_rule`, in a module of your own, and run it with `gleam run -m`. The [configuration guide](configuration.md#write-the-standards-of-your-package) shows the whole module. Your rules get the same severities, include and exclude patterns, `nolint` comments, `--explain`, JSON form and exit codes as the optional rules.
+Give your rules to your standards with `add_rule`, in a module of your own, and run it with `gleam run -m`. The [configuration guide](configuration.md#write-the-standards-of-your-package) shows the whole module. Your rules get the same severities, include and exclude patterns, `nolint` comments, `explain`, reporters, SARIF and exit codes as the optional rules.
 
 ## How a rule works
 
 `create_rule` makes a rule from its name in the form `Department.Name`, a description, and its check. It starts at error severity, with the scope `EachFile`, and covers every file. It has no link, no why and no examples until you set them. The `set_` functions change it, as the [configuration guide](configuration.md#the-rules) shows. The optional rules and your own rules are the same type and run the same way.
 
-A setting is a labelled argument of the function that makes the rule. `create_int_setting` describes a whole-number setting once: its name, a description, its default and its least value. The function gives the argument to `set_int`, and the check reads it back with `get_int`. So `--explain` and the JSON form show the value that the check uses. A value below the least value stops the run with exit code 2. A check that reads a setting that the rule never set gets the default of the setting, and `--explain` does not list that setting.
+A setting is a labelled argument of the function that makes the rule. `create_int_setting` describes a whole-number setting once: its name, a description, its default and its least value. The function gives the argument to `set_int`, and the check reads it back with `get_int`. So `explain` and SARIF show the value that the check uses. A value below the least value stops the run with exit code 2. A check that reads a setting that the rule never set gets the default of the setting, and `explain` does not list that setting.
 
-The check is `OnModules(find)`. The function `find` gets `Files` and the `Settings` of the rule, and returns one `Finding` for each offense. `get_files` gives the files of the call. For one file:
+The check is `OnModules(find)`. The function `find` gets `Files` and the `Settings` of the rule, and returns one `Finding` for each problem. `get_files` gives the files of the call. For one file:
 
 - `get_path` gives the path.
 - `get_module_name` gives the module name as an `import` writes it (`src/shop/cart.gleam` is `shop/cart`).
@@ -266,25 +266,26 @@ A check always reads a list of files, so it never expects exactly one file. The 
 - **`EachFile`**: one call for each file, with that one file. The optional rules use it.
 - **`AllFiles`**: one call, with every file of the package. Use it for a check that needs them all, such as public code that nothing uses, or a module with no test.
 
-Each `Finding` names the `File` that it belongs to. So the line, the column, the severity, the excludes and the `nolint` comments work the same for both scopes. Only a run makes `Files` or a `File`, so a finding can only name a file that the check got. A finding at a place that is not in its file is an error, `PlaceOutsideFile`, and the command reports it with exit code 2. So a rule with a wrong place cannot hide an offense.
+Each `Finding` names the `File` that it belongs to. So the line, the column, the severity, the excludes and the `nolint` comments work the same for both scopes. Only a run makes `Files` or a `File`, so a finding can only name a file that the check got. A finding at a place that is not in its file is an error, `PlaceOutsideFile`, and the command reports it with exit code 2. So a rule with a wrong place cannot hide a problem.
 
 ## What an AllFiles rule sees
 
-- **The whole package, whatever the paths of the run.** When such a rule is on, the command reads every Gleam file under the package root. So a rule such as "nothing uses this" never answers from a part of the package. The paths of the run, from the command line or the standards, choose only which files report offenses.
+- **The whole package, whatever the paths of the run.** When such a rule is on, the command reads every Gleam file under the package root. So a rule such as "nothing uses this" never answers from a part of the package. The paths of the run, from the command line or the standards, choose only which files report problems.
 - **Not the files that the `exclude` of the run covers.** The `exclude` of the run takes a file out of the package. Use it for files that are not part of the package, such as fixtures that do not parse. The rule does not see those files, so a function that only an excluded file uses can look unused.
 - **The files that the `exclude` of the rule covers.** The `exclude` of a rule only stops the rule from reporting in those files. The rule still sees them.
 - **Nothing, when a file does not parse.** If a file of the package cannot be read or parsed, the run reports it and exits with code 2, and no `AllFiles` rule runs. The `EachFile` rules still run on the other files.
 
 With no `AllFiles` rule on, the command reads only the files that it reports on.
 
-`run_rules_on_package(files, rules)` is the same run in the library. Each file is a `CheckedFile`, which reports offenses and can name rules that it skips, or a `ContextFile`, which `AllFiles` rules see and which reports nothing. A file that cannot be read or parsed gives an error in its `FileOutcome`. `run_rules_on_file` gives every check only the one file.
+`run_rules_on_package(files, rules)` is the same run in the library. It returns a `PackageOutcome`: the `FileOutcome` of each file, and a `RuleRun` for each rule that is on, with the files that its check looked at and the time that it took. Each file is a `CheckedFile`, which reports problems and can name rules that it skips, or a `ContextFile`, which `AllFiles` rules see and which reports nothing. A file that cannot be read or parsed gives an error in its `FileOutcome`. `run_rules_on_file` gives every check only the one file.
 
 ## Common pitfalls
 
-- **A bad name stops the run.** The name must have the form `Department.Name`: two parts or more, split by dots, each made of letters, digits and `_`. A `nolint` comment must be able to name the rule. The name `nolint` is reserved, in any case, because the tool reports the problems of `nolint` comments under it. A name that breaks these rules stops the run with exit code 2.
+- **A bad name stops the run.** The name must have the form `Department.Name`: two parts or more, split by dots, each made of letters, digits and `_`. A `nolint` comment must be able to name the rule. A name that breaks these rules stops the run with exit code 2.
+- **`run_rules_on_file` and your standards.** It runs only the rules that you give it, with their settings. It does not read your standards module, and it does not add the four rules of the exceptions. The command line reads your standards.
 - **A check that expects one file.** A check gets a list, also for `EachFile`. Read the list with `get_files`.
 - **A forgotten `set_allowed_scopes`.** Without it, a team can run an `AllFiles` rule with `EachFile`. The check then sees one file at a time and gives wrong answers.
-- **A setting that the rule never set.** The check gets the default, and `--explain` does not show the setting. Call `set_int` in the function that makes the rule.
+- **A setting that the rule never set.** The check gets the default, and `explain` does not show the setting. Call `set_int` in the function that makes the rule.
 - **A line number that starts at 0.** The first line is line 1. Line 0 is outside the file, and the run stops for that file.
 - **An example with the wrong path.** The path decides the kind. A rule that skips tests finds nothing in an example under `test/`, so the bad source looks unreported.
 - **An unused function that is used only in an excluded file.** An `AllFiles` rule does not see the files under the `exclude` of the run. Use the `exclude` of the rule to stop reports and keep the files in view.
@@ -293,5 +294,5 @@ With no `AllFiles` rule on, the command reads only the files that it reports on.
 ## Where to go next
 
 - [Configuration and the command line](configuration.md): add your rules to the standards of your package and run them in CI.
-- [Suppressions](suppressions.md): turn off your rule on one line, with a reason.
-- [All optional rules](../rules.md): more examples of real checks.
+- [Exceptions](exceptions.md): turn off your rule on one line, with a reason.
+- [All rules](../rules.md): more examples of real checks.

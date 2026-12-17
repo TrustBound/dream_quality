@@ -1,11 +1,11 @@
 //// What the command line promises about a run: it never looks clean when
 //// it checked nothing, a rule name is never the name of the tool's own
-//// offenses, and each offense and diagnostic is one line of text.
+//// problems, and each problem and diagnostic is one line of text.
 
 import dream_quality.{
-  AllFiles, InvalidRuleName, OnModules, ReservedRuleName, create_rule,
-  set_exclude, set_include, set_link, set_name, set_scope, set_severity, set_why,
-  validate_rules,
+  type Rule, type RuleProblem, AllFiles, InvalidLink, InvalidRuleName, OnModules,
+  create_rule, set_exclude, set_include, set_link, set_name, set_scope,
+  set_severity, set_why, validate_rules,
 }
 import dream_quality/internal/cli.{type CliOutcome}
 import dream_quality/rules/code.{no_nested_case}
@@ -14,8 +14,10 @@ import dream_quality/standards.{add_rule, create_standards}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/golden_files.{parse_sarif, read_golden_sarif}
 import fixtures/packages.{create_package_with}
 import fixtures/rules.{message_rule, span_rule}
+import gleam/int
 import gleam/list
 import gleam/string
 
@@ -72,8 +74,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run"
-          <> "\n0 offense(s)\n1 diagnostic(s)",
+          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         )
         |> or_fail_with("Expected the diagnostic with the rule name")
       }),
@@ -98,8 +99,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run"
-          <> "\n0 offense(s)\n1 diagnostic(s)",
+          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         )
         |> or_fail_with("Expected the run exclude to leave the rule no file")
       }),
@@ -149,8 +149,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all"
-          <> "\n0 offense(s)\n1 diagnostic(s)",
+          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all",
         )
         |> or_fail_with("Expected the paths with no Gleam file to stop the run")
       }),
@@ -191,8 +190,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all"
-          <> "\n0 offense(s)\n1 diagnostic(s)",
+          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all",
         )
         |> or_fail_with("Expected the run with every file excluded to stop")
       }),
@@ -243,7 +241,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal("0 offense(s)")
+        |> be_equal("No problems.")
         |> or_fail_with(
           "Expected a rule that covers other files of the package to be correct",
         )
@@ -272,7 +270,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal("0 offense(s)")
+        |> be_equal("Off: Test.Span\nNo problems.")
         |> or_fail_with("Expected the rule that is off to need no file")
       }),
       it("names only the pattern when a rule pattern matches no file", fn() {
@@ -294,13 +292,92 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.Span include pattern \"scr/**\" matches no file of the package\n0 offense(s)\n1 diagnostic(s)",
+          "Test.Span include pattern \"scr/**\" matches no file of the package\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         )
         |> or_fail_with("Expected one diagnostic for the typo")
       }),
     ]),
     group("rule names", [
-      it("refuses the rule name nolint", fn() {
+      it("refuses each link that is not a URI", fn() {
+        // Arrange
+        let links = [
+          "https://example.com/a b",
+          "",
+          "example.com/standards",
+          "1http://example.com",
+          "https://example.com/%zz",
+          "https://example.com/%2",
+          "https://example.com/a#b#c",
+          "https://example.com/café",
+          "https://example.com/a\tb",
+          ":no-scheme",
+          "ht tp://example.com",
+        ]
+        let rules = list.index_map(links, create_linked_rule)
+
+        // Act
+        let result = validate_rules(rules)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Error(list.index_map(links, create_link_problem)))
+        |> or_fail_with("Expected every link to be refused")
+      }),
+      it("accepts each link that is a URI", fn() {
+        // Arrange
+        let links = [
+          "https://example.com/standards#rules",
+          "mailto:team@example.com",
+          "https://example.com/a%20b?x=1&y=2",
+          "urn:isbn:0451450523",
+          "https://example.com/(a)!$'*+,;=@~",
+        ]
+        let rules = list.index_map(links, create_linked_rule)
+
+        // Act
+        let result = validate_rules(rules)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected every link to be accepted")
+      }),
+      it("stops the run with exit code 2 on a link with a space", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(
+            span_rule(start: 0, end: 0) |> set_link("https://example.com/a b"),
+          )
+
+        // Act
+        let outcome = cli.run_with(["src"], standards)
+
+        // Assert
+        #(outcome.exit_code, outcome.output)
+        |> should
+        |> be_equal(#(
+          2,
+          "Test.Span: the link \"https://example.com/a b\" is not a URI: give a full address with its scheme, such as https://example.com/standards#rules, and write a space as %20",
+        ))
+        |> or_fail_with("Expected the link to stop the run")
+      }),
+      it("accepts another rule in the department Exceptions", fn() {
+        // Arrange
+        let rule = span_rule(start: 0, end: 0) |> set_name("Exceptions.Mine")
+
+        // Act
+        let result = validate_rules([rule])
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected only the four names to be reserved")
+      }),
+      it("refuses the word nolint as a name with no department", fn() {
         // Arrange
         let rule = span_rule(start: 0, end: 0) |> set_name("nolint")
 
@@ -310,21 +387,8 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(Error([ReservedRuleName("nolint")]))
-        |> or_fail_with("Expected nolint to be reserved")
-      }),
-      it("refuses the rule name nolint in capitals", fn() {
-        // Arrange
-        let rule = span_rule(start: 0, end: 0) |> set_name("NoLint")
-
-        // Act
-        let result = validate_rules([rule])
-
-        // Assert
-        result
-        |> should
-        |> be_equal(Error([ReservedRuleName("NoLint")]))
-        |> or_fail_with("Expected the reserved name in any case")
+        |> be_equal(Error([InvalidRuleName("nolint")]))
+        |> or_fail_with("Expected nolint to have no department")
       }),
       it("refuses a rule name with no department", fn() {
         // Arrange
@@ -404,23 +468,28 @@ pub fn tests() -> TestSuite {
         |> be_equal(Ok(Nil))
         |> or_fail_with("Expected a name with a department to be free")
       }),
-      it("says why the rule name nolint is refused", fn() {
-        // Arrange
-        let standards =
-          create_standards()
-          |> add_rule(span_rule(start: 0, end: 0) |> set_name("nolint"))
+      it(
+        "says how to replace a rule of the exceptions that is added again",
+        fn() {
+          // Arrange
+          let standards =
+            create_standards()
+            |> add_rule(
+              span_rule(start: 0, end: 0) |> set_name("Exceptions.Unused"),
+            )
 
-        // Act
-        let result = cli.run_with(["src"], standards) |> get_output
+          // Act
+          let result = cli.run_with(["src"], standards) |> get_output
 
-        // Assert
-        result
-        |> should
-        |> be_equal(
-          "the rule name \"nolint\" is reserved: the tool reports the problems of nolint comments under it, so give the rule another name\n0 offense(s)\n1 diagnostic(s)",
-        )
-        |> or_fail_with("Expected the reason for the reserved name")
-      }),
+          // Assert
+          result
+          |> should
+          |> be_equal(
+            "two rules are named Exceptions.Unused: replace the first with set_rule, or give one of them its own name with set_name",
+          )
+          |> or_fail_with("Expected the way to replace the rule")
+        },
+      ),
       it("says that a rule name needs a department", fn() {
         // Arrange
         let standards =
@@ -434,16 +503,16 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "the rule name \"LongName\" must have the form Department.Name, with only letters, digits and underscores in each part\n0 offense(s)\n1 diagnostic(s)",
+          "the rule name \"LongName\" must have the form Department.Name, with only letters, digits and underscores in each part",
         )
         |> or_fail_with("Expected the form of a rule name")
       }),
     ]),
     group("one line for each report", [
-      it("keeps an offense with a line feed on one line", fn() {
+      it("keeps a problem with a line feed on one line", fn() {
         // Arrange
         let root =
-          create_package_with("line-line", [
+          create_package_with("line-line-1-run_promises", [
             #("src/a.gleam", clean),
           ])
         let standards =
@@ -458,17 +527,18 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          root
-          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+          "Test.Message, 1 error\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
-        |> or_fail_with("Expected one line for the offense")
+        |> or_fail_with("Expected one line for the problem")
       }),
       it(
-        "keeps an offense with a carriage return and line feed on one line",
+        "keeps a problem with a carriage return and line feed on one line",
         fn() {
           // Arrange
           let root =
-            create_package_with("line-line", [
+            create_package_with("line-line-2-run_promises", [
               #("src/a.gleam", clean),
             ])
           let standards =
@@ -483,16 +553,43 @@ pub fn tests() -> TestSuite {
           result
           |> should
           |> be_equal(
-            root
-            <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+            "Test.Message, 1 error\n"
+            <> root
+            <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
           )
-          |> or_fail_with("Expected one line for the offense")
+          |> or_fail_with("Expected one line for the problem")
         },
       ),
-      it("keeps an offense with a carriage return on one line", fn() {
+      it(
+        "gives the line of code of a CRLF file without its carriage return",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("crlf-code", [
+              #("src/a.gleam", "pub fn get_one() -> Int {\r\n  1\r\n}\r\n"),
+            ])
+          let standards = create_standards() |> add_rule(message_rule("m"))
+
+          // Act
+          let result =
+            cli.run_with(["--reporter=agent", root], standards)
+            |> get_output
+
+          // Assert
+          result
+          |> should
+          |> be_equal(
+            "Test.Message, 1 error\n- "
+            <> root
+            <> "/src/a.gleam:1:1: m\n  code: pub fn get_one() -> Int {\nResult: 1 problem, exit code 1.",
+          )
+          |> or_fail_with("Expected the line of code without a carriage return")
+        },
+      ),
+      it("keeps a problem with a carriage return on one line", fn() {
         // Arrange
         let root =
-          create_package_with("line-line", [
+          create_package_with("line-line-3-run_promises", [
             #("src/a.gleam", clean),
           ])
         let standards =
@@ -507,15 +604,16 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          root
-          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+          "Test.Message, 1 error\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
-        |> or_fail_with("Expected one line for the offense")
+        |> or_fail_with("Expected one line for the problem")
       }),
-      it("keeps an offense with a line separator on one line", fn() {
+      it("keeps a problem with a line separator on one line", fn() {
         // Arrange
         let root =
-          create_package_with("line-line", [
+          create_package_with("line-line-4-run_promises", [
             #("src/a.gleam", clean),
           ])
         let standards =
@@ -530,15 +628,16 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          root
-          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+          "Test.Message, 1 error\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
-        |> or_fail_with("Expected one line for the offense")
+        |> or_fail_with("Expected one line for the problem")
       }),
-      it("keeps an offense with a paragraph separator on one line", fn() {
+      it("keeps a problem with a paragraph separator on one line", fn() {
         // Arrange
         let root =
-          create_package_with("line-line", [
+          create_package_with("line-line-5-run_promises", [
             #("src/a.gleam", clean),
           ])
         let standards =
@@ -553,15 +652,16 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          root
-          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+          "Test.Message, 1 error\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
-        |> or_fail_with("Expected one line for the offense")
+        |> or_fail_with("Expected one line for the problem")
       }),
-      it("keeps an offense with a next line character on one line", fn() {
+      it("keeps a problem with a next line character on one line", fn() {
         // Arrange
         let root =
-          create_package_with("line-line", [
+          create_package_with("line-line-6-run_promises", [
             #("src/a.gleam", clean),
           ])
         let standards =
@@ -576,12 +676,13 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          root
-          <> "/src/a.gleam:1:1: [Test.Message: error] first second\n1 offense(s)",
+          "Test.Message, 1 error\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
-        |> or_fail_with("Expected one line for the offense")
+        |> or_fail_with("Expected one line for the problem")
       }),
-      it("keeps the line break of a message in the JSON form", fn() {
+      it("keeps the line break of a message in SARIF", fn() {
         // Arrange
         let root =
           create_package_with("line-json", [
@@ -592,18 +693,18 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with(["--json", root], standards)
+          cli.run_with(["--reporter=sarif", root], standards)
           |> get_output
-          |> string.contains("\"message\":\"first\\nsecond\"")
 
         // Assert
         result
+        |> parse_sarif
         |> should
-        |> be_equal(True)
-        |> or_fail_with("Expected the JSON form to keep the message as it is")
+        |> be_equal(read_golden_sarif("line_break"))
+        |> or_fail_with("Expected the log in test/golden/line_break.sarif")
       }),
       it(
-        "keeps an offense in a file whose name has a line break on one line",
+        "keeps a problem in a file whose name has a line break on one line",
         fn() {
           // Arrange
           let root =
@@ -621,8 +722,9 @@ pub fn tests() -> TestSuite {
           result
           |> should
           |> be_equal(
-            root
-            <> "/src/a b.gleam:1:1: [Test.Message: error] found\n1 offense(s)",
+            "Test.Message, 1 error\n"
+            <> root
+            <> "/src/a b.gleam:1:1: [Test.Message] found\n\n1 problem.",
           )
           |> or_fail_with("Expected the path on the same line")
         },
@@ -647,8 +749,8 @@ pub fn tests() -> TestSuite {
           // Assert
           result
           |> should
-          |> be_equal(3)
-          |> or_fail_with("Expected the diagnostic, then the two counts")
+          |> be_equal(1)
+          |> or_fail_with("Expected the diagnostic on one line")
         },
       ),
       it("keeps each part of an explanation on one line", fn() {
@@ -665,7 +767,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with(["--explain", "Test.Explain"], standards)
+          cli.run_with(["explain", "Test.Explain"], standards)
           |> get_output
 
         // Assert
@@ -695,7 +797,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.Message include pattern \"src/ **\" matches no file of the package\n0 offense(s)\n1 diagnostic(s)",
+          "Test.Message include pattern \"src/ **\" matches no file of the package\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         )
         |> or_fail_with("Expected the pattern on one line")
       }),
@@ -709,4 +811,14 @@ fn get_exit_code(outcome: CliOutcome) -> Int {
 
 fn get_output(outcome: CliOutcome) -> String {
   outcome.output
+}
+
+fn create_linked_rule(link: String, index: Int) -> Rule {
+  span_rule(start: 0, end: 0)
+  |> set_name("Test.Link" <> int.to_string(index))
+  |> set_link(link)
+}
+
+fn create_link_problem(link: String, index: Int) -> RuleProblem {
+  InvalidLink(rule: "Test.Link" <> int.to_string(index), link: link)
 }

@@ -1,0 +1,4 @@
+Exceptions: 2 in 2 files
+  build/test-cli-exc-listed/src/a.gleam:3:1: [Test.Line] line -- the reason of a
+  build/test-cli-exc-listed/src/b.gleam:3:1: [Test.Line] line -- the reason of b
+No problems.

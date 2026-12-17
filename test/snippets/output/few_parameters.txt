@@ -1,2 +1,4 @@
-src/few_parameters.gleam:3:1: [Functions.FewParameters: error] run_jobs has 3 parameters without a label, the most is 2: label them, or take a record
-1 offense(s)
+Functions.FewParameters, 1 error
+src/few_parameters.gleam:3:1: [Functions.FewParameters] run_jobs has 3 parameters without a label, the most is 2: label them, or take a record
+
+1 problem.

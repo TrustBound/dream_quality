@@ -1,7 +1,7 @@
 %%% The process entrypoint for `gleam run -m dream_quality`, and for a
 %%% package's own `main` through `command.run_command`. Reads the plain arguments,
 %%% runs the CLI with the rules, prints the output, and halts with the
-%%% exit code the run decided: 0 clean, 1 offenses, 2 config, I/O or parse
+%%% exit code the run decided: 0 clean, 1 problems, 2 config, I/O or parse
 %%% failure.
 
 -module(dream_quality_main).

@@ -15,8 +15,8 @@ import fixtures/kitchen_sink
 import fixtures/snapshots
 import glance.{Span}
 import matchers/lint_with.{lint_with}
-import matchers/offense_messages.{offense_messages}
-import matchers/offense_spans.{offense_spans}
+import matchers/problem_messages.{problem_messages}
+import matchers/problem_spans.{problem_spans}
 
 pub fn tests() -> TestSuite {
   describe("Lint.NoErrorDiscard", [
@@ -38,14 +38,14 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
-        |> offense_messages()
+        problems
+        |> problem_messages()
         |> be_equal([golden.discard_message])
         |> or_fail_with("Expected the rule to check test modules too")
       }),
@@ -62,13 +62,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the dropped reason")
       }),
@@ -85,13 +85,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the named discard")
       }),
@@ -108,14 +108,14 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
-        |> offense_messages()
+        problems
+        |> problem_messages()
         |> be_equal([golden.discard_message])
         |> or_fail_with("Expected the message of the rule")
       }),
@@ -133,14 +133,14 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
-        |> offense_spans()
+        problems
+        |> problem_spans()
         |> be_equal([Span(start: 84, end: 92)])
         |> or_fail_with("Expected the span of the pattern")
       }),
@@ -158,13 +158,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected Error(_) where Error(Nil) belongs")
       }),
@@ -181,13 +181,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the pipe to count as a call")
       }),
@@ -204,13 +204,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the piped call")
       }),
@@ -227,13 +227,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the piped capture")
       }),
@@ -251,13 +251,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the pipe that logs to still need a name")
       }),
@@ -275,13 +275,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the inner reason")
       }),
@@ -298,13 +298,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the reason in the tuple")
       }),
@@ -321,13 +321,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the reason in the list")
       }),
@@ -344,13 +344,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the reason in the tail")
       }),
@@ -367,13 +367,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the reason inside option.Some")
       }),
@@ -391,13 +391,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the guarded discard")
       }),
@@ -414,13 +414,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the discard in the alternative")
       }),
@@ -438,13 +438,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the catch-all")
       }),
@@ -461,13 +461,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the named catch-all")
       }),
@@ -485,14 +485,14 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
-        |> offense_spans()
+        problems
+        |> problem_spans()
         |> be_equal([Span(start: 84, end: 85)])
         |> or_fail_with("Expected the span of the catch-all")
       }),
@@ -510,13 +510,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the catch-all after a guard")
       }),
@@ -534,13 +534,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected one report, for the call")
       }),
@@ -560,13 +560,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the inner case")
       }),
@@ -586,13 +586,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected the Result constructor")
       }),
@@ -612,13 +612,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report: the reason goes up")
       }),
@@ -636,13 +636,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report: the name keeps the reason")
       }),
@@ -660,13 +660,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report: the name keeps the reason")
       }),
@@ -686,13 +686,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report: the reason is in the log")
       }),
@@ -710,13 +710,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report: the caller keeps the reason")
       }),
@@ -741,13 +741,13 @@ pub fn tests() -> TestSuite {
             ])
 
           // Act
-          let offenses =
+          let problems =
             snapshot
             |> should
             |> lint_with([no_error_discard()])
 
           // Assert
-          offenses
+          problems
           |> be_empty()
           |> or_fail_with("Expected no report for the own constructor")
         },
@@ -769,13 +769,13 @@ pub fn tests() -> TestSuite {
             ])
 
           // Act
-          let offenses =
+          let problems =
             snapshot
             |> should
             |> lint_with([no_error_discard()])
 
           // Assert
-          offenses
+          problems
           |> be_empty()
           |> or_fail_with("Expected no report for the imported constructor")
         },
@@ -795,13 +795,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report for the alias")
       }),
@@ -823,13 +823,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report for the own Ok")
       }),
@@ -847,13 +847,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report for Error(Nil)")
       }),
@@ -870,13 +870,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report for a named reason")
       }),
@@ -895,13 +895,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report for the example of 6.1")
       }),
@@ -918,13 +918,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report: the variable keeps the reason")
       }),
@@ -940,13 +940,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report without Ok")
       }),
@@ -964,13 +964,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report for a constructor")
       }),
@@ -987,13 +987,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report for a piped constructor")
       }),
@@ -1010,13 +1010,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report for a qualified constructor")
       }),
@@ -1033,13 +1033,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report for a captured constructor")
       }),
@@ -1056,13 +1056,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report for level.Error")
       }),
@@ -1094,13 +1094,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report for patterns with no Error")
       }),
@@ -1122,13 +1122,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report: the claim leaves this out")
       }),
@@ -1146,13 +1146,13 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report: the claim needs one subject")
       }),
@@ -1164,13 +1164,13 @@ pub fn tests() -> TestSuite {
           snapshots.create_snapshot(kitchen_sink.get_discard_lines())
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_error_discard()])
 
         // Assert
-        offenses
+        problems
         |> have_length(1)
         |> or_fail_with("Expected only the case on a call")
       }),

@@ -3,7 +3,7 @@
 //// working fails here.
 
 import dream_quality.{
-  type LintReport, type Offense, type Rule, byte_to_position, run_rules_on_file,
+  type LintReport, type Problem, type Rule, byte_to_position, run_rules_on_file,
   run_rules_on_file_at, validate_rules,
 }
 import dream_quality/internal/cli.{CliOutcome}
@@ -33,7 +33,7 @@ const nested_source =
 }
 "
 
-const suppressed_source =
+const covered_source =
   "pub fn grade(score: Int) -> String {
   case score {
     // nolint:Lint.NoNestedCase -- a fixture for the snippet tests
@@ -103,9 +103,9 @@ pub fn tests() -> TestSuite {
         |> be_equal([#("Naming.NoModulePrefix", 7)])
         |> or_fail_with("Expected pool_size on line 7")
       }),
-      it("suppresses both offenses of the nolint example", fn() {
+      it("covers both problems of the nolint example", fn() {
         // Arrange
-        let example = "suppressed"
+        let example = "exceptions"
 
         // Act
         let result = get_rules_and_lines(example)
@@ -114,11 +114,11 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal([])
-        |> or_fail_with("Expected no offense and no stale suppression")
+        |> or_fail_with("Expected no problem and no unused exception")
       }),
     ]),
     group("linting one file", [
-      it("names the rule of each offense in the file", fn() {
+      it("names the rule of each problem in the file", fn() {
         // Arrange
         let root =
           create_package_with("snippet-lint", [
@@ -135,11 +135,11 @@ pub fn tests() -> TestSuite {
         |> be_equal(["Lint.NoNestedCase"])
         |> or_fail_with("Expected the nested case")
       }),
-      it("leaves out an offense that a nolint line suppresses", fn() {
+      it("leaves out a problem that a nolint line covers", fn() {
         // Arrange
         let root =
           create_package_with("snippet-lint-nolint", [
-            #("src/grade.gleam", suppressed_source),
+            #("src/grade.gleam", covered_source),
           ])
 
         // Act
@@ -150,7 +150,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_ok()
         |> be_equal([])
-        |> or_fail_with("Expected no offense")
+        |> or_fail_with("Expected no problem")
       }),
       it("returns an error for a file that does not exist", fn() {
         // Arrange
@@ -263,8 +263,8 @@ pub fn tests() -> TestSuite {
 
         // Assert
         let assert Ok(report) = result
-        report.offenses
-        |> list.map(fn(offense) { #(offense.rule, offense.severity) })
+        report.problems
+        |> list.map(fn(problem) { #(problem.rule, problem.severity) })
         |> should
         |> be_equal([#("Team.LongFunctionName", Warn)])
         |> or_fail_with("Expected one warning for the long public name")
@@ -284,7 +284,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         let assert Ok(report) = result
-        report.offenses
+        report.problems
         |> should
         |> be_equal([])
         |> or_fail_with("Expected a name of 14 characters to pass a most of 14")
@@ -307,10 +307,10 @@ pub fn tests() -> TestSuite {
 
         // Assert
         let assert Ok(report) = result
-        report.offenses
+        report.problems
         |> should
         |> be_equal([])
-        |> or_fail_with("Expected no offense")
+        |> or_fail_with("Expected no problem")
       }),
     ]),
     group("copies of one rule", [
@@ -332,8 +332,9 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(CliOutcome(
           exit_code: 1,
-          output: root
-            <> "/src/math.gleam:1:1: [Functions.FewParameters: error] add has 3 parameters without a label, the most is 2: label them, or take a record\n1 offense(s)",
+          output: "Functions.FewParameters, 1 error\n"
+            <> root
+            <> "/src/math.gleam:1:1: [Functions.FewParameters] add has 3 parameters without a label, the most is 2: label them, or take a record\n\n1 problem.",
         ))
         |> or_fail_with("Expected only the source file to offend")
       }),
@@ -364,11 +365,13 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(CliOutcome(
             exit_code: 1,
-            output: root
-              <> "/src/app.gleam:1:1: [Functions.FewParameters: error] app_name has 3 parameters without a label, the most is 2: label them, or take a record\n"
+            output: "Functions.FewParameters, 1 error\n"
               <> root
-              <> "/src/app.gleam:1:1: [Naming.NoModulePrefix: warn] the function name starts with the module name app: remove it, or name the module after its subject\n"
-              <> "2 offense(s)",
+              <> "/src/app.gleam:1:1: [Functions.FewParameters] app_name has 3 parameters without a label, the most is 2: label them, or take a record\n\n"
+              <> "Naming.NoModulePrefix, 1 warning\n"
+              <> root
+              <> "/src/app.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name app: remove it, or name the module after its subject\n\n"
+              <> "2 problems.",
           ))
           |> or_fail_with(
             "Expected the rules, the warning, and the fixture left out",
@@ -394,18 +397,18 @@ fn get_rules_and_lines_with(
       "src/" <> name <> ".gleam",
       rules,
     )
-  list.map(report.offenses, get_rule_and_line(_, report.source))
+  list.map(report.problems, get_rule_and_line(_, report.source))
 }
 
-fn get_rule_and_line(offense: Offense, source: String) -> #(String, Int) {
-  let #(line, _column) = byte_to_position(source, offense.span.start)
-  #(offense.rule, line)
+fn get_rule_and_line(problem: Problem, source: String) -> #(String, Int) {
+  let #(line, _column) = byte_to_position(source, problem.span.start)
+  #(problem.rule, line)
 }
 
 fn get_messages(report: LintReport) -> List(String) {
-  list.map(report.offenses, get_message)
+  list.map(report.problems, get_message)
 }
 
-fn get_message(offense: Offense) -> String {
-  offense.message
+fn get_message(problem: Problem) -> String {
+  problem.message
 }

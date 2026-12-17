@@ -1,0 +1,1 @@
+two reporters are named count: give one of them another name

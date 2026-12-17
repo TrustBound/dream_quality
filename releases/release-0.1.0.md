@@ -2,7 +2,7 @@
 
 **Release Date:** Unreleased
 
-This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It holds no rule set of its own: no rule is on until a team adds it. A team writes its own rules, turns on some of the optional rules that come with the tool, or does both. It reports each offense with its file, line, column, rule and severity.
+This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It holds no rule set of its own: no rule that checks the code is on until a team adds it. Only the four rules that check the `nolint` comments are on from the start. A team writes its own rules, turns on some of the optional rules that come with the tool, or does both. It reports the problems in groups by rule, with the severity of each group, and each problem with its file, line, column and rule.
 
 ## Key Highlights
 
@@ -10,12 +10,17 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **Only certain reports**: a rule claims less when correct code could get a report
 - **Rules as Gleam values**: a rule of your own runs with the same engine as the optional rules
 - **Examples that are checked**: a rule carries a bad and a good source, and each run first checks that the rule gets both right
-- **No empty run**: a run with no rule that is on, no Gleam file to check, or a rule that is on but covers no file of the package stops with exit code 2
+- **No empty run**: a run with no rule that checks the code stops with exit code 2. So does a run with no Gleam file to check, or with a rule that covers no file
 - **Each file, or all files together**: the scope of a rule says whether its check gets one file at a time or every file of the package
-- **Your standards in `dev/`**: `run_command(standards)` in a module of your own gives your rules the whole command
+- **Your standards in `dev/`**: `run_command(standards)` gives your own module the whole command
 - **Settings in Gleam**: the settings of a rule are the labelled arguments of its function, such as `no_nested_case(max_depth: 2)`, so a typo does not compile
-- **Suppressions with a reason**: `// nolint:Rule -- reason`, where a stale, unknown or duplicate suppression is an offense of its own
-- **Text or JSON output**, with exit codes for CI, and `--explain` for each rule
+- **Exceptions with a reason**: `// nolint:Rule -- reason`. Four rules check them: `Exceptions.Unused`, `Exceptions.UnknownRule`, `Exceptions.NoReason` and `Exceptions.Repeated`. They are rules like all others: on in each new standards, and a team can change or turn off each one.
+- **Exceptions that are counted**: each run counts the problems that a `nolint` comment covers. `--exceptions` lists them with their reasons
+- **Reporters**: problems in groups by rule with the why one time, a short form for a coding agent, and reporters of your team as Gleam functions
+- **SARIF for other tools**: `--reporter=sarif` prints one SARIF 2.1.0 log. SARIF is the OASIS standard. The tests check each log against its schema
+- **One rule at a time**: `--only=RULE` runs one rule with the rules of the exceptions and names the rules that did not run, `--quiet` leaves out the why, and `--times` shows the time of each rule
+- **Exit codes for CI**: 0 when each rule of the run ran and found nothing new, 1 for a problem, and 2 when something did not run
+- **`explain RULE`**: what a rule checks, and its settings in your run
 
 ## What's New
 
@@ -23,23 +28,23 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 
 ```gleam
 import dream_errors.{type Error}
-import dream_quality.{type Offense, type QualityError, run_rules_on_file}
+import dream_quality.{type Problem, type QualityError, run_rules_on_file}
 import dream_quality/rules/code.{no_error_discard, no_nested_case}
 import gleam/list
 import gleam/result
 
-/// Runs two rules over one file and returns the rule of each offense, in
+/// Runs two rules over one file and returns the rule of each problem, in
 /// the order of the file.
 pub fn get_rule_names_in_file(
   path: String,
 ) -> Result(List(String), Error(QualityError)) {
   let rules = [no_nested_case(max_depth: 1), no_error_discard()]
   use report <- result.map(run_rules_on_file(path, rules))
-  list.map(report.offenses, get_rule)
+  list.map(report.problems, get_rule)
 }
 
-fn get_rule(offense: Offense) -> String {
-  offense.rule
+fn get_rule(problem: Problem) -> String {
+  problem.rule
 }
 ```
 
@@ -49,14 +54,17 @@ fn get_rule(offense: Offense) -> String {
 
 - `dream_quality`: the opaque `Rule` with `create_rule`, `set_severity`, `set_scope`, `set_allowed_scopes`, `set_include`, `set_exclude`, `set_name`, `set_int`, `set_link`, `set_why`, `set_examples` and the `get_` functions
 - `dream_quality`: `Check` (`OnModules`), `Files`, `File` with `get_path`, `get_module_name`, `get_kind`, `get_source` and `get_syntax`, and `get_files`
-- `dream_quality`: the opaque `Finding` with `create_finding` and `create_line_finding`, and `Offense`
+- `dream_quality`: the opaque `Finding` with `create_finding` and `create_line_finding`, and `Problem` with its place and line of code
 - `dream_quality`: `Example` and `create_example`, `RuleProblem` and `validate_rules`
 - `dream_quality`: `IntSetting`, `create_int_setting`, `Settings`, `get_int` and `SettingValue`
 - `dream_quality`: `Scope` (`EachFile` or `AllFiles`) and `ModuleKind` (`Source`, `Test` or `Dev`)
-- `dream_quality`: `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile` and `FileOutcome`, and `byte_to_position`
+- `dream_quality`: `LintReport` with its `Exception`s, `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile`, `PackageOutcome`, `FileOutcome` and `RuleRun`, and `byte_to_position`
+- `dream_quality/result`: `RunResult` with `create_run_result`, its `set_` and `get_` functions, `is_quiet`, `is_timed`, `is_exceptions_listed`, `is_checked` and `get_exit_code`, and `Diagnostic`, `Place` and `RuleResult`
+- `dream_quality/reporter`: `Reporter`, `create_reporter`, `get_name` and `format_result`
 - `dream_quality/rules/code`: `no_nested_case`, `no_error_discard` and `few_parameters`
 - `dream_quality/rules/names`: `no_module_prefix`
-- `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `validate_standards` and the `get_` functions
+- `dream_quality/rules/exceptions`: `no_reason`, `unknown_rule`, `repeated`, `unused` and `get_exception_rules`, on in each new standards
+- `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `add_reporter`, `validate_standards` and the `get_` functions
 - `dream_quality/command`: `run_command`, the whole command for your own module
 - `dream_quality/severity`: `Error`, `Warn` and `Off`
 - Each failure is a `dream_errors.Error(QualityError)`, with `FileUnreadable`, `SourceUnparseable` or `PlaceOutsideFile` as its cause
@@ -64,15 +72,18 @@ fn get_rule(offense: Offense) -> String {
 ## Known Limits
 
 - Dream Quality runs on Erlang only.
+- The SARIF log does not hold the exceptions yet. A later release adds a saved log file, the `report` command and the GitHub reporter.
 - `Lint.NoErrorDiscard` does not report a dropped reason in a `case` on a name, because the name can keep the reason.
 - `Naming.NoModulePrefix` does not report a name with `_to_`, because it cannot see whether the first argument has the type of the module.
 
 ## Testing
 
-- 452 tests, 0 failed, 100% line coverage of `src` (861 of 861 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
+- 540 tests, 0 failed, 100% line coverage of `src` (1174 of 1174 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
-- Dream Quality runs on its own code with every rule on, and finds no offense
-- The tests compare the output in the docs with the real output, and the list of optional rules with the rules in `src`
+- Dream Quality runs on its own code with every rule on, and finds no problem
+- The tests compare the output in the docs with the real output
+- The tests compare the list of optional rules with the rules in `src`
+- The tests check each SARIF log against the schema of OASIS. The schema is in the tests, with its source and notice
 - The tests also run each code block of the README, the guides and the doc comments
 
 ## Upgrading
@@ -93,7 +104,7 @@ gleam add --dev dream_quality
 - [Choose the rules of your team](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/choosing-rules.md)
 - [Writing rules](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/writing-rules.md)
 - [Configuration and the command line](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/configuration.md)
-- [Suppressions](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/suppressions.md)
+- [Exceptions](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/exceptions.md)
 - [Changelog](https://github.com/TrustBound/dream_quality/blob/main/CHANGELOG.md)
 
 ## Community

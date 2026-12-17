@@ -3,7 +3,7 @@
 import dream_quality/internal/cli.{type CliOutcome}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 
-/// Pass on the run's output: the human or JSON form, exactly as the process
+/// Pass on the run's output: the text of its reporter, exactly as the process
 /// would print it.
 ///
 /// ## Example

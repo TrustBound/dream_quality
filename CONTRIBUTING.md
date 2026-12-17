@@ -1,6 +1,6 @@
 # Contributing to Dream Quality
 
-Teams use Dream Quality to check their code against their standards. A wrong offense makes people stop trusting it, and a missed one lets a violation through, so every change comes with tests that show what it does. Open an issue before you add a rule, a setting or a flag, and say what it is for.
+Teams use Dream Quality to check their code against their standards. A wrong problem makes people stop trusting it, and a missed one lets a problem through, so every change comes with tests that show what it does. Open an issue before you add a rule, a setting or a flag, and say what it is for.
 
 ## Run the tests
 

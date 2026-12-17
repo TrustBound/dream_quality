@@ -1,2 +1,4 @@
-src/pool.gleam:7:1: [Naming.NoModulePrefix: error] the function name starts with the module name pool: remove it, or name the module after its subject
-1 offense(s)
+Naming.NoModulePrefix, 1 error
+src/pool.gleam:7:1: [Naming.NoModulePrefix] the function name starts with the module name pool: remove it, or name the module after its subject
+
+1 problem.

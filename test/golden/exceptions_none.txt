@@ -1,0 +1,4 @@
+Test.Line, 1 error
+build/test-cli-exc-none/src/a.gleam:3:1: [Test.Line] line
+
+1 problem.

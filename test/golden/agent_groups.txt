@@ -1,0 +1,11 @@
+Test.Line, 2 errors
+- build/test-cli-rep-agent/src/a.gleam:2:1: line
+  code: 1
+- build/test-cli-rep-agent/src/b.gleam:2:1: line
+  code: 1
+Test.Message, 2 errors. Why: Short whys help a reader.
+- build/test-cli-rep-agent/src/a.gleam:1:1: first
+  code: pub fn get_one() -> Int {
+- build/test-cli-rep-agent/src/b.gleam:1:1: first
+  code: pub fn get_one() -> Int {
+Result: 4 problems, exit code 1.

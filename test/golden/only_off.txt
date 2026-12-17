@@ -1,0 +1,1 @@
+--only names Test.Span, which is off in the standards: turn it on with set_severity to run it alone

@@ -4,10 +4,11 @@
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/golden
+import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{create_package_with, discard_source}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
+import matchers/sarif_value.{sarif_value}
 
 pub fn tests() -> TestSuite {
   describe("failure messages", [
@@ -32,9 +33,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         root
-        <> "/src/broken.gleam:5:16: could not parse: unexpected token \"{\"\n"
-        <> "0 offense(s)\n"
-        <> "1 diagnostic(s)",
+        <> "/src/broken.gleam:5:16: could not parse: unexpected token \"{\"",
       )
       |> or_fail_with("Expected the place of the fault and the token")
     }),
@@ -55,10 +54,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        root
-        <> "/src/open.gleam:3:1: could not parse: unexpected end of file\n"
-        <> "0 offense(s)\n"
-        <> "1 diagnostic(s)",
+        root <> "/src/open.gleam:3:1: could not parse: unexpected end of file",
       )
       |> or_fail_with("Expected the end of the file as the place")
     }),
@@ -80,13 +76,11 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         root
-        <> "/src/accent.gleam:1:18: could not parse: unexpected token \"}\"\n"
-        <> "0 offense(s)\n"
-        <> "1 diagnostic(s)",
+        <> "/src/accent.gleam:1:18: could not parse: unexpected token \"}\"",
       )
       |> or_fail_with("Expected the column in characters")
     }),
-    it("gives the line and column of a parse fault in the JSON form", fn() {
+    it("gives the line and column of a parse fault in SARIF", fn() {
       // Arrange
       let root =
         create_package_with("parse-json", [
@@ -95,27 +89,20 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        ["--json", root]
+        ["--reporter=sarif", root]
         |> should
         |> run_cli()
 
       // Assert
       result
       |> output()
-      |> be_equal(
-        "{\"schema_version\":1,\"rules\":"
-        <> golden.core_rules_json
-        <> ",\"diagnostics\":[{\"path\":\""
-        <> root
-        <> "/src/open.gleam\",\"line\":3,\"column\":1,"
-        <> "\"message\":\"could not parse: unexpected end of file\"}],"
-        <> "\"offenses\":[]}",
-      )
-      |> or_fail_with("Expected the place in the JSON diagnostic")
+      |> sarif_value()
+      |> be_equal(read_golden_sarif("parse_place"))
+      |> or_fail_with("Expected the log in test/golden/parse_place.sarif")
     }),
-    it("gives a null place to a diagnostic that has none", fn() {
+    it("gives no location to a diagnostic that has none in SARIF", fn() {
       // Arrange
-      let arguments = ["--json", "-x"]
+      let arguments = ["--reporter=sarif", "-x"]
 
       // Act
       let result =
@@ -126,14 +113,9 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(
-        "{\"schema_version\":1,\"rules\":"
-        <> golden.core_rules_json
-        <> ",\"diagnostics\":[{\"path\":\"\",\"line\":null,"
-        <> "\"column\":null,\"message\":\"unknown option: -x\"}],"
-        <> "\"offenses\":[]}",
-      )
-      |> or_fail_with("Expected a null line and column")
+      |> sarif_value()
+      |> be_equal(read_golden_sarif("no_place"))
+      |> or_fail_with("Expected the log in test/golden/no_place.sarif")
     }),
     it("reports a source file it cannot read and lints the others", fn() {
       // Arrange
@@ -156,14 +138,11 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         root
-        <> "/src/closed.gleam: could not read: Permission denied\n"
+        <> "/src/closed.gleam: could not read: Permission denied\n\nLint.NoErrorDiscard, 1 error\n"
         <> root
-        <> "/src/open.gleam:3:5: [Lint.NoErrorDiscard: error] "
-        <> "This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.\n"
-        <> "1 offense(s)\n"
-        <> "1 diagnostic(s)",
+        <> "/src/open.gleam:3:5: [Lint.NoErrorDiscard] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 1 problem.",
       )
-      |> or_fail_with("Expected the read failure and the other file's offense")
+      |> or_fail_with("Expected the read failure and the other file's problem")
     }),
     it("names a missing path once", fn() {
       // Arrange
@@ -178,11 +157,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(
-        "fixtures/cli/missing.gleam: no such file or folder\n"
-        <> "0 offense(s)\n"
-        <> "1 diagnostic(s)",
-      )
+      |> be_equal("fixtures/cli/missing.gleam: no such file or folder")
       |> or_fail_with("Expected the path once and the plain reason")
     }),
   ])

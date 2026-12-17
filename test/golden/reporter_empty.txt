@@ -1,0 +1,1 @@
+--reporter needs a name after =, such as --reporter=agent. Add --help to see the options

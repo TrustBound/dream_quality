@@ -1,0 +1,47 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "dream_quality",
+          "version": "0.1.0",
+          "informationUri": "https://github.com/TrustBound/dream_quality",
+          "rules": []
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": false,
+          "ruleConfigurationOverrides": [],
+          "toolExecutionNotifications": [
+            {
+              "level": "error",
+              "message": {
+                "text": "could not parse: unexpected end of file"
+              },
+              "locations": [
+                {
+                  "physicalLocation": {
+                    "artifactLocation": {
+                      "uri": "build/test-cli-parse-json/src/open.gleam"
+                    },
+                    "region": {
+                      "startLine": 3,
+                      "startColumn": 1
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "columnKind": "utf16CodeUnits",
+      "properties": {
+        "schemaVersion": 1
+      }
+    }
+  ]
+}

@@ -27,34 +27,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rule settings in Gleam: a setting is a labelled argument of the function
   that makes the rule, such as `no_nested_case(max_depth: 2)`. The rule
   stores it with `set_int`, and the check reads it with `get_int`, so
-  `--explain` and the JSON form show the value that the check uses.
+  `explain` and SARIF show the value that the check uses.
   `create_int_setting` describes a setting: its name, description, default
   and least value.
 - Rule scope: `EachFile` or `AllFiles`. `run_rules_on_package` reads and
-  parses every file first, then runs the rules. A file that cannot be read
+  parses every file first, then runs the rules. It returns a
+  `PackageOutcome`: the `FileOutcome` of each file, and a `RuleRun` for
+  each rule that is on, with the files that its check looked at and its
+  time. A file that cannot be read
   or parsed stops the `AllFiles` rules. The command reads the whole package
   when an `AllFiles` rule is on, so the paths of a run choose only where
-  the run reports offenses. The `exclude` of the run takes files out of the
+  the run reports problems. The `exclude` of the run takes files out of the
   package. The `exclude` of a rule only stops the rule reporting in those
   files.
 - `run_rules_on_file` and `run_rules_on_file_at` run rules on one file.
 - `dream_quality/standards`: the settings of a whole run as a Gleam value,
-  `Standards`. `create_standards()` starts with no rule. `add_rule`,
+  `Standards`. `create_standards()` starts with the four rules of the
+  exceptions, and no rule that checks the code. `add_rule`,
   `set_rule`, `set_paths`, `set_exclude` and `set_warn_fails` change it.
 - `dream_quality/command`: `run_command(standards)` is the whole command
   for the module of a package in `dev/`.
 - `validate_rules`: two rules with the same name, a name that does not
-  have the form `Department.Name`, the reserved name `nolint`, a setting
-  below its least value, a
-  scope that the rule does not allow, and an example that the rule gets
-  wrong, checked before the run reads a file. The command reports each
+  have the form `Department.Name`, a setting below its least value, a
+  scope that the rule does not allow, a link that is not a URI of RFC
+  3986, and an example that the rule gets wrong, checked before the run reads a file. The command reports each
   one, and a pattern that matches no file of the package, with exit code 2.
 - A run that checks nothing does not look clean. No Gleam file to check,
   and a rule that is on but covers no file of the package, are diagnostics
   with exit code 2. On a part of the package, a rule that covers no file
   of that part is correct.
-- A run with no rule that is on stops with exit code 2, and says how to
-  add the first rule.
+- A run with no rule that checks the code stops with exit code 2, and says
+  how to add the first rule.
 - Optional rules, which no run has until a team adds them:
   - `dream_quality/rules/code.no_nested_case`: `Lint.NoNestedCase`, a `case`
     more than `max_depth` levels deep.
@@ -69,14 +72,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     public function in `src` whose name starts with the last segment of the
     module path and has no `_to_`.
 - `nolint` comments: a comment on its own line covers the next line of
-  code, and a comment after code covers its own line. A stale, unknown,
-  reasonless or duplicate suppression is an offense under the rule name
-  `nolint`. A known name is the name of a rule of the run.
-- The command line: text and JSON output (schema version 1, with the rules
-  of the run, their settings, their why and their link), `--explain`,
-  `--help`, and exit codes 0, 1 and 2. Diagnostics carry the line and the
-  column where the parser stopped. In the text form each offense, each
-  diagnostic and each part of `--explain` is one line: a line break shows
-  as a space.
+  code, and a comment after code covers its own line. An unused, unknown,
+  reasonless or duplicate exception is a problem of one of four rules:
+  `Exceptions.Unused`, `Exceptions.UnknownRule`, `Exceptions.NoReason` and
+  `Exceptions.Repeated`. A known name is the name of a rule of the run.
+- `dream_quality/rules/exceptions`: the four rules of the exceptions,
+  `no_reason`, `unknown_rule`, `repeated` and `unused`, as rules like all
+  others. They are on in each new standards, and `set_rule` with
+  `set_severity` changes or turns off one. Each message says what to do.
+- Exceptions: a problem that a `nolint` comment covers is an `Exception`
+  with its reason, in `LintReport` and in `RunResult`. Each run counts
+  them, and `--exceptions` lists them with their reasons.
+- `dream_quality/result`: the result of a run as one typed value,
+  `RunResult`, with each `RuleResult` (files and time), each `Problem`
+  (rule, severity, place, message and line of code), each `Diagnostic`,
+  each `Exception` with its reason, the rules that are off and the rules
+  that did not run. `get_exit_code`
+  gives the exit code of the run.
+- `dream_quality/reporter`: a reporter is a name and a function of the
+  `RunResult`, made by `create_reporter`. `standards.add_reporter` adds a
+  reporter of the team. A name holds only letters, digits, `_` and `-`,
+  and `terminal`, `agent` and `sarif` belong to the tool.
+- The command line: three reporters. The `terminal`
+  reporter puts the problems in groups by rule, with the why of each rule
+  one time. The `agent` reporter is short, with the line of code of each
+  problem and the exit code. Neither writes color codes. `--reporter=NAME`
+  chooses a reporter, `--only=RULE` runs one rule with the rules of the
+  exceptions and names the rules that did not run, `--quiet` leaves out the why, and `--times` shows the time
+  and the files of each rule. The `sarif` reporter prints one SARIF 2.1.0
+  log, the OASIS standard: each rule with its description, why, link,
+  severity and settings, each problem with its place, level and message,
+  and each diagnostic as a tool notification. A run that did not finish
+  has `executionSuccessful: false`. A run that stopped before it checked
+  a file shows only its diagnostics, with no count, in each reporter, and
+  its SARIF log has no `results`. A run that stopped after it checked a
+  part gives the count for that part. Columns count UTF-16 code units, and
+  a path is a URI. The tests check each log against the schema of OASIS.
+  `--exceptions` lists the exceptions. `explain RULE` prints a rule as the run has it. `--help`
+  prints the usage. Exit code 0 means that each rule of the run ran and
+  found nothing new, 1 a problem, and 2 that something did not run.
+  Diagnostics carry the line and the column where the parser stopped. In
+  the text form each problem, each diagnostic and each part of `explain`
+  is one line: a line break shows as a space.
+- With `--only`, a `nolint` comment for a rule that the run left out is
+  neither unknown nor unused.
 - `QualityError`, with `FileUnreadable`, `SourceUnparseable` and
   `PlaceOutsideFile`, mapped to `dream_errors.Error` by `to_dream_error`.

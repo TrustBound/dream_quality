@@ -25,7 +25,7 @@ pub fn always_offending_rule() -> Rule {
   )
 }
 
-/// The host's own rule: nolint suppression works for rules the defaults do
+/// The host's own rule: nolint exception works for rules the defaults do
 /// not know, as long as the rule ran.
 pub fn host_no_todo_rule() -> Rule {
   create_rule(
@@ -37,7 +37,7 @@ pub fn host_no_todo_rule() -> Rule {
 
 /// A rule that sees all files together, with one finding in every file. The
 /// message names every file of the call, in order, so a test can read what
-/// the check saw from any one offense.
+/// the check saw from any one problem.
 pub fn every_module_rule() -> Rule {
   create_rule(
     name: "Test.EveryModule",
@@ -234,7 +234,7 @@ fn has_bad_word(file: File) -> Bool {
 }
 
 /// A rule that reports line 1 of each file with the given message, so a
-/// test chooses the text of the offense.
+/// test chooses the text of the problem.
 pub fn message_rule(message: String) -> Rule {
   create_rule(
     name: "Test.Message",
@@ -245,4 +245,33 @@ pub fn message_rule(message: String) -> Rule {
 
 fn find_message(files: Files, message: String) -> List(Finding) {
   list.map(get_files(files), create_line_finding(_, line: 1, message: message))
+}
+
+/// A rule that reports every line of each file, so a test chooses how many
+/// problems one rule has by the length of its file.
+pub fn every_line_rule() -> Rule {
+  create_rule(
+    name: "Test.EveryLine",
+    description: "Reports every line.",
+    check: OnModules(find_every_line),
+  )
+}
+
+fn find_every_line(files: Files, _settings: Settings) -> List(Finding) {
+  list.flat_map(get_files(files), find_lines_of_file)
+}
+
+fn find_lines_of_file(file: File) -> List(Finding) {
+  let count = list.length(string.split(string.trim_end(get_source(file)), "\n"))
+  create_line_findings(file, count)
+}
+
+fn create_line_findings(file: File, line: Int) -> List(Finding) {
+  case line {
+    0 -> []
+    _ -> [
+      create_line_finding(file, line: line, message: "line"),
+      ..create_line_findings(file, line - 1)
+    ]
+  }
 }

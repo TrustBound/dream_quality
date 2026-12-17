@@ -3,7 +3,7 @@
 
 import dream_errors.{Failed}
 import dream_quality.{
-  type Offense, BadExampleNotReported, DuplicateRule, ExampleUnparseable,
+  type Problem, BadExampleNotReported, DuplicateRule, ExampleUnparseable,
   GoodExampleReported, InvalidRuleName, PlaceOutsideFile, create_example,
   run_rules_on_file, set_examples, set_name, set_severity, to_dream_error,
   validate_rules,
@@ -15,6 +15,7 @@ import dream_quality/standards.{add_rule, create_standards}
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/golden_files.{parse_sarif, read_golden_sarif}
 import fixtures/packages.{
   create_directory_if_missing, create_package_with, save_file,
 }
@@ -489,7 +490,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.\n0 offense(s)\n1 diagnostic(s)",
+          "No rule that checks the code is on, so nothing was checked: the four rules of the exceptions only check the nolint comments for other rules. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.",
         )
         |> or_fail_with("Expected the diagnostic and how to add a rule")
       }),
@@ -508,20 +509,19 @@ pub fn tests() -> TestSuite {
         |> be_equal(2)
         |> or_fail_with("Expected a run with every rule off to fail")
       }),
-      it("gives the empty run as a diagnostic in the JSON form", fn() {
+      it("gives the empty run as a notification in SARIF", fn() {
         // Arrange
-        let arguments = ["--json", "src"]
+        let arguments = ["--reporter=sarif", "src"]
 
         // Act
         let result = cli.run_with(arguments, create_standards()).output
 
         // Assert
         result
+        |> parse_sarif
         |> should
-        |> be_equal(
-          "{\"schema_version\":1,\"rules\":[],\"diagnostics\":[{\"path\":\"\",\"line\":null,\"column\":null,\"message\":\"No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.\"}],\"offenses\":[]}",
-        )
-        |> or_fail_with("Expected the diagnostic in the JSON form")
+        |> be_equal(read_golden_sarif("no_rule"))
+        |> or_fail_with("Expected the log in test/golden/no_rule.sarif")
       }),
       it("shows the help when the run has no rule", fn() {
         // Arrange
@@ -548,9 +548,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(
-          "a rule has an empty name: give it a name with set_name\n0 offense(s)\n1 diagnostic(s)",
-        )
+        |> be_equal("a rule has an empty name: give it a name with set_name")
         |> or_fail_with("Expected the rule problem, not the empty run")
       }),
       it("names the example that the rule does not report", fn() {
@@ -575,7 +573,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.BadWord finds nothing in the bad source of its example src/a.gleam: correct the check or the example\n0 offense(s)\n1 diagnostic(s)",
+          "Test.BadWord finds nothing in the bad source of its example src/a.gleam: correct the check or the example",
         )
         |> or_fail_with("Expected the problem of the bad source")
       }),
@@ -597,7 +595,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.BadWord reports the good source of its example src/a.gleam: correct the check or the example\n0 offense(s)\n1 diagnostic(s)",
+          "Test.BadWord reports the good source of its example src/a.gleam: correct the check or the example",
         )
         |> or_fail_with("Expected the problem of the good source")
       }),
@@ -618,9 +616,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(
-          "Test.BadWord: the example src/a.gleam does not parse\n0 offense(s)\n1 diagnostic(s)",
-        )
+        |> be_equal("Test.BadWord: the example src/a.gleam does not parse")
         |> or_fail_with("Expected the unparseable example")
       }),
       it("reports a place outside the file as a diagnostic", fn() {
@@ -637,7 +633,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(
           root
-          <> "/src/a.gleam: Test.Line reported a place that is not in the file: correct the check of the rule\n0 offense(s)\n1 diagnostic(s)",
+          <> "/src/a.gleam: Test.Line reported a place that is not in the file: correct the check of the rule\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         )
         |> or_fail_with(
           "Expected the diagnostic for the place outside the file",
@@ -650,7 +646,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          cli.run_with(["--explain", "Lint.NoNestedCase"], standards).output
+          cli.run_with(["explain", "Lint.NoNestedCase"], standards).output
 
         // Assert
         result
@@ -664,7 +660,7 @@ pub fn tests() -> TestSuite {
         )
         |> or_fail_with("Expected the why, then the link")
       }),
-      it("gives the why and the link of a rule in the JSON form", fn() {
+      it("gives the why and the link of a rule in SARIF", fn() {
         // Arrange
         let root =
           create_package_with("api-json-link", [
@@ -674,15 +670,14 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_rule(no_nested_case_of_the_team())
 
         // Act
-        let result = cli.run_with(["--json", root], standards).output
+        let result = cli.run_with(["--reporter=sarif", root], standards).output
 
         // Assert
         result
+        |> parse_sarif
         |> should
-        |> be_equal(
-          "{\"schema_version\":1,\"rules\":[{\"name\":\"Lint.NoNestedCase\",\"severity\":\"error\",\"scope\":\"each_file\",\"include\":[],\"exclude\":[],\"settings\":{\"max_depth\":1},\"why\":\"A named function says what the inner choice is about.\",\"link\":\"https://example.com/standards#nested-case\"}],\"diagnostics\":[],\"offenses\":[]}",
-        )
-        |> or_fail_with("Expected the why and the link in the rule")
+        |> be_equal(read_golden_sarif("why_and_link"))
+        |> or_fail_with("Expected the log in test/golden/why_and_link.sarif")
       }),
     ]),
   ])
@@ -700,9 +695,9 @@ fn save_sample(source: String) -> String {
 fn get_unique_integer() -> Int
 
 fn get_spans(report: dream_quality.LintReport) -> List(glance.Span) {
-  list.map(report.offenses, get_span)
+  list.map(report.problems, get_span)
 }
 
-fn get_span(offense: Offense) -> glance.Span {
-  offense.span
+fn get_span(problem: Problem) -> glance.Span {
+  problem.span
 }

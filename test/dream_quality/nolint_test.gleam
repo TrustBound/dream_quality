@@ -1,22 +1,130 @@
-//// The nolint suppressions: trailing scope, the honesty rules, and the
+//// The nolint exceptions: trailing scope, the honesty rules, and the
 //// token-based scan that keeps string content and doc comments out.
 
 import dream_quality
 import dream_quality/rules/code.{no_nested_case}
+import dream_quality/rules/exceptions
+import dream_quality/severity.{Off, Warn}
 import dream_test/matchers.{be_empty, be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/golden
-import fixtures/rule_sets.{get_core_rules}
+import fixtures/rule_sets.{get_checked_rules, get_core_rules}
 import fixtures/rules.{host_no_todo_rule}
 import fixtures/snapshots
-import matchers/offense_messages.{offense_messages}
-import matchers/offense_rules.{offense_rules}
-import matchers/with_suppressions.{with_suppressions}
+import gleam/list
+import matchers/problem_messages.{problem_messages}
+import matchers/problem_rules.{problem_rules}
+import matchers/problem_severities.{problem_severities}
+import matchers/with_exceptions.{with_exceptions}
 
 pub fn tests() -> TestSuite {
   describe("nolint", [
-    it("suppresses a finding whose span starts on the comment's line", fn() {
+    it(
+      "reports nothing about an exception when its rules are not in the list",
+      fn() {
+        // Arrange
+        let snapshot =
+          [
+            "pub fn f(r: Result(Int, String)) -> Int {",
+            "  // nolint:Lint.NoErrorDiscard -- stale",
+            "  1",
+            "}",
+          ]
+          |> snapshots.create_snapshot()
+
+        // Act
+        let problems =
+          snapshot
+          |> should
+          |> with_exceptions(get_core_rules())
+
+        // Assert
+        problems
+        |> be_empty()
+        |> or_fail_with(
+          "Expected no problem without the rules of the exceptions",
+        )
+      },
+    ),
+    it("reports nothing for a rule of the exceptions that is off", fn() {
+      // Arrange
+      let snapshot =
+        [
+          "pub fn f(r: Result(Int, String)) -> Int {",
+          "  // nolint:Lint.NoErrorDiscard -- stale",
+          "  1",
+          "}",
+        ]
+        |> snapshots.create_snapshot()
+      let rules =
+        list.append(get_core_rules(), [
+          exceptions.unused() |> dream_quality.set_severity(Off),
+        ])
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(rules)
+
+      // Assert
+      problems
+      |> be_empty()
+      |> or_fail_with("Expected no problem from a rule that is off")
+    }),
+    it("reports an unused exception at the severity of its rule", fn() {
+      // Arrange
+      let snapshot =
+        [
+          "pub fn f(r: Result(Int, String)) -> Int {",
+          "  // nolint:Lint.NoErrorDiscard -- stale",
+          "  1",
+          "}",
+        ]
+        |> snapshots.create_snapshot()
+      let rules =
+        list.append(get_core_rules(), [
+          exceptions.unused() |> dream_quality.set_severity(Warn),
+        ])
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(rules)
+
+      // Assert
+      problems
+      |> problem_severities()
+      |> be_equal([Warn])
+      |> or_fail_with("Expected the severity of the rule")
+    }),
+    it("reports a missing reason without the rule of an unused exception", fn() {
+      // Arrange
+      let snapshot =
+        [
+          "pub fn f() -> Int {",
+          "  // nolint:Lint.NoErrorDiscard",
+          "  1",
+          "}",
+        ]
+        |> snapshots.create_snapshot()
+      let rules = list.append(get_core_rules(), [exceptions.no_reason()])
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(rules)
+
+      // Assert
+      problems
+      |> problem_rules()
+      |> be_equal(["Exceptions.NoReason"])
+      |> or_fail_with("Expected only the rule that is in the list")
+    }),
+    it("covers a finding whose span starts on the comment's line", fn() {
       // Arrange
       let snapshot =
         [
@@ -32,19 +140,17 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
+      problems
       |> be_empty()
-      |> or_fail_with(
-        "Expected the trailing nolint to suppress the nested case",
-      )
+      |> or_fail_with("Expected the trailing nolint to cover the nested case")
     }),
-    it("suppresses an Error discard on the comment's line", fn() {
+    it("covers an Error discard on the comment's line", fn() {
       // Arrange
       let snapshot =
         [
@@ -58,17 +164,17 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
+      problems
       |> be_empty()
-      |> or_fail_with("Expected the trailing nolint to suppress the discard")
+      |> or_fail_with("Expected the trailing nolint to cover the discard")
     }),
-    it("suppresses the code line below a directive on its own line", fn() {
+    it("covers the code line below a directive on its own line", fn() {
       // Arrange: the shape gleam format leaves, the directive above the
       // clause it covers.
       let snapshot =
@@ -83,14 +189,14 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([])
       |> or_fail_with("Expected the directive to cover the clause below it")
     }),
@@ -110,14 +216,14 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([])
       |> or_fail_with("Expected the directive to reach past the gap")
     }),
@@ -137,14 +243,14 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([])
       |> or_fail_with("Expected the directive to cover the documented function")
     }),
@@ -163,20 +269,20 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([
         golden.discard_message,
-        "stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 4",
+        "this exception covers no problem of Lint.NoErrorDiscard on line 4: remove it",
       ])
       |> or_fail_with(
-        "Expected the discard to survive and the directive to be stale",
+        "Expected the discard to survive and the directive to be unused",
       )
     }),
     it("keeps a comment after code on its own line of code", fn() {
@@ -193,17 +299,17 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([
         golden.discard_message,
-        "stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 3",
+        "this exception covers no problem of Lint.NoErrorDiscard on line 3: remove it",
       ])
       |> or_fail_with(
         "Expected a trailing directive to cover only its own line",
@@ -224,17 +330,17 @@ pub fn tests() -> TestSuite {
         ])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([
         golden.discard_message,
-        "stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 4",
+        "this exception covers no problem of Lint.NoErrorDiscard on line 4: remove it",
       ])
       |> or_fail_with(
         "Expected the directive to stay on the string's last line",
@@ -257,21 +363,21 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
-          |> with_suppressions(get_core_rules())
+          |> with_exceptions(get_checked_rules())
 
         // Assert
-        offenses
-        |> offense_messages()
+        problems
+        |> problem_messages()
         |> be_equal([
-          "duplicate nolint suppression for Lint.NoErrorDiscard",
+          "this exception repeats one for Lint.NoErrorDiscard on line 6: remove one of them",
         ])
         |> or_fail_with("Expected the second directive to be a duplicate")
       },
     ),
-    it("does not suppress a finding for a different rule", fn() {
+    it("does not cover a finding for a different rule", fn() {
       // Arrange
       // the nolint names NoErrorDiscard, the finding is a nested
       // case on the same line.
@@ -290,24 +396,24 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([
         golden.nested_message,
         golden.discard_message,
-        "stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 3",
+        "this exception covers no problem of Lint.NoErrorDiscard on line 3: remove it",
       ])
       |> or_fail_with(
         "Expected the nested case to survive the wrong-rule nolint",
       )
     }),
-    it("does not suppress a finding on a different line", fn() {
+    it("does not cover a finding on a different line", fn() {
       // Arrange
       // the nolint sits on the first line, the finding on the last.
       let snapshot =
@@ -324,25 +430,25 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([
         golden.nested_message,
-        "stale nolint suppression, no Lint.NoNestedCase offense starts on line 1",
+        "this exception covers no problem of Lint.NoNestedCase on line 1: remove it",
       ])
       |> or_fail_with(
         "Expected the nested case to survive the wrong-line nolint",
       )
     }),
-    it("reports a stale suppression as an offense", fn() {
+    it("reports a unused exception as a problem", fn() {
       // Arrange
-      // the nolint suppresses nothing, no finding starts on line 2.
+      // the nolint covers nothing, no finding starts on line 2.
       let snapshot =
         [
           "pub fn f(x: Int) -> Int {",
@@ -352,18 +458,18 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_rules()
-      |> be_equal(["nolint"])
-      |> or_fail_with("Expected the stale suppression to be a nolint offense")
+      problems
+      |> problem_rules()
+      |> be_equal(["Exceptions.Unused"])
+      |> or_fail_with("Expected the unused exception to be a nolint problem")
     }),
-    it("names the rule and line in the stale message", fn() {
+    it("names the rule and line in the message of an unused exception", fn() {
       // Arrange
       let snapshot =
         [
@@ -374,20 +480,20 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([
-        "stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2",
+        "this exception covers no problem of Lint.NoErrorDiscard on line 2: remove it",
       ])
-      |> or_fail_with("Expected the stale message to name the rule and line")
+      |> or_fail_with("Expected the message to name the rule and line")
     }),
-    it("reports an unknown rule as an offense", fn() {
+    it("reports an unknown rule as a problem", fn() {
       // Arrange
       let snapshot =
         [
@@ -398,18 +504,20 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
-      |> be_equal(["unknown rule Lint.Nope in nolint"])
-      |> or_fail_with("Expected the unknown rule to be an offense")
+      problems
+      |> problem_messages()
+      |> be_equal([
+        "this exception names Lint.Nope, which is not a rule of the run: correct the name, or remove the exception",
+      ])
+      |> or_fail_with("Expected the unknown rule to be a problem")
     }),
-    it("reports a missing reason as an offense", fn() {
+    it("reports a missing reason as a problem", fn() {
       // Arrange: no `--` at all.
       let snapshot =
         [
@@ -423,15 +531,17 @@ pub fn tests() -> TestSuite {
       let result =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       result
-      |> offense_messages()
-      |> be_equal(["nolint needs a reason after --"])
-      |> or_fail_with("Expected the missing reason to be an offense")
+      |> problem_messages()
+      |> be_equal([
+        "this exception for Lint.NoErrorDiscard has no reason: write why after --, such as // nolint:Lint.NoErrorDiscard -- the reason",
+      ])
+      |> or_fail_with("Expected the missing reason to be a problem")
     }),
-    it("reports an empty reason as an offense", fn() {
+    it("reports an empty reason as a problem", fn() {
       // Arrange: the `--` is there, the reason is not.
       let snapshot =
         [
@@ -445,18 +555,20 @@ pub fn tests() -> TestSuite {
       let result =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       result
-      |> offense_messages()
-      |> be_equal(["nolint needs a reason after --"])
-      |> or_fail_with("Expected the empty reason to be an offense")
+      |> problem_messages()
+      |> be_equal([
+        "this exception for Lint.NoErrorDiscard has no reason: write why after --, such as // nolint:Lint.NoErrorDiscard -- the reason",
+      ])
+      |> or_fail_with("Expected the empty reason to be a problem")
     }),
-    it("reports a duplicate suppression and keeps the first", fn() {
+    it("reports a duplicate exception and keeps the first", fn() {
       // Arrange
       // two directives for the same rule in one comment. The first
-      // suppresses the discard; the second is a duplicate.
+      // covers the discard; the second is a duplicate.
       let snapshot =
         [
           "pub fn f(result: Result(Int, String)) -> Int {",
@@ -469,16 +581,16 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_rules()
-      |> be_equal(["nolint"])
-      |> or_fail_with("Expected the duplicate to be a nolint offense")
+      problems
+      |> problem_rules()
+      |> be_equal(["Exceptions.Repeated"])
+      |> or_fail_with("Expected the duplicate to be a nolint problem")
     }),
     it("names the duplicated rule in the message", fn() {
       // Arrange
@@ -494,20 +606,20 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([
-        "duplicate nolint suppression for Lint.NoErrorDiscard",
+        "this exception repeats one for Lint.NoErrorDiscard on line 3: remove one of them",
       ])
       |> or_fail_with("Expected the duplicate message")
     }),
-    it("suppresses several rules from one comment", fn() {
+    it("covers several rules from one comment", fn() {
       // Arrange
       // one comment, two directives, two findings on the line.
       let snapshot =
@@ -524,15 +636,15 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
+      problems
       |> be_empty()
-      |> or_fail_with("Expected both directives to suppress their finding")
+      |> or_fail_with("Expected both directives to cover their finding")
     }),
     it("ignores nolint text inside a string", fn() {
       // Arrange
@@ -551,18 +663,18 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([golden.discard_message])
       |> or_fail_with("Expected only the discard, the string is data")
     }),
-    it("keeps the offense under a nolint word that has no colon", fn() {
+    it("keeps the problem under a nolint word that has no colon", fn() {
       // Arrange
       // a directive needs the word nolint and a colon. Without the colon,
       // the comment is plain text: it hides nothing and is no problem.
@@ -579,14 +691,14 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([golden.discard_message])
       |> or_fail_with("Expected the discard, and no nolint problem")
     }),
@@ -606,14 +718,14 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([golden.discard_message])
       |> or_fail_with(
         "Expected only the discard, the doc comment is not a site",
@@ -635,14 +747,14 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([golden.discard_message])
       |> or_fail_with(
         "Expected only the discard, the module comment is not a site",
@@ -663,20 +775,20 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
+      problems
       |> be_empty()
-      |> or_fail_with("Expected the directive mid-comment to suppress")
+      |> or_fail_with("Expected the directive mid-comment to cover")
     }),
-    it("suppresses a finding on the last line of the file", fn() {
+    it("covers a finding on the last line of the file", fn() {
       // Arrange
       // the directive is the last line, so the line walk reaches
-      // its final line, and it is stale, nothing starts there.
+      // its final line, and it is unused, nothing starts there.
       let snapshot =
         [
           "pub fn f(result: Result(Int, String)) -> Int {",
@@ -690,19 +802,19 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([
         golden.discard_message,
-        "stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 7",
+        "this exception covers no problem of Lint.NoErrorDiscard on line 7: remove it",
       ])
-      |> or_fail_with("Expected the discard and the stale last-line directive")
+      |> or_fail_with("Expected the discard and the unused last-line directive")
     }),
     it("survives an empty comment", fn() {
       // Arrange
@@ -717,19 +829,19 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected the empty comment to change nothing")
     }),
-    it("appends stale and problem offenses after the rule findings", fn() {
+    it("appends the problems of the exceptions after the rule findings", fn() {
       // Arrange
-      // a surviving nested case finding plus a stale nolint on
+      // a surviving nested case finding plus a unused nolint on
       // another line.
       let snapshot =
         [
@@ -746,22 +858,22 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
-      offenses
-      |> offense_rules()
-      |> be_equal(["Lint.NoNestedCase", "nolint"])
-      |> or_fail_with("Expected the finding first, then the stale suppression")
+      problems
+      |> problem_rules()
+      |> be_equal(["Lint.NoNestedCase", "Exceptions.Unused"])
+      |> or_fail_with("Expected the finding first, then the unused exception")
     }),
-    it("suppresses a host rule the defaults do not know", fn() {
+    it("covers a host rule the defaults do not know", fn() {
       // Arrange
       // a host rule with its own name, running over the file. The
       // nolint scanner accepts the rule because the rule ran, and the
-      // suppression removes its finding.
+      // exception removes its finding.
       let snapshot =
         [
           "pub fn f() -> Int {",
@@ -771,17 +883,17 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions([host_no_todo_rule()])
+        |> with_exceptions([host_no_todo_rule()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
-      |> or_fail_with("Expected the host rule's suppression to hold")
+      |> or_fail_with("Expected the host rule's exception to hold")
     }),
-    it("reports a suppression for a rule that is not in the run", fn() {
+    it("reports an exception for a rule that is not in the run", fn() {
       // Arrange: the only rule of the run is NoNestedCase. The tool has no
       // list of rules beside the run, so it cannot know the name
       // Lint.NoErrorDiscard, and a typo would look the same.
@@ -797,18 +909,23 @@ pub fn tests() -> TestSuite {
         |> snapshots.create_snapshot()
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
-        |> with_suppressions([no_nested_case(max_depth: 1)])
+        |> with_exceptions([
+          no_nested_case(max_depth: 1),
+          exceptions.unknown_rule(),
+        ])
 
       // Assert
-      offenses
-      |> offense_messages()
-      |> be_equal(["unknown rule Lint.NoErrorDiscard in nolint"])
+      problems
+      |> problem_messages()
+      |> be_equal([
+        "this exception names Lint.NoErrorDiscard, which is not a rule of the run: correct the name, or remove the exception",
+      ])
       |> or_fail_with("Expected the name outside the run to be unknown")
     }),
-    it("suppresses an offense in a file read from disk", fn() {
+    it("covers a problem in a file read from disk", fn() {
       // Arrange: fixtures/nolint.gleam carries a module-prefix finding with a
       // nolint on its own line above the function.
       let path = "fixtures/nolint.gleam"
@@ -820,7 +937,7 @@ pub fn tests() -> TestSuite {
       result
       |> should
       |> be_equal(golden.get_nolint_fixture_report())
-      |> or_fail_with("Expected the fixture's nolint to suppress its finding")
+      |> or_fail_with("Expected the fixture's nolint to cover its finding")
     }),
   ])
 }

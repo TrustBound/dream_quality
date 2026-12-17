@@ -3,10 +3,12 @@
 //// stops working fails here.
 
 import dream_quality.{
-  type FileOutcome, type Offense, type Rule, AllFiles, CheckedFile, ContextFile,
+  type FileOutcome, type Problem, type Rule, AllFiles, CheckedFile, ContextFile,
   DuplicateRule, EachFile, NoRuleToSet, get_name, run_rules_on_file,
   run_rules_on_package,
 }
+import dream_quality/internal/cli
+import dream_quality/reporter
 import dream_quality/severity.{Warn}
 import dream_quality/standards
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
@@ -19,12 +21,14 @@ import gleam/result
 import gleam/string
 import snippets/doc/check_rules.{check_twin_rules}
 import snippets/doc/check_standards.{check_missing_rule}
+import snippets/doc/count_reporter.{count_reporter}
 import snippets/doc/create_rule.{no_todo}
 import snippets/doc/describe_rule.{describe_rule}
+import snippets/doc/describe_run.{create_stopped_run, describe_run}
 import snippets/doc/dream_error.{describe_missing_file}
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/few_modules.{few_modules}
-import snippets/doc/lint_copy.{get_offense_paths}
+import snippets/doc/lint_copy.{get_problem_paths}
 import snippets/doc/lint_package.{lint_with_context}
 import snippets/doc/list_settings.{list_settings}
 import snippets/doc/max_lines.{max_lines}
@@ -36,6 +40,10 @@ import snippets/doc/rule_copy.{get_parameter_rules}
 import snippets/doc/rule_run_settings.{get_rule_run_settings}
 import snippets/doc/standards_settings.{get_standards_settings}
 import snippets/doc/strict_standards.{get_strict_standards}
+import snippets/doc/team_reporter.{
+  get_counted_standards, get_team_reporter_names,
+}
+import snippets/doc/try_reporter.{try_count_reporter}
 
 const nested_source =
   "pub fn grade(score: Int) -> String {
@@ -85,7 +93,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal([])
-        |> or_fail_with("Expected no offense")
+        |> or_fail_with("Expected no problem")
       }),
       it("reports a module with more lines than the setting allows", fn() {
         // Arrange
@@ -379,9 +387,9 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(#(
           [
-            "Lint.NoNestedCase",
-            "Lint.NoErrorDiscard",
-            "Functions.FewParameters",
+            "Exceptions.NoReason", "Exceptions.UnknownRule",
+            "Exceptions.Repeated", "Exceptions.Unused", "Lint.NoNestedCase",
+            "Lint.NoErrorDiscard", "Functions.FewParameters",
           ],
           ["src"],
           ["test/fixtures/**"],
@@ -417,14 +425,14 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("running the rules", [
-      it("reports the offenses of a copy at the path of the original", fn() {
+      it("reports the problems of a copy at the path of the original", fn() {
         // Arrange
         let root =
           create_package_with("doc-copy", [#("tmp/copy.gleam", nested_source)])
 
         // Act
         let result =
-          get_offense_paths(root <> "/tmp/copy.gleam", "src/grade.gleam")
+          get_problem_paths(root <> "/tmp/copy.gleam", "src/grade.gleam")
 
         // Assert
         result
@@ -469,7 +477,77 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal([["Lint.NoNestedCase"], []])
-        |> or_fail_with("Expected an offense only in the checked file")
+        |> or_fail_with("Expected a problem only in the checked file")
+      }),
+    ]),
+    group("reporting a run", [
+      it("gives the name and the count of the reporter of the example", fn() {
+        // Act
+        let result = try_count_reporter()
+
+        // Assert
+        result
+        |> should
+        |> be_equal(#("count", "1"))
+        |> or_fail_with("Expected the name and one problem")
+      }),
+      it("describes the stopped run of the example with every reader", fn() {
+        // Arrange
+        let run = create_stopped_run()
+
+        // Act
+        let result = describe_run(run)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "ran Lint.NoNestedCase on 4 files; off Lint.NoErrorDiscard; not run Functions.FewParameters; 0 problems; 1 diagnostics; 1 exceptions; exceptions listed yes; quiet no; timed yes; checked yes; exit code 2",
+        )
+        |> or_fail_with("Expected the description of the stopped run")
+      }),
+      it("lists the reporter that the example standards add", fn() {
+        // Arrange
+        let standards = get_counted_standards()
+
+        // Act
+        let result = get_team_reporter_names(standards)
+
+        // Assert
+        result
+        |> should
+        |> be_equal(["count"])
+        |> or_fail_with("Expected the count reporter")
+      }),
+      it("prints the count when the command line chooses the reporter", fn() {
+        // Arrange
+        let root =
+          create_package_with("doc-count-reporter", [
+            #("src/grade.gleam", nested_source),
+          ])
+        let standards = get_counted_standards()
+
+        // Act
+        let outcome = cli.run_with(["--reporter=count", root], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal("1")
+        |> or_fail_with("Expected one problem from the count reporter")
+      }),
+      it("names the reporter of the example count", fn() {
+        // Arrange
+        let count = count_reporter()
+
+        // Act
+        let result = reporter.get_name(count)
+
+        // Assert
+        result
+        |> should
+        |> be_equal("count")
+        |> or_fail_with("Expected the name count")
       }),
     ]),
   ])
@@ -479,13 +557,13 @@ fn get_rules_default() -> List(Rule) {
   get_core_rules()
 }
 
-fn get_rule(offense: Offense) -> String {
-  offense.rule
+fn get_rule(problem: Problem) -> String {
+  problem.rule
 }
 
 fn get_rule_names(path: String, rules: List(Rule)) -> List(String) {
   case run_rules_on_file(path, rules) {
-    Ok(report) -> list.map(report.offenses, get_rule)
+    Ok(report) -> list.map(report.problems, get_rule)
     Error(error) -> [string.inspect(error)]
   }
 }
@@ -494,12 +572,12 @@ fn get_package_rule_names(
   files: List(dream_quality.PackageFile),
   rules: List(Rule),
 ) -> List(List(String)) {
-  list.map(run_rules_on_package(files, rules), get_outcome_rule_names)
+  list.map(run_rules_on_package(files, rules).files, get_outcome_rule_names)
 }
 
 fn get_outcome_rule_names(outcome: FileOutcome) -> List(String) {
   case outcome.report {
-    Ok(report) -> list.map(report.offenses, get_rule)
+    Ok(report) -> list.map(report.problems, get_rule)
     Error(error) -> [string.inspect(error)]
   }
 }

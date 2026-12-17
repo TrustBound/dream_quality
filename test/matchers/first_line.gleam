@@ -9,7 +9,7 @@ import gleam/string
 /// ## Example
 ///
 /// ```gleam
-/// ["--explain", "Lint.NoNestedCase", root]
+/// ["explain", "Lint.NoNestedCase", root]
 /// |> should
 /// |> run_cli()
 /// |> output()

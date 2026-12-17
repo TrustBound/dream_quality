@@ -1,0 +1,180 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "dream_quality",
+          "version": "0.1.0",
+          "informationUri": "https://github.com/TrustBound/dream_quality",
+          "rules": [
+            {
+              "id": "Exceptions.NoReason",
+              "shortDescription": {
+                "text": "A nolint comment gives its reason after --."
+              },
+              "fullDescription": {
+                "text": "A reviewer can only check an exception that says why the rule does not hold here."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 3,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Exceptions.UnknownRule",
+              "shortDescription": {
+                "text": "A nolint comment names a rule of the run."
+              },
+              "fullDescription": {
+                "text": "A comment with a misspelled rule name covers nothing, and the problem that it was meant for stays."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 3,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Exceptions.Repeated",
+              "shortDescription": {
+                "text": "A nolint comment does not repeat another for the same rule and line."
+              },
+              "fullDescription": {
+                "text": "Two reasons for one exception leave a reviewer to guess which one is true."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 3,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Exceptions.Unused",
+              "shortDescription": {
+                "text": "A nolint comment covers a problem of its rule."
+              },
+              "fullDescription": {
+                "text": "When the code changes and the problem goes away, a comment that stays would hide the next problem on that line."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 3,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Functions.FewParameters",
+              "shortDescription": {
+                "text": "A function with many parameters labels them, or takes a record."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {
+                  "max_unlabelled": 0
+                }
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [
+                  "src/**"
+                ],
+                "exclude": [
+                  "src/gen/**"
+                ],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Team.TestedModule",
+              "shortDescription": {
+                "text": "Every module under src has a test module under test."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "warning",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "all_files",
+                "include": [],
+                "exclude": [],
+                "files": 3,
+                "microseconds": 0
+              }
+            }
+          ]
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "ruleConfigurationOverrides": [],
+          "toolExecutionNotifications": []
+        }
+      ],
+      "columnKind": "utf16CodeUnits",
+      "results": [
+        {
+          "ruleId": "Team.TestedModule",
+          "ruleIndex": 5,
+          "level": "warning",
+          "message": {
+            "text": "no test module for this module"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "build/test-cli-settings-json/src/gen/b.gleam"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "properties": {
+            "code": "pub fn get_two() -> Int {"
+          }
+        }
+      ],
+      "properties": {
+        "schemaVersion": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+--only needs a rule name after =, such as --only=Lint.NoNestedCase. Add --help to see the options

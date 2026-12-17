@@ -1,0 +1,3 @@
+The run stopped before it checked a file:
+- --reporter can name one reporter, and it is given 2 times. Add --help to see the options
+Result: nothing checked, exit code 2.

@@ -10,7 +10,11 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 - [The run](#the-run)
 - [What the run checks first](#what-the-run-checks-first)
 - [The command line](#the-command-line)
-- [The JSON form](#the-json-form)
+- [The terminal reporter](#the-terminal-reporter)
+- [The agent reporter](#the-agent-reporter)
+- [A reporter of your team](#a-reporter-of-your-team)
+- [Exit codes](#exit-codes)
+- [The SARIF reporter](#the-sarif-reporter)
 - [Common pitfalls](#common-pitfalls)
 - [Where to go next](#where-to-go-next)
 
@@ -63,15 +67,15 @@ pub fn get_team_standards() -> Standards {
 }
 ```
 
-3. Run it from the package root with `gleam run -m our_standards`. It prints one line for each offense, then a count, as [the report of the team](#the-report-of-the-team-) shows.
-4. Fix each offense, or turn off one rule on one line with a [suppression](suppressions.md).
-5. Add the same command to CI. The command exits with code 1 for an offense at error severity, and with code 2 for a diagnostic, so CI fails on both.
+3. Run it from the package root with `gleam run -m our_standards`. It prints the problems in groups by rule, then a count, as [the report of the team](#the-report-of-the-team-) shows.
+4. Fix each problem, or turn off one rule on one line with an [exception](exceptions.md).
+5. Add the same command to CI. The command exits with code 1 for a problem at error severity, and with code 2 for a diagnostic, so CI fails on both.
 
 All settings are Gleam code, so the compiler checks them. `run_command(standards)` is the whole command: it reads the arguments, prints the report and exits with the code of the run.
 
 ### The rules
 
-`create_standards()` starts with no rule. Add and change rules with these functions:
+`create_standards()` starts with the four rules of the exceptions, and with no rule that checks the code. Add and change rules with these functions:
 
 | Function | What it does |
 | --- | --- |
@@ -81,7 +85,7 @@ All settings are Gleam code, so the compiler checks them. `run_command(standards
 | `set_include(rule, patterns)` | The files that the rule reports on. The default, an empty list, is every file |
 | `set_exclude(rule, patterns)` | The files that the rule does not report on, also when its include matches them |
 | `set_scope(rule, scope)` | `EachFile` or `AllFiles`: what one call of the check gets. See the [writing rules guide](writing-rules.md#how-a-rule-works) |
-| `set_name(rule, name)` | A name of its own, for a second copy of a rule. Reports, `nolint` comments, `--explain` and the JSON form use it |
+| `set_name(rule, name)` | A name of its own, for a second copy of a rule. Reports, `nolint` comments, `explain` and SARIF use it |
 
 The settings of a rule are the labelled arguments of the function that makes it, such as `no_nested_case(max_depth: 2)` or `few_parameters(max_unlabelled: 2)`. A value of the wrong type, a misspelled setting and a setting of another rule do not compile.
 
@@ -109,11 +113,37 @@ pub fn get_standards_with_copies() -> Standards {
 
 A package can run the same rule more than once. Each copy has a name of its own, and its own settings, severity, scope and files. Add each copy with `add_rule`. A copy that you forget to name has the name of the first rule, and the run stops with exit code 2, so neither copy hides the other. When two copies cover the same file, both run and both report. A `nolint` comment names one copy and leaves the other reporting. A rule with no name of its own keeps the name that its author gave it.
 
+### The rules of the exceptions
+
+Each new standards has four rules that check the `nolint` comments: `Exceptions.NoReason`, `Exceptions.UnknownRule`, `Exceptions.Repeated` and `Exceptions.Unused`. They are on because an exception hides a problem. A reviewer can trust an exception only when it names a real rule, gives its reason, and still covers a problem. [The exceptions guide](exceptions.md#when-an-exception-is-a-problem) shows what each one reports.
+
+They are rules like all others, in the module `dream_quality/rules/exceptions`. Change one with `set_rule`, or turn it off with `set_severity(Off)`:
+
+### Change the rules of the exceptions <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/exception_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{set_severity}
+import dream_quality/rules/exceptions.{no_reason, unused}
+import dream_quality/severity.{Off, Warn}
+import dream_quality/standards.{type Standards, create_standards, set_rule}
+
+/// The four rules of the exceptions are on in each new standards. This
+/// team makes an exception that covers nothing a warning, and turns off
+/// the rule that asks for a reason.
+pub fn get_standards() -> Standards {
+  create_standards()
+  |> set_rule(unused() |> set_severity(Warn))
+  |> set_rule(no_reason() |> set_severity(Off))
+}
+```
+
+A rule of the exceptions reports only on a file that it covers, and only when it is on. `Exceptions.Unused` needs the rule of the comment: it reports an exception only for a rule that ran on that file.
+
 ### The run
 
 | Function | What it does |
 | --- | --- |
-| `create_standards()` | A run with no rule over the whole package, with no excluded files, where only an error fails the run |
+| `create_standards()` | A run over the whole package with the four rules of the exceptions, with no excluded files, where only an error fails the run |
 | `set_paths(standards, paths)` | The folders and files to lint when the command line names no paths, relative to the package root |
 | `set_exclude(standards, patterns)` | The files that are not part of the package: no rule reads them, also not an `AllFiles` rule. Use it for files such as fixtures that do not parse |
 | `set_warn_fails(standards, True)` | A warning fails the run with exit code 1 |
@@ -124,16 +154,16 @@ Patterns are relative to the package root. `*` matches within one folder name, a
 
 The compiler cannot check everything. Before it reads a file, the run checks the rules. Each problem is a diagnostic with exit code 2:
 
-- No rule that is on. A run that checks nothing must not look clean, so it says how to add the first rule.
-- Two rules with the same name. Give one of them its own name with `set_name`.
+- No rule that checks the code is on. A run that checks nothing must not look clean, so it says how to add the first rule. The four rules of the exceptions do not count, because they only check the `nolint` comments for other rules.
+- Two rules with the same name. Replace the first with `set_rule`, or give one of them its own name with `set_name`.
 - A rule name that does not have the form `Department.Name`: two parts or more, split by dots, each made of letters, digits and `_`. A `nolint` comment must be able to name the rule.
-- The rule name `nolint`, in any case. The tool reports the problems of `nolint` comments under this name, so a rule cannot have it.
 - A `set_rule` with no rule of that name to replace. Use `add_rule` for a rule that is not there yet.
 - A setting below its least value, such as `max_depth: 0`.
 - A scope that the rule does not allow, such as `EachFile` for a rule that needs the whole package.
+- A link that is not a URI. SARIF tools and editors open the link, so it needs its scheme, such as `https://`, and a space must be `%20`.
 - An example that the rule gets wrong: it does not report the bad source, it reports the good source, or a source does not parse.
 
-After it finds the package, the run checks each pattern: the `exclude` of the run, and the include and exclude of each rule. A pattern that matches no Gleam file of the package is most likely a typo, so it is a diagnostic with exit code 2. The run still lints the files and reports their offenses.
+After it finds the package, the run checks each pattern: the `exclude` of the run, and the include and exclude of each rule. A pattern that matches no Gleam file of the package is most likely a typo, so it is a diagnostic with exit code 2. The run still lints the files and reports their problems.
 
 A run that checks nothing must not look clean. These are diagnostics with exit code 2 too:
 
@@ -146,48 +176,360 @@ A run on a part of the package, such as `-- src/pool.gleam`, is different. A rul
 
 The command runs with your own module, with paths after `--`, such as `gleam run -m our_standards -- src`. Each path is a file or a folder, and every path must be in the same package. Paths on the command line replace the paths of the standards.
 
-- `--json` prints the JSON form.
-- `--explain RULE` prints the rule as the run has it: its severity, scope, description, settings, the files that it covers and skips, and its why and its link when it has them. Each part is one line.
+- `--only=RULE` runs one rule of the standards, with the four rules of the exceptions that are on, so the `nolint` comments for the rule are still checked. The rule must be on. A name tells capitals apart. `--only` with a rule of the exceptions runs that rule alone, except `Exceptions.Unused`: it needs the rule of each comment to run, so the run stops and says so.
+- `--quiet` leaves out the why of each rule.
+- `--times` shows the time of each rule, and the number of files that it looked at.
+- `--exceptions` lists each problem that a `nolint` comment covers, with its reason. Without it, the run gives only their count.
+- `--reporter=NAME` chooses the reporter: `terminal`, the default, `agent`, `sarif`, or a reporter of your team.
 - `--help` or `-h` prints the usage.
 
-In the text form, each offense and each diagnostic is one line, then a count. A line break in a message, a path or a pattern shows as a space. The JSON form keeps the text as it is.
+Give `--only` and `--reporter` one time each, with `=`. A name that is empty, wrong or given two times stops the run with exit code 2.
 
-The team above has a file `src/cart.gleam`, with a `total` that is a `Float` and a function `cart_total`:
+To read a rule as the run has it, use the word `explain`: `gleam run -m our_standards -- explain Lint.NoNestedCase`. It prints the name, severity and scope, then the description and the settings. Then come the include and the exclude patterns, the why and the link, each when the rule has it. Each part is one line. `explain` takes one rule name, and no flag or path.
+
+### The terminal reporter
+
+The terminal reporter puts the problems in groups by rule, in the order of the rule names. Each group starts with the rule, the count and the severity. Then comes the why of the rule, one time, when the rule has one. Then each problem has one line: the file, the line, the column, the rule in brackets, and the message. Diagnostics come before the groups, and the count comes last. A line break in a message, a path or a pattern shows as a space. The text has no color codes, so a pipe or a file gets plain text.
+
+The team above has a file `src/cart.gleam`, with a `total` that is a `Float` and a function `cart_total`. This is its report. The rule `Shop.NoFloatTotal` of the [writing rules guide](writing-rules.md) has a why, and `Naming.NoModulePrefix` has none:
 
 ### The report of the team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/team.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-src/cart.gleam:1:1: [Shop.NoFloatTotal: error] Cart has a total that is a Float
-src/cart.gleam:5:1: [Naming.NoModulePrefix: warn] the function name starts with the module name cart: remove it, or name the module after its subject
-2 offense(s)
+Naming.NoModulePrefix, 1 warning
+src/cart.gleam:5:1: [Naming.NoModulePrefix] the function name starts with the module name cart: remove it, or name the module after its subject
+
+Shop.NoFloatTotal, 1 error
+  A `Float` cannot hold each cent. We lost 3 cents on a real order.
+src/cart.gleam:1:1: [Shop.NoFloatTotal] Cart has a total that is a Float
+
+2 problems.
 ```
 
-The first offense is an error, so this run exits with code 1. A run that finds nothing prints `0 offense(s)` and exits with code 0. A run that could not check your code says why, and exits with code 2:
+The first problem is an error, so this run exits with code 1. A run that finds nothing prints `No problems.` and exits with code 0. A run that could not check your code says why, and exits with code 2:
 
 ### A run with no rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.
-0 offense(s)
-1 diagnostic(s)
+No rule that checks the code is on, so nothing was checked: the four rules of the exceptions only check the nolint comments for other rules. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.
 ```
 
-A file that cannot be read or parsed, and a finding at a place that is not in its file, is a diagnostic: `path:line:column: message`, or `path: message` when there is no place. A problem of the rules or a pattern is a diagnostic with no path.
+The lines under the groups tell you what did not run:
+
+- `Off:` names the rules that are off in the standards.
+- `Not run:` names the rules that `--only` left out. A run with `--only` is not a full run, and this line says so.
+- `Times:` shows the time and the files of each rule, with `--times`.
+- `Exceptions:` counts the problems that a `nolint` comment covers, and the files that they are in. `--exceptions` lists each one with its reason. See [Exceptions](exceptions.md#each-run-counts-its-exceptions).
+- `The run stopped with N diagnostics, so it is not complete. In the part that it checked:` comes before the count when a diagnostic stopped the run after it checked a part of the code. The count is only for that part.
+
+A run that stopped before it checked a file, such as a run with a wrong argument or a problem of the rules, shows only its diagnostics. It has no count, no `Off:` and no `Not run:` line, because nothing ran. Each diagnostic says what to do. For a wrong argument, it says to add `--help`:
+
+### A wrong argument <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/wrong_argument.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+unknown option: --json. Add --help to see the options
+```
+
+A file that cannot be read or parsed, and a finding at a place that is not in its file, is a diagnostic: `path:line:column: message`, or `path: message` when there is no place. A problem of the rules, a pattern or an argument is a diagnostic with no path.
+
+### The agent reporter
+
+`--reporter=agent` prints a short form for a coding agent. Each group is one line, with the why when the rule has one. Each problem is one line, then its line of code. The last line gives the count and the exit code. This is the same run of the team, with `gleam run -m our_standards -- --reporter=agent`:
+
+### The agent report of the team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/team_agent.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.NoModulePrefix, 1 warning
+- src/cart.gleam:5:1: the function name starts with the module name cart: remove it, or name the module after its subject
+  code: pub fn cart_total(cart: Cart) -> Float {
+Shop.NoFloatTotal, 1 error. Why: A `Float` cannot hold each cent. We lost 3 cents on a real order.
+- src/cart.gleam:1:1: Cart has a total that is a Float
+  code: pub type Cart {
+Result: 2 problems, exit code 1.
+```
+
+When a diagnostic stops the run after it checked a part of the code, the agent reporter lists it under `The run stopped, so it is not complete:`, and the last line gives the count for that part, such as `Result: 2 problems in the part that it checked, exit code 2.` A run that stopped before it checked a file lists its diagnostics under `The run stopped before it checked a file:`, and the last line is `Result: nothing checked, exit code 2.`
+
+### A reporter of your team
+
+A reporter is a name and a function from the result of the run to text. Make one with `reporter.create_reporter`, add it with `standards.add_reporter`, and choose it with `--reporter=NAME`. The function gets a `result.RunResult`: the rules that ran, with their time, the problems, the exceptions with their reasons, the diagnostics, the rules that are off and the rules that did not run. `result.get_exit_code` gives the exit code of the run.
+
+### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/reporter.{type Reporter, create_reporter}
+import dream_quality/result.{type RunResult, get_problems}
+import gleam/int
+import gleam/list
+
+/// A reporter that prints only the number of problems, for a script that
+/// counts them. `--reporter=count` chooses it.
+pub fn count_reporter() -> Reporter {
+  create_reporter(name: "count", format: format_count)
+}
+
+fn format_count(run: RunResult) -> String {
+  run
+  |> get_problems
+  |> list.length
+  |> int.to_string
+}
+```
+
+A name holds only letters, digits, `_` and `-`. The names `terminal`, `agent` and `sarif` belong to the tool. Two reporters with one name stop the run with exit code 2.
+
+### Exit codes
 
 | Exit code | When |
 | --- | --- |
-| 0 | No offense, or only warnings with `warn_fails` off |
-| 1 | An offense at error severity, or a warning with `warn_fails` on |
-| 2 | A diagnostic: no rule that is on, a problem of the rules or a pattern, no file to check, a rule that covers no file, a read or parse failure, a place outside a file, or a bad argument |
+| 0 | Each rule of the run ran, and found no problem, or only warnings with `warn_fails` off |
+| 1 | A problem at error severity, or a warning with `warn_fails` on |
+| 2 | Something did not run: no rule that checks the code, a problem of the rules, a reporter or a pattern, no file to check, a rule that covers no file, a read or parse failure, a place outside a file, or a bad argument |
 
-## The JSON form
+With `--only`, the rules of the run are the one rule and the rules of the exceptions. Exit code 0 tells you that this rule found nothing. It does not tell you that the standards pass, and the `Not run:` line says so.
 
-`--json` prints one object, with these fields:
+## The SARIF reporter
 
-- `schema_version`: 1.
-- `rules`: the rules of the run. Each has `name`, `severity`, `scope` (`each_file` or `all_files`), `include`, `exclude`, `settings` (an object of the name and the value of each setting), `why` and `link`. `why` and `link` are `null` when the rule has none.
-- `diagnostics`: objects with `path`, `line`, `column` and `message`. `line` and `column` are `null` when there is no place.
-- `offenses`: objects with `path`, `line`, `column`, `rule`, `severity`, `message` and `link`. `link` is `null` when the rule has none, and for a `nolint` offense.
+`--reporter=sarif` prints the run as one SARIF 2.1.0 log. SARIF is the OASIS standard for the output of tools that check code, so other tools can read the log. The tests check each log against the schema of OASIS.
+
+This is the same run of the team, with `gleam run -m our_standards -- --reporter=sarif`. The time of each rule differs in each run:
+
+### The SARIF log of the team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/team.sarif"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```json
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "dream_quality",
+          "version": "0.1.0",
+          "informationUri": "https://github.com/TrustBound/dream_quality",
+          "rules": [
+            {
+              "id": "Exceptions.NoReason",
+              "shortDescription": {
+                "text": "A nolint comment gives its reason after --."
+              },
+              "fullDescription": {
+                "text": "A reviewer can only check an exception that says why the rule does not hold here."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Exceptions.UnknownRule",
+              "shortDescription": {
+                "text": "A nolint comment names a rule of the run."
+              },
+              "fullDescription": {
+                "text": "A comment with a misspelled rule name covers nothing, and the problem that it was meant for stays."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Exceptions.Repeated",
+              "shortDescription": {
+                "text": "A nolint comment does not repeat another for the same rule and line."
+              },
+              "fullDescription": {
+                "text": "Two reasons for one exception leave a reviewer to guess which one is true."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Exceptions.Unused",
+              "shortDescription": {
+                "text": "A nolint comment covers a problem of its rule."
+              },
+              "fullDescription": {
+                "text": "When the code changes and the problem goes away, a comment that stays would hide the next problem on that line."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Shop.NoFloatTotal",
+              "shortDescription": {
+                "text": "A field named `total` is not a `Float`."
+              },
+              "fullDescription": {
+                "text": "A `Float` cannot hold each cent. We lost 3 cents on a real order."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Functions.FewParameters",
+              "shortDescription": {
+                "text": "A function with many parameters labels them, or takes a record."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {
+                  "max_unlabelled": 2
+                }
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Naming.NoModulePrefix",
+              "shortDescription": {
+                "text": "A public function name does not start with the module name."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "warning",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            }
+          ]
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "ruleConfigurationOverrides": [],
+          "toolExecutionNotifications": []
+        }
+      ],
+      "columnKind": "utf16CodeUnits",
+      "results": [
+        {
+          "ruleId": "Shop.NoFloatTotal",
+          "ruleIndex": 4,
+          "level": "error",
+          "message": {
+            "text": "Cart has a total that is a Float"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/cart.gleam"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "properties": {
+            "code": "pub type Cart {"
+          }
+        },
+        {
+          "ruleId": "Naming.NoModulePrefix",
+          "ruleIndex": 6,
+          "level": "warning",
+          "message": {
+            "text": "the function name starts with the module name cart: remove it, or name the module after its subject"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/cart.gleam"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "properties": {
+            "code": "pub fn cart_total(cart: Cart) -> Float {"
+          }
+        }
+      ],
+      "properties": {
+        "schemaVersion": 1
+      }
+    }
+  ]
+}
+```
+
+What the log holds:
+
+- `tool.driver.rules`: first the rules that ran, in the order of the standards, then the rules that are off, then the rules that `--only` left out. The four rules of the exceptions are rules that ran, so they come first in a new standards. A rule has its description, its why as `fullDescription`, its link as `helpUri`, its severity as `level` and its settings as `parameters`. A rule that is off has `enabled: false`.
+- `results`: one for each problem, with its rule, `level`, message and place. A `{` or `}` in a message is a brace of the text, because SARIF uses one brace for a placeholder.
+- `invocations`: `executionSuccessful` is `false` when a diagnostic stopped the run. A run that stopped before it checked a file has no `results` and no rules, as the schema allows for a log that is not of a scan, so no reader takes it for a clean run. Each diagnostic is a `toolExecutionNotifications` entry, with its place when it has one. `ruleConfigurationOverrides` turns off each rule that `--only` left out.
+- `columnKind` is `utf16CodeUnits`: a column counts UTF-16 code units, as SARIF tools expect. The terminal counts graphemes, so the two columns differ on a line with an emoji before the problem.
+- A path is a URI: a space is `%20`, and a letter outside ASCII is its UTF-8 bytes, such as `%C3%A9`. An absolute path starts with `file://`.
+- What SARIF has no field for is in `properties`: the scope, the patterns, the files and the time of each rule, the line of code of each problem, and the version of the format (`schemaVersion`).
+
+The log does not have the exceptions yet. A later release adds a saved log file and the GitHub reporter.
 
 ## Common pitfalls
 
@@ -197,11 +539,15 @@ A file that cannot be read or parsed, and a finding at a place that is not in it
 - **Paths on the command line.** They replace the paths of the standards. They do not add to them.
 - **Paths in two packages.** Every path of one run must be in the same package.
 - **The two excludes.** The `exclude` of the run takes files out of the package for every rule. The `exclude` of a rule only stops that rule from reporting there.
-- **A run with every rule off.** It checks nothing, so it stops with exit code 2. Turn on at least one rule.
+- **A run with every rule off.** It checks nothing, so it stops with exit code 2. Turn on at least one rule that checks the code. The four rules of the exceptions do not count.
+- **A file that does not parse.** It is a diagnostic, not a problem, and the run exits with code 2. The diagnostic names the line and the column where the parser stopped. Fix the syntax first, or add the file to the `exclude` of the run when it is a fixture that must not parse.
+- **An exclude for one function.** An `exclude` hides each problem of the rule in the whole file, from every reader. For one place, use a `nolint` comment with a reason, as [the exceptions guide](exceptions.md) shows.
+- **`--only` in CI.** It runs one rule and the rules of the exceptions, so exit code 0 does not mean that the standards pass. Run every rule in CI.
+- **A rule name in the wrong capitals.** `--only` and `explain` tell capitals apart. The message names the rule that the standards have.
 - **Warnings in CI.** A warning does not fail the run until you call `set_warn_fails(standards, True)`.
 
 ## Where to go next
 
-- [All optional rules](../rules.md): what each one reports, and when a team wants it.
+- [All rules](../rules.md): what each one reports, and when a team wants it.
 - [Writing rules](writing-rules.md): write a rule of your team and add it here.
-- [Suppressions](suppressions.md): turn off one rule on one line, with a reason.
+- [Exceptions](exceptions.md): turn off one rule on one line, with a reason.

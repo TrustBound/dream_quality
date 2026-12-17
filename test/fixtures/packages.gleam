@@ -115,7 +115,7 @@ pub fn create_config_package(name: String) -> String {
 }
 
 /// The warning-only package for the warn_fails exit-code tests: the only
-/// offense of src/warn.gleam is one of NoModulePrefix, which
+/// problem of src/warn.gleam is one of NoModulePrefix, which
 /// `standards_sets.get_warning_standards` makes a warning.
 pub fn create_warn_package(name: String) -> String {
   let root = "build/test-cli-warnfails-" <> name
@@ -354,7 +354,7 @@ fn get_parent_directory(path: String) -> String {
   string.join(list.take(segments, list.length(segments) - 1), "/")
 }
 
-/// A module whose only offense is a recovered Error(_) discard on line 3.
+/// A module whose only problem is a recovered Error(_) discard on line 3.
 pub const discard_source =
   "pub fn read(result: Result(Int, String)) -> Int {\n"
   <> "  case load(result) {\n"
