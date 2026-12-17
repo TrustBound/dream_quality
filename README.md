@@ -56,7 +56,7 @@ You can trust what it reports. The optional rules report only what they can know
 
 ### Optional rules to pick from
 
-Dream Quality comes with some rules that are ready to use. Each one is off until your team adds it, and you can use Dream Quality with none of them. [The rules guide](docs/guides/rules.md) shows what each rule reports and what passes.
+Dream Quality comes with some rules that are ready to use. Each one is off until your team adds it, and you can use Dream Quality with none of them. [The list of all optional rules](docs/rules.md) shows what each one reports, when a team wants it, and when a team does not.
 
 | Feature | What you get |
 | --- | --- |
@@ -76,31 +76,44 @@ Dream Quality comes with some rules that are ready to use. Each one is off until
 
 ## A Quick Example
 
-### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/rules.md#run-two-rules-on-one-file-"><img align="right" alt="Guide: Rules" title="Guide: Rules" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+This team tries one optional rule, as a warning. No other rule runs.
+
+### Start with one rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/one_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#start-with-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```gleam
-import dream_errors.{type Error}
-import dream_quality.{type Offense, type QualityError, run_rules_on_file}
-import dream_quality/rules/code.{no_error_discard, no_nested_case}
-import gleam/list
-import gleam/result
+import dream_quality.{set_severity}
+import dream_quality/command.{run_command}
+import dream_quality/rules/code.{no_nested_case}
+import dream_quality/severity.{Warn}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
 
-/// Runs two rules over one file and returns the rule of each offense, in
-/// the order of the file.
-pub fn get_rule_names_in_file(
-  path: String,
-) -> Result(List(String), Error(QualityError)) {
-  let rules = [no_nested_case(max_depth: 1), no_error_discard()]
-  use report <- result.map(run_rules_on_file(path, rules))
-  list.map(report.offenses, get_rule)
+pub fn main() -> Nil {
+  run_command(get_standards())
 }
 
-fn get_rule(offense: Offense) -> String {
-  offense.rule
+/// One rule that the team tries, as a warning. No other rule runs.
+pub fn get_standards() -> Standards {
+  create_standards()
+  |> add_rule(no_nested_case(max_depth: 2) |> set_severity(Warn))
 }
 ```
 
-**Run this:** `get_rule_names_in_file("src/app.gleam")` → `Ok(["Lint.NoNestedCase"])` for a file with one nested case.
+Run it with `gleam run -m our_standards`.
+
+### What you see when the rule finds something <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#a-report-of-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+
+```text
+src/price.gleam:6:11: [Lint.NoNestedCase: warn] case nested inside case, factor it into a helper
+1 offense(s)
+```
+
+Each line gives the file, the line, the column, the rule, its severity and what to do. The last line gives the count. This rule is a warning, so the command exits with code 0 and your CI still passes.
+
+### What you see when it finds nothing <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/clean.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#a-report-with-nothing-to-fix-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+
+```text
+0 offense(s)
+```
 
 ## Installation
 
@@ -114,7 +127,8 @@ Then write [the standards module of your package](docs/guides/configuration.md) 
 
 ## Guides
 
-- [Optional rules](docs/guides/rules.md): pick the rules that your team wants, and see what each one reports and what passes.
+- [All optional rules](docs/rules.md): every rule that comes with Dream Quality, on one page.
+- [Choose the rules of your team](docs/guides/choosing-rules.md): try one rule on your code as a warning, then decide.
 - [Writing rules](docs/guides/writing-rules.md): write a rule with a setting, and a rule that sees all files.
 - [Configuration and the command line](docs/guides/configuration.md): write the standards of your package, run them in CI, and read the text and JSON output.
 - [Suppressions](docs/guides/suppressions.md): turn off one rule on one line, with a reason.

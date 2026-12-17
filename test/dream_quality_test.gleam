@@ -4,6 +4,7 @@
 import dream_quality/cli_test
 import dream_quality/discovery_test
 import dream_quality/doc_examples_test
+import dream_quality/doc_output_test
 import dream_quality/engine_test
 import dream_quality/exclude_pattern_test
 import dream_quality/explain_test
@@ -30,6 +31,7 @@ pub fn main() {
     cli_test.tests(),
     discovery_test.tests(),
     doc_examples_test.tests(),
+    doc_output_test.tests(),
     engine_test.tests(),
     explain_test.tests(),
     failure_message_test.tests(),

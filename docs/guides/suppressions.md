@@ -1,6 +1,6 @@
 # Suppressions
 
-One function breaks a rule for a good reason, and the rest of the file must still follow it. This guide turns off one rule on one line, writes down the reason, and shows how the tool keeps each suppression honest.
+Your team turned on a rule. One function breaks it for a good reason, and the rest of the file must still follow it. This guide turns off one rule on one line, writes down the reason, and shows how the tool keeps each suppression honest.
 
 ## Contents
 
@@ -12,7 +12,7 @@ One function breaks a rule for a good reason, and the rest of the file must stil
 
 ## Turn off one rule on one line
 
-You have a `case` inside another `case` that reads best as one table, and `Lint.NoNestedCase` reports it.
+Your team uses the optional rule `Lint.NoNestedCase`. It reports a `case` inside another `case` that reads best as one table.
 
 1. Find the line where the offense starts. The report gives it as `path:line:column`. For a nested case, it is the line of the inner `case`.
 2. Put `// nolint:Lint.NoNestedCase -- reason` on its own line directly above that line. Write a reason that a reviewer can check.
@@ -83,6 +83,6 @@ A known rule name is the name of a rule of the run. A suppression for a rule of 
 
 ## Where to go next
 
-- [Rules](rules.md): what each rule reports, so that you can fix the code instead.
+- [All optional rules](../rules.md): what each rule reports, so that you can fix the code instead.
 - [Configuration and the command line](configuration.md): turn a rule off for a whole folder, or make it a warning.
 - [Writing rules](writing-rules.md): your own rules get the same suppressions.

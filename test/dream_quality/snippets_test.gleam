@@ -368,9 +368,7 @@ pub fn tests() -> TestSuite {
               <> "/src/app.gleam:1:1: [Functions.FewParameters: error] app_name has 3 parameters without a label, the most is 2: label them, or take a record\n"
               <> root
               <> "/src/app.gleam:1:1: [Naming.NoModulePrefix: warn] the function name starts with the module name app: remove it, or name the module after its subject\n"
-              <> root
-              <> "/src/grade.gleam:3:10: [Lint.NoNestedCase: error] case nested inside case, factor it into a helper\n"
-              <> "3 offense(s)",
+              <> "2 offense(s)",
           ))
           |> or_fail_with(
             "Expected the rules, the warning, and the fixture left out",

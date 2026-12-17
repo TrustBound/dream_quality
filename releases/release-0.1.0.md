@@ -69,9 +69,10 @@ fn get_rule(offense: Offense) -> String {
 
 ## Testing
 
-- 441 tests, 0 failed, 100% line coverage of `src` (861 of 861 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
+- 452 tests, 0 failed, 100% line coverage of `src` (861 of 861 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
 - Dream Quality runs on its own code with every rule on, and finds no offense
+- The tests compare the output in the docs with the real output, and the list of optional rules with the rules in `src`
 - The tests also run each code block of the README, the guides and the doc comments
 
 ## Upgrading
@@ -88,7 +89,8 @@ gleam add --dev dream_quality
 
 - [dream_quality](https://hexdocs.pm/dream_quality) - v0.1.0
 - [README](https://github.com/TrustBound/dream_quality/blob/main/README.md)
-- [Rules](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/rules.md)
+- [All optional rules](https://github.com/TrustBound/dream_quality/blob/main/docs/rules.md)
+- [Choose the rules of your team](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/choosing-rules.md)
 - [Writing rules](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/writing-rules.md)
 - [Configuration and the command line](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/configuration.md)
 - [Suppressions](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/suppressions.md)

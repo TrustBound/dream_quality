@@ -1,0 +1,2 @@
+src/price.gleam:6:11: [Lint.NoNestedCase: warn] case nested inside case, factor it into a helper
+1 offense(s)

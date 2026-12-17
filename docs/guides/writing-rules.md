@@ -294,4 +294,4 @@ With no `AllFiles` rule on, the command reads only the files that it reports on.
 
 - [Configuration and the command line](configuration.md): add your rules to the standards of your package and run them in CI.
 - [Suppressions](suppressions.md): turn off your rule on one line, with a reason.
-- [Rules](rules.md): the optional rules, as examples of real checks.
+- [All optional rules](../rules.md): more examples of real checks.
