@@ -9,6 +9,7 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 - [Run one rule more than once](#run-one-rule-more-than-once-)
 - [The run](#the-run)
 - [What the run checks first](#what-the-run-checks-first)
+- [Run the standards in a program](#run-the-standards-in-a-program)
 - [The command line](#the-command-line)
 - [Fix problems](#fix-problems)
 - [The terminal reporter](#the-terminal-reporter)
@@ -172,6 +173,40 @@ A run that checks nothing must not look clean. These are diagnostics with exit c
 - A rule that is on covers no file of the package. Each of its patterns matches a file, but together with the `exclude` of the run they leave none. For example, the include and the exclude of the rule are both `src/**`.
 
 A run on a part of the package, such as `-- src/pool.gleam`, is different. A rule that covers no file of that part, but covers files of the package, is correct, and the run goes on.
+
+### Run the standards in a program
+
+`run_command` ends the program. To use the result in a program, call `run_standards(standards)` from `dream_quality/command`. It runs the same check as the command with no argument, and gives the `RunResult`. It prints nothing, writes no file, and does not end the program. Read the result with the functions of `dream_quality/result`, such as `get_problems`, `get_diagnostics` and `get_exit_code`, or turn it into text with `format_result` from `dream_quality/reporter`. Give it `create_terminal_reporter()`, `create_agent_reporter()`, `create_sarif_reporter()` or a reporter of your team, and it gives the text that the command prints with `--reporter` set to that reporter.
+
+Use it to send the problems to another system, or to check which files your `set_paths` and `set_exclude`, and the include and exclude of each rule, cover. A problem of the standards, such as a wrong rule name, a pattern that matches no file, or no rule that checks the code, is a diagnostic in the result, and `get_exit_code` gives 2, as the command does.
+
+### Find the files with problems <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/problem_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{type Problem}
+import dream_quality/command.{run_standards}
+import dream_quality/result.{get_problems}
+import dream_quality/rules/code.{no_nested_case}
+import dream_quality/standards.{add_rule, create_standards, set_root}
+import gleam/list.{map, unique}
+
+/// The files where the standards of the team find a problem in the package
+/// at `root`, for a dashboard of the team. It runs the same check as the
+/// command, prints nothing and does not end the program.
+pub fn run_problem_files(root root: String) -> List(String) {
+  create_standards()
+  |> add_rule(no_nested_case(max_depth: 1))
+  |> set_root(root)
+  |> run_standards
+  |> get_problems
+  |> map(get_problem_path)
+  |> unique
+}
+
+fn get_problem_path(problem: Problem) -> String {
+  problem.path
+}
+```
 
 ## The command line
 

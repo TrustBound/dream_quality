@@ -5,8 +5,8 @@
 import fixtures/packages.{
   create_directory_if_missing, create_empty_directory, save_file,
 }
-import gleam/list
-import gleam/string
+import gleam/list.{drop, each, reverse}
+import gleam/string.{join, split}
 
 /// Writes the package `shop` under build/test-fix/<name>, with the files of
 /// `files` as #(path, text), and returns its root.
@@ -18,7 +18,7 @@ pub fn create_fix_package(
   create_directory_if_missing("build/test-fix")
   create_empty_directory(root)
   save_file(root <> "/gleam.toml", "name = \"shop\"\nversion = \"1.0.0\"\n")
-  list.each(files, save_package_file(_, root))
+  each(files, save_package_file(_, root))
   root
 }
 
@@ -28,7 +28,7 @@ pub fn create_outside_package(files files: List(#(String, String))) -> String {
   let root = get_temp_folder()
   create_directory_if_missing(root)
   save_file(root <> "/gleam.toml", "name = \"shop\"\nversion = \"1.0.0\"\n")
-  list.each(files, save_package_file(_, root))
+  each(files, save_package_file(_, root))
   root
 }
 
@@ -58,28 +58,6 @@ pub fn create_linked_package(
   folder <> "/shop"
 }
 
-fn save_linked(
-  root: String,
-  name name: String,
-  links links: String,
-  files files: List(#(String, String)),
-) -> Nil {
-  let toml = "name = \"" <> name <> "\"\nversion = \"1.0.0\"\n\n" <> links
-  list.each([#("gleam.toml", toml), ..files], save_package_file(_, root))
-}
-
-fn save_package_file(file: #(String, String), root: String) -> Nil {
-  let path = root <> "/" <> file.0
-  let folder =
-    string.split(path, "/")
-    |> list.reverse
-    |> list.drop(1)
-    |> list.reverse
-    |> string.join("/")
-  create_directory_if_missing(folder)
-  save_file(path, file.1)
-}
-
 /// Makes the package a Git repository with one commit of all its files.
 pub fn commit_package(root: String) -> Nil {
   let assert #(0, _) = run_program("git", ["init", "--quiet"], root)
@@ -94,6 +72,28 @@ pub fn commit_package(root: String) -> Nil {
       root,
     )
   Nil
+}
+
+fn save_linked(
+  root: String,
+  name name: String,
+  links links: String,
+  files files: List(#(String, String)),
+) -> Nil {
+  let toml = "name = \"" <> name <> "\"\nversion = \"1.0.0\"\n\n" <> links
+  each([#("gleam.toml", toml), ..files], save_package_file(_, root))
+}
+
+fn save_package_file(file: #(String, String), root: String) -> Nil {
+  let path = root <> "/" <> file.0
+  let folder =
+    split(path, "/")
+    |> reverse
+    |> drop(1)
+    |> reverse
+    |> join("/")
+  create_directory_if_missing(folder)
+  save_file(path, file.1)
 }
 
 @external(erlang, "dream_quality_fix", "run_program")

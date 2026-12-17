@@ -7,6 +7,7 @@ import dream_test/matchers.{
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
+import fixtures/commands.{KitchenSinkStandards, OurStandards, WarningStandards}
 import fixtures/golden.{
   cli_walk, create_config_package_walk, create_locked_manifest, cycle_skipped,
   diagnostics_sorted, expand_target_follow, format_warn_only_off, help_sarif,
@@ -23,15 +24,11 @@ import fixtures/packages.{
   remove_long_name, remove_notdir, remove_paths, remove_pkgmix,
   set_full_permissions,
 }
-import fixtures/standards_sets.{
-  get_kitchen_sink_standards, get_warning_standards,
-}
 import matchers/exit_code.{exit_code}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
-import matchers/run_cli_with_standards.{run_cli_with_standards}
+import matchers/run_cli_in.{run_cli_in}
 import matchers/sarif_value.{sarif_value}
-import our_standards.{get_standards}
 
 pub fn tests() -> TestSuite {
   describe("cli", [
@@ -518,7 +515,7 @@ pub fn tests() -> TestSuite {
       let result =
         [root <> "/src"]
         |> should
-        |> run_cli_with_standards(get_warning_standards(False))
+        |> run_cli_in(WarningStandards(warn_fails: False))
 
       // Assert
       result
@@ -534,7 +531,7 @@ pub fn tests() -> TestSuite {
       let result =
         [root <> "/src"]
         |> should
-        |> run_cli_with_standards(get_warning_standards(False))
+        |> run_cli_in(WarningStandards(warn_fails: False))
 
       // Assert
       result
@@ -551,7 +548,7 @@ pub fn tests() -> TestSuite {
       let result =
         [root <> "/src"]
         |> should
-        |> run_cli_with_standards(get_warning_standards(True))
+        |> run_cli_in(WarningStandards(warn_fails: True))
 
       // Assert
       result
@@ -586,7 +583,7 @@ pub fn tests() -> TestSuite {
       let result =
         ["--reporter=sarif", root <> "/src/mixed.gleam"]
         |> should
-        |> run_cli_with_standards(get_kitchen_sink_standards())
+        |> run_cli_in(KitchenSinkStandards)
 
       // Assert
       result
@@ -605,7 +602,7 @@ pub fn tests() -> TestSuite {
       let result =
         ["--reporter=sarif", root <> "/src/named/pool.gleam"]
         |> should
-        |> run_cli_with_standards(get_kitchen_sink_standards())
+        |> run_cli_in(KitchenSinkStandards)
 
       // Assert
       result
@@ -624,7 +621,7 @@ pub fn tests() -> TestSuite {
       let result =
         [root <> "/src"]
         |> should
-        |> run_cli_with_standards(get_kitchen_sink_standards())
+        |> run_cli_in(KitchenSinkStandards)
 
       // Assert
       result
@@ -640,7 +637,7 @@ pub fn tests() -> TestSuite {
       let result =
         [root <> "/src"]
         |> should
-        |> run_cli_with_standards(get_kitchen_sink_standards())
+        |> run_cli_in(KitchenSinkStandards)
 
       // Assert
       result
@@ -659,7 +656,7 @@ pub fn tests() -> TestSuite {
       let result =
         arguments
         |> should
-        |> run_cli_with_standards(get_standards())
+        |> run_cli_in(OurStandards)
 
       // Assert
       result
@@ -678,7 +675,7 @@ pub fn tests() -> TestSuite {
       let result =
         arguments
         |> should
-        |> run_cli_with_standards(get_standards())
+        |> run_cli_in(OurStandards)
 
       // Assert
       result

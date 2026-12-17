@@ -1,7 +1,11 @@
 //// The command of a package. A module in `dev/` builds the standards of the
 //// team and gives them to `run_command`, and the team runs it with
-//// `gleam run -m <module>`.
+//// `gleam run -m <module>`. `run_standards` runs the same check in a
+//// program, and gives the result in place of the report.
 
+import dream_quality/internal/cli/command_line
+import dream_quality/internal/cli/program.{run_program}
+import dream_quality/result.{type RunResult}
 import dream_quality/standards.{type Standards}
 
 /// Runs the command line with the rules and the settings of `standards`, over
@@ -11,7 +15,7 @@ import dream_quality/standards.{type Standards}
 /// run: 0 when the run is clean, or has only warnings with `warn_fails` off; 1
 /// for a problem that fails the run; 2 when no rule that checks the code is on, for a rule or
 /// path problem, and for a file that cannot be read or parsed. The tests
-/// compile the example below, but they do not call it, because it halts.
+/// run it in a new BEAM, because it ends the program.
 ///
 /// ### Run the standards of your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/team_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -43,5 +47,48 @@ import dream_quality/standards.{type Standards}
 ///   |> set_exclude(["test/fixtures/**"])
 /// }
 /// ```
-@external(erlang, "dream_quality_main", "run_command")
-pub fn run_command(standards: Standards) -> Nil
+pub fn run_command(standards: Standards) -> Nil {
+  run_program(standards)
+}
+
+/// Runs the rules with the settings of `standards`, as the command does
+/// with no argument, and returns the result. Use it to work with the result
+/// in a program: send the problems to another system, or check which files
+/// the `set_paths` and `set_exclude` of the standards, and the `set_include`
+/// and `set_exclude` of a rule, cover.
+///
+/// Returns the result of the run. It prints nothing, writes no file and
+/// does not end the program. A wrong rule, a wrong pattern, or no rule that
+/// checks the code is a diagnostic in the result, and `get_exit_code` then
+/// gives 2, as the command does.
+///
+/// ### Find the files with problems <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/problem_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Problem}
+/// import dream_quality/command.{run_standards}
+/// import dream_quality/result.{get_problems}
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/standards.{add_rule, create_standards, set_root}
+/// import gleam/list.{map, unique}
+///
+/// /// The files where the standards of the team find a problem in the package
+/// /// at `root`, for a dashboard of the team. It runs the same check as the
+/// /// command, prints nothing and does not end the program.
+/// pub fn run_problem_files(root root: String) -> List(String) {
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> set_root(root)
+///   |> run_standards
+///   |> get_problems
+///   |> map(get_problem_path)
+///   |> unique
+/// }
+///
+/// fn get_problem_path(problem: Problem) -> String {
+///   problem.path
+/// }
+/// ```
+pub fn run_standards(standards: Standards) -> RunResult {
+  command_line.run_standards(standards)
+}

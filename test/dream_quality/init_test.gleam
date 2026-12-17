@@ -3,19 +3,22 @@
 //// folder. It never changes a file, and each file that it writes compiles:
 //// the files in test/snippets/init are what it writes.
 
-import dream_quality/internal/cli/command_line.{CliOutcome, run_with}
-import dream_quality/internal/cli/init.{run_init}
-import dream_quality/standards.{create_standards}
 import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
+import fixtures/commands.{
+  BlankStandards, Printed, run_in_vm, run_init_in_vm, run_main_in_vm,
+}
+import fixtures/init_folders.{
+  create_init_folder, create_long_standards_project, create_manifest,
+  create_named_package_folder, create_package_folder, create_standards_project,
+  get_init_arguments, read_output, read_text, save_nested, set_read_only,
+  shop_source,
+}
 import fixtures/packages.{
   create_directory_if_missing, create_empty_directory, get_current_directory,
-  save_file,
 }
-import gleam/list.{drop, find, length, take}
-import gleam/string.{drop_end, join, split, starts_with, trim_end}
-import simplifile.{read, set_permissions_octal}
+import gleam/string.{trim_end}
 
 pub fn tests() -> TestSuite {
   describe("init", [
@@ -24,7 +27,7 @@ pub fn tests() -> TestSuite {
       let folder = create_init_folder("blank")
 
       // Act
-      let _ = run_init([], folder)
+      let _ = run_init_in_vm(arguments: [], folder:)
       let written = read_text(folder <> "/dev/our_standards.gleam")
 
       // Assert
@@ -38,12 +41,17 @@ pub fn tests() -> TestSuite {
       let folder = create_init_folder("blank-text")
 
       // Act
-      let outcome = run_init(get_init_arguments("init_blank"), folder)
+      let outcome =
+        run_init_in_vm(arguments: get_init_arguments("init_blank"), folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(exit_code: 0, output: read_output("init_blank")))
+      |> be_equal(Printed(
+        exit_code: 0,
+        output: read_output("init_blank"),
+        errors: "",
+      ))
       |> or_fail_with(
         "Expected the text of test/snippets/output/init_blank.txt",
       )
@@ -53,7 +61,7 @@ pub fn tests() -> TestSuite {
       let folder = create_package_folder("package", source: shop_source())
 
       // Act
-      let _ = run_init(["--package=shop_standards"], folder)
+      let _ = run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
       let written = read_text(folder <> "/dev/our_standards.gleam")
 
       // Assert
@@ -67,12 +75,17 @@ pub fn tests() -> TestSuite {
       let folder = create_package_folder("package-text", source: shop_source())
 
       // Act
-      let outcome = run_init(get_init_arguments("init_package"), folder)
+      let outcome =
+        run_init_in_vm(arguments: get_init_arguments("init_package"), folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(exit_code: 0, output: read_output("init_package")))
+      |> be_equal(Printed(
+        exit_code: 0,
+        output: read_output("init_package"),
+        errors: "",
+      ))
       |> or_fail_with(
         "Expected the text of test/snippets/output/init_package.txt",
       )
@@ -82,7 +95,7 @@ pub fn tests() -> TestSuite {
       let folder = create_standards_project("root")
 
       // Act
-      let _ = run_init(["--root=.."], folder)
+      let _ = run_init_in_vm(arguments: ["--root=.."], folder:)
       let written = read_text(folder <> "/dev/our_standards.gleam")
 
       // Assert
@@ -96,12 +109,17 @@ pub fn tests() -> TestSuite {
       let folder = create_standards_project("root-text")
 
       // Act
-      let outcome = run_init(get_init_arguments("init_root"), folder)
+      let outcome =
+        run_init_in_vm(arguments: get_init_arguments("init_root"), folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(exit_code: 0, output: read_output("init_root")))
+      |> be_equal(Printed(
+        exit_code: 0,
+        output: read_output("init_root"),
+        errors: "",
+      ))
       |> or_fail_with("Expected the text of test/snippets/output/init_root.txt")
     }),
     it("leaves out no folder when this folder is outside the root", fn() {
@@ -112,11 +130,15 @@ pub fn tests() -> TestSuite {
 
       // Act
       let _ =
-        run_init(
-          ["--root=../test-init-root-other", "--package=shop_standards"],
-          folder,
+        run_init_in_vm(
+          arguments: [
+            "--root=../test-init-root-other",
+            "--package=shop_standards",
+          ],
+          folder:,
         )
-      let outcome = run_init(["--root=../test-init-root-other"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--root=../test-init-root-other"], folder:)
       let written = read_text(folder <> "/dev/our_standards.gleam")
       let _ = outcome
 
@@ -134,7 +156,7 @@ pub fn tests() -> TestSuite {
       save_nested(folder <> "/dev/our_standards.gleam", "keep")
 
       // Act
-      let _ = run_init([], folder)
+      let _ = run_init_in_vm(arguments: [], folder:)
       let written = read_text(folder <> "/dev/our_standards.gleam")
 
       // Assert
@@ -149,14 +171,15 @@ pub fn tests() -> TestSuite {
       save_nested(folder <> "/dev/our_standards.gleam", "keep")
 
       // Act
-      let outcome = run_init([], folder)
+      let outcome = run_init_in_vm(arguments: [], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "dev/our_standards.gleam is there already, and init never changes a file. Change it yourself, or remove it and run init again",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -166,14 +189,15 @@ pub fn tests() -> TestSuite {
       create_empty_directory(folder)
 
       // Act
-      let outcome = run_init([], folder)
+      let outcome = run_init_in_vm(arguments: [], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "this folder has no gleam.toml: run init in the folder of a Gleam package, or make one with gleam new",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -182,14 +206,15 @@ pub fn tests() -> TestSuite {
       let folder = create_init_folder("root-none")
 
       // Act
-      let outcome = run_init(["--root=src"], folder)
+      let outcome = run_init_in_vm(arguments: ["--root=src"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "the folder src of --root has no gleam.toml: give the folder of the package that the standards check, relative to this folder",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -198,14 +223,15 @@ pub fn tests() -> TestSuite {
       let folder = create_init_folder("unknown")
 
       // Act
-      let outcome = run_init(["--force"], folder)
+      let outcome = run_init_in_vm(arguments: ["--force"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "unknown argument of init: --force. init takes --package=NAME and --root=FOLDER",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -214,14 +240,15 @@ pub fn tests() -> TestSuite {
       let folder = create_init_folder("empty-name")
 
       // Act
-      let outcome = run_init(["--package="], folder)
+      let outcome = run_init_in_vm(arguments: ["--package="], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "unknown argument of init: --package=. init takes --package=NAME and --root=FOLDER",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -230,14 +257,15 @@ pub fn tests() -> TestSuite {
       let folder = create_init_folder("empty-root")
 
       // Act
-      let outcome = run_init(["--root="], folder)
+      let outcome = run_init_in_vm(arguments: ["--root="], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "unknown argument of init: --root=. init takes --package=NAME and --root=FOLDER",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -246,14 +274,16 @@ pub fn tests() -> TestSuite {
       let folder = create_init_folder("no-manifest")
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "this package has no manifest.toml yet: add the rule package with gleam add, then run init again",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -263,14 +293,16 @@ pub fn tests() -> TestSuite {
         create_package_folder("not-dependency", source: shop_source())
 
       // Act
-      let outcome = run_init(["--package=other_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=other_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "other_standards is not a dependency of this package: add it with gleam add --dev other_standards, or with gleam add other_standards in a project of its own, then run init again",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -280,14 +312,16 @@ pub fn tests() -> TestSuite {
       save_nested(folder <> "/manifest.toml", "packages = [")
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "manifest.toml does not parse: found EOF where value must be. Remove it, and let gleam write it again",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -297,14 +331,16 @@ pub fn tests() -> TestSuite {
       save_nested(folder <> "/manifest.toml", "packages = 1\n")
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "manifest.toml has no list of packages: the key packages is Int, not Array. Remove it, and let gleam write it again",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -314,14 +350,16 @@ pub fn tests() -> TestSuite {
       save_nested(folder <> "/manifest.toml", "other = 1\n")
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "manifest.toml has no list of packages: no key packages. Remove it, and let gleam write it again",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -334,14 +372,16 @@ pub fn tests() -> TestSuite {
       )
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "could not read ../nowhere/src/shop_standards.gleam: No such file or directory",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -351,14 +391,16 @@ pub fn tests() -> TestSuite {
         create_package_folder("unparseable", source: "pub fn broken( {\n")
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "../test-init-unparseable-source/src/shop_standards.gleam does not parse at line 1, column 16, so init wrote nothing",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -374,16 +416,18 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let outcome = run_init(["--package=shop_standards"], folder)
+        let outcome =
+          run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
         // Assert
         outcome
         |> should
-        |> be_equal(CliOutcome(
+        |> be_equal(Printed(
           exit_code: 2,
           output: "../test-init-"
             <> name
             <> "-source/src/shop_standards.gleam has no public function without parameters that gives a RulePackage, so init wrote nothing. A rule package has one, such as pub fn create_my_standards() -> RulePackage",
+          errors: "",
         ))
         |> or_fail_with("Expected exit code 2 and the reason")
       },
@@ -398,16 +442,18 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "../test-init-"
           <> name
           <> "-source/src/shop_standards.gleam has no public function without parameters that gives a RulePackage, so init wrote nothing. A rule package has one, such as pub fn create_my_standards() -> RulePackage",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -421,16 +467,18 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "../test-init-"
           <> name
           <> "-source/src/shop_standards.gleam has no public function without parameters that gives a RulePackage, so init wrote nothing. A rule package has one, such as pub fn create_my_standards() -> RulePackage",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -446,16 +494,18 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let outcome = run_init(["--package=shop_standards"], folder)
+        let outcome =
+          run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
         // Assert
         outcome
         |> should
-        |> be_equal(CliOutcome(
+        |> be_equal(Printed(
           exit_code: 2,
           output: "../test-init-"
             <> name
             <> "-source/src/shop_standards.gleam has no public function without parameters that gives a RulePackage, so init wrote nothing. A rule package has one, such as pub fn create_my_standards() -> RulePackage",
+          errors: "",
         ))
         |> or_fail_with("Expected exit code 2 and the reason")
       },
@@ -467,16 +517,18 @@ pub fn tests() -> TestSuite {
         create_package_folder(name, source: "pub fn create() {\n  todo\n}\n")
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "../test-init-"
           <> name
           <> "-source/src/shop_standards.gleam has no public function without parameters that gives a RulePackage, so init wrote nothing. A rule package has one, such as pub fn create_my_standards() -> RulePackage",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -490,16 +542,18 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "../test-init-"
           <> name
           <> "-source/src/shop_standards.gleam has no public function without parameters that gives a RulePackage, so init wrote nothing. A rule package has one, such as pub fn create_my_standards() -> RulePackage",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -512,30 +566,33 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "../test-init-two-source/src/shop_standards.gleam has more than one public function that gives a RulePackage: create_a, create_b. init cannot choose, so it wrote nothing. Write dev/our_standards.gleam yourself, with the one that you want",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
     it("says why it cannot check for gleam.toml", fn() {
       // Arrange
-      let folder = create_init_folder("file-folder") <> "/gleam.toml"
+      let folder = create_init_folder("file-folder")
 
       // Act
-      let outcome = run_init([], folder)
+      let outcome = run_init_in_vm(arguments: ["--root=gleam.toml"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
-        output: "could not read " <> folder <> "/gleam.toml: Not a directory",
+        output: "could not read gleam.toml/gleam.toml: Not a directory",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -545,16 +602,15 @@ pub fn tests() -> TestSuite {
       save_nested(folder <> "/dev", "a file")
 
       // Act
-      let outcome = run_init([], folder)
+      let outcome = run_init_in_vm(arguments: [], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
-        output: "could not read "
-          <> folder
-          <> "/dev/our_standards.gleam: Not a directory",
+        output: "could not read dev/our_standards.gleam: Not a directory",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -564,14 +620,16 @@ pub fn tests() -> TestSuite {
       create_directory_if_missing(folder <> "/manifest.toml")
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
-        output: "could not read " <> folder <> "/manifest.toml: Is a directory",
+        output: "could not read manifest.toml: Is a directory",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -582,16 +640,15 @@ pub fn tests() -> TestSuite {
       set_read_only(folder <> "/dev")
 
       // Act
-      let outcome = run_init([], folder)
+      let outcome = run_init_in_vm(arguments: [], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
-        output: "could not write "
-          <> folder
-          <> "/dev/our_standards.gleam: Permission denied",
+        output: "could not write dev/our_standards.gleam: Permission denied",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -600,14 +657,16 @@ pub fn tests() -> TestSuite {
       let folder = create_package_folder("cut-short", source: "pub fn broken(")
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "../test-init-cut-short-source/src/shop_standards.gleam does not parse at line 1, column 15, so init wrote nothing",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -621,16 +680,18 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "../test-init-"
           <> name
           <> "-source/src/shop_standards.gleam has no public function without parameters that gives a RulePackage, so init wrote nothing. A rule package has one, such as pub fn create_my_standards() -> RulePackage",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -640,14 +701,16 @@ pub fn tests() -> TestSuite {
       save_nested(folder <> "/manifest.toml", "packages = []\npackages = []\n")
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "manifest.toml does not parse: the key packages is there two times. Remove it, and let gleam write it again",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -659,7 +722,7 @@ pub fn tests() -> TestSuite {
         "/.." <> get_current_directory() <> "/build/test-init-absolute-target"
 
       // Act
-      let _ = run_init(["--root=" <> root], folder)
+      let _ = run_init_in_vm(arguments: ["--root=" <> root], folder:)
       let written = read_text(folder <> "/dev/our_standards.gleam")
 
       // Assert
@@ -677,14 +740,15 @@ pub fn tests() -> TestSuite {
       let folder = "."
 
       // Act
-      let outcome = run_init([], folder)
+      let outcome = run_init_in_vm(arguments: [], folder:)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "dev/our_standards.gleam is there already, and init never changes a file. Change it yourself, or remove it and run init again",
+        errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
     }),
@@ -695,9 +759,12 @@ pub fn tests() -> TestSuite {
 
       // Act
       let _ =
-        run_init(
-          ["--root=../test-init-both-root", "--package=shop_standards"],
-          folder,
+        run_init_in_vm(
+          arguments: [
+            "--root=../test-init-both-root",
+            "--package=shop_standards",
+          ],
+          folder:,
         )
       let written = read_text(folder <> "/dev/our_standards.gleam")
 
@@ -727,7 +794,7 @@ pub fn tests() -> TestSuite {
       let arguments = ["--help"]
 
       // Act
-      let outcome = run_with(arguments, create_standards())
+      let outcome = run_in_vm(arguments:, standards: BlankStandards)
 
       // Assert
       outcome.output
@@ -736,6 +803,23 @@ pub fn tests() -> TestSuite {
         "gleam run -m dream_quality -- init [--package=NAME] [--root=FOLDER]",
       )
       |> or_fail_with("Expected init in the usage")
+    }),
+    it("says that no rule checks the code with no word init", fn() {
+      // Arrange
+      let arguments = []
+
+      // Act
+      let outcome = run_main_in_vm(arguments:)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Printed(
+        exit_code: 2,
+        output: "No rule that checks the code is on, so nothing was checked: the four rules of the exceptions only check the nolint comments for other rules. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.",
+        errors: "",
+      ))
+      |> or_fail_with("Expected the run with no rule")
     }),
     it("finds the package through a type under another name", fn() {
       // Arrange
@@ -746,7 +830,7 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let _ = run_init(["--package=shop_standards"], folder)
+      let _ = run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
       let written = read_text(folder <> "/dev/our_standards.gleam")
 
       // Assert
@@ -764,7 +848,7 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let _ = run_init(["--package=shop_standards"], folder)
+      let _ = run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
       let written = read_text(folder <> "/dev/our_standards.gleam")
 
       // Assert
@@ -782,7 +866,7 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let _ = run_init(["--package=shop_standards"], folder)
+      let _ = run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
       let written = read_text(folder <> "/dev/our_standards.gleam")
 
       // Assert
@@ -804,7 +888,8 @@ pub fn tests() -> TestSuite {
       )
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome.exit_code
@@ -821,7 +906,8 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let outcome = run_init(["--package=shop_standards"], folder)
+      let outcome =
+        run_init_in_vm(arguments: ["--package=shop_standards"], folder:)
 
       // Assert
       outcome.output
@@ -843,7 +929,7 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let _ = run_init(["--package=" <> name], folder)
+      let _ = run_init_in_vm(arguments: ["--package=" <> name], folder:)
       let written = read_text(folder <> "/dev/our_standards.gleam")
 
       // Assert
@@ -857,7 +943,7 @@ pub fn tests() -> TestSuite {
       let folder = create_long_standards_project()
 
       // Act
-      let _ = run_init(["--root=.."], folder)
+      let _ = run_init_in_vm(arguments: ["--root=.."], folder:)
       let written = read_text(folder <> "/dev/our_standards.gleam")
 
       // Assert
@@ -871,120 +957,17 @@ pub fn tests() -> TestSuite {
       let arguments = ["init"]
 
       // Act
-      let outcome = run_with(arguments, create_standards())
+      let outcome = run_in_vm(arguments:, standards: BlankStandards)
 
       // Assert
       outcome
       |> should
-      |> be_equal(CliOutcome(
+      |> be_equal(Printed(
         exit_code: 2,
         output: "init writes the first standards of a package, and starts with gleam run -m dream_quality -- init. Add --help to see the options",
+        errors: "",
       ))
       |> or_fail_with("Expected init to belong to dream_quality")
     }),
   ])
-}
-
-fn create_init_folder(name: String) -> String {
-  let folder = "build/test-init-" <> name
-  create_empty_directory(folder)
-  save_nested(folder <> "/gleam.toml", "name = \"shop\"\n")
-  folder
-}
-
-fn create_package_folder(name: String, source source: String) -> String {
-  create_named_package_folder(name, name: "shop_standards", source: source)
-}
-
-fn create_named_package_folder(
-  folder_name: String,
-  name name: String,
-  source source: String,
-) -> String {
-  let folder = create_init_folder(folder_name)
-  let source_folder = "build/test-init-" <> folder_name <> "-source"
-  create_empty_directory(source_folder)
-  save_nested(source_folder <> "/src/" <> name <> ".gleam", source)
-  save_nested(
-    folder <> "/manifest.toml",
-    create_manifest(
-      name,
-      source: "local",
-      path: "../test-init-" <> folder_name <> "-source",
-    ),
-  )
-  folder
-}
-
-fn create_manifest(
-  name: String,
-  source source: String,
-  path path: String,
-) -> String {
-  "packages = [\n  { name = \""
-  <> name
-  <> "\", version = \"1.0.0\", build_tools = [\"gleam\"], requirements = [], source = \""
-  <> source
-  <> "\""
-  <> case path {
-    "" -> ""
-    _ -> ", path = \"" <> path <> "\""
-  }
-  <> " },\n]\n"
-}
-
-fn create_standards_project(name: String) -> String {
-  let package = create_init_folder(name)
-  let folder = package <> "/standards"
-  create_directory_if_missing(folder)
-  save_nested(folder <> "/gleam.toml", "name = \"standards\"\n")
-  folder
-}
-
-fn create_long_standards_project() -> String {
-  let package = create_init_folder("long-root")
-  let folder =
-    package
-    <> "/the_standards_of_a_team_in_a_folder_with_a_name_that_goes_on_and_on"
-  create_directory_if_missing(folder)
-  save_nested(folder <> "/gleam.toml", "name = \"standards\"\n")
-  folder
-}
-
-fn shop_source() -> String {
-  read_text("test/shop_standards.gleam")
-}
-
-fn read_text(path: String) -> String {
-  let assert Ok(text) = read(path)
-  text
-}
-
-fn read_output(name: String) -> String {
-  read_text("test/snippets/output/" <> name <> ".txt")
-  |> drop_end(1)
-}
-
-/// The arguments of init in a script of the guides.
-fn get_init_arguments(script: String) -> List(String) {
-  let lines =
-    split(
-      read_text("test/snippets/commands/" <> script <> ".sh"),
-      "
-",
-    )
-  let assert Ok(line) =
-    find(lines, starts_with(_, "gleam run -m dream_quality -- init"))
-  drop(split(line, " "), 6)
-}
-
-fn save_nested(path: String, content: String) -> Nil {
-  let parts = split(path, "/")
-  create_directory_if_missing(join(take(parts, length(parts) - 1), "/"))
-  save_file(path, content)
-}
-
-fn set_read_only(path: String) -> Nil {
-  let assert Ok(Nil) = set_permissions_octal(path, 0o555)
-  Nil
 }

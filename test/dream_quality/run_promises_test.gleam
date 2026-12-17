@@ -3,21 +3,22 @@
 //// problems, and each problem and diagnostic is one line of text.
 
 import dream_quality.{
-  type Rule, type RuleProblem, AllFiles, InvalidLink, InvalidRuleName, OnModules,
-  create_rule, set_exclude, set_include, set_input, set_link, set_name,
-  set_severity, set_why, validate_rules,
+  AllFiles, InvalidRuleName, set_exclude, set_include, set_input, set_link,
+  set_name, set_severity, validate_rules,
 }
-import dream_quality/internal/cli/command_line.{type CliOutcome, run_with}
+import dream_quality/reporter.{create_agent_reporter, create_sarif_reporter}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{Off}
-import dream_quality/standards.{add_rule, create_standards}
+import dream_quality/standards.{add_rule, create_standards, set_paths, set_root}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/commands.{LineBreakRule, RulesStandards, run_in_vm}
 import fixtures/golden_files.{parse_sarif, read_golden_sarif}
+import fixtures/linked_rules.{create_link_problem, create_linked_rule}
 import fixtures/packages.{create_package_with}
 import fixtures/rules.{message_rule, span_rule}
-import gleam/int.{to_string}
+import fixtures/standards_runs.{run_with_reporter, run_with_terminal}
 import gleam/list.{index_map, length}
 import gleam/string.{split}
 
@@ -41,9 +42,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_exit_code
+        let result = run_with_terminal(standards |> set_root(root)).exit_code
 
         // Assert
         result
@@ -66,9 +65,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_output
+        let result = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         result
@@ -91,9 +88,7 @@ pub fn tests() -> TestSuite {
           |> standards.set_exclude(["src/**"])
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_output
+        let result = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         result
@@ -118,9 +113,7 @@ pub fn tests() -> TestSuite {
           |> standards.set_exclude(["src/gen/**"])
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_exit_code
+        let result = run_with_terminal(standards |> set_root(root)).exit_code
 
         // Assert
         result
@@ -142,8 +135,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_with([root <> "/docs"], standards)
-          |> get_output
+          run_with_terminal(standards |> set_root(root) |> set_paths(["docs"])).output
 
         // Assert
         result
@@ -160,9 +152,7 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_rule(span_rule(start: 0, end: 0))
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_exit_code
+        let result = run_with_terminal(standards |> set_root(root)).exit_code
 
         // Assert
         result
@@ -182,9 +172,7 @@ pub fn tests() -> TestSuite {
           |> standards.set_exclude(["src/**"])
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_output
+        let result = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         result
@@ -210,9 +198,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_exit_code
+        let result = run_with_terminal(standards |> set_root(root)).exit_code
 
         // Assert
         result
@@ -235,8 +221,9 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_with([root <> "/src/a.gleam"], standards)
-          |> get_output
+          run_with_terminal(
+            standards |> set_root(root) |> set_paths(["src/a.gleam"]),
+          ).output
 
         // Assert
         result
@@ -263,9 +250,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_output
+        let result = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         result
@@ -284,9 +269,7 @@ pub fn tests() -> TestSuite {
           |> add_rule(span_rule(start: 0, end: 0) |> set_include(["scr/**"]))
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_output
+        let result = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         result
@@ -353,7 +336,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let outcome = run_with(["src"], standards)
+        let outcome = run_with_terminal(standards |> set_paths(["src"]))
 
         // Assert
         #(outcome.exit_code, outcome.output)
@@ -479,7 +462,7 @@ pub fn tests() -> TestSuite {
             )
 
           // Act
-          let result = run_with(["src"], standards) |> get_output
+          let result = run_with_terminal(standards |> set_paths(["src"])).output
 
           // Assert
           result
@@ -497,7 +480,7 @@ pub fn tests() -> TestSuite {
           |> add_rule(span_rule(start: 0, end: 0) |> set_name("LongName"))
 
         // Act
-        let result = run_with(["src"], standards) |> get_output
+        let result = run_with_terminal(standards |> set_paths(["src"])).output
 
         // Assert
         result
@@ -519,9 +502,7 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_rule(message_rule("first\nsecond"))
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_output
+        let result = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         result
@@ -545,9 +526,7 @@ pub fn tests() -> TestSuite {
             create_standards() |> add_rule(message_rule("first\r\nsecond"))
 
           // Act
-          let result =
-            run_with([root], standards)
-            |> get_output
+          let result = run_with_terminal(standards |> set_root(root)).output
 
           // Assert
           result
@@ -572,8 +551,10 @@ pub fn tests() -> TestSuite {
 
           // Act
           let result =
-            run_with(["--reporter=agent", root], standards)
-            |> get_output
+            run_with_reporter(
+              standards |> set_root(root),
+              create_agent_reporter(),
+            ).output
 
           // Assert
           result
@@ -596,9 +577,7 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_rule(message_rule("first\rsecond"))
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_output
+        let result = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         result
@@ -620,9 +599,7 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_rule(message_rule("first\u{2028}second"))
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_output
+        let result = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         result
@@ -644,9 +621,7 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_rule(message_rule("first\u{2029}second"))
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_output
+        let result = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         result
@@ -668,9 +643,7 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_rule(message_rule("first\u{0085}second"))
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_output
+        let result = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         result
@@ -693,8 +666,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_with(["--reporter=sarif", root], standards)
-          |> get_output
+          run_with_reporter(
+            standards |> set_root(root),
+            create_sarif_reporter(),
+          ).output
 
         // Assert
         result
@@ -714,9 +689,7 @@ pub fn tests() -> TestSuite {
           let standards = create_standards() |> add_rule(message_rule("found"))
 
           // Act
-          let result =
-            run_with([root], standards)
-            |> get_output
+          let result = run_with_terminal(standards |> set_root(root)).output
 
           // Assert
           result
@@ -741,8 +714,7 @@ pub fn tests() -> TestSuite {
 
           // Act
           let result =
-            run_with([root], standards)
-            |> get_output
+            run_with_terminal(standards |> set_root(root)).output
             |> split("\n")
             |> length
 
@@ -755,20 +727,11 @@ pub fn tests() -> TestSuite {
       ),
       it("keeps each part of an explanation on one line", fn() {
         // Arrange
-        let rule =
-          create_rule(
-            name: "Test.Explain",
-            description: "Checks\nthings.",
-            check: OnModules(fn(_files, _settings) { [] }),
-          )
-          |> set_why("One\r\ntwo.")
-          |> set_link("https://example.com/a\nb")
-        let standards = create_standards() |> add_rule(rule)
+        let standards = RulesStandards(rules: [LineBreakRule])
 
         // Act
         let result =
-          run_with(["explain", "Test.Explain"], standards)
-          |> get_output
+          run_in_vm(arguments: ["explain", "Test.Explain"], standards:).output
 
         // Assert
         result
@@ -789,9 +752,7 @@ pub fn tests() -> TestSuite {
           |> add_rule(message_rule("found") |> set_include(["src/\n**"]))
 
         // Act
-        let result =
-          run_with([root], standards)
-          |> get_output
+        let result = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         result
@@ -803,22 +764,4 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
-}
-
-fn get_exit_code(outcome: CliOutcome) -> Int {
-  outcome.exit_code
-}
-
-fn get_output(outcome: CliOutcome) -> String {
-  outcome.output
-}
-
-fn create_linked_rule(link: String, index: Int) -> Rule {
-  span_rule(start: 0, end: 0)
-  |> set_name("Test.Link" <> to_string(index))
-  |> set_link(link)
-}
-
-fn create_link_problem(link: String, index: Int) -> RuleProblem {
-  InvalidLink(rule: "Test.Link" <> to_string(index), link: link)
 }

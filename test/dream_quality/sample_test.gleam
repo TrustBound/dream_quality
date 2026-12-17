@@ -3,30 +3,28 @@
 //// the problems that it expects. Each failure must name its cause.
 
 import dream_quality.{
-  type Problem, EachFile, SettingBelowMinimum, set_exclude, set_include,
-  set_input, set_name, set_severity,
+  EachFile, SettingBelowMinimum, set_exclude, set_include, set_input, set_name,
+  set_severity,
 }
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/rules/exceptions.{no_reason}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{
-  type ExpectedProblem, type SampleError, type SampleRun, InvalidRule, add_file,
-  create_expected_problem, create_sample, format_mismatch, format_problems,
+  InvalidRule, add_file, create_expected_problem, create_sample, format_problems,
   get_problems, run_rule, set_path, validate_problems,
 }
 import dream_quality/severity.{Off}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
-import dream_test/types.{AssertionFailure, EqualityFailure, MatchFailed, MatchOk}
+import dream_test/types.{EqualityFailure, MatchOk}
 import dream_test/unit.{describe, group, it}
 import fixtures/rules.{every_module_rule, line_rule}
-import gleam/list
+import fixtures/sample_checks.{
+  cart_message, expect_cart, get_failure_payload, get_mismatch_text, get_rules,
+}
 import gleam/option.{Some}
-import gleam/result.{is_error, map_error}
+import gleam/result.{is_error, map}
 import matchers/have_problems.{have_problems}
-
-const cart_message =
-  "the function name starts with the module name cart: remove it, or name the module after its subject"
 
 const cart_path = "src/shop/cart.gleam"
 
@@ -249,8 +247,8 @@ pub fn tests() -> TestSuite {
         // Act
         let names =
           run_rule(sample, rule)
-          |> result.map(get_problems)
-          |> result.map(get_rules)
+          |> map(get_problems)
+          |> map(get_rules)
 
         // Assert
         names
@@ -266,8 +264,8 @@ pub fn tests() -> TestSuite {
         // Act
         let names =
           run_rule(sample, no_reason())
-          |> result.map(get_problems)
-          |> result.map(get_rules)
+          |> map(get_problems)
+          |> map(get_rules)
 
         // Assert
         names
@@ -563,7 +561,7 @@ pub fn tests() -> TestSuite {
         // Act
         let run =
           run_rule(sample, no_nested_case(max_depth: 0))
-          |> result.map(get_problems)
+          |> map(get_problems)
 
         // Assert
         run
@@ -693,7 +691,132 @@ pub fn tests() -> TestSuite {
         ))
         |> or_fail_with("Expected two equal paths to fail")
       }),
-      ..list_invalid_path_tests()
+      it("refuses the path \"\"", fn() {
+        // Arrange
+        let sample = create_sample(path: "", source: "pub fn a() { 1 }")
+
+        // Act
+        let text = get_mismatch_text(run_rule(sample, no_module_prefix()), [])
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: the path \"\" is not a path in a package: give a relative path with no empty, . or .. part, such as src/shop/cart.gleam or gleam.toml",
+        ))
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("refuses the path \"/src/cart.gleam\"", fn() {
+        // Arrange
+        let sample =
+          create_sample(path: "/src/cart.gleam", source: "pub fn a() { 1 }")
+
+        // Act
+        let text = get_mismatch_text(run_rule(sample, no_module_prefix()), [])
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: the path \"/src/cart.gleam\" is not a path in a package: give a relative path with no empty, . or .. part, such as src/shop/cart.gleam or gleam.toml",
+        ))
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("refuses the path \"src/../cart.gleam\"", fn() {
+        // Arrange
+        let sample =
+          create_sample(path: "src/../cart.gleam", source: "pub fn a() { 1 }")
+
+        // Act
+        let text = get_mismatch_text(run_rule(sample, no_module_prefix()), [])
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: the path \"src/../cart.gleam\" is not a path in a package: give a relative path with no empty, . or .. part, such as src/shop/cart.gleam or gleam.toml",
+        ))
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("refuses the path \"./src/cart.gleam\"", fn() {
+        // Arrange
+        let sample =
+          create_sample(path: "./src/cart.gleam", source: "pub fn a() { 1 }")
+
+        // Act
+        let text = get_mismatch_text(run_rule(sample, no_module_prefix()), [])
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: the path \"./src/cart.gleam\" is not a path in a package: give a relative path with no empty, . or .. part, such as src/shop/cart.gleam or gleam.toml",
+        ))
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("refuses the path \"src//cart.gleam\"", fn() {
+        // Arrange
+        let sample =
+          create_sample(path: "src//cart.gleam", source: "pub fn a() { 1 }")
+
+        // Act
+        let text = get_mismatch_text(run_rule(sample, no_module_prefix()), [])
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: the path \"src//cart.gleam\" is not a path in a package: give a relative path with no empty, . or .. part, such as src/shop/cart.gleam or gleam.toml",
+        ))
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("refuses the path \"src/.gleam\"", fn() {
+        // Arrange
+        let sample =
+          create_sample(path: "src/.gleam", source: "pub fn a() { 1 }")
+
+        // Act
+        let text = get_mismatch_text(run_rule(sample, no_module_prefix()), [])
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: the path \"src/.gleam\" is not a path in a package: give a relative path with no empty, . or .. part, such as src/shop/cart.gleam or gleam.toml",
+        ))
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("refuses the path \"src\\cart.gleam\"", fn() {
+        // Arrange
+        let sample =
+          create_sample(path: "src\\cart.gleam", source: "pub fn a() { 1 }")
+
+        // Act
+        let text = get_mismatch_text(run_rule(sample, no_module_prefix()), [])
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: the path \"src\\cart.gleam\" is not a path in a package: give a relative path with no empty, . or .. part, such as src/shop/cart.gleam or gleam.toml",
+        ))
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("refuses the path \".gleam\"", fn() {
+        // Arrange
+        let sample = create_sample(path: ".gleam", source: "pub fn a() { 1 }")
+
+        // Act
+        let text = get_mismatch_text(run_rule(sample, no_module_prefix()), [])
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: the path \".gleam\" is not a path in a package: give a relative path with no empty, . or .. part, such as src/shop/cart.gleam or gleam.toml",
+        ))
+        |> or_fail_with("Expected the path to be refused")
+      }),
     ]),
     group("the matcher", [
       it("shows the expected and the reported problems as a diff", fn() {
@@ -746,64 +869,4 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
-}
-
-fn list_invalid_path_tests() {
-  [
-    "",
-    "/src/cart.gleam",
-    "src/../cart.gleam",
-    "./src/cart.gleam",
-    "src//cart.gleam",
-    "src/.gleam",
-    "src\\cart.gleam",
-    ".gleam",
-  ]
-  |> list.map(create_invalid_path_test)
-}
-
-fn create_invalid_path_test(path: String) {
-  it("refuses the path \"" <> path <> "\"", fn() {
-    // Arrange
-    let sample = create_sample(path:, source: "pub fn a() { 1 }")
-
-    // Act
-    let text = get_mismatch_text(run_rule(sample, no_module_prefix()), [])
-
-    // Assert
-    text
-    |> should
-    |> be_equal(Error(
-      "The rule did not run: the path \""
-      <> path
-      <> "\" is not a path in a package: give a relative path with no empty, . or .. part, such as src/shop/cart.gleam or gleam.toml",
-    ))
-    |> or_fail_with("Expected the path to be refused")
-  })
-}
-
-fn expect_cart(at: String) -> ExpectedProblem {
-  create_expected_problem(at:, message: cart_message)
-}
-
-fn get_mismatch_text(
-  run: Result(SampleRun, SampleError),
-  expected: List(ExpectedProblem),
-) -> Result(Nil, String) {
-  validate_problems(run, expected) |> map_error(format_mismatch)
-}
-
-fn get_rules(problems: List(Problem)) -> List(String) {
-  list.map(problems, get_rule)
-}
-
-fn get_rule(problem: Problem) -> String {
-  problem.rule
-}
-
-fn get_failure_payload(matched) {
-  case matched {
-    MatchFailed(AssertionFailure(payload:, ..)) -> Ok(payload)
-    MatchOk(_) -> Error(Nil)
-  }
 }

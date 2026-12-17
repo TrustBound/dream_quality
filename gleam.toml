@@ -20,7 +20,7 @@ simplifile = ">= 2.7.0 and < 3.0.0"
 tom = ">= 2.1.0 and < 3.0.0"
 
 [dev-dependencies]
-dream_test = ">= 3.0.0 and < 4.0.0"
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "d0210fd94e35b56f5f4def6dcb9a71069cff72ae" }
 dream_snippets = ">= 1.0.0 and < 2.0.0"
 gleam_regexp = ">= 1.1.0 and < 2.0.0"
 

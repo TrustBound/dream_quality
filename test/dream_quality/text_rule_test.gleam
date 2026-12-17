@@ -2,21 +2,21 @@
 //// gets only the files that it names, no rule of modules gets a text, and
 //// the command reads each text from the root of the package.
 
-import dream_errors.{cause}
 import dream_quality.{
-  AllFiles, BadExampleNotReported, FileOutcome, GoodExampleReported,
-  InvalidTextPath, NoTextPath, OnTexts, PlaceOutsideFile, SourceFile,
-  create_example, create_int_setting, create_rule, create_text_finding,
-  create_texts_setting, get_setting_description, get_setting_values, get_text,
-  get_text_paths, get_texts, run_rules_on_sources, set_examples, set_exclude,
-  set_input, set_int, set_name, set_severity, set_texts, validate_rules,
+  AllFiles, BadExampleNotReported, GoodExampleReported, InvalidTextPath,
+  NoTextPath, PlaceOutsideFile, SourceFile, create_example, create_int_setting,
+  get_setting_description, get_setting_values, get_text_paths,
+  run_rules_on_sources, set_examples, set_exclude, set_input, set_int,
+  set_severity, set_texts, validate_rules,
 }
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/sample.{
   NoFileCovered, add_file, create_expected_problem, create_sample, run_rule,
 }
 import dream_quality/severity.{Off}
-import dream_quality/standards.{add_rule, create_standards, set_rule}
+import dream_quality/standards.{
+  add_rule, create_standards, set_paths as set_run_paths, set_root, set_rule,
+}
 import dream_test/matchers.{
   be_equal, contain_string, or_fail_with, should, start_with,
 }
@@ -25,16 +25,19 @@ import dream_test/unit.{describe, group, it}
 import fixtures/packages.{
   create_package_with, set_full_permissions, set_no_permissions,
 }
+import fixtures/rule_sets.{create_standards_with}
 import fixtures/rules.{line_rule}
 import fixtures/text_rules.{line_one_text_rule, outside_text_rule}
-import gleam/list.{filter, flat_map, index_map, map}
-import gleam/option.{None, Some}
-import gleam/string.{contains, split}
+import fixtures/text_rules_words.{
+  create_word_example, create_word_rule, create_words_rule, get_error_cause,
+  words_setting,
+}
+import gleam/list.{map}
+import gleam/option.{Some}
 import matchers/exit_code.{exit_code}
 import matchers/have_problems.{have_problems}
 import matchers/output.{output}
-import matchers/run_cli_with.{run_cli_with}
-import matchers/run_cli_with_standards.{run_cli_with_standards}
+import matchers/run_terminal.{run_terminal}
 
 pub fn tests() -> TestSuite {
   describe("rules that read texts", [
@@ -163,10 +166,107 @@ pub fn tests() -> TestSuite {
         |> be_equal(Error([NoTextPath("Test.LineOne")]))
         |> or_fail_with("Expected a rule that reads nothing to be refused")
       }),
-      ..map(
-        ["", "/etc/hosts", "a/../b", "./gleam.toml", "a//b", "src/a.gleam", "."],
-        create_bad_path_test,
-      )
+      it("refuses the path \"\"", fn() {
+        // Arrange
+        let rule = line_one_text_rule([""])
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(Error([InvalidTextPath(rule: "Test.LineOne", path: "")]))
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("refuses the path \"/etc/hosts\"", fn() {
+        // Arrange
+        let rule = line_one_text_rule(["/etc/hosts"])
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([InvalidTextPath(rule: "Test.LineOne", path: "/etc/hosts")]),
+        )
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("refuses the path \"a/../b\"", fn() {
+        // Arrange
+        let rule = line_one_text_rule(["a/../b"])
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([InvalidTextPath(rule: "Test.LineOne", path: "a/../b")]),
+        )
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("refuses the path \"./gleam.toml\"", fn() {
+        // Arrange
+        let rule = line_one_text_rule(["./gleam.toml"])
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([InvalidTextPath(rule: "Test.LineOne", path: "./gleam.toml")]),
+        )
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("refuses the path \"a//b\"", fn() {
+        // Arrange
+        let rule = line_one_text_rule(["a//b"])
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([InvalidTextPath(rule: "Test.LineOne", path: "a//b")]),
+        )
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("refuses the path \"src/a.gleam\"", fn() {
+        // Arrange
+        let rule = line_one_text_rule(["src/a.gleam"])
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([InvalidTextPath(rule: "Test.LineOne", path: "src/a.gleam")]),
+        )
+        |> or_fail_with("Expected the path to be refused")
+      }),
+      it("refuses the path \".\"", fn() {
+        // Arrange
+        let rule = line_one_text_rule(["."])
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(Error([InvalidTextPath(rule: "Test.LineOne", path: ".")]))
+        |> or_fail_with("Expected the path to be refused")
+      }),
     ]),
     group("the examples of a check of texts", [
       it("passes examples that the check judges right", fn() {
@@ -353,9 +453,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let text =
-          [root]
+          create_standards_with([line_one_text_rule(["gleam.toml"])])
+          |> set_root(root)
           |> should
-          |> run_cli_with([line_one_text_rule(["gleam.toml"])])
+          |> run_terminal()
           |> output()
 
         // Assert
@@ -376,9 +477,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let text =
-          [root]
+          create_standards_with([line_one_text_rule(["NOTES.md"])])
+          |> set_root(root)
           |> should
-          |> run_cli_with([line_one_text_rule(["NOTES.md"])])
+          |> run_terminal()
           |> output()
 
         // Assert
@@ -397,9 +499,11 @@ pub fn tests() -> TestSuite {
 
         // Act
         let text =
-          [root <> "/src"]
+          create_standards_with([line_one_text_rule(["gleam.toml"])])
+          |> set_root(root)
+          |> set_run_paths(["src"])
           |> should
-          |> run_cli_with([line_one_text_rule(["gleam.toml"])])
+          |> run_terminal()
           |> output()
 
         // Assert
@@ -415,7 +519,12 @@ pub fn tests() -> TestSuite {
           |> set_exclude(["NOTES.md"])
 
         // Act
-        let text = [root] |> should |> run_cli_with([rule]) |> output()
+        let text =
+          create_standards_with([rule])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
 
         // Assert
         text
@@ -434,7 +543,12 @@ pub fn tests() -> TestSuite {
           |> set_exclude(["gleam.tom"])
 
         // Act
-        let code = [root] |> should |> run_cli_with([rule]) |> exit_code()
+        let code =
+          create_standards_with([rule])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> exit_code()
 
         // Assert
         code
@@ -448,9 +562,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let text =
-          [root]
+          create_standards_with([line_one_text_rule(["NOTES.md"])])
+          |> set_root(root)
           |> should
-          |> run_cli_with([line_one_text_rule(["NOTES.md"])])
+          |> run_terminal()
           |> output()
         set_full_permissions(root <> "/NOTES.md")
 
@@ -471,9 +586,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let text =
-          [root]
+          create_standards_with([line_one_text_rule(["NOTES.md"]), all_files])
+          |> set_root(root)
           |> should
-          |> run_cli_with([line_one_text_rule(["NOTES.md"]), all_files])
+          |> run_terminal()
           |> output()
         set_full_permissions(root <> "/NOTES.md")
 
@@ -488,7 +604,11 @@ pub fn tests() -> TestSuite {
 
         // Act
         let text =
-          [root] |> should |> run_cli_with([line_one_text_rule([])]) |> output()
+          create_standards_with([line_one_text_rule([])])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
 
         // Assert
         text
@@ -503,9 +623,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let text =
-          [root]
+          create_standards_with([line_one_text_rule(["src/a.gleam"])])
+          |> set_root(root)
           |> should
-          |> run_cli_with([line_one_text_rule(["src/a.gleam"])])
+          |> run_terminal()
           |> output()
 
         // Assert
@@ -525,9 +646,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let text =
-          [root]
+          create_standards_with([line_one_text_rule(["NOTES.md/inner.md"])])
+          |> set_root(root)
           |> should
-          |> run_cli_with([line_one_text_rule(["NOTES.md/inner.md"])])
+          |> run_terminal()
           |> output()
 
         // Assert
@@ -552,7 +674,11 @@ pub fn tests() -> TestSuite {
 
         // Act
         let text =
-          [root] |> should |> run_cli_with_standards(standards) |> output()
+          standards
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
 
         // Assert
         text
@@ -561,71 +687,4 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
-}
-
-fn create_bad_path_test(path: String) {
-  it("refuses the path \"" <> path <> "\"", fn() {
-    // Arrange
-    let rule = line_one_text_rule([path])
-
-    // Act
-    let checked = validate_rules([rule])
-
-    // Assert
-    checked
-    |> should
-    |> be_equal(Error([InvalidTextPath(rule: "Test.LineOne", path:)]))
-    |> or_fail_with("Expected the path to be refused")
-  })
-}
-
-fn get_error_cause(outcome: dream_quality.FileOutcome) {
-  let FileOutcome(report:, ..) = outcome
-  case report {
-    Ok(_) -> None
-    Error(error) -> cause(error)
-  }
-}
-
-fn words_setting() {
-  create_texts_setting(
-    name: "words",
-    description: "The words to report.",
-    default: ["TODO"],
-  )
-}
-
-/// A rule that reports each line with a word of its setting, with the word.
-fn create_words_rule(paths: List(String)) {
-  let paths = case paths {
-    [] -> ["notes.txt"]
-    _ -> paths
-  }
-  create_rule(
-    name: "Test.Words",
-    description: "Reports the words.",
-    check: OnTexts(paths:, find: fn(files, settings) {
-      let words = get_texts(settings, words_setting())
-      flat_map(files, fn(file) {
-        split(get_text(file), "\n")
-        |> index_map(fn(line, index) { #(line, index + 1) })
-        |> flat_map(fn(line) {
-          words
-          |> filter(contains(line.0, _))
-          |> map(fn(word) {
-            create_text_finding(file, line: line.1, message: word)
-          })
-        })
-      })
-    }),
-  )
-}
-
-fn create_word_rule() {
-  create_words_rule([])
-  |> set_name("Test.Word")
-}
-
-fn create_word_example() {
-  create_example(path: "notes.txt", bad: "TODO", good: "done")
 }

@@ -7,16 +7,18 @@
 //// constrain a value. A keyword it does not know and that would constrain a
 //// value is a problem, so the validator never passes a log in silence.
 
-import gleam/dict.{type Dict}
-import gleam/dynamic.{type Dynamic}
-import gleam/dynamic/decode
-import gleam/int
-import gleam/json
-import gleam/list
-import gleam/regexp
-import gleam/result
-import gleam/string
-import simplifile
+import gleam/dict.{type Dict, get, has_key, new, to_list}
+import gleam/dynamic.{type Dynamic, classify}
+import gleam/dynamic/decode.{run}
+import gleam/int.{to_string}
+import gleam/json.{parse}
+import gleam/list.{
+  any, append, contains, filter, flat_map, index_map, length, unique, wrap,
+}
+import gleam/regexp.{type Regexp, check, from_string}
+import gleam/result.{or, unwrap}
+import gleam/string.{inspect, join}
+import simplifile.{describe_error, read}
 
 /// Where the schema file of SARIF 2.1.0 is kept.
 pub const sarif_schema_path = "test/fixtures/sarif/sarif-schema-2.1.0.json"
@@ -41,19 +43,12 @@ const checked = [
 /// // -> []
 /// ```
 pub fn get_sarif_problems(text: String) -> List(String) {
-  case simplifile.read(sarif_schema_path), json.parse(text, decode.dynamic) {
+  case read(sarif_schema_path), parse(text, decode.dynamic) {
     Ok(schema_text), Ok(value) -> check_against(value, schema_text)
     Error(error), _ -> [
-      "could not read the schema: " <> simplifile.describe_error(error),
+      "could not read the schema: " <> describe_error(error),
     ]
-    _, Error(error) -> ["the log is not JSON: " <> string.inspect(error)]
-  }
-}
-
-fn check_against(value: Dynamic, schema_text: String) -> List(String) {
-  case json.parse(schema_text, decode.dynamic) {
-    Ok(schema) -> validate(value, schema: schema, root: schema, at: "")
-    Error(error) -> ["the schema is not JSON: " <> string.inspect(error)]
+    _, Error(error) -> ["the log is not JSON: " <> inspect(error)]
   }
 }
 
@@ -65,11 +60,33 @@ pub fn validate(
   root root: Dynamic,
   at path: String,
 ) -> List(String) {
-  case decode.run(schema, decode.dict(decode.string, decode.dynamic)) {
+  case run(schema, decode.dict(decode.string, decode.dynamic)) {
     Ok(keywords) -> validate_keywords(value, keywords:, root:, at: path)
     Error(errors) -> [
-      path <> ": the schema is not an object: " <> string.inspect(errors),
+      path <> ": the schema is not an object: " <> inspect(errors),
     ]
+  }
+}
+
+/// The JSON type of a value. A whole number is an "integer".
+pub fn get_json_type(value: Dynamic) -> String {
+  case classify(value) {
+    "Int" -> "integer"
+    "Float" -> "number"
+    "String" -> "string"
+    "Bool" -> "boolean"
+    "List" -> "array"
+    "Array" -> "array"
+    "Dict" -> "object"
+    "Nil" -> "null"
+    other -> other
+  }
+}
+
+fn check_against(value: Dynamic, schema_text: String) -> List(String) {
+  case parse(schema_text, decode.dynamic) {
+    Ok(schema) -> validate(value, schema: schema, root: schema, at: "")
+    Error(error) -> ["the schema is not JSON: " <> inspect(error)]
   }
 }
 
@@ -79,12 +96,12 @@ fn validate_keywords(
   root root: Dynamic,
   at path: String,
 ) -> List(String) {
-  case dict.get(keywords, "$ref") {
+  case get(keywords, "$ref") {
     Ok(reference) -> validate_reference(value, reference:, root:, at: path)
     Error(Nil) ->
       keywords
-      |> dict.to_list
-      |> list.flat_map(check_keyword(_, value:, keywords:, root:, at: path))
+      |> to_list
+      |> flat_map(check_keyword(_, value:, keywords:, root:, at: path))
   }
 }
 
@@ -94,10 +111,10 @@ fn validate_reference(
   root root: Dynamic,
   at path: String,
 ) -> List(String) {
-  case decode.run(reference, decode.string) {
+  case run(reference, decode.string) {
     Ok(text) -> validate_reference_text(value, text:, root:, at: path)
     Error(errors) -> [
-      path <> ": a $ref that is not text: " <> string.inspect(errors),
+      path <> ": a $ref that is not text: " <> inspect(errors),
     ]
   }
 }
@@ -121,7 +138,7 @@ fn validate_definition(
   root root: Dynamic,
   at path: String,
 ) -> List(String) {
-  let found = decode.run(root, decode.at(["definitions", name], decode.dynamic))
+  let found = run(root, decode.at(["definitions", name], decode.dynamic))
   case found {
     Ok(schema) -> validate(value, schema:, root:, at: path)
     Error(_) -> [path <> ": no definition " <> name]
@@ -135,50 +152,37 @@ fn check_keyword(
   root root: Dynamic,
   at path: String,
 ) -> List(String) {
-  let #(keyword, argument) = entry
-  case keyword {
-    "type" -> check_type(value, argument:, at: path)
-    "enum" -> check_enum(value, argument:, at: path)
-    "required" -> check_required(value, argument:, at: path)
-    "properties" -> check_properties(value, argument:, root:, at: path)
-    "additionalProperties" ->
+  case entry {
+    #("type", argument) -> check_type(value, argument:, at: path)
+    #("enum", argument) -> check_enum(value, argument:, at: path)
+    #("required", argument) -> check_required(value, argument:, at: path)
+    #("properties", argument) ->
+      check_properties(value, argument:, root:, at: path)
+    #("additionalProperties", argument) ->
       check_additional(value, argument:, keywords:, root:, at: path)
-    "items" -> check_items(value, argument:, root:, at: path)
-    "minItems" -> check_min_items(value, argument:, at: path)
-    "uniqueItems" -> check_unique(value, argument:, at: path)
-    "minimum" -> check_bound(value, argument:, is_lower: True, at: path)
-    "maximum" -> check_bound(value, argument:, is_lower: False, at: path)
-    "pattern" -> check_pattern(value, argument:, at: path)
-    "format" -> check_format(value, argument:, at: path)
-    "anyOf" -> check_any_of(value, argument:, root:, at: path)
-    "oneOf" -> check_one_of(value, argument:, root:, at: path)
-    _ -> check_unknown(keyword, path)
+    #("items", argument) -> check_items(value, argument:, root:, at: path)
+    #("minItems", argument) -> check_min_items(value, argument:, at: path)
+    #("uniqueItems", argument) -> check_unique(value, argument:, at: path)
+    #("minimum", argument) ->
+      check_bound(value, argument:, is_lower: True, at: path)
+    #("maximum", argument) ->
+      check_bound(value, argument:, is_lower: False, at: path)
+    #("pattern", argument) -> check_pattern(value, argument:, at: path)
+    #("format", argument) -> check_format(value, argument:, at: path)
+    #("anyOf", argument) -> check_any_of(value, argument:, root:, at: path)
+    #("oneOf", argument) -> check_one_of(value, argument:, root:, at: path)
+    #(keyword, _argument) -> check_unknown(keyword, path)
   }
 }
 
 fn check_unknown(keyword: String, path: String) -> List(String) {
-  case list.contains(notes, keyword) || list.contains(checked, keyword) {
+  case contains(append(notes, checked), keyword) {
     True -> []
     False -> [path <> ": the validator does not know " <> keyword]
   }
 }
 
 // --- types -----------------------------------------------------------------
-
-/// The JSON type of a value. A whole number is an "integer".
-pub fn get_json_type(value: Dynamic) -> String {
-  case dynamic.classify(value) {
-    "Int" -> "integer"
-    "Float" -> "number"
-    "String" -> "string"
-    "Bool" -> "boolean"
-    "List" -> "array"
-    "Array" -> "array"
-    "Dict" -> "object"
-    "Nil" -> "null"
-    other -> other
-  }
-}
 
 fn check_type(
   value: Dynamic,
@@ -187,22 +191,25 @@ fn check_type(
 ) -> List(String) {
   let names = get_type_names(argument)
   let found = get_json_type(value)
-  case list.any(names, is_type_match(found, _)) {
+  case any(names, is_type_match(found, _)) {
     True -> []
-    False -> [path <> ": " <> found <> " is not " <> string.join(names, " or ")]
+    False -> [path <> ": " <> found <> " is not " <> join(names, " or ")]
   }
 }
 
 fn get_type_names(argument: Dynamic) -> List(String) {
   argument
-  |> decode.run(decode.string)
-  |> result.map(list.wrap)
-  |> result.or(decode.run(argument, decode.list(decode.string)))
-  |> result.unwrap([])
+  |> run(decode.string)
+  |> result.map(wrap)
+  |> or(run(argument, decode.list(decode.string)))
+  |> unwrap([])
 }
 
 fn is_type_match(found: String, wanted: String) -> Bool {
-  found == wanted || { wanted == "number" && found == "integer" }
+  case found, wanted {
+    "integer", "number" -> True
+    _, _ -> found == wanted
+  }
 }
 
 fn check_enum(
@@ -211,9 +218,9 @@ fn check_enum(
   at path: String,
 ) -> List(String) {
   let allowed = get_list(argument)
-  case list.contains(allowed, value) {
+  case contains(allowed, value) {
     True -> []
-    False -> [path <> ": " <> string.inspect(value) <> " is not in the enum"]
+    False -> [path <> ": " <> inspect(value) <> " is not in the enum"]
   }
 }
 
@@ -226,14 +233,14 @@ fn check_required(
 ) -> List(String) {
   let fields = get_object(value)
   argument
-  |> decode.run(decode.list(decode.string))
-  |> result.unwrap([])
-  |> list.filter(is_missing(_, fields))
+  |> run(decode.list(decode.string))
+  |> unwrap([])
+  |> filter(is_missing(_, fields))
   |> list.map(describe_missing(_, path))
 }
 
 fn is_missing(name: String, fields: Dict(String, Dynamic)) -> Bool {
-  !dict.has_key(fields, name)
+  !has_key(fields, name)
 }
 
 fn describe_missing(name: String, path: String) -> String {
@@ -249,8 +256,8 @@ fn check_properties(
   let schemas = get_object(argument)
   value
   |> get_object
-  |> dict.to_list
-  |> list.flat_map(check_property(_, schemas:, root:, at: path))
+  |> to_list
+  |> flat_map(check_property(_, schemas:, root:, at: path))
 }
 
 fn check_property(
@@ -260,7 +267,7 @@ fn check_property(
   at path: String,
 ) -> List(String) {
   let #(name, value) = field
-  case dict.get(schemas, name) {
+  case get(schemas, name) {
     Ok(schema) -> validate(value, schema:, root:, at: path <> "/" <> name)
     Error(Nil) -> []
   }
@@ -275,21 +282,21 @@ fn check_additional(
 ) -> List(String) {
   let known =
     keywords
-    |> dict.get("properties")
+    |> get("properties")
     |> result.map(get_object)
-    |> result.unwrap(dict.new())
+    |> unwrap(new())
   value
   |> get_object
-  |> dict.to_list
-  |> list.filter(is_additional(_, known))
-  |> list.flat_map(check_extra(_, argument:, root:, at: path))
+  |> to_list
+  |> filter(is_additional(_, known))
+  |> flat_map(check_extra(_, argument:, root:, at: path))
 }
 
 fn is_additional(
   field: #(String, Dynamic),
   known: Dict(String, Dynamic),
 ) -> Bool {
-  !dict.has_key(known, field.0)
+  !has_key(known, field.0)
 }
 
 fn check_extra(
@@ -299,10 +306,20 @@ fn check_extra(
   at path: String,
 ) -> List(String) {
   let #(name, value) = field
-  case get_json_type(argument), argument == dynamic.bool(True) {
-    "boolean", True -> []
-    "boolean", False -> [path <> ": " <> name <> " is not allowed"]
-    _, _ -> validate(value, schema: argument, root:, at: path <> "/" <> name)
+  case get_json_type(argument) {
+    "boolean" -> check_allowed(name, argument:, at: path)
+    _ -> validate(value, schema: argument, root:, at: path <> "/" <> name)
+  }
+}
+
+fn check_allowed(
+  name: String,
+  argument argument: Dynamic,
+  at path: String,
+) -> List(String) {
+  case argument == dynamic.bool(True) {
+    True -> []
+    False -> [path <> ": " <> name <> " is not allowed"]
   }
 }
 
@@ -316,8 +333,8 @@ fn check_items(
 ) -> List(String) {
   value
   |> get_list
-  |> list.index_map(pair_with_index)
-  |> list.flat_map(check_item(_, schema: argument, root:, at: path))
+  |> index_map(pair_with_index)
+  |> flat_map(check_item(_, schema: argument, root:, at: path))
 }
 
 fn pair_with_index(item: Dynamic, index: Int) -> #(Int, Dynamic) {
@@ -331,7 +348,7 @@ fn check_item(
   at path: String,
 ) -> List(String) {
   let #(index, value) = item
-  validate(value, schema:, root:, at: path <> "/" <> int.to_string(index))
+  validate(value, schema:, root:, at: path <> "/" <> to_string(index))
 }
 
 fn check_min_items(
@@ -339,9 +356,20 @@ fn check_min_items(
   argument argument: Dynamic,
   at path: String,
 ) -> List(String) {
-  let least = decode.run(argument, decode.int) |> result.unwrap(0)
-  case get_json_type(value) == "array" && list.length(get_list(value)) < least {
-    True -> [path <> ": fewer than " <> int.to_string(least) <> " items"]
+  let least = run(argument, decode.int) |> unwrap(0)
+  case get_json_type(value) {
+    "array" -> check_least_items(get_list(value), least:, at: path)
+    _ -> []
+  }
+}
+
+fn check_least_items(
+  items: List(Dynamic),
+  least least: Int,
+  at path: String,
+) -> List(String) {
+  case length(items) < least {
+    True -> [path <> ": fewer than " <> to_string(least) <> " items"]
     False -> []
   }
 }
@@ -351,9 +379,14 @@ fn check_unique(
   argument argument: Dynamic,
   at path: String,
 ) -> List(String) {
-  let items = get_list(value)
-  let wanted = decode.run(argument, decode.bool) |> result.unwrap(False)
-  case wanted && list.length(list.unique(items)) != list.length(items) {
+  case run(argument, decode.bool) |> unwrap(False) {
+    True -> check_repeated(get_list(value), path)
+    False -> []
+  }
+}
+
+fn check_repeated(items: List(Dynamic), path: String) -> List(String) {
+  case length(unique(items)) != length(items) {
     True -> [path <> ": the items are not unique"]
     False -> []
   }
@@ -367,16 +400,33 @@ fn check_bound(
   is_lower is_lower: Bool,
   at path: String,
 ) -> List(String) {
-  let bound = decode.run(argument, decode.int) |> result.unwrap(0)
-  let number = decode.run(value, decode.int) |> result.unwrap(bound)
+  let bound = run(argument, decode.int) |> unwrap(0)
+  let number = run(value, decode.int) |> unwrap(bound)
   case is_lower {
-    True if number < bound -> [
-      path <> ": " <> int.to_string(number) <> " is below the minimum",
-    ]
-    False if number > bound -> [
-      path <> ": " <> int.to_string(number) <> " is above the maximum",
-    ]
-    _ -> []
+    True -> check_minimum(number, bound:, at: path)
+    False -> check_maximum(number, bound:, at: path)
+  }
+}
+
+fn check_minimum(
+  number: Int,
+  bound bound: Int,
+  at path: String,
+) -> List(String) {
+  case number < bound {
+    True -> [path <> ": " <> to_string(number) <> " is below the minimum"]
+    False -> []
+  }
+}
+
+fn check_maximum(
+  number: Int,
+  bound bound: Int,
+  at path: String,
+) -> List(String) {
+  case number > bound {
+    True -> [path <> ": " <> to_string(number) <> " is above the maximum"]
+    False -> []
   }
 }
 
@@ -385,7 +435,7 @@ fn check_pattern(
   argument argument: Dynamic,
   at path: String,
 ) -> List(String) {
-  let pattern = decode.run(argument, decode.string) |> result.unwrap("")
+  let pattern = run(argument, decode.string) |> unwrap("")
   case get_json_type(value) {
     "string" -> check_text(value, pattern:, at: path)
     _ -> []
@@ -397,8 +447,8 @@ fn check_text(
   pattern pattern: String,
   at path: String,
 ) -> List(String) {
-  let text = decode.run(value, decode.string) |> result.unwrap("")
-  case regexp.from_string(pattern) {
+  let text = run(value, decode.string) |> unwrap("")
+  case from_string(pattern) {
     Ok(compiled) -> check_match(text, compiled:, named: pattern, at: path)
     Error(error) -> [path <> ": a bad pattern: " <> error.error]
   }
@@ -406,11 +456,11 @@ fn check_text(
 
 fn check_match(
   text: String,
-  compiled compiled: regexp.Regexp,
+  compiled compiled: Regexp,
   named pattern: String,
   at path: String,
 ) -> List(String) {
-  case regexp.check(compiled, text) {
+  case check(compiled, text) {
     True -> []
     False -> [path <> ": " <> text <> " does not match " <> pattern]
   }
@@ -426,16 +476,26 @@ fn check_format(
   argument argument: Dynamic,
   at path: String,
 ) -> List(String) {
-  let format = decode.run(argument, decode.string) |> result.unwrap("")
-  let pattern = case format {
-    "uri" -> "^[A-Za-z][A-Za-z0-9+.\\-]*:" <> uri_characters <> "$"
-    "uri-reference" -> "^" <> uri_characters <> "$"
-    "date-time" ->
-      "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+\\-]\\d{2}:\\d{2})$"
-    _ -> ""
-  }
+  let format = run(argument, decode.string) |> unwrap("")
+  let pattern = get_format_pattern(format)
   check_pattern(value, argument: dynamic.string(pattern), at: path)
 }
+
+fn get_format_pattern(format: String) -> String {
+  case format {
+    "uri" -> uri_pattern
+    "uri-reference" -> uri_reference_pattern
+    "date-time" -> date_time_pattern
+    _ -> ""
+  }
+}
+
+const uri_pattern = "^[A-Za-z][A-Za-z0-9+.\\-]*:" <> uri_characters <> "$"
+
+const uri_reference_pattern = "^" <> uri_characters <> "$"
+
+const date_time_pattern =
+  "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+\\-]\\d{2}:\\d{2})$"
 
 // --- combinations ----------------------------------------------------------
 
@@ -459,7 +519,7 @@ fn check_one_of(
 ) -> List(String) {
   case count_passing(value, argument:, root:, at: path) {
     1 -> []
-    count -> [path <> ": " <> int.to_string(count) <> " schemas of oneOf match"]
+    count -> [path <> ": " <> to_string(count) <> " schemas of oneOf match"]
   }
 }
 
@@ -487,12 +547,12 @@ fn is_passing(
 
 fn get_object(value: Dynamic) -> Dict(String, Dynamic) {
   value
-  |> decode.run(decode.dict(decode.string, decode.dynamic))
-  |> result.unwrap(dict.new())
+  |> run(decode.dict(decode.string, decode.dynamic))
+  |> unwrap(new())
 }
 
 fn get_list(value: Dynamic) -> List(Dynamic) {
   value
-  |> decode.run(decode.list(decode.dynamic))
-  |> result.unwrap([])
+  |> run(decode.list(decode.dynamic))
+  |> unwrap([])
 }

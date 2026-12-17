@@ -2,21 +2,19 @@
 //// run, the files it covers, the values of its settings, and where its
 //// standard is written.
 
-import dream_quality.{set_exclude, set_include, set_severity}
-import dream_quality/rules/code.{no_nested_case}
-import dream_quality/rules/names.{no_module_prefix}
-import dream_quality/severity.{Off}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
+import fixtures/commands.{
+  NoModulePrefixOff, NoNestedCase, RulesStandards, TestedModule,
+}
 import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{create_package_with}
 import matchers/exit_code.{exit_code}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
-import matchers/run_cli_with.{run_cli_with}
+import matchers/run_cli_in.{run_cli_in}
 import matchers/sarif_value.{sarif_value}
-import snippets/all_files_rule.{tested_module}
 
 pub fn tests() -> TestSuite {
   describe("explaining a rule", [
@@ -65,13 +63,13 @@ pub fn tests() -> TestSuite {
     }),
     it("shows the value that the run's rule was given", fn() {
       // Arrange
-      let rules = [no_nested_case(max_depth: 3)]
+      let rules = [NoNestedCase(max_depth: 3)]
 
       // Act
       let result =
         ["explain", "Lint.NoNestedCase"]
         |> should
-        |> run_cli_with(rules)
+        |> run_cli_in(RulesStandards(rules:))
 
       // Assert
       result
@@ -86,17 +84,16 @@ pub fn tests() -> TestSuite {
     it("shows a rule that is off, with the files it covers and skips", fn() {
       // Arrange
       let rules = [
-        no_module_prefix()
-        |> set_severity(Off)
-        |> set_include(["src/**"])
-        |> set_exclude(["src/legacy/**", "src/gen/**"]),
+        NoModulePrefixOff(include: ["src/**"], exclude: [
+          "src/legacy/**", "src/gen/**",
+        ]),
       ]
 
       // Act
       let result =
         ["explain", "Naming.NoModulePrefix"]
         |> should
-        |> run_cli_with(rules)
+        |> run_cli_in(RulesStandards(rules:))
 
       // Assert
       result
@@ -111,13 +108,13 @@ pub fn tests() -> TestSuite {
     }),
     it("shows a rule that sees all files as a warning", fn() {
       // Arrange
-      let rules = [tested_module()]
+      let rules = [TestedModule]
 
       // Act
       let result =
         ["explain", "Team.TestedModule"]
         |> should
-        |> run_cli_with(rules)
+        |> run_cli_in(RulesStandards(rules:))
 
       // Assert
       result

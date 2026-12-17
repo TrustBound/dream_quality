@@ -4,7 +4,9 @@
 
 import dream_quality.{set_include, set_severity}
 import dream_quality/severity.{Off}
-import dream_quality/standards.{set_exclude, set_paths}
+import dream_quality/standards.{
+  set_exclude, set_paths as set_run_paths, set_root,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -19,7 +21,7 @@ import fixtures/standards_sets.{get_excluding_standards}
 import gleam/list.{map}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
-import matchers/run_cli_with_standards.{run_cli_with_standards}
+import matchers/run_terminal.{run_terminal}
 
 pub fn tests() -> TestSuite {
   describe("finding the package", [
@@ -34,9 +36,11 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root <> "/src/sub/grade.gleam", root <> "/src/kept.gleam"]
+        run
+        |> set_root(root)
+        |> set_run_paths(["src/sub/grade.gleam", "src/kept.gleam"])
         |> should
-        |> run_cli_with_standards(run)
+        |> run_terminal()
 
       // Assert
       result
@@ -55,9 +59,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        run
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(run)
+        |> run_terminal()
 
       // Assert
       result
@@ -187,13 +192,15 @@ pub fn tests() -> TestSuite {
         ])
       let run =
         create_standards_with(get_core_rules())
-        |> set_paths(["src"])
+        |> set_run_paths(["src"])
 
       // Act
       let result =
-        [root <> "/test/grade.gleam"]
+        run
+        |> set_root(root)
+        |> set_run_paths(["test/grade.gleam"])
         |> should
-        |> run_cli_with_standards(run)
+        |> run_terminal()
 
       // Assert
       result
@@ -214,7 +221,7 @@ pub fn tests() -> TestSuite {
             |> set_include(["src/dream_quality/severity.gleam"]),
           ..map(get_core_rules(), set_severity(_, Off))
         ])
-        |> set_paths([])
+        |> set_run_paths([])
         |> set_exclude([
           "fixtures/bad.gleam",
           "fixtures/cli/broken.gleam",
@@ -222,9 +229,9 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        []
+        run
         |> should
-        |> run_cli_with_standards(run)
+        |> run_terminal()
 
       // Assert
       result

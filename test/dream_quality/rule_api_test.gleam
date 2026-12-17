@@ -3,26 +3,27 @@
 
 import dream_errors.{Failed}
 import dream_quality.{
-  type LintReport, type Problem, BadExampleNotReported, DuplicateRule,
-  ExampleUnparseable, GoodExampleReported, InvalidRuleName, PlaceOutsideFile,
-  create_example, quality_error_to_dream_error, run_rules_on_file, set_examples,
-  set_name, set_severity, validate_rules,
+  BadExampleNotReported, DuplicateRule, ExampleUnparseable, GoodExampleReported,
+  InvalidRuleName, PlaceOutsideFile, create_example,
+  quality_error_to_dream_error, run_rules_on_file, set_examples, set_name,
+  set_severity, validate_rules,
 }
-import dream_quality/internal/cli/command_line.{run_with}
+import dream_quality/reporter.{create_sarif_reporter}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{Off}
-import dream_quality/standards.{add_rule, create_standards}
+import dream_quality/standards.{add_rule, create_standards, set_paths, set_root}
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/golden_files.{parse_sarif, read_golden_sarif}
-import fixtures/packages.{
-  create_directory_if_missing, create_package_with, save_file,
+import fixtures/api_samples.{get_spans, save_sample}
+import fixtures/commands.{
+  BlankStandards, RulesStandards, TeamNoNestedCase, run_in_vm,
 }
+import fixtures/golden_files.{parse_sarif, read_golden_sarif}
+import fixtures/packages.{create_package_with}
 import fixtures/rules.{bad_word_rule, line_rule, module_names_rule, span_rule}
-import glance.{type Span, Span}
-import gleam/int.{to_string}
-import gleam/list.{map}
+import fixtures/standards_runs.{run_with_reporter, run_with_terminal}
+import glance.{Span}
 import gleam/result
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 
@@ -506,7 +507,8 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let result = run_with([root], create_standards()).exit_code
+        let result =
+          run_with_terminal(create_standards() |> set_root(root)).exit_code
 
         // Assert
         result
@@ -519,7 +521,8 @@ pub fn tests() -> TestSuite {
         let root = create_package_with("api-empty-text", [])
 
         // Act
-        let result = run_with([root], create_standards()).output
+        let result =
+          run_with_terminal(create_standards() |> set_root(root)).output
 
         // Assert
         result
@@ -536,7 +539,8 @@ pub fn tests() -> TestSuite {
           |> add_rule(no_nested_case(max_depth: 1) |> set_severity(Off))
 
         // Act
-        let result = run_with(["src"], standards).exit_code
+        let result =
+          run_with_terminal(standards |> set_paths(["src"])).exit_code
 
         // Assert
         result
@@ -546,10 +550,11 @@ pub fn tests() -> TestSuite {
       }),
       it("gives the empty run as a notification in SARIF", fn() {
         // Arrange
-        let arguments = ["--reporter=sarif", "src"]
+        let standards = create_standards() |> set_paths(["src"])
 
         // Act
-        let result = run_with(arguments, create_standards()).output
+        let result =
+          run_with_reporter(standards, create_sarif_reporter()).output
 
         // Assert
         result
@@ -563,7 +568,7 @@ pub fn tests() -> TestSuite {
         let arguments = ["--help"]
 
         // Act
-        let result = run_with(arguments, create_standards()).exit_code
+        let result = run_in_vm(arguments:, standards: BlankStandards).exit_code
 
         // Assert
         result
@@ -578,7 +583,7 @@ pub fn tests() -> TestSuite {
           |> add_rule(bad_word_rule() |> set_name("") |> set_severity(Off))
 
         // Act
-        let result = run_with(["src"], standards).output
+        let result = run_with_terminal(standards |> set_paths(["src"])).output
 
         // Assert
         result
@@ -602,7 +607,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let result = run_with(["src"], standards).output
+        let result = run_with_terminal(standards |> set_paths(["src"])).output
 
         // Assert
         result
@@ -624,7 +629,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let result = run_with(["src"], standards).output
+        let result = run_with_terminal(standards |> set_paths(["src"])).output
 
         // Assert
         result
@@ -646,7 +651,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let result = run_with(["src"], standards).output
+        let result = run_with_terminal(standards |> set_paths(["src"])).output
 
         // Assert
         result
@@ -661,7 +666,7 @@ pub fn tests() -> TestSuite {
         let standards = create_standards() |> add_rule(line_rule(9))
 
         // Act
-        let result = run_with([root], standards).output
+        let result = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         result
@@ -676,12 +681,11 @@ pub fn tests() -> TestSuite {
       }),
       it("shows the why and the link of a rule that has them", fn() {
         // Arrange
-        let standards =
-          create_standards() |> add_rule(no_nested_case_of_the_team())
+        let standards = RulesStandards(rules: [TeamNoNestedCase])
 
         // Act
         let result =
-          run_with(["explain", "Lint.NoNestedCase"], standards).output
+          run_in_vm(arguments: ["explain", "Lint.NoNestedCase"], standards:).output
 
         // Assert
         result
@@ -705,7 +709,11 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_rule(no_nested_case_of_the_team())
 
         // Act
-        let result = run_with(["--reporter=sarif", root], standards).output
+        let result =
+          run_with_reporter(
+            standards |> set_root(root),
+            create_sarif_reporter(),
+          ).output
 
         // Assert
         result
@@ -716,22 +724,4 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
-}
-
-fn save_sample(source: String) -> String {
-  create_directory_if_missing("build/test-api")
-  let path = "build/test-api/" <> to_string(get_unique_integer()) <> ".gleam"
-  save_file(path, source)
-  path
-}
-
-@external(erlang, "erlang", "unique_integer")
-fn get_unique_integer() -> Int
-
-fn get_spans(report: LintReport) -> List(Span) {
-  map(report.problems, get_span)
-}
-
-fn get_span(problem: Problem) -> Span {
-  problem.span
 }

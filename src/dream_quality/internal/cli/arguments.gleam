@@ -43,7 +43,9 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
   check_parsed(add_after_separator(parsed, after))
 }
 
-const empty_parsed =
+/// The command line with no word, no flag and no path: a check of the
+/// package with the settings of the standards.
+pub const empty_parsed =
   Parsed(
     explain: False,
     names: [],

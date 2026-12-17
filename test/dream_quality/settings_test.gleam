@@ -12,16 +12,21 @@ import dream_quality.{
   NoRuleToSet, SettingBelowMinimum, get_name, set_allowed_inputs, set_exclude,
   set_include, set_input, set_int, set_name, set_severity, validate_rules,
 }
+import dream_quality/reporter.{create_sarif_reporter}
 import dream_quality/rules/code.{few_parameters, no_nested_case}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{create_expected_problem, run_rule}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
-  add_rule, get_rules, set_rule, validate_standards,
+  add_rule, get_rules, set_paths as set_run_paths, set_root, set_rule,
+  validate_standards,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/commands.{
+  Limit, LimitRule, NamedFewParameters, RulesStandards, Size,
+}
 import fixtures/expected.{nested_source}
 import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{create_package_with}
@@ -32,8 +37,9 @@ import gleam/list.{append, map}
 import matchers/exit_code.{exit_code}
 import matchers/have_problems.{have_problems}
 import matchers/output.{output}
-import matchers/run_cli_with.{run_cli_with}
-import matchers/run_cli_with_standards.{run_cli_with_standards}
+import matchers/run_cli_in.{run_cli_in}
+import matchers/run_reporter.{run_reporter}
+import matchers/run_terminal.{run_terminal}
 import matchers/sarif_value.{sarif_value}
 import snippets/all_files_rule.{tested_module}
 
@@ -79,9 +85,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with(get_core_rules())
+          |> set_root(root)
           |> should
-          |> run_cli_with(get_core_rules())
+          |> run_terminal()
 
         // Assert
         result
@@ -106,9 +113,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with([no_nested_case(max_depth: 2)])
+          |> set_root(root)
           |> should
-          |> run_cli_with([no_nested_case(max_depth: 2)])
+          |> run_terminal()
 
         // Assert
         result
@@ -178,13 +186,13 @@ pub fn tests() -> TestSuite {
       }),
       it("refuses a depth of 0 before it reads a file", fn() {
         // Arrange
-        let arguments = ["build/no-such-folder"]
 
         // Act
         let result =
-          arguments
+          create_standards_with([no_nested_case(max_depth: 0)])
+          |> set_root("build/no-such-folder")
           |> should
-          |> run_cli_with([no_nested_case(max_depth: 0)])
+          |> run_terminal()
 
         // Assert
         result
@@ -205,9 +213,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with([no_nested_case(max_depth: -1)])
+          |> set_root(root)
           |> should
-          |> run_cli_with([no_nested_case(max_depth: -1)])
+          |> run_terminal()
 
         // Assert
         result
@@ -226,9 +235,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with([few_parameters(max_unlabelled: 2)])
+          |> set_root(root)
           |> should
-          |> run_cli_with([few_parameters(max_unlabelled: 2)])
+          |> run_terminal()
 
         // Assert
         result
@@ -305,13 +315,13 @@ pub fn tests() -> TestSuite {
       }),
       it("refuses a negative most before it reads a file", fn() {
         // Arrange
-        let arguments = ["build/no-such-folder"]
 
         // Act
         let result =
-          arguments
+          create_standards_with([few_parameters(max_unlabelled: -1)])
+          |> set_root("build/no-such-folder")
           |> should
-          |> run_cli_with([few_parameters(max_unlabelled: -1)])
+          |> run_terminal()
 
         // Assert
         result
@@ -373,17 +383,13 @@ pub fn tests() -> TestSuite {
       }),
       it("shows a setting set twice once, with the value the check reads", fn() {
         // Arrange
-        let rule =
-          limit_rule()
-          |> set_int(size_setting(), 4)
-          |> set_int(limit_setting(), 2)
-          |> set_int(limit_setting(), 5)
+        let rule = LimitRule(values: [#(Size, 4), #(Limit, 2), #(Limit, 5)])
 
         // Act
         let result =
           ["explain", "Test.Limit"]
           |> should
-          |> run_cli_with([rule])
+          |> run_cli_in(RulesStandards(rules: [rule]))
 
         // Assert
         result
@@ -420,14 +426,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          ["--reporter=sarif", root]
-          |> should
-          |> run_cli_with([
+          create_standards_with([
             few_parameters(max_unlabelled: 0)
               |> set_include(["src/**"])
               |> set_exclude(["src/gen/**"]),
             tested_module(),
           ])
+          |> set_root(root)
+          |> should
+          |> run_reporter(create_sarif_reporter())
 
         // Assert
         result
@@ -444,9 +451,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          ["build/no-such-folder"]
+          create_standards_with(rules)
+          |> set_root("build/no-such-folder")
           |> should
-          |> run_cli_with(rules)
+          |> run_terminal()
 
         // Assert
         result
@@ -515,9 +523,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          ["build/no-such-folder"]
+          create_standards_with(rules)
+          |> set_root("build/no-such-folder")
           |> should
-          |> run_cli_with(rules)
+          |> run_terminal()
 
         // Assert
         result
@@ -535,9 +544,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          ["build/no-such-folder"]
+          create_standards_with(rules)
+          |> set_root("build/no-such-folder")
           |> should
-          |> run_cli_with(rules)
+          |> run_terminal()
 
         // Assert
         result
@@ -551,9 +561,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          ["build/no-such-folder"]
+          create_standards_with(rules)
+          |> set_root("build/no-such-folder")
           |> should
-          |> run_cli_with(rules)
+          |> run_terminal()
 
         // Assert
         result
@@ -582,9 +593,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          run
+          |> set_root(root)
           |> should
-          |> run_cli_with_standards(run)
+          |> run_terminal()
 
         // Assert
         result
@@ -603,9 +615,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          ["build/no-such-folder"]
+          run
+          |> set_root("build/no-such-folder")
           |> should
-          |> run_cli_with_standards(run)
+          |> run_terminal()
 
         // Assert
         result
@@ -712,9 +725,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with(rules)
+          |> set_root(root)
           |> should
-          |> run_cli_with(rules)
+          |> run_terminal()
 
         // Assert
         result
@@ -752,9 +766,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with(rules)
+          |> set_root(root)
           |> should
-          |> run_cli_with(rules)
+          |> run_terminal()
 
         // Assert
         result
@@ -785,9 +800,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with(rules)
+          |> set_root(root)
           |> should
-          |> run_cli_with(rules)
+          |> run_terminal()
 
         // Assert
         result
@@ -816,9 +832,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with(rules)
+          |> set_root(root)
           |> should
-          |> run_cli_with(rules)
+          |> run_terminal()
 
         // Assert
         result
@@ -849,9 +866,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with(rules)
+          |> set_root(root)
           |> should
-          |> run_cli_with(rules)
+          |> run_terminal()
 
         // Assert
         result
@@ -878,9 +896,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with(rules)
+          |> set_root(root)
           |> should
-          |> run_cli_with(rules)
+          |> run_terminal()
 
         // Assert
         result
@@ -898,9 +917,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          ["build/no-such-folder"]
+          create_standards_with(rules)
+          |> set_root("build/no-such-folder")
           |> should
-          |> run_cli_with(rules)
+          |> run_terminal()
 
         // Assert
         result
@@ -916,9 +936,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          ["build/no-such-folder"]
+          create_standards_with(rules)
+          |> set_root("build/no-such-folder")
           |> should
-          |> run_cli_with(rules)
+          |> run_terminal()
 
         // Assert
         result
@@ -958,9 +979,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          ["build/no-such-folder"]
+          create_standards_with(rules)
+          |> set_root("build/no-such-folder")
           |> should
-          |> run_cli_with(rules)
+          |> run_terminal()
 
         // Assert
         result
@@ -973,15 +995,17 @@ pub fn tests() -> TestSuite {
       it("keeps the author's name, description and settings in a copy", fn() {
         // Arrange
         let rules = [
-          few_parameters(max_unlabelled: 4)
-          |> set_name("Functions.ParameterCountInTests"),
+          NamedFewParameters(
+            max_unlabelled: 4,
+            name: "Functions.ParameterCountInTests",
+          ),
         ]
 
         // Act
         let result =
           ["explain", "Functions.ParameterCountInTests"]
           |> should
-          |> run_cli_with(rules)
+          |> run_cli_in(RulesStandards(rules:))
 
         // Assert
         result
@@ -1018,11 +1042,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
-          |> should
-          |> run_cli_with([
+          create_standards_with([
             no_nested_case(max_depth: 1) |> set_include(["src/keep/**"]),
           ])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
 
         // Assert
         result
@@ -1046,13 +1071,14 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
-          |> should
-          |> run_cli_with([
+          create_standards_with([
             no_nested_case(max_depth: 1)
             |> set_include(["src/keep/**"])
             |> set_exclude(["src/keep/b.gleam"]),
           ])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
 
         // Assert
         result
@@ -1077,13 +1103,14 @@ pub fn tests() -> TestSuite {
 
           // Act
           let result =
-            [root]
-            |> should
-            |> run_cli_with([
+            create_standards_with([
               no_nested_case(max_depth: 1)
               |> set_include(["src/a.gleam", "src/nope/**"])
               |> set_exclude(["src/a.gleem"]),
             ])
+            |> set_root(root)
+            |> should
+            |> run_terminal()
 
           // Assert
           result
@@ -1109,11 +1136,13 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root <> "/src/a.gleam"]
-          |> should
-          |> run_cli_with([
+          create_standards_with([
             no_nested_case(max_depth: 1) |> set_exclude(["test/**"]),
           ])
+          |> set_root(root)
+          |> set_run_paths(["src/a.gleam"])
+          |> should
+          |> run_terminal()
 
         // Assert
         result
@@ -1136,11 +1165,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
-          |> should
-          |> run_cli_with([
+          create_standards_with([
             no_nested_case(max_depth: 1) |> set_include(["sr/**"]),
           ])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
 
         // Assert
         result
@@ -1163,12 +1193,11 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with(get_core_rules())
+          |> set_rule(no_nested_case(max_depth: 1) |> set_severity(Off))
+          |> set_root(root)
           |> should
-          |> run_cli_with_standards(
-            create_standards_with(get_core_rules())
-            |> set_rule(no_nested_case(max_depth: 1) |> set_severity(Off)),
-          )
+          |> run_terminal()
 
         // Assert
         result
@@ -1212,9 +1241,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          run
+          |> set_root(root)
           |> should
-          |> run_cli_with_standards(run)
+          |> run_terminal()
 
         // Assert
         result

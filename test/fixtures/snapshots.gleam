@@ -6,8 +6,8 @@
 
 import dream_quality.{type ModuleKind, type Problem, Dev, Source, Test}
 import dream_quality/sample.{type Sample as KitSample, create_sample}
-import gleam/list
-import gleam/string
+import gleam/list.{map}
+import gleam/string.{join}
 
 /// Gleam source with the path that the run gives it.
 pub type Sample {
@@ -26,21 +26,12 @@ pub fn create_snapshot_with(
   kind kind: ModuleKind,
   lines lines: List(String),
 ) -> Sample {
-  let folder = case kind {
-    Source -> ""
-    Test -> "test/"
-    Dev -> "dev/"
-  }
-  Sample(path: folder <> name <> ".gleam", source: string.join(lines, "\n"))
+  Sample(path: get_folder(kind) <> name <> ".gleam", source: join(lines, "\n"))
 }
 
 /// The messages of the problems, in order.
 pub fn problem_messages(problems: List(Problem)) -> List(String) {
-  list.map(problems, get_message)
-}
-
-fn get_message(problem: Problem) -> String {
-  problem.message
+  map(problems, get_message)
 }
 
 /// The lines as a sample of the test kit: one module named `test`, under
@@ -58,4 +49,16 @@ pub fn create_kit_sample_with(
 ) -> KitSample {
   let snapshot = create_snapshot_with(name:, kind:, lines:)
   create_sample(path: snapshot.path, source: snapshot.source)
+}
+
+fn get_folder(kind: ModuleKind) -> String {
+  case kind {
+    Source -> ""
+    Test -> "test/"
+    Dev -> "dev/"
+  }
+}
+
+fn get_message(problem: Problem) -> String {
+  problem.message
 }

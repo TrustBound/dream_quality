@@ -1,0 +1,377 @@
+//// The command in a new BEAM, as a team runs it: `run_command` reads the
+//// arguments, prints the report and ends the program with its exit code.
+//// A function cannot go to the new BEAM, so a test names its standards
+//// with a `TestStandards` value, and the new BEAM makes them.
+
+import dream_quality.{
+  type Files, type Finding, type Rule, type Settings, AllFiles, OnModules,
+  create_rule, main, set_exclude, set_include, set_input, set_int, set_link,
+  set_name, set_severity, set_why,
+}
+import dream_quality/command.{run_command, run_standards}
+import dream_quality/reporter.{type Reporter, create_reporter}
+import dream_quality/rules/code.{
+  few_parameters, no_error_discard, no_nested_case,
+}
+import dream_quality/rules/modules.{
+  type FilePart, no_needless_qualification, order_in_file,
+}
+import dream_quality/rules/names.{no_module_prefix}
+import dream_quality/severity.{Off, Warn}
+import dream_quality/standards.{
+  type Standards, add_package, add_reporter, add_rule, create_standards,
+  set_root,
+}
+import dream_test/vm.{
+  type VmError, type VmOutcome, arguments, directory, format_error, new, run,
+  timeout_ms,
+}
+import fixtures/fix_rules.{
+  both_one_to_two, both_overlap, first_one_to_two, missing_file, no_new, no_note,
+  old_to_new, one_to_one, one_to_two, one_to_unknown, one_to_unused,
+  outside_file, price_one_to_two, rate_to_factor, text_file, touched_one_to_two,
+  twice_one, unsafe_one_to_two,
+}
+import fixtures/reporters.{create_line_reporter}
+import fixtures/rule_sets.{create_standards_with, get_core_rules}
+import fixtures/rules.{
+  every_line_rule, every_module_rule, limit_rule, limit_setting, line_rule,
+  message_rule, size_setting,
+}
+import fixtures/standards_sets.{
+  get_kitchen_sink_standards, get_warning_standards,
+}
+import fixtures/team_reporters.{
+  exceptions_standards, exit_reporter, format_count, groups_standards,
+  line_five_rule, listed_reporter, reasons_reporter,
+}
+import gleam/list.{fold, map}
+import gleam/string.{drop_end, ends_with}
+import our_standards.{get_standards}
+import shop_standards.{create_shop_standards}
+import snippets/all_files_rule.{tested_module}
+import snippets/doc/explained_rule.{no_nested_case_of_the_team}
+import snippets/doc/print_report.{print_report}
+import snippets/doc/team_reporter.{get_counted_standards}
+import snippets/one_rule
+
+/// What the command printed, and its exit code. `output` is stdout without
+/// the line break that the command adds after the report, and `errors` is
+/// stderr.
+pub type Printed {
+  Printed(exit_code: Int, output: String, errors: String)
+}
+
+/// The standards of a test in the new BEAM.
+pub type TestStandards {
+  /// The standards of `create_standards`, with no rule that checks the
+  /// code.
+  BlankStandards
+  /// The core rules of the tests.
+  CoreStandards
+  /// The standards of the snippet `team_reporter`, with the reporter
+  /// `count`.
+  CountedStandards
+  /// The standards of the snippet `one_rule`.
+  OneRuleStandards
+  /// The standards of `groups_standards`.
+  GroupsStandards
+  /// The standards of `exceptions_standards`.
+  ExceptionsStandards
+  /// The standards of `base`, then these rules and these reporters.
+  BuiltStandards(
+    base: TestStandards,
+    rules: List(TestRule),
+    reporters: List(TestReporter),
+  )
+  /// The standards of `create_standards`, with the rule package
+  /// `shop_standards`.
+  ShopPackageStandards
+  /// The standards of `create_lined_standards`.
+  LinedStandards(root: String)
+  /// The standards of the warning package, with `warn_fails`.
+  WarningStandards(warn_fails: Bool)
+  /// The standards of the kitchen-sink package.
+  KitchenSinkStandards
+  /// The standards of this repository.
+  OurStandards
+  /// These rules, with the root of the command.
+  RulesStandards(rules: List(TestRule))
+  /// These rules, with the root at `root`.
+  RootedStandards(rules: List(TestRule), root: String)
+}
+
+/// A reporter of the team in the tests, by name.
+pub type TestReporter {
+  /// The number of problems, under this name.
+  CountReporter(name: String)
+  /// The exit code of the run, as `exit`.
+  ExitReporter
+  /// Whether the run lists its exceptions, as `listed`.
+  ListedReporter
+  /// The reason of each exception, as `reasons`.
+  ReasonsReporter
+}
+
+/// A setting of the rule `Test.Limit`.
+pub type LimitSetting {
+  Size
+  Limit
+}
+
+/// A rule of the tests, by name.
+pub type TestRule {
+  NoNestedCase(max_depth: Int)
+  /// `Naming.NoModulePrefix`, off, with these files.
+  NoModulePrefixOff(include: List(String), exclude: List(String))
+  TestedModule
+  NoErrorDiscard
+  /// `Test.Line`, which reports this line.
+  LineRule(line: Int)
+  /// `Test.Line` as a warning.
+  WarnLineRule(line: Int)
+  /// `Test.Line` on line 5, as `Test.Every`.
+  LineFiveRule
+  /// `Test.Message` with this message and this why.
+  MessageRule(message: String, why: String)
+  /// `Test.Every` with the input `AllFiles`.
+  EveryModuleAllFiles
+  /// `Test.EveryLine`, which reports every line.
+  EveryLineRule
+  /// `Test.Limit`, with each of these values set in turn.
+  LimitRule(values: List(#(LimitSetting, Int)))
+  /// `Lint.NoNestedCase` of the team, with its why and its link.
+  TeamNoNestedCase
+  /// `Test.Explain`: its description, why and link hold line breaks.
+  LineBreakRule
+  /// `Functions.FewParameters` under another name.
+  NamedFewParameters(max_unlabelled: Int, name: String)
+  NoNeedlessQualification
+  OrderInFile(order: List(FilePart))
+  BothOneToTwo
+  BothOverlap
+  FirstOneToTwo
+  MissingFile
+  NoNew
+  NoNote
+  OldToNew
+  OneToOne
+  OneToTwo
+  OneToUnknown
+  OneToUnused
+  OutsideFile
+  PriceOneToTwo
+  RateToFactor
+  TextFile
+  TouchedOneToTwo
+  TwiceOne
+  UnsafeOneToTwo
+}
+
+/// Runs the command in a new BEAM over `arguments`, with `standards`, and
+/// gives what it printed. When the new BEAM gives no outcome, the exit code
+/// is -1 and the output says why.
+pub fn run_in_vm(
+  arguments command_arguments: List(String),
+  standards standards: TestStandards,
+) -> Printed {
+  new()
+  |> arguments(command_arguments)
+  |> timeout_ms(180_000)
+  |> run(main: run_test_command, input: standards)
+  |> create_printed
+}
+
+/// Runs `gleam run -m dream_quality` in a new BEAM over these arguments,
+/// and gives what it printed.
+pub fn run_main_in_vm(arguments main_arguments: List(String)) -> Printed {
+  new()
+  |> arguments(main_arguments)
+  |> run(main: run_dream_quality, input: Nil)
+  |> create_printed
+}
+
+/// Runs `gleam run -m dream_quality -- init` in a new BEAM in `folder`,
+/// with these arguments after the word `init`, and gives what it printed.
+pub fn run_init_in_vm(
+  arguments init_arguments: List(String),
+  folder folder: String,
+) -> Printed {
+  new()
+  |> arguments(["init", ..init_arguments])
+  |> directory(folder)
+  |> run(main: run_dream_quality, input: Nil)
+  |> create_printed
+}
+
+/// The main of the new BEAM for `gleam run -m dream_quality`.
+pub fn run_dream_quality(_input: Nil) -> Nil {
+  main()
+}
+
+/// Runs `run_standards` in a new BEAM with `standards`, and gives what it
+/// printed. The exit code is 0 when the new BEAM ends after it.
+pub fn run_standards_in_vm(standards: TestStandards) -> Printed {
+  new()
+  |> run(main: run_test_standards, input: standards)
+  |> create_printed
+}
+
+/// The main of the new BEAM: `run_standards` with the standards of the test.
+pub fn run_test_standards(standards: TestStandards) -> Nil {
+  let _result = run_standards(create_test_standards(standards))
+  Nil
+}
+
+/// The rule `Lint.NoNestedCase` at depth 1 over the package at `root`, and
+/// the reporter `lines`.
+pub fn create_lined_standards(root: String) -> Standards {
+  create_standards()
+  |> add_rule(no_nested_case(max_depth: 1))
+  |> add_reporter(create_line_reporter())
+  |> set_root(root)
+}
+
+/// Runs the snippet `print_report` in a new BEAM with `standards`, and
+/// gives what it printed. The exit code is 0 when the new BEAM ends after
+/// it.
+pub fn run_print_report_in_vm(standards: TestStandards) -> Printed {
+  new()
+  |> run(main: run_test_print_report, input: standards)
+  |> create_printed
+}
+
+/// The main of the new BEAM: the snippet `print_report` with the standards
+/// of the test.
+pub fn run_test_print_report(standards: TestStandards) -> Nil {
+  let _exit_code = print_report(create_test_standards(standards))
+  Nil
+}
+
+/// The standards of the test, made in this BEAM.
+pub fn create_standards_of(standards: TestStandards) -> Standards {
+  create_test_standards(standards)
+}
+
+/// The main of the new BEAM: the command with the standards of the test.
+pub fn run_test_command(standards: TestStandards) -> Nil {
+  run_command(create_test_standards(standards))
+}
+
+fn create_printed(ran: Result(VmOutcome, VmError)) -> Printed {
+  case ran {
+    Ok(outcome) ->
+      Printed(
+        exit_code: outcome.exit_code,
+        output: drop_line_end(outcome.stdout),
+        errors: outcome.stderr,
+      )
+    Error(error) ->
+      Printed(exit_code: -1, output: format_error(error), errors: "")
+  }
+}
+
+fn create_test_standards(standards: TestStandards) -> Standards {
+  case standards {
+    BlankStandards -> create_standards()
+    CoreStandards -> create_standards_with(get_core_rules())
+    CountedStandards -> get_counted_standards()
+    OneRuleStandards -> one_rule.get_standards()
+    GroupsStandards -> groups_standards()
+    ExceptionsStandards -> exceptions_standards()
+    BuiltStandards(base:, rules:, reporters:) ->
+      map(rules, create_test_rule)
+      |> fold(create_test_standards(base), add_rule)
+      |> fold(map(reporters, create_test_reporter), _, add_reporter)
+    ShopPackageStandards ->
+      create_standards() |> add_package(create_shop_standards())
+    LinedStandards(root:) -> create_lined_standards(root)
+    WarningStandards(warn_fails:) -> get_warning_standards(warn_fails)
+    KitchenSinkStandards -> get_kitchen_sink_standards()
+    OurStandards -> get_standards()
+    RulesStandards(rules:) ->
+      create_standards_with(map(rules, create_test_rule))
+    RootedStandards(rules:, root:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+  }
+}
+
+fn create_test_rule(rule: TestRule) -> Rule {
+  case rule {
+    NoNestedCase(max_depth:) -> no_nested_case(max_depth:)
+    NoModulePrefixOff(include:, exclude:) ->
+      no_module_prefix()
+      |> set_severity(Off)
+      |> set_include(include)
+      |> set_exclude(exclude)
+    TestedModule -> tested_module()
+    NoErrorDiscard -> no_error_discard()
+    LineRule(line:) -> line_rule(line)
+    WarnLineRule(line:) -> line_rule(line) |> set_severity(Warn)
+    LineFiveRule -> line_five_rule()
+    MessageRule(message:, why:) -> message_rule(message) |> set_why(why)
+    EveryModuleAllFiles -> every_module_rule() |> set_input(AllFiles)
+    EveryLineRule -> every_line_rule()
+    LimitRule(values:) -> fold(values, limit_rule(), set_limit_value)
+    TeamNoNestedCase -> no_nested_case_of_the_team()
+    LineBreakRule ->
+      create_rule(
+        name: "Test.Explain",
+        description: "Checks\nthings.",
+        check: OnModules(check_nothing),
+      )
+      |> set_why("One\r\ntwo.")
+      |> set_link("https://example.com/a\nb")
+    NamedFewParameters(max_unlabelled:, name:) ->
+      few_parameters(max_unlabelled:) |> set_name(name)
+    NoNeedlessQualification -> no_needless_qualification()
+    OrderInFile(order:) -> order_in_file(order:)
+    BothOneToTwo -> both_one_to_two()
+    BothOverlap -> both_overlap()
+    FirstOneToTwo -> first_one_to_two()
+    MissingFile -> missing_file()
+    NoNew -> no_new()
+    NoNote -> no_note()
+    OldToNew -> old_to_new()
+    OneToOne -> one_to_one()
+    OneToTwo -> one_to_two()
+    OneToUnknown -> one_to_unknown()
+    OneToUnused -> one_to_unused()
+    OutsideFile -> outside_file()
+    PriceOneToTwo -> price_one_to_two()
+    RateToFactor -> rate_to_factor()
+    TextFile -> text_file()
+    TouchedOneToTwo -> touched_one_to_two()
+    TwiceOne -> twice_one()
+    UnsafeOneToTwo -> unsafe_one_to_two()
+  }
+}
+
+fn check_nothing(_files: Files, _settings: Settings) -> List(Finding) {
+  []
+}
+
+fn create_test_reporter(reporter: TestReporter) -> Reporter {
+  case reporter {
+    CountReporter(name:) -> create_reporter(name:, format: format_count)
+    ExitReporter -> exit_reporter()
+    ListedReporter -> listed_reporter()
+    ReasonsReporter -> reasons_reporter()
+  }
+}
+
+fn set_limit_value(rule: Rule, value: #(LimitSetting, Int)) -> Rule {
+  case value {
+    #(Size, size) -> set_int(rule, size_setting(), size)
+    #(Limit, limit) -> set_int(rule, limit_setting(), limit)
+  }
+}
+
+/// The command prints a line break after a report that is not empty.
+fn drop_line_end(stdout: String) -> String {
+  case ends_with(stdout, "\n") {
+    True -> drop_end(stdout, 1)
+    False -> stdout
+  }
+}

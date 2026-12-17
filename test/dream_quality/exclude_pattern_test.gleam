@@ -3,6 +3,7 @@
 //// A pattern that matches no file of the package is reported, so a test of
 //// a pattern that does not match sees that diagnostic beside the problem.
 
+import dream_quality/standards.{set_root}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
@@ -12,7 +13,7 @@ import fixtures/expected.{
 import fixtures/packages.{create_package_with}
 import fixtures/standards_sets.{get_excluding_standards}
 import matchers/output.{output}
-import matchers/run_cli_with_standards.{run_cli_with_standards}
+import matchers/run_terminal.{run_terminal}
 
 /// A clean file that no exclude pattern of these tests matches, so each run
 /// checks a file.
@@ -30,9 +31,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/grade.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["src/grade.gleam"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -47,9 +49,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/other.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["src/other.gleam"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -67,11 +70,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/grade.gleam/more"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(
-          get_excluding_standards(["src/grade.gleam/more"]),
-        )
+        |> run_terminal()
 
       // Assert
       result
@@ -89,9 +91,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src//grade.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["src//grade.gleam"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -111,11 +114,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/pool/grade.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(
-          get_excluding_standards(["src/pool/grade.gleam"]),
-        )
+        |> run_terminal()
 
       // Assert
       result
@@ -136,9 +138,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/*.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["src/*.gleam"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -153,9 +156,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/*.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["src/*.gleam"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -176,11 +180,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/*/grade.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(
-          get_excluding_standards(["src/*/grade.gleam"]),
-        )
+        |> run_terminal()
 
       // Assert
       result
@@ -195,9 +198,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/rade*"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["src/rade*"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -215,9 +219,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/*.gle"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["src/*.gle"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -238,9 +243,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/g*d*.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["src/g*d*.gleam"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -258,9 +264,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/*r*d*.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["src/*r*d*.gleam"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -275,9 +282,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/g*z*.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["src/g*z*.gleam"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -295,9 +303,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/*d*r*.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["src/*d*r*.gleam"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -315,11 +324,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/grad*ade.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(
-          get_excluding_standards(["src/grad*ade.gleam"]),
-        )
+        |> run_terminal()
 
       // Assert
       result
@@ -340,9 +348,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/**"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["src/**"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -357,9 +366,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["test/**"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["test/**"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -380,9 +390,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["**/grade.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["**/grade.gleam"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -400,11 +411,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["**/src/grade.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(
-          get_excluding_standards(["**/src/grade.gleam"]),
-        )
+        |> run_terminal()
 
       // Assert
       result
@@ -419,9 +429,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["**"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(get_excluding_standards(["**"]))
+        |> run_terminal()
 
       // Assert
       result
@@ -441,11 +452,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/**/grade.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(
-          get_excluding_standards(["src/**/grade.gleam"]),
-        )
+        |> run_terminal()
 
       // Assert
       result
@@ -460,11 +470,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let result =
-        [root]
+        get_excluding_standards(["src/**/sub/grade.gleam"])
+        |> set_root(root)
         |> should
-        |> run_cli_with_standards(
-          get_excluding_standards(["src/**/sub/grade.gleam"]),
-        )
+        |> run_terminal()
 
       // Assert
       result
@@ -486,13 +495,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          get_excluding_standards([
+            "**/**/**/**/**/**/**/**/**/**/**/**/x.gleam",
+          ])
+          |> set_root(root)
           |> should
-          |> run_cli_with_standards(
-            get_excluding_standards([
-              "**/**/**/**/**/**/**/**/**/**/**/**/x.gleam",
-            ]),
-          )
+          |> run_terminal()
 
         // Assert
         result

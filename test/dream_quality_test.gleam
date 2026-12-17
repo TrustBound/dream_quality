@@ -2,6 +2,7 @@
 //// the coverage gate that fails the run below 100% line coverage of src.
 
 import dream_quality/cli_test
+import dream_quality/command_test
 import dream_quality/discovery_test
 import dream_quality/doc_examples_test
 import dream_quality/doc_output_test
@@ -13,7 +14,9 @@ import dream_quality/fix_command_test
 import dream_quality/init_test
 import dream_quality/input_test
 import dream_quality/position_test
+import dream_quality/reporter_test
 import dream_quality/reporters_test
+import dream_quality/result_test
 import dream_quality/root_test
 import dream_quality/rule_api_test
 import dream_quality/rule_examples_test
@@ -32,6 +35,7 @@ import dream_quality/sample_test
 import dream_quality/sarif_test
 import dream_quality/settings_test
 import dream_quality/snippets_test
+import dream_quality/standards_test
 import dream_quality/text_rule_test
 import dream_test/coverage.{
   exclude_with_reason, json_path, minimum_percent, show_missing,
@@ -46,6 +50,7 @@ import team/long_function_name_test
 pub fn main() {
   runner.new([
     cli_test.tests(),
+    command_test.tests(),
     rule_examples_test.tests(),
     rule_fixes_test.tests(),
     tests_test.tests(),
@@ -73,10 +78,13 @@ pub fn main() {
     long_function_name_test.tests(),
     sample_test.tests(),
     sarif_test.tests(),
+    reporter_test.tests(),
+    result_test.tests(),
     reporters_test.tests(),
     root_test.tests(),
     settings_test.tests(),
     snippets_test.tests(),
+    standards_test.tests(),
     text_rule_test.tests(),
   ])
   |> default_timeout_ms(60_000)

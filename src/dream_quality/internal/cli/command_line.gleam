@@ -17,7 +17,7 @@ import dream_quality.{
   Problem, UncheckedFile, get_exclude, get_include, get_input, get_package_rules,
   get_severity, get_text_paths, run_rules_on_package, set_severity,
 }
-import dream_quality/internal/cli/arguments.{type Parsed}
+import dream_quality/internal/cli/arguments.{type Parsed, empty_parsed}
 import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
 import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
@@ -27,13 +27,13 @@ import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files
 import dream_quality/internal/fix/runner.{type FixFlags, FixFlags, run_fixes}
-import dream_quality/internal/report/agent.{format_agent}
 import dream_quality/internal/report/explain.{format_rule, format_unknown_rule}
 import dream_quality/internal/report/rule_changes.{get_rule_changes}
-import dream_quality/internal/report/sarif.{format_sarif}
-import dream_quality/internal/report/terminal.{format_terminal}
 import dream_quality/internal/report/usage.{format_usage}
-import dream_quality/reporter.{type Reporter, create_reporter, format_result}
+import dream_quality/reporter.{
+  type Reporter, create_agent_reporter, create_sarif_reporter,
+  create_terminal_reporter, format_result,
+}
 import dream_quality/result.{
   type Diagnostic, type RuleResult, type RunResult, Diagnostic, RuleResult,
   create_run_result, get_exit_code, set_exceptions, set_exceptions_listed,
@@ -99,6 +99,11 @@ type PackageRun {
   )
 }
 
+/// A run that can start: its package, and the paths of the command line.
+type Prepared {
+  Prepared(run: PackageRun, targets: List(String))
+}
+
 /// The files of a run, and what the run found on the way to them.
 type RunFiles {
   RunFiles(
@@ -137,7 +142,7 @@ const empty_lint = LintRun(problems: [], exceptions: [], diagnostics: [])
 pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
   case arguments.parse_arguments(arguments) {
     Error(problem) ->
-      stop_run(
+      stop_command(
         create_plain_request(get_requested_reporter(arguments, standards)),
         standards,
         [
@@ -148,6 +153,14 @@ pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
       )
     Ok(parsed) -> run_parsed(parsed, standards)
   }
+}
+
+/// Runs the rules with the settings of `standards` on the same path as the
+/// command line with no argument, and returns the result. It prints nothing
+/// and writes no file.
+pub fn run_standards(standards: Standards) -> RunResult {
+  let #(_request, prepared) = prepare_run(empty_parsed, standards)
+  run_prepared(prepared)
 }
 
 /// A request for the reporter alone, for a run that stops before it reads
@@ -176,7 +189,7 @@ fn get_requested_reporter(
   |> filter_map(get_reporter_value)
   |> filter_map(find_reporter(_, standards))
   |> list.first
-  |> unwrap(get_terminal_reporter())
+  |> unwrap(create_terminal_reporter())
 }
 
 fn get_reporter_value(argument: String) -> Result(String, Nil) {
@@ -191,23 +204,11 @@ fn get_reporter_value(argument: String) -> Result(String, Nil) {
 /// says so before it starts.
 fn get_known_reporters(standards: Standards) -> List(Reporter) {
   [
-    get_terminal_reporter(),
-    get_agent_reporter(),
-    get_sarif_reporter(),
+    create_terminal_reporter(),
+    create_agent_reporter(),
+    create_sarif_reporter(),
     ..standards.get_reporters(standards)
   ]
-}
-
-fn get_terminal_reporter() -> Reporter {
-  create_reporter(name: "terminal", format: format_terminal)
-}
-
-fn get_agent_reporter() -> Reporter {
-  create_reporter(name: "agent", format: format_agent)
-}
-
-fn get_sarif_reporter() -> Reporter {
-  create_reporter(name: "sarif", format: format_sarif)
 }
 
 fn find_reporter(name: String, standards: Standards) -> Result(Reporter, Nil) {
@@ -238,7 +239,7 @@ fn run_explain(names: List(String), standards: Standards) -> CliOutcome {
   case find(rules, has_name(_, name)) {
     Ok(rule) -> CliOutcome(exit_code: 0, output: format_rule(rule))
     Error(Nil) ->
-      stop_run(create_plain_request(get_terminal_reporter()), standards, [
+      stop_command(create_plain_request(create_terminal_reporter()), standards, [
         create_message_diagnostic(format_unknown_rule(name, rules)),
       ])
   }
@@ -248,9 +249,30 @@ fn has_name(rule: Rule, name: String) -> Bool {
   dream_quality.get_name(rule) == name
 }
 
-/// The rules, the reporters and the rule of `--only` must be valid before
-/// any file is read, and a rule must be on.
+/// Runs `fix`, or the check and its reporter, when the run can start.
+/// Else the reporter says why it stopped.
 fn run_checked(parsed: Parsed, standards: Standards) -> CliOutcome {
+  let #(request, prepared) = prepare_run(parsed, standards)
+  case prepared, request.fix {
+    Ok(ready), Some(flags) -> run_fix(ready.run, ready.targets, flags)
+    _, _ -> finish_run(run_prepared(prepared), request)
+  }
+}
+
+/// The check of a run that can start, or the result of a run that stopped.
+fn run_prepared(prepared: Result(Prepared, RunResult)) -> RunResult {
+  case prepared {
+    Ok(ready) -> run_check(ready.run, ready.targets)
+    Error(stopped) -> stopped
+  }
+}
+
+/// The rules, the reporters and the rule of `--only` must be valid before
+/// any file is read, and a rule must be on. Then the run finds its package.
+fn prepare_run(
+  parsed: Parsed,
+  standards: Standards,
+) -> #(Request, Result(Prepared, RunResult)) {
   let rules = standards.get_rules(standards)
   let #(chosen, output_problems) = resolve_output(parsed, standards)
   let request =
@@ -269,12 +291,15 @@ fn run_checked(parsed: Parsed, standards: Standards) -> CliOutcome {
       output_problems,
       get_only_problems(parsed.only, rules),
     ])
-  choose_run(
-    problems,
-    has_checking_rule: any(rules, is_checking_rule),
-    request:,
-    standards:,
-    paths: parsed.paths,
+  #(
+    request,
+    choose_run(
+      problems,
+      has_checking_rule: any(rules, is_checking_rule),
+      request:,
+      standards:,
+      paths: parsed.paths,
+    ),
   )
 }
 
@@ -286,11 +311,12 @@ fn choose_run(
   request request: Request,
   standards standards: Standards,
   paths paths: List(String),
-) -> CliOutcome {
+) -> Result(Prepared, RunResult) {
   case problems, has_checking_rule {
     [], True -> run_discovered(request, standards, paths)
-    [], False -> stop_run(request, standards, [diagnostics.no_rule_diagnostic])
-    _, _ -> stop_run(request, standards, problems)
+    [], False ->
+      Error(stop_run(request, standards, [diagnostics.no_rule_diagnostic]))
+    _, _ -> Error(stop_run(request, standards, problems))
   }
 }
 
@@ -323,7 +349,7 @@ fn resolve_output(
 ) -> #(Reporter, List(Diagnostic)) {
   case parsed.reporters {
     [name] -> resolve_reporter(name, standards)
-    _ -> #(get_terminal_reporter(), [])
+    _ -> #(create_terminal_reporter(), [])
   }
 }
 
@@ -333,7 +359,7 @@ fn resolve_reporter(
 ) -> #(Reporter, List(Diagnostic)) {
   case find_reporter(name, standards) {
     Ok(found) -> #(found, [])
-    Error(Nil) -> #(get_terminal_reporter(), [
+    Error(Nil) -> #(create_terminal_reporter(), [
       create_message_diagnostic(
         "unknown reporter: "
         <> name
@@ -451,13 +477,22 @@ fn stop_run(
   request request: Request,
   standards standards: Standards,
   diagnostics diagnostics: List(Diagnostic),
-) -> CliOutcome {
+) -> RunResult {
   create_result(
     request:,
     standards:,
     rules: [],
     lint: LintRun(..empty_lint, diagnostics:),
   )
+}
+
+/// The output of a run that stops before it reads a file.
+fn stop_command(
+  request request: Request,
+  standards standards: Standards,
+  diagnostics diagnostics: List(Diagnostic),
+) -> CliOutcome {
+  stop_run(request:, standards:, diagnostics:)
   |> finish_run(request)
 }
 
@@ -553,7 +588,7 @@ fn run_discovered(
   request request: Request,
   standards standards: Standards,
   paths paths: List(String),
-) -> CliOutcome {
+) -> Result(Prepared, RunResult) {
   let folder = get_canonical_path(standards.get_root(standards))
   let paths =
     list.map(paths, join_to_folder(folder, _)) |> list.map(get_canonical_path)
@@ -564,9 +599,12 @@ fn run_discovered(
     |> map_error(diagnostics.format_discovery_error)
   }
   case found {
-    Error(diagnostic) -> stop_run(request, standards, [diagnostic])
+    Error(diagnostic) -> Error(stop_run(request, standards, [diagnostic]))
     Ok(root) ->
-      run_package(PackageRun(root:, standards:, rules:, request:), paths)
+      Ok(Prepared(
+        run: PackageRun(root:, standards:, rules:, request:),
+        targets: paths,
+      ))
   }
 }
 
@@ -619,23 +657,6 @@ fn turn_off_other(rule: Rule, run_names: List(String)) -> Rule {
   case list.contains(run_names, dream_quality.get_name(rule)) {
     True -> rule
     False -> set_severity(rule, Off)
-  }
-}
-
-/// Resolves the target paths, reads every file of the run, then runs the
-/// rules. Command line paths replace the paths of the standards; with
-/// neither, the package root is the target. The files that the targets
-/// expand to report problems. When a rule with the input `AllFiles` is on,
-/// the rest of the package is read too, so that the rule sees every module;
-/// those files report nothing. Every path pattern must match a file of the
-/// package.
-fn run_package(
-  run run: PackageRun,
-  targets targets: List(String),
-) -> CliOutcome {
-  case run.request.fix {
-    Some(flags) -> run_fix(run, targets, flags)
-    None -> run_check(run, targets)
   }
 }
 
@@ -708,7 +729,14 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
   RunFiles(files:, expansion:, walked:, texts:, package_files:, checked:)
 }
 
-fn run_check(run: PackageRun, targets: List(String)) -> CliOutcome {
+/// Resolves the target paths, reads every file of the run, then runs the
+/// rules. Command line paths replace the paths of the standards; with
+/// neither, the package root is the target. The files that the targets
+/// expand to report problems. When a rule with the input `AllFiles` is on,
+/// the rest of the package is read too, so that the rule sees every module;
+/// those files report nothing. Every path pattern must match a file of the
+/// package.
+fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   let RunFiles(files:, expansion:, walked:, texts:, package_files:, checked:) =
     get_run_files(run, targets)
   let outcome = run_rules_on_package(files, run.rules)
@@ -734,7 +762,6 @@ fn run_check(run: PackageRun, targets: List(String)) -> CliOutcome {
       ]),
     ),
   )
-  |> finish_run(run.request)
 }
 
 /// The rule of a rule run, with its files and its time.

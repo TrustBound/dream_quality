@@ -77,7 +77,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exceptions, and no rule that checks the code. `add_rule`,
   `set_rule`, `set_paths`, `set_exclude` and `set_warn_fails` change it.
 - `dream_quality/command`: `run_command(standards)` is the whole command
-  for the module of a package in `dev/`.
+  for the module of a package in `dev/`. `run_standards(standards)` runs
+  the same check in a program and gives the `RunResult`. It prints nothing
+  and does not end the program.
 - `validate_rules`: two rules with the same name, a name that does not
   have the form `Department.Name`, a setting below its least value, a
   input that the rule does not allow, a link that is not a URI of RFC
@@ -147,6 +149,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `RunResult`, made by `create_reporter`. `standards.add_reporter` adds a
   reporter of the team. A name holds only letters, digits, `_` and `-`,
   and `terminal`, `agent` and `sarif` belong to the tool.
+  `create_terminal_reporter`, `create_agent_reporter` and
+  `create_sarif_reporter` give the three reporters of the tool, so that a
+  program can give the result of `run_standards` to `format_result` and get
+  the text that the command prints.
 - The command line: three reporters. The `terminal`
   reporter puts the problems in groups by rule, with the why of each rule
   one time. The `agent` reporter is short, with the line of code of each

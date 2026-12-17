@@ -2,10 +2,11 @@
 
 import dream_errors.{Failed, Unavailable}
 import dream_quality.{
-  type FileOutcome, type Problem, type Rule, type SourceFile, FileUnreadable,
-  SourceFile, SourceUnparseable, quality_error_to_dream_error, run_rules_on_file,
-  run_rules_on_sources,
+  FileUnreadable, SourceUnparseable, quality_error_to_dream_error,
+  run_rules_on_file,
 }
+import fixtures/source_runs.{create_one_source, get_source_problems}
+
 import dream_quality/rules/code.{no_nested_case}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -17,7 +18,6 @@ import fixtures/golden.{
 import fixtures/rule_sets.{get_core_rules}
 import fixtures/rules.{always_offending_rule}
 import glance.{UnexpectedEndOfInput}
-import gleam/list.{flat_map}
 import matchers/problem_rules.{problem_rules}
 import simplifile.{Enoent}
 
@@ -184,22 +184,4 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected only the inline rule to offend")
     }),
   ])
-}
-
-fn create_one_source(source: String) -> SourceFile {
-  SourceFile(path: "test.gleam", source:, skipped_rules: [])
-}
-
-/// The problems of each file that was read and parsed.
-fn get_source_problems(
-  files: List(SourceFile),
-  rules: List(Rule),
-) -> List(Problem) {
-  run_rules_on_sources(files, rules)
-  |> flat_map(get_outcome_problems)
-}
-
-fn get_outcome_problems(outcome: FileOutcome) -> List(Problem) {
-  let assert Ok(report) = outcome.report
-  report.problems
 }

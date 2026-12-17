@@ -3,9 +3,12 @@
 //// and every builder makes its own directory under build/, so tests running
 //// in parallel never share a file.
 
-import gleam/list
-import gleam/string
-import simplifile
+import gleam/list.{length, take}
+import gleam/string.{join, repeat, split}
+import simplifile.{
+  create_directory_all, create_symlink, delete_all, describe_error,
+  set_permissions_octal, write,
+}
 
 /// The process's current directory, from the Erlang file module: the tests
 /// run from the repo root, so an absolute target can be built from it.
@@ -19,33 +22,33 @@ pub const fixture_root = "build/test-config"
 /// that already exist. Tests run in parallel and in any order, so a test
 /// can run first in a new clone, before any other test made its parent.
 pub fn create_directory_if_missing(path: String) -> Nil {
-  case simplifile.create_directory_all(path) {
+  case create_directory_all(path) {
     Ok(Nil) -> Nil
-    Error(cause) -> panic as { simplifile.describe_error(cause) }
+    Error(cause) -> panic as { describe_error(cause) }
   }
 }
 
 /// Writes a file, failing the test when the write does not land.
 pub fn save_file(path: String, content: String) -> Nil {
-  let assert Ok(Nil) = simplifile.write(path, content)
+  let assert Ok(Nil) = write(path, content)
   Nil
 }
 
 /// Removes the paths, tolerating ones that do not exist.
 pub fn remove_paths(paths: List(String)) -> Nil {
-  let assert Ok(Nil) = simplifile.delete_all(paths)
+  let assert Ok(Nil) = delete_all(paths)
   Nil
 }
 
 /// Locks a directory: every stat and read inside it fails.
 pub fn set_no_permissions(path: String) -> Nil {
-  let assert Ok(Nil) = simplifile.set_permissions_octal(path, 0o000)
+  let assert Ok(Nil) = set_permissions_octal(path, 0o000)
   Nil
 }
 
 /// Unlocks a directory again.
 pub fn set_full_permissions(path: String) -> Nil {
-  let assert Ok(Nil) = simplifile.set_permissions_octal(path, 0o755)
+  let assert Ok(Nil) = set_permissions_octal(path, 0o755)
   Nil
 }
 
@@ -204,10 +207,7 @@ pub fn create_locked_tree() -> String {
   create_directory_if_missing(dir <> "/locked")
   save_file(dir <> "/locked/inner.gleam", "pub fn inner() -> Int {\n  1\n}\n")
   let assert Ok(Nil) =
-    simplifile.create_symlink(
-      to: "locked/inner.gleam",
-      from: dir <> "/deeplink.gleam",
-    )
+    create_symlink(to: "locked/inner.gleam", from: dir <> "/deeplink.gleam")
   set_no_permissions(dir <> "/locked")
   dir
 }
@@ -239,15 +239,13 @@ pub fn create_pkgmix() -> String {
       <> "  }\n"
       <> "}\n",
   )
-  let assert Ok(Nil) =
-    simplifile.set_permissions_octal(dir <> "/locked444", 0o444)
+  let assert Ok(Nil) = set_permissions_octal(dir <> "/locked444", 0o444)
   dir
 }
 
 /// Restores and removes the pkgmix tree.
 pub fn remove_pkgmix() -> Nil {
-  let assert Ok(Nil) =
-    simplifile.set_permissions_octal("build/pkgmix/locked444", 0o755)
+  let assert Ok(Nil) = set_permissions_octal("build/pkgmix/locked444", 0o755)
   remove_paths(["build/pkgmix"])
   Nil
 }
@@ -269,8 +267,7 @@ pub fn create_cycle() -> String {
       <> "  }\n"
       <> "}\n",
   )
-  let assert Ok(Nil) =
-    simplifile.create_symlink(to: "..", from: dir <> "/dir/loop")
+  let assert Ok(Nil) = create_symlink(to: "..", from: dir <> "/dir/loop")
   dir
 }
 
@@ -289,10 +286,7 @@ pub fn create_expand_target(name: String) -> String {
   create_directory_if_missing(locked)
   save_file(locked <> "/inner.gleam", "pub fn inner() -> Int {\n  1\n}\n")
   let assert Ok(Nil) =
-    simplifile.create_symlink(
-      to: "locked-expand-" <> name <> "/inner.gleam",
-      from: link,
-    )
+    create_symlink(to: "locked-expand-" <> name <> "/inner.gleam", from: link)
   set_no_permissions(locked)
   link
 }
@@ -311,7 +305,7 @@ pub fn remove_expand_target(name: String) -> Nil {
 /// fails with too-long-name, while the ancestor stats for discovery stay
 /// short and succeed.
 pub fn create_long_name_target() -> String {
-  let target = "build/long/" <> string.repeat("a", 300)
+  let target = "build/long/" <> repeat("a", 300)
   create_empty_directory("build/long")
   target
 }
@@ -340,9 +334,7 @@ fn save_files(root: String, files: List(#(String, String))) -> Nil {
     [] -> Nil
     [#(path, content), ..rest] -> {
       let assert Ok(Nil) =
-        simplifile.create_directory_all(get_parent_directory(
-          root <> "/" <> path,
-        ))
+        create_directory_all(get_parent_directory(root <> "/" <> path))
       save_file(root <> "/" <> path, content)
       save_files(root, rest)
     }
@@ -350,8 +342,8 @@ fn save_files(root: String, files: List(#(String, String))) -> Nil {
 }
 
 fn get_parent_directory(path: String) -> String {
-  let segments = string.split(path, "/")
-  string.join(list.take(segments, list.length(segments) - 1), "/")
+  let segments = split(path, "/")
+  join(take(segments, length(segments) - 1), "/")
 }
 
 /// A module whose only problem is a recovered Error(_) discard on line 3.

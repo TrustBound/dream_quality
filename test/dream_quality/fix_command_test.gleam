@@ -2,29 +2,25 @@
 //// writes them only when each proof passes. Each test builds a small
 //// package with no dependency, so the command can build it.
 
-import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/rules/modules.{
-  Imports, PrivateFunctions, PublicFunctions, Types, no_needless_qualification,
-  order_in_file,
+  Imports, PrivateFunctions, PublicFunctions, Types,
 }
-import dream_quality/standards.{set_root}
 import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
+import fixtures/commands.{
+  BothOneToTwo, BothOverlap, FirstOneToTwo, MissingFile, NoNeedlessQualification,
+  NoNew, NoNote, OldToNew, OneToOne, OneToTwo, OneToUnknown, OneToUnused,
+  OrderInFile, OutsideFile, PriceOneToTwo, RateToFactor, RootedStandards,
+  RulesStandards, TextFile, TouchedOneToTwo, TwiceOne, UnsafeOneToTwo, run_in_vm,
+}
 import fixtures/fix_packages.{
   commit_package, create_fix_package, create_linked_package,
   create_outside_package,
 }
-import fixtures/fix_rules.{
-  both_one_to_two, both_overlap, first_one_to_two, missing_file, no_new, no_note,
-  old_to_new, one_to_one, one_to_two, one_to_unknown, one_to_unused,
-  outside_file, price_one_to_two, rate_to_factor, text_file, touched_one_to_two,
-  twice_one, unsafe_one_to_two,
-}
 import fixtures/packages.{
   get_current_directory, save_file, set_full_permissions, set_no_permissions,
 }
-import fixtures/rule_sets.{create_standards_with}
 import gleam/string.{contains, starts_with}
 import simplifile.{read, set_permissions_octal}
 
@@ -36,12 +32,10 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "none", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let outcome = run_with(["fix"], standards)
+      let outcome = run_in_vm(arguments: ["fix"], standards:)
 
       // Assert
       outcome.output
@@ -61,12 +55,10 @@ pub fn tests() -> TestSuite {
           #("build/packages/note.txt", "The downloaded packages."),
         ])
       commit_package(root)
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let _ = run_with(["fix"], standards)
+      let _ = run_in_vm(arguments: ["fix"], standards:)
 
       // Assert
       read(root <> "/src/shop.gleam")
@@ -91,12 +83,10 @@ pub fn tests() -> TestSuite {
           ),
         ])
       commit_package(root)
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let outcome = run_with(["fix"], standards)
+      let outcome = run_in_vm(arguments: ["fix"], standards:)
 
       // Assert
       Ok(outcome.output <> "\n")
@@ -114,12 +104,10 @@ pub fn tests() -> TestSuite {
           ),
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let _ = run_with(["fix", "--allow-uncommitted"], standards)
+      let _ = run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       read(root <> "/src/shop.gleam")
@@ -141,19 +129,21 @@ pub fn tests() -> TestSuite {
         ])
       commit_package(root)
       let standards =
-        create_standards_with([
-          order_in_file(order: [
-            Imports,
-            Types,
-            PublicFunctions,
-            PrivateFunctions,
-          ]),
-          no_needless_qualification(),
-        ])
-        |> set_root(root)
+        RootedStandards(
+          rules: [
+            OrderInFile(order: [
+              Imports,
+              Types,
+              PublicFunctions,
+              PrivateFunctions,
+            ]),
+            NoNeedlessQualification,
+          ],
+          root:,
+        )
 
       // Act
-      let _ = run_with(["fix"], standards)
+      let _ = run_in_vm(arguments: ["fix"], standards:)
 
       // Assert
       read(root <> "/src/shop.gleam")
@@ -172,12 +162,10 @@ pub fn tests() -> TestSuite {
           #("src/shop.gleam", source),
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let _ = run_with(["fix", "--show"], standards)
+      let _ = run_in_vm(arguments: ["fix", "--show"], standards:)
 
       // Assert
       read(root <> "/src/shop.gleam")
@@ -191,12 +179,11 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "show-output", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
-      let outcome = run_with(["fix", "--show", "--unsafe"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--show", "--unsafe"], standards:)
 
       // Assert
       outcome.output
@@ -220,12 +207,10 @@ pub fn tests() -> TestSuite {
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
         ])
       commit_package(root)
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let _ = run_with(["fix", "src/shop.gleam"], standards)
+      let _ = run_in_vm(arguments: ["fix", "src/shop.gleam"], standards:)
 
       // Assert
       read(root <> "/src/shop/other.gleam")
@@ -245,11 +230,13 @@ pub fn tests() -> TestSuite {
         ])
       commit_package(root)
       let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(get_current_directory() <> "/" <> root)
+        RootedStandards(
+          rules: [NoNeedlessQualification],
+          root: get_current_directory() <> "/" <> root,
+        )
 
       // Act
-      let _ = run_with(["fix"], standards)
+      let _ = run_in_vm(arguments: ["fix"], standards:)
 
       // Assert
       read(root <> "/src/shop.gleam")
@@ -261,12 +248,10 @@ pub fn tests() -> TestSuite {
     }),
     it("checks the folder of the command when the root is that folder", fn() {
       // Arrange
-      let standards =
-        create_standards_with([no_new()])
-        |> set_root(".")
+      let standards = RootedStandards(rules: [NoNew], root: ".")
 
       // Act
-      let outcome = run_with(["fix"], standards)
+      let outcome = run_in_vm(arguments: ["fix"], standards:)
 
       // Assert
       outcome.output
@@ -286,12 +271,10 @@ pub fn tests() -> TestSuite {
         root <> "/src/shop.gleam",
         "import shop/price\n\npub fn get_total() -> Int {\n  price.get_price()\n}\n",
       )
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let outcome = run_with(["fix"], standards)
+      let outcome = run_in_vm(arguments: ["fix"], standards:)
 
       // Assert
       outcome.output
@@ -313,12 +296,10 @@ pub fn tests() -> TestSuite {
           #(".gitignore", "src/shop.gleam\n"),
         ])
       commit_package(root)
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let outcome = run_with(["fix"], standards)
+      let outcome = run_in_vm(arguments: ["fix"], standards:)
 
       // Assert
       outcome.output
@@ -338,12 +319,10 @@ pub fn tests() -> TestSuite {
           ),
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let outcome = run_with(["fix"], standards)
+      let outcome = run_in_vm(arguments: ["fix"], standards:)
 
       // Assert
       outcome.output
@@ -363,12 +342,10 @@ pub fn tests() -> TestSuite {
           ),
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let _ = run_with(["fix", "--allow-uncommitted"], standards)
+      let _ = run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       read(root <> "/src/shop.gleam")
@@ -388,12 +365,11 @@ pub fn tests() -> TestSuite {
           ),
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -409,12 +385,11 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "overlap", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([twice_one()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [TwiceOne], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -438,12 +413,11 @@ pub fn tests() -> TestSuite {
             ),
           ],
         )
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -467,12 +441,11 @@ pub fn tests() -> TestSuite {
             ),
           ],
         )
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -495,12 +468,11 @@ pub fn tests() -> TestSuite {
             ),
           ],
         )
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -522,12 +494,11 @@ pub fn tests() -> TestSuite {
             ),
           ],
         )
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -550,12 +521,11 @@ pub fn tests() -> TestSuite {
           ],
         )
       let assert Ok(before) = read(root <> "/gleam.toml")
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let _outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let _outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
       let assert Ok(after) = read(root <> "/gleam.toml")
 
       // Assert
@@ -579,12 +549,11 @@ pub fn tests() -> TestSuite {
           ],
         )
       let assert Ok(before) = read(root <> "/manifest.toml")
-      let standards =
-        create_standards_with([no_needless_qualification()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
       // Act
-      let _outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let _outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
       let assert Ok(after) = read(root <> "/manifest.toml")
 
       // Assert
@@ -604,12 +573,11 @@ pub fn tests() -> TestSuite {
             "@target(javascript)\npub fn give_amount() -> Int {\n  1\n}\n\n@target(erlang)\npub fn give_amount() -> Int {\n  5\n}\n",
           ),
         ])
-      let standards =
-        create_standards_with([one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [OneToTwo], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -628,12 +596,11 @@ pub fn tests() -> TestSuite {
             "@target(javascript)\npub const amount = 1\n\n@target(erlang)\npub const amount = 5\n",
           ),
         ])
-      let standards =
-        create_standards_with([one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [OneToTwo], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -652,12 +619,11 @@ pub fn tests() -> TestSuite {
             "@external(erlang, \"erlang\", \"abs\")\npub fn give_amount(value: Int) -> Int {\n  value + 1\n}\n",
           ),
         ])
-      let standards =
-        create_standards_with([one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [OneToTwo], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -676,13 +642,14 @@ pub fn tests() -> TestSuite {
             "@target(javascript)\npub fn give_amount() -> Int {\n  1\n}\n\n@target(erlang)\npub fn give_amount() -> Int {\n  5\n}\n",
           ),
         ])
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -701,13 +668,14 @@ pub fn tests() -> TestSuite {
             "@external(erlang, \"erlang\", \"abs\")\npub fn give_amount(value: Int) -> Int\n\npub fn get_total() -> Int {\n  1\n}\n",
           ),
         ])
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -724,13 +692,14 @@ pub fn tests() -> TestSuite {
             "@external(javascript, \"./shop.mjs\", \"give\")\npub fn give_amount(value: Int) -> Int {\n  value + 1\n}\n",
           ),
         ])
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -747,13 +716,14 @@ pub fn tests() -> TestSuite {
             "@target(erlang)\npub fn give_amount() -> Int {\n  1\n}\n",
           ),
         ])
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -771,13 +741,14 @@ pub fn tests() -> TestSuite {
             "name = \"shop\"\nversion = \"1.0.0\"\ntarget = \"javascript\"\n",
           ),
         ])
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -794,13 +765,14 @@ pub fn tests() -> TestSuite {
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([price_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [PriceOneToTwo], root:)
 
       // Act
       let _outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
       let assert Ok(price) = read(root <> "/src/shop/price.gleam")
 
       // Assert
@@ -816,13 +788,14 @@ pub fn tests() -> TestSuite {
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([price_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [PriceOneToTwo], root:)
 
       // Act
       let _outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
       let assert Ok(shop) = read(root <> "/src/shop.gleam")
 
       // Assert
@@ -838,13 +811,14 @@ pub fn tests() -> TestSuite {
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([both_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [BothOneToTwo], root:)
 
       // Act
       let _outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
       let assert Ok(shop) = read(root <> "/src/shop.gleam")
       let assert Ok(price) = read(root <> "/src/shop/price.gleam")
 
@@ -864,13 +838,14 @@ pub fn tests() -> TestSuite {
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([both_overlap()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [BothOverlap], root:)
 
       // Act
       let _outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
       let assert Ok(shop) = read(root <> "/src/shop.gleam")
 
       // Assert
@@ -886,13 +861,14 @@ pub fn tests() -> TestSuite {
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([both_overlap()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [BothOverlap], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -912,13 +888,14 @@ pub fn tests() -> TestSuite {
             #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
             #("README.md", "1"),
           ])
-        let standards =
-          create_standards_with([missing_file()])
-          |> set_root(root)
+        let standards = RootedStandards(rules: [MissingFile], root:)
 
         // Act
         let outcome =
-          run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+          run_in_vm(
+            arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+            standards:,
+          )
 
         // Assert
         outcome.output
@@ -937,13 +914,14 @@ pub fn tests() -> TestSuite {
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
           #("README.md", "1"),
         ])
-      let standards =
-        create_standards_with([outside_file()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [OutsideFile], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -961,13 +939,14 @@ pub fn tests() -> TestSuite {
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
           #("README.md", "1"),
         ])
-      let standards =
-        create_standards_with([text_file()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [TextFile], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -984,13 +963,14 @@ pub fn tests() -> TestSuite {
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
           #("src/shop/price.gleam", "pub fn get_price() -> Int { 1 }\n"),
         ])
-      let standards =
-        create_standards_with([price_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [PriceOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -1010,13 +990,14 @@ pub fn tests() -> TestSuite {
             "@target(javascript)\npub fn get_price() -> Int {\n  1\n}\n",
           ),
         ])
-      let standards =
-        create_standards_with([price_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [PriceOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -1038,13 +1019,14 @@ pub fn tests() -> TestSuite {
               "// Costs 1.\npub fn get_price() -> Int {\n  0\n}\n",
             ),
           ])
-        let standards =
-          create_standards_with([price_one_to_two()])
-          |> set_root(root)
+        let standards = RootedStandards(rules: [PriceOneToTwo], root:)
 
         // Act
         let outcome =
-          run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+          run_in_vm(
+            arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+            standards:,
+          )
 
         // Assert
         outcome.output
@@ -1069,12 +1051,10 @@ pub fn tests() -> TestSuite {
           root <> "/src/shop/price.gleam",
           "pub fn get_price() -> Int {\n  1\n}\n",
         )
-        let standards =
-          create_standards_with([price_one_to_two()])
-          |> set_root(root)
+        let standards = RootedStandards(rules: [PriceOneToTwo], root:)
 
         // Act
-        let outcome = run_with(["fix", "--unsafe"], standards)
+        let outcome = run_in_vm(arguments: ["fix", "--unsafe"], standards:)
 
         // Assert
         outcome.output
@@ -1093,13 +1073,14 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "touched", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([touched_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [TouchedOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -1115,13 +1096,14 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "touched", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([touched_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [TouchedOneToTwo], root:)
 
       // Act
       let _outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
       let assert Ok(shop) = read(root <> "/src/shop.gleam")
 
       // Assert
@@ -1143,12 +1125,10 @@ pub fn tests() -> TestSuite {
           root <> "/src/shop.gleam",
           "pub fn get_total() -> Int {\n  1 + \"a\"\n}\n",
         )
-        let standards =
-          create_standards_with([one_to_two()])
-          |> set_root(root)
+        let standards = RootedStandards(rules: [OneToTwo], root:)
 
         // Act
-        let outcome = run_with(["fix"], standards)
+        let outcome = run_in_vm(arguments: ["fix"], standards:)
 
         // Assert
         outcome.output
@@ -1167,12 +1147,14 @@ pub fn tests() -> TestSuite {
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
         ])
       let standards =
-        create_standards_with([price_one_to_two(), unsafe_one_to_two()])
-        |> set_root(root)
+        RootedStandards(rules: [PriceOneToTwo, UnsafeOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -1186,12 +1168,11 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "broken", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1 + \"\"\n}\n"),
         ])
-      let standards =
-        create_standards_with([one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [OneToTwo], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -1207,12 +1188,11 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "breaks", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([one_to_unknown()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [OneToUnknown], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -1228,12 +1208,11 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "warns", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([one_to_unused()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [OneToUnused], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -1249,12 +1228,11 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "code", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [OneToTwo], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -1275,12 +1253,11 @@ pub fn tests() -> TestSuite {
               "pub fn get_total(rate rate: Int) -> Int {\n  rate * 2\n}\n",
             ),
           ])
-        let standards =
-          create_standards_with([rate_to_factor()])
-          |> set_root(root)
+        let standards = RootedStandards(rules: [RateToFactor], root:)
 
         // Act
-        let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+        let outcome =
+          run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
         // Assert
         outcome.output
@@ -1299,12 +1276,14 @@ pub fn tests() -> TestSuite {
             "import shop.{get_total}\n\npub fn main() -> Nil {\n  case get_total() < 2 {\n    True -> Nil\n    False -> panic as \"the total grew\"\n  }\n}\n",
           ),
         ])
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
-      let _ = run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+      let _ =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       read(root <> "/src/shop.gleam")
@@ -1322,13 +1301,14 @@ pub fn tests() -> TestSuite {
             "import shop.{get_total}\n\npub fn main() -> Nil {\n  case get_total() < 2 {\n    True -> Nil\n    False -> panic as \"the total grew\"\n  }\n}\n",
           ),
         ])
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       #(
@@ -1349,13 +1329,14 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "no-tests", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -1371,12 +1352,14 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "unsafe", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
-      let _ = run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+      let _ =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       read(root <> "/src/shop.gleam")
@@ -1390,13 +1373,14 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "unsafe-output", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
       outcome.output
@@ -1412,12 +1396,11 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "safe-only", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -1436,17 +1419,16 @@ pub fn tests() -> TestSuite {
           #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
         ])
       let standards =
-        create_standards_with([one_to_two(), no_needless_qualification()])
-        |> set_root(root)
+        RootedStandards(rules: [OneToTwo, NoNeedlessQualification], root:)
 
       // Act
       let _ =
-        run_with(
-          [
+        run_in_vm(
+          arguments: [
             "fix", "--rule=Imports.NoNeedlessQualification",
             "--allow-uncommitted",
           ],
-          standards,
+          standards:,
         )
 
       // Assert
@@ -1461,12 +1443,11 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "kept", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([one_to_one()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [OneToOne], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -1482,12 +1463,11 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "rose", files: [
           #("src/shop.gleam", "pub fn get_old() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([old_to_new(), no_new()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [OldToNew, NoNew], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -1503,12 +1483,11 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "comment", files: [
           #("src/shop.gleam", "// note\npub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards =
-        create_standards_with([no_note()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [NoNote], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -1527,12 +1506,11 @@ pub fn tests() -> TestSuite {
             "pub fn get_ones() -> List(Int) {\n  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]\n}\n",
           ),
         ])
-      let standards =
-        create_standards_with([first_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [FirstOneToTwo], root:)
 
       // Act
-      let outcome = run_with(["fix", "--allow-uncommitted"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
       outcome.output
@@ -1548,13 +1526,14 @@ pub fn tests() -> TestSuite {
           #("notes.txt", "locked"),
         ])
       set_no_permissions(root <> "/notes.txt")
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
       set_full_permissions(root <> "/notes.txt")
 
       // Assert
@@ -1570,13 +1549,14 @@ pub fn tests() -> TestSuite {
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
       let assert Ok(Nil) = set_permissions_octal(root <> "/src", 0o555)
-      let standards =
-        create_standards_with([unsafe_one_to_two()])
-        |> set_root(root)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
 
       // Act
       let outcome =
-        run_with(["fix", "--unsafe", "--allow-uncommitted"], standards)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
       set_full_permissions(root <> "/src")
 
       // Assert
@@ -1589,10 +1569,10 @@ pub fn tests() -> TestSuite {
     }),
     it("refuses --unsafe without the word fix", fn() {
       // Arrange
-      let standards = create_standards_with([no_new()])
+      let standards = RulesStandards(rules: [NoNew])
 
       // Act
-      let outcome = run_with(["--unsafe"], standards)
+      let outcome = run_in_vm(arguments: ["--unsafe"], standards:)
 
       // Assert
       outcome.output
@@ -1604,10 +1584,11 @@ pub fn tests() -> TestSuite {
     }),
     it("refuses --rule with no equals sign", fn() {
       // Arrange
-      let standards = create_standards_with([no_new()])
+      let standards = RulesStandards(rules: [NoNew])
 
       // Act
-      let outcome = run_with(["fix", "--rule", "Modules.Order"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--rule", "Modules.Order"], standards:)
 
       // Assert
       outcome.output
@@ -1619,10 +1600,10 @@ pub fn tests() -> TestSuite {
     }),
     it("refuses --rule with an empty name", fn() {
       // Arrange
-      let standards = create_standards_with([no_new()])
+      let standards = RulesStandards(rules: [NoNew])
 
       // Act
-      let outcome = run_with(["fix", "--rule="], standards)
+      let outcome = run_in_vm(arguments: ["fix", "--rule="], standards:)
 
       // Assert
       outcome.output
@@ -1634,10 +1615,11 @@ pub fn tests() -> TestSuite {
     }),
     it("refuses --only with the word fix", fn() {
       // Arrange
-      let standards = create_standards_with([no_new()])
+      let standards = RulesStandards(rules: [NoNew])
 
       // Act
-      let outcome = run_with(["fix", "--only=Modules.Order"], standards)
+      let outcome =
+        run_in_vm(arguments: ["fix", "--only=Modules.Order"], standards:)
 
       // Assert
       outcome.output

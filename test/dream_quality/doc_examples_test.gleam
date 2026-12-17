@@ -3,12 +3,10 @@
 //// stops working fails here.
 
 import dream_quality.{
-  type FileOutcome, type PackageFile, type Problem, type Rule, AllFiles,
-  CheckedFile, DuplicateRule, EachFile, InputNotAllowed, NoRuleToSet,
+  AllFiles, CheckedFile, DuplicateRule, EachFile, InputNotAllowed, NoRuleToSet,
   UncheckedFile, ValueChange, format_setting_value, get_name, get_setting_values,
-  run_rules_on_file, run_rules_on_package, set_input, validate_rules,
+  run_rules_on_file, set_input, validate_rules,
 }
-import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/reporter
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{get_problems, run_rule, validate_problems}
@@ -17,11 +15,14 @@ import dream_quality/standards
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/commands.{CountedStandards, run_in_vm}
 import fixtures/packages.{create_package_with}
-import fixtures/rule_sets.{get_core_rules}
+import fixtures/rule_names.{
+  get_outcome_rule_names, get_package_rule_names, get_rule_names,
+  get_rules_default,
+}
 import gleam/list.{flat_map, length, map, repeat, take}
 import gleam/result
-import gleam/string.{inspect}
 import matchers/have_problems.{have_problems}
 import snippets/doc/allowed_words_rule.{banned_words}
 import snippets/doc/check_rules.{check_twin_rules}
@@ -542,10 +543,11 @@ pub fn tests() -> TestSuite {
           create_package_with("doc-count-reporter", [
             #("src/grade.gleam", nested_source),
           ])
-        let standards = get_counted_standards()
+        let standards = CountedStandards
 
         // Act
-        let outcome = run_with(["--reporter=count", root], standards)
+        let outcome =
+          run_in_vm(arguments: ["--reporter=count", root], standards:)
 
         // Assert
         outcome.output
@@ -806,33 +808,4 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
-}
-
-fn get_rules_default() -> List(Rule) {
-  get_core_rules()
-}
-
-fn get_rule(problem: Problem) -> String {
-  problem.rule
-}
-
-fn get_rule_names(path: String, rules: List(Rule)) -> List(String) {
-  case run_rules_on_file(path, rules) {
-    Ok(report) -> map(report.problems, get_rule)
-    Error(error) -> [inspect(error)]
-  }
-}
-
-fn get_package_rule_names(
-  files: List(PackageFile),
-  rules: List(Rule),
-) -> List(List(String)) {
-  map(run_rules_on_package(files, rules).files, get_outcome_rule_names)
-}
-
-fn get_outcome_rule_names(outcome: FileOutcome) -> List(String) {
-  case outcome.report {
-    Ok(report) -> map(report.problems, get_rule)
-    Error(error) -> [inspect(error)]
-  }
 }

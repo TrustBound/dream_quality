@@ -2941,7 +2941,7 @@ pub fn run_rules_on_sources(
 ///   |> run_command
 /// }
 /// ```
-@external(erlang, "dream_quality_main", "main")
+@external(erlang, "dream_quality@internal@cli@program", "run_main")
 pub fn main() -> Nil
 
 fn is_other_setting(stored: SettingValue, name: String) -> Bool {

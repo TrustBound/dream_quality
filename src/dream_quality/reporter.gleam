@@ -1,7 +1,9 @@
 //// A reporter turns the result of a run into the text that the command
-//// prints. The tool has two: `terminal`, the default, and `agent`, a short
-//// form for a coding agent. A team adds its own with
-//// `standards.add_reporter`, and `--reporter=<name>` chooses one.
+//// prints. The tool has three: `terminal`, the default, `agent`, a short
+//// form for a coding agent, and `sarif`, a SARIF log. A team adds its own
+//// with `standards.add_reporter`, and `--reporter=<name>` chooses one. A
+//// program gives a reporter and the result of `run_standards` to
+//// `format_result`.
 ////
 //// ### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
@@ -25,6 +27,9 @@
 //// }
 //// ```
 
+import dream_quality/internal/report/agent.{format_agent}
+import dream_quality/internal/report/sarif.{format_sarif}
+import dream_quality/internal/report/terminal.{format_terminal}
 import dream_quality/result.{type RunResult}
 
 /// A name, and a function from the result of a run to text.
@@ -35,8 +40,8 @@ pub opaque type Reporter {
 /// Makes a reporter from its name and its function.
 ///
 /// Returns the reporter. `--reporter=<name>` chooses it. The name can hold
-/// only letters, digits, `_` and `-`, and must not be `terminal` or
-/// `agent`, which the tool has. A run with a reporter of a wrong or second
+/// only letters, digits, `_` and `-`, and must not be `terminal`, `agent`
+/// or `sarif`, which the tool has. A run with a reporter of a wrong or second
 /// name stops with exit code 2.
 ///
 /// ### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -143,4 +148,82 @@ pub fn get_name(reporter: Reporter) -> String {
 /// ```
 pub fn format_result(reporter: Reporter, run: RunResult) -> String {
   reporter.format(run)
+}
+
+/// The reporter `terminal`, which the command uses when no `--reporter=` is
+/// given: the problems in groups by rule, then a count.
+///
+/// Returns the reporter. Give it to `format_result` with the result of
+/// `run_standards` to get the text that the command prints.
+///
+/// ### Print the report and go on <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/print_report.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/command.{run_standards}
+/// import dream_quality/reporter.{create_terminal_reporter, format_result}
+/// import dream_quality/result.{get_exit_code}
+/// import dream_quality/standards.{type Standards}
+/// import gleam/io.{println}
+///
+/// /// Runs the standards, prints the report that the command prints, and gives
+/// /// the exit code of the run, so that the program can go on with other work.
+/// pub fn print_report(standards: Standards) -> Int {
+///   let run = run_standards(standards)
+///   println(format_result(create_terminal_reporter(), run))
+///   get_exit_code(run)
+/// }
+/// ```
+pub fn create_terminal_reporter() -> Reporter {
+  create_reporter(name: "terminal", format: format_terminal)
+}
+
+/// The reporter `agent`: a short report for a coding agent, with the line
+/// of code of each problem.
+///
+/// Returns the reporter. `--reporter=agent` chooses it in the command.
+///
+/// ### Give the report to an agent <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/agent_report.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/command.{run_standards}
+/// import dream_quality/reporter.{create_agent_reporter, format_result}
+/// import dream_quality/standards.{type Standards}
+///
+/// /// The short report of the run for a coding agent, to give it in a prompt.
+/// pub fn format_agent_report(standards: Standards) -> String {
+///   standards
+///   |> run_standards
+///   |> format_result(create_agent_reporter(), _)
+/// }
+/// ```
+pub fn create_agent_reporter() -> Reporter {
+  create_reporter(name: "agent", format: format_agent)
+}
+
+/// The reporter `sarif`: a SARIF 2.1.0 log, for code scanning and editors.
+///
+/// Returns the reporter. `--reporter=sarif` chooses it in the command.
+///
+/// ### Write the SARIF log to a file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sarif_log.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/command.{run_standards}
+/// import dream_quality/reporter.{create_sarif_reporter, format_result}
+/// import dream_quality/standards.{type Standards}
+/// import simplifile.{type FileError, write}
+///
+/// /// Writes the SARIF log of the run to `path`, for the code scanning of CI,
+/// /// and goes on with the program.
+/// pub fn save_sarif_log(
+///   standards: Standards,
+///   to path: String,
+/// ) -> Result(Nil, FileError) {
+///   standards
+///   |> run_standards
+///   |> format_result(create_sarif_reporter(), _)
+///   |> write(to: path)
+/// }
+/// ```
+pub fn create_sarif_reporter() -> Reporter {
+  create_reporter(name: "sarif", format: format_sarif)
 }
