@@ -292,6 +292,7 @@ This repository does not ask for these: `Lint.NoPanic`.
 - **A file with no markers stops the run** with exit code 2, and the file stays as it is. The message names the two lines to add. Two start markers, or an end marker before the start marker, stop the run in the same way.
 - **The full file** has a `##` heading for each group of rules, such as `Lint`, in the order in which the standards first name it. Each rule has a `###` heading, its description, its why, its examples, how it runs and its link. An example with a code fence in it gets a longer fence. The rules that are off are a list at the end. [The full file of the example](https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/standards.md) shows all of these.
 - **The text comes from the rules, not from the code.** So two runs give the same bytes, also when the code has problems. The run writes a file only when its text changed, and says "is up to date" when it did not. Line ends do not count: a file that Git on Windows wrote with `\r\n` is up to date when its text is the same.
+- **The template of a pull request** holds the checklist when a rule is checked by a reader, with the same two markers. See [Write an item of the checklist](writing-rules.md#write-an-item-of-the-checklist). The folder of a new template is made too.
 - **These runs write nothing:** a run with `--only`, `fix`, a run that stopped with a diagnostic, and `run_standards`.
 
 ## The command line

@@ -376,7 +376,7 @@ fn check_save_result(parsed: Parsed) -> Result(Nil, String) {
     [], _ | _, True -> Ok(Nil)
     _, False ->
       Error(
-        "--save-result goes only with a full run or check of the whole package, with no word such as fix, explain or baseline, no path and no --only",
+        "--save-result goes only with a full run, check or message of the whole package, with no word such as fix, explain or baseline, no path and no --only",
       )
   }
 }
@@ -440,9 +440,9 @@ fn is_hook_run(parsed: Parsed) -> Bool {
   is_whole_package(parsed) && is_run_word(parsed)
 }
 
-/// A full run or `check` of the whole package saves a result.
+/// A full run, `check` or `message` of the whole package saves a result.
 fn is_saved_run(parsed: Parsed) -> Bool {
-  is_whole_package(parsed) && is_full_run(parsed)
+  is_whole_package(parsed) && is_run_word(parsed)
 }
 
 /// A full run or `check`: no word, or the word `check`.

@@ -4,14 +4,13 @@
 //// JSON for each problem and each exception.
 
 import dream_quality/internal/files/line_ends.{is_same_text}
+import dream_quality/internal/files/root_paths.{get_folder}
 import dream_quality/result.{type Diagnostic, Diagnostic} as _run_result
 import gleam/dict.{type Dict, from_list, has_key, keys, to_list}
 import gleam/dynamic/decode.{type Decoder, at, field, one_of}
 import gleam/int.{to_string}
 import gleam/json.{object, parse}
-import gleam/list.{
-  any, append, drop, filter, index_map, map, reverse, sort, try_map,
-}
+import gleam/list.{any, append, filter, index_map, map, sort, try_map}
 import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order, break_tie}
 import gleam/pair
@@ -243,14 +242,6 @@ fn save_file(file: String, text: String) -> Result(Bool, Diagnostic) {
   write(to: file, contents: text)
   |> map_error(create_file_diagnostic(file, _))
   |> replace(True)
-}
-
-fn get_folder(file: String) -> String {
-  split(file, "/")
-  |> reverse
-  |> drop(1)
-  |> reverse
-  |> join("/")
 }
 
 fn get_rules_files(

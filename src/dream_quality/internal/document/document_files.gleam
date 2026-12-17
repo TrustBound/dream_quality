@@ -1,15 +1,20 @@
 //// The files of the standards that a full run writes: the file of
-//// `set_document` and the file of `set_short_document`. The run writes
+//// `set_document`, the file of `set_short_document`, and the template of a
+//// pull request when it holds the checklist. The run writes
 //// only the part between the markers, and only when its text changed.
 
 import dream_quality.{type Rule}
+import dream_quality/internal/checklist/checklist_place.{get_template_path}
+import dream_quality/internal/checklist/checklist_text.{
+  create_template_part, get_items,
+}
 import dream_quality/internal/document/standards_document.{
   type MarkerError, MarkersOutOfOrder, NoMarkers, TwoMarkers,
   create_document_part, create_marked_file, create_short_part, end_marker,
   replace_part, start_marker,
 }
 import dream_quality/internal/files/line_ends.{is_same_text}
-import dream_quality/internal/files/root_paths.{join_root}
+import dream_quality/internal/files/root_paths.{get_folder, join_root}
 import dream_quality/result.{
   type Diagnostic, type DocumentState, Diagnostic, DocumentOutOfDate,
   DocumentUpToDate, DocumentWritten,
@@ -17,7 +22,9 @@ import dream_quality/result.{
 import dream_quality/standards.{type Standards}
 import gleam/list.{filter_map, map}
 import gleam/option.{type Option, None, Some, values}
-import simplifile.{type FileError, Enoent, describe_error, read, write}
+import simplifile.{
+  type FileError, Enoent, create_directory_all, describe_error, read, write,
+}
 
 /// One file of the standards: its path from the root, the part that the
 /// rules give it, and whether the run writes it or only compares.
@@ -27,7 +34,7 @@ type Document {
 
 /// Writes each file of the standards whose part changed, under `root`.
 ///
-/// Returns the state of each file, in the order full then short, and a
+/// Returns the state of each file, in the order full, short, template, and a
 /// diagnostic for each file that the run could not write. A file that does
 /// not exist is made with the markers. A file with no markers, or with
 /// markers in a wrong place, is not changed.
@@ -69,6 +76,12 @@ fn update_documents(
         standards.get_short_document(standards),
         rules:,
         create_part: create_short_part,
+        writes:,
+      ),
+      create_document(
+        get_template_path(standards),
+        rules: get_items(rules),
+        create_part: create_template_part,
         writes:,
       ),
     ]
@@ -162,7 +175,20 @@ fn save_text(
   }
 }
 
+/// A new file, such as the template of a pull request, can need its
+/// folder too.
 fn write_text(
+  document: Document,
+  text text: String,
+  full_path full_path: String,
+) -> Result(DocumentState, Diagnostic) {
+  case create_directory_all(get_folder(full_path)) {
+    Ok(Nil) -> write_file(document, text:, full_path:)
+    Error(error) -> Error(create_file_diagnostic(document, error))
+  }
+}
+
+fn write_file(
   document: Document,
   text text: String,
   full_path full_path: String,

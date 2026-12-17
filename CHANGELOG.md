@@ -71,6 +71,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Writing rules".
 - `message <file>` checks one commit message, cleaned as Git cleans it.
   `hook install` also writes the `commit-msg` hook, which runs it.
+- The checklist: `ByReader(steps, good, fix)` makes a rule that a person or
+  an agent checks. `standards.set_checklist_moment` puts the checklist in
+  the pull request, the default, or at each commit. In the pull request, a
+  full run writes it into the template of `set_checklist_template`, and
+  the rules `Checklist.MissingBox` and `Checklist.OpenBox` fail a box that
+  is missing or open. At each commit, the `commit-msg` hook shows the items
+  that fit the staged files, and asks for the line `Checklist: done`.
+  `explain`, SARIF and `STANDARDS.md` show the steps. See the guide
+  "Writing rules".
 - A baseline that the run cannot read shows the diagnostic, and the number
   of problems that the run did not compare, in place of each problem. The
   state `DocumentUnread` gives that number.

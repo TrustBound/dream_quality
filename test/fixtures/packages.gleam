@@ -55,6 +55,14 @@ pub fn save_bytes(path: String, bytes: BitArray) -> Nil {
   Nil
 }
 
+/// Makes an empty folder that a run can read and cannot write in. Its
+/// parent can still delete it.
+pub fn create_read_only_folder(path: String) -> Nil {
+  let assert Ok(Nil) = create_directory_all(path)
+  let assert Ok(Nil) = set_permissions_octal(path, 0o555)
+  Nil
+}
+
 /// Makes a link at `at` to `target`, which is relative to the folder of
 /// the link.
 pub fn create_link(target target: String, at at: String) -> Nil {

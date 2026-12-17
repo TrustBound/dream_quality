@@ -68,6 +68,40 @@ try_both() {
   good show > src/shop/page.gleam; good later >> src/shop/page.gleam
   git commit -qam good > /dev/null 2>&1; g=$?
   echo \"bad $b good $g\"
+}
+# Runs a command with no terminal, so that a hook cannot ask a question.
+no_tty() { perl -MPOSIX -e 'my $p = fork; if ($p) { waitpid($p, 0); exit($? >> 8) } setsid(); exec @ARGV' \"$@\"; }
+# Runs a command in a terminal, and gives the answer $1 to the question of a hook.
+answer() { python3 -c '
+import os, pty, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(\"sh\", [\"sh\", \"-c\", sys.argv[2]])
+seen = b\"\"
+sent = False
+while True:
+    try:
+        data = os.read(fd, 1024)
+    except OSError:
+        break
+    if not data:
+        break
+    seen += data
+    if not sent and b\"[y/N]\" in seen:
+        os.write(fd, sys.argv[1].encode() + b\"\\n\")
+        sent = True
+sys.stdout.write(seen.decode(errors=\"replace\"))
+_, status = os.waitpid(pid, 0)
+sys.exit(os.waitstatus_to_exitcode(status))
+' \"$1\" \"$2\"; }
+# Adds the item Docs.Read for src to the standards, with the checklist at the moment $1, and commits it.
+ask_checklist() {
+  sed -e 's/  type Message, type MessageFinding, type Settings, Commit, OnMessages,/  type Message, type MessageFinding, type Settings, ByReader, Commit, OnMessages, set_include,/' \\
+    -e 's/  add_rule, create_standards, set_baseline, set_document, set_paths,/  AtEachCommit, InPullRequest, add_rule, create_standards, set_baseline, set_checklist_moment, set_document, set_paths,/' \\
+    -e \"s/  |> set_baseline(\\\"standards_baseline\\\")/  |> add_rule(create_rule(name: \\\"Docs.Read\\\", description: \\\"The change reads well\\\", check: ByReader(steps: [\\\"Read the change.\\\"], good: \\\"It reads well.\\\", fix: \\\"Write it again.\\\")) |> set_include([\\\"src\\/**\\\"])) |> set_checklist_moment($1) |> set_baseline(\\\"standards_baseline\\\")/\" \\
+    dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam || return 1
+  gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+  git add -A && git commit --no-verify -qm 'fix: the checklist' > /dev/null
 }"
 
 /// Makes the repository, records the problem of `load`, writes the files

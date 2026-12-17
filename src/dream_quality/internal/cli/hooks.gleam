@@ -540,6 +540,7 @@ if ! ask; then
 fi
 if [ \"$1\" = push ]; then
   [ $code = 0 ] || { cat \"$room/report.txt\" >&2; say \"CI will fail for this push. Run \\\"gleam run -m $module\\\", and commit the files.\"; }
+  grep -qx 'checklist pull-request' \"$room/result\" && say \"if this branch has a pull request, look at its checklist again: this push can touch an item.\"
   exit 0
 fi
 [ $code = 0 ] || { cat \"$room/report.txt\" >&2; say \"the commit stops. The report is about the staged files.\"; exit 1; }
@@ -625,11 +626,14 @@ exit 0
 "
 
 /// The `commit-msg` script: it checks the message with the rules of the
-/// staged files.
+/// staged files. When the run fails only for the checklist of the commit,
+/// it asks the author on a terminal, and adds the line `Checklist: done`
+/// for a yes.
 const commit_message_script =
   "#!/bin/sh
 # Made by dream_quality with \"hook install\". \"hook remove\" deletes it.
-# It checks the message with the rules of the staged files.
+# It checks the message with the rules of the staged files, and asks for the
+# checklist when the standards ask for it at each commit.
 module=@MODULE@
 package=@PACKAGE@
 
@@ -642,15 +646,35 @@ case $1 in
   /*) message=$1 ;;
   *) message=\"$(pwd)/$1\" ;;
 esac
+rm -f \"$room/message-result\"
 (
   unset $(git rev-parse --local-env-vars)
   cd \"$room/tree/$package\" || exit 3
   exec gleam run --no-print-progress -m \"$module\" -- message \"$message\" \\
-    --git-dir=\"$git_dir\" --package-path=\"$package\"
+    --git-dir=\"$git_dir\" --package-path=\"$package\" --save-result=\"$room/message-result\"
 ) > \"$room/message.txt\" 2>&1
 code=$?
 [ $code = 0 ] && exit 0
 cat \"$room/message.txt\" >&2
+if [ $code = 1 ] && grep -qx 'checklist commit' \"$room/message-result\" 2> /dev/null; then
+  if ( : < /dev/tty ) 2> /dev/null; then
+    printf 'Did you do these checks? [y/N] ' > /dev/tty
+    read -r answer < /dev/tty
+    case $answer in
+      y|Y|yes|Yes)
+        # The line goes above the scissors line of \"git commit -v\", because Git cuts the text below it.
+        awk '!put && / ------------------------ >8 ------------------------$/ { print \"\"; print \"Checklist: done\"; put = 1 }
+          { print }
+          END { if (!put) { print \"\"; print \"Checklist: done\" } }' \"$message\" > \"$message.new\" &&
+          mv -- \"$message.new\" \"$message\" && exit 0
+        say \"the line Checklist: done could not be added to $message\"; exit 1 ;;
+    esac
+    say \"the commit stops. Do the checks, then commit again. Git keeps the message in $message\"
+    exit 1
+  fi
+  say \"the commit stops. Do the checks, then commit again with the line Checklist: done in the message. Git keeps the message in $message\"
+  exit 1
+fi
 [ $code = 1 ] && { say \"the commit stops for its message. Git keeps the message in $message\"; exit 1; }
 say \"the message was not checked. Git goes on, and CI checks it.\"
 exit 0

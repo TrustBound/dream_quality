@@ -189,6 +189,19 @@ pub type Check {
     /// finding for each problem, made with `create_message_finding`.
     find: fn(Message, Settings) -> List(MessageFinding),
   )
+  /// No tool can check the rule, so a person or an agent does its steps.
+  /// The rule is an item of the checklist: in the template of a pull
+  /// request, or at each commit, as `standards.set_checklist_moment` sets.
+  /// Its include and exclude say which changed files the item fits.
+  ByReader(
+    /// What the reader does, in order. Each step names a thing to find, to
+    /// count or to compile.
+    steps: List(String),
+    /// What the reader finds when the code follows the rule.
+    good: String,
+    /// What the reader does when the code does not follow the rule.
+    fix: String,
+  )
 }
 
 /// The kind of a message that a check of messages reads.
@@ -3098,7 +3111,7 @@ pub fn is_text_check(rule: Rule) -> Bool {
 pub fn get_text_paths(rule: Rule) -> List(String) {
   case rule.check {
     OnTexts(paths:, ..) -> paths
-    OnModules(..) | OnMessages(..) -> []
+    OnModules(..) | OnMessages(..) | ByReader(..) -> []
   }
 }
 
@@ -3164,6 +3177,328 @@ pub fn create_message_finding(
   MessageFinding(line:, message:)
 }
 
+/// Tells whether a reader checks the rule: its check is `ByReader`.
+///
+/// Returns `True` for an item of the checklist, and `False` for a rule that
+/// the tool checks.
+///
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, ByReader, create_rule, get_reader_fix, get_reader_good,
+///   get_reader_steps, is_reader_check, set_include,
+/// }
+/// import dream_quality/standards.{
+///   type ChecklistMoment, type Standards, AtEachCommit, add_rule, create_standards,
+///   get_checklist_moment, get_checklist_template, set_checklist_moment,
+///   set_checklist_template,
+/// }
+///
+/// /// An item of the checklist. No tool can prove that a comment is true, so
+/// /// a person or an agent does the steps, and ticks the box.
+/// pub fn comments_are_true() -> Rule {
+///   create_rule(
+///     name: "Docs.CommentsAreTrue",
+///     description: "Comments say what the code does",
+///     check: ByReader(
+///       steps: [
+///         "Open each function that you changed, and read its comment next to its body.",
+///         "For each thing that the comment states, find the line that does it.",
+///       ],
+///       good: "Each statement has a line that does it.",
+///       fix: "Correct the comment. If the code is wrong, correct the code.",
+///     ),
+///   )
+///   |> set_include(["src/**"])
+/// }
+///
+/// /// The team asks for the checklist at each commit, and not in the pull
+/// /// request.
+/// pub fn ask_at_each_commit() -> Standards {
+///   create_standards()
+///   |> add_rule(comments_are_true())
+///   |> set_checklist_moment(AtEachCommit)
+/// }
+///
+/// /// The moment of the checklist of `ask_at_each_commit`: AtEachCommit.
+/// pub fn get_moment() -> ChecklistMoment {
+///   get_checklist_moment(ask_at_each_commit())
+/// }
+///
+/// /// The template of a pull request that holds the checklist:
+/// /// docs/pull_request_template.md.
+/// pub fn get_template() -> String {
+///   create_standards()
+///   |> set_checklist_template("docs/pull_request_template.md")
+///   |> get_checklist_template
+/// }
+///
+/// /// True: a reader checks the rule.
+/// pub fn is_checked_by_reader() -> Bool {
+///   is_reader_check(comments_are_true())
+/// }
+///
+/// /// The two steps of the rule.
+/// pub fn get_steps() -> List(String) {
+///   get_reader_steps(comments_are_true())
+/// }
+///
+/// /// What a reader finds when the code is right, and what to do when it is
+/// /// not.
+/// pub fn get_answers() -> #(String, String) {
+///   #(get_reader_good(comments_are_true()), get_reader_fix(comments_are_true()))
+/// }
+/// ```
+pub fn is_reader_check(rule: Rule) -> Bool {
+  case rule.check {
+    ByReader(..) -> True
+    OnModules(..) | OnTexts(..) | OnMessages(..) -> False
+  }
+}
+
+/// Gets the steps of a rule that a reader checks.
+///
+/// Returns the steps of `ByReader`, in order, and no step for a rule that
+/// the tool checks.
+///
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, ByReader, create_rule, get_reader_fix, get_reader_good,
+///   get_reader_steps, is_reader_check, set_include,
+/// }
+/// import dream_quality/standards.{
+///   type ChecklistMoment, type Standards, AtEachCommit, add_rule, create_standards,
+///   get_checklist_moment, get_checklist_template, set_checklist_moment,
+///   set_checklist_template,
+/// }
+///
+/// /// An item of the checklist. No tool can prove that a comment is true, so
+/// /// a person or an agent does the steps, and ticks the box.
+/// pub fn comments_are_true() -> Rule {
+///   create_rule(
+///     name: "Docs.CommentsAreTrue",
+///     description: "Comments say what the code does",
+///     check: ByReader(
+///       steps: [
+///         "Open each function that you changed, and read its comment next to its body.",
+///         "For each thing that the comment states, find the line that does it.",
+///       ],
+///       good: "Each statement has a line that does it.",
+///       fix: "Correct the comment. If the code is wrong, correct the code.",
+///     ),
+///   )
+///   |> set_include(["src/**"])
+/// }
+///
+/// /// The team asks for the checklist at each commit, and not in the pull
+/// /// request.
+/// pub fn ask_at_each_commit() -> Standards {
+///   create_standards()
+///   |> add_rule(comments_are_true())
+///   |> set_checklist_moment(AtEachCommit)
+/// }
+///
+/// /// The moment of the checklist of `ask_at_each_commit`: AtEachCommit.
+/// pub fn get_moment() -> ChecklistMoment {
+///   get_checklist_moment(ask_at_each_commit())
+/// }
+///
+/// /// The template of a pull request that holds the checklist:
+/// /// docs/pull_request_template.md.
+/// pub fn get_template() -> String {
+///   create_standards()
+///   |> set_checklist_template("docs/pull_request_template.md")
+///   |> get_checklist_template
+/// }
+///
+/// /// True: a reader checks the rule.
+/// pub fn is_checked_by_reader() -> Bool {
+///   is_reader_check(comments_are_true())
+/// }
+///
+/// /// The two steps of the rule.
+/// pub fn get_steps() -> List(String) {
+///   get_reader_steps(comments_are_true())
+/// }
+///
+/// /// What a reader finds when the code is right, and what to do when it is
+/// /// not.
+/// pub fn get_answers() -> #(String, String) {
+///   #(get_reader_good(comments_are_true()), get_reader_fix(comments_are_true()))
+/// }
+/// ```
+pub fn get_reader_steps(rule: Rule) -> List(String) {
+  case rule.check {
+    ByReader(steps:, ..) -> steps
+    OnModules(..) | OnTexts(..) | OnMessages(..) -> []
+  }
+}
+
+/// Gets what the reader finds when the code follows a rule that a reader
+/// checks.
+///
+/// Returns the `good` text of `ByReader`, and an empty text for a rule that
+/// the tool checks.
+///
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, ByReader, create_rule, get_reader_fix, get_reader_good,
+///   get_reader_steps, is_reader_check, set_include,
+/// }
+/// import dream_quality/standards.{
+///   type ChecklistMoment, type Standards, AtEachCommit, add_rule, create_standards,
+///   get_checklist_moment, get_checklist_template, set_checklist_moment,
+///   set_checklist_template,
+/// }
+///
+/// /// An item of the checklist. No tool can prove that a comment is true, so
+/// /// a person or an agent does the steps, and ticks the box.
+/// pub fn comments_are_true() -> Rule {
+///   create_rule(
+///     name: "Docs.CommentsAreTrue",
+///     description: "Comments say what the code does",
+///     check: ByReader(
+///       steps: [
+///         "Open each function that you changed, and read its comment next to its body.",
+///         "For each thing that the comment states, find the line that does it.",
+///       ],
+///       good: "Each statement has a line that does it.",
+///       fix: "Correct the comment. If the code is wrong, correct the code.",
+///     ),
+///   )
+///   |> set_include(["src/**"])
+/// }
+///
+/// /// The team asks for the checklist at each commit, and not in the pull
+/// /// request.
+/// pub fn ask_at_each_commit() -> Standards {
+///   create_standards()
+///   |> add_rule(comments_are_true())
+///   |> set_checklist_moment(AtEachCommit)
+/// }
+///
+/// /// The moment of the checklist of `ask_at_each_commit`: AtEachCommit.
+/// pub fn get_moment() -> ChecklistMoment {
+///   get_checklist_moment(ask_at_each_commit())
+/// }
+///
+/// /// The template of a pull request that holds the checklist:
+/// /// docs/pull_request_template.md.
+/// pub fn get_template() -> String {
+///   create_standards()
+///   |> set_checklist_template("docs/pull_request_template.md")
+///   |> get_checklist_template
+/// }
+///
+/// /// True: a reader checks the rule.
+/// pub fn is_checked_by_reader() -> Bool {
+///   is_reader_check(comments_are_true())
+/// }
+///
+/// /// The two steps of the rule.
+/// pub fn get_steps() -> List(String) {
+///   get_reader_steps(comments_are_true())
+/// }
+///
+/// /// What a reader finds when the code is right, and what to do when it is
+/// /// not.
+/// pub fn get_answers() -> #(String, String) {
+///   #(get_reader_good(comments_are_true()), get_reader_fix(comments_are_true()))
+/// }
+/// ```
+pub fn get_reader_good(rule: Rule) -> String {
+  case rule.check {
+    ByReader(good:, ..) -> good
+    OnModules(..) | OnTexts(..) | OnMessages(..) -> ""
+  }
+}
+
+/// Gets what the reader does when the code does not follow a rule that a
+/// reader checks.
+///
+/// Returns the `fix` text of `ByReader`, and an empty text for a rule that
+/// the tool checks.
+///
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, ByReader, create_rule, get_reader_fix, get_reader_good,
+///   get_reader_steps, is_reader_check, set_include,
+/// }
+/// import dream_quality/standards.{
+///   type ChecklistMoment, type Standards, AtEachCommit, add_rule, create_standards,
+///   get_checklist_moment, get_checklist_template, set_checklist_moment,
+///   set_checklist_template,
+/// }
+///
+/// /// An item of the checklist. No tool can prove that a comment is true, so
+/// /// a person or an agent does the steps, and ticks the box.
+/// pub fn comments_are_true() -> Rule {
+///   create_rule(
+///     name: "Docs.CommentsAreTrue",
+///     description: "Comments say what the code does",
+///     check: ByReader(
+///       steps: [
+///         "Open each function that you changed, and read its comment next to its body.",
+///         "For each thing that the comment states, find the line that does it.",
+///       ],
+///       good: "Each statement has a line that does it.",
+///       fix: "Correct the comment. If the code is wrong, correct the code.",
+///     ),
+///   )
+///   |> set_include(["src/**"])
+/// }
+///
+/// /// The team asks for the checklist at each commit, and not in the pull
+/// /// request.
+/// pub fn ask_at_each_commit() -> Standards {
+///   create_standards()
+///   |> add_rule(comments_are_true())
+///   |> set_checklist_moment(AtEachCommit)
+/// }
+///
+/// /// The moment of the checklist of `ask_at_each_commit`: AtEachCommit.
+/// pub fn get_moment() -> ChecklistMoment {
+///   get_checklist_moment(ask_at_each_commit())
+/// }
+///
+/// /// The template of a pull request that holds the checklist:
+/// /// docs/pull_request_template.md.
+/// pub fn get_template() -> String {
+///   create_standards()
+///   |> set_checklist_template("docs/pull_request_template.md")
+///   |> get_checklist_template
+/// }
+///
+/// /// True: a reader checks the rule.
+/// pub fn is_checked_by_reader() -> Bool {
+///   is_reader_check(comments_are_true())
+/// }
+///
+/// /// The two steps of the rule.
+/// pub fn get_steps() -> List(String) {
+///   get_reader_steps(comments_are_true())
+/// }
+///
+/// /// What a reader finds when the code is right, and what to do when it is
+/// /// not.
+/// pub fn get_answers() -> #(String, String) {
+///   #(get_reader_good(comments_are_true()), get_reader_fix(comments_are_true()))
+/// }
+/// ```
+pub fn get_reader_fix(rule: Rule) -> String {
+  case rule.check {
+    ByReader(fix:, ..) -> fix
+    OnModules(..) | OnTexts(..) | OnMessages(..) -> ""
+  }
+}
+
 /// Gets the kinds of message that a rule reads.
 ///
 /// Returns the kinds of a rule with the check `OnMessages`, and an empty
@@ -3220,7 +3555,7 @@ pub fn create_message_finding(
 pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
   case rule.check {
     OnMessages(kinds:, ..) -> kinds
-    OnModules(..) | OnTexts(..) -> []
+    OnModules(..) | OnTexts(..) | ByReader(..) -> []
   }
 }
 
@@ -3665,7 +4000,7 @@ fn get_text_path_problems(rule: Rule) -> List(RuleProblem) {
       paths
       |> filter(is_bad_text_path)
       |> list.map(InvalidTextPath(rule.name, _))
-    OnModules(..) | OnMessages(..) -> []
+    OnModules(..) | OnMessages(..) | ByReader(..) -> []
   }
 }
 
@@ -3691,7 +4026,22 @@ fn get_example_problem(rule: Rule, example: Example) -> List(RuleProblem) {
     run_check_on_example(rule, example.path, example.good)
   {
     Ok(bad), Ok(good) -> judge_example(rule, example.path, bad, good)
-    _, _ -> [ExampleUnparseable(rule: rule.name, path: example.path)]
+    _, _ -> get_unchecked_example_problems(rule, example.path)
+  }
+}
+
+/// No check ran on an example. A reader reads the examples of a rule that
+/// a reader checks, so they are no problem. For another rule, the example
+/// does not parse.
+fn get_unchecked_example_problems(
+  rule: Rule,
+  path: String,
+) -> List(RuleProblem) {
+  case rule.check {
+    ByReader(..) -> []
+    OnModules(..) | OnTexts(..) | OnMessages(..) -> [
+      ExampleUnparseable(rule: rule.name, path:),
+    ]
   }
 }
 
@@ -3752,6 +4102,7 @@ fn run_check_on_example(
         find(parse_example_message(source, kinds), rule.settings)
         |> list.map(create_example_finding(_, path)),
       )
+    ByReader(..) -> Error(Nil)
   }
 }
 
@@ -4022,7 +4373,7 @@ fn run_find(
         rule:,
         paths: texts.1,
       )
-    OnMessages(..) -> #(0, [])
+    OnMessages(..) | ByReader(..) -> #(0, [])
   }
 }
 
@@ -4679,7 +5030,7 @@ fn is_text_rule_for(rule: Rule, skipped_rules: List(Rule)) -> Bool {
 fn is_text_rule(rule: Rule) -> Bool {
   case rule.check {
     OnTexts(..) -> True
-    OnModules(..) | OnMessages(..) -> False
+    OnModules(..) | OnMessages(..) | ByReader(..) -> False
   }
 }
 
@@ -5194,7 +5545,7 @@ fn get_message_check(
   case rule.check {
     OnMessages(kinds:, find:) ->
       keep_kind(MessageCheck(rule:, find:), kinds:, kind:)
-    OnModules(..) | OnTexts(..) -> Error(Nil)
+    OnModules(..) | OnTexts(..) | ByReader(..) -> Error(Nil)
   }
 }
 

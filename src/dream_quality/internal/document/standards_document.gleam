@@ -6,12 +6,14 @@
 import dream_quality.{
   type Example, type Rule, type SettingValue, Example, format_setting_value,
   get_description, get_examples, get_exclude, get_include, get_link, get_name,
-  get_setting_name, get_setting_values, get_severity, get_why,
+  get_reader_fix, get_reader_good, get_reader_steps, get_setting_name,
+  get_setting_values, get_severity, get_why, is_reader_check,
 }
 import dream_quality/severity.{Off, Warn}
-import gleam/int.{add, max}
+import gleam/int.{add, max, to_string}
 import gleam/list.{
-  filter, first, flat_map, flatten, fold, map, partition, reverse, unique,
+  filter, first, flat_map, flatten, fold, index_map, map, partition, reverse,
+  unique,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/result.{unwrap}
@@ -141,6 +143,7 @@ fn format_rule(rule: Rule) -> String {
   [
     ["### " <> get_name(rule), get_description(rule)],
     format_why(get_why(rule)),
+    format_reader_check(rule),
     flat_map(get_examples(rule), format_example),
     [format_run(rule)],
     format_link(get_link(rule)),
@@ -219,7 +222,7 @@ fn drop_blank_lines(lines: List(String)) -> List(String) {
 /// its files, in one line of italics.
 fn format_run(rule: Rule) -> String {
   [
-    [format_severity(rule)],
+    [format_checker(rule)],
     map(get_setting_values(rule), format_setting),
     map(get_include(rule), add_only_in),
     map(get_exclude(rule), add_not_in),
@@ -231,6 +234,30 @@ fn format_run(rule: Rule) -> String {
 
 fn wrap_italics(text: String) -> String {
   "*" <> text <> "*"
+}
+
+/// A reader checks a rule of the checklist, so its severity says nothing.
+fn format_checker(rule: Rule) -> String {
+  case is_reader_check(rule) {
+    True -> "A reader checks it, with the checklist"
+    False -> format_severity(rule)
+  }
+}
+
+fn format_reader_check(rule: Rule) -> List(String) {
+  case is_reader_check(rule) {
+    True -> [
+      "**How to check:**",
+      join(index_map(get_reader_steps(rule), format_step), "\n"),
+      "**Good:** " <> get_reader_good(rule),
+      "**If not:** " <> get_reader_fix(rule),
+    ]
+    False -> []
+  }
+}
+
+fn format_step(step: String, index: Int) -> String {
+  to_string(index + 1) <> ". " <> step
 }
 
 fn format_severity(rule: Rule) -> String {

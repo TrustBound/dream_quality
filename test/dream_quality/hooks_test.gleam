@@ -1616,6 +1616,392 @@ git commit --no-verify -q --allow-empty -m 'WIP: the page'",
         |> or_fail_with("Expected: CI will fail for this push")
       }),
     ]),
+    group("the checklist", [
+      it("stops a commit at each commit when Git has no terminal to ask", fn() {
+        // Arrange
+        let root = create_hooked_repository("k1")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+ask_checklist AtEachCommit
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "no_tty git commit -qm 'fix: the page' > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1")
+        |> or_fail_with("Expected: exit 1")
+      }),
+      it("shows the items of the staged files when it stops a commit", fn() {
+        // Arrange
+        let root = create_hooked_repository("k1b")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+ask_checklist AtEachCommit
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "no_tty git commit -qm 'fix: the page' 2>&1")
+
+        // Assert
+        output
+        |> should
+        |> contain_string(
+          "The checklist of this commit:
+
+The change reads well
+  1. Read the change.
+  Good: It reads well.
+  If not: Write it again.",
+        )
+        |> or_fail_with(
+          "Expected: The checklist of this commit:
+
+The change reads well
+  1. Read the change.
+  Good: It reads well.
+  If not: Write it again.",
+        )
+      }),
+      it("says which line to add when Git has no terminal to ask", fn() {
+        // Arrange
+        let root = create_hooked_repository("k1c")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+ask_checklist AtEachCommit
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "no_tty git commit -qm 'fix: the page' 2>&1")
+
+        // Assert
+        output
+        |> should
+        |> contain_string(
+          "dream_quality: the commit stops. Do the checks, then commit again with the line Checklist: done in the message. Git keeps the message in ",
+        )
+        |> or_fail_with(
+          "Expected: dream_quality: the commit stops. Do the checks, then commit again with the line Checklist: done in the message. Git keeps the message in ",
+        )
+      }),
+      it("passes a commit whose message has the line Checklist: done", fn() {
+        // Arrange
+        let root = create_hooked_repository("k2")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+ask_checklist AtEachCommit
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "no_tty git commit -qm 'fix: the page' -m 'Checklist: done' > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it("adds the line Checklist: done for a yes on the terminal", fn() {
+        // Arrange
+        let root = create_hooked_repository("k3")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+ask_checklist AtEachCommit
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "answer y \"git commit -qm 'fix: the page'\" > /dev/null 2>&1; git log --format=%B -1",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string(
+          "fix: the page
+
+Checklist: done",
+        )
+        |> or_fail_with(
+          "Expected: fix: the page
+
+Checklist: done",
+        )
+      }),
+      it("asks the question on the terminal", fn() {
+        // Arrange
+        let root = create_hooked_repository("k3b")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+ask_checklist AtEachCommit
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "answer y \"git commit -qm 'fix: the page'\" 2>&1")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("Did you do these checks? [y/N] ")
+        |> or_fail_with("Expected: Did you do these checks? [y/N] ")
+      }),
+      it("stops the commit for a no on the terminal", fn() {
+        // Arrange
+        let root = create_hooked_repository("k4")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+ask_checklist AtEachCommit
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "answer n \"git commit -qm 'fix: the page'\" > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1")
+        |> or_fail_with("Expected: exit 1")
+      }),
+      it("makes no commit for a no on the terminal", fn() {
+        // Arrange
+        let root = create_hooked_repository("k4b")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+ask_checklist AtEachCommit
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "answer n \"git commit -qm 'fix: the page'\" > /dev/null 2>&1; git log --format=%s -1",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("fix: the checklist")
+        |> or_fail_with("Expected: fix: the checklist")
+      }),
+      it("puts the line above the scissors line of git commit -v", fn() {
+        // Arrange
+        let root = create_hooked_repository("k5")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+ask_checklist AtEachCommit
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "answer y \"git commit -q -v -e -m 'fix: the page'\" > /dev/null 2>&1; git log --format=%B -1",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string(
+          "fix: the page
+
+Checklist: done",
+        )
+        |> or_fail_with(
+          "Expected: fix: the page
+
+Checklist: done",
+        )
+      }),
+      it("asks for no item when no item fits the staged files", fn() {
+        // Arrange
+        let root = create_hooked_repository("k6")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+ask_checklist AtEachCommit
+printf '# Notes\\n' > notes.md
+git add notes.md",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "no_tty git commit -qm 'fix: the notes' > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it(
+        "asks nothing at a commit when the checklist is in the pull request",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("k7")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+ask_checklist InPullRequest
+good w >> src/shop/page.gleam
+git add src",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "no_tty git commit -qm 'fix: the page' > /dev/null 2>&1; echo \"exit $?\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 0")
+          |> or_fail_with("Expected: exit 0")
+        },
+      ),
+      it(
+        "puts the new text of the template in the commit that changes an item",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("k8")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+ask_checklist InPullRequest
+sed 's/The change reads well/The change reads well to a new reader/' dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam
+git add dev",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "no_tty git commit -qm 'fix: the words' > /dev/null 2>&1; git show HEAD:.github/pull_request_template.md",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("- [ ] **The change reads well to a new reader**")
+          |> or_fail_with(
+            "Expected: - [ ] **The change reads well to a new reader**",
+          )
+        },
+      ),
+      it("reminds of the checklist of the pull request at a push", fn() {
+        // Arrange
+        let root = create_hooked_repository("k9")
+        let _arranged =
+          run_steps(
+            root,
+            "git init -q --bare ../test-hook-k9-remote
+git checkout -qb feature
+ask_checklist InPullRequest",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git push -q ../test-hook-k9-remote feature 2>&1")
+
+        // Assert
+        output
+        |> should
+        |> contain_string(
+          "dream_quality: if this branch has a pull request, look at its checklist again: this push can touch an item.",
+        )
+        |> or_fail_with(
+          "Expected: dream_quality: if this branch has a pull request, look at its checklist again: this push can touch an item.",
+        )
+      }),
+      it("does not remind of a checklist that the standards do not have", fn() {
+        // Arrange
+        let root = create_hooked_repository("k10")
+        let _arranged =
+          run_steps(
+            root,
+            "git init -q --bare ../test-hook-k10-remote
+git checkout -qb feature
+good w >> src/shop/page.gleam
+git add src
+git commit -qm 'fix: the page' > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "echo \"count $(git push -q ../test-hook-k10-remote feature 2>&1 | grep -c 'look at its checklist')\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("count 0")
+        |> or_fail_with("Expected: count 0")
+      }),
+    ]),
     group("a repository", [
       it("puts the baseline in a commit in a linked worktree", fn() {
         // Arrange

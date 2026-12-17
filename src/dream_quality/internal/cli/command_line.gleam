@@ -31,6 +31,7 @@ import dream_quality/internal/baseline/moves.{
   type OldFiles, CopiedCommit, LastCommit, NoOldFiles,
 }
 import dream_quality/internal/baseline/name_change.{rename_in_baseline}
+import dream_quality/internal/checklist/commit_checklist.{check_commit_checklist}
 import dream_quality/internal/cli/arguments.{
   type Parsed, RecordCommand, RenameCommand, empty_parsed,
 }
@@ -359,9 +360,52 @@ fn run_rules(parsed: Parsed, standards: Standards) -> CliOutcome {
   let #(request, prepared) = prepare_run(parsed, standards)
   case prepared, request.fix {
     Ok(ready), Some(flags) -> run_fix(ready.run, ready.targets, flags)
-    _, _ ->
-      finish_run(run_prepared(prepared), request)
-      |> finish_saved(request:, standards:)
+    _, _ -> {
+      let #(outcome, asked) =
+        finish_run(run_prepared(prepared), request)
+        |> finish_checklist(request:, prepared:)
+      finish_saved(outcome, request:, standards:, asked:)
+    }
+  }
+}
+
+/// The word `message` shows the checklist of the commit, when the
+/// standards ask for it at each commit, and the commit then fails until its
+/// message has the line `Checklist: done`.
+///
+/// Returns the outcome, and whether the checklist alone failed it.
+fn finish_checklist(
+  outcome: CliOutcome,
+  request request: Request,
+  prepared prepared: Result(Prepared, RunResult),
+) -> #(CliOutcome, Bool) {
+  case request.message, prepared {
+    Some(file), Ok(ready) ->
+      check_commit_checklist(
+        ready.run.standards,
+        file:,
+        root: ready.run.root,
+        git: request.git,
+      )
+      |> add_checklist(outcome, _)
+    _, _ -> #(outcome, False)
+  }
+}
+
+fn add_checklist(
+  outcome: CliOutcome,
+  checked: Result(Option(String), String),
+) -> #(CliOutcome, Bool) {
+  case checked, outcome.exit_code {
+    _, 2 | Ok(None), _ -> #(outcome, False)
+    Ok(Some(text)), code -> #(
+      CliOutcome(exit_code: 1, output: outcome.output <> "\n\n" <> text),
+      code == 0,
+    )
+    Error(reason), _ -> #(
+      CliOutcome(exit_code: 2, output: outcome.output <> "\n" <> reason),
+      False,
+    )
   }
 }
 
@@ -371,9 +415,15 @@ fn finish_saved(
   outcome: CliOutcome,
   request request: Request,
   standards standards: Standards,
+  asked asked: Bool,
 ) -> CliOutcome {
   case
-    save_result(request.save_result, exit_code: outcome.exit_code, standards:)
+    save_result(
+      request.save_result,
+      exit_code: outcome.exit_code,
+      standards:,
+      asked:,
+    )
   {
     Ok(Nil) -> outcome
     Error(message) ->

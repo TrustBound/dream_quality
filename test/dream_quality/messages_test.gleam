@@ -1381,7 +1381,7 @@ pub fn tests() -> TestSuite {
           "Expected: message checks one commit message, so it takes no path",
         )
       }),
-      it("refuses --save-result with message", fn() {
+      it("refuses --save-result with message and --only", fn() {
         // Arrange
         let root =
           create_package_with("ms-flag-message-save", [
@@ -1395,15 +1395,24 @@ pub fn tests() -> TestSuite {
         // Act
         let outcome =
           run_in_vm(
-            arguments: ["message", "a.txt", "--save-result=r.txt"],
+            arguments: [
+              "message",
+              "a.txt",
+              "--only=Git.TitleForm",
+              "--save-result=r.txt",
+            ],
             standards: MessageStandards(root:),
           )
 
         // Assert
         outcome.output
         |> should
-        |> contain_string("--save-result goes only with")
-        |> or_fail_with("Expected: --save-result goes only with")
+        |> contain_string(
+          "--save-result goes only with a full run, check or message of the whole package",
+        )
+        |> or_fail_with(
+          "Expected: --save-result goes only with a full run, check or message of the whole package",
+        )
       }),
     ]),
     group("the word message", [

@@ -30,7 +30,7 @@ import dream_quality.{
   EachFile, IntValue, OtherChange, TextsValue, ValueChange, get_description,
   get_exclude, get_include, get_input, get_link, get_message_kinds, get_name,
   get_setting_name, get_setting_values, get_severity, get_text_paths, get_why,
-  is_text_check,
+  is_reader_check, is_text_check,
 }
 import dream_quality/internal/report/lines.{is_stopped_unchecked}
 import dream_quality/result.{
@@ -235,11 +235,12 @@ fn get_text_path_properties(rule: Rule) -> List(#(String, Json)) {
 
 /// The input of the rule: "each_file", "all_files", "text_files" for a
 /// rule of texts, whose files are in "textPaths", or "messages" for a rule
-/// of messages.
+/// of messages, or "reader" for a rule that a reader checks.
 fn get_input_name(rule: Rule) -> String {
-  case get_message_kinds(rule) {
-    [] -> get_file_input_name(rule)
-    _kinds -> "messages"
+  case is_reader_check(rule), get_message_kinds(rule) {
+    True, _ -> "reader"
+    False, [] -> get_file_input_name(rule)
+    False, _kinds -> "messages"
   }
 }
 

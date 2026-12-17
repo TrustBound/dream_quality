@@ -11,6 +11,7 @@ The hooks are a choice of each person. CI runs `check` with or without them.
 - [A commit with a new problem](#a-commit-with-a-new-problem)
 - [A commit that repairs a problem](#a-commit-that-repairs-a-problem)
 - [The message of a commit](#the-message-of-a-commit)
+- [The checklist of a commit](#the-checklist-of-a-commit)
 - [When the check cannot run](#when-the-check-cannot-run)
 - [A hook that is there already](#a-hook-that-is-there-already)
 - [Standards in another module](#standards-in-another-module)
@@ -48,8 +49,8 @@ The scripts are in .git/dream_quality-hooks. hook remove deletes them.
 | --- | --- |
 | `pre-commit` | Copies the staged files to a private folder in the Git folder, and runs the standards on that copy. A new problem stops the commit. When the run changes `STANDARDS.md` or the baseline, the hook stages the new text. |
 | `post-commit` | After `git commit <path>`, gives the normal index the files of the standards that went in the commit. |
-| `commit-msg` | Checks the message of the commit with the rules of messages of the staged standards. A problem stops the commit, and Git keeps the message. |
-| `pre-push` | Runs the check on each commit that the push sends. When it finds a problem, it says that CI will fail. It does not stop the push. |
+| `commit-msg` | Checks the message of the commit with the rules of messages of the staged standards. A problem stops the commit, and Git keeps the message. When the checklist is at each commit, it also asks for the items that fit the staged files. |
+| `pre-push` | Runs the check on each commit that the push sends. When it finds a problem, it says that CI will fail. When the checklist is in the pull request, it says to look at the checklist again. It does not stop the push. |
 
 The check uses the staged files and the staged rules, not the files on disk. A change that you did not stage stays on disk, as it is.
 
@@ -89,6 +90,16 @@ When your standards have [rules of messages](writing-rules.md#write-a-rule-of-me
 A message with a problem stops the commit, and the hook says where Git keeps the message. Change the message and commit again, or add a line `Nolint: Rule -- reason` to its body.
 
 The `pre-commit` hook also reads the commits that the branch has already. A commit that `--no-verify` made with a bad message stops the next commit, until you change it, such as with `git rebase -i`.
+
+## The checklist of a commit
+
+With `set_checklist_moment(AtEachCommit)`, the `commit-msg` hook shows each [item of the checklist](writing-rules.md#write-an-item-of-the-checklist) that fits the staged files: its title, its steps, what good looks like, and what to do if not. A change only to the docs gets no item for the code.
+
+- **With a terminal,** the hook asks: `Did you do these checks? [y/N]`. A yes adds the line `Checklist: done` to the message, above the scissors line of `git commit -v`. Any other answer stops the commit.
+- **With no terminal,** as for an agent or a Git app, the hook stops the commit, and says to commit again with the line `Checklist: done`.
+- **A message with that line passes,** with no question.
+
+The hook asks only when it can open a terminal. It does not guess whether a person or an agent commits, and the text is the same for both.
 
 ## When the check cannot run
 

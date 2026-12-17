@@ -7,10 +7,12 @@
 import dream_quality.{
   type Rule, type RulePackage, type RuleProblem, ExceptionForUnknownRule,
   ExceptionNotAllowed, ExceptionWithoutReason, InvalidExceptionPath, NoRuleToSet,
-  RepeatedException, get_name, get_package_rules, is_exceptions_allowed,
-  validate_rules,
+  RepeatedException, get_description, get_name, get_package_rules,
+  is_exceptions_allowed, validate_rules,
 }
+import dream_quality/internal/checklist/checklist_text.{get_items}
 import dream_quality/reporter.{type Reporter}
+import dream_quality/rules/checklist.{missing_box, open_box}
 import dream_quality/rules/exceptions.{get_exception_rules}
 import gleam/list.{any, append, find, flatten, map}
 import gleam/option.{type Option, None, Some}
@@ -33,7 +35,22 @@ pub opaque type Standards {
     short_document: Option(String),
     baseline: Option(String),
     base_branch: String,
+    checklist_moment: ChecklistMoment,
+    checklist_template: String,
   )
+}
+
+/// When the author does the checklist: the items of the rules that a
+/// reader checks.
+pub type ChecklistMoment {
+  /// In the pull request: a full run writes the checklist into the template
+  /// of the pull request, and the rules `Checklist.MissingBox` and
+  /// `Checklist.OpenBox` fail a box that is missing or open. This is the
+  /// default.
+  InPullRequest
+  /// At each commit: the `commit-msg` hook shows the items that fit the
+  /// staged files, and the message needs the line `Checklist: done`.
+  AtEachCommit
 }
 
 /// An exception for a whole file, in the standards. It is for a file that
@@ -104,6 +121,8 @@ pub fn create_standards() -> Standards {
     short_document: None,
     baseline: None,
     base_branch: "main",
+    checklist_moment: InPullRequest,
+    checklist_template: ".github/pull_request_template.md",
   )
 }
 
@@ -352,7 +371,9 @@ pub fn set_warn_fails(standards: Standards, warn_fails: Bool) -> Standards {
 
 /// Gets the rules of the run.
 ///
-/// Returns the rules in the order of the run.
+/// Returns the rules in the order of the run. When a rule that is on is
+/// checked by a reader, and the checklist is in the pull request, the two
+/// rules of its boxes from `dream_quality/rules/checklist` come at the end.
 ///
 /// ### Read back the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -377,7 +398,7 @@ pub fn set_warn_fails(standards: Standards, warn_fails: Bool) -> Standards {
 /// }
 /// ```
 pub fn get_rules(standards: Standards) -> List(Rule) {
-  standards.rules
+  append(standards.rules, get_box_rules(standards))
 }
 
 /// Gets the paths to lint when the command line names none.
@@ -898,6 +919,317 @@ pub fn get_base_branch(standards: Standards) -> String {
   standards.base_branch
 }
 
+/// Sets when the author does the checklist: `InPullRequest`, the default,
+/// or `AtEachCommit`.
+///
+/// Returns the standards with the moment.
+///
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, ByReader, create_rule, get_reader_fix, get_reader_good,
+///   get_reader_steps, is_reader_check, set_include,
+/// }
+/// import dream_quality/standards.{
+///   type ChecklistMoment, type Standards, AtEachCommit, add_rule, create_standards,
+///   get_checklist_moment, get_checklist_template, set_checklist_moment,
+///   set_checklist_template,
+/// }
+///
+/// /// An item of the checklist. No tool can prove that a comment is true, so
+/// /// a person or an agent does the steps, and ticks the box.
+/// pub fn comments_are_true() -> Rule {
+///   create_rule(
+///     name: "Docs.CommentsAreTrue",
+///     description: "Comments say what the code does",
+///     check: ByReader(
+///       steps: [
+///         "Open each function that you changed, and read its comment next to its body.",
+///         "For each thing that the comment states, find the line that does it.",
+///       ],
+///       good: "Each statement has a line that does it.",
+///       fix: "Correct the comment. If the code is wrong, correct the code.",
+///     ),
+///   )
+///   |> set_include(["src/**"])
+/// }
+///
+/// /// The team asks for the checklist at each commit, and not in the pull
+/// /// request.
+/// pub fn ask_at_each_commit() -> Standards {
+///   create_standards()
+///   |> add_rule(comments_are_true())
+///   |> set_checklist_moment(AtEachCommit)
+/// }
+///
+/// /// The moment of the checklist of `ask_at_each_commit`: AtEachCommit.
+/// pub fn get_moment() -> ChecklistMoment {
+///   get_checklist_moment(ask_at_each_commit())
+/// }
+///
+/// /// The template of a pull request that holds the checklist:
+/// /// docs/pull_request_template.md.
+/// pub fn get_template() -> String {
+///   create_standards()
+///   |> set_checklist_template("docs/pull_request_template.md")
+///   |> get_checklist_template
+/// }
+///
+/// /// True: a reader checks the rule.
+/// pub fn is_checked_by_reader() -> Bool {
+///   is_reader_check(comments_are_true())
+/// }
+///
+/// /// The two steps of the rule.
+/// pub fn get_steps() -> List(String) {
+///   get_reader_steps(comments_are_true())
+/// }
+///
+/// /// What a reader finds when the code is right, and what to do when it is
+/// /// not.
+/// pub fn get_answers() -> #(String, String) {
+///   #(get_reader_good(comments_are_true()), get_reader_fix(comments_are_true()))
+/// }
+/// ```
+pub fn set_checklist_moment(
+  standards: Standards,
+  moment: ChecklistMoment,
+) -> Standards {
+  Standards(..standards, checklist_moment: moment)
+}
+
+/// Gets when the author does the checklist.
+///
+/// Returns `InPullRequest` unless `set_checklist_moment` changed it.
+///
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, ByReader, create_rule, get_reader_fix, get_reader_good,
+///   get_reader_steps, is_reader_check, set_include,
+/// }
+/// import dream_quality/standards.{
+///   type ChecklistMoment, type Standards, AtEachCommit, add_rule, create_standards,
+///   get_checklist_moment, get_checklist_template, set_checklist_moment,
+///   set_checklist_template,
+/// }
+///
+/// /// An item of the checklist. No tool can prove that a comment is true, so
+/// /// a person or an agent does the steps, and ticks the box.
+/// pub fn comments_are_true() -> Rule {
+///   create_rule(
+///     name: "Docs.CommentsAreTrue",
+///     description: "Comments say what the code does",
+///     check: ByReader(
+///       steps: [
+///         "Open each function that you changed, and read its comment next to its body.",
+///         "For each thing that the comment states, find the line that does it.",
+///       ],
+///       good: "Each statement has a line that does it.",
+///       fix: "Correct the comment. If the code is wrong, correct the code.",
+///     ),
+///   )
+///   |> set_include(["src/**"])
+/// }
+///
+/// /// The team asks for the checklist at each commit, and not in the pull
+/// /// request.
+/// pub fn ask_at_each_commit() -> Standards {
+///   create_standards()
+///   |> add_rule(comments_are_true())
+///   |> set_checklist_moment(AtEachCommit)
+/// }
+///
+/// /// The moment of the checklist of `ask_at_each_commit`: AtEachCommit.
+/// pub fn get_moment() -> ChecklistMoment {
+///   get_checklist_moment(ask_at_each_commit())
+/// }
+///
+/// /// The template of a pull request that holds the checklist:
+/// /// docs/pull_request_template.md.
+/// pub fn get_template() -> String {
+///   create_standards()
+///   |> set_checklist_template("docs/pull_request_template.md")
+///   |> get_checklist_template
+/// }
+///
+/// /// True: a reader checks the rule.
+/// pub fn is_checked_by_reader() -> Bool {
+///   is_reader_check(comments_are_true())
+/// }
+///
+/// /// The two steps of the rule.
+/// pub fn get_steps() -> List(String) {
+///   get_reader_steps(comments_are_true())
+/// }
+///
+/// /// What a reader finds when the code is right, and what to do when it is
+/// /// not.
+/// pub fn get_answers() -> #(String, String) {
+///   #(get_reader_good(comments_are_true()), get_reader_fix(comments_are_true()))
+/// }
+/// ```
+pub fn get_checklist_moment(standards: Standards) -> ChecklistMoment {
+  standards.checklist_moment
+}
+
+/// Sets the template of a pull request, from the root of the package. When
+/// the checklist is in the pull request, a full run writes it there between
+/// the markers of the tool, as in the file of `set_document`.
+///
+/// Returns the standards with the path.
+///
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, ByReader, create_rule, get_reader_fix, get_reader_good,
+///   get_reader_steps, is_reader_check, set_include,
+/// }
+/// import dream_quality/standards.{
+///   type ChecklistMoment, type Standards, AtEachCommit, add_rule, create_standards,
+///   get_checklist_moment, get_checklist_template, set_checklist_moment,
+///   set_checklist_template,
+/// }
+///
+/// /// An item of the checklist. No tool can prove that a comment is true, so
+/// /// a person or an agent does the steps, and ticks the box.
+/// pub fn comments_are_true() -> Rule {
+///   create_rule(
+///     name: "Docs.CommentsAreTrue",
+///     description: "Comments say what the code does",
+///     check: ByReader(
+///       steps: [
+///         "Open each function that you changed, and read its comment next to its body.",
+///         "For each thing that the comment states, find the line that does it.",
+///       ],
+///       good: "Each statement has a line that does it.",
+///       fix: "Correct the comment. If the code is wrong, correct the code.",
+///     ),
+///   )
+///   |> set_include(["src/**"])
+/// }
+///
+/// /// The team asks for the checklist at each commit, and not in the pull
+/// /// request.
+/// pub fn ask_at_each_commit() -> Standards {
+///   create_standards()
+///   |> add_rule(comments_are_true())
+///   |> set_checklist_moment(AtEachCommit)
+/// }
+///
+/// /// The moment of the checklist of `ask_at_each_commit`: AtEachCommit.
+/// pub fn get_moment() -> ChecklistMoment {
+///   get_checklist_moment(ask_at_each_commit())
+/// }
+///
+/// /// The template of a pull request that holds the checklist:
+/// /// docs/pull_request_template.md.
+/// pub fn get_template() -> String {
+///   create_standards()
+///   |> set_checklist_template("docs/pull_request_template.md")
+///   |> get_checklist_template
+/// }
+///
+/// /// True: a reader checks the rule.
+/// pub fn is_checked_by_reader() -> Bool {
+///   is_reader_check(comments_are_true())
+/// }
+///
+/// /// The two steps of the rule.
+/// pub fn get_steps() -> List(String) {
+///   get_reader_steps(comments_are_true())
+/// }
+///
+/// /// What a reader finds when the code is right, and what to do when it is
+/// /// not.
+/// pub fn get_answers() -> #(String, String) {
+///   #(get_reader_good(comments_are_true()), get_reader_fix(comments_are_true()))
+/// }
+/// ```
+pub fn set_checklist_template(standards: Standards, path: String) -> Standards {
+  Standards(..standards, checklist_template: path)
+}
+
+/// Gets the template of a pull request that holds the checklist.
+///
+/// Returns `.github/pull_request_template.md`, the place where GitHub reads
+/// it, unless `set_checklist_template` changed it.
+///
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, ByReader, create_rule, get_reader_fix, get_reader_good,
+///   get_reader_steps, is_reader_check, set_include,
+/// }
+/// import dream_quality/standards.{
+///   type ChecklistMoment, type Standards, AtEachCommit, add_rule, create_standards,
+///   get_checklist_moment, get_checklist_template, set_checklist_moment,
+///   set_checklist_template,
+/// }
+///
+/// /// An item of the checklist. No tool can prove that a comment is true, so
+/// /// a person or an agent does the steps, and ticks the box.
+/// pub fn comments_are_true() -> Rule {
+///   create_rule(
+///     name: "Docs.CommentsAreTrue",
+///     description: "Comments say what the code does",
+///     check: ByReader(
+///       steps: [
+///         "Open each function that you changed, and read its comment next to its body.",
+///         "For each thing that the comment states, find the line that does it.",
+///       ],
+///       good: "Each statement has a line that does it.",
+///       fix: "Correct the comment. If the code is wrong, correct the code.",
+///     ),
+///   )
+///   |> set_include(["src/**"])
+/// }
+///
+/// /// The team asks for the checklist at each commit, and not in the pull
+/// /// request.
+/// pub fn ask_at_each_commit() -> Standards {
+///   create_standards()
+///   |> add_rule(comments_are_true())
+///   |> set_checklist_moment(AtEachCommit)
+/// }
+///
+/// /// The moment of the checklist of `ask_at_each_commit`: AtEachCommit.
+/// pub fn get_moment() -> ChecklistMoment {
+///   get_checklist_moment(ask_at_each_commit())
+/// }
+///
+/// /// The template of a pull request that holds the checklist:
+/// /// docs/pull_request_template.md.
+/// pub fn get_template() -> String {
+///   create_standards()
+///   |> set_checklist_template("docs/pull_request_template.md")
+///   |> get_checklist_template
+/// }
+///
+/// /// True: a reader checks the rule.
+/// pub fn is_checked_by_reader() -> Bool {
+///   is_reader_check(comments_are_true())
+/// }
+///
+/// /// The two steps of the rule.
+/// pub fn get_steps() -> List(String) {
+///   get_reader_steps(comments_are_true())
+/// }
+///
+/// /// What a reader finds when the code is right, and what to do when it is
+/// /// not.
+/// pub fn get_answers() -> #(String, String) {
+///   #(get_reader_good(comments_are_true()), get_reader_fix(comments_are_true()))
+/// }
+/// ```
+pub fn get_checklist_template(standards: Standards) -> String {
+  standards.checklist_template
+}
+
 /// Adds an exception for a whole file, for a file that cannot hold a
 /// `nolint` comment.
 ///
@@ -1088,5 +1420,15 @@ fn is_bad_part(part: String) -> Bool {
   case part {
     "" | "." | ".." -> True
     _ -> False
+  }
+}
+
+/// The rules of the boxes, with the title of each item, when the checklist
+/// is in the pull request and has an item.
+fn get_box_rules(standards: Standards) -> List(Rule) {
+  let items = map(get_items(standards.rules), get_description)
+  case standards.checklist_moment, items {
+    InPullRequest, [_, ..] -> [missing_box(items:), open_box(items:)]
+    InPullRequest, [] | AtEachCommit, _ -> []
   }
 }

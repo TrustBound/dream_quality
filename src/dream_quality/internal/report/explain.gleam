@@ -5,19 +5,21 @@ import dream_quality.{
   type Input, type MessageKind, type Rule, type SettingValue, AllFiles,
   BranchName, Commit, EachFile, FixupCommit, MergeCommit, PullRequest,
   format_setting_value, get_description, get_exclude, get_include, get_input,
-  get_link, get_message_kinds, get_name, get_setting_description,
-  get_setting_name, get_setting_values, get_severity, get_text_paths, get_why,
+  get_link, get_message_kinds, get_name, get_reader_fix, get_reader_good,
+  get_reader_steps, get_setting_description, get_setting_name,
+  get_setting_values, get_severity, get_text_paths, get_why, is_reader_check,
   is_text_check,
 }
 import dream_quality/internal/report/lines.{join_lines}
 import dream_quality/severity.{type Severity, Off, Warn}
-import gleam/list.{find, flatten, map}
+import gleam/int.{to_string}
+import gleam/list.{find, flatten, index_map, map}
 import gleam/option.{values}
 import gleam/string.{join, lowercase}
 
 /// The rule as the run has it, one part on each line: its name, severity
-/// and input, its description, its settings, its files, its why and its
-/// link.
+/// and input, its description, the steps of a reader, its settings, its
+/// files, its why and its link.
 pub fn format_rule(rule: Rule) -> String {
   [
     [
@@ -28,6 +30,7 @@ pub fn format_rule(rule: Rule) -> String {
         <> format_rule_input(rule),
       get_description(rule),
     ],
+    format_reader_check(rule),
     map(get_setting_values(rule), format_setting),
     format_patterns("include", get_include(rule)),
     format_patterns("exclude", get_exclude(rule)),
@@ -40,11 +43,13 @@ pub fn format_rule(rule: Rule) -> String {
 
 /// What the check of the rule gets: each file, all files, the text files
 /// that it names, such as "reads gleam.toml", or messages, such as
-/// "reads commits, pull requests".
+/// "reads commits, pull requests". A rule that a reader checks gets
+/// nothing: a person or an agent does its steps.
 pub fn format_rule_input(rule: Rule) -> String {
-  case get_message_kinds(rule) {
-    [] -> format_file_input(rule)
-    kinds -> "reads " <> join(map(kinds, format_message_kind), ", ")
+  case is_reader_check(rule), get_message_kinds(rule) {
+    True, _ -> "checked by a reader, with the checklist"
+    False, [] -> format_file_input(rule)
+    False, kinds -> "reads " <> join(map(kinds, format_message_kind), ", ")
   }
 }
 
@@ -118,4 +123,19 @@ fn format_patterns(label: String, patterns: List(String)) -> List(String) {
 
 fn has_lowercase_name(rule: Rule, lower: String) -> Bool {
   lowercase(get_name(rule)) == lower
+}
+
+fn format_reader_check(rule: Rule) -> List(String) {
+  case is_reader_check(rule) {
+    True ->
+      flatten([
+        index_map(get_reader_steps(rule), format_step),
+        ["Good: " <> get_reader_good(rule), "If not: " <> get_reader_fix(rule)],
+      ])
+    False -> []
+  }
+}
+
+fn format_step(step: String, index: Int) -> String {
+  "Step " <> to_string(index + 1) <> ": " <> step
 }

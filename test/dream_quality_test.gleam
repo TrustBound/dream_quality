@@ -4,6 +4,7 @@
 import dream_quality/baseline_test
 import dream_quality/branch_run_test
 import dream_quality/check_test
+import dream_quality/checklist_test
 import dream_quality/cli_test
 import dream_quality/command_test
 import dream_quality/discovery_test
@@ -29,6 +30,7 @@ import dream_quality/rule_api_test
 import dream_quality/rule_examples_test
 import dream_quality/rule_fixes_test
 import dream_quality/rule_package_test
+import dream_quality/rules/checklist_test as checklist_rules_test
 import dream_quality/rules/code_test
 import dream_quality/rules/docs_test
 import dream_quality/rules/exceptions_test
@@ -67,6 +69,7 @@ pub fn main() {
     hook_command_test.tests(),
     hooks_test.tests(),
     messages_test.tests(),
+    checklist_test.tests(),
     cli_test.tests(),
     command_test.tests(),
     rule_examples_test.tests(),
@@ -87,6 +90,7 @@ pub fn main() {
     imports_test.tests(),
     init_test.tests(),
     exceptions_test.tests(),
+    checklist_rules_test.tests(),
     input_test.tests(),
     position_test.tests(),
     rule_api_test.tests(),

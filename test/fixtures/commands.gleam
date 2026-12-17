@@ -20,8 +20,9 @@ import dream_quality/rules/modules.{
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
-  type Standards, add_exception, add_package, add_reporter, add_rule,
-  create_standards, set_base_branch, set_document, set_root, set_short_document,
+  type Standards, AtEachCommit, add_exception, add_package, add_reporter,
+  add_rule, create_standards, set_base_branch, set_checklist_moment,
+  set_checklist_template, set_document, set_root, set_short_document,
 }
 import dream_test/vm.{
   type VmError, type VmOutcome, arguments, directory, environment, format_error,
@@ -56,6 +57,7 @@ import snippets/all_files_rule.{tested_module}
 import snippets/doc/branch_name_rule.{branch_name}
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/print_report.{print_report}
+import snippets/doc/reader_rule.{comments_are_true}
 import snippets/doc/team_reporter.{get_counted_standards}
 import snippets/one_rule
 import snippets/rules/baseline_standards.{get_baseline_standards}
@@ -121,6 +123,16 @@ pub type TestStandards {
   /// The standards of `BaselineStandards`, with the one rule of messages
   /// `Git.BranchName`, which reads only the name of the branch.
   BranchNameStandards(root: String)
+  /// The standards of `BaselineStandards`, with the item of the checklist
+  /// `Docs.CommentsAreTrue` for `src`, in the pull request, and
+  /// `STANDARDS.md`.
+  ChecklistStandards(root: String)
+  /// The standards of `ChecklistStandards`, with the template of the pull
+  /// request in `docs/github/pr.md`.
+  ChecklistElsewhereStandards(root: String)
+  /// The standards of `ChecklistStandards`, with the checklist at each
+  /// commit, and the rule of messages `Git.TitleForm`.
+  CommitChecklistStandards(root: String)
   /// The standards of this repository.
   OurStandards
   /// These rules, with the root of the command.
@@ -372,6 +384,15 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       get_baseline_standards(root) |> add_rule(title_form())
     BranchNameStandards(root:) ->
       get_baseline_standards(root) |> add_rule(branch_name())
+    ChecklistStandards(root:) -> get_checklist_standards(root)
+    ChecklistElsewhereStandards(root:) ->
+      get_checklist_standards(root)
+      |> set_checklist_template("docs/github/pr.md")
+    CommitChecklistStandards(root:) ->
+      get_baseline_standards(root)
+      |> add_rule(comments_are_true())
+      |> add_rule(title_form())
+      |> set_checklist_moment(AtEachCommit)
     PlainDocumentedStandards(root:) ->
       create_standards()
       |> add_rule(allowed_dependencies([]))
@@ -483,4 +504,10 @@ fn add_test_exception(
     file: exception.1,
     reason: "a tool writes it",
   )
+}
+
+fn get_checklist_standards(root: String) -> Standards {
+  get_baseline_standards(root)
+  |> add_rule(comments_are_true())
+  |> set_document("STANDARDS.md")
 }

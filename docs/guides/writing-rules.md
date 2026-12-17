@@ -9,6 +9,7 @@ Your team has standards that the optional rules do not check. A public function 
 - [Give a rule examples, a why and a link](#give-a-rule-examples-a-why-and-a-link)
 - [Give a finding a fix](#give-a-finding-a-fix)
 - [Write a rule of messages](#write-a-rule-of-messages)
+- [Write an item of the checklist](#write-an-item-of-the-checklist)
 - [Add your rules to your standards](#add-your-rules-to-your-standards)
 - [How a rule works](#how-a-rule-works)
 - [What an AllFiles rule sees](#what-an-allfiles-rule-sees)
@@ -342,6 +343,87 @@ A full run and `check` read the messages from Git:
 - **The pull request**, only from `--pull-request=FILE`: a JSON file with a `title` and a `body`.
 
 A history that a shallow clone cut stops the run with exit code 2, because the run cannot read each commit of the branch. Fetch the whole history in CI, such as with `fetch-depth: 0`. The `commit-msg` hook checks one message before Git makes the commit, as [the Git hooks guide](git-hooks.md#the-message-of-a-commit) shows.
+
+## Write an item of the checklist
+
+Some rules of a team need a reader: no tool can prove that a comment is true. Such a rule is an item of the checklist. Its check is `ByReader(steps, good, fix)`: what the reader does, what they find when the code is right, and what to do if not. A person or an agent does the steps, and says that they did them.
+
+### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{
+  type Rule, ByReader, create_rule, get_reader_fix, get_reader_good,
+  get_reader_steps, is_reader_check, set_include,
+}
+import dream_quality/standards.{
+  type ChecklistMoment, type Standards, AtEachCommit, add_rule, create_standards,
+  get_checklist_moment, get_checklist_template, set_checklist_moment,
+  set_checklist_template,
+}
+
+/// An item of the checklist. No tool can prove that a comment is true, so
+/// a person or an agent does the steps, and ticks the box.
+pub fn comments_are_true() -> Rule {
+  create_rule(
+    name: "Docs.CommentsAreTrue",
+    description: "Comments say what the code does",
+    check: ByReader(
+      steps: [
+        "Open each function that you changed, and read its comment next to its body.",
+        "For each thing that the comment states, find the line that does it.",
+      ],
+      good: "Each statement has a line that does it.",
+      fix: "Correct the comment. If the code is wrong, correct the code.",
+    ),
+  )
+  |> set_include(["src/**"])
+}
+
+/// The team asks for the checklist at each commit, and not in the pull
+/// request.
+pub fn ask_at_each_commit() -> Standards {
+  create_standards()
+  |> add_rule(comments_are_true())
+  |> set_checklist_moment(AtEachCommit)
+}
+
+/// The moment of the checklist of `ask_at_each_commit`: AtEachCommit.
+pub fn get_moment() -> ChecklistMoment {
+  get_checklist_moment(ask_at_each_commit())
+}
+
+/// The template of a pull request that holds the checklist:
+/// docs/pull_request_template.md.
+pub fn get_template() -> String {
+  create_standards()
+  |> set_checklist_template("docs/pull_request_template.md")
+  |> get_checklist_template
+}
+
+/// True: a reader checks the rule.
+pub fn is_checked_by_reader() -> Bool {
+  is_reader_check(comments_are_true())
+}
+
+/// The two steps of the rule.
+pub fn get_steps() -> List(String) {
+  get_reader_steps(comments_are_true())
+}
+
+/// What a reader finds when the code is right, and what to do when it is
+/// not.
+pub fn get_answers() -> #(String, String) {
+  #(get_reader_good(comments_are_true()), get_reader_fix(comments_are_true()))
+}
+```
+
+- **The moment.** `set_checklist_moment` chooses when the author does the checklist: `InPullRequest`, the default, or `AtEachCommit`.
+- **In the pull request.** A full run writes the checklist into the template of a pull request, `.github/pull_request_template.md` unless `set_checklist_template` names another file. It writes only between the markers of the tool, as in `STANDARDS.md`. Each item gets a box, and its steps are in a closed section under it. The standards then have two more rules, `Checklist.MissingBox` and `Checklist.OpenBox`. In CI, `--pull-request=FILE` gives them the text of the pull request, and they fail a box that is missing or that has no tick. A box inside a code block does not count.
+- **At each commit.** The `commit-msg` hook shows the items that fit the staged files, as [the Git hooks guide](git-hooks.md#the-checklist-of-a-commit) shows. The message needs the line `Checklist: done`. CI does not check this line.
+- **The files.** The include and the exclude of the rule say which changed files an item fits. In the pull request, the template has every item.
+- **The rest is the same.** `explain` shows the steps, and `STANDARDS.md` shows them under "How to check". The examples of the rule are for the reader: the run does not check them. A tick is the promise of the author: the tool never says that it checked an item.
+
+The CI job that reads the pull request must also run when somebody edits the text of the pull request. Else a new tick starts no check. On GitHub, that is the event `edited` of `pull_request`.
 
 ## Add your rules to your standards
 

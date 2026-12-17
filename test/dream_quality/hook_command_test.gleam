@@ -970,7 +970,7 @@ No problems. standards_baseline was updated.
         outcome.output
         |> should
         |> be_equal(
-          "--save-result goes only with a full run or check of the whole package, with no word such as fix, explain or baseline, no path and no --only. Add --help to see the options",
+          "--save-result goes only with a full run, check or message of the whole package, with no word such as fix, explain or baseline, no path and no --only. Add --help to see the options",
         )
         |> or_fail_with("Expected: refuses --save-result with fix")
       }),

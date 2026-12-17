@@ -73,6 +73,13 @@ These four rules are on from the start. Each one reports a `nolint` comment that
 | [`Exceptions.Repeated`](#exceptionsrepeated) | A second exception for the same rule that covers a line of the first | None |
 | [`Exceptions.Unused`](#exceptionsunused) | An exception whose rule ran and found nothing on its lines | None |
 
+These two rules come with the checklist. The standards have them when a rule is checked by a reader, and the checklist is in the pull request:
+
+| Rule | What it reports | Settings |
+| --- | --- | --- |
+| [`Checklist.MissingBox`](#checklistmissingbox) | An item of the checklist with no box in the text of the pull request | `items`, the titles of the items |
+| [`Checklist.OpenBox`](#checklistopenbox) | A box of an item with no tick in the text of the pull request | `items`, the titles of the items |
+
 Each rule reports only what it can know for certain. When correct code could get a report, the rule claims less, and its section says what it skips.
 
 To turn on a rule, import its function and give it to `add_rule` in [the standards of your package](guides/configuration.md). It then reports errors. Make it a warning with `set_severity`.
@@ -2087,3 +2094,21 @@ It reports a second comment for the same rule that covers a line of the first, s
 It reports an exception only when the rule of the comment ran on the file and found nothing on the covered lines. So `--only=Exceptions.Unused` cannot run it alone, and the run says so.
 
 It also reports a `nolint-definition:` comment that is not before a function, type or constant, and an `add_exception` of the standards whose rule ran on its file and found nothing.
+
+## The rules of the checklist
+
+These two rules read the text of a pull request, which `--pull-request=FILE` gives to the run. The standards add them when a rule has the check `ByReader` and the checklist moment is `InPullRequest`, as [Write an item of the checklist](guides/writing-rules.md#write-an-item-of-the-checklist) shows. Their setting `items` is the descriptions of the reader rules that are on. A team that does not want them puts the checklist at each commit, or turns the item off.
+
+## Checklist.MissingBox
+
+- **Keep it on when** each pull request must show the whole checklist of the team.
+- **Where:** `missing_box(items:)`, from `dream_quality/rules/checklist`
+
+It reports an item whose bold title is in no box of the text, on line 1. A box is a list line such as `- [ ] **Title**`. A box inside a fenced code block does not count.
+
+## Checklist.OpenBox
+
+- **Keep it on when** the author must say that they did each check.
+- **Where:** `open_box(items:)`, from `dream_quality/rules/checklist`
+
+It reports the box of an item with no tick, on the line of the box. A box whose title is not an item, such as a step of the author, is not reported. A tick is the promise of the author: the rule does not check the item.

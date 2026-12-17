@@ -47,6 +47,11 @@ pub fn get_message(problem: Problem) -> String {
   problem.message
 }
 
+/// The rule of a problem, and its line.
+pub fn get_rule_and_line(problem: Problem) -> #(String, Int) {
+  #(problem.rule, problem.line)
+}
+
 /// The rule of a problem.
 pub fn get_rule(problem: Problem) -> String {
   problem.rule
