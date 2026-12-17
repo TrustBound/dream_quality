@@ -1,6 +1,8 @@
+import dream_quality.{Problem}
 import dream_quality/reporter.{format_result, get_name}
-import dream_quality/result.{Problem, create_run_result, set_quiet}
+import dream_quality/result.{create_run_result, set_quiet}
 import dream_quality/severity.{Error}
+import glance.{Span}
 import snippets/doc/count_reporter.{count_reporter}
 
 /// Gives a reporter a result made by hand, as a test of the reporter does,
@@ -11,6 +13,7 @@ pub fn try_count_reporter() -> #(String, String) {
       rule: "Lint.NoNestedCase",
       severity: Error,
       path: "src/grade.gleam",
+      span: Span(start: 60, end: 110),
       line: 3,
       column: 10,
       message: "case nested inside case, factor it into a helper",

@@ -78,7 +78,7 @@ pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
 
 /// A diagnostic from the engine's error. The typed cause says what went
 /// wrong; the path is the one the target named, so the diagnostic matches
-/// the offenses of the same file. Every error the engine returns carries
+/// the problems of the same file. Every error the engine returns carries
 /// its cause, and the shared error's own message is the fallback.
 pub fn format_lint_error(
   error: DreamError(QualityError),

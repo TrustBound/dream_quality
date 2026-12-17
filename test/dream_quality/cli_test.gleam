@@ -38,7 +38,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(0)
       |> or_fail_with("Expected a clean run to exit 0")
     }),
-    it("summarizes no offenses for a clean file", fn() {
+    it("summarizes no problems for a clean file", fn() {
       // Arrange
       let arguments = ["fixtures/cli/clean.gleam"]
 
@@ -54,7 +54,7 @@ pub fn tests() -> TestSuite {
       |> be_equal("No problems.")
       |> or_fail_with("Expected the clean summary")
     }),
-    it("exits 1 when a file has offenses", fn() {
+    it("exits 1 when a file has problems", fn() {
       // Arrange
       let arguments = ["fixtures/cli/pool.gleam"]
 
@@ -68,7 +68,7 @@ pub fn tests() -> TestSuite {
       result
       |> exit_code()
       |> be_equal(1)
-      |> or_fail_with("Expected offenses to exit 1")
+      |> or_fail_with("Expected problems to exit 1")
     }),
     it("prints the human form, line by line, then the summary", fn() {
       // Arrange
@@ -86,9 +86,9 @@ pub fn tests() -> TestSuite {
       |> be_equal(golden.pool_human)
       |> or_fail_with("Expected the human form, line by line, then the summary")
     }),
-    it("sorts offenses by file, then by place in the file", fn() {
+    it("sorts problems by file, then by place in the file", fn() {
       // Arrange
-      // pool first (two offenses, line 1 before line 3), then sub/a, then
+      // pool first (two problems, line 1 before line 3), then sub/a, then
       // sub/b.
       let arguments = [
         "--reporter=sarif",
@@ -145,7 +145,7 @@ pub fn tests() -> TestSuite {
     }),
     it("reports a parse failure as a diagnostic and keeps going", fn() {
       // Arrange
-      // The diagnostic first, then the offenses of the file that parsed,
+      // The diagnostic first, then the problems of the file that parsed,
       // then both summaries.
       let arguments = ["fixtures/cli/broken.gleam", "fixtures/cli/pool.gleam"]
 
@@ -411,7 +411,7 @@ pub fn tests() -> TestSuite {
     }),
     it("lints an absolute directory target", fn() {
       // Arrange
-      // The offenses carry the absolute target's spelling, and the run sees
+      // The problems carry the absolute target's spelling, and the run sees
       // the same files the relative target does.
       let arguments = [packages.get_current_directory() <> "/fixtures/cli"]
 
@@ -427,7 +427,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(2)
       |> or_fail_with("Expected the broken fixture to exit 2")
     }),
-    it("keeps an absolute target's spelling in the offenses", fn() {
+    it("keeps an absolute target's spelling in the problems", fn() {
       // Arrange
       let arguments = [packages.get_current_directory() <> "/fixtures/cli"]
 
@@ -443,7 +443,7 @@ pub fn tests() -> TestSuite {
       |> contain_string(
         packages.get_current_directory() <> "/fixtures/cli/pool.gleam:1:1:",
       )
-      |> or_fail_with("Expected the absolute path in the offense")
+      |> or_fail_with("Expected the absolute path in the problem")
     }),
     it("sees the same files the relative target does", fn() {
       // Arrange
@@ -463,7 +463,7 @@ pub fn tests() -> TestSuite {
       )
       |> or_fail_with("Expected the same run as the relative target")
     }),
-    it("sorts diagnostics by path like the offenses", fn() {
+    it("sorts diagnostics by path like the problems", fn() {
       // Arrange
       // The targets are given in the order that the sort must fix.
       let arguments = ["fixtures/cli/notes.txt", "fixtures/cli/broken.gleam"]
@@ -498,7 +498,7 @@ pub fn tests() -> TestSuite {
     }),
     it("exits 0 for a warning-only run by default", fn() {
       // Arrange
-      // A package whose only offense is a warning.
+      // A package whose only problem is a warning.
       let root = packages.create_warn_package("off-exit")
 
       // Act
@@ -617,7 +617,7 @@ pub fn tests() -> TestSuite {
       result
       |> exit_code()
       |> be_equal(1)
-      |> or_fail_with("Expected the offenses to exit 1")
+      |> or_fail_with("Expected the problems to exit 1")
     }),
     it("keeps the excluded file out of the walked package", fn() {
       // Arrange
@@ -639,7 +639,7 @@ pub fn tests() -> TestSuite {
       // Arrange
       // The explicit "." target walks the whole repo under the repo's own
       // standards: the root fixtures offend, and the one test
-      // fixture with a deliberate offense is excluded.
+      // fixture with a deliberate problem is excluded.
       let arguments = ["."]
 
       // Act
@@ -709,7 +709,7 @@ pub fn tests() -> TestSuite {
     }),
     it("puts two problems of one place in the groups of their rules", fn() {
       // Arrange: one comment holds a stale directive and its duplicate. The
-      // scan makes the stale offense first; the sort puts the duplicate,
+      // scan makes the stale problem first; the sort puts the duplicate,
       // whose message sorts first, before it.
       let root =
         packages.create_package_with("same-place", [
@@ -733,14 +733,14 @@ pub fn tests() -> TestSuite {
       |> be_equal(
         "Exceptions.Repeated, 1 error\n"
         <> root
-        <> "/src/twice.gleam:2:5: [Exceptions.Repeated] duplicate nolint suppression for Lint.NoNestedCase\n\n"
+        <> "/src/twice.gleam:2:5: [Exceptions.Repeated] this exception repeats one for Lint.NoNestedCase on line 2: remove one of them\n\n"
         <> "Exceptions.Unused, 1 error\n"
         <> root
-        <> "/src/twice.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n\n2 problems.",
+        <> "/src/twice.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoNestedCase on line 2: remove it\n\n2 problems.",
       )
       |> or_fail_with("Expected each problem in the group of its rule")
     }),
-    it("keeps both stale suppressions at the same spot", fn() {
+    it("keeps both stale exceptions at the same spot", fn() {
       // Arrange
       let arguments = ["fixtures/cli/twin.gleam"]
 
@@ -754,7 +754,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(golden.twin_stale)
-      |> or_fail_with("Expected both stale suppressions at the same spot")
+      |> or_fail_with("Expected both stale exceptions at the same spot")
     }),
     it("reports a target it cannot stat as a diagnostic", fn() {
       // Arrange
@@ -850,7 +850,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(golden.create_locked_tree)
       |> or_fail_with(
-        "Expected the broken entries as diagnostics and the files as offenses",
+        "Expected the broken entries as diagnostics and the files as problems",
       )
     }),
     it("reports an explicit non-Gleam file target as a diagnostic", fn() {
@@ -925,7 +925,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(golden.parent_walk)
       |> or_fail_with("Expected the parent walk with root-relative snapshots")
     }),
-    it("orders the same-line offenses by column", fn() {
+    it("orders the same-line problems by column", fn() {
       // Arrange
       let arguments = ["fixtures/cli/same_line.gleam"]
 
@@ -939,7 +939,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(golden.same_line_pair)
-      |> or_fail_with("Expected the offenses ordered by column")
+      |> or_fail_with("Expected the problems ordered by column")
     }),
     it("reports a target whose stat follows into a locked directory", fn() {
       // Arrange

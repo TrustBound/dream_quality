@@ -1,6 +1,6 @@
-//// How serious an offense is. Configuration can override a rule's default.
+//// How serious a problem is. Configuration can override a rule's default.
 
-/// The severity of an offense.
+/// The severity of a problem.
 pub type Severity {
   /// A rule the repo treats as a hard failure.
   Error

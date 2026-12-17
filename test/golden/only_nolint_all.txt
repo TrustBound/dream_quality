@@ -1,4 +1,4 @@
 Exceptions.Unused, 1 error
-build/test-cli-only-nolint-all/src/a.gleam:2:3: [Exceptions.Unused] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 3
+build/test-cli-only-nolint-all/src/a.gleam:2:3: [Exceptions.Unused] this exception covers no problem of Lint.NoErrorDiscard on line 3: remove it
 
 1 problem.

@@ -36,7 +36,7 @@ const broken_source = "pub fn get_one( {\n"
 
 const untested = "no test module for this module"
 
-const suppressed_source =
+const covered_source =
   "pub fn get_one() -> Int { 1 } // nolint:Team.TestedModule -- generated code\n"
 
 pub fn tests() -> TestSuite {
@@ -62,7 +62,7 @@ pub fn tests() -> TestSuite {
         |> format_outcomes()
         |> should
         |> be_equal(["src/b.gleam Team.TestedModule warn: " <> untested])
-        |> or_fail_with("Expected the offense in src/b.gleam only")
+        |> or_fail_with("Expected the problem in src/b.gleam only")
       }),
       it("gives an all-files check every file, context files included", fn() {
         // Arrange
@@ -86,7 +86,7 @@ pub fn tests() -> TestSuite {
         |> be_equal([
           "src/b.gleam Test.EveryModule error: seen: src/a.gleam, src/b.gleam",
         ])
-        |> or_fail_with("Expected one offense, in the checked file only")
+        |> or_fail_with("Expected one problem, in the checked file only")
       }),
       it("reports each finding once when every file is checked", fn() {
         // Arrange
@@ -113,7 +113,7 @@ pub fn tests() -> TestSuite {
           "src/b.gleam Test.EveryModule error: seen: src/a.gleam, src/b.gleam, test/a_test.gleam",
           "test/a_test.gleam Test.EveryModule error: seen: src/a.gleam, src/b.gleam, test/a_test.gleam",
         ])
-        |> or_fail_with("Expected exactly one offense in each file")
+        |> or_fail_with("Expected exactly one problem in each file")
       }),
       it(
         "keeps a file that skips an all-files rule in what the rule sees",
@@ -300,8 +300,8 @@ pub fn tests() -> TestSuite {
       it("applies a nolint comment to an all-files rule's finding", fn() {
         // Arrange
         let root =
-          create_package_with("package-suppressed", [
-            #("src/b.gleam", suppressed_source),
+          create_package_with("package-covered", [
+            #("src/b.gleam", covered_source),
           ])
         let files = create_checked_files(root, ["src/b.gleam"])
 
@@ -321,7 +321,7 @@ pub fn tests() -> TestSuite {
           // Arrange
           let root =
             create_package_with("package-stale", [
-              #("src/a.gleam", suppressed_source),
+              #("src/a.gleam", covered_source),
               #("test/a_test.gleam", plain_source),
             ])
           let files =
@@ -335,16 +335,16 @@ pub fn tests() -> TestSuite {
           |> format_outcomes()
           |> should
           |> be_equal([
-            "src/a.gleam Exceptions.Unused error: stale nolint suppression, no Team.TestedModule offense starts on line 1",
+            "src/a.gleam Exceptions.Unused error: this exception covers no problem of Team.TestedModule on line 1: remove it",
           ])
-          |> or_fail_with("Expected the stale suppression to be an offense")
+          |> or_fail_with("Expected the stale exception to be a problem")
         },
       ),
       it("keeps a nolint comment inert in a file that skips its rule", fn() {
         // Arrange
         let root =
           create_package_with("package-inert", [
-            #("src/b.gleam", suppressed_source),
+            #("src/b.gleam", covered_source),
           ])
         let files = [
           CheckedFile(
@@ -409,7 +409,7 @@ pub fn tests() -> TestSuite {
           root <> "/src/b.gleam: could not parse " <> root <> "/src/b.gleam",
         ])
         |> or_fail_with(
-          "Expected the module check, the parse error, and no package offense",
+          "Expected the module check, the parse error, and no package problem",
         )
       }),
       it("runs no all-files check when a context file cannot be read", fn() {
@@ -436,7 +436,7 @@ pub fn tests() -> TestSuite {
           <> root
           <> "/src/gone.gleam",
         ])
-        |> or_fail_with("Expected the read error and no package offense")
+        |> or_fail_with("Expected the read error and no package problem")
       }),
       it("returns no outcomes for an empty package", fn() {
         // Arrange
@@ -518,7 +518,7 @@ pub fn tests() -> TestSuite {
           <> untested
           <> "\n\n1 problem.",
         )
-        |> or_fail_with("Expected the offense in src/b.gleam")
+        |> or_fail_with("Expected the problem in src/b.gleam")
       }),
       it("sees the whole package when one path is given", fn() {
         // Arrange
@@ -565,7 +565,7 @@ pub fn tests() -> TestSuite {
           <> root
           <> "/test/a_test.gleam:1:1: [Test.EveryModule] seen: src/a.gleam, test/a_test.gleam\n\n1 problem.",
         )
-        |> or_fail_with("Expected one offense that saw both modules")
+        |> or_fail_with("Expected one problem that saw both modules")
       }),
       it("keeps a file a rule's exclude covers in the package, silent", fn() {
         // Arrange
@@ -717,7 +717,7 @@ pub fn tests() -> TestSuite {
           root
           <> "/src/b.gleam:1:17: could not parse: unexpected token \"{\"\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
         )
-        |> or_fail_with("Expected the parse diagnostic and no package offense")
+        |> or_fail_with("Expected the parse diagnostic and no package problem")
       }),
       it("reads no file outside the paths when no all-files rule is on", fn() {
         // Arrange
@@ -950,9 +950,9 @@ fn get_report(
 fn get_messages(
   result: Result(LintReport, DreamError(QualityError)),
 ) -> Result(List(String), DreamError(QualityError)) {
-  result.map(result, get_offense_messages)
+  result.map(result, get_problem_messages)
 }
 
-fn get_offense_messages(report: LintReport) -> List(String) {
-  snapshots.offense_messages(report.offenses)
+fn get_problem_messages(report: LintReport) -> List(String) {
+  snapshots.problem_messages(report.problems)
 }

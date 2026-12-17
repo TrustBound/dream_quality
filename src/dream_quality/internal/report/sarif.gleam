@@ -23,10 +23,10 @@
 //// section 3.11.5 asks. Exceptions are left out: an editor would mark the
 //// lines that a team already allowed.
 
-import dream_quality.{type SettingValue, IntValue}
+import dream_quality.{type Problem, type SettingValue, IntValue}
 import dream_quality/internal/exception_rules.{type ExceptionRule}
 import dream_quality/result.{
-  type Diagnostic, type Place, type Problem, type RuleResult, type RunResult,
+  type Diagnostic, type Place, type RuleResult, type RunResult,
 }
 import dream_quality/severity.{type Severity}
 import gleam/bit_array

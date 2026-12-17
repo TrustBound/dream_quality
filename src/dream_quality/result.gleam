@@ -24,36 +24,13 @@
 //// }
 //// ```
 
-import dream_quality.{type Rule}
-import dream_quality/severity.{type Severity}
+import dream_quality.{type Exception, type Problem, type Rule}
+import dream_quality/severity
 import gleam/int
 import gleam/list
 import gleam/option.{type Option}
 import gleam/order
 import gleam/string
-
-/// One problem that a rule found.
-pub type Problem {
-  /// One problem.
-  Problem(
-    /// The name of the rule. A problem of a `nolint` comment has the name
-    /// of one of the four rules of the exceptions, such as
-    /// `Exceptions.Unused`.
-    rule: String,
-    /// The severity of the rule: `Error` or `Warn`.
-    severity: Severity,
-    /// The path of the file, relative to the folder that the run checked.
-    path: String,
-    /// The line, counted from 1.
-    line: Int,
-    /// The column, counted in graphemes from 1.
-    column: Int,
-    /// What the rule found.
-    message: String,
-    /// The text of the line of code, without its line break.
-    code: String,
-  )
-}
 
 /// A line and a column in a file, both counted from 1.
 pub type Place {
@@ -94,18 +71,6 @@ pub type RuleResult {
   )
 }
 
-/// A problem that a `nolint` comment covers, with the reason of the
-/// comment. It does not fail the run, but each run counts it.
-pub type Exception {
-  /// One exception.
-  Exception(
-    /// The problem that the comment covers.
-    problem: Problem,
-    /// The reason after `--` in the comment.
-    reason: String,
-  )
-}
-
 /// The result of one run.
 pub opaque type RunResult {
   RunResult(
@@ -134,9 +99,11 @@ pub opaque type RunResult {
 /// ### Try a reporter on a result <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/try_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// import dream_quality.{Problem}
 /// import dream_quality/reporter.{format_result, get_name}
-/// import dream_quality/result.{Problem, create_run_result, set_quiet}
+/// import dream_quality/result.{create_run_result, set_quiet}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import snippets/doc/count_reporter.{count_reporter}
 ///
 /// /// Gives a reporter a result made by hand, as a test of the reporter does,
@@ -147,6 +114,7 @@ pub opaque type RunResult {
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",
+///       span: Span(start: 60, end: 110),
 ///       line: 3,
 ///       column: 10,
 ///       message: "case nested inside case, factor it into a helper",
@@ -186,10 +154,10 @@ pub fn create_run_result(
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -197,6 +165,7 @@ pub fn create_run_result(
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -220,6 +189,7 @@ pub fn create_run_result(
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -288,10 +258,10 @@ fn compare_exceptions(a: Exception, b: Exception) -> order.Order {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -299,6 +269,7 @@ fn compare_exceptions(a: Exception, b: Exception) -> order.Order {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -322,6 +293,7 @@ fn compare_exceptions(a: Exception, b: Exception) -> order.Order {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -381,10 +353,10 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -392,6 +364,7 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -415,6 +388,7 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -473,10 +447,10 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -484,6 +458,7 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -507,6 +482,7 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -581,10 +557,10 @@ fn compare_diagnostics(a: Diagnostic, b: Diagnostic) -> order.Order {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -592,6 +568,7 @@ fn compare_diagnostics(a: Diagnostic, b: Diagnostic) -> order.Order {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -615,6 +592,7 @@ fn compare_diagnostics(a: Diagnostic, b: Diagnostic) -> order.Order {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -675,10 +653,10 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -686,6 +664,7 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -709,6 +688,7 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -768,10 +748,10 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -779,6 +759,7 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -802,6 +783,7 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -861,9 +843,11 @@ pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
 /// ### Try a reporter on a result <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/try_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// import dream_quality.{Problem}
 /// import dream_quality/reporter.{format_result, get_name}
-/// import dream_quality/result.{Problem, create_run_result, set_quiet}
+/// import dream_quality/result.{create_run_result, set_quiet}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import snippets/doc/count_reporter.{count_reporter}
 ///
 /// /// Gives a reporter a result made by hand, as a test of the reporter does,
@@ -874,6 +858,7 @@ pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",
+///       span: Span(start: 60, end: 110),
 ///       line: 3,
 ///       column: 10,
 ///       message: "case nested inside case, factor it into a helper",
@@ -898,10 +883,10 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -909,6 +894,7 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -932,6 +918,7 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -991,10 +978,10 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -1002,6 +989,7 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -1025,6 +1013,7 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -1083,10 +1072,10 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -1094,6 +1083,7 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -1117,6 +1107,7 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -1177,10 +1168,10 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -1188,6 +1179,7 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -1211,6 +1203,7 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -1299,10 +1292,10 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -1310,6 +1303,7 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -1333,6 +1327,7 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -1394,10 +1389,10 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -1405,6 +1400,7 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -1428,6 +1424,7 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -1495,10 +1492,10 @@ fn is_failing(problem: Problem, warn_fails: Bool) -> Bool {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -1506,6 +1503,7 @@ fn is_failing(problem: Problem, warn_fails: Bool) -> Bool {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -1529,6 +1527,7 @@ fn is_failing(problem: Problem, warn_fails: Bool) -> Bool {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",
@@ -1587,10 +1586,10 @@ pub fn is_quiet(run: RunResult) -> Bool {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{get_name}
+/// import dream_quality.{Exception, Problem, get_name}
 /// import dream_quality/result.{
-///   type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-///   RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run,
 ///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
 ///   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -1598,6 +1597,7 @@ pub fn is_quiet(run: RunResult) -> Bool {
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import gleam/int
 /// import gleam/list
 /// import gleam/option.{Some}
@@ -1621,6 +1621,7 @@ pub fn is_quiet(run: RunResult) -> Bool {
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
 ///         line: 3,
 ///         column: 5,
 ///         message: "case nested inside case, factor it into a helper",

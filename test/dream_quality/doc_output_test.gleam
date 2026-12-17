@@ -180,10 +180,10 @@ pub fn tests() -> TestSuite {
         |> be_equal(get_expected_log("team.sarif", 1))
         |> or_fail_with("Expected team.sarif with exit code 1")
       }),
-      it("lists the exceptions of the suppressions example", fn() {
+      it("lists the exceptions of the exceptions example", fn() {
         // Arrange
-        let assert Ok(source) = read("test/snippets/rules/suppressed.gleam")
-        let files = [#("src/suppressed.gleam", source)]
+        let assert Ok(source) = read("test/snippets/rules/exceptions.gleam")
+        let files = [#("src/reply.gleam", source)]
         let standards =
           create_standards()
           |> add_rule(no_nested_case(max_depth: 1))

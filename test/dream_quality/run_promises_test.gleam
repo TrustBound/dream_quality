@@ -1,6 +1,6 @@
 //// What the command line promises about a run: it never looks clean when
 //// it checked nothing, a rule name is never the name of the tool's own
-//// offenses, and each offense and diagnostic is one line of text.
+//// problems, and each problem and diagnostic is one line of text.
 
 import dream_quality.{
   AllFiles, InvalidRuleName, OnModules, ReservedRuleName, create_rule,
@@ -477,10 +477,10 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("one line for each report", [
-      it("keeps an offense with a line feed on one line", fn() {
+      it("keeps a problem with a line feed on one line", fn() {
         // Arrange
         let root =
-          create_package_with("line-line", [
+          create_package_with("line-line-1-run_promises", [
             #("src/a.gleam", clean),
           ])
         let standards =
@@ -499,14 +499,14 @@ pub fn tests() -> TestSuite {
           <> root
           <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
-        |> or_fail_with("Expected one line for the offense")
+        |> or_fail_with("Expected one line for the problem")
       }),
       it(
-        "keeps an offense with a carriage return and line feed on one line",
+        "keeps a problem with a carriage return and line feed on one line",
         fn() {
           // Arrange
           let root =
-            create_package_with("line-line", [
+            create_package_with("line-line-2-run_promises", [
               #("src/a.gleam", clean),
             ])
           let standards =
@@ -525,13 +525,39 @@ pub fn tests() -> TestSuite {
             <> root
             <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
           )
-          |> or_fail_with("Expected one line for the offense")
+          |> or_fail_with("Expected one line for the problem")
         },
       ),
-      it("keeps an offense with a carriage return on one line", fn() {
+      it(
+        "gives the line of code of a CRLF file without its carriage return",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("crlf-code", [
+              #("src/a.gleam", "pub fn get_one() -> Int {\r\n  1\r\n}\r\n"),
+            ])
+          let standards = create_standards() |> add_rule(message_rule("m"))
+
+          // Act
+          let result =
+            cli.run_with(["--reporter=agent", root], standards)
+            |> get_output
+
+          // Assert
+          result
+          |> should
+          |> be_equal(
+            "Test.Message, 1 error\n- "
+            <> root
+            <> "/src/a.gleam:1:1: m\n  code: pub fn get_one() -> Int {\nResult: 1 problem, exit code 1.",
+          )
+          |> or_fail_with("Expected the line of code without a carriage return")
+        },
+      ),
+      it("keeps a problem with a carriage return on one line", fn() {
         // Arrange
         let root =
-          create_package_with("line-line", [
+          create_package_with("line-line-3-run_promises", [
             #("src/a.gleam", clean),
           ])
         let standards =
@@ -550,12 +576,12 @@ pub fn tests() -> TestSuite {
           <> root
           <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
-        |> or_fail_with("Expected one line for the offense")
+        |> or_fail_with("Expected one line for the problem")
       }),
-      it("keeps an offense with a line separator on one line", fn() {
+      it("keeps a problem with a line separator on one line", fn() {
         // Arrange
         let root =
-          create_package_with("line-line", [
+          create_package_with("line-line-4-run_promises", [
             #("src/a.gleam", clean),
           ])
         let standards =
@@ -574,12 +600,12 @@ pub fn tests() -> TestSuite {
           <> root
           <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
-        |> or_fail_with("Expected one line for the offense")
+        |> or_fail_with("Expected one line for the problem")
       }),
-      it("keeps an offense with a paragraph separator on one line", fn() {
+      it("keeps a problem with a paragraph separator on one line", fn() {
         // Arrange
         let root =
-          create_package_with("line-line", [
+          create_package_with("line-line-5-run_promises", [
             #("src/a.gleam", clean),
           ])
         let standards =
@@ -598,12 +624,12 @@ pub fn tests() -> TestSuite {
           <> root
           <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
-        |> or_fail_with("Expected one line for the offense")
+        |> or_fail_with("Expected one line for the problem")
       }),
-      it("keeps an offense with a next line character on one line", fn() {
+      it("keeps a problem with a next line character on one line", fn() {
         // Arrange
         let root =
-          create_package_with("line-line", [
+          create_package_with("line-line-6-run_promises", [
             #("src/a.gleam", clean),
           ])
         let standards =
@@ -622,7 +648,7 @@ pub fn tests() -> TestSuite {
           <> root
           <> "/src/a.gleam:1:1: [Test.Message] first second\n\n1 problem.",
         )
-        |> or_fail_with("Expected one line for the offense")
+        |> or_fail_with("Expected one line for the problem")
       }),
       it("keeps the line break of a message in SARIF", fn() {
         // Arrange
@@ -646,7 +672,7 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the log in test/golden/line_break.sarif")
       }),
       it(
-        "keeps an offense in a file whose name has a line break on one line",
+        "keeps a problem in a file whose name has a line break on one line",
         fn() {
           // Arrange
           let root =

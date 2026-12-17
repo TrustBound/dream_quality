@@ -1,7 +1,7 @@
-//// The nolint scanner: comment tokens in, suppressions out. glance discards
+//// The nolint scanner: comment tokens in, exceptions out. glance discards
 //// comments, but the lexer beneath it, glexer, does not, and its positions
-//// are byte offsets, the same units as glance spans. So a suppression
-//// anchors to a line without a second coordinate system, and suppressions
+//// are byte offsets, the same units as glance spans. So an exception
+//// anchors to a line without a second coordinate system, and exceptions
 //// inside strings never count, because the scanner works on tokens, not on
 //// blind line search.
 ////
@@ -11,46 +11,52 @@
 //// code covers the line that it shares with the code.
 
 import dream_quality/internal/byte
+import gleam/int
 import gleam/list
 import gleam/string
 import glexer
 import glexer/token.{type Token, CommentDoc, CommentModule, CommentNormal, Space}
 
-/// One parsed nolint directive: the rule it suppresses, the byte the
+/// One parsed nolint directive: the rule it covers, the byte the
 /// comment starts at, the line of code it covers, and the reason that must
 /// accompany it.
-pub type Suppression {
-  Suppression(byte: Int, line: Int, rule: String, reason: String)
+pub type ExceptionComment {
+  ExceptionComment(byte: Int, line: Int, rule: String, reason: String)
 }
 
-/// A wrong suppression: an unknown rule name, a missing reason, or a
-/// second suppression of one rule for the same line. Each is an offense of
+/// A wrong exception: an unknown rule name, a missing reason, or a
+/// second exception of one rule for the same line. Each is a problem of
 /// its own rule.
-pub type Problem {
-  Problem(byte: Int, line: Int, kind: ProblemKind, message: String)
+pub type CommentProblem {
+  CommentProblem(
+    byte: Int,
+    line: Int,
+    kind: CommentProblemKind,
+    message: String,
+  )
 }
 
-/// What is wrong with a suppression. Each kind has a rule of its own, so a
+/// What is wrong with an exception. Each kind has a rule of its own, so a
 /// report names one thing.
-pub type ProblemKind {
-  /// The suppression names a rule that the run does not have.
+pub type CommentProblemKind {
+  /// The exception names a rule that the run does not have.
   UnknownRule
-  /// The suppression has no reason after `--`.
+  /// The exception has no reason after `--`.
   NoReason
-  /// The suppression repeats one for the same rule and line.
+  /// The exception repeats one for the same rule and line.
   Repeated
 }
 
-/// The scan result: the valid suppressions and the problems, in source
+/// The scan result: the valid exceptions and the problems, in source
 /// order.
 pub type Scan {
-  Scan(suppressions: List(Suppression), problems: List(Problem))
+  Scan(exceptions: List(ExceptionComment), problems: List(CommentProblem))
 }
 
 /// One normal comment: its text, the byte it starts at, and the line of
 /// code that it covers.
-type Comment {
-  Comment(text: String, byte: Int, covered_line: Int)
+type RawComment {
+  RawComment(text: String, byte: Int, covered_line: Int)
 }
 
 /// Where the token walk is: the line the next token starts on, the byte the
@@ -62,16 +68,16 @@ type Cursor {
 /// Scan the source's comment tokens for nolint directives. The known rule
 /// names decide which directives are valid; anything else is a problem. One
 /// comment can carry several directives: `// nolint:A -- x nolint:B -- y`
-/// suppresses both rules, and a repeated rule in one comment is a duplicate.
-pub fn parse_suppressions(source: String, known_rules: List(String)) -> Scan {
+/// covers both rules, and a repeated rule in one comment is a duplicate.
+pub fn parse_exceptions(source: String, known_rules: List(String)) -> Scan {
   let tokens = glexer.lex(glexer.new(source))
   let comments =
     get_comments(source, tokens, Cursor(line: 1, byte: 0, last_code_line: 0))
-  parse_comments(comments, known_rules, Scan(suppressions: [], problems: []))
+  parse_comments(comments, known_rules, Scan(exceptions: [], problems: []))
 }
 
 fn parse_comments(
-  comments comments: List(Comment),
+  comments comments: List(RawComment),
   known_rules known_rules: List(String),
   scan scan: Scan,
 ) -> Scan {
@@ -89,7 +95,7 @@ fn parse_comments(
 /// The first segment is what precedes the first directive; the rest are the
 /// directives. A comment with no directive drops to an empty list.
 fn parse_comment(
-  comment comment: Comment,
+  comment comment: RawComment,
   known_rules known_rules: List(String),
   scan scan: Scan,
 ) -> Scan {
@@ -99,7 +105,7 @@ fn parse_comment(
 
 fn parse_segments(
   segments segments: List(String),
-  comment comment: Comment,
+  comment comment: RawComment,
   known_rules known_rules: List(String),
   scan scan: Scan,
 ) -> Scan {
@@ -122,7 +128,7 @@ fn get_comments(
   source source: String,
   tokens tokens: List(#(Token, glexer.Position)),
   cursor cursor: Cursor,
-) -> List(Comment) {
+) -> List(RawComment) {
   case tokens {
     [] -> []
     [#(token, glexer.Position(byte_offset:)), ..rest] -> {
@@ -138,10 +144,10 @@ fn add_token(
   byte_offset byte_offset: Int,
   rest rest: List(#(Token, glexer.Position)),
   cursor cursor: Cursor,
-) -> List(Comment) {
+) -> List(RawComment) {
   case token {
     CommentNormal(text) -> [
-      Comment(
+      RawComment(
         text: text,
         byte: byte_offset,
         covered_line: get_covered_line(source, rest, cursor),
@@ -246,18 +252,20 @@ fn add_directive(
   scan scan: Scan,
   known_rules known_rules: List(String),
   segment segment: String,
-  comment comment: Comment,
+  comment comment: RawComment,
 ) -> Scan {
   let #(rule, reason) = parse_reason(segment)
   case list.contains(known_rules, rule) {
     False ->
       add_problem(
         scan,
-        Problem(
+        CommentProblem(
           byte: comment.byte,
           line: comment.covered_line,
           kind: UnknownRule,
-          message: "unknown rule " <> rule <> " in nolint",
+          message: "this exception names "
+            <> rule
+            <> ", which is not a rule of the run: correct the name, or remove the exception",
         ),
       )
     True -> add_reasoned_directive(scan, comment, rule, reason)
@@ -266,7 +274,7 @@ fn add_directive(
 
 fn add_reasoned_directive(
   scan scan: Scan,
-  comment comment: Comment,
+  comment comment: RawComment,
   rule rule: String,
   reason reason: String,
 ) -> Scan {
@@ -274,17 +282,21 @@ fn add_reasoned_directive(
     "" ->
       add_problem(
         scan,
-        Problem(
+        CommentProblem(
           byte: comment.byte,
           line: comment.covered_line,
           kind: NoReason,
-          message: "nolint needs a reason after --",
+          message: "this exception for "
+            <> rule
+            <> " has no reason: write why after --, such as // nolint:"
+            <> rule
+            <> " -- the reason",
         ),
       )
     _ ->
-      add_suppression(
+      add_exception(
         scan,
-        Suppression(
+        ExceptionComment(
           byte: comment.byte,
           line: comment.covered_line,
           rule: rule,
@@ -294,43 +306,47 @@ fn add_reasoned_directive(
   }
 }
 
-fn add_suppression(scan: Scan, suppression: Suppression) -> Scan {
-  case has_suppression(scan.suppressions, suppression) {
+fn add_exception(scan: Scan, exception: ExceptionComment) -> Scan {
+  case has_exception(scan.exceptions, exception) {
     True ->
       add_problem(
         scan,
-        Problem(
-          byte: suppression.byte,
-          line: suppression.line,
+        CommentProblem(
+          byte: exception.byte,
+          line: exception.line,
           kind: Repeated,
-          message: "duplicate nolint suppression for " <> suppression.rule,
+          message: "this exception repeats one for "
+            <> exception.rule
+            <> " on line "
+            <> int.to_string(exception.line)
+            <> ": remove one of them",
         ),
       )
     False ->
       Scan(
-        suppressions: list.append(scan.suppressions, [suppression]),
+        exceptions: list.append(scan.exceptions, [exception]),
         problems: scan.problems,
       )
   }
 }
 
-/// A suppression for the same rule and the same covered line is already
+/// An exception for the same rule and the same covered line is already
 /// there.
-fn has_suppression(
-  suppressions: List(Suppression),
-  suppression: Suppression,
+fn has_exception(
+  exceptions: List(ExceptionComment),
+  exception: ExceptionComment,
 ) -> Bool {
-  case suppressions {
+  case exceptions {
     [] -> False
     [first, ..rest] ->
-      { first.line == suppression.line && first.rule == suppression.rule }
-      || has_suppression(rest, suppression)
+      { first.line == exception.line && first.rule == exception.rule }
+      || has_exception(rest, exception)
   }
 }
 
-fn add_problem(scan: Scan, problem: Problem) -> Scan {
+fn add_problem(scan: Scan, problem: CommentProblem) -> Scan {
   Scan(
-    suppressions: scan.suppressions,
+    exceptions: scan.exceptions,
     problems: list.append(scan.problems, [problem]),
   )
 }

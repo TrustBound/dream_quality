@@ -2,8 +2,8 @@ fixtures/bad.gleam:1:1: could not parse: unexpected token "let"
 fixtures/cli/broken.gleam:1:16: could not parse: unexpected token "{"
 
 Exceptions.Unused, 2 errors
-fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2
-fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2
+fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoErrorDiscard on line 2: remove it
+fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoNestedCase on line 2: remove it
 
 Lint.NoErrorDiscard, 2 errors
 fixtures/cli/same_line.gleam:2:49: [Lint.NoErrorDiscard] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.

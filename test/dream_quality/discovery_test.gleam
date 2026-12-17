@@ -8,7 +8,7 @@ import dream_quality/standards
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/expected.{format_nested_offense, nested_source, no_offenses}
+import fixtures/expected.{format_nested_problem, nested_source, no_problems}
 import fixtures/packages.{create_package_with}
 import fixtures/rule_sets.{create_standards_with, get_core_rules}
 import fixtures/rules.{always_offending_rule}
@@ -38,7 +38,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(no_offenses)
+      |> be_equal(no_problems)
       |> or_fail_with("Expected the pattern to match from the package root")
     }),
     it("matches patterns from the package when the target is its folder", fn() {
@@ -59,7 +59,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(no_offenses)
+      |> be_equal(no_problems)
       |> or_fail_with("Expected the pattern to match from the package root")
     }),
     it("names a path that has no package above it", fn() {
@@ -136,7 +136,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(format_nested_offense(root, "src/grade.gleam", "error"))
+      |> be_equal(format_nested_problem(root, "src/grade.gleam", "error"))
       |> or_fail_with("Expected the nested case of the package")
     }),
     it("lints several paths of the same package", fn() {
@@ -156,8 +156,8 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(format_nested_offense(root, "src/grade.gleam", "error"))
-      |> or_fail_with("Expected one package and one offense")
+      |> be_equal(format_nested_problem(root, "src/grade.gleam", "error"))
+      |> or_fail_with("Expected one package and one problem")
     }),
     it("rejects paths from different packages", fn() {
       // Arrange
@@ -198,7 +198,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(format_nested_offense(root, "test/grade.gleam", "error"))
+      |> be_equal(format_nested_problem(root, "test/grade.gleam", "error"))
       |> or_fail_with(
         "Expected the file outside the paths of the standards to be linted",
       )

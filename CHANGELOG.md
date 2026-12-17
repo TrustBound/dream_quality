@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   time. A file that cannot be read
   or parsed stops the `AllFiles` rules. The command reads the whole package
   when an `AllFiles` rule is on, so the paths of a run choose only where
-  the run reports offenses. The `exclude` of the run takes files out of the
+  the run reports problems. The `exclude` of the run takes files out of the
   package. The `exclude` of a rule only stops the rule reporting in those
   files.
 - `run_rules_on_file` and `run_rules_on_file_at` run rules on one file.
@@ -73,11 +73,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     module path and has no `_to_`.
 - `nolint` comments: a comment on its own line covers the next line of
   code, and a comment after code covers its own line. A stale, unknown,
-  reasonless or duplicate suppression is an offense of one of four rules:
+  reasonless or duplicate exception is a problem of one of four rules:
   `Exceptions.Unused`, `Exceptions.UnknownRule`, `Exceptions.NoReason` and
   `Exceptions.Repeated`. These names belong to the tool. A known name is
   the name of a rule of the run.
-- Exceptions: an offense that a `nolint` comment covers is an `Exception`
+- Exceptions: a problem that a `nolint` comment covers is an `Exception`
   with its reason, in `LintReport` and in `RunResult`. Each run counts
   them, and `--exceptions` lists them with their reasons.
 - `dream_quality/result`: the result of a run as one typed value,

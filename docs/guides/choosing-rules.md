@@ -61,7 +61,7 @@ No problems.
 Read some of the places together. Ask one question: is the code better when we change it?
 
 1. **Yes, nearly always.** Keep the rule. Fix the places, then remove `set_severity(Warn)`. From then on, the rule fails the run.
-2. **Yes, but not here.** Keep the rule and leave those files out with `set_exclude`, or write a [suppression with a reason](suppressions.md) for one line.
+2. **Yes, but not here.** Keep the rule and leave those files out with `set_exclude`, or write a [exception with a reason](exceptions.md) for one line.
 3. **Only in the bad cases.** Change the setting. For example, a higher `max_depth` reports only the deepest code.
 4. **No.** Remove the line. A rule that your team does not believe in makes people skip the report.
 
@@ -75,23 +75,23 @@ You can also run rules on one file from your own code, for example in a test.
 
 ```gleam
 import dream_errors.{type Error}
-import dream_quality.{type Offense, type QualityError, run_rules_on_file}
+import dream_quality.{type Problem, type QualityError, run_rules_on_file}
 import dream_quality/rules/code.{no_error_discard, no_nested_case}
 import gleam/list
 import gleam/result
 
-/// Runs two rules over one file and returns the rule of each offense, in
+/// Runs two rules over one file and returns the rule of each problem, in
 /// the order of the file.
 pub fn get_rule_names_in_file(
   path: String,
 ) -> Result(List(String), Error(QualityError)) {
   let rules = [no_nested_case(max_depth: 1), no_error_discard()]
   use report <- result.map(run_rules_on_file(path, rules))
-  list.map(report.offenses, get_rule)
+  list.map(report.problems, get_rule)
 }
 
-fn get_rule(offense: Offense) -> String {
-  offense.rule
+fn get_rule(problem: Problem) -> String {
+  problem.rule
 }
 ```
 

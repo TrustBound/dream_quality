@@ -11,14 +11,14 @@ import glexer
 import glexer/token
 import simplifile
 
-/// The offense message the nested case rule always carries.
+/// The problem message the nested case rule always carries.
 pub const nested_message = "case nested inside case, factor it into a helper"
 
-/// The offense message of Lint.NoErrorDiscard.
+/// The problem message of Lint.NoErrorDiscard.
 pub const discard_message =
   "This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`."
 
-/// The human form of the pool fixture's two offenses.
+/// The human form of the pool fixture's two problems.
 pub const pool_human =
   "Lint.NoNestedCase, 1 error\n"
   <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
@@ -33,7 +33,7 @@ pub const broken_diagnostic =
   "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\""
 
 /// The run of the broken and pool fixtures: the diagnostic first, then the
-/// offenses of the file that parsed, then both summaries.
+/// problems of the file that parsed, then both summaries.
 pub const parse_and_continue =
   "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
   <> "\n"
@@ -51,8 +51,8 @@ pub const cli_walk =
   "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
   <> "\n"
   <> "Exceptions.Unused, 2 errors\n"
-  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
-  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoErrorDiscard on line 2: remove it\n"
+  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoNestedCase on line 2: remove it\n"
   <> "\n"
   <> "Lint.NoErrorDiscard, 2 errors\n"
   <> "fixtures/cli/same_line.gleam:2:49: [Lint.NoErrorDiscard] "
@@ -117,15 +117,15 @@ pub fn create_config_package_walk(name: String) -> String {
 }
 
 /// The repo-root walk under the repo's own standards: the root fixtures
-/// offend, and the two places in test with deliberate offenses are left
+/// offend, and the two places in test with deliberate problems are left
 /// out.
 pub const repo_walk =
   "fixtures/bad.gleam:1:1: could not parse: unexpected token \"let\"\n"
   <> "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
   <> "\n"
   <> "Exceptions.Unused, 2 errors\n"
-  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
-  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoErrorDiscard on line 2: remove it\n"
+  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoNestedCase on line 2: remove it\n"
   <> "\n"
   <> "Lint.NoErrorDiscard, 2 errors\n"
   <> "fixtures/cli/same_line.gleam:2:49: [Lint.NoErrorDiscard] "
@@ -184,16 +184,16 @@ pub const non_gleam_file =
   <> "\n"
   <> "The run stopped with 1 diagnostic, so it is not complete. No problems."
 
-/// The two stale suppressions of the twin fixture, at the same spot: the
+/// The two stale exceptions of the twin fixture, at the same spot: the
 /// sort falls through to the rule.
 pub const twin_stale =
   "Exceptions.Unused, 2 errors\n"
-  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
-  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoErrorDiscard on line 2: remove it\n"
+  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoNestedCase on line 2: remove it\n"
   <> "\n"
   <> "2 problems."
 
-/// The same_line fixture's two offenses: the nested case and the error
+/// The same_line fixture's two problems: the nested case and the error
 /// discard on one line, ordered by column.
 pub const same_line_pair =
   "Lint.NoErrorDiscard, 1 error\n"
@@ -222,7 +222,7 @@ pub fn create_locked_manifest(name: String) -> String {
 }
 
 /// The locked tree: the broken entries as diagnostics sorted by path, and
-/// the files beside them as offenses, one per rule.
+/// the files beside them as problems, one per rule.
 pub const create_locked_tree =
   "build/locked-tree/inner-tree/deeplink.gleam: could not read: Permission denied\n"
   <> "build/locked-tree/inner-tree/locked: could not read: Permission denied\n"
@@ -259,8 +259,8 @@ pub const parent_walk =
   <> "fixtures/cli/../cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
   <> "\n"
   <> "Exceptions.Unused, 2 errors\n"
-  <> "fixtures/cli/../cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoErrorDiscard offense starts on line 2\n"
-  <> "fixtures/cli/../cli/twin.gleam:2:5: [Exceptions.Unused] stale nolint suppression, no Lint.NoNestedCase offense starts on line 2\n"
+  <> "fixtures/cli/../cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoErrorDiscard on line 2: remove it\n"
+  <> "fixtures/cli/../cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoNestedCase on line 2: remove it\n"
   <> "\n"
   <> "Lint.NoErrorDiscard, 2 errors\n"
   <> "fixtures/cli/../cli/same_line.gleam:2:49: [Lint.NoErrorDiscard] "
@@ -314,18 +314,21 @@ pub fn get_inner_case_span() -> glance.Span {
   glance.Span(start: 61, end: 96)
 }
 
-/// The report of the plan's example: one offense, the nested case.
+/// The report of the plan's example: one problem, the nested case.
 pub const good_report =
   Ok(
     LintReport(
       source: good_source,
-      offenses: [
-        dream_quality.Offense(
+      problems: [
+        dream_quality.Problem(
           path: "fixtures/good.gleam",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
           span: glance.Span(start: 61, end: 96),
+          line: 3,
+          column: 10,
           message: nested_message,
+          code: "    1 -> case score {",
         ),
       ],
       exceptions: [],
@@ -348,13 +351,16 @@ pub const valid_test_report =
   Ok(
     LintReport(
       source: valid_test_source,
-      offenses: [
-        dream_quality.Offense(
+      problems: [
+        dream_quality.Problem(
           path: "test/fixtures/valid.gleam",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
           span: glance.Span(start: 69, end: 104),
+          line: 4,
+          column: 7,
           message: nested_message,
+          code: "      case input {",
         ),
       ],
       exceptions: [],
@@ -368,7 +374,7 @@ pub const mid_path_test_source =
 /// The report of the mid-path test file: a test module, so the module prefix
 /// rule does not report inner_probe.
 pub const mid_path_test_report =
-  Ok(LintReport(source: mid_path_test_source, offenses: [], exceptions: []))
+  Ok(LintReport(source: mid_path_test_source, problems: [], exceptions: []))
 
 /// The source of fixtures/noext, byte for byte.
 pub const noext_source =
@@ -385,13 +391,16 @@ pub const noext_report =
   Ok(
     LintReport(
       source: noext_source,
-      offenses: [
-        dream_quality.Offense(
+      problems: [
+        dream_quality.Problem(
           path: "fixtures/noext",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
           span: glance.Span(start: 57, end: 88),
+          line: 3,
+          column: 10,
           message: nested_message,
+          code: "    _ -> case input {",
         ),
       ],
       exceptions: [],
@@ -437,20 +446,23 @@ pub const unparseable_noext_error =
     ),
   )
 
-/// The nolint fixture's suppressed report: the directive above the function
-/// holds, so there is no offense, and the offense that it covers is an
+/// The nolint fixture's covered report: the directive above the function
+/// holds, so there is no problem, and the problem that it covers is an
 /// exception with its reason.
 pub fn get_nolint_fixture_report() -> Result(LintReport, a) {
   let assert Ok(source) = simplifile.read("fixtures/nolint.gleam")
   Ok(
-    LintReport(source: source, offenses: [], exceptions: [
+    LintReport(source: source, problems: [], exceptions: [
       dream_quality.Exception(
-        offense: dream_quality.Offense(
+        problem: dream_quality.Problem(
           path: "fixtures/nolint.gleam",
           rule: "Naming.NoModulePrefix",
           severity: severity.Error,
           span: glance.Span(start: 65, end: 116),
+          line: 2,
+          column: 1,
           message: "the function name starts with the module name nolint: remove it, or name the module after its subject",
+          code: "pub fn nolint_open(config: Int) -> Int {",
         ),
         reason: "the legacy API keeps its name",
       ),

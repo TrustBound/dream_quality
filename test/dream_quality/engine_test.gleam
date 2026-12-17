@@ -12,7 +12,7 @@ import fixtures/rules.{always_offending_rule}
 import fixtures/snapshots
 import glance
 import matchers/lint_with.{lint_with}
-import matchers/offense_rules.{offense_rules}
+import matchers/problem_rules.{problem_rules}
 import simplifile
 
 pub fn tests() -> TestSuite {
@@ -53,7 +53,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(Failed("could not parse bad.gleam", error))
       |> or_fail_with("Expected Failed with the tool error as the cause")
     }),
-    it("lints a file with a nested case and reports the offense", fn() {
+    it("lints a file with a nested case and reports the problem", fn() {
       // Arrange: fixtures/good.gleam holds the plan's example.
       let path = "fixtures/good.gleam"
 
@@ -64,7 +64,7 @@ pub fn tests() -> TestSuite {
       result
       |> should
       |> be_equal(golden.good_report)
-      |> or_fail_with("Expected exactly one offense from the fixture")
+      |> or_fail_with("Expected exactly one problem from the fixture")
     }),
     it("treats a file under test as a test module", fn() {
       // Arrange: test/fixtures/valid.gleam holds the same nested case.
@@ -148,21 +148,21 @@ pub fn tests() -> TestSuite {
       |> be_equal(golden.unparseable_noext_error)
       |> or_fail_with("Expected Failed naming the extensionless path")
     }),
-    it("runs no rules to no offenses", fn() {
+    it("runs no rules to no problems", fn() {
       // Arrange
       let snapshot = snapshots.create_snapshot(["pub fn f() { 1 }"])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([])
 
       // Assert
-      offenses
-      |> offense_rules()
+      problems
+      |> problem_rules()
       |> be_equal([])
-      |> or_fail_with("Expected no offenses from no rules")
+      |> or_fail_with("Expected no problems from no rules")
     }),
     it("runs several rules over one snapshot", fn() {
       // Arrange
@@ -170,7 +170,7 @@ pub fn tests() -> TestSuite {
       let snapshot = snapshots.create_snapshot(["pub fn f() { 1 }"])
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([
@@ -179,8 +179,8 @@ pub fn tests() -> TestSuite {
         ])
 
       // Assert
-      offenses
-      |> offense_rules()
+      problems
+      |> problem_rules()
       |> be_equal(["Test.Always"])
       |> or_fail_with("Expected only the inline rule to offend")
     }),

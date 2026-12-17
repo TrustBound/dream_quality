@@ -2,10 +2,9 @@
 //// each problem and diagnostic, the groups by rule, the counts and the
 //// times.
 
-import dream_quality
+import dream_quality.{type Exception, type Problem}
 import dream_quality/result.{
-  type Diagnostic, type Exception, type Problem, type RuleResult, type RunResult,
-  Place,
+  type Diagnostic, type RuleResult, type RunResult, Place,
 }
 import dream_quality/severity
 import gleam/dict

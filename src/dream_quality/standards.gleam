@@ -23,7 +23,7 @@ pub opaque type Standards {
 /// Makes the standards of a run, with no rule.
 ///
 /// Returns standards that check the whole package, exclude no file, and fail
-/// only on an offense at error severity. Add each rule with `add_rule`. A run
+/// only on a problem at error severity. Add each rule with `add_rule`. A run
 /// with no rule that is on stops with exit code 2, so an empty run never looks
 /// clean.
 ///

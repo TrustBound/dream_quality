@@ -2,8 +2,9 @@
 //// its rule, its severity and its why one time, then each problem with its
 //// line of code. Then what did not run, and the exit code.
 
+import dream_quality.{type Problem}
 import dream_quality/internal/report/lines.{type Group}
-import dream_quality/result.{type Problem, type RunResult}
+import dream_quality/result.{type RunResult}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}

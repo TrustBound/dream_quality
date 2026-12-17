@@ -4,7 +4,7 @@
 //// `build/test-snapshots` and runs the rules on it through the public
 //// API, with the sample's path as the path of the module.
 
-import dream_quality.{type ModuleKind, type Offense, Dev, Source, Test}
+import dream_quality.{type ModuleKind, type Problem, Dev, Source, Test}
 import gleam/list
 import gleam/string
 
@@ -33,11 +33,11 @@ pub fn create_snapshot_with(
   Sample(path: folder <> name <> ".gleam", source: string.join(lines, "\n"))
 }
 
-/// The messages of the offenses, in order.
-pub fn offense_messages(offenses: List(Offense)) -> List(String) {
-  list.map(offenses, get_message)
+/// The messages of the problems, in order.
+pub fn problem_messages(problems: List(Problem)) -> List(String) {
+  list.map(problems, get_message)
 }
 
-fn get_message(offense: Offense) -> String {
-  offense.message
+fn get_message(problem: Problem) -> String {
+  problem.message
 }

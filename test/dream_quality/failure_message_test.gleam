@@ -143,7 +143,7 @@ pub fn tests() -> TestSuite {
         <> root
         <> "/src/open.gleam:3:5: [Lint.NoErrorDiscard] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.\n\nThe run stopped with 1 diagnostic, so it is not complete. 1 problem.",
       )
-      |> or_fail_with("Expected the read failure and the other file's offense")
+      |> or_fail_with("Expected the read failure and the other file's problem")
     }),
     it("names a missing path once", fn() {
       // Arrange

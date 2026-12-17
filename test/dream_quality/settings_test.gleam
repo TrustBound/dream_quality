@@ -28,8 +28,8 @@ import fixtures/snapshots
 import gleam/list
 import matchers/exit_code.{exit_code}
 import matchers/lint_with.{lint_with}
-import matchers/offense_messages.{offense_messages}
 import matchers/output.{output}
+import matchers/problem_messages.{problem_messages}
 import matchers/run_cli_with.{run_cli_with, run_cli_with_standards}
 import matchers/sarif_value.{sarif_value}
 import snippets/all_files_rule.{tested_module}
@@ -131,7 +131,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         result
-        |> offense_messages()
+        |> problem_messages()
         |> be_equal([])
         |> or_fail_with("Expected three levels to pass a depth of 3")
       }),
@@ -151,7 +151,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         result
-        |> offense_messages()
+        |> problem_messages()
         |> be_equal([])
         |> or_fail_with(
           "Expected the depth of one function not to add to the other's",
@@ -172,7 +172,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         result
-        |> offense_messages()
+        |> problem_messages()
         |> be_equal([])
         |> or_fail_with("Expected the subject and the clause each at level 2")
       }),
@@ -256,7 +256,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         result
-        |> offense_messages()
+        |> problem_messages()
         |> be_equal([])
         |> or_fail_with("Expected 3 unlabelled parameters to pass a most of 3")
       }),
@@ -272,7 +272,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         result
-        |> offense_messages()
+        |> problem_messages()
         |> be_equal([
           "add has 3 parameters without a label, the most is 0: label them, or take a record",
           "add_labelled has 1 parameters without a label, the most is 0: label them, or take a record",
@@ -293,9 +293,9 @@ pub fn tests() -> TestSuite {
 
         // Assert
         result
-        |> offense_messages()
+        |> problem_messages()
         |> be_equal([])
-        |> or_fail_with("Expected no offense for no parameters")
+        |> or_fail_with("Expected no problem for no parameters")
       }),
       it("refuses a negative most before it reads a file", fn() {
         // Arrange
@@ -332,7 +332,7 @@ pub fn tests() -> TestSuite {
 
           // Assert
           result
-          |> offense_messages()
+          |> problem_messages()
           |> be_equal(["limit 7, size 1"])
           |> or_fail_with("Expected the defaults of both settings")
         },
@@ -353,7 +353,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         result
-        |> offense_messages()
+        |> problem_messages()
         |> be_equal(["limit 5, size 4"])
         |> or_fail_with("Expected the last value of the limit")
       }),
@@ -1164,7 +1164,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal("Off: Lint.NoNestedCase\nNo problems.")
-        |> or_fail_with("Expected no offense and no stale suppression")
+        |> or_fail_with("Expected no problem and no stale exception")
       }),
       it("replaces a rule in its place and adds a new one at the end", fn() {
         // Arrange

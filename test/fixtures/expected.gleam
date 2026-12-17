@@ -14,7 +14,7 @@ pub const nested_source =
 "
 
 /// The output of a run that finds nothing.
-pub const no_offenses = "No problems."
+pub const no_problems = "No problems."
 
 /// The output of a run whose exclude pattern matches no file of the package:
 /// the diagnostic first, then the group of the problems of the run, which
@@ -49,7 +49,7 @@ pub fn format_nested_group(
 
 /// The output of a run that finds the nested case of `nested_source` in the
 /// file at the path, with the severity given, and nothing else.
-pub fn format_nested_offense(
+pub fn format_nested_problem(
   root root: String,
   path path: String,
   severity severity: String,

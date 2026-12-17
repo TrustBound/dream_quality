@@ -3,7 +3,7 @@
 
 import dream_errors.{Failed}
 import dream_quality.{
-  type Offense, BadExampleNotReported, DuplicateRule, ExampleUnparseable,
+  type Problem, BadExampleNotReported, DuplicateRule, ExampleUnparseable,
   GoodExampleReported, InvalidRuleName, PlaceOutsideFile, create_example,
   run_rules_on_file, set_examples, set_name, set_severity, to_dream_error,
   validate_rules,
@@ -699,9 +699,9 @@ fn save_sample(source: String) -> String {
 fn get_unique_integer() -> Int
 
 fn get_spans(report: dream_quality.LintReport) -> List(glance.Span) {
-  list.map(report.offenses, get_span)
+  list.map(report.problems, get_span)
 }
 
-fn get_span(offense: Offense) -> glance.Span {
-  offense.span
+fn get_span(problem: Problem) -> glance.Span {
+  problem.span
 }

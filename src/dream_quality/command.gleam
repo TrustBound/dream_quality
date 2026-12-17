@@ -9,7 +9,7 @@ import dream_quality/standards.{type Standards}
 ///
 /// Returns nothing. It prints the report and halts with the exit code of the
 /// run: 0 when the run is clean, or has only warnings with `warn_fails` off; 1
-/// for an offense that fails the run; 2 when no rule is on, for a rule or
+/// for a problem that fails the run; 2 when no rule is on, for a rule or
 /// path problem, and for a file that cannot be read or parsed. The tests
 /// compile the example below, but they do not call it, because it halts.
 ///

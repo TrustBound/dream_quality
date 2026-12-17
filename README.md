@@ -68,14 +68,14 @@ Dream Quality comes with some rules that are ready to use. Each one is off until
 | 🏷️ **Module names in function names** | Reports a name such as `pool.pool_size`, where `pool.get_size` passes. |
 | 🔢 **Parameters without labels** | Reports a function with more of them than the number that you set. |
 
-### Suppressions with a reason
+### Exceptions with a reason
 
-[The suppressions guide](docs/guides/suppressions.md) turns off one rule on one line, and shows when a suppression is an offense.
+[The exceptions guide](docs/guides/exceptions.md) turns off one rule on one line, and shows when an exception is a problem.
 
 | Feature | What you get |
 | --- | --- |
 | 🔕 **One rule on one line** | `// nolint:Rule -- reason` turns off one rule on the next line of code. |
-| 🧹 **No stale suppressions** | A suppression that covers nothing, names an unknown rule or has no reason is an offense. |
+| 🧹 **No stale exceptions** | An exception that covers nothing, names an unknown rule or has no reason is a problem. |
 
 ## A Quick Example
 
@@ -136,7 +136,7 @@ Then write [the standards module of your package](docs/guides/configuration.md) 
 - [Choose the rules of your team](docs/guides/choosing-rules.md): try one rule on your code as a warning, then decide.
 - [Writing rules](docs/guides/writing-rules.md): write a rule with a setting, and a rule that sees all files.
 - [Configuration and the command line](docs/guides/configuration.md): write the standards of your package, run them in CI, and read the text and SARIF output.
-- [Suppressions](docs/guides/suppressions.md): turn off one rule on one line, with a reason, and list the exceptions of a run.
+- [Exceptions](docs/guides/exceptions.md): turn off one rule on one line, with a reason, and list the exceptions of a run.
 
 ## Requirements
 

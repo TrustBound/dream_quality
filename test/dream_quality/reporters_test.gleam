@@ -3,12 +3,13 @@
 //// compared with a file in `test/golden/`.
 
 import dream_quality.{
-  type Rule, AllFiles, set_name, set_scope, set_severity, set_why,
+  type Exception, type Rule, AllFiles, set_name, set_scope, set_severity,
+  set_why,
 }
 import dream_quality/internal/cli
 import dream_quality/reporter.{type Reporter, create_reporter}
 import dream_quality/result.{
-  type Exception, type RunResult, get_exceptions, get_exit_code, get_problems,
+  type RunResult, get_exceptions, get_exit_code, get_problems,
   is_exceptions_listed,
 }
 import dream_quality/rules/code.{no_error_discard, no_nested_case}

@@ -122,7 +122,7 @@
           "ruleIndex": 6,
           "level": "error",
           "message": {
-            "text": "stale nolint suppression, no Lint.NoNestedCase offense starts on line 3"
+            "text": "this exception covers no problem of Lint.NoNestedCase on line 3: remove it"
           },
           "locations": [
             {

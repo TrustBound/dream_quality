@@ -11,7 +11,7 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/snapshots
 import matchers/lint_with.{lint_with}
-import matchers/offense_messages.{offense_messages}
+import matchers/problem_messages.{problem_messages}
 
 pub fn tests() -> TestSuite {
   describe("Naming.NoModulePrefix", [
@@ -29,13 +29,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected only the start of a name to count")
     }),
@@ -53,13 +53,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> have_length(1)
       |> or_fail_with("Expected pool_open to be reported")
     }),
@@ -78,17 +78,17 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> have_length(1)
       |> or_fail_with("Expected runner_open to be reported")
     }),
-    it("derives the offense message from the matched segment", fn() {
+    it("derives the problem message from the matched segment", fn() {
       // Arrange
       let snapshot =
         snapshots.create_snapshot_with(
@@ -102,14 +102,14 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([
         "the function name starts with the module name runner: remove it, or name the module after its subject",
       ])
@@ -129,14 +129,14 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([])
       |> or_fail_with("Expected a private function to pass")
     }),
@@ -158,14 +158,14 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([])
       |> or_fail_with("Expected vector_to_list on a Vector to pass")
     }),
@@ -186,14 +186,14 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([])
       |> or_fail_with("Expected a conversion from the alias to pass")
     }),
@@ -215,14 +215,14 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([])
       |> or_fail_with("Expected http_client_to_string on an HttpClient to pass")
     }),
@@ -244,13 +244,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected no report: the name has _to_")
     }),
@@ -272,13 +272,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected no report: the name has _to_")
     }),
@@ -298,13 +298,13 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_module_prefix()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report: the name has _to_")
       },
@@ -327,13 +327,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected no report: the name has _to_")
     }),
@@ -355,13 +355,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected no report: the name has _to_")
     }),
@@ -383,13 +383,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected no report: the name has _to_")
     }),
@@ -411,13 +411,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected no report: the name has _to_")
     }),
@@ -439,14 +439,14 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([
         "the function name starts with the module name cookie: remove it, or name the module after its subject",
       ])
@@ -470,14 +470,14 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([])
       |> or_fail_with("Expected get_cookie_name to pass")
     }),
@@ -495,13 +495,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected open to pass")
     }),
@@ -520,13 +520,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected pooled to pass")
     }),
@@ -544,13 +544,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected query_open to pass")
     }),
@@ -568,13 +568,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected the factory exception to pass")
     }),
@@ -592,13 +592,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected main to pass")
     }),
@@ -617,13 +617,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected the test file to pass")
     }),
@@ -641,13 +641,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> be_empty()
       |> or_fail_with("Expected the external function to pass")
     }),
@@ -672,13 +672,13 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let offenses =
+        let problems =
           snapshot
           |> should
           |> lint_with([no_module_prefix()])
 
         // Assert
-        offenses
+        problems
         |> be_empty()
         |> or_fail_with("Expected no report for failure_to_text")
       },
@@ -698,14 +698,14 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
-      |> offense_messages()
+      problems
+      |> problem_messages()
       |> be_equal([
         "the function name starts with the module name format: remove it, or name the module after its subject",
       ])
@@ -730,13 +730,13 @@ pub fn tests() -> TestSuite {
         )
 
       // Act
-      let offenses =
+      let problems =
         snapshot
         |> should
         |> lint_with([no_module_prefix()])
 
       // Assert
-      offenses
+      problems
       |> have_length(1)
       |> or_fail_with("Expected pool_into_list to be reported")
     }),

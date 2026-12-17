@@ -12,8 +12,8 @@
 //// system, so this module turns typed errors into text.
 
 import dream_quality.{
-  type FileOutcome, type Offense, type PackageFile, type Rule, type RuleRun,
-  AllFiles, CheckedFile, ContextFile, byte_to_position,
+  type Exception, type FileOutcome, type PackageFile, type Problem, type Rule,
+  type RuleRun, AllFiles, CheckedFile, ContextFile, Exception, Problem,
 }
 import dream_quality/internal/cli/arguments.{type Parsed}
 import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
@@ -29,8 +29,7 @@ import dream_quality/internal/report/terminal
 import dream_quality/internal/report/usage
 import dream_quality/reporter.{type Reporter}
 import dream_quality/result.{
-  type Diagnostic, type Exception, type Problem, type RuleResult, type RunResult,
-  Diagnostic, Exception, Problem, RuleResult,
+  type Diagnostic, type RuleResult, type RunResult, Diagnostic, RuleResult,
 } as run_result
 import dream_quality/severity
 import dream_quality/standards.{type Standards}
@@ -773,7 +772,7 @@ fn create_context_file(path: String, root: String) -> PackageFile {
   ContextFile(read_path: path, report_path: get_repo_relative_path(root, path))
 }
 
-/// Each file's offenses, placed on their lines, or its diagnostic when the
+/// Each file's problems, placed on their lines, or its diagnostic when the
 /// file could not be read or parsed.
 fn add_outcomes(outcomes: List(FileOutcome), run: LintRun) -> LintRun {
   list.fold(outcomes, run, add_outcome)
@@ -782,21 +781,16 @@ fn add_outcomes(outcomes: List(FileOutcome), run: LintRun) -> LintRun {
 fn add_outcome(run: LintRun, outcome: FileOutcome) -> LintRun {
   case outcome.report {
     Ok(report) -> {
-      let place =
-        Placing(
-          path: outcome.read_path,
-          source: report.source,
-          source_lines: string.split(report.source, "\n"),
-        )
+      let path = outcome.read_path
       LintRun(
         ..run,
         problems: list.append(
           run.problems,
-          list.map(report.offenses, offense_to_problem(_, place)),
+          list.map(report.problems, set_problem_path(_, path)),
         ),
         exceptions: list.append(
           run.exceptions,
-          list.map(report.exceptions, create_exception(_, place)),
+          list.map(report.exceptions, set_exception_path(_, path)),
         ),
       )
     }
@@ -810,44 +804,12 @@ fn add_outcome(run: LintRun, outcome: FileOutcome) -> LintRun {
   }
 }
 
-/// An offense placed on its line and grapheme column, with the text of its
-/// line.
-fn offense_to_problem(offense: Offense, place: Placing) -> Problem {
-  let #(line, column) = byte_to_position(place.source, offense.span.start)
-  Problem(
-    rule: offense.rule,
-    severity: offense.severity,
-    path: place.path,
-    line: line,
-    column: column,
-    message: offense.message,
-    code: get_source_line(place.source_lines, line),
-  )
+/// A problem with the path that the run reports.
+fn set_problem_path(problem: Problem, path: String) -> Problem {
+  Problem(..problem, path: path)
 }
 
-/// What a file needs to place its offenses: the path that the run reports,
-/// the text, and its lines.
-type Placing {
-  Placing(path: String, source: String, source_lines: List(String))
-}
-
-/// An exception of the engine, placed like a problem, with its reason.
-fn create_exception(
-  exception: dream_quality.Exception,
-  place: Placing,
-) -> Exception {
-  Exception(
-    problem: offense_to_problem(exception.offense, place),
-    reason: exception.reason,
-  )
-}
-
-/// The text of a line, counted from 1, without a carriage return at its
-/// end.
-fn get_source_line(source_lines: List(String), line: Int) -> String {
-  source_lines
-  |> list.drop(line - 1)
-  |> list.first
-  |> result.unwrap("")
-  |> string.replace("\r", "")
+/// An exception with the path that the run reports.
+fn set_exception_path(exception: Exception, path: String) -> Exception {
+  Exception(..exception, problem: set_problem_path(exception.problem, path))
 }

@@ -67,9 +67,9 @@ pub fn get_team_standards() -> Standards {
 }
 ```
 
-3. Run it from the package root with `gleam run -m our_standards`. It prints one line for each offense, then a count, as [the report of the team](#the-report-of-the-team-) shows.
-4. Fix each offense, or turn off one rule on one line with a [suppression](suppressions.md).
-5. Add the same command to CI. The command exits with code 1 for an offense at error severity, and with code 2 for a diagnostic, so CI fails on both.
+3. Run it from the package root with `gleam run -m our_standards`. It prints one line for each problem, then a count, as [the report of the team](#the-report-of-the-team-) shows.
+4. Fix each problem, or turn off one rule on one line with a [exception](exceptions.md).
+5. Add the same command to CI. The command exits with code 1 for a problem at error severity, and with code 2 for a diagnostic, so CI fails on both.
 
 All settings are Gleam code, so the compiler checks them. `run_command(standards)` is the whole command: it reads the arguments, prints the report and exits with the code of the run.
 
@@ -137,7 +137,7 @@ The compiler cannot check everything. Before it reads a file, the run checks the
 - A scope that the rule does not allow, such as `EachFile` for a rule that needs the whole package.
 - An example that the rule gets wrong: it does not report the bad source, it reports the good source, or a source does not parse.
 
-After it finds the package, the run checks each pattern: the `exclude` of the run, and the include and exclude of each rule. A pattern that matches no Gleam file of the package is most likely a typo, so it is a diagnostic with exit code 2. The run still lints the files and reports their offenses.
+After it finds the package, the run checks each pattern: the `exclude` of the run, and the include and exclude of each rule. A pattern that matches no Gleam file of the package is most likely a typo, so it is a diagnostic with exit code 2. The run still lints the files and reports their problems.
 
 A run that checks nothing must not look clean. These are diagnostics with exit code 2 too:
 
@@ -195,7 +195,7 @@ The lines under the groups tell you what did not run:
 - `Off:` names the rules that are off in the standards.
 - `Not run:` names the rules that `--only` left out. A run with `--only` is not a full run, and this line says so.
 - `Times:` shows the time and the files of each rule, with `--times`.
-- `Exceptions:` counts the problems that a `nolint` comment covers, and the files that they are in. `--exceptions` lists each one with its reason. See [Suppressions](suppressions.md#each-run-counts-its-exceptions).
+- `Exceptions:` counts the problems that a `nolint` comment covers, and the files that they are in. `--exceptions` lists each one with its reason. See [Exceptions](exceptions.md#each-run-counts-its-exceptions).
 - `The run stopped with N diagnostics, so it is not complete.` comes before the count when a diagnostic stopped the run.
 
 A file that cannot be read or parsed, and a finding at a place that is not in its file, is a diagnostic: `path:line:column: message`, or `path: message` when there is no place. A problem of the rules, a pattern or an argument is a diagnostic with no path.
@@ -472,4 +472,4 @@ The log does not have the exceptions yet. A later release adds a saved log file 
 
 - [All optional rules](../rules.md): what each one reports, and when a team wants it.
 - [Writing rules](writing-rules.md): write a rule of your team and add it here.
-- [Suppressions](suppressions.md): turn off one rule on one line, with a reason.
+- [Exceptions](exceptions.md): turn off one rule on one line, with a reason.

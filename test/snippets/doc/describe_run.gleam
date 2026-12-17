@@ -1,7 +1,7 @@
-import dream_quality.{get_name}
+import dream_quality.{Exception, Problem, get_name}
 import dream_quality/result.{
-  type RuleResult, type RunResult, Diagnostic, Exception, Place, Problem,
-  RuleResult, create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+  type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+  create_run_result, get_diagnostics, get_exceptions, get_exit_code,
   get_off_rules, get_problems, get_rules, get_rules_not_run,
   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
   set_exceptions_listed, set_off_rules, set_rules_not_run, set_timed,
@@ -9,6 +9,7 @@ import dream_quality/result.{
 }
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{Error}
+import glance.{Span}
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -32,6 +33,7 @@ pub fn create_stopped_run() -> RunResult {
         rule: "Lint.NoNestedCase",
         severity: Error,
         path: "src/legacy.gleam",
+        span: Span(start: 70, end: 120),
         line: 3,
         column: 5,
         message: "case nested inside case, factor it into a helper",

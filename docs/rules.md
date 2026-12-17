@@ -63,7 +63,7 @@ src/nested_case.gleam:5:7: [Lint.NoNestedCase] case nested inside case, factor i
 1 problem.
 ```
 
-The offense is on the inner `case`. A helper with a name says what the inner choice is about, and each function stays one table of clauses.
+The problem is on the inner `case`. A helper with a name says what the inner choice is about, and each function stays one table of clauses.
 
 `no_nested_case(max_depth: 2)` allows one `case` inside another and reports the third level. A `case` in the subject of another `case` counts as one level down, the same as one in a clause. The least value is 1.
 
@@ -191,7 +191,7 @@ src/few_parameters.gleam:3:1: [Functions.FewParameters] run_jobs has 3 parameter
 1 problem.
 ```
 
-The offense is on the function. Two values of the same type can swap at the call, and the code still compiles. A label says what each value is. The rule counts the parameters without a label of every top-level function, public or private. It reports a function with more than `max_unlabelled` of them. `few_parameters(max_unlabelled: 0)` asks for a label on every parameter. The least value is 0.
+The problem is on the function. Two values of the same type can swap at the call, and the code still compiles. A label says what each value is. The rule counts the parameters without a label of every top-level function, public or private. It reports a function with more than `max_unlabelled` of them. `few_parameters(max_unlabelled: 0)` asks for a label on every parameter. The least value is 0.
 
 Your team picks the number.
 

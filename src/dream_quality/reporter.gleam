@@ -74,9 +74,11 @@ pub fn create_reporter(
 /// ### Try a reporter on a result <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/try_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// import dream_quality.{Problem}
 /// import dream_quality/reporter.{format_result, get_name}
-/// import dream_quality/result.{Problem, create_run_result, set_quiet}
+/// import dream_quality/result.{create_run_result, set_quiet}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import snippets/doc/count_reporter.{count_reporter}
 ///
 /// /// Gives a reporter a result made by hand, as a test of the reporter does,
@@ -87,6 +89,7 @@ pub fn create_reporter(
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",
+///       span: Span(start: 60, end: 110),
 ///       line: 3,
 ///       column: 10,
 ///       message: "case nested inside case, factor it into a helper",
@@ -110,9 +113,11 @@ pub fn get_name(reporter: Reporter) -> String {
 /// ### Try a reporter on a result <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/try_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
+/// import dream_quality.{Problem}
 /// import dream_quality/reporter.{format_result, get_name}
-/// import dream_quality/result.{Problem, create_run_result, set_quiet}
+/// import dream_quality/result.{create_run_result, set_quiet}
 /// import dream_quality/severity.{Error}
+/// import glance.{Span}
 /// import snippets/doc/count_reporter.{count_reporter}
 ///
 /// /// Gives a reporter a result made by hand, as a test of the reporter does,
@@ -123,6 +128,7 @@ pub fn get_name(reporter: Reporter) -> String {
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",
+///       span: Span(start: 60, end: 110),
 ///       line: 3,
 ///       column: 10,
 ///       message: "case nested inside case, factor it into a helper",

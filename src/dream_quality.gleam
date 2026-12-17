@@ -58,7 +58,7 @@ type Place {
 /// Makes a finding at bytes of a file, such as the span of a node in its
 /// syntax tree. glance gives each node such a span.
 ///
-/// Returns the finding. The run turns it into an offense with the name and
+/// Returns the finding. The run turns it into a problem with the name and
 /// the severity of the rule. When the span is not in the file, the run stops
 /// for that file with the error `PlaceOutsideFile`.
 ///
@@ -145,7 +145,7 @@ pub fn create_finding(
 /// Makes a finding on a whole line of a file, for a check that reads the
 /// source as text. The first line is line 1.
 ///
-/// Returns the finding. The offense covers the bytes of the line, without its
+/// Returns the finding. The problem covers the bytes of the line, without its
 /// line end. When the file has no such line, the run stops for that file with
 /// the error `PlaceOutsideFile`.
 ///
@@ -552,7 +552,7 @@ pub fn set_name(rule: Rule, name: String) -> Rule {
   Rule(..rule, name: name)
 }
 
-/// Sets how serious an offense of the rule is.
+/// Sets how serious a problem of the rule is.
 ///
 /// Returns the rule with the new severity. `Off` turns the rule off, and its
 /// `nolint` comments then do nothing.
@@ -1836,16 +1836,16 @@ pub fn get_files(files: Files) -> List(File) {
 }
 
 /// One file of a package run. A rule with the scope `AllFiles` sees both
-/// kinds; only a checked file reports offenses.
+/// kinds; only a checked file reports problems.
 pub type PackageFile {
-  /// A file that reports the offenses of the run's rules, except
-  /// `skipped_rules`, with its nolint suppressions applied. `read_path` is
+  /// A file that reports the problems of the run's rules, except
+  /// `skipped_rules`, with its nolint exceptions applied. `read_path` is
   /// where the file is read, `report_path` is the path that the module and
-  /// its offenses carry.
+  /// its problems carry.
   CheckedFile(
     /// Where the run reads the file.
     read_path: String,
-    /// The path that the module and its offenses carry.
+    /// The path that the module and its problems carry.
     report_path: String,
     /// The rules that do not report in this file.
     skipped_rules: List(Rule),
@@ -1862,7 +1862,7 @@ pub type PackageFile {
 
 /// What a package run found in one file, named by the path it was read
 /// from: the report, or the error that stopped the file being read or
-/// parsed. A context file's report has no offenses.
+/// parsed. A context file's report has no problems.
 pub type FileOutcome {
   /// The outcome of one file.
   FileOutcome(
@@ -1902,11 +1902,12 @@ pub type RuleRun {
   )
 }
 
-/// A finding that a run reports, with its file, its rule and its severity.
-pub type Offense {
-  /// One offense.
-  Offense(
-    /// The path of the file.
+/// A finding that a run reports, with its file, its rule, its severity and
+/// its place. Each reporter gets these, in the result of the run.
+pub type Problem {
+  /// One problem.
+  Problem(
+    /// The path of the file, relative to the folder that the run checked.
     path: String,
     /// The name of the rule. A problem of a `nolint` comment has the name
     /// of one of the four rules of the exceptions, such as
@@ -1914,12 +1915,85 @@ pub type Offense {
     rule: String,
     /// The severity of the rule in the run.
     severity: Severity,
-    /// The bytes of the source that the offense covers. Give its start to
-    /// `byte_to_position` for the line and the column.
+    /// The bytes of the source that the problem covers.
     span: Span,
+    /// The line where the problem starts, counted from 1.
+    line: Int,
+    /// The column where the problem starts, counted in graphemes from 1.
+    column: Int,
     /// What is wrong and how to fix it.
     message: String,
+    /// The text of the line where the problem starts, without its line
+    /// break.
+    code: String,
   )
+}
+
+/// A problem at a span of a source, with its line, column and line of code.
+/// The lines are the source split at each line break, made one time for
+/// each file.
+fn place_problem(
+  lines: List(String),
+  path path: String,
+  rule rule: String,
+  severity severity: Severity,
+  span span: Span,
+  message message: String,
+) -> Problem {
+  let #(line, column, code) =
+    locate_in_line(
+      get_first_line(lines),
+      rest: list.drop(lines, 1),
+      byte: span.start,
+      line: 1,
+    )
+  Problem(
+    path: path,
+    rule: rule,
+    severity: severity,
+    span: span,
+    line: line,
+    column: column,
+    message: message,
+    code: code,
+  )
+}
+
+/// The line, the grapheme column and the text of the line of a byte, from
+/// the first line and the lines after it. A byte past the end is on the
+/// last line.
+fn locate_in_line(
+  first: String,
+  rest rest: List(String),
+  byte byte: Int,
+  line line: Int,
+) -> #(Int, Int, String) {
+  let line_bytes = byte.get_utf8_byte_count(first)
+  case byte <= line_bytes || rest == [] {
+    True -> #(
+      line,
+      get_prefix_grapheme_count(first, byte) + 1,
+      drop_carriage_return(first),
+    )
+    False ->
+      locate_in_line(
+        get_first_line(rest),
+        rest: list.drop(rest, 1),
+        byte: byte - line_bytes - 1,
+        line: line + 1,
+      )
+  }
+}
+
+fn get_first_line(lines: List(String)) -> String {
+  lines |> list.first |> result.unwrap("")
+}
+
+fn drop_carriage_return(text: String) -> String {
+  case string.ends_with(text, "\r") {
+    True -> string.drop_end(text, 1)
+    False -> text
+  }
 }
 
 /// The tool's own errors, typed so that a caller can act on each one.
@@ -2073,16 +2147,17 @@ fn run_check_on_files(rule: Rule, files: List(File)) -> List(RuleFinding) {
   ))
 }
 
-/// The offenses of the rules in one file, rule by rule in the order of
+/// The problems of the rules in one file, rule by rule in the order of
 /// the rules. A finding at a place outside the file is an error.
-fn get_offenses(
+fn get_problems(
   rules rules: List(Rule),
   snapshot snapshot: ModuleSnapshot,
   rule_findings rule_findings: List(RuleFinding),
-) -> Result(List(Offense), DreamError(QualityError)) {
+) -> Result(List(Problem), DreamError(QualityError)) {
+  let lines = string.split(snapshot.source, "\n")
   rules
   |> list.flat_map(get_rule_findings(_, snapshot.path, rule_findings))
-  |> list.try_map(create_offense(_, snapshot))
+  |> list.try_map(create_problem(_, snapshot:, lines:))
 }
 
 fn get_rule_findings(
@@ -2107,14 +2182,16 @@ fn pair_with_rule(rule_finding: RuleFinding, rule: Rule) -> #(Rule, Finding) {
   #(rule, rule_finding.finding)
 }
 
-fn create_offense(
+fn create_problem(
   found: #(Rule, Finding),
-  snapshot: ModuleSnapshot,
-) -> Result(Offense, DreamError(QualityError)) {
+  snapshot snapshot: ModuleSnapshot,
+  lines lines: List(String),
+) -> Result(Problem, DreamError(QualityError)) {
   let #(rule, finding) = found
   case get_place_span(finding.place, snapshot.source) {
     Ok(span) ->
-      Ok(Offense(
+      Ok(place_problem(
+        lines,
         path: snapshot.path,
         rule: rule.name,
         severity: rule.severity,
@@ -2167,19 +2244,19 @@ fn get_line_span(
 /// Returns `#(line, column)`, both counted from 1. The column counts
 /// graphemes, so `é` is one column.
 ///
-/// ### Find the line and column of each offense <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/positions.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find the line and column of each problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/positions.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{type LintReport, type Offense, byte_to_position}
+/// import dream_quality.{type LintReport, type Problem, byte_to_position}
 /// import gleam/list
 ///
-/// /// Gives the line and the column of each offense in a report.
+/// /// Gives the line and the column of each problem in a report.
 /// pub fn get_positions(report: LintReport) -> List(#(Int, Int)) {
-///   list.map(report.offenses, get_position(_, report.source))
+///   list.map(report.problems, get_position(_, report.source))
 /// }
 ///
-/// fn get_position(offense: Offense, source: String) -> #(Int, Int) {
-///   byte_to_position(source, offense.span.start)
+/// fn get_position(problem: Problem, source: String) -> #(Int, Int) {
+///   byte_to_position(source, problem.span.start)
 /// }
 /// ```
 pub fn byte_to_position(source: String, byte: Int) -> #(Int, Int) {
@@ -2222,27 +2299,27 @@ fn get_prefix_grapheme_count(line: String, prefix_bytes: Int) -> Int {
 }
 
 /// The result of linting one file: the source it was read from, so the
-/// reporter can derive positions, the offenses the rules found, and the
-/// offenses that a `nolint` comment covers.
+/// reporter can derive positions, the problems the rules found, and the
+/// problems that a `nolint` comment covers.
 pub type LintReport {
   /// The report of one file.
   LintReport(
     /// The text of the file.
     source: String,
-    /// The offenses that the rules found, after the `nolint` comments.
-    offenses: List(Offense),
-    /// The offenses that a `nolint` comment covers, each with its reason.
+    /// The problems that the rules found, after the `nolint` comments.
+    problems: List(Problem),
+    /// The problems that a `nolint` comment covers, each with its reason.
     exceptions: List(Exception),
   )
 }
 
-/// An offense that a `nolint` comment covers, with the reason of the
+/// A problem that a `nolint` comment covers, with the reason of the
 /// comment. A run counts these, so an exception never goes away unseen.
 pub type Exception {
   /// One exception.
   Exception(
-    /// The offense that the comment covers.
-    offense: Offense,
+    /// The problem that the comment covers.
+    problem: Problem,
     /// The reason after `--` in the comment.
     reason: String,
   )
@@ -2250,7 +2327,7 @@ pub type Exception {
 
 /// Reads one file, parses it, and runs the rules over it.
 ///
-/// Returns a `LintReport` with the source and the offenses, after the
+/// Returns a `LintReport` with the source and the problems, after the
 /// `nolint` comments of the file are applied. Returns an `Error` with the
 /// cause `FileUnreadable` when the file cannot be read, and with the cause
 /// `SourceUnparseable` when it does not parse, and with the cause
@@ -2262,23 +2339,23 @@ pub type Exception {
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
-/// import dream_quality.{type Offense, type QualityError, run_rules_on_file}
+/// import dream_quality.{type Problem, type QualityError, run_rules_on_file}
 /// import dream_quality/rules/code.{no_error_discard, no_nested_case}
 /// import gleam/list
 /// import gleam/result
 ///
-/// /// Runs two rules over one file and returns the rule of each offense, in
+/// /// Runs two rules over one file and returns the rule of each problem, in
 /// /// the order of the file.
 /// pub fn get_rule_names_in_file(
 ///   path: String,
 /// ) -> Result(List(String), Error(QualityError)) {
 ///   let rules = [no_nested_case(max_depth: 1), no_error_discard()]
 ///   use report <- result.map(run_rules_on_file(path, rules))
-///   list.map(report.offenses, get_rule)
+///   list.map(report.problems, get_rule)
 /// }
 ///
-/// fn get_rule(offense: Offense) -> String {
-///   offense.rule
+/// fn get_rule(problem: Problem) -> String {
+///   problem.rule
 /// }
 /// ```
 pub fn run_rules_on_file(
@@ -2293,7 +2370,7 @@ pub fn run_rules_on_file(
 ///
 /// Returns a `LintReport`, the same as `run_rules_on_file`, with the errors
 /// of `run_rules_on_file` for the file at `read_path`. The module name, the
-/// kind and the path of each offense come from `snapshot_path`. The command
+/// kind and the path of each problem come from `snapshot_path`. The command
 /// line uses it to read a file where the command names it, and to report it
 /// at its path in the package.
 ///
@@ -2301,14 +2378,14 @@ pub fn run_rules_on_file(
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
-/// import dream_quality.{type Offense, type QualityError, run_rules_on_file_at}
+/// import dream_quality.{type Problem, type QualityError, run_rules_on_file_at}
 /// import dream_quality/rules/code.{no_nested_case}
 /// import gleam/list
 /// import gleam/result
 ///
-/// /// Lints a copy of a file, and reports each offense at the path of the
+/// /// Lints a copy of a file, and reports each problem at the path of the
 /// /// original.
-/// pub fn get_offense_paths(
+/// pub fn get_problem_paths(
 ///   copy: String,
 ///   original: String,
 /// ) -> Result(List(String), Error(QualityError)) {
@@ -2317,11 +2394,11 @@ pub fn run_rules_on_file(
 ///       no_nested_case(max_depth: 1),
 ///     ]),
 ///   )
-///   list.map(report.offenses, get_path)
+///   list.map(report.problems, get_path)
 /// }
 ///
-/// fn get_path(offense: Offense) -> String {
-///   offense.path
+/// fn get_path(problem: Problem) -> String {
+///   problem.path
 /// }
 /// ```
 pub fn run_rules_on_file_at(
@@ -2347,10 +2424,10 @@ pub fn run_rules_on_file_at(
 /// rule with the scope `EachFile` runs on each checked file that does not
 /// skip it. A rule with the scope `AllFiles` runs once, over every file,
 /// context files included, in the order of the files. Each checked file
-/// reports the offenses of the rules that it does not skip, with its
+/// reports the problems of the rules that it does not skip, with its
 /// `nolint` comments applied. A `nolint` comment can name any rule of the
 /// run, so a comment for a rule that the file skips does nothing. A context
-/// file reports no offense.
+/// file reports no problem.
 ///
 /// When a file cannot be read or parsed, its outcome is the error, and no
 /// `AllFiles` check runs, because it would see only a part of the package.
@@ -2517,7 +2594,7 @@ fn create_file_report(
         run.known_names,
       )
     ContextFile(..) ->
-      Ok(LintReport(source: snapshot.source, offenses: [], exceptions: []))
+      Ok(LintReport(source: snapshot.source, problems: [], exceptions: []))
   }
 }
 
@@ -2527,101 +2604,102 @@ fn create_lint_report(
   rule_findings rule_findings: List(RuleFinding),
   known_names known_names: List(String),
 ) -> Result(LintReport, DreamError(QualityError)) {
-  use offenses <- result.map(get_offenses(rules, snapshot, rule_findings))
-  let suppressed =
-    run_suppressions(
+  use problems <- result.map(get_problems(rules, snapshot, rule_findings))
+  let covered =
+    run_exceptions(
       source: snapshot.source,
       path: snapshot.path,
-      offenses: offenses,
+      problems: problems,
       ran_rules: rules,
       known_names: known_names,
     )
   LintReport(
     source: snapshot.source,
-    offenses: suppressed.offenses,
-    exceptions: suppressed.exceptions,
+    problems: covered.problems,
+    exceptions: covered.exceptions,
   )
 }
 
-/// The offenses after the `nolint` comments, and the offenses that the
+/// The problems after the `nolint` comments, and the problems that the
 /// comments cover, with their reasons.
-type Suppressed {
-  Suppressed(offenses: List(Offense), exceptions: List(Exception))
+type Applied {
+  Applied(problems: List(Problem), exceptions: List(Exception))
 }
 
-/// Apply the nolint suppressions to the offenses from one file. A
+/// Apply the nolint exceptions to the problems from one file. A
 /// directive on its own line covers the next line of code; a directive after
-/// code covers its own line. A suppression removes the offenses of its rule
+/// code covers its own line. An exception removes the problems of its rule
 /// whose span starts on the line that it covers, and keeps each of them as
-/// an exception with its reason. A suppression whose rule ran and found
-/// nothing there is an offense of `Exceptions.Unused`. A suppression for a
+/// an exception with its reason. An exception whose rule ran and found
+/// nothing there is a problem of `Exceptions.Unused`. An exception for a
 /// rule that did not run, turned off by the config or excluded for the
 /// file, is inert: the rule was never invited, and nothing is reported. An
-/// unknown rule, a missing reason and a repeated suppression are offenses
+/// unknown rule, a missing reason and a repeated exception are problems
 /// of `Exceptions.UnknownRule`, `Exceptions.NoReason` and
 /// `Exceptions.Repeated`.
 ///
 /// Each directive holds the text `nolint:`. A source without it has no
 /// directive, so the run skips the lexer for that file.
-fn run_suppressions(
+fn run_exceptions(
   source source: String,
   path path: String,
-  offenses offenses: List(Offense),
+  problems problems: List(Problem),
   ran_rules ran_rules: List(Rule),
   known_names known_names: List(String),
-) -> Suppressed {
+) -> Applied {
   case string.contains(source, "nolint:") {
-    False -> Suppressed(offenses: offenses, exceptions: [])
+    False -> Applied(problems: problems, exceptions: [])
     True ->
-      apply_suppressions(
+      apply_exceptions(
         source: source,
         path: path,
-        offenses: offenses,
+        problems: problems,
         ran_rules: ran_rules,
         known_names: known_names,
       )
   }
 }
 
-fn apply_suppressions(
+fn apply_exceptions(
   source source: String,
   path path: String,
-  offenses offenses: List(Offense),
+  problems problems: List(Problem),
   ran_rules ran_rules: List(Rule),
   known_names known_names: List(String),
-) -> Suppressed {
+) -> Applied {
   let ran_names = get_rule_names(ran_rules)
-  let scan = nolint.parse_suppressions(source, known_names)
+  let lines = string.split(source, "\n")
+  let scan = nolint.parse_exceptions(source, known_names)
   let #(covered, surviving) =
-    list.partition(offenses, is_suppressed(_, source, scan.suppressions))
+    list.partition(problems, is_covered(_, source, scan.exceptions))
   let stale =
-    list.filter(scan.suppressions, is_stale(_, source, offenses, ran_names))
-  Suppressed(
-    offenses: list.flatten([
+    list.filter(scan.exceptions, is_stale(_, source, problems, ran_names))
+  Applied(
+    problems: list.flatten([
       surviving,
-      list.map(stale, create_stale_suppression_offense(_, path)),
-      list.map(scan.problems, create_suppression_problem_offense(_, path)),
+      list.map(stale, create_unused_exception_problem(_, lines:, path:)),
+      list.map(scan.problems, create_comment_problem(_, lines:, path:)),
     ]),
-    exceptions: list.map(covered, create_exception(_, source, scan.suppressions)),
+    exceptions: list.map(covered, create_exception(_, source, scan.exceptions)),
   )
 }
 
-/// The exception of a covered offense, with the reason of the first
+/// The exception of a covered problem, with the reason of the first
 /// comment that covers it.
 fn create_exception(
-  offense offense: Offense,
+  problem problem: Problem,
   source source: String,
-  suppressions suppressions: List(nolint.Suppression),
+  exceptions exceptions: List(nolint.ExceptionComment),
 ) -> Exception {
   let reason =
-    list.find(suppressions, is_match(offense, source, _))
+    list.find(exceptions, is_match(problem, source, _))
     |> result.map(get_reason)
     |> result.unwrap("")
-  Exception(offense: offense, reason: reason)
+  Exception(problem: problem, reason: reason)
 }
 
-fn get_reason(suppression: nolint.Suppression) -> String {
-  suppression.reason
+fn get_reason(exception: nolint.ExceptionComment) -> String {
+  exception.reason
 }
 
 fn get_rule_names(rules: List(Rule)) -> List(String) {
@@ -2631,35 +2709,35 @@ fn get_rule_names(rules: List(Rule)) -> List(String) {
   }
 }
 
-fn is_suppressed(
-  offense offense: Offense,
+fn is_covered(
+  problem problem: Problem,
   source source: String,
-  suppressions suppressions: List(nolint.Suppression),
+  exceptions exceptions: List(nolint.ExceptionComment),
 ) -> Bool {
-  list.any(suppressions, is_match(offense, source, _))
+  list.any(exceptions, is_match(problem, source, _))
 }
 
-/// A suppression is stale when its rule ran and no offense of that rule
+/// An exception is stale when its rule ran and no problem of that rule
 /// starts on the line that it covers.
 fn is_stale(
-  suppression suppression: nolint.Suppression,
+  exception exception: nolint.ExceptionComment,
   source source: String,
-  offenses offenses: List(Offense),
+  problems problems: List(Problem),
   ran_names ran_names: List(String),
 ) -> Bool {
-  list.contains(ran_names, suppression.rule)
-  && !list.any(offenses, is_match(_, source, suppression))
+  list.contains(ran_names, exception.rule)
+  && !list.any(problems, is_match(_, source, exception))
 }
 
-/// A suppression matches an offense when the rule is the same and the
-/// offense's span starts on the line that the suppression covers.
+/// An exception matches a problem when the rule is the same and the
+/// problem's span starts on the line that the exception covers.
 fn is_match(
-  offense offense: Offense,
+  problem problem: Problem,
   source source: String,
-  suppression suppression: nolint.Suppression,
+  exception exception: nolint.ExceptionComment,
 ) -> Bool {
-  offense.rule == suppression.rule
-  && is_span_on_line(source, offense.span, suppression.line)
+  problem.rule == exception.rule
+  && is_span_on_line(source, problem.span, exception.line)
 }
 
 fn is_span_on_line(
@@ -2667,31 +2745,36 @@ fn is_span_on_line(
   span span: Span,
   line line: Int,
 ) -> Bool {
-  let #(offense_line, _) = byte_to_position(source, span.start)
-  offense_line == line
+  let #(problem_line, _) = byte_to_position(source, span.start)
+  problem_line == line
 }
 
-fn create_stale_suppression_offense(
-  suppression: nolint.Suppression,
-  path: String,
-) -> Offense {
-  Offense(
+fn create_unused_exception_problem(
+  exception: nolint.ExceptionComment,
+  lines lines: List(String),
+  path path: String,
+) -> Problem {
+  place_problem(
+    lines,
     path: path,
     rule: exception_rules.unused,
     severity: severity.Error,
-    span: Span(start: suppression.byte, end: suppression.byte),
-    message: "stale nolint suppression, no "
-      <> suppression.rule
-      <> " offense starts on line "
-      <> int.to_string(suppression.line),
+    span: Span(start: exception.byte, end: exception.byte),
+    message: "this exception covers no problem of "
+      <> exception.rule
+      <> " on line "
+      <> int.to_string(exception.line)
+      <> ": remove it",
   )
 }
 
-fn create_suppression_problem_offense(
-  problem: nolint.Problem,
-  path: String,
-) -> Offense {
-  Offense(
+fn create_comment_problem(
+  problem: nolint.CommentProblem,
+  lines lines: List(String),
+  path path: String,
+) -> Problem {
+  place_problem(
+    lines,
     path: path,
     rule: get_problem_rule(problem.kind),
     severity: severity.Error,
@@ -2700,7 +2783,7 @@ fn create_suppression_problem_offense(
   )
 }
 
-fn get_problem_rule(kind: nolint.ProblemKind) -> String {
+fn get_problem_rule(kind: nolint.CommentProblemKind) -> String {
   case kind {
     nolint.UnknownRule -> exception_rules.unknown_rule
     nolint.NoReason -> exception_rules.no_reason
