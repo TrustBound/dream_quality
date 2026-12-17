@@ -1660,6 +1660,171 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("a move", [
+      it("follows a new name when the function calls itself by its name", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-self", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> get_price(False, member)\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> get_cost(False, member)\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(0)
+        |> or_fail_with("Expected the call of itself to count as its own name")
+      }),
+      it("follows a new name with other white space and comments", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-layout", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_cost(\n  open: Bool,\n  member: Bool\n) -> Int {\n  // The price of a member.\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(0)
+        |> or_fail_with("Expected the layout not to count")
+      }),
+      it("does not follow a new name when a qualified name changes too", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-qualified", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\nimport shop/money\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> money.get_price(1)\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\nimport shop/money\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> money.get_cost(1)\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(1)
+        |> or_fail_with("Expected money.get_price to count as other code")
+      }),
+      it(
+        "does not follow a new name that the old code called as another function",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("mv-called", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> get_cost(1)\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> get_cost(1)\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome.exit_code
+          |> should
+          |> be_equal(1)
+          |> or_fail_with(
+            "Expected the call of get_cost to count as other code",
+          )
+        },
+      ),
+      it("does not follow a new name when the text of a string changes", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-string", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> length(\"a b\")\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_cost(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> length(\"a  b\")\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(1)
+        |> or_fail_with("Expected the text of the string to count")
+      }),
       it(
         "follows a function with a new name when Git shows the same code",
         fn() {

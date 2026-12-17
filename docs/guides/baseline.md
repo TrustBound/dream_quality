@@ -107,6 +107,7 @@ When a function moves, or gets a new name, the run reads the old file from Git: 
 
 - The old place is gone.
 - Exactly one definition now has the same code as the old one in Git, except for its own name. It can be in another file.
+- The same code means the same tokens in the same order. White space and comments do not count. The text in a string counts. Each use of the own name counts as one sign on both sides, so a function that calls itself can have a new name. A use of the name is the name alone: not after a `.`, as in `money.get_price`, and not a label, as in `get_price:`.
 - That definition has no line in the baseline yet.
 
 In all other cases, such as a new name with other code, the problems are in a place with no line, so they fail. The same is true for a file or a rule with a new name. The run then names each place of the baseline that is gone, with the arguments of `baseline rename` that carry its lines.

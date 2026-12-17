@@ -51,7 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exist as a file that it looked at.
 - The lines of the baseline follow a moved function when Git proves the
   move: the old place is gone, and exactly one definition now has the
-  same code as the old one in Git, except for its own name.
+  same code as the old one in Git, except for its own name. The code is
+  compared as tokens, with no white space and no comments. Each use of
+  the own name, also a call of itself, counts as one sign on both sides.
 - The files of the standards: `standards.set_document` and
   `set_short_document` name a Markdown file that each full run writes
   from the rules, between `<!-- dream_quality:start -->` and

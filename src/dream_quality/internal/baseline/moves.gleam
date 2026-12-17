@@ -1,7 +1,7 @@
 //// The proof of a move. A line of the baseline follows a definition to a
 //// new place only when Git proves it: the old place is gone, and its code
 //// in Git is the same as the code of one definition now, except for its
-//// own name. That place must have no line yet. In all other cases the
+//// own name (see `get_item_code`). That place must have no line yet. In all other cases the
 //// lines stay, and the run names the place that is gone.
 
 import dream_quality/internal/baseline/baseline_files.{
@@ -19,6 +19,7 @@ import gleam/list.{
   any, append, filter, filter_map, flat_map, fold, map, partition, unique,
 }
 import gleam/result.{replace_error, try, unwrap}
+import glexer/token.{type Token}
 import simplifile.{read}
 
 /// Where the run reads the old version of a file.
@@ -132,7 +133,7 @@ fn is_at_place(line: BaselineLine, place: String) -> Bool {
 /// The places of one file now whose code is `code`.
 fn get_same_code_places(
   entry: #(String, List(Item)),
-  code code: String,
+  code code: List(Token),
   root root: String,
 ) -> List(#(String, String)) {
   let #(path, items) = entry
@@ -141,7 +142,7 @@ fn get_same_code_places(
   |> map(get_item_pair(_, path))
 }
 
-fn has_code(item: Item, source source: String, code code: String) -> Bool {
+fn has_code(item: Item, source source: String, code code: List(Token)) -> Bool {
   get_item_code(source, item) == code
 }
 
