@@ -4,10 +4,11 @@
 //// it is true also when the code does not parse.
 
 import dream_quality.{
-  type Example, type Rule, type SettingValue, Example, format_setting_value,
-  get_description, get_examples, get_exclude, get_include, get_link, get_name,
-  get_reader_fix, get_reader_good, get_reader_steps, get_setting_name,
-  get_setting_values, get_severity, get_why, is_reader_check,
+  type Example, type Rule, type SettingValue, Example, IntValue, TextsValue,
+  format_setting_value, get_description, get_examples, get_exclude, get_include,
+  get_link, get_name, get_reader_fix, get_reader_good, get_reader_steps,
+  get_setting_name, get_setting_values, get_severity, get_why,
+  is_ordered_setting, is_reader_check,
 }
 import dream_quality/severity.{Off, Warn}
 import gleam/int.{add, max, to_string}
@@ -17,7 +18,13 @@ import gleam/list.{
 }
 import gleam/option.{type Option, None, Some}
 import gleam/result.{unwrap}
-import gleam/string.{contains, join, repeat, split, trim_start}
+import gleam/string.{
+  contains, ends_with, join, length, repeat, replace, split, trim_start,
+}
+
+/// The most characters of a setting that the section for agents writes on
+/// the line of its rule. A longer setting goes below the rule as a list.
+const longest_inline_setting = 120
 
 /// The line before the part that the tool writes.
 pub const start_marker = "<!-- dream_quality:start -->"
@@ -313,9 +320,30 @@ fn format_setting(value: SettingValue) -> String {
 }
 
 fn format_value(value: SettingValue) -> String {
-  case format_setting_value(value) {
+  format_text(format_setting_value(value))
+}
+
+/// A text as code, or "empty". A line end is written as `\n`, so the
+/// text stays on its line, and a text with a backtick gets a longer fence.
+fn format_text(text: String) -> String {
+  case replace(text, "\r", "\\r") |> replace("\n", "\\n") {
     "" -> "empty"
-    text -> "`" <> text <> "`"
+    flat -> fence_text(flat, fence: get_fence(flat, "`"))
+  }
+}
+
+fn fence_text(text: String, fence fence: String) -> String {
+  case fence {
+    "`" -> fence <> text <> fence
+    _ -> fence <> " " <> text <> " " <> fence
+  }
+}
+
+/// The shortest run of backticks that the text does not hold.
+fn get_fence(text: String, fence: String) -> String {
+  case contains(text, fence) {
+    True -> get_fence(text, fence <> "`")
+    False -> fence
   }
 }
 
@@ -342,15 +370,61 @@ fn format_checked_rule(rule: Rule) -> String {
 /// The line of a rule: its name, its description, its settings and its
 /// files, then the words of `end`.
 fn format_rule_line(rule: Rule, end: List(String)) -> String {
-  [
-    ["- `" <> get_name(rule) <> "`: " <> get_description(rule)],
-    map(get_setting_values(rule), format_agent_setting),
-    map(get_include(rule), format_agent_include),
-    map(get_exclude(rule), format_agent_exclude),
-    end,
-  ]
-  |> flatten
-  |> join(" ")
+  let #(long, short) = partition(get_setting_values(rule), is_long_setting)
+  let line =
+    [
+      ["- `" <> get_name(rule) <> "`: " <> add_full_stop(get_description(rule))],
+      map(short, format_agent_setting),
+      map(get_include(rule), format_agent_include),
+      map(get_exclude(rule), format_agent_exclude),
+      end,
+    ]
+    |> flatten
+    |> join(" ")
+  join([line, ..map(long, format_long_setting)], "\n")
+}
+
+/// The text of a rule with a full stop at its end, when it ends with no
+/// mark of a sentence, so that the next words start a sentence of their
+/// own.
+fn add_full_stop(text: String) -> String {
+  case ends_with(text, ".") || ends_with(text, "!") || ends_with(text, "?") {
+    True -> text
+    False -> text <> "."
+  }
+}
+
+fn is_long_setting(value: SettingValue) -> Bool {
+  length(format_setting_value(value)) > longest_inline_setting
+}
+
+/// A long setting below its rule: its name, then one item for each text,
+/// numbered when the order of the texts is their meaning.
+fn format_long_setting(value: SettingValue) -> String {
+  join([format_long_name(value), ..format_long_items(value)], "\n")
+}
+
+fn format_long_name(value: SettingValue) -> String {
+  case is_ordered_setting(value) {
+    True -> "  - `" <> get_setting_name(value) <> "`, in order:"
+    False -> "  - `" <> get_setting_name(value) <> "`:"
+  }
+}
+
+fn format_long_items(value: SettingValue) -> List(String) {
+  case value, is_ordered_setting(value) {
+    TextsValue(value: texts, ..), True -> index_map(texts, format_numbered_item)
+    TextsValue(value: texts, ..), False -> map(texts, format_bullet_item)
+    IntValue(..), _ -> [format_bullet_item(format_setting_value(value))]
+  }
+}
+
+fn format_numbered_item(text: String, index: Int) -> String {
+  "    " <> to_string(index + 1) <> ". " <> format_text(text)
+}
+
+fn format_bullet_item(text: String) -> String {
+  "    - " <> format_text(text)
 }
 
 fn format_agent_setting(value: SettingValue) -> String {

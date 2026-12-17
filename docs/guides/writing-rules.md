@@ -367,7 +367,7 @@ import dream_quality/standards.{
 pub fn comments_are_true() -> Rule {
   create_rule(
     name: "Docs.CommentsAreTrue",
-    description: "Comments say what the code does",
+    description: "Comments say what the code does.",
     check: ByReader(
       steps: [
         "Open each function that you changed, and read its comment next to its body.",

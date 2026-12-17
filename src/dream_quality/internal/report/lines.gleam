@@ -19,7 +19,9 @@ import dream_quality/result.{
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
 import gleam/int.{to_string}
-import gleam/list.{any, find, first, length, map, reverse, sort, unique}
+import gleam/list.{
+  any, filter, filter_map, find, first, length, map, reverse, sort, unique,
+}
 import gleam/option.{type Option, None, Some, from_result, then, unwrap}
 import gleam/order.{type Order}
 import gleam/string.{compare, join, replace, split}
@@ -139,7 +141,26 @@ pub fn format_rules_not_run(run: RunResult) -> List(String) {
 /// One sentence for each file of the standards that the run wrote or
 /// compared, such as "STANDARDS.md is up to date.".
 pub fn format_documents(run: RunResult) -> List(String) {
-  map(get_document_states(run), format_document)
+  get_document_states(run)
+  |> filter(is_file_state)
+  |> map(format_document)
+}
+
+/// The note of a run whose rules that read types were not compared with
+/// the start of the branch, on a line of its own.
+pub fn format_types_note(run: RunResult) -> List(String) {
+  filter_map(get_document_states(run), get_types_reason)
+}
+
+fn is_file_state(state: DocumentState) -> Bool {
+  get_types_reason(state) == Error(Nil)
+}
+
+fn get_types_reason(state: DocumentState) -> Result(String, Nil) {
+  case state {
+    DocumentTypesNotCompared(path: _, reason:) -> Ok(reason <> ".")
+    _ -> Error(Nil)
+  }
 }
 
 /// The line with the number of problems that the baseline has, or none.
@@ -370,7 +391,7 @@ fn format_document(state: DocumentState) -> String {
       <> " has the conflict signs of Git, as it had at the start of this branch. A full run reads both sides and writes it."
     DocumentNotCompared(path: _, reason:) ->
       reason <> ". So each problem with no line fails, as on the base branch."
-    DocumentTypesNotCompared(path: _, reason:) -> reason
+    DocumentTypesNotCompared(path: _, reason:) -> reason <> "."
     DocumentUnread(path:, problems: _) ->
       path
       <> " could not be read, so the run does not show these problems: correct the baseline, and run again."

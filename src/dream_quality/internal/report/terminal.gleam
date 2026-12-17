@@ -7,7 +7,7 @@ import dream_quality/internal/report/lines.{
   format_exceptions, format_gone_places, format_group_header,
   format_old_problems, format_problem, format_recorded, format_rule_changes,
   format_rules_not_run, format_stale_lines, format_strict, format_times,
-  get_groups, get_shown_why, is_stopped_unchecked, join_lines,
+  format_types_note, get_groups, get_shown_why, is_stopped_unchecked, join_lines,
 }
 import dream_quality/result.{
   type DocumentState, type RunResult, DocumentUnread, get_diagnostics,
@@ -68,6 +68,7 @@ fn format_footer(run: RunResult) -> List(String) {
     format_recorded(run),
     format_strict(run),
     format_old_problems(run),
+    format_types_note(run),
     format_stale_lines(run),
     format_gone_places(run),
     format_rules_not_run(run),

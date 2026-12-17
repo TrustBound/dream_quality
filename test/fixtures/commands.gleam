@@ -4,9 +4,9 @@
 //// with a `TestStandards` value, and the new BEAM makes them.
 
 import dream_quality.{
-  type Files, type Finding, type Rule, type Settings, AllFiles, OnModules,
-  create_rule, main, set_exclude, set_include, set_input, set_int, set_link,
-  set_name, set_severity, set_why,
+  type Files, type Finding, type Rule, type Settings, AllFiles, ByReader,
+  OnModules, create_rule, main, set_exclude, set_include, set_input, set_int,
+  set_link, set_name, set_severity, set_why,
 }
 import dream_quality/command.{run_command, run_standards}
 import dream_quality/reporter.{type Reporter, create_reporter}
@@ -14,11 +14,13 @@ import dream_quality/rules/api.{no_hidden_type, no_text_error, shared_error}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case, no_panic,
 }
-import dream_quality/rules/imports.{allowed_dependencies}
+import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
 import dream_quality/rules/modules.{
   type FilePart, no_needless_qualification, order_in_file,
 }
-import dream_quality/rules/names.{no_module_prefix}
+import dream_quality/rules/names.{
+  banned_first_words, banned_words, no_module_prefix,
+}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
   type ChecklistMoment, type Standards, AtEachCommit, add_exception, add_package,
@@ -113,6 +115,20 @@ pub type TestStandards {
   /// in the file at `path`, with a rule that the tool checks, a rule that
   /// a reader checks, a rule that is off, and the checklist at `moment`.
   AgentStandards(root: String, path: String, moment: ChecklistMoment)
+  /// Standards that keep the section for agents of the package at `root`
+  /// in `AGENTS.md`, with three rules that a reader checks, whose texts end
+  /// with no mark, with `?` and with `!`.
+  UnstoppedStandards(root: String)
+  /// Standards that keep the section for agents of the package at `root`
+  /// in `AGENTS.md`, with three rules of text settings: the banned
+  /// `words`, the banned `first_words`, and the `levels`, which are
+  /// ordered.
+  SettingStandards(
+    root: String,
+    words: List(String),
+    first_words: List(String),
+    levels: List(List(String)),
+  )
   /// The standards of the snippet `baseline_standards`, with the baseline
   /// in `standards_baseline` of the package at `root`.
   BaselineStandards(root: String)
@@ -446,6 +462,23 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> set_checklist_moment(moment)
       |> set_agent_document(path)
       |> set_root(root)
+    UnstoppedStandards(root:) ->
+      create_standards()
+      |> add_rule(
+        create_reader_rule("Docs.NamesAreTrue", "Names say what values hold")
+        |> set_include(["src/**"]),
+      )
+      |> add_rule(create_reader_rule("Docs.AskWhy", "Does each name say why?"))
+      |> add_rule(create_reader_rule("Docs.Loud", "Each name is short!"))
+      |> set_agent_document("AGENTS.md")
+      |> set_root(root)
+    SettingStandards(root:, words:, first_words:, levels:) ->
+      create_standards()
+      |> add_rule(banned_words(words:))
+      |> add_rule(banned_first_words(words: first_words))
+      |> add_rule(dependency_levels(from_lowest: levels))
+      |> set_agent_document("AGENTS.md")
+      |> set_root(root)
     OurStandards -> get_standards()
     RulesStandards(rules:) ->
       create_standards_with(map(rules, create_test_rule))
@@ -559,4 +592,17 @@ fn get_checklist_standards(root: String) -> Standards {
   get_baseline_standards(root)
   |> add_rule(comments_are_true())
   |> set_document("STANDARDS.md")
+}
+
+/// A rule that a reader checks, with one step.
+fn create_reader_rule(name: String, description: String) -> Rule {
+  create_rule(
+    name:,
+    description:,
+    check: ByReader(
+      steps: ["Read each name that you changed."],
+      good: "Each name passes.",
+      fix: "Rename it.",
+    ),
+  )
 }

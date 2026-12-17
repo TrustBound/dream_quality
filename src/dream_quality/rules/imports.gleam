@@ -6,7 +6,8 @@
 import dream_quality.{
   type Finding, type Rule, type Settings, type TextFile, type Texts,
   type TextsSetting, OnTexts, create_rule, create_text_finding,
-  create_texts_setting, get_text, get_text_files, get_texts, set_texts,
+  create_texts_setting, get_text, get_text_files, get_texts, set_ordered,
+  set_texts,
 }
 import dream_quality/internal/syntax/toml_strings.{get_string_lines}
 import gleam/dict.{type Dict, keys}
@@ -263,6 +264,7 @@ fn levels_setting() -> TextsSetting {
     description: "The package names of each level, from the lowest.",
     default: [],
   )
+  |> set_ordered
 }
 
 fn allowed_setting() -> TextsSetting {

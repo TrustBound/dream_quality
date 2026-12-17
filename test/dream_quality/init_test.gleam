@@ -802,7 +802,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(
         "import dream_quality/command.{run_command}\nimport dream_quality/standards.{\n  create_standards, set_agent_document, set_document, set_root,\n}\n\npub fn main() -> Nil {\n  create_standards()\n  |> set_root(\n    \""
         <> root
-        <> "\",\n  )\n  |> set_document(\"STANDARDS.md\")\n  |> run_command\n}\n",
+        <> "\",\n  )\n  |> set_document(\"STANDARDS.md\")\n  |> set_agent_document(\"AGENTS.md\")\n  |> run_command\n}\n",
       )
       |> or_fail_with("Expected the root as given, on its own line")
     }),

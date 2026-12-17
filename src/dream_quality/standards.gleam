@@ -954,7 +954,7 @@ pub fn get_base_branch(standards: Standards) -> String {
 /// pub fn comments_are_true() -> Rule {
 ///   create_rule(
 ///     name: "Docs.CommentsAreTrue",
-///     description: "Comments say what the code does",
+///     description: "Comments say what the code does.",
 ///     check: ByReader(
 ///       steps: [
 ///         "Open each function that you changed, and read its comment next to its body.",
@@ -1033,7 +1033,7 @@ pub fn set_checklist_moment(
 /// pub fn comments_are_true() -> Rule {
 ///   create_rule(
 ///     name: "Docs.CommentsAreTrue",
-///     description: "Comments say what the code does",
+///     description: "Comments say what the code does.",
 ///     check: ByReader(
 ///       steps: [
 ///         "Open each function that you changed, and read its comment next to its body.",
@@ -1111,7 +1111,7 @@ pub fn get_checklist_moment(standards: Standards) -> ChecklistMoment {
 /// pub fn comments_are_true() -> Rule {
 ///   create_rule(
 ///     name: "Docs.CommentsAreTrue",
-///     description: "Comments say what the code does",
+///     description: "Comments say what the code does.",
 ///     check: ByReader(
 ///       steps: [
 ///         "Open each function that you changed, and read its comment next to its body.",
@@ -1188,7 +1188,7 @@ pub fn set_checklist_template(standards: Standards, path: String) -> Standards {
 /// pub fn comments_are_true() -> Rule {
 ///   create_rule(
 ///     name: "Docs.CommentsAreTrue",
-///     description: "Comments say what the code does",
+///     description: "Comments say what the code does.",
 ///     check: ByReader(
 ///       steps: [
 ///         "Open each function that you changed, and read its comment next to its body.",

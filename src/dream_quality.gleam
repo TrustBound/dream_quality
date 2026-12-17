@@ -303,7 +303,12 @@ pub opaque type IntSetting {
 /// `create_texts_setting`, give it a value with `set_texts`, and read it in
 /// the check with `get_texts`.
 pub opaque type TextsSetting {
-  TextsSetting(name: String, description: String, default: List(String))
+  TextsSetting(
+    name: String,
+    description: String,
+    default: List(String),
+    ordered: Bool,
+  )
 }
 
 /// The settings that a rule's check gets.
@@ -2029,7 +2034,45 @@ pub fn create_texts_setting(
   description description: String,
   default default: List(String),
 ) -> TextsSetting {
-  TextsSetting(name:, description:, default:)
+  TextsSetting(name:, description:, default:, ordered: False)
+}
+
+/// Marks a setting of texts as ordered: the order of its texts is their
+/// meaning, such as levels from the lowest.
+///
+/// Returns the setting. The section for agents numbers the texts of an
+/// ordered setting when it writes them as a list, and uses bullets for the
+/// texts of any other setting.
+///
+/// ### A setting whose order is its meaning <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/ordered_setting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type SettingValue, type TextsSetting, create_texts_setting, get_setting_name,
+///   is_ordered_setting, set_ordered,
+/// }
+///
+/// /// The package names of each level, from the lowest. The order is the
+/// /// meaning of the list, so the setting is ordered.
+/// pub fn levels_setting() -> TextsSetting {
+///   create_texts_setting(
+///     name: "levels",
+///     description: "The package names of each level, from the lowest.",
+///     default: [],
+///   )
+///   |> set_ordered
+/// }
+///
+/// /// The name of a setting, with "in order" when its order is its meaning.
+/// pub fn describe_setting(value: SettingValue) -> String {
+///   case is_ordered_setting(value) {
+///     True -> get_setting_name(value) <> ", in order"
+///     False -> get_setting_name(value)
+///   }
+/// }
+/// ```
+pub fn set_ordered(setting: TextsSetting) -> TextsSetting {
+  TextsSetting(..setting, ordered: True)
 }
 
 /// Sets a list of texts on a rule.
@@ -2261,6 +2304,45 @@ pub fn get_setting_name(value: SettingValue) -> String {
   case value {
     IntValue(setting:, ..) -> setting.name
     TextsValue(setting:, ..) -> setting.name
+  }
+}
+
+/// Checks whether the order of the texts of a setting is their meaning.
+///
+/// Returns `True` for a setting of texts that `set_ordered` marked, and
+/// `False` for any other setting, also for a whole number.
+///
+/// ### A setting whose order is its meaning <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/ordered_setting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type SettingValue, type TextsSetting, create_texts_setting, get_setting_name,
+///   is_ordered_setting, set_ordered,
+/// }
+///
+/// /// The package names of each level, from the lowest. The order is the
+/// /// meaning of the list, so the setting is ordered.
+/// pub fn levels_setting() -> TextsSetting {
+///   create_texts_setting(
+///     name: "levels",
+///     description: "The package names of each level, from the lowest.",
+///     default: [],
+///   )
+///   |> set_ordered
+/// }
+///
+/// /// The name of a setting, with "in order" when its order is its meaning.
+/// pub fn describe_setting(value: SettingValue) -> String {
+///   case is_ordered_setting(value) {
+///     True -> get_setting_name(value) <> ", in order"
+///     False -> get_setting_name(value)
+///   }
+/// }
+/// ```
+pub fn is_ordered_setting(value: SettingValue) -> Bool {
+  case value {
+    IntValue(..) -> False
+    TextsValue(setting:, ..) -> setting.ordered
   }
 }
 
@@ -3294,7 +3376,7 @@ pub fn create_message_finding(
 /// pub fn comments_are_true() -> Rule {
 ///   create_rule(
 ///     name: "Docs.CommentsAreTrue",
-///     description: "Comments say what the code does",
+///     description: "Comments say what the code does.",
 ///     check: ByReader(
 ///       steps: [
 ///         "Open each function that you changed, and read its comment next to its body.",
@@ -3374,7 +3456,7 @@ pub fn is_reader_check(rule: Rule) -> Bool {
 /// pub fn comments_are_true() -> Rule {
 ///   create_rule(
 ///     name: "Docs.CommentsAreTrue",
-///     description: "Comments say what the code does",
+///     description: "Comments say what the code does.",
 ///     check: ByReader(
 ///       steps: [
 ///         "Open each function that you changed, and read its comment next to its body.",
@@ -3455,7 +3537,7 @@ pub fn get_reader_steps(rule: Rule) -> List(String) {
 /// pub fn comments_are_true() -> Rule {
 ///   create_rule(
 ///     name: "Docs.CommentsAreTrue",
-///     description: "Comments say what the code does",
+///     description: "Comments say what the code does.",
 ///     check: ByReader(
 ///       steps: [
 ///         "Open each function that you changed, and read its comment next to its body.",
@@ -3536,7 +3618,7 @@ pub fn get_reader_good(rule: Rule) -> String {
 /// pub fn comments_are_true() -> Rule {
 ///   create_rule(
 ///     name: "Docs.CommentsAreTrue",
-///     description: "Comments say what the code does",
+///     description: "Comments say what the code does.",
 ///     check: ByReader(
 ///       steps: [
 ///         "Open each function that you changed, and read its comment next to its body.",

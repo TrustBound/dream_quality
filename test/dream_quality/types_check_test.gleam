@@ -356,7 +356,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(Printed(
           exit_code: 0,
-          output: "Baseline: 1 problem in 1 file\nNo problems. standards_baseline/rules.jsonl is up to date. The rules that read types were not compared with the commit where the branch began, so each of their problems that has its line counts as old. At that commit, gleam export package-interface stopped with exit code 1, so the rules that read types did not run: error: Type mismatch at src/total.gleam:2:3",
+          output: "Baseline: 1 problem in 1 file\nThe rules that read types were not compared with the commit where the branch began, so each of their problems that has its line counts as old. At that commit, gleam export package-interface stopped with exit code 1, so the rules that read types did not run: error: Type mismatch at src/total.gleam:2:3.\nNo problems. standards_baseline/rules.jsonl is up to date.",
           errors: "",
         ))
         |> or_fail_with("Expected the repair to pass, with the note")

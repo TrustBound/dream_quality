@@ -117,10 +117,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `<!-- dream_quality:agents:start NAME -->` and
   `<!-- dream_quality:agents:end NAME -->`: what to do, the command that
   checks, one line for each rule that the tool checks, and each rule that
-  no tool checks with its steps. Packages can share one file, such as
+  no tool checks with its steps. A setting longer than 120 characters goes
+  below its rule as a list; `set_ordered` marks a setting of texts whose
+  order is its meaning, and its list is numbered. Packages can share one file, such as
   `../AGENTS.md`, and a run changes only the section of its package. The
   text of the team around the markers stays. A file with no markers stops
-  the run with exit code 2, and `check` fails when a file is out of date.
+  the run with exit code 2. `check` tells when a file is out of date, and
+  fails for it only in a branch that changes the rules.
   A run with `--only`, `fix` or a diagnostic writes nothing, and
   `run_standards` writes nothing. `init` writes a `STANDARDS.md` and an
   `AGENTS.md` with their markers, and the lines `set_document` and

@@ -7,13 +7,15 @@ import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
-  AgentStandards, DocumentedStandards, PlainDocumentedStandards, run_in_vm,
+  AgentStandards, DocumentedStandards, PlainDocumentedStandards,
+  SettingStandards, UnstoppedStandards, run_in_vm,
 }
+import fixtures/git_branches.{start_branch, start_repository}
 import fixtures/init_folders.{
   read_output, read_text, set_read_only, set_windows_line_ends,
 }
-import fixtures/packages.{create_package_with}
-import gleam/string.{split_once}
+import fixtures/packages.{create_package_with, save_file}
+import gleam/string.{repeat, split_once}
 import simplifile.{is_file}
 import snippets/rules/documented_standards.{get_documented_standards}
 
@@ -258,7 +260,7 @@ pub fn tests() -> TestSuite {
         },
       ),
       it(
-        "writes no line of rules that are off in the short file when none is off",
+        "writes an empty setting as empty in the section for agents, with no second list when no reader checks a rule",
         fn() {
           // Arrange
           let root =
@@ -279,9 +281,9 @@ pub fn tests() -> TestSuite {
           written
           |> should
           |> be_equal(
-            "<!-- dream_quality:start -->\n\n- `Exceptions.NoReason`: A nolint comment gives its reason after --.\n- `Exceptions.UnknownRule`: A nolint comment names a rule of the run.\n- `Exceptions.Repeated`: A nolint comment does not repeat another for the same rule and line.\n- `Exceptions.Unused`: A nolint comment covers a problem of its rule.\n- `Imports.AllowedDependencies`: A package uses only the packages on the list of the team.\n- `Errors.Discard`: A case directly on a call names the reason of each Error.\n\n<!-- dream_quality:end -->\n",
+            "<!-- dream_quality:agents:start doc-plain-short -->\n\nFollow these rules in each change to the package `doc-plain-short`. `gleam run -m our_standards` checks the first list.\n\n- `Exceptions.NoReason`: A nolint comment gives its reason after --.\n- `Exceptions.UnknownRule`: A nolint comment names a rule of the run.\n- `Exceptions.Repeated`: A nolint comment does not repeat another for the same rule and line.\n- `Exceptions.Unused`: A nolint comment covers a problem of its rule.\n- `Imports.AllowedDependencies`: A package uses only the packages on the list of the team. `allowed` is empty.\n- `Errors.Discard`: A case directly on a call names the reason of each Error.\n\n<!-- dream_quality:agents:end doc-plain-short -->\n",
           )
-          |> or_fail_with("Expected the plain short document")
+          |> or_fail_with("Expected the plain section for agents")
         },
       ),
     ]),
@@ -753,40 +755,214 @@ pub fn tests() -> TestSuite {
         },
       ),
 
-      it("fails check when the section of its package is out of date", fn() {
+      it(
+        "writes a setting of 120 characters on the line of its rule, and a longer one below it",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("agents-long", [
+              #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            ])
+          let words = [repeat("a", 58), repeat("b", 60)]
+          let first_words = [repeat("c", 59), repeat("d", 60)]
+
+          // Act
+          let _ =
+            run_in_vm(
+              arguments: [],
+              standards: SettingStandards(root:, words:, first_words:, levels: [
+                ["gleam_stdlib"],
+              ]),
+            )
+
+          // Assert
+          read_text(root <> "/AGENTS.md")
+          |> should
+          |> be_equal(create_setting_file(
+            package: "agents-long",
+            lines: "- `Naming.BannedWords`: No name has a banned word. `words` is `"
+              <> repeat("a", 58)
+              <> "; "
+              <> repeat("b", 60)
+              <> "`.\n- `Naming.BannedFirstWords`: No function name starts with a banned word.\n  - `words`:\n    - `"
+              <> repeat("c", 59)
+              <> "`\n    - `"
+              <> repeat("d", 60)
+              <> "`\n- `Imports.DependencyLevels`: A package ships only with packages at a lower level. `levels` is `gleam_stdlib`.",
+          ))
+          |> or_fail_with("Expected 120 characters on the line, and 121 below")
+        },
+      ),
+      it("numbers the texts of an ordered setting below its rule", fn() {
         // Arrange
         let root =
-          create_package_with("agents-check", [
+          create_package_with("agents-levels", [
             #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
-            #(
-              "AGENTS.md",
-              "<!-- dream_quality:agents:start agents-check -->\nold\n<!-- dream_quality:agents:end agents-check -->\n",
-            ),
           ])
+        let levels = [[repeat("e", 60)], [repeat("f", 30), repeat("g", 30)]]
 
         // Act
-        let outcome =
+        let _ =
           run_in_vm(
-            arguments: ["check"],
-            standards: AgentStandards(
+            arguments: [],
+            standards: SettingStandards(
               root:,
-              path: "AGENTS.md",
-              moment: AtEachCommit,
+              words: ["ctx"],
+              first_words: ["do"],
+              levels:,
             ),
           )
 
         // Assert
-        #(outcome.exit_code, read_text(root <> "/AGENTS.md"))
+        read_text(root <> "/AGENTS.md")
         |> should
-        |> be_equal(#(
-          1,
-          "<!-- dream_quality:agents:start agents-check -->\nold\n<!-- dream_quality:agents:end agents-check -->\n",
+        |> be_equal(create_setting_file(
+          package: "agents-levels",
+          lines: "- `Naming.BannedWords`: No name has a banned word. `words` is `ctx`.\n- `Naming.BannedFirstWords`: No function name starts with a banned word. `words` is `do`.\n- `Imports.DependencyLevels`: A package ships only with packages at a lower level.\n  - `levels`, in order:\n    1. `"
+            <> repeat("e", 60)
+            <> "`\n    2. `"
+            <> repeat("f", 30)
+            <> ", "
+            <> repeat("g", 30)
+            <> "`",
         ))
-        |> or_fail_with("Expected exit code 1, and the file as it was")
+        |> or_fail_with("Expected the levels as a numbered list")
       }),
+      it(
+        "keeps a text with a backtick or a line end as one code span on its line",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("agents-marks", [
+              #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            ])
+          let first_words = ["c\nd", "e``f", "", repeat("h", 120)]
+
+          // Act
+          let _ =
+            run_in_vm(
+              arguments: [],
+              standards: SettingStandards(
+                root:,
+                words: ["a`b"],
+                first_words:,
+                levels: [["gleam_stdlib"]],
+              ),
+            )
+
+          // Assert
+          read_text(root <> "/AGENTS.md")
+          |> should
+          |> be_equal(create_setting_file(
+            package: "agents-marks",
+            lines: "- `Naming.BannedWords`: No name has a banned word. `words` is `` a`b ``.\n- `Naming.BannedFirstWords`: No function name starts with a banned word.\n  - `words`:\n    - `c\\nd`\n    - ``` e``f ```\n    - empty\n    - `"
+              <> repeat("h", 120)
+              <> "`\n- `Imports.DependencyLevels`: A package ships only with packages at a lower level. `levels` is `gleam_stdlib`.",
+          ))
+          |> or_fail_with("Expected each text as one code span on its line")
+        },
+      ),
+      it(
+        "ends the text of a rule with a full stop when it has no mark, and keeps a question or an exclamation mark",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("agents-stops", [
+              #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            ])
+
+          // Act
+          let _ = run_in_vm(arguments: [], standards: UnstoppedStandards(root:))
+
+          // Assert
+          read_text(root <> "/AGENTS.md")
+          |> should
+          |> be_equal(
+            "<!-- dream_quality:agents:start agents-stops -->\n\nFollow these rules in each change to the package `agents-stops`. `gleam run -m our_standards` checks the first list.\n\n- `Exceptions.NoReason`: A nolint comment gives its reason after --.\n- `Exceptions.UnknownRule`: A nolint comment names a rule of the run.\n- `Exceptions.Repeated`: A nolint comment does not repeat another for the same rule and line.\n- `Exceptions.Unused`: A nolint comment covers a problem of its rule.\n\nNo tool checks these rules. Do each check before you commit.\n- `Docs.NamesAreTrue`: Names say what values hold. Only in `src/**`.\n  1. Read each name that you changed.\n  - Good: Each name passes.\n  - If not: Rename it.\n- `Docs.AskWhy`: Does each name say why?\n  1. Read each name that you changed.\n  - Good: Each name passes.\n  - If not: Rename it.\n- `Docs.Loud`: Each name is short!\n  1. Read each name that you changed.\n  - Good: Each name passes.\n  - If not: Rename it.\n\n<!-- dream_quality:agents:end agents-stops -->\n",
+          )
+          |> or_fail_with("Expected one full stop after the text with no mark")
+        },
+      ),
+      it(
+        "fails a strict check when the section of its package is out of date",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("agents-strict", [
+              #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+              #(
+                "AGENTS.md",
+                "<!-- dream_quality:agents:start agents-strict -->\nold\n<!-- dream_quality:agents:end agents-strict -->\n",
+              ),
+            ])
+          start_repository(root)
+          start_branch(root, "feature")
+          save_file(
+            root <> "/gleam.toml",
+            "name = \"agents-strict\"\nversion = \"1.0.0\"\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check"],
+              standards: AgentStandards(
+                root:,
+                path: "AGENTS.md",
+                moment: AtEachCommit,
+              ),
+            )
+
+          // Assert
+          #(outcome.exit_code, outcome.output)
+          |> should
+          |> be_equal(#(
+            1,
+            "Off: Lint.NoPanic\nThis branch changes the rules, so each problem must have its line, each line its problem, and each file of the standards the text of the rules.\nNo problems, but the check fails. AGENTS.md is out of date. A full run writes it.",
+          ))
+          |> or_fail_with("Expected the old section to fail the strict check")
+        },
+      ),
+      it(
+        "tells in check that the section of its package is out of date, and changes nothing",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("agents-check", [
+              #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+              #("AGENTS.md", old_section),
+            ])
+          start_repository(root)
+          start_branch(root, "feature")
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check"],
+              standards: AgentStandards(
+                root:,
+                path: "AGENTS.md",
+                moment: AtEachCommit,
+              ),
+            )
+
+          // Assert
+          #(outcome.exit_code, outcome.output, read_text(root <> "/AGENTS.md"))
+          |> should
+          |> be_equal(#(
+            0,
+            "Off: Lint.NoPanic\nNo problems. AGENTS.md is out of date. A full run writes it.",
+            old_section,
+          ))
+          |> or_fail_with("Expected the section to be told, and kept")
+        },
+      ),
     ]),
   ])
 }
+
+const old_section =
+  "<!-- dream_quality:agents:start agents-check -->\nold\n<!-- dream_quality:agents:end agents-check -->\n"
 
 const shop_files = [
   #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
@@ -808,7 +984,7 @@ const shop_section =
 - `Lint.NoNestedCase`: Factor a nested case into a helper. `max_depth` is `1`.
 
 No tool checks these rules. Do each check before you commit.
-- `Docs.CommentsAreTrue`: Comments say what the code does Only in `src/**`.
+- `Docs.CommentsAreTrue`: Comments say what the code does. Only in `src/**`.
   1. Open each function that you changed, and read its comment next to its body.
   2. For each thing that the comment states, find the line that does it.
   - Good: Each statement has a line that does it.
@@ -828,6 +1004,18 @@ fn create_section(
   <> "` checks the first list."
   <> drop_first_line(shop_section)
   <> end
+}
+
+fn create_setting_file(package package: String, lines lines: String) -> String {
+  "<!-- dream_quality:agents:start "
+  <> package
+  <> " -->\n\nFollow these rules in each change to the package `"
+  <> package
+  <> "`. `gleam run -m our_standards` checks the first list.\n\n- `Exceptions.NoReason`: A nolint comment gives its reason after --.\n- `Exceptions.UnknownRule`: A nolint comment names a rule of the run.\n- `Exceptions.Repeated`: A nolint comment does not repeat another for the same rule and line.\n- `Exceptions.Unused`: A nolint comment covers a problem of its rule.\n"
+  <> lines
+  <> "\n\n<!-- dream_quality:agents:end "
+  <> package
+  <> " -->\n"
 }
 
 fn drop_first_line(text: String) -> String {

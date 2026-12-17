@@ -5,7 +5,7 @@
 import dream_quality.{
   AllFiles, CheckedFile, DuplicateRule, EachFile, InputNotAllowed, NoRuleToSet,
   UncheckedFile, ValueChange, format_setting_value, get_name, get_setting_values,
-  run_rules_on_file, set_input, validate_rules,
+  run_rules_on_file, set_input, set_texts, validate_rules,
 }
 import dream_quality/reporter
 import dream_quality/rules/code.{no_error_discard}
@@ -25,7 +25,9 @@ import fixtures/rule_names.{
 import gleam/list.{flat_map, length, map, repeat, take}
 import gleam/result
 import matchers/have_problems.{have_problems}
-import snippets/doc/allowed_words_rule.{banned_words}
+import snippets/doc/allowed_words_rule.{
+  banned_words, words_setting as banned_words_setting,
+}
 import snippets/doc/check_rules.{check_twin_rules}
 import snippets/doc/check_standards.{check_missing_rule}
 import snippets/doc/count_reporter.{count_reporter}
@@ -47,6 +49,7 @@ import snippets/doc/max_lines.{max_lines}
 import snippets/doc/necessary_file.{is_necessary_files_text_check}
 import snippets/doc/no_dev_modules.{no_dev_modules}
 import snippets/doc/no_space_in_path.{no_space_in_path}
+import snippets/doc/ordered_setting.{describe_setting, levels_setting}
 import snippets/doc/package_rule_changes.{get_changes_of_the_team}
 import snippets/doc/package_rule_names.{describe_package}
 import snippets/doc/pick_rules.{get_rules}
@@ -685,6 +688,25 @@ pub fn tests() -> TestSuite {
         |> be_equal(Ok(Nil))
         |> or_fail_with("Expected the size of shop/cart and shop/price")
       }),
+      it(
+        "names an ordered setting with its order, and a plain one without",
+        fn() {
+          // Arrange
+          let rule =
+            no_module_prefix()
+            |> set_texts(levels_setting(), ["a", "b"])
+            |> set_texts(banned_words_setting(), ["ctx"])
+
+          // Act
+          let names = map(get_setting_values(rule), describe_setting)
+
+          // Assert
+          names
+          |> should
+          |> be_equal(["levels, in order", "words"])
+          |> or_fail_with("Expected only the levels to be in order")
+        },
+      ),
       it("says that a rule reads types", fn() {
         // Act
         let is_types = is_float_total_types_check()
