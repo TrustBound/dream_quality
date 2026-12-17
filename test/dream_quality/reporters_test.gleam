@@ -712,6 +712,48 @@ pub fn tests() -> TestSuite {
         |> be_equal(expected)
         |> or_fail_with("Expected the output in test/golden/only_off.txt")
       }),
+      it("says why --only cannot run Exceptions.Unused alone", fn() {
+        // Arrange
+        let root = create_package_with("only-unused", [#("src/a.gleam", clean)])
+        let standards = groups_standards()
+
+        // Act
+        let outcome =
+          cli.run_with(["--only=Exceptions.Unused", root], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "--only cannot run Exceptions.Unused alone: it finds an exception that covers no problem of its rule, so that rule must run too. Run --only with the rule of the exception, and Exceptions.Unused runs with it",
+        )
+        |> or_fail_with("Expected the reason that the rule cannot run alone")
+      }),
+      it("runs only Exceptions.NoReason with --only for that rule", fn() {
+        // Arrange
+        let root =
+          create_package_with("only-no-reason", [
+            #(
+              "src/a.gleam",
+              "// nolint:Test.Line\npub fn get_one() -> Int {\n  1\n}\n// nolint:Test.Nope -- a reason\n",
+            ),
+          ])
+        let standards = groups_standards()
+
+        // Act
+        let outcome =
+          cli.run_with(["--only=Exceptions.NoReason", root], standards)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "Exceptions.NoReason, 1 error\n  A reviewer can only check an exception that says why the rule does not hold here.\n"
+          <> root
+          <> "/src/a.gleam:1:1: [Exceptions.NoReason] this exception for Test.Line has no reason: write why after --, such as // nolint:Test.Line -- the reason\n\nOff: Test.Span\nNot run: Exceptions.UnknownRule, Exceptions.Repeated, Exceptions.Unused, Test.Message, Test.Line. Only a part of the rules ran.\n1 problem.",
+        )
+        |> or_fail_with("Expected only the missing reason")
+      }),
       it("stops a run whose --only has no rule after =", fn() {
         // Arrange
         let root = create_package_with("only-empty", [#("src/a.gleam", clean)])
@@ -837,7 +879,7 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected exit code 0")
       }),
       it(
-        "neither reports a nolint for a left-out rule as unknown nor as stale",
+        "neither reports a nolint for a left-out rule as unknown nor as unused",
         fn() {
           // Arrange
           let root =
@@ -859,7 +901,7 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the output in test/golden/only_nolint.txt")
         },
       ),
-      it("reports the same nolint as stale in a run of every rule", fn() {
+      it("reports the same nolint as unused in a run of every rule", fn() {
         // Arrange
         let root =
           create_package_with("only-nolint-all", [

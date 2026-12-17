@@ -1,4 +1,1 @@
-explain takes one rule name, and no flag or path
-
-Off: Test.Span
-The run stopped with 1 diagnostic, so it is not complete. No problems.
+explain takes one rule name, and no flag or path. Add --help to see the options

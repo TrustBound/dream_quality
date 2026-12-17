@@ -490,7 +490,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "No rule that checks the code is on, so nothing was checked: the four rules of the exceptions only check the nolint comments for other rules. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.",
         )
         |> or_fail_with("Expected the diagnostic and how to add a rule")
       }),
@@ -548,9 +548,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(
-          "a rule has an empty name: give it a name with set_name\n\nOff: \nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
-        )
+        |> be_equal("a rule has an empty name: give it a name with set_name")
         |> or_fail_with("Expected the rule problem, not the empty run")
       }),
       it("names the example that the rule does not report", fn() {
@@ -575,7 +573,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.BadWord finds nothing in the bad source of its example src/a.gleam: correct the check or the example\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "Test.BadWord finds nothing in the bad source of its example src/a.gleam: correct the check or the example",
         )
         |> or_fail_with("Expected the problem of the bad source")
       }),
@@ -597,7 +595,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.BadWord reports the good source of its example src/a.gleam: correct the check or the example\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "Test.BadWord reports the good source of its example src/a.gleam: correct the check or the example",
         )
         |> or_fail_with("Expected the problem of the good source")
       }),
@@ -618,9 +616,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(
-          "Test.BadWord: the example src/a.gleam does not parse\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
-        )
+        |> be_equal("Test.BadWord: the example src/a.gleam does not parse")
         |> or_fail_with("Expected the unparseable example")
       }),
       it("reports a place outside the file as a diagnostic", fn() {
@@ -637,7 +633,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(
           root
-          <> "/src/a.gleam: Test.Line reported a place that is not in the file: correct the check of the rule\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          <> "/src/a.gleam: Test.Line reported a place that is not in the file: correct the check of the rule\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         )
         |> or_fail_with(
           "Expected the diagnostic for the place outside the file",

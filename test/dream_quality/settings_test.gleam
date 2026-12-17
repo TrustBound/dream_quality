@@ -190,7 +190,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "Lint.NoNestedCase: max_depth is 0, the least it can be is 1\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "Lint.NoNestedCase: max_depth is 0, the least it can be is 1",
         )
         |> or_fail_with(
           "Expected the value out of range, and no read of the path",
@@ -311,7 +311,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "Functions.FewParameters: max_unlabelled is -1, the least it can be is 0\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "Functions.FewParameters: max_unlabelled is -1, the least it can be is 0",
         )
         |> or_fail_with("Expected the value out of range")
       }),
@@ -397,7 +397,12 @@ pub fn tests() -> TestSuite {
       }),
       it("shows each rule's settings in SARIF", fn() {
         // Arrange
-        let root = create_package_with("settings-json", [])
+        let root =
+          create_package_with("settings-json", [
+            #("src/a.gleam", "pub fn get_one() -> Int {\n  1\n}\n"),
+            #("src/gen/b.gleam", "pub fn get_two() -> Int {\n  2\n}\n"),
+            #("test/a_test.gleam", "pub fn one_test() -> Nil {\n  Nil\n}\n"),
+          ])
 
         // Act
         let result =
@@ -433,7 +438,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "two rules are named Lint.NoNestedCase: give one of them its own name with set_name\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "two rules are named Lint.NoNestedCase: replace the first with set_rule, or give one of them its own name with set_name",
         )
         |> or_fail_with("Expected the duplicate name, and no read of the path")
       }),
@@ -503,9 +508,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> output()
-        |> be_equal(
-          "Team.TestedModule does not allow the scope each file\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
-        )
+        |> be_equal("Team.TestedModule does not allow the scope each file")
         |> or_fail_with("Expected the scope the rule does not allow")
       }),
       it("names the scope of all files the same way", fn() {
@@ -525,9 +528,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> output()
-        |> be_equal(
-          "Lint.NoNestedCase does not allow the scope all files\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
-        )
+        |> be_equal("Lint.NoNestedCase does not allow the scope all files")
         |> or_fail_with("Expected the scope of all files to be named")
       }),
       it("checks the rules even when the rule with the problem is off", fn() {
@@ -579,7 +580,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "two rules are named Functions.FewParameters: give one of them its own name with set_name\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "two rules are named Functions.FewParameters: replace the first with set_rule, or give one of them its own name with set_name",
         )
         |> or_fail_with("Expected the duplicate name to stop the run")
       }),
@@ -600,7 +601,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "set_rule found no rule named Functions.FewParameters to replace: add a new rule or a copy with add_rule\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "set_rule found no rule named Functions.FewParameters to replace: add a new rule or a copy with add_rule",
         )
         |> or_fail_with("Expected the missing rule to stop the run")
       }),
@@ -619,7 +620,10 @@ pub fn tests() -> TestSuite {
         // Assert
         names
         |> should
-        |> be_equal(["Lint.NoNestedCase"])
+        |> be_equal([
+          "Exceptions.NoReason", "Exceptions.UnknownRule", "Exceptions.Repeated",
+          "Exceptions.Unused", "Lint.NoNestedCase",
+        ])
         |> or_fail_with("Expected the rule list unchanged")
       }),
       it(
@@ -872,7 +876,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "Functions.ParameterCountInTests include pattern \"test/**\" matches no file of the package\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "Functions.ParameterCountInTests include pattern \"test/**\" matches no file of the package\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         )
         |> or_fail_with("Expected the copy's own name in the diagnostic")
       }),
@@ -892,7 +896,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "two rules are named Lint.NoNestedCase: give one of them its own name with set_name\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "two rules are named Lint.NoNestedCase: replace the first with set_rule, or give one of them its own name with set_name",
         )
         |> or_fail_with("Expected the clash with the optional rule")
       }),
@@ -909,9 +913,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> output()
-        |> be_equal(
-          "a rule has an empty name: give it a name with set_name\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
-        )
+        |> be_equal("a rule has an empty name: give it a name with set_name")
         |> or_fail_with("Expected the empty name")
       }),
       it("refuses names that a nolint comment cannot name", fn() {
@@ -954,7 +956,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "the rule name \"Team.A--B\" must have the form Department.Name, with only letters, digits and underscores in each part\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "the rule name \"Team.A--B\" must have the form Department.Name, with only letters, digits and underscores in each part",
         )
         |> or_fail_with("Expected the name and what it may hold")
       }),
@@ -1081,7 +1083,7 @@ pub fn tests() -> TestSuite {
             <> root
             <> "/src/a.gleam:3:10: [Lint.NoNestedCase] "
             <> nested_message
-            <> "\n\nThe run stopped with 2 diagnostics, so it is not complete. 1 problem.",
+            <> "\n\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 1 problem.",
           )
           |> or_fail_with("Expected both typos named and the file still linted")
         },
@@ -1164,7 +1166,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal("Off: Lint.NoNestedCase\nNo problems.")
-        |> or_fail_with("Expected no problem and no stale exception")
+        |> or_fail_with("Expected no problem and no unused exception")
       }),
       it("replaces a rule in its place and adds a new one at the end", fn() {
         // Arrange
@@ -1182,8 +1184,9 @@ pub fn tests() -> TestSuite {
         names
         |> should
         |> be_equal([
-          "Lint.NoNestedCase", "Lint.NoErrorDiscard", "Naming.NoModulePrefix",
-          "Functions.FewParameters",
+          "Exceptions.NoReason", "Exceptions.UnknownRule", "Exceptions.Repeated",
+          "Exceptions.Unused", "Lint.NoNestedCase", "Lint.NoErrorDiscard",
+          "Naming.NoModulePrefix", "Functions.FewParameters",
         ])
         |> or_fail_with(
           "Expected the new rule last and the replaced one in place",

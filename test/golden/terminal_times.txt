@@ -9,6 +9,10 @@ build/test-cli-rep-times/src/b.gleam:1:1: [Test.Message] first
 
 Off: Test.Span
 Times:
+  Exceptions.NoReason: # ms, 2 files
+  Exceptions.UnknownRule: # ms, 2 files
+  Exceptions.Repeated: # ms, 2 files
+  Exceptions.Unused: # ms, 2 files
   Test.Message: # ms, 2 files
   Test.Line: # ms, 2 files
 4 problems.

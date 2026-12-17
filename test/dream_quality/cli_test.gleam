@@ -459,7 +459,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> end_with(
-        "\nThe run stopped with 1 diagnostic, so it is not complete. 10 problems.",
+        "\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 10 problems.",
       )
       |> or_fail_with("Expected the same run as the relative target")
     }),
@@ -708,8 +708,8 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected the not-a-directory diagnostic")
     }),
     it("puts two problems of one place in the groups of their rules", fn() {
-      // Arrange: one comment holds a stale directive and its duplicate. The
-      // scan makes the stale problem first; the sort puts the duplicate,
+      // Arrange: one comment holds a unused directive and its duplicate. The
+      // scan makes the unused problem first; the sort puts the duplicate,
       // whose message sorts first, before it.
       let root =
         packages.create_package_with("same-place", [
@@ -731,16 +731,16 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "Exceptions.Repeated, 1 error\n"
+        "Exceptions.Repeated, 1 error\n  Two reasons for one exception leave a reviewer to guess which one is true.\n"
         <> root
         <> "/src/twice.gleam:2:5: [Exceptions.Repeated] this exception repeats one for Lint.NoNestedCase on line 2: remove one of them\n\n"
-        <> "Exceptions.Unused, 1 error\n"
+        <> "Exceptions.Unused, 1 error\n  When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.\n"
         <> root
         <> "/src/twice.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoNestedCase on line 2: remove it\n\n2 problems.",
       )
       |> or_fail_with("Expected each problem in the group of its rule")
     }),
-    it("keeps both stale exceptions at the same spot", fn() {
+    it("keeps both unused exceptions at the same spot", fn() {
       // Arrange
       let arguments = ["fixtures/cli/twin.gleam"]
 
@@ -753,8 +753,8 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(golden.twin_stale)
-      |> or_fail_with("Expected both stale exceptions at the same spot")
+      |> be_equal(golden.twin_unused)
+      |> or_fail_with("Expected both unused exceptions at the same spot")
     }),
     it("reports a target it cannot stat as a diagnostic", fn() {
       // Arrange
@@ -806,10 +806,7 @@ pub fn tests() -> TestSuite {
       // Assert
       ran
       |> output()
-      |> be_equal(
-        target
-        <> ": could not read: File name too long\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
-      )
+      |> be_equal(target <> ": could not read: File name too long")
       |> or_fail_with("Expected the too-long name as the diagnostic")
     }),
     it("reports a locked target's unreadable walk as a diagnostic", fn() {

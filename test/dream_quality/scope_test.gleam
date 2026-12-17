@@ -10,6 +10,7 @@ import dream_quality.{
   run_rules_on_package, set_exclude, set_scope, set_severity,
 }
 import dream_quality/rules/code.{no_nested_case}
+import dream_quality/rules/exceptions
 import dream_quality/severity
 import dream_quality/standards
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -320,7 +321,7 @@ pub fn tests() -> TestSuite {
         fn() {
           // Arrange
           let root =
-            create_package_with("package-stale", [
+            create_package_with("package-unused", [
               #("src/a.gleam", covered_source),
               #("test/a_test.gleam", plain_source),
             ])
@@ -328,7 +329,8 @@ pub fn tests() -> TestSuite {
             create_checked_files(root, ["src/a.gleam", "test/a_test.gleam"])
 
           // Act
-          let outcomes = run_rules_on_package(files, [tested_module()]).files
+          let outcomes =
+            run_rules_on_package(files, [tested_module(), exceptions.unused()]).files
 
           // Assert
           outcomes
@@ -337,7 +339,7 @@ pub fn tests() -> TestSuite {
           |> be_equal([
             "src/a.gleam Exceptions.Unused error: this exception covers no problem of Team.TestedModule on line 1: remove it",
           ])
-          |> or_fail_with("Expected the stale exception to be a problem")
+          |> or_fail_with("Expected the unused exception to be a problem")
         },
       ),
       it("keeps a nolint comment inert in a file that skips its rule", fn() {
@@ -363,7 +365,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal([])
         |> or_fail_with(
-          "Expected the directive to be neither stale nor unknown",
+          "Expected the directive to be neither unused nor unknown",
         )
       }),
       it(
@@ -647,7 +649,7 @@ pub fn tests() -> TestSuite {
           |> output()
           |> be_equal("No problems.")
           |> or_fail_with(
-            "Expected the directive to be neither stale nor unknown",
+            "Expected the directive to be neither unused nor unknown",
           )
         },
       ),
@@ -715,7 +717,7 @@ pub fn tests() -> TestSuite {
         |> output()
         |> be_equal(
           root
-          <> "/src/b.gleam:1:17: could not parse: unexpected token \"{\"\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          <> "/src/b.gleam:1:17: could not parse: unexpected token \"{\"\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         )
         |> or_fail_with("Expected the parse diagnostic and no package problem")
       }),
@@ -753,7 +755,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> be_equal(
-          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all",
         )
         |> or_fail_with("Expected the empty package to stop the run")
       }),

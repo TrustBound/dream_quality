@@ -5,6 +5,7 @@
 
 import dream_quality.{type Rule, type RuleProblem, NoRuleToSet}
 import dream_quality/reporter.{type Reporter}
+import dream_quality/rules/exceptions
 import gleam/list
 import gleam/result
 
@@ -20,11 +21,13 @@ pub opaque type Standards {
   )
 }
 
-/// Makes the standards of a run, with no rule.
+/// Makes the standards of a run, with the four rules of the exceptions from
+/// `dream_quality/rules/exceptions`, and no rule that checks the code.
 ///
 /// Returns standards that check the whole package, exclude no file, and fail
-/// only on a problem at error severity. Add each rule with `add_rule`. A run
-/// with no rule that is on stops with exit code 2, so an empty run never looks
+/// only on a problem at error severity. Add each rule with `add_rule`, and
+/// change a rule of the exceptions with `set_rule`. A run with no rule that
+/// checks the code stops with exit code 2, so an empty run never looks
 /// clean.
 ///
 /// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -58,7 +61,7 @@ pub opaque type Standards {
 /// ```
 pub fn create_standards() -> Standards {
   Standards(
-    rules: [],
+    rules: exceptions.get_exception_rules(),
     paths: ["."],
     exclude: [],
     warn_fails: False,

@@ -1,6 +1,6 @@
-# All optional rules
+# All rules
 
-This page lists every rule that comes with Dream Quality. They are all optional, and they are all off until your team adds them. Use one, some or none of them. Your team can also [write its own rules](guides/writing-rules.md).
+This page lists every rule that comes with Dream Quality. Four of them check the `nolint` comments, and they are on in each new standards. The others check the code. They are all optional, and they are all off until your team adds them. Use one, some or none of them. Your team can also [write its own rules](guides/writing-rules.md).
 
 A rule on this page is not advice. Teams can disagree about each of them, so each rule says when a team wants it and when a team does not. To try a rule on your code before you decide, read [Choose the rules of your team](guides/choosing-rules.md).
 
@@ -10,6 +10,15 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Lint.NoErrorDiscard`](#lintnoerrordiscard) | A `case` directly on a call that drops the reason of an `Error` | None |
 | [`Functions.FewParameters`](#functionsfewparameters) | A function with more than `max_unlabelled` parameters without a label | `max_unlabelled`, 0 or more |
 | [`Naming.NoModulePrefix`](#namingnomoduleprefix) | A public function whose name starts with the name of its module | None |
+
+These four rules are on from the start. Each one reports a `nolint` comment that a reviewer cannot trust:
+
+| Rule | What it reports | Settings |
+| --- | --- | --- |
+| [`Exceptions.NoReason`](#exceptionsnoreason) | An exception with no reason after `--` | None |
+| [`Exceptions.UnknownRule`](#exceptionsunknownrule) | An exception for a rule that is not in the run | None |
+| [`Exceptions.Repeated`](#exceptionsrepeated) | A second exception for the same rule on the same line | None |
+| [`Exceptions.Unused`](#exceptionsunused) | An exception whose rule ran and found nothing on its line | None |
 
 Each rule reports only what it can know for certain. When correct code could get a report, the rule claims less, and its section says what it skips.
 
@@ -245,3 +254,41 @@ src/pool.gleam:7:1: [Naming.NoModulePrefix] the function name starts with the mo
 The module is the namespace. When a caller writes `pool.pool_size(pool)`, the call says pool twice. The rule checks only public functions in `src`, and only the last part of the module path (`app/pool` is `pool`). It skips external functions and test modules.
 
 A name with `_to_` gets no report, because it can be a conversion from the type of the module, such as `pool_to_string(pool: Pool)`. The rule cannot see whether the first argument has that type, so it claims less.
+
+A module named after a verb gets many reports. In a module `format`, the function `format_price` gets a report. Name the module after its subject instead, such as `price`, and the function `format`.
+
+## The rules of the exceptions
+
+These four rules check the `nolint` comments, and each new standards has them. An exception hides a problem, so each one must name a real rule, give its reason, and still cover a problem. Each rule is a rule like all others: change one with `set_rule`, such as `set_rule(unused() |> set_severity(Warn))`, or turn it off with `set_severity(Off)`, as [the configuration guide](guides/configuration.md#the-rules-of-the-exceptions) shows. [The exceptions guide](guides/exceptions.md#when-an-exception-is-a-problem) shows the message of each rule.
+
+## Exceptions.NoReason
+
+- **Keep it on when** a reviewer must be able to check each exception. The reason says why the rule does not hold here.
+- **Turn it off when** your team writes the reason in another place, such as the pull request.
+- **Where:** `no_reason()`, from `dream_quality/rules/exceptions`
+
+It reports `// nolint:Lint.NoNestedCase` with no `--` and reason after it.
+
+## Exceptions.UnknownRule
+
+- **Keep it on when** your team wants to know about a misspelled rule name. Such a comment covers nothing, and the problem that it was for stays.
+- **Turn it off when** your team keeps comments for rules that other standards run.
+- **Where:** `unknown_rule()`, from `dream_quality/rules/exceptions`
+
+A known name is the name of a rule of the standards, also a rule that is off.
+
+## Exceptions.Repeated
+
+- **Keep it on when** a reviewer must see one reason for each exception.
+- **Turn it off when** two reasons for one line are fine for your team.
+- **Where:** `repeated()`, from `dream_quality/rules/exceptions`
+
+It reports a second comment for the same rule on the same covered line.
+
+## Exceptions.Unused
+
+- **Keep it on when** your code changes often. When the problem goes away, a comment that stays would hide the next problem on that line.
+- **Turn it off when** your team removes old comments in another way.
+- **Where:** `unused()`, from `dream_quality/rules/exceptions`
+
+It reports an exception only when the rule of the comment ran on the file and found nothing on the covered line. So `--only=Exceptions.Unused` cannot run it alone, and the run says so.

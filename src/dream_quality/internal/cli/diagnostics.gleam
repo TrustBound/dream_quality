@@ -5,8 +5,8 @@
 import dream_errors.{type Error as DreamError, cause, message}
 import dream_quality.{
   type QualityError, type RuleProblem, BadExampleNotReported, DuplicateRule,
-  ExampleUnparseable, FileUnreadable, GoodExampleReported, InvalidRuleName,
-  NoRuleToSet, PlaceOutsideFile, ReservedRuleName, ScopeNotAllowed,
+  ExampleUnparseable, FileUnreadable, GoodExampleReported, InvalidLink,
+  InvalidRuleName, NoRuleToSet, PlaceOutsideFile, ScopeNotAllowed,
   SettingBelowMinimum, SourceUnparseable,
 }
 import dream_quality/internal/cli/files
@@ -22,12 +22,13 @@ pub fn create_message_diagnostic(message: String) -> Diagnostic {
   Diagnostic(path: "", place: None, message: message)
 }
 
-/// A run with no rule that is on checks nothing, so it must not look clean.
+/// A run with no rule that checks the code checks nothing, so it must not
+/// look clean.
 pub const no_rule_diagnostic =
   Diagnostic(
     path: "",
     place: None,
-    message: "No rule is on, so nothing was checked. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.",
+    message: "No rule that checks the code is on, so nothing was checked: the four rules of the exceptions only check the nolint comments for other rules. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.",
   )
 
 pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
@@ -35,17 +36,18 @@ pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
     DuplicateRule(name:) ->
       "two rules are named "
       <> name
-      <> ": give one of them its own name with set_name"
+      <> ": replace the first with set_rule, or give one of them its own name with set_name"
     InvalidRuleName(name: "") ->
       "a rule has an empty name: give it a name with set_name"
     InvalidRuleName(name:) ->
       "the rule name \""
       <> name
       <> "\" must have the form Department.Name, with only letters, digits and underscores in each part"
-    ReservedRuleName(name:) ->
-      "the rule name \""
-      <> name
-      <> "\" is reserved: the tool reports the problems of nolint comments under it, so give the rule another name"
+    InvalidLink(rule:, link:) ->
+      rule
+      <> ": the link \""
+      <> link
+      <> "\" is not a URI: give a full address with its scheme, such as https://example.com/standards#rules, and write a space as %20"
     SettingBelowMinimum(rule:, setting:, value:, minimum:) ->
       rule
       <> ": "

@@ -43,6 +43,26 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the explanation of the rule")
       },
     ),
+    it("explains a rule of the exceptions, which each standards has", fn() {
+      // Arrange
+      let arguments = ["explain", "Exceptions.Unused"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(
+        "Exceptions.Unused: error, each file\n"
+        <> "A nolint comment covers a problem of its rule.\n"
+        <> "When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.",
+      )
+      |> or_fail_with("Expected the explanation of the rule of the exceptions")
+    }),
     it("shows the value that the run's rule was given", fn() {
       // Arrange
       let rules = [no_nested_case(max_depth: 3)]
@@ -122,7 +142,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "unknown rule: Functions.FewParameters\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+        "unknown rule: Functions.FewParameters. The rules of the standards are Exceptions.NoReason, Exceptions.UnknownRule, Exceptions.Repeated, Exceptions.Unused, Lint.NoNestedCase, Lint.NoErrorDiscard, Naming.NoModulePrefix",
       )
       |> or_fail_with("Expected the rule outside the run to be unknown")
     }),
@@ -138,7 +158,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "unknown rule: Lint.Nope\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+        "unknown rule: Lint.Nope. The rules of the standards are Exceptions.NoReason, Exceptions.UnknownRule, Exceptions.Repeated, Exceptions.Unused, Lint.NoNestedCase, Lint.NoErrorDiscard, Naming.NoModulePrefix",
       )
       |> or_fail_with("Expected the unknown rule as a diagnostic")
     }),
@@ -170,7 +190,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "explain needs a rule name, such as explain Lint.NoNestedCase\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+        "explain needs a rule name, such as explain Lint.NoNestedCase. Add --help to see the options",
       )
       |> or_fail_with("Expected the missing rule name as a diagnostic")
     }),
@@ -179,7 +199,7 @@ pub fn tests() -> TestSuite {
       let root =
         create_package_with("json-links", [
           #(
-            "src/stale.gleam",
+            "src/unused.gleam",
             "pub fn one() -> Int {\n"
               <> "  // nolint:Lint.NoNestedCase -- nothing nested here\n"
               <> "  1\n"

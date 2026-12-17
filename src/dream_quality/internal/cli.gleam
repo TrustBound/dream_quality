@@ -21,6 +21,7 @@ import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
 }
 import dream_quality/internal/discovery
+import dream_quality/internal/exception_rules
 import dream_quality/internal/glob
 import dream_quality/internal/report/agent
 import dream_quality/internal/report/explain
@@ -93,17 +94,21 @@ const empty_lint = LintRun(problems: [], exceptions: [], diagnostics: [])
 /// halts with the exit code.
 ///
 /// Before it reads a file, the run checks the command line, the rules and
-/// the reporters, and it stops with exit code 2 when no rule is on. When a
-/// rule with the scope `AllFiles` is on, the run reads every Gleam file of
-/// the package that the `exclude` of the run does not cover. The paths of
-/// the run choose only which files report problems.
+/// the reporters, and it stops with exit code 2 when no rule that checks
+/// the code is on. When a rule with the scope `AllFiles` is on, the run
+/// reads every Gleam file of the package that the `exclude` of the run does
+/// not cover. The paths of the run choose only which files report problems.
 pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
   case arguments.parse_arguments(arguments) {
     Error(problem) ->
       stop_run(
         create_plain_request(get_requested_reporter(arguments, standards)),
         standards,
-        [create_message_diagnostic(problem)],
+        [
+          create_message_diagnostic(
+            problem <> ". Add --help to see the options",
+          ),
+        ],
       )
     Ok(parsed) -> run_parsed(parsed, standards)
   }
@@ -214,7 +219,7 @@ fn run_checked(parsed: Parsed, standards: Standards) -> CliOutcome {
       output_problems,
       get_only_problems(parsed.only, rules),
     ])
-  case problems, list.any(rules, is_on) {
+  case problems, list.any(rules, is_checking_rule) {
     [], True -> run_discovered(request, standards, parsed.paths)
     [], False -> stop_run(request, standards, [diagnostics.no_rule_diagnostic])
     _, _ -> stop_run(request, standards, problems)
@@ -341,9 +346,14 @@ fn get_only_rule_problems(name: String, rules: List(Rule)) -> List(Diagnostic) {
 }
 
 fn get_off_only_problems(rule: Rule) -> List(Diagnostic) {
-  case is_on(rule) {
-    True -> []
-    False -> [
+  case is_on(rule), dream_quality.get_name(rule) == exception_rules.unused {
+    True, True -> [
+      create_message_diagnostic(
+        "--only cannot run Exceptions.Unused alone: it finds an exception that covers no problem of its rule, so that rule must run too. Run --only with the rule of the exception, and Exceptions.Unused runs with it",
+      ),
+    ]
+    True, False -> []
+    False, _ -> [
       create_message_diagnostic(
         "--only names "
         <> dream_quality.get_name(rule)
@@ -403,14 +413,14 @@ fn is_off(rule: Rule) -> Bool {
 }
 
 /// With `--only` for a rule that is on, each other rule that is on did
-/// not run.
+/// not run, except the rules of the exceptions that run with it.
 fn get_names_not_run(rules: List(Rule), only: List(String)) -> List(String) {
   case only, list.any(rules, is_on_with_name(_, only)) {
     [name], True ->
       rules
       |> list.filter(is_on)
       |> list.map(dream_quality.get_name)
-      |> list.filter(is_other_name(_, name))
+      |> list.filter(is_left_out(_, get_only_names(name)))
     _, _ -> []
   }
 }
@@ -419,8 +429,26 @@ fn is_on_with_name(rule: Rule, only: List(String)) -> Bool {
   is_on(rule) && [dream_quality.get_name(rule)] == only
 }
 
-fn is_other_name(name: String, chosen: String) -> Bool {
-  name != chosen
+fn is_left_out(name: String, run_names: List(String)) -> Bool {
+  !list.contains(run_names, name)
+}
+
+/// The rules that `--only` runs. A rule of the exceptions runs alone. Any
+/// other rule runs with the four rules of the exceptions, which check the
+/// `nolint` comments for it.
+fn get_only_names(name: String) -> List(String) {
+  case list.contains(exception_rules.names, name) {
+    True -> [name]
+    False -> [name, ..exception_rules.names]
+  }
+}
+
+/// A rule that is on and checks the code. The four rules of the
+/// exceptions check only the `nolint` comments for the other rules, so a
+/// run with only those four checks nothing.
+fn is_checking_rule(rule: Rule) -> Bool {
+  is_on(rule)
+  && !list.contains(exception_rules.names, dream_quality.get_name(rule))
 }
 
 /// The output and the exit code of a result.
@@ -436,8 +464,8 @@ fn is_on(rule: Rule) -> Bool {
 }
 
 /// Canonicalizes the targets, finds the package, then lints every file they
-/// resolve to. With `--only`, every other rule is off for this run, so it
-/// neither runs nor makes a `nolint` comment for it unknown or stale.
+/// resolve to. With `--only`, every rule that it does not run is off for
+/// this run, so it neither runs nor makes a `nolint` comment for it unused.
 fn run_discovered(
   request request: Request,
   standards standards: Standards,
@@ -455,13 +483,13 @@ fn run_discovered(
 
 fn get_run_rules(rules: List(Rule), only: List(String)) -> List(Rule) {
   case only {
-    [name] -> list.map(rules, turn_off_other(_, name))
+    [name] -> list.map(rules, turn_off_other(_, get_only_names(name)))
     _ -> rules
   }
 }
 
-fn turn_off_other(rule: Rule, name: String) -> Rule {
-  case dream_quality.get_name(rule) == name {
+fn turn_off_other(rule: Rule, run_names: List(String)) -> Rule {
+  case list.contains(run_names, dream_quality.get_name(rule)) {
     True -> rule
     False -> dream_quality.set_severity(rule, severity.Off)
   }

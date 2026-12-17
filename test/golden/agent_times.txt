@@ -9,6 +9,10 @@ Test.Message, 2 errors. Why: Short whys help a reader.
 - build/test-cli-rep-agent-times/src/b.gleam:1:1: first
   code: pub fn get_one() -> Int {
 Times:
+  Exceptions.NoReason: # ms, 2 files
+  Exceptions.UnknownRule: # ms, 2 files
+  Exceptions.Repeated: # ms, 2 files
+  Exceptions.Unused: # ms, 2 files
   Test.Message: # ms, 2 files
   Test.Line: # ms, 2 files
 Result: 4 problems, exit code 1.

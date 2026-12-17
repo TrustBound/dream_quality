@@ -1,4 +1,1 @@
---only can name one rule, and it is given 2 times
-
-Off: Test.Span
-The run stopped with 1 diagnostic, so it is not complete. No problems.
+--only can name one rule, and it is given 2 times. Add --help to see the options

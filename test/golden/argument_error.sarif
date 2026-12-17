@@ -8,48 +8,7 @@
           "name": "dream_quality",
           "version": "0.1.0",
           "informationUri": "https://github.com/TrustBound/dream_quality",
-          "rules": [
-            {
-              "id": "Exceptions.NoReason",
-              "shortDescription": {
-                "text": "A nolint comment gives its reason after --."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error"
-              }
-            },
-            {
-              "id": "Exceptions.UnknownRule",
-              "shortDescription": {
-                "text": "A nolint comment names a rule of the run."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error"
-              }
-            },
-            {
-              "id": "Exceptions.Repeated",
-              "shortDescription": {
-                "text": "A nolint comment does not repeat another for the same rule and line."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error"
-              }
-            },
-            {
-              "id": "Exceptions.Unused",
-              "shortDescription": {
-                "text": "A nolint comment covers a problem of its rule."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error"
-              }
-            }
-          ]
+          "rules": []
         }
       },
       "invocations": [
@@ -60,7 +19,7 @@
             {
               "level": "error",
               "message": {
-                "text": "unknown option: -x"
+                "text": "unknown option: -x. Add --help to see the options"
               },
               "locations": []
             }
@@ -68,7 +27,6 @@
         }
       ],
       "columnKind": "utf16CodeUnits",
-      "results": [],
       "properties": {
         "schemaVersion": 1
       }

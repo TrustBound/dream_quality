@@ -5,5 +5,9 @@ build/test-cli-times-only/src/b.gleam:2:1: [Test.Line] line
 Off: Test.Span
 Not run: Test.Message. Only a part of the rules ran.
 Times:
+  Exceptions.NoReason: # ms, 2 files
+  Exceptions.UnknownRule: # ms, 2 files
+  Exceptions.Repeated: # ms, 2 files
+  Exceptions.Unused: # ms, 2 files
   Test.Line: # ms, 2 files
 2 problems.

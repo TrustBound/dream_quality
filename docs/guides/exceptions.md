@@ -6,7 +6,7 @@ Your team turned on a rule. One function breaks it for a good reason, and the re
 
 - [Turn off one rule on one line](#turn-off-one-rule-on-one-line)
 - [What a comment covers](#what-a-comment-covers)
-- [When an exception is a problem](#when-a-exception-is-an-problem)
+- [When an exception is a problem](#when-an-exception-is-a-problem)
 - [Each run counts its exceptions](#each-run-counts-its-exceptions)
 - [Common pitfalls](#common-pitfalls)
 - [Where to go next](#where-to-go-next)
@@ -18,7 +18,7 @@ Your team uses the optional rule `Lint.NoNestedCase`. It reports a `case` inside
 1. Find the line where the problem starts. The report gives it as `path:line:column`. For a nested case, it is the line of the inner `case`.
 2. Put `// nolint:Lint.NoNestedCase -- reason` on its own line directly above that line. Write a reason that a reviewer can check.
 3. Run the rules again. The problem is gone, and the other rules still check the line.
-4. When the code changes and the rule finds nothing on the line, the run reports the exception as stale. Remove it.
+4. When the code changes and the rule finds nothing on the line, the run reports that the exception covers no problem. Remove it.
 
 This file shows two exceptions. The tests lint it and find no problem.
 
@@ -63,18 +63,18 @@ One comment can hold several: `// nolint:Lint.NoErrorDiscard -- first reason nol
 
 ## When an exception is a problem
 
-Four rules check the exceptions in each run. Each problem has the name of its rule:
+Four rules check the exceptions. They are on in each new standards, because an exception hides a problem, and a reviewer must be able to trust it. Each message says what to do:
 
-| Rule | It reports |
-| --- | --- |
-| `Exceptions.Unused` | A stale exception: its rule ran on the file and found nothing on the covered line |
-| `Exceptions.UnknownRule` | An unknown rule name |
-| `Exceptions.NoReason` | A missing reason after `--` |
-| `Exceptions.Repeated` | A second exception for the same rule on the same covered line |
+| Rule | It reports | Its message |
+| --- | --- | --- |
+| `Exceptions.Unused` | An exception whose rule ran on the file and found nothing on the covered line | `this exception covers no problem of Lint.NoNestedCase on line 19: remove it` |
+| `Exceptions.UnknownRule` | A rule name that is not a rule of the run | `this exception names Lint.Nope, which is not a rule of the run: correct the name, or remove the exception` |
+| `Exceptions.NoReason` | No reason after `--` | `this exception for Lint.NoNestedCase has no reason: write why after --, such as // nolint:Lint.NoNestedCase -- the reason` |
+| `Exceptions.Repeated` | A second exception for the same rule on the same covered line | `this exception repeats one for Lint.NoNestedCase on line 19: remove one of them` |
 
-These names belong to the tool, so a rule of your own cannot have one of them.
+They are rules like all others, in `dream_quality/rules/exceptions`. To make one a warning or to turn it off, see [the rules of the exceptions](configuration.md#the-rules-of-the-exceptions). A rule of the exceptions that is off reports nothing.
 
-A known rule name is the name of a rule of the run. An exception for a rule of the run that did not run on the file is left alone: a rule that is off, or that skips the file. A rule that is not in the run is unknown, because the tool has no list of rules beside the run. A run with `--only` runs one rule, but the other rules of the standards are still known: an exception for one of them is neither unknown nor stale.
+A known rule name is the name of a rule of the run. An exception for a rule of the run that did not run on the file is left alone: a rule that is off, or that skips the file. A rule that is not in the run is unknown, because the tool has no list of rules beside the run. A run with `--only` runs one rule and the rules of the exceptions, but the other rules of the standards are still known: an exception for one of them is neither unknown nor reported by `Exceptions.Unused`.
 
 ## Each run counts its exceptions
 
@@ -105,6 +105,6 @@ A reporter of your team gets the exceptions from `result.get_exceptions`, each w
 
 ## Where to go next
 
-- [All optional rules](../rules.md): what each rule reports, so that you can fix the code instead.
+- [All rules](../rules.md): what each rule reports, so that you can fix the code instead.
 - [Configuration and the command line](configuration.md): turn a rule off for a whole folder, or make it a warning.
 - [Writing rules](writing-rules.md): your own rules get the same exceptions.

@@ -8,4 +8,4 @@ Test.Message, 1 error
 build/test-cli-rep-stopped/src/a.gleam:1:1: [Test.Message] first
 
 Off: Test.Span
-The run stopped with 1 diagnostic, so it is not complete. 2 problems.
+The run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 2 problems.

@@ -1,4 +1,5 @@
 Exceptions.Unused, 1 error
+  When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.
 build/test-cli-only-nolint-all/src/a.gleam:2:3: [Exceptions.Unused] this exception covers no problem of Lint.NoErrorDiscard on line 3: remove it
 
 1 problem.

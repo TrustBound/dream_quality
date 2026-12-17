@@ -8,104 +8,7 @@
           "name": "dream_quality",
           "version": "0.1.0",
           "informationUri": "https://github.com/TrustBound/dream_quality",
-          "rules": [
-            {
-              "id": "Lint.NoNestedCase",
-              "shortDescription": {
-                "text": "Factor a nested case into a helper."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error",
-                "parameters": {
-                  "max_depth": 1
-                }
-              },
-              "properties": {
-                "scope": "each_file",
-                "include": [],
-                "exclude": [],
-                "files": 0,
-                "microseconds": 0
-              }
-            },
-            {
-              "id": "Lint.NoErrorDiscard",
-              "shortDescription": {
-                "text": "A case directly on a call names the reason of each Error."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error",
-                "parameters": {}
-              },
-              "properties": {
-                "scope": "each_file",
-                "include": [],
-                "exclude": [],
-                "files": 0,
-                "microseconds": 0
-              }
-            },
-            {
-              "id": "Naming.NoModulePrefix",
-              "shortDescription": {
-                "text": "A public function name does not start with the module name."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error",
-                "parameters": {}
-              },
-              "properties": {
-                "scope": "each_file",
-                "include": [],
-                "exclude": [],
-                "files": 0,
-                "microseconds": 0
-              }
-            },
-            {
-              "id": "Exceptions.NoReason",
-              "shortDescription": {
-                "text": "A nolint comment gives its reason after --."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error"
-              }
-            },
-            {
-              "id": "Exceptions.UnknownRule",
-              "shortDescription": {
-                "text": "A nolint comment names a rule of the run."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error"
-              }
-            },
-            {
-              "id": "Exceptions.Repeated",
-              "shortDescription": {
-                "text": "A nolint comment does not repeat another for the same rule and line."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error"
-              }
-            },
-            {
-              "id": "Exceptions.Unused",
-              "shortDescription": {
-                "text": "A nolint comment covers a problem of its rule."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error"
-              }
-            }
-          ]
+          "rules": []
         }
       },
       "invocations": [
@@ -136,7 +39,6 @@
         }
       ],
       "columnKind": "utf16CodeUnits",
-      "results": [],
       "properties": {
         "schemaVersion": 1
       }

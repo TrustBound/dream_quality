@@ -1,4 +1,1 @@
-unknown option: --explain
-
-Off: Test.Span
-The run stopped with 1 diagnostic, so it is not complete. No problems.
+unknown option: --explain. Add --help to see the options

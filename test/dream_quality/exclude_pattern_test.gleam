@@ -427,7 +427,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+        "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all",
       )
       |> or_fail_with("Expected the file to be excluded")
     }),

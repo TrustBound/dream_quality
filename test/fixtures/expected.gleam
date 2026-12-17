@@ -24,7 +24,7 @@ pub fn format_unmatched_exclude(pattern: String, group: String) -> String {
   <> pattern
   <> "\" matches no file of the package\n\n"
   <> group
-  <> "\n\nThe run stopped with 1 diagnostic, so it is not complete. 1 problem."
+  <> "\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 1 problem."
 }
 
 /// The group of the nested case of `nested_source` in the file at the

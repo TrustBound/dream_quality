@@ -3,19 +3,127 @@
 
 import dream_quality
 import dream_quality/rules/code.{no_nested_case}
+import dream_quality/rules/exceptions
+import dream_quality/severity.{Off, Warn}
 import dream_test/matchers.{be_empty, be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/golden
-import fixtures/rule_sets.{get_core_rules}
+import fixtures/rule_sets.{get_checked_rules, get_core_rules}
 import fixtures/rules.{host_no_todo_rule}
 import fixtures/snapshots
+import gleam/list
 import matchers/problem_messages.{problem_messages}
 import matchers/problem_rules.{problem_rules}
+import matchers/problem_severities.{problem_severities}
 import matchers/with_exceptions.{with_exceptions}
 
 pub fn tests() -> TestSuite {
   describe("nolint", [
+    it(
+      "reports nothing about an exception when its rules are not in the list",
+      fn() {
+        // Arrange
+        let snapshot =
+          [
+            "pub fn f(r: Result(Int, String)) -> Int {",
+            "  // nolint:Lint.NoErrorDiscard -- stale",
+            "  1",
+            "}",
+          ]
+          |> snapshots.create_snapshot()
+
+        // Act
+        let problems =
+          snapshot
+          |> should
+          |> with_exceptions(get_core_rules())
+
+        // Assert
+        problems
+        |> be_empty()
+        |> or_fail_with(
+          "Expected no problem without the rules of the exceptions",
+        )
+      },
+    ),
+    it("reports nothing for a rule of the exceptions that is off", fn() {
+      // Arrange
+      let snapshot =
+        [
+          "pub fn f(r: Result(Int, String)) -> Int {",
+          "  // nolint:Lint.NoErrorDiscard -- stale",
+          "  1",
+          "}",
+        ]
+        |> snapshots.create_snapshot()
+      let rules =
+        list.append(get_core_rules(), [
+          exceptions.unused() |> dream_quality.set_severity(Off),
+        ])
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(rules)
+
+      // Assert
+      problems
+      |> be_empty()
+      |> or_fail_with("Expected no problem from a rule that is off")
+    }),
+    it("reports an unused exception at the severity of its rule", fn() {
+      // Arrange
+      let snapshot =
+        [
+          "pub fn f(r: Result(Int, String)) -> Int {",
+          "  // nolint:Lint.NoErrorDiscard -- stale",
+          "  1",
+          "}",
+        ]
+        |> snapshots.create_snapshot()
+      let rules =
+        list.append(get_core_rules(), [
+          exceptions.unused() |> dream_quality.set_severity(Warn),
+        ])
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(rules)
+
+      // Assert
+      problems
+      |> problem_severities()
+      |> be_equal([Warn])
+      |> or_fail_with("Expected the severity of the rule")
+    }),
+    it("reports a missing reason without the rule of an unused exception", fn() {
+      // Arrange
+      let snapshot =
+        [
+          "pub fn f() -> Int {",
+          "  // nolint:Lint.NoErrorDiscard",
+          "  1",
+          "}",
+        ]
+        |> snapshots.create_snapshot()
+      let rules = list.append(get_core_rules(), [exceptions.no_reason()])
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(rules)
+
+      // Assert
+      problems
+      |> problem_rules()
+      |> be_equal(["Exceptions.NoReason"])
+      |> or_fail_with("Expected only the rule that is in the list")
+    }),
     it("covers a finding whose span starts on the comment's line", fn() {
       // Arrange
       let snapshot =
@@ -35,7 +143,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -59,7 +167,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -84,7 +192,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -111,7 +219,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -138,7 +246,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -164,7 +272,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -174,7 +282,7 @@ pub fn tests() -> TestSuite {
         "this exception covers no problem of Lint.NoErrorDiscard on line 4: remove it",
       ])
       |> or_fail_with(
-        "Expected the discard to survive and the directive to be stale",
+        "Expected the discard to survive and the directive to be unused",
       )
     }),
     it("keeps a comment after code on its own line of code", fn() {
@@ -194,7 +302,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -225,7 +333,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -258,7 +366,7 @@ pub fn tests() -> TestSuite {
         let problems =
           snapshot
           |> should
-          |> with_exceptions(get_core_rules())
+          |> with_exceptions(get_checked_rules())
 
         // Assert
         problems
@@ -291,7 +399,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -325,7 +433,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -338,7 +446,7 @@ pub fn tests() -> TestSuite {
         "Expected the nested case to survive the wrong-line nolint",
       )
     }),
-    it("reports a stale exception as a problem", fn() {
+    it("reports a unused exception as a problem", fn() {
       // Arrange
       // the nolint covers nothing, no finding starts on line 2.
       let snapshot =
@@ -353,15 +461,15 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
       |> problem_rules()
       |> be_equal(["Exceptions.Unused"])
-      |> or_fail_with("Expected the stale exception to be a nolint problem")
+      |> or_fail_with("Expected the unused exception to be a nolint problem")
     }),
-    it("names the rule and line in the stale message", fn() {
+    it("names the rule and line in the message of an unused exception", fn() {
       // Arrange
       let snapshot =
         [
@@ -375,7 +483,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -383,7 +491,7 @@ pub fn tests() -> TestSuite {
       |> be_equal([
         "this exception covers no problem of Lint.NoErrorDiscard on line 2: remove it",
       ])
-      |> or_fail_with("Expected the stale message to name the rule and line")
+      |> or_fail_with("Expected the message to name the rule and line")
     }),
     it("reports an unknown rule as a problem", fn() {
       // Arrange
@@ -399,7 +507,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -423,7 +531,7 @@ pub fn tests() -> TestSuite {
       let result =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       result
@@ -447,7 +555,7 @@ pub fn tests() -> TestSuite {
       let result =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       result
@@ -476,7 +584,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -501,7 +609,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -531,7 +639,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -558,7 +666,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -586,7 +694,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -613,7 +721,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -642,7 +750,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -670,7 +778,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -680,7 +788,7 @@ pub fn tests() -> TestSuite {
     it("covers a finding on the last line of the file", fn() {
       // Arrange
       // the directive is the last line, so the line walk reaches
-      // its final line, and it is stale, nothing starts there.
+      // its final line, and it is unused, nothing starts there.
       let snapshot =
         [
           "pub fn f(result: Result(Int, String)) -> Int {",
@@ -697,7 +805,7 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
@@ -706,7 +814,7 @@ pub fn tests() -> TestSuite {
         golden.discard_message,
         "this exception covers no problem of Lint.NoErrorDiscard on line 7: remove it",
       ])
-      |> or_fail_with("Expected the discard and the stale last-line directive")
+      |> or_fail_with("Expected the discard and the unused last-line directive")
     }),
     it("survives an empty comment", fn() {
       // Arrange
@@ -724,16 +832,16 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
       |> be_empty()
       |> or_fail_with("Expected the empty comment to change nothing")
     }),
-    it("appends stale and problem problems after the rule findings", fn() {
+    it("appends the problems of the exceptions after the rule findings", fn() {
       // Arrange
-      // a surviving nested case finding plus a stale nolint on
+      // a surviving nested case finding plus a unused nolint on
       // another line.
       let snapshot =
         [
@@ -753,13 +861,13 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions(get_core_rules())
+        |> with_exceptions(get_checked_rules())
 
       // Assert
       problems
       |> problem_rules()
       |> be_equal(["Lint.NoNestedCase", "Exceptions.Unused"])
-      |> or_fail_with("Expected the finding first, then the stale exception")
+      |> or_fail_with("Expected the finding first, then the unused exception")
     }),
     it("covers a host rule the defaults do not know", fn() {
       // Arrange
@@ -804,7 +912,10 @@ pub fn tests() -> TestSuite {
       let problems =
         snapshot
         |> should
-        |> with_exceptions([no_nested_case(max_depth: 1)])
+        |> with_exceptions([
+          no_nested_case(max_depth: 1),
+          exceptions.unknown_rule(),
+        ])
 
       // Assert
       problems

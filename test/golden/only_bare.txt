@@ -1,4 +1,1 @@
---only needs a rule name after =, such as --only=Lint.NoNestedCase
-
-Off: Test.Span
-The run stopped with 1 diagnostic, so it is not complete. No problems.
+--only needs a rule name after =, such as --only=Lint.NoNestedCase. Add --help to see the options

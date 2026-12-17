@@ -11,6 +11,16 @@ import gleam/string
 /// The text of a run for a person at a terminal. It holds no color codes,
 /// so a pipe or a file gets the same text.
 pub fn format_terminal(run: RunResult) -> String {
+  case lines.is_stopped_unchecked(run) {
+    True ->
+      result.get_diagnostics(run)
+      |> list.map(lines.format_diagnostic)
+      |> string.join("\n")
+    False -> format_checked(run)
+  }
+}
+
+fn format_checked(run: RunResult) -> String {
   [
     list.map(result.get_diagnostics(run), lines.format_diagnostic),
     ..list.map(lines.get_groups(run), format_group(_, run))
@@ -59,11 +69,10 @@ fn format_off_rules(run: RunResult) -> List(String) {
 }
 
 /// The count of problems, and for a run with a diagnostic, that it stopped
-/// and is not complete.
+/// and is not complete, and that the count is for the part that it checked.
 fn format_summary(run: RunResult) -> String {
-  let problems = format_problem_count(run)
   case result.get_diagnostics(run) {
-    [] -> problems
+    [] -> format_problem_count(run)
     diagnostics ->
       "The run stopped with "
       <> lines.format_count(
@@ -71,8 +80,15 @@ fn format_summary(run: RunResult) -> String {
         "diagnostic",
         "diagnostics",
       )
-      <> ", so it is not complete. "
-      <> problems
+      <> ", so it is not complete. In the part that it checked: "
+      <> format_part_count(run)
+  }
+}
+
+fn format_part_count(run: RunResult) -> String {
+  case list.length(result.get_problems(run)) {
+    0 -> "no problems."
+    count -> lines.format_count(count, "problem", "problems") <> "."
   }
 }
 

@@ -3,9 +3,9 @@
 //// problems, and each problem and diagnostic is one line of text.
 
 import dream_quality.{
-  AllFiles, InvalidRuleName, OnModules, ReservedRuleName, create_rule,
-  set_exclude, set_include, set_link, set_name, set_scope, set_severity, set_why,
-  validate_rules,
+  type Rule, type RuleProblem, AllFiles, InvalidLink, InvalidRuleName, OnModules,
+  create_rule, set_exclude, set_include, set_link, set_name, set_scope,
+  set_severity, set_why, validate_rules,
 }
 import dream_quality/internal/cli.{type CliOutcome}
 import dream_quality/rules/code.{no_nested_case}
@@ -17,6 +17,7 @@ import dream_test/unit.{describe, group, it}
 import fixtures/golden_files.{parse_sarif, read_golden_sarif}
 import fixtures/packages.{create_package_with}
 import fixtures/rules.{message_rule, span_rule}
+import gleam/int
 import gleam/list
 import gleam/string
 
@@ -73,7 +74,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         )
         |> or_fail_with("Expected the diagnostic with the rule name")
       }),
@@ -98,7 +99,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "Test.Span covers no file of the package: check its include and exclude, and the exclude of the run\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         )
         |> or_fail_with("Expected the run exclude to leave the rule no file")
       }),
@@ -148,7 +149,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all",
         )
         |> or_fail_with("Expected the paths with no Gleam file to stop the run")
       }),
@@ -189,7 +190,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "the run has no Gleam file to check: the paths hold none, or the exclude of the run covers them all",
         )
         |> or_fail_with("Expected the run with every file excluded to stop")
       }),
@@ -291,20 +292,28 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.Span include pattern \"scr/**\" matches no file of the package\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "Test.Span include pattern \"scr/**\" matches no file of the package\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         )
         |> or_fail_with("Expected one diagnostic for the typo")
       }),
     ]),
     group("rule names", [
-      it("refuses each name of the four rules of the exceptions", fn() {
+      it("refuses each link that is not a URI", fn() {
         // Arrange
-        let rules = [
-          span_rule(start: 0, end: 0) |> set_name("Exceptions.NoReason"),
-          span_rule(start: 0, end: 0) |> set_name("Exceptions.UnknownRule"),
-          span_rule(start: 0, end: 0) |> set_name("Exceptions.Repeated"),
-          span_rule(start: 0, end: 0) |> set_name("Exceptions.Unused"),
+        let links = [
+          "https://example.com/a b",
+          "",
+          "example.com/standards",
+          "1http://example.com",
+          "https://example.com/%zz",
+          "https://example.com/%2",
+          "https://example.com/a#b#c",
+          "https://example.com/café",
+          "https://example.com/a\tb",
+          ":no-scheme",
+          "ht tp://example.com",
         ]
+        let rules = list.index_map(links, create_linked_rule)
 
         // Act
         let result = validate_rules(rules)
@@ -312,28 +321,48 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(
-          Error([
-            ReservedRuleName("Exceptions.NoReason"),
-            ReservedRuleName("Exceptions.UnknownRule"),
-            ReservedRuleName("Exceptions.Repeated"),
-            ReservedRuleName("Exceptions.Unused"),
-          ]),
-        )
-        |> or_fail_with("Expected the four names to be reserved")
+        |> be_equal(Error(list.index_map(links, create_link_problem)))
+        |> or_fail_with("Expected every link to be refused")
       }),
-      it("refuses a name of the exceptions in other capitals", fn() {
+      it("accepts each link that is a URI", fn() {
         // Arrange
-        let rule = span_rule(start: 0, end: 0) |> set_name("exceptions.UNUSED")
+        let links = [
+          "https://example.com/standards#rules",
+          "mailto:team@example.com",
+          "https://example.com/a%20b?x=1&y=2",
+          "urn:isbn:0451450523",
+          "https://example.com/(a)!$'*+,;=@~",
+        ]
+        let rules = list.index_map(links, create_linked_rule)
 
         // Act
-        let result = validate_rules([rule])
+        let result = validate_rules(rules)
 
         // Assert
         result
         |> should
-        |> be_equal(Error([ReservedRuleName("exceptions.UNUSED")]))
-        |> or_fail_with("Expected the reserved name in any case")
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected every link to be accepted")
+      }),
+      it("stops the run with exit code 2 on a link with a space", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(
+            span_rule(start: 0, end: 0) |> set_link("https://example.com/a b"),
+          )
+
+        // Act
+        let outcome = cli.run_with(["src"], standards)
+
+        // Assert
+        #(outcome.exit_code, outcome.output)
+        |> should
+        |> be_equal(#(
+          2,
+          "Test.Span: the link \"https://example.com/a b\" is not a URI: give a full address with its scheme, such as https://example.com/standards#rules, and write a space as %20",
+        ))
+        |> or_fail_with("Expected the link to stop the run")
       }),
       it("accepts another rule in the department Exceptions", fn() {
         // Arrange
@@ -439,25 +468,28 @@ pub fn tests() -> TestSuite {
         |> be_equal(Ok(Nil))
         |> or_fail_with("Expected a name with a department to be free")
       }),
-      it("says why a name of the exceptions is refused", fn() {
-        // Arrange
-        let standards =
-          create_standards()
-          |> add_rule(
-            span_rule(start: 0, end: 0) |> set_name("Exceptions.Unused"),
+      it(
+        "says how to replace a rule of the exceptions that is added again",
+        fn() {
+          // Arrange
+          let standards =
+            create_standards()
+            |> add_rule(
+              span_rule(start: 0, end: 0) |> set_name("Exceptions.Unused"),
+            )
+
+          // Act
+          let result = cli.run_with(["src"], standards) |> get_output
+
+          // Assert
+          result
+          |> should
+          |> be_equal(
+            "two rules are named Exceptions.Unused: replace the first with set_rule, or give one of them its own name with set_name",
           )
-
-        // Act
-        let result = cli.run_with(["src"], standards) |> get_output
-
-        // Assert
-        result
-        |> should
-        |> be_equal(
-          "the rule name \"Exceptions.Unused\" is reserved: the tool reports the problems of nolint comments under it, so give the rule another name\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
-        )
-        |> or_fail_with("Expected the reason for the reserved name")
-      }),
+          |> or_fail_with("Expected the way to replace the rule")
+        },
+      ),
       it("says that a rule name needs a department", fn() {
         // Arrange
         let standards =
@@ -471,7 +503,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "the rule name \"LongName\" must have the form Department.Name, with only letters, digits and underscores in each part\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "the rule name \"LongName\" must have the form Department.Name, with only letters, digits and underscores in each part",
         )
         |> or_fail_with("Expected the form of a rule name")
       }),
@@ -717,8 +749,8 @@ pub fn tests() -> TestSuite {
           // Assert
           result
           |> should
-          |> be_equal(3)
-          |> or_fail_with("Expected the diagnostic, then the two counts")
+          |> be_equal(1)
+          |> or_fail_with("Expected the diagnostic on one line")
         },
       ),
       it("keeps each part of an explanation on one line", fn() {
@@ -765,7 +797,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Test.Message include pattern \"src/ **\" matches no file of the package\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+          "Test.Message include pattern \"src/ **\" matches no file of the package\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         )
         |> or_fail_with("Expected the pattern on one line")
       }),
@@ -779,4 +811,14 @@ fn get_exit_code(outcome: CliOutcome) -> Int {
 
 fn get_output(outcome: CliOutcome) -> String {
   outcome.output
+}
+
+fn create_linked_rule(link: String, index: Int) -> Rule {
+  span_rule(start: 0, end: 0)
+  |> set_name("Test.Link" <> int.to_string(index))
+  |> set_link(link)
+}
+
+fn create_link_problem(link: String, index: Int) -> RuleProblem {
+  InvalidLink(rule: "Test.Link" <> int.to_string(index), link: link)
 }

@@ -387,9 +387,9 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(#(
           [
-            "Lint.NoNestedCase",
-            "Lint.NoErrorDiscard",
-            "Functions.FewParameters",
+            "Exceptions.NoReason", "Exceptions.UnknownRule",
+            "Exceptions.Repeated", "Exceptions.Unused", "Lint.NoNestedCase",
+            "Lint.NoErrorDiscard", "Functions.FewParameters",
           ],
           ["src"],
           ["test/fixtures/**"],
@@ -502,7 +502,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "ran Lint.NoNestedCase on 4 files; off Lint.NoErrorDiscard; not run Functions.FewParameters; 0 problems; 1 diagnostics; 1 exceptions; exceptions listed yes; quiet no; timed yes; exit code 2",
+          "ran Lint.NoNestedCase on 4 files; off Lint.NoErrorDiscard; not run Functions.FewParameters; 0 problems; 1 diagnostics; 1 exceptions; exceptions listed yes; quiet no; timed yes; checked yes; exit code 2",
         )
         |> or_fail_with("Expected the description of the stopped run")
       }),

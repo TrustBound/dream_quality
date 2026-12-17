@@ -1,4 +1,1 @@
 the reporter name "my count" can hold only letters, digits, _ and -, and must not be empty
-
-Off: Test.Span
-The run stopped with 1 diagnostic, so it is not complete. No problems.

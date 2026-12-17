@@ -1,9 +1,10 @@
 //// The engine: rules, the files that a check gets, and the functions that run
 //// the rules. A rule is a Gleam value with a name, a description, a severity,
 //// a scope, its files, its settings and a check. The check gets files and
-//// returns findings. The tool holds no rules of its own: a team picks the
+//// returns findings. The tool holds no rule set of its own: a team picks the
 //// optional rules of `dream_quality/rules/code` and `dream_quality/rules/names`,
-//// and writes its own rules with `create_rule`.
+//// and writes its own rules with `create_rule`. The four rules of
+//// `dream_quality/rules/exceptions` check the `nolint` comments.
 
 import dream_errors.{type Error as DreamError, Failed, Unavailable}
 import dream_quality/internal/byte
@@ -523,8 +524,8 @@ pub fn set_examples(rule: Rule, examples: List(Example)) -> Rule {
 /// once, each copy with its own settings, severity, scope and files.
 /// Reports, `nolint` comments, `explain` and SARIF use the name.
 /// When two copies cover the same file, both run and both report. A run
-/// reports a name that does not have the form `Department.Name`, the
-/// reserved name `nolint`, and two rules with one name, with exit code 2.
+/// reports a name that does not have the form `Department.Name`, and two
+/// rules with one name, with exit code 2.
 ///
 /// ### Run one rule twice <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -1286,13 +1287,6 @@ pub type RuleProblem {
     /// The name of the rule.
     name: String,
   )
-  /// A rule name that the tool keeps for itself, in any case:
-  /// `Exceptions.NoReason`, `Exceptions.UnknownRule`, `Exceptions.Repeated`
-  /// and `Exceptions.Unused`, the rules of the `nolint` comments.
-  ReservedRuleName(
-    /// The name of the rule.
-    name: String,
-  )
   /// A whole-number setting is below its minimum.
   SettingBelowMinimum(
     /// The name of the rule.
@@ -1310,6 +1304,17 @@ pub type RuleProblem {
     rule: String,
     /// The scope that the rule has.
     scope: Scope,
+  )
+  /// The link of a rule is not a URI, as RFC 3986 defines one: a scheme
+  /// such as `https`, a `:`, and then only the characters that a URI
+  /// allows, with each other character written as `%` and two hex digits.
+  /// SARIF readers and editors open the link, so a space or an empty link
+  /// would break them.
+  InvalidLink(
+    /// The name of the rule.
+    rule: String,
+    /// The link that the rule has.
+    link: String,
   )
   /// `set_rule` found no rule with this name to replace.
   NoRuleToSet(
@@ -1344,7 +1349,7 @@ pub type RuleProblem {
 /// Returns `Ok(Nil)` when the rules can run. Otherwise returns `Error` with
 /// every problem: first each bad name, then each duplicate name, then each
 /// setting below its minimum, then each scope that a rule does not allow, then
-/// each wrong example. In each group, the problems come in the order of the
+/// each link that is not a URI, then each wrong example. In each group, the problems come in the order of the
 /// rules.
 ///
 /// ### Find two rules with one name <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -1371,6 +1376,7 @@ fn get_rule_problems(rules: List(Rule)) -> List(RuleProblem) {
     get_duplicate_problems(rules, []),
     list.flat_map(rules, get_setting_problems),
     list.flat_map(rules, get_scope_problems),
+    list.filter_map(rules, get_link_problem),
     list.flat_map(rules, get_example_problems),
   ])
 }
@@ -1441,18 +1447,13 @@ fn get_duplicate_problems_from(
   }
 }
 
-/// A name that the tool keeps for itself is reserved. Any other name has
-/// the form `Department.Name`: two parts or more, split by dots, each part
-/// made of letters, digits and underscores.
+/// A name has the form `Department.Name`: two parts or more, split by
+/// dots, each part made of letters, digits and underscores.
 fn get_name_problem(rule: Rule) -> Result(RuleProblem, Nil) {
   let parts = string.split(rule.name, ".")
-  case
-    exception_rules.is_exception_rule_name(rule.name),
-    list.length(parts) >= 2
-  {
-    True, _ -> Ok(ReservedRuleName(rule.name))
-    False, True -> get_parts_problem(rule.name, parts)
-    False, False -> Ok(InvalidRuleName(rule.name))
+  case list.length(parts) >= 2 {
+    True -> get_parts_problem(rule.name, parts)
+    False -> Ok(InvalidRuleName(rule.name))
   }
 }
 
@@ -1463,6 +1464,64 @@ fn get_parts_problem(
   case list.all(parts, is_name_part) {
     True -> Error(Nil)
     False -> Ok(InvalidRuleName(name))
+  }
+}
+
+fn get_link_problem(rule: Rule) -> Result(RuleProblem, Nil) {
+  case rule.link {
+    Some(link) -> get_uri_problem(rule.name, link)
+    None -> Error(Nil)
+  }
+}
+
+fn get_uri_problem(rule: String, link: String) -> Result(RuleProblem, Nil) {
+  case is_uri(link) {
+    True -> Error(Nil)
+    False -> Ok(InvalidLink(rule:, link:))
+  }
+}
+
+/// An absolute URI of RFC 3986: a scheme that starts with a letter and
+/// holds letters, digits, `+`, `-` and `.`, then `:`, then only the
+/// characters that a URI allows, with at most one `#`.
+fn is_uri(link: String) -> Bool {
+  case string.split_once(link, ":") {
+    Ok(#(scheme, rest)) ->
+      is_scheme(string.to_graphemes(scheme))
+      && is_uri_rest(string.to_graphemes(rest))
+      && list.length(string.split(rest, "#")) <= 2
+    Error(Nil) -> False
+  }
+}
+
+fn is_scheme(characters: List(String)) -> Bool {
+  case characters {
+    [first, ..rest] ->
+      string.contains(letters, first)
+      && list.all(rest, string.contains(letters <> "0123456789+-.", _))
+    [] -> False
+  }
+}
+
+const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+const hex_digits = "0123456789abcdefABCDEF"
+
+/// Each character is unreserved, a delimiter, or `%` with two hex digits.
+fn is_uri_rest(characters: List(String)) -> Bool {
+  case characters {
+    [] -> True
+    ["%", high, low, ..rest] ->
+      string.contains(hex_digits, high)
+      && string.contains(hex_digits, low)
+      && is_uri_rest(rest)
+    [character, ..rest] ->
+      character != "%"
+      && string.contains(
+        letters <> "0123456789-._~:/?#[]@!$&'()*+,;=",
+        character,
+      )
+      && is_uri_rest(rest)
   }
 }
 
@@ -2672,13 +2731,23 @@ fn apply_exceptions(
   let scan = nolint.parse_exceptions(source, known_names)
   let #(covered, surviving) =
     list.partition(problems, is_covered(_, source, scan.exceptions))
-  let stale =
-    list.filter(scan.exceptions, is_stale(_, source, problems, ran_names))
+  let unused =
+    list.filter(scan.exceptions, is_unused(_, source, problems, ran_names))
   Applied(
     problems: list.flatten([
       surviving,
-      list.map(stale, create_unused_exception_problem(_, lines:, path:)),
-      list.map(scan.problems, create_comment_problem(_, lines:, path:)),
+      list.filter_map(unused, create_unused_exception_problem(
+        _,
+        lines:,
+        path:,
+        rules: ran_rules,
+      )),
+      list.filter_map(scan.problems, create_comment_problem(
+        _,
+        lines:,
+        path:,
+        rules: ran_rules,
+      )),
     ]),
     exceptions: list.map(covered, create_exception(_, source, scan.exceptions)),
   )
@@ -2717,9 +2786,9 @@ fn is_covered(
   list.any(exceptions, is_match(problem, source, _))
 }
 
-/// An exception is stale when its rule ran and no problem of that rule
+/// An exception is unused when its rule ran and no problem of that rule
 /// starts on the line that it covers.
-fn is_stale(
+fn is_unused(
   exception exception: nolint.ExceptionComment,
   source source: String,
   problems problems: List(Problem),
@@ -2749,16 +2818,21 @@ fn is_span_on_line(
   problem_line == line
 }
 
+/// A problem of `Exceptions.Unused`, when that rule runs on the file.
 fn create_unused_exception_problem(
   exception: nolint.ExceptionComment,
   lines lines: List(String),
   path path: String,
-) -> Problem {
+  rules rules: List(Rule),
+) -> Result(Problem, Nil) {
+  use rule <- result.map(
+    list.find(rules, has_rule_name(_, exception_rules.unused)),
+  )
   place_problem(
     lines,
     path: path,
-    rule: exception_rules.unused,
-    severity: severity.Error,
+    rule: rule.name,
+    severity: rule.severity,
     span: Span(start: exception.byte, end: exception.byte),
     message: "this exception covers no problem of "
       <> exception.rule
@@ -2768,16 +2842,21 @@ fn create_unused_exception_problem(
   )
 }
 
+/// A problem of a `nolint` comment, when the rule of its kind runs on the
+/// file.
 fn create_comment_problem(
   problem: nolint.CommentProblem,
   lines lines: List(String),
   path path: String,
-) -> Problem {
+  rules rules: List(Rule),
+) -> Result(Problem, Nil) {
+  let name = get_problem_rule(problem.kind)
+  use rule <- result.map(list.find(rules, has_rule_name(_, name)))
   place_problem(
     lines,
     path: path,
-    rule: get_problem_rule(problem.kind),
-    severity: severity.Error,
+    rule: rule.name,
+    severity: rule.severity,
     span: Span(start: problem.byte, end: problem.byte),
     message: problem.message,
   )
@@ -2857,9 +2936,11 @@ fn get_parse_error_byte(source: String, error: glance.Error) -> Int {
   }
 }
 
-/// Runs the command with no rule: `gleam run -m dream_quality`.
+/// Runs the command with only the four rules of the exceptions:
+/// `gleam run -m dream_quality`.
 ///
-/// Returns nothing. It says that no rule is on and how to add one, and halts
+/// Returns nothing. It says that no rule that checks the code is on and how
+/// to add one, and halts
 /// with exit code 2. A team starts its own standards from the blank file below
 /// in `dev/`, and runs it with `gleam run -m our_standards`.
 ///

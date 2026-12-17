@@ -2,6 +2,7 @@ fixtures/bad.gleam:1:1: could not parse: unexpected token "let"
 fixtures/cli/broken.gleam:1:16: could not parse: unexpected token "{"
 
 Exceptions.Unused, 2 errors
+  When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.
 fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoErrorDiscard on line 2: remove it
 fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoNestedCase on line 2: remove it
 
@@ -21,4 +22,4 @@ Naming.NoModulePrefix, 1 error
 fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name pool: remove it, or name the module after its subject
 
 Exceptions: 2 in 2 files
-The run stopped with 2 diagnostics, so it is not complete. 11 problems.
+The run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 11 problems.

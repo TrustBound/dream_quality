@@ -114,7 +114,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal([])
-        |> or_fail_with("Expected no problem and no stale exception")
+        |> or_fail_with("Expected no problem and no unused exception")
       }),
     ]),
     group("linting one file", [

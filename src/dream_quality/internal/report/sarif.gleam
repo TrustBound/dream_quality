@@ -2,11 +2,13 @@
 //// OASIS standard for the output of static analysis tools.
 ////
 //// - Each rule that ran is a `reportingDescriptor` with its description,
-////   why, link, level and settings. The four rules of the exceptions are
-////   there too. A rule that is off has `enabled: false`.
+////   why, link, level and settings. A rule that is off has
+////   `enabled: false`.
 //// - Each problem is a `result` with its rule, level, message and place.
 //// - Each diagnostic is a `toolExecutionNotification`, and a run with one
 ////   has `executionSuccessful: false`, because a part of it did not happen.
+////   A run that stopped before it checked a file has no `results` and no
+////   rules, as the schema allows for a log that is not of a scan.
 //// - A rule that `--only` left out is a `ruleConfigurationOverride` of the
 ////   invocation with `enabled: false`, so the log never looks like a run of
 ////   every rule.
@@ -24,7 +26,7 @@
 //// lines that a team already allowed.
 
 import dream_quality.{type Problem, type SettingValue, IntValue}
-import dream_quality/internal/exception_rules.{type ExceptionRule}
+import dream_quality/internal/report/lines
 import dream_quality/result.{
   type Diagnostic, type Place, type RuleResult, type RunResult,
 }
@@ -72,29 +74,41 @@ fn create_run(
   descriptors descriptors: List(Descriptor),
   ids ids: List(String),
 ) -> Json {
-  json.object([
-    #(
-      "tool",
-      json.object([
+  let results = case lines.is_stopped_unchecked(run) {
+    True -> []
+    False -> [
+      #("results", json.array(result.get_problems(run), create_result(_, ids))),
+    ]
+  }
+  json.object(
+    list.flatten([
+      [
         #(
-          "driver",
+          "tool",
           json.object([
-            #("name", json.string("dream_quality")),
-            #("version", json.string(tool_version)),
-            #("informationUri", json.string(information_uri)),
-            #("rules", json.array(descriptors, get_descriptor_json)),
+            #(
+              "driver",
+              json.object([
+                #("name", json.string("dream_quality")),
+                #("version", json.string(tool_version)),
+                #("informationUri", json.string(information_uri)),
+                #("rules", json.array(descriptors, get_descriptor_json)),
+              ]),
+            ),
           ]),
         ),
-      ]),
-    ),
-    #("invocations", json.preprocessed_array([create_invocation(run, ids)])),
-    #("columnKind", json.string("utf16CodeUnits")),
-    #("results", json.array(result.get_problems(run), create_result(_, ids))),
-    #(
-      "properties",
-      json.object([#("schemaVersion", json.int(properties_version))]),
-    ),
-  ])
+        #("invocations", json.preprocessed_array([create_invocation(run, ids)])),
+        #("columnKind", json.string("utf16CodeUnits")),
+      ],
+      results,
+      [
+        #(
+          "properties",
+          json.object([#("schemaVersion", json.int(properties_version))]),
+        ),
+      ],
+    ]),
+  )
 }
 
 fn get_descriptor_id(descriptor: Descriptor) -> String {
@@ -105,15 +119,18 @@ fn get_descriptor_json(descriptor: Descriptor) -> Json {
   descriptor.json
 }
 
-/// The rules that ran, then the four rules of the exceptions, then the
-/// rules that are off, then the rules that did not run.
+/// The rules that ran, then the rules that are off, then the rules that
+/// did not run.
 fn get_descriptors(run: RunResult) -> List(Descriptor) {
-  list.flatten([
-    list.map(result.get_rules(run), create_ran_descriptor),
-    list.map(exception_rules.get_exception_rules(), create_exception_descriptor),
-    list.map(result.get_off_rules(run), create_off_descriptor),
-    list.map(result.get_rules_not_run(run), create_named_descriptor),
-  ])
+  case lines.is_stopped_unchecked(run) {
+    True -> []
+    False ->
+      list.flatten([
+        list.map(result.get_rules(run), create_ran_descriptor),
+        list.map(result.get_off_rules(run), create_off_descriptor),
+        list.map(result.get_rules_not_run(run), create_named_descriptor),
+      ])
+  }
 }
 
 fn create_ran_descriptor(ran: RuleResult) -> Descriptor {
@@ -205,23 +222,6 @@ fn get_optional_uri(link: Option(String)) -> List(#(String, Json)) {
   }
 }
 
-fn create_exception_descriptor(rule: ExceptionRule) -> Descriptor {
-  Descriptor(
-    id: rule.name,
-    json: json.object([
-      #("id", json.string(rule.name)),
-      #("shortDescription", create_text(rule.description)),
-      #(
-        "defaultConfiguration",
-        json.object([
-          #("enabled", json.bool(True)),
-          #("level", json.string("error")),
-        ]),
-      ),
-    ]),
-  )
-}
-
 fn create_off_descriptor(name: String) -> Descriptor {
   Descriptor(
     id: name,
@@ -256,13 +256,20 @@ fn create_invocation(run: RunResult, ids: List(String)) -> Json {
     #("executionSuccessful", json.bool(diagnostics == [])),
     #(
       "ruleConfigurationOverrides",
-      json.array(result.get_rules_not_run(run), create_override(_, ids)),
+      json.array(get_overridden_rules(run), create_override(_, ids)),
     ),
     #(
       "toolExecutionNotifications",
       json.array(diagnostics, create_notification),
     ),
   ])
+}
+
+fn get_overridden_rules(run: RunResult) -> List(String) {
+  case lines.is_stopped_unchecked(run) {
+    True -> []
+    False -> result.get_rules_not_run(run)
+  }
 }
 
 fn create_override(name: String, ids: List(String)) -> Json {

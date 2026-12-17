@@ -76,8 +76,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        path
-        <> ": no gleam.toml in this folder or in a folder above it\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+        path <> ": no gleam.toml in this folder or in a folder above it",
       )
       |> or_fail_with("Expected the missing package")
     }),
@@ -95,8 +94,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        path
-        <> ": no gleam.toml in this folder or in a folder above it\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+        path <> ": no gleam.toml in this folder or in a folder above it",
       )
       |> or_fail_with("Expected the missing package at the root")
     }),
@@ -117,8 +115,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        locked
-        <> "/src/gleam.toml: could not read: Permission denied\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+        locked <> "/src/gleam.toml: could not read: Permission denied",
       )
       |> or_fail_with("Expected the manifest that could not be checked")
     }),
@@ -175,7 +172,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         second
-        <> "/src/main.gleam: belongs to a different package than the first path\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+        <> "/src/main.gleam: belongs to a different package than the first path",
       )
       |> or_fail_with("Expected the second package to be named")
     }),

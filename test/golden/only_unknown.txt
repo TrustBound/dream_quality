@@ -1,4 +1,1 @@
---only names an unknown rule: Test.Nope
-
-Off: Test.Span
-The run stopped with 1 diagnostic, so it is not complete. No problems.
+--only names an unknown rule: Test.Nope. The rules of the standards are Exceptions.NoReason, Exceptions.UnknownRule, Exceptions.Repeated, Exceptions.Unused, Test.Message, Test.Line, Test.Span

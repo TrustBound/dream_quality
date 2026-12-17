@@ -2,7 +2,7 @@
 
 **Release Date:** Unreleased
 
-This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It holds no rule set of its own: no rule is on until a team adds it. A team writes its own rules, turns on some of the optional rules that come with the tool, or does both. It reports each problem with its file, line, column, rule and severity.
+This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It holds no rule set of its own: no rule that checks the code is on until a team adds it. Only the four rules that check the `nolint` comments are on from the start. A team writes its own rules, turns on some of the optional rules that come with the tool, or does both. It reports the problems in groups by rule, with the severity of each group, and each problem with its file, line, column and rule.
 
 ## Key Highlights
 
@@ -10,15 +10,15 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **Only certain reports**: a rule claims less when correct code could get a report
 - **Rules as Gleam values**: a rule of your own runs with the same engine as the optional rules
 - **Examples that are checked**: a rule carries a bad and a good source, and each run first checks that the rule gets both right
-- **No empty run**: a run with no rule that is on stops with exit code 2. So does a run with no Gleam file to check, or with a rule that covers no file
+- **No empty run**: a run with no rule that checks the code stops with exit code 2. So does a run with no Gleam file to check, or with a rule that covers no file
 - **Each file, or all files together**: the scope of a rule says whether its check gets one file at a time or every file of the package
 - **Your standards in `dev/`**: `run_command(standards)` gives your own module the whole command
 - **Settings in Gleam**: the settings of a rule are the labelled arguments of its function, such as `no_nested_case(max_depth: 2)`, so a typo does not compile
-- **Exceptions with a reason**: `// nolint:Rule -- reason`. Four rules check them: `Exceptions.Unused`, `Exceptions.UnknownRule`, `Exceptions.NoReason` and `Exceptions.Repeated`
+- **Exceptions with a reason**: `// nolint:Rule -- reason`. Four rules check them: `Exceptions.Unused`, `Exceptions.UnknownRule`, `Exceptions.NoReason` and `Exceptions.Repeated`. They are rules like all others: on in each new standards, and a team can change or turn off each one.
 - **Exceptions that are counted**: each run counts the problems that a `nolint` comment covers. `--exceptions` lists them with their reasons
 - **Reporters**: problems in groups by rule with the why one time, a short form for a coding agent, and reporters of your team as Gleam functions
 - **SARIF for other tools**: `--reporter=sarif` prints one SARIF 2.1.0 log. SARIF is the OASIS standard. The tests check each log against its schema
-- **One rule at a time**: `--only=RULE` runs one rule and names the rules that did not run, `--quiet` leaves out the why, and `--times` shows the time of each rule
+- **One rule at a time**: `--only=RULE` runs one rule with the rules of the exceptions and names the rules that did not run, `--quiet` leaves out the why, and `--times` shows the time of each rule
 - **Exit codes for CI**: 0 when each rule of the run ran and found nothing new, 1 for a problem, and 2 when something did not run
 - **`explain RULE`**: what a rule checks, and its settings in your run
 
@@ -59,10 +59,11 @@ fn get_rule(problem: Problem) -> String {
 - `dream_quality`: `IntSetting`, `create_int_setting`, `Settings`, `get_int` and `SettingValue`
 - `dream_quality`: `Scope` (`EachFile` or `AllFiles`) and `ModuleKind` (`Source`, `Test` or `Dev`)
 - `dream_quality`: `LintReport` with its `Exception`s, `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` with `PackageFile`, `PackageOutcome`, `FileOutcome` and `RuleRun`, and `byte_to_position`
-- `dream_quality/result`: `RunResult` with `create_run_result`, its `set_` and `get_` functions, `is_quiet`, `is_timed`, `is_exceptions_listed` and `get_exit_code`, and `Diagnostic`, `Place` and `RuleResult`
+- `dream_quality/result`: `RunResult` with `create_run_result`, its `set_` and `get_` functions, `is_quiet`, `is_timed`, `is_exceptions_listed`, `is_checked` and `get_exit_code`, and `Diagnostic`, `Place` and `RuleResult`
 - `dream_quality/reporter`: `Reporter`, `create_reporter`, `get_name` and `format_result`
 - `dream_quality/rules/code`: `no_nested_case`, `no_error_discard` and `few_parameters`
 - `dream_quality/rules/names`: `no_module_prefix`
+- `dream_quality/rules/exceptions`: `no_reason`, `unknown_rule`, `repeated`, `unused` and `get_exception_rules`, on in each new standards
 - `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `add_reporter`, `validate_standards` and the `get_` functions
 - `dream_quality/command`: `run_command`, the whole command for your own module
 - `dream_quality/severity`: `Error`, `Warn` and `Off`
@@ -72,7 +73,6 @@ fn get_rule(problem: Problem) -> String {
 
 - Dream Quality runs on Erlang only.
 - The SARIF log does not hold the exceptions yet. A later release adds a saved log file, the `report` command and the GitHub reporter.
-- The four rules of the exceptions are always on, at error. No setting turns one off yet.
 - `Lint.NoErrorDiscard` does not report a dropped reason in a `case` on a name, because the name can keep the reason.
 - `Naming.NoModulePrefix` does not report a name with `_to_`, because it cannot see whether the first argument has the type of the module.
 

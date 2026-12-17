@@ -95,6 +95,25 @@ pub fn tests() -> TestSuite {
         |> be_equal(get_expected("clean", 0))
         |> or_fail_with("Expected clean.txt with exit code 0")
       }),
+      it("shows only the error of a wrong argument", fn() {
+        // Arrange
+        let files = [#("src/price.gleam", flat_source)]
+
+        // Act
+        let output =
+          get_run_output(
+            "wrong-argument",
+            arguments: ["--json"],
+            files:,
+            standards: one_rule.get_standards(),
+          )
+
+        // Assert
+        output
+        |> should
+        |> be_equal(get_expected("wrong_argument", 2))
+        |> or_fail_with("Expected wrong_argument.txt with exit code 2")
+      }),
       it("shows a run with no rule", fn() {
         // Arrange
         let files = [#("src/price.gleam", flat_source)]
@@ -257,7 +276,7 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected pool.txt with exit code 1")
       }),
     ]),
-    group("the list of all optional rules", [
+    group("the list of all rules", [
       it("has one section for each rule in src", fn() {
         // Arrange
         let names = get_rule_names_in_src()
@@ -359,11 +378,15 @@ fn get_expected(
 
 /// The names that `create_rule` gets in the modules of the optional rules.
 /// The name of a rule has a dot, and the name of a setting has none.
+/// The names of the optional rules, written in their modules, and the
+/// names of the four rules of the exceptions, kept as constants.
 fn get_rule_names_in_src() -> Result(List(String), FileError) {
   use files <- try(simplifile.get_files("src/dream_quality/rules"))
-  use sources <- map(list.try_map(files, read))
+  use sources <- try(list.try_map(files, read))
+  use constants <- map(read("src/dream_quality/internal/exception_rules.gleam"))
   sources
   |> list.flat_map(get_texts_between(_, before: "\n    name: \"", after: "\""))
+  |> list.append(get_texts_between(constants, before: " = \"", after: "\""))
   |> list.filter(string.contains(_, "."))
   |> list.sort(string.compare)
 }

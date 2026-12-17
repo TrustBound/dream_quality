@@ -12,6 +12,28 @@ import gleam/string
 
 /// The text of a run for a coding agent.
 pub fn format_agent(run: RunResult) -> String {
+  case lines.is_stopped_unchecked(run) {
+    True -> format_unchecked(run)
+    False -> format_checked(run)
+  }
+}
+
+/// A run that stopped before it checked a file: its diagnostics, and no
+/// count.
+fn format_unchecked(run: RunResult) -> String {
+  [
+    "The run stopped before it checked a file:",
+    ..list.map(result.get_diagnostics(run), format_diagnostic)
+  ]
+  |> list.append([
+    "Result: nothing checked, exit code "
+    <> int.to_string(result.get_exit_code(run))
+    <> ".",
+  ])
+  |> string.join("\n")
+}
+
+fn format_checked(run: RunResult) -> String {
   list.flatten([
     list.flat_map(lines.get_groups(run), format_group(_, run)),
     format_stop(run),
@@ -55,12 +77,17 @@ fn format_diagnostic(diagnostic: result.Diagnostic) -> String {
 }
 
 fn format_result_line(run: RunResult) -> String {
+  let part = case result.get_diagnostics(run) {
+    [] -> ""
+    _ -> " in the part that it checked"
+  }
   "Result: "
   <> lines.format_count(
     list.length(result.get_problems(run)),
     "problem",
     "problems",
   )
+  <> part
   <> ", exit code "
   <> int.to_string(result.get_exit_code(run))
   <> "."

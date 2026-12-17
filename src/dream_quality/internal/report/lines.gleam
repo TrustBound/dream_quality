@@ -230,3 +230,10 @@ fn format_milliseconds(microseconds: Int) -> String {
   <> int.to_string(microseconds % 1000 / 100)
   <> " ms"
 }
+
+/// Checks whether a run stopped before it checked a file. Such a run has no
+/// count of problems, no rules that are off and no rules that did not run:
+/// it shows only its diagnostics, which say what to do.
+pub fn is_stopped_unchecked(run: RunResult) -> Bool {
+  result.get_diagnostics(run) != [] && !result.is_checked(run)
+}

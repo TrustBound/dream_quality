@@ -2,6 +2,7 @@
 //// parts of a log that a reader of SARIF counts on: the column unit, the
 //// URI of a path, the braces of a message and the version of the tool.
 
+import dream_quality.{set_link}
 import dream_quality/internal/cli
 import dream_quality/standards.{type Standards, add_rule, create_standards}
 import dream_test/matchers.{be_equal, be_true, or_fail_with, should}
@@ -157,6 +158,30 @@ pub fn tests() -> TestSuite {
         |> be_equal([])
         |> or_fail_with("Expected the log to conform to the schema")
       }),
+      it(
+        "finds no problem in a log whose rule link has every URI delimiter",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("sarif-link", [#("src/a.gleam", unicode_source)])
+          let standards =
+            create_standards()
+            |> add_rule(
+              span_rule(start: unicode_start, end: unicode_end)
+              |> set_link("https://example.com/(a)!$'*+,;=@~:[b]?c=%20#d"),
+            )
+
+          // Act
+          let outcome = cli.run_with(["--reporter=sarif", root], standards)
+
+          // Assert
+          outcome.output
+          |> get_sarif_problems
+          |> should
+          |> be_equal([])
+          |> or_fail_with("Expected the link to conform to the schema")
+        },
+      ),
       it("finds no problem in any SARIF log in test/golden", fn() {
         // Act
         let problems = get_golden_problems()

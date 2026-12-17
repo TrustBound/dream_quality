@@ -33,7 +33,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         root
-        <> "/src/broken.gleam:5:16: could not parse: unexpected token \"{\"\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+        <> "/src/broken.gleam:5:16: could not parse: unexpected token \"{\"",
       )
       |> or_fail_with("Expected the place of the fault and the token")
     }),
@@ -54,8 +54,7 @@ pub fn tests() -> TestSuite {
       result
       |> output()
       |> be_equal(
-        root
-        <> "/src/open.gleam:3:1: could not parse: unexpected end of file\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+        root <> "/src/open.gleam:3:1: could not parse: unexpected end of file",
       )
       |> or_fail_with("Expected the end of the file as the place")
     }),
@@ -77,7 +76,7 @@ pub fn tests() -> TestSuite {
       |> output()
       |> be_equal(
         root
-        <> "/src/accent.gleam:1:18: could not parse: unexpected token \"}\"\n\nThe run stopped with 1 diagnostic, so it is not complete. No problems.",
+        <> "/src/accent.gleam:1:18: could not parse: unexpected token \"}\"",
       )
       |> or_fail_with("Expected the column in characters")
     }),
@@ -141,7 +140,7 @@ pub fn tests() -> TestSuite {
         root
         <> "/src/closed.gleam: could not read: Permission denied\n\nLint.NoErrorDiscard, 1 error\n"
         <> root
-        <> "/src/open.gleam:3:5: [Lint.NoErrorDiscard] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.\n\nThe run stopped with 1 diagnostic, so it is not complete. 1 problem.",
+        <> "/src/open.gleam:3:5: [Lint.NoErrorDiscard] This pattern drops the reason. Name it and use it. If there is no reason, write `Error(Nil)`.\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 1 problem.",
       )
       |> or_fail_with("Expected the read failure and the other file's problem")
     }),
@@ -158,10 +157,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(
-        "fixtures/cli/missing.gleam: no such file or folder\n\n"
-        <> "The run stopped with 1 diagnostic, so it is not complete. No problems.",
-      )
+      |> be_equal("fixtures/cli/missing.gleam: no such file or folder")
       |> or_fail_with("Expected the path once and the plain reason")
     }),
   ])

@@ -2,7 +2,7 @@
 
 Your team wants standards that a tool checks, and nobody agrees yet on which ones. This guide tries one rule on your own code as a warning, so nothing fails. Then your team looks at real results, and decides to keep the rule, change it or drop it.
 
-Dream Quality has no list of rules that you should use. It runs the rules that your team adds, and no others.
+Dream Quality has no list of rules that you should use. It runs the rules that your team adds. Only the four rules that check the `nolint` comments are on from the start.
 
 ## Contents
 
@@ -14,7 +14,7 @@ Dream Quality has no list of rules that you should use. It runs the rules that y
 
 ## Try one rule
 
-1. Pick a rule to try from [the list of all optional rules](../rules.md). Each one says when a team wants it and when a team does not. When your idea is not there, [write the rule](writing-rules.md).
+1. Pick a rule to try from [the list of all rules](../rules.md). Each one says when a team wants it and when a team does not. When your idea is not there, [write the rule](writing-rules.md).
 2. Put this module in your package as `dev/our_standards.gleam`, with your rule in place of `no_nested_case`.
 
 ### Start with one rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/one_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -30,14 +30,15 @@ pub fn main() -> Nil {
   run_command(get_standards())
 }
 
-/// One rule that the team tries, as a warning. No other rule runs.
+/// One rule that the team tries, as a warning. No other rule checks the
+/// code. The four rules of the exceptions check the `nolint` comments.
 pub fn get_standards() -> Standards {
   create_standards()
   |> add_rule(no_nested_case(max_depth: 2) |> set_severity(Warn))
 }
 ```
 
-3. Run `gleam run -m our_standards` from the package root. You get one line for each place that the rule finds.
+3. Run `gleam run -m our_standards` from the package root. You get a group for the rule, with one line for each place that it finds.
 
 ### A report of one rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -48,7 +49,7 @@ src/price.gleam:6:11: [Lint.NoNestedCase] case nested inside case, factor it int
 1 problem.
 ```
 
-Each line gives the file, the line, the column, the rule, its severity and what to do. The last line gives the count. The rule is a warning, so the command still exits with code 0. When the rule finds nothing, you see only the count:
+The first line names the rule, the count and the severity. Then each place has one line: the file, the line, the column, the rule and what to do. The last line gives the count. The rule is a warning, so the command still exits with code 0. When the rule finds nothing, you see only the count:
 
 ### A report with nothing to fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/clean.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -61,7 +62,7 @@ No problems.
 Read some of the places together. Ask one question: is the code better when we change it?
 
 1. **Yes, nearly always.** Keep the rule. Fix the places, then remove `set_severity(Warn)`. From then on, the rule fails the run.
-2. **Yes, but not here.** Keep the rule and leave those files out with `set_exclude`, or write a [exception with a reason](exceptions.md) for one line.
+2. **Yes, but not here.** Keep the rule and leave those files out with `set_exclude`, or write an [exception with a reason](exceptions.md) for one line.
 3. **Only in the bad cases.** Change the setting. For example, a higher `max_depth` reports only the deepest code.
 4. **No.** Remove the line. A rule that your team does not believe in makes people skip the report.
 
@@ -95,17 +96,17 @@ fn get_rule(problem: Problem) -> String {
 }
 ```
 
-`run_rules_on_file` reads the file, parses it, runs the rules that you give it, and applies the `nolint` comments of the file. The rules are all its settings: it reads no other file. An error is a `dream_errors.Error(QualityError)`, with `FileUnreadable`, `SourceUnparseable` or `PlaceOutsideFile` as its cause.
+`run_rules_on_file` reads the file, parses it, runs the rules that you give it, and applies the `nolint` comments of the file. The rules are all its settings: it does not read your standards module, and it reads no other file. It runs no rule that you do not give it, also not the four rules of the exceptions. Add them with `exceptions.get_exception_rules()` from `dream_quality/rules/exceptions` to check the comments too. An error is a `dream_errors.Error(QualityError)`, with `FileUnreadable`, `SourceUnparseable` or `PlaceOutsideFile` as its cause.
 
 ## Common pitfalls
 
 - **All rules on the first day.** Many reports with no decision behind them help nobody. Add one rule at a time.
-- **No rule at all.** A run with no rule stops with exit code 2. It checked nothing, so it must not look like a success. The [configuration guide](configuration.md#a-run-with-no-rule-) shows its output.
+- **No rule at all.** A run with no rule that checks the code stops with exit code 2. It checked nothing, so it must not look like a success. The [configuration guide](configuration.md#a-run-with-no-rule-) shows its output.
 - **Errors while you still decide.** A rule reports errors when you add it. Use `set_severity(Warn)` until your team agrees.
 - **No reason in the standards.** In a year, nobody remembers why the rule is on. Write it down with `set_why`, and link your own page with `set_link`.
 
 ## Where to go next
 
-- [All optional rules](../rules.md): what each one reports, with an example.
+- [All rules](../rules.md): what each one reports, with an example.
 - [Writing rules](writing-rules.md): check a standard that no rule on the list checks.
 - [Configuration and the command line](configuration.md): severities, files, CI and the output.

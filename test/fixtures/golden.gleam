@@ -43,7 +43,7 @@ pub const parse_and_continue =
   <> "Naming.NoModulePrefix, 1 error\n"
   <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name pool: remove it, or name the module after its subject\n"
   <> "\n"
-  <> "The run stopped with 1 diagnostic, so it is not complete. 2 problems."
+  <> "The run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 2 problems."
 
 /// The walk of fixtures/cli: the walked files in path order, with the
 /// grapheme column for the emoji clause.
@@ -51,6 +51,7 @@ pub const cli_walk =
   "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
   <> "\n"
   <> "Exceptions.Unused, 2 errors\n"
+  <> "  When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.\n"
   <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoErrorDiscard on line 2: remove it\n"
   <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoNestedCase on line 2: remove it\n"
   <> "\n"
@@ -72,15 +73,13 @@ pub const cli_walk =
   <> "Naming.NoModulePrefix, 1 error\n"
   <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name pool: remove it, or name the module after its subject\n"
   <> "\n"
-  <> "The run stopped with 1 diagnostic, so it is not complete. 10 problems."
+  <> "The run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 10 problems."
 
 /// The diagnostics sorted by path: the broken parse before the non-Gleam
 /// file, however the targets were given.
 pub const diagnostics_sorted =
   "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
-  <> "fixtures/cli/notes.txt: not a Gleam file\n"
-  <> "\n"
-  <> "The run stopped with 2 diagnostics, so it is not complete. No problems."
+  <> "fixtures/cli/notes.txt: not a Gleam file"
 
 /// The doubly-targeted locked directory: the walk from the parent and the
 /// walk of the target each report the unreadable directory.
@@ -88,7 +87,7 @@ pub const create_double_locked =
   "build/double-locked/sub/inner: could not read: Permission denied\n"
   <> "build/double-locked/sub/inner: could not read: Permission denied\n"
   <> "\n"
-  <> "The run stopped with 2 diagnostics, so it is not complete. No problems."
+  <> "The run stopped with 2 diagnostics, so it is not complete. In the part that it checked: no problems."
 
 /// The warning-only run with warn_fails off: the warning in the human form,
 /// exit 0. The package directory names the run.
@@ -124,6 +123,7 @@ pub const repo_walk =
   <> "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
   <> "\n"
   <> "Exceptions.Unused, 2 errors\n"
+  <> "  When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.\n"
   <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoErrorDiscard on line 2: remove it\n"
   <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoNestedCase on line 2: remove it\n"
   <> "\n"
@@ -147,47 +147,35 @@ pub const repo_walk =
   <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name pool: remove it, or name the module after its subject\n"
   <> "\n"
   <> "Exceptions: 2 in 2 files\n"
-  <> "The run stopped with 2 diagnostics, so it is not complete. 11 problems."
+  <> "The run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 11 problems."
 
 /// The no-argument run: only the configured paths are walked, and they are
 /// clean.
 pub const configured_run_clean = "No problems."
 
 /// The missing path as a read diagnostic.
-pub const missing_path =
-  "fixtures/cli/missing.gleam: no such file or folder\n"
-  <> "\n"
-  <> "The run stopped with 1 diagnostic, so it is not complete. No problems."
+pub const missing_path = "fixtures/cli/missing.gleam: no such file or folder"
 
 /// The unknown option, named.
 pub const unknown_option =
-  "unknown option: --nope\n"
-  <> "\n"
-  <> "The run stopped with 1 diagnostic, so it is not complete. No problems."
+  "unknown option: --nope. Add --help to see the options"
 
 /// The single-dash argument as an option error.
 pub const single_dash_option =
-  "unknown option: -x\n"
-  <> "\n"
-  <> "The run stopped with 1 diagnostic, so it is not complete. No problems."
+  "unknown option: -x. Add --help to see the options"
 
 /// The root target: the canonical form keeps the leading slash, and discovery
 /// finds no package at or above it.
-pub const root_target =
-  "/: no gleam.toml in this folder or in a folder above it\n"
-  <> "\n"
-  <> "The run stopped with 1 diagnostic, so it is not complete. No problems."
+pub const root_target = "/: no gleam.toml in this folder or in a folder above it"
 
 /// The explicit non-Gleam file target as a diagnostic.
-pub const non_gleam_file =
-  "fixtures/cli/notes.txt: not a Gleam file\n"
-  <> "\n"
-  <> "The run stopped with 1 diagnostic, so it is not complete. No problems."
+pub const non_gleam_file = "fixtures/cli/notes.txt: not a Gleam file"
 
-/// The two stale exceptions of the twin fixture, at the same spot: the
+/// The two unused exceptions of the twin fixture, at the same spot: the
 /// sort falls through to the rule.
-pub const twin_stale =
+pub const twin_unused =
   "Exceptions.Unused, 2 errors\n"
+  <> "  When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.\n"
   <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoErrorDiscard on line 2: remove it\n"
   <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoNestedCase on line 2: remove it\n"
   <> "\n"
@@ -209,16 +197,11 @@ pub const same_line_pair =
 /// The not-a-directory diagnostic: a plain file stands where a directory
 /// should be.
 pub const not_a_directory =
-  "build/notdir/gleam.toml: could not read: Not a directory\n"
-  <> "\n"
-  <> "The run stopped with 1 diagnostic, so it is not complete. No problems."
+  "build/notdir/gleam.toml: could not read: Not a directory"
 
 /// The locked target's manifest stat failure, for the locked directory name.
 pub fn create_locked_manifest(name: String) -> String {
-  "build/"
-  <> name
-  <> "/gleam.toml: could not read: Permission denied\n\n"
-  <> "The run stopped with 1 diagnostic, so it is not complete. No problems."
+  "build/" <> name <> "/gleam.toml: could not read: Permission denied"
 }
 
 /// The locked tree: the broken entries as diagnostics sorted by path, and
@@ -235,15 +218,13 @@ pub const create_locked_tree =
   <> "Lint.NoNestedCase, 1 error\n"
   <> "build/locked-tree/inner-tree/a.gleam:3:10: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
   <> "\n"
-  <> "The run stopped with 2 diagnostics, so it is not complete. 2 problems."
+  <> "The run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 2 problems."
 
 /// The stat failure inside the locked directory: the gen/ entry is treated
 /// as source, and its own stat fails.
 pub const pkgmix_stat_failure =
   "build/pkgmix/locked444/gen: could not read: Permission denied\n"
-  <> "build/pkgmix/locked444/gleam.toml: could not read: Permission denied\n"
-  <> "\n"
-  <> "The run stopped with 2 diagnostics, so it is not complete. No problems."
+  <> "build/pkgmix/locked444/gleam.toml: could not read: Permission denied"
 
 /// The symlink cycle: the file offends once, the cycle contributes nothing.
 pub const cycle_skipped =
@@ -259,6 +240,7 @@ pub const parent_walk =
   <> "fixtures/cli/../cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
   <> "\n"
   <> "Exceptions.Unused, 2 errors\n"
+  <> "  When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.\n"
   <> "fixtures/cli/../cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoErrorDiscard on line 2: remove it\n"
   <> "fixtures/cli/../cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoNestedCase on line 2: remove it\n"
   <> "\n"
@@ -282,13 +264,14 @@ pub const parent_walk =
   <> "fixtures/cli/../cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name pool: remove it, or name the module after its subject\n"
   <> "\n"
   <> "Exceptions: 1 in 1 file\n"
-  <> "The run stopped with 2 diagnostics, so it is not complete. 11 problems."
+  <> "The run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 11 problems."
 
 /// The followed stat failure of the expand target.
 pub const expand_target_follow = "could not read: "
 
 /// The usage line of the help text.
-pub const usage_line = "Usage: dream_quality [options] [paths...] [-- paths...]"
+pub const usage_line =
+  "Usage: gleam run -m MODULE -- [options] [paths...] [-- paths...]"
 
 /// The SARIF reporter in the usage.
 pub const help_sarif =

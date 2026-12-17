@@ -6,4 +6,4 @@ Test.Message, 1 error. Why: Short whys help a reader.
   code: pub fn get_one() -> Int {
 The run stopped, so it is not complete:
 - build/test-cli-rep-agent-stopped/src/b.gleam:1:16: could not parse: unexpected token "{"
-Result: 2 problems, exit code 2.
+Result: 2 problems in the part that it checked, exit code 2.

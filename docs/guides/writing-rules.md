@@ -240,7 +240,7 @@ The path of an example decides its module name and its kind, as for a file of th
 
 ## Add your rules to your standards
 
-Give your rules to your standards with `add_rule`, in a module of your own, and run it with `gleam run -m`. The [configuration guide](configuration.md#write-the-standards-of-your-package) shows the whole module. Your rules get the same severities, include and exclude patterns, `nolint` comments, `explain`, reporters, JSON form and exit codes as the optional rules.
+Give your rules to your standards with `add_rule`, in a module of your own, and run it with `gleam run -m`. The [configuration guide](configuration.md#write-the-standards-of-your-package) shows the whole module. Your rules get the same severities, include and exclude patterns, `nolint` comments, `explain`, reporters, SARIF and exit codes as the optional rules.
 
 ## How a rule works
 
@@ -281,7 +281,8 @@ With no `AllFiles` rule on, the command reads only the files that it reports on.
 
 ## Common pitfalls
 
-- **A bad name stops the run.** The name must have the form `Department.Name`: two parts or more, split by dots, each made of letters, digits and `_`. A `nolint` comment must be able to name the rule. The name `nolint` is reserved, in any case, because the tool reports the problems of `nolint` comments under it. A name that breaks these rules stops the run with exit code 2.
+- **A bad name stops the run.** The name must have the form `Department.Name`: two parts or more, split by dots, each made of letters, digits and `_`. A `nolint` comment must be able to name the rule. A name that breaks these rules stops the run with exit code 2.
+- **`run_rules_on_file` and your standards.** It runs only the rules that you give it, with their settings. It does not read your standards module, and it does not add the four rules of the exceptions. The command line reads your standards.
 - **A check that expects one file.** A check gets a list, also for `EachFile`. Read the list with `get_files`.
 - **A forgotten `set_allowed_scopes`.** Without it, a team can run an `AllFiles` rule with `EachFile`. The check then sees one file at a time and gives wrong answers.
 - **A setting that the rule never set.** The check gets the default, and `explain` does not show the setting. Call `set_int` in the function that makes the rule.
@@ -294,4 +295,4 @@ With no `AllFiles` rule on, the command reads only the files that it reports on.
 
 - [Configuration and the command line](configuration.md): add your rules to the standards of your package and run them in CI.
 - [Exceptions](exceptions.md): turn off your rule on one line, with a reason.
-- [All optional rules](../rules.md): more examples of real checks.
+- [All rules](../rules.md): more examples of real checks.

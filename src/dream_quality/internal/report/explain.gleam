@@ -66,7 +66,11 @@ pub fn format_unknown_rule(name: String, rules: List(Rule)) -> String {
       <> ". The standards have "
       <> dream_quality.get_name(rule)
       <> ", and a rule name tells capitals apart"
-    Error(Nil) -> "unknown rule: " <> name
+    Error(Nil) ->
+      "unknown rule: "
+      <> name
+      <> ". The rules of the standards are "
+      <> string.join(list.map(rules, dream_quality.get_name), ", ")
   }
 }
 

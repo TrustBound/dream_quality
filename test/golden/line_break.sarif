@@ -10,6 +10,90 @@
           "informationUri": "https://github.com/TrustBound/dream_quality",
           "rules": [
             {
+              "id": "Exceptions.NoReason",
+              "shortDescription": {
+                "text": "A nolint comment gives its reason after --."
+              },
+              "fullDescription": {
+                "text": "A reviewer can only check an exception that says why the rule does not hold here."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Exceptions.UnknownRule",
+              "shortDescription": {
+                "text": "A nolint comment names a rule of the run."
+              },
+              "fullDescription": {
+                "text": "A comment with a misspelled rule name covers nothing, and the problem that it was meant for stays."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Exceptions.Repeated",
+              "shortDescription": {
+                "text": "A nolint comment does not repeat another for the same rule and line."
+              },
+              "fullDescription": {
+                "text": "Two reasons for one exception leave a reviewer to guess which one is true."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Exceptions.Unused",
+              "shortDescription": {
+                "text": "A nolint comment covers a problem of its rule."
+              },
+              "fullDescription": {
+                "text": "When the code changes and the problem goes away, a comment that stays would hide the next problem on that line."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "scope": "each_file",
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
               "id": "Test.Message",
               "shortDescription": {
                 "text": "Reports line 1 with the given message."
@@ -26,46 +110,6 @@
                 "files": 1,
                 "microseconds": 0
               }
-            },
-            {
-              "id": "Exceptions.NoReason",
-              "shortDescription": {
-                "text": "A nolint comment gives its reason after --."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error"
-              }
-            },
-            {
-              "id": "Exceptions.UnknownRule",
-              "shortDescription": {
-                "text": "A nolint comment names a rule of the run."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error"
-              }
-            },
-            {
-              "id": "Exceptions.Repeated",
-              "shortDescription": {
-                "text": "A nolint comment does not repeat another for the same rule and line."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error"
-              }
-            },
-            {
-              "id": "Exceptions.Unused",
-              "shortDescription": {
-                "text": "A nolint comment covers a problem of its rule."
-              },
-              "defaultConfiguration": {
-                "enabled": true,
-                "level": "error"
-              }
             }
           ]
         }
@@ -81,7 +125,7 @@
       "results": [
         {
           "ruleId": "Test.Message",
-          "ruleIndex": 0,
+          "ruleIndex": 4,
           "level": "error",
           "message": {
             "text": "first\nsecond"
