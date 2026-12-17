@@ -27,8 +27,9 @@ import glance.{
   type Module, type Span, type TypeAlias, Span, UnexpectedEndOfInput,
   UnexpectedToken,
 }
+import gleam/bit_array
 import gleam/dict.{type Dict, get}
-import gleam/int.{add, max, to_string}
+import gleam/int.{add, bitwise_and, max, to_string}
 import gleam/list.{
   any, append, drop, filter, filter_map, flat_map, flatten, fold, group,
   partition, reverse, sort, take, try_map, unique,
@@ -640,6 +641,25 @@ pub type QualityError {
     path: String,
     /// The name of the rule.
     rule: String,
+    /// The place that the rule reported.
+    place: ReportedPlace,
+  )
+}
+
+/// The place of a finding that is not in its file.
+pub type ReportedPlace {
+  /// Bytes past the end of the file, an end before the start, or a start
+  /// or an end inside a UTF-8 character.
+  ReportedBytes(
+    /// The first byte.
+    start: Int,
+    /// The byte after the last.
+    end: Int,
+  )
+  /// A line that the file does not have.
+  ReportedLine(
+    /// The line, counted from 1.
+    line: Int,
   )
 }
 
@@ -3729,8 +3749,16 @@ pub fn quality_error_to_dream_error(
   case error {
     FileUnreadable(path:, ..) -> Unavailable("could not read " <> path, error)
     SourceUnparseable(path:, ..) -> Failed("could not parse " <> path, error)
-    PlaceOutsideFile(path:, rule:) ->
-      Failed(rule <> " reported a place outside " <> path, error)
+    PlaceOutsideFile(path:, rule:, place:) ->
+      Failed(
+        rule
+          <> " reported "
+          <> describe_reported_place(place)
+          <> " of "
+          <> path
+          <> ", which is not a place in the file",
+        error,
+      )
   }
 }
 
@@ -4654,9 +4682,13 @@ fn create_problem(
   let #(path, source) = file
   case get_place_span(finding.place, source) {
     Ok(span) -> Ok(locate_problem(found, path:, span:, lines:))
-    Error(Nil) ->
+    Error(place) ->
       Error(
-        quality_error_to_dream_error(PlaceOutsideFile(path:, rule: rule.name)),
+        quality_error_to_dream_error(PlaceOutsideFile(
+          path:,
+          rule: rule.name,
+          place:,
+        )),
       )
   }
 }
@@ -4696,24 +4728,49 @@ fn locate_problem(
 
 /// The bytes of a place, when the place is in the source. The whole file
 /// starts at its first byte.
-fn get_place_span(place: Place, source: String) -> Result(Span, Nil) {
+fn get_place_span(place: Place, source: String) -> Result(Span, ReportedPlace) {
   case place {
     AtFile -> Ok(Span(start: 0, end: 0))
-    AtSpan(span) -> check_span(span, byte.get_utf8_byte_count(source))
+    AtSpan(span) -> check_span(span, source)
     AtLine(line) ->
       get_line_span(lines: split(source, "\n"), line: line, start: 0)
+      |> replace_error(ReportedLine(line))
   }
 }
 
-fn check_span(span: Span, size: Int) -> Result(Span, Nil) {
-  case is_in_source(span, size) {
+/// A span is a place in the source when it is in order, ends inside the
+/// source, and starts and ends at the first byte of a UTF-8 character.
+fn check_span(span: Span, source: String) -> Result(Span, ReportedPlace) {
+  let bits = bit_array.from_string(source)
+  case is_in_source(span, bits) {
     True -> Ok(span)
-    False -> Error(Nil)
+    False -> Error(ReportedBytes(start: span.start, end: span.end))
   }
 }
 
-fn is_in_source(span: Span, size: Int) -> Bool {
-  is_ordered_span(span) && span.end <= size
+fn is_in_source(span: Span, bits: BitArray) -> Bool {
+  is_ordered_span(span)
+  && span.end <= bit_array.byte_size(bits)
+  && is_character_start(bits, span.start)
+  && is_character_start(bits, span.end)
+}
+
+/// Whether the byte `at` starts a UTF-8 character, or is the end of the
+/// source. A byte of the form 10xxxxxx continues a character.
+fn is_character_start(bits: BitArray, at: Int) -> Bool {
+  case bits {
+    <<_:bytes-size(at), first:int, _:bits>> ->
+      bitwise_and(first, 0b1100_0000) != 0b1000_0000
+    _ -> at == bit_array.byte_size(bits)
+  }
+}
+
+fn describe_reported_place(place: ReportedPlace) -> String {
+  case place {
+    ReportedBytes(start:, end:) ->
+      "the bytes " <> to_string(start) <> " to " <> to_string(end)
+    ReportedLine(line:) -> "the line " <> to_string(line)
+  }
 }
 
 fn is_ordered_span(span: Span) -> Bool {

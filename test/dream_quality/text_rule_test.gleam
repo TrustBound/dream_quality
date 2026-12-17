@@ -4,7 +4,7 @@
 
 import dream_quality.{
   AllFiles, BadExampleNotReported, GoodExampleReported, InvalidTextPath,
-  PlaceOutsideFile, SourceFile, create_example, create_int_setting,
+  PlaceOutsideFile, ReportedLine, SourceFile, create_example, create_int_setting,
   get_setting_description, get_setting_values, get_text_paths,
   run_rules_on_sources, set_examples, set_exclude, set_input, set_int,
   set_severity, set_texts, validate_rules,
@@ -141,7 +141,11 @@ pub fn tests() -> TestSuite {
         |> map(get_error_cause)
         |> should
         |> be_equal([
-          Some(PlaceOutsideFile(path: "gleam.toml", rule: "Test.Outside")),
+          Some(PlaceOutsideFile(
+            path: "gleam.toml",
+            rule: "Test.Outside",
+            place: ReportedLine(99),
+          )),
         ])
         |> or_fail_with("Expected the place to be outside the text")
       }),

@@ -402,3 +402,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `create_text_span_finding` reports bytes of a text file, so the report
   shows the column. `Erlang.NoAnonymousFun` reports at the column of
   `fun`, and says when the function has a name.
+- `PlaceOutsideFile` has the field `place`, a `ReportedPlace`: the bytes
+  or the line that the rule reported. A span that starts or ends inside
+  a UTF-8 character is such a place, and no longer stops the run.
