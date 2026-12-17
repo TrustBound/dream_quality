@@ -24,7 +24,9 @@
 //// }
 //// ```
 
-import dream_quality.{type Exception, type Problem, type Rule}
+import dream_quality.{
+  type Exception, type Problem, type Rule, type SettingChange,
+}
 import dream_quality/severity
 import gleam/int
 import gleam/list
@@ -71,10 +73,25 @@ pub type RuleResult {
   )
 }
 
+/// A rule of a rule package that the standards changed, with what changed.
+pub type RuleChange {
+  /// One changed rule.
+  RuleChange(
+    /// The name of the rule.
+    rule: String,
+    /// The name of the rule package that gave the rule.
+    package: String,
+    /// The parts that are not the same as in the package, in the order of
+    /// `dream_quality.get_setting_changes`.
+    changes: List(SettingChange),
+  )
+}
+
 /// The result of one run.
 pub opaque type RunResult {
   RunResult(
     rules: List(RuleResult),
+    rule_changes: List(RuleChange),
     off_rules: List(String),
     rules_not_run: List(String),
     problems: List(Problem),
@@ -134,6 +151,7 @@ pub fn create_run_result(
 ) -> RunResult {
   RunResult(
     rules: rules,
+    rule_changes: [],
     off_rules: [],
     rules_not_run: [],
     problems: list.sort(problems, compare_problems),
@@ -1788,4 +1806,98 @@ pub fn is_checked(run: RunResult) -> Bool {
 
 fn has_files(ran: RuleResult) -> Bool {
   ran.files > 0
+}
+
+/// Sets the rules of rule packages that the standards changed.
+///
+/// Returns the result with these changes. The command sets them from the
+/// rule packages of the standards. A rule that only became `Off` is not a
+/// change here, because the result lists it with the rules that are off.
+///
+/// ### Describe what a team changed <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_changes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{ValueChange}
+/// import dream_quality/result.{
+///   type RuleChange, type RunResult, RuleChange, create_run_result,
+///   get_rule_changes, set_rule_changes,
+/// }
+/// import gleam/int
+/// import gleam/list
+///
+/// /// A run in which the team made a rule of a package a warning.
+/// pub fn create_changed_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_rule_changes([
+///     RuleChange(rule: "Lint.NoNestedCase", package: "shop_standards", changes: [
+///       ValueChange(part: "severity", before: "error", after: "warn"),
+///     ]),
+///   ])
+/// }
+///
+/// /// One line for each changed rule: "Lint.NoNestedCase of shop_standards,
+/// /// 1 change".
+/// pub fn describe_changes(run: RunResult) -> List(String) {
+///   list.map(get_rule_changes(run), describe_change)
+/// }
+///
+/// fn describe_change(change: RuleChange) -> String {
+///   change.rule
+///   <> " of "
+///   <> change.package
+///   <> ", "
+///   <> int.to_string(list.length(change.changes))
+///   <> " change"
+/// }
+/// ```
+pub fn set_rule_changes(
+  run: RunResult,
+  changes: List(RuleChange),
+) -> RunResult {
+  RunResult(..run, rule_changes: changes)
+}
+
+/// Gets the rules of rule packages that the standards changed.
+///
+/// Returns the changes in the order of the rules, or `[]` when the team
+/// changed no rule of a package.
+///
+/// ### Describe what a team changed <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_changes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{ValueChange}
+/// import dream_quality/result.{
+///   type RuleChange, type RunResult, RuleChange, create_run_result,
+///   get_rule_changes, set_rule_changes,
+/// }
+/// import gleam/int
+/// import gleam/list
+///
+/// /// A run in which the team made a rule of a package a warning.
+/// pub fn create_changed_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_rule_changes([
+///     RuleChange(rule: "Lint.NoNestedCase", package: "shop_standards", changes: [
+///       ValueChange(part: "severity", before: "error", after: "warn"),
+///     ]),
+///   ])
+/// }
+///
+/// /// One line for each changed rule: "Lint.NoNestedCase of shop_standards,
+/// /// 1 change".
+/// pub fn describe_changes(run: RunResult) -> List(String) {
+///   list.map(get_rule_changes(run), describe_change)
+/// }
+///
+/// fn describe_change(change: RuleChange) -> String {
+///   change.rule
+///   <> " of "
+///   <> change.package
+///   <> ", "
+///   <> int.to_string(list.length(change.changes))
+///   <> " change"
+/// }
+/// ```
+pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
+  run.rule_changes
 }

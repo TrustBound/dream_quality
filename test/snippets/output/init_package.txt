@@ -1,0 +1,8 @@
+Wrote dev/our_standards.gleam.
+
+All rules of shop_standards are on. Next:
+1. Run the checks: gleam run -m our_standards
+2. Change a rule with set_rule, and give it your form of the rule. Import set_rule from dream_quality/standards, set_severity from dream_quality, and Warn from dream_quality/severity:
+   |> set_rule(shop_standards.no_nested_case() |> set_severity(Warn))
+3. Turn a rule off in the same way, with Off in place of Warn.
+Each run shows what you changed.

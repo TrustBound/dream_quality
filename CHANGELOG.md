@@ -129,3 +129,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   neither unknown nor unused.
 - `QualityError`, with `FileUnreadable`, `SourceUnparseable` and
   `PlaceOutsideFile`, mapped to `dream_errors.Error` by `quality_error_to_dream_error`.
+- Rule packages: `create_package(name:, rules:)` makes a `RulePackage`,
+  and `add_package` adds all its rules to the standards. A team changes a
+  rule of a package with `set_rule`, or turns it off. Nothing is locked.
+  Each run shows what the team changed on the `Changed:` line, such as
+  `Changed: Lint.NoNestedCase (severity: error -> warn)`, in the terminal
+  and agent output, and as `ruleChanges` in the SARIF run.
+  `get_setting_changes(rule, from:)` gives each changed part, and
+  `result.get_rule_changes` gives the changes of a run.
+- An `include` or `exclude` pattern of a rule package that matches no file
+  gives no diagnostic. A pattern that the team wrote still does, and so
+  only for a rule that is on.
+- The check `OnTexts(paths:, find:)`: a rule reads files that are not
+  Gleam, such as `gleam.toml`, as a `TextFile` with `get_text_path` and
+  `get_text`, and reports a line with `create_text_finding`. A missing
+  file stops the run with exit code 2. `get_text_paths` gives the paths of
+  a rule.
+- `TextsSetting`, with `create_texts_setting`, `set_texts` and
+  `get_texts`: a setting that is a list of texts.
+- `Imports.DependencyLevels` (`dependency_levels(from_lowest:)`) and
+  `Imports.ForbiddenDevelopmentDependencies`
+  (`forbidden_development_dependencies(for_packages:)`), in
+  `dream_quality/rules/imports`. They read `gleam.toml`. The levels and
+  lists come from the team.
+- `set_root` and `get_root`: the standards of a project of their own check
+  a package in another folder. Each path of the run is from that root.
+- `gleam run -m dream_quality -- init` writes the first
+  `dev/our_standards.gleam` of a package: blank, with all rules of a rule
+  package (`--package=NAME`), or for the package in another folder
+  (`--root=FOLDER`). It never changes a file, and the file that it writes
+  is formatted and runs at once.

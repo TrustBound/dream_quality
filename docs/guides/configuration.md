@@ -20,7 +20,7 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 
 ## Write the standards of your package
 
-1. Make a module in `dev/`, such as `dev/our_standards.gleam`. You can start from this blank file. It runs no rule yet, so it stops with exit code 2 and says how to add one.
+1. Make a module in `dev/`, such as `dev/our_standards.gleam`. You can start from this blank file, or let `gleam run -m dream_quality -- init` write it, as [the start guide](getting-started.md) shows. It runs no rule yet, so it stops with exit code 2 and says how to add one.
 
 ### Start your standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/blank_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 

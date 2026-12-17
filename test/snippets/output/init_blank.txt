@@ -1,0 +1,7 @@
+Wrote dev/our_standards.gleam.
+
+No rule is on yet. Next:
+1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html
+2. Add each one to the file with add_rule. The guide shows how: https://hexdocs.pm/dream_quality/choosing-rules.html
+3. Run the checks: gleam run -m our_standards
+Until you add a rule, the run says that no rule is on, and stops with exit code 2.

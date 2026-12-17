@@ -751,7 +751,6 @@ pub fn tests() -> TestSuite {
 fn list_invalid_path_tests() {
   [
     "",
-    "cart.txt",
     "/src/cart.gleam",
     "src/../cart.gleam",
     "./src/cart.gleam",
@@ -777,7 +776,7 @@ fn create_invalid_path_test(path: String) {
     |> be_equal(Error(
       "The rule did not run: the path \""
       <> path
-      <> "\" is not the path of a Gleam module: give a relative path that ends in .gleam, such as src/shop/cart.gleam",
+      <> "\" is not a path in a package: give a relative path with no empty, . or .. part, such as src/shop/cart.gleam or gleam.toml",
     ))
     |> or_fail_with("Expected the path to be refused")
   })

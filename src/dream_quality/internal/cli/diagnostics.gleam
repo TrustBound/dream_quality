@@ -6,8 +6,8 @@ import dream_errors.{type Error as DreamError, cause, message}
 import dream_quality.{
   type QualityError, type RuleProblem, BadExampleNotReported, DuplicateRule,
   ExampleUnparseable, FileUnreadable, GoodExampleReported, InvalidLink,
-  InvalidRuleName, NoRuleToSet, PlaceOutsideFile, ScopeNotAllowed,
-  SettingBelowMinimum, SourceUnparseable,
+  InvalidRuleName, InvalidTextPath, NoRuleToSet, NoTextPath, PlaceOutsideFile,
+  ScopeNotAllowed, SettingBelowMinimum, SourceUnparseable,
 }
 import dream_quality/internal/cli/files
 import dream_quality/internal/discovery
@@ -43,6 +43,14 @@ pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
       "the rule name \""
       <> name
       <> "\" must have the form Department.Name, with only letters, digits and underscores in each part"
+    NoTextPath(rule:) ->
+      rule
+      <> ": the check OnTexts names no path, so the rule reads nothing: name a file, such as gleam.toml"
+    InvalidTextPath(rule:, path:) ->
+      rule
+      <> ": the path \""
+      <> path
+      <> "\" of OnTexts is not the path of a text file in the package: give a path relative to the root of the package, with no empty, . or .. part, such as gleam.toml. A check of modules reads a Gleam module"
     InvalidLink(rule:, link:) ->
       rule
       <> ": the link \""
