@@ -1,8 +1,8 @@
 //// Builds samples from inline Gleam source for the tests.
 ////
-//// The source lives in the test file. A matcher saves it under
-//// `build/test-snapshots` and runs the rules on it through the public
-//// API, with the sample's path as the path of the module.
+//// The source lives in the test file. A matcher runs the rules on it in
+//// memory through the public API, with the sample's path as the path of
+//// the module.
 
 import dream_quality.{type ModuleKind, type Problem, Dev, Source, Test}
 import gleam/list

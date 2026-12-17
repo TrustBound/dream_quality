@@ -19,7 +19,7 @@ The first rule reports a public function whose name is longer than `max_length` 
 
 1. Put this module in your package, for example as `dev/team/long_function_name.gleam`.
 
-### A rule of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/custom_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A rule of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/team/long_function_name.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{
@@ -85,7 +85,7 @@ fn create_long_name_finding(
 }
 ```
 
-2. Run it on one file with `run_rules_on_file(path, [long_function_name(max_length: 30)])`. The result holds one `Team.LongFunctionName` warning for each public function with a name of more than 30 characters.
+2. Test it on sample code with the test kit, as [the testing rules guide](testing-rules.md) shows. The rule gives one `Team.LongFunctionName` warning for each public function with a name of more than `max_length` characters.
 3. Change the number at the call. The check reads the same value back with `get_int`, so the rule needs no other change.
 
 ## Write a rule that sees all files
@@ -152,7 +152,7 @@ fn create_untested_finding(module: File) -> Finding {
 ```
 
 2. Note the two scope calls. `set_scope(AllFiles)` gives the check every file in one call. `set_allowed_scopes([AllFiles])` stops a team that sets the scope back to `EachFile`: such a run stops with exit code 2.
-3. Run it from the command line, as the next sections show. A rule with the scope `AllFiles` needs the whole package, so `run_rules_on_file` gives it only the one file.
+3. Test it with a sample of two files, as [the testing rules guide](testing-rules.md#test-a-rule-that-compares-files) shows, and run it from the command line. A rule with the scope `AllFiles` needs the whole package, so `run_rules_on_file` gives it only the one file.
 
 ## Give a rule examples, a why and a link
 
@@ -279,6 +279,8 @@ With no `AllFiles` rule on, the command reads only the files that it reports on.
 
 `run_rules_on_package(files, rules)` is the same run in the library. It returns a `PackageOutcome`: the `FileOutcome` of each file, and a `RuleRun` for each rule that is on, with the files that its check looked at and the time that it took. Each file is a `CheckedFile`, which reports problems and can name rules that it skips, or a `ContextFile`, which `AllFiles` rules see and which reports nothing. A file that cannot be read or parsed gives an error in its `FileOutcome`. `run_rules_on_file` gives every check only the one file.
 
+`run_rules_on_sources(files, rules)` is the same run on code in memory, with a `SourceFile` for each file. The test kit of [the testing rules guide](testing-rules.md) runs on it.
+
 ## Common pitfalls
 
 - **A bad name stops the run.** The name must have the form `Department.Name`: two parts or more, split by dots, each made of letters, digits and `_`. A `nolint` comment must be able to name the rule. A name that breaks these rules stops the run with exit code 2.
@@ -293,6 +295,7 @@ With no `AllFiles` rule on, the command reads only the files that it reports on.
 
 ## Where to go next
 
+- [Testing rules](testing-rules.md): test your rules on sample code.
 - [Configuration and the command line](configuration.md): add your rules to the standards of your package and run them in CI.
 - [Exceptions](exceptions.md): turn off your rule on one line, with a reason.
 - [All rules](../rules.md): more examples of real checks.

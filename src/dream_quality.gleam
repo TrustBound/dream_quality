@@ -1786,7 +1786,7 @@ pub fn get_source(file: File) -> String {
 /// Returns the glance module: its imports, types, constants and functions,
 /// each with its span. Give a span to `create_finding`.
 ///
-/// ### Read the syntax tree <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/custom_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the syntax tree <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/team/long_function_name.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2523,7 +2523,82 @@ pub fn run_rules_on_package(
   files: List(PackageFile),
   rules: List(Rule),
 ) -> PackageOutcome {
-  let loaded = list.map(files, load_package_file)
+  run_loaded_files(files, list.map(files, load_package_file), rules)
+}
+
+/// One file of code in memory for `run_rules_on_sources`: its path, its
+/// text, and the rules that do not report in it.
+pub type SourceFile {
+  /// One file.
+  SourceFile(
+    /// The path that the module and its problems carry. It decides the
+    /// module name and the kind, as for a file of a package.
+    path: String,
+    /// The text of the file.
+    source: String,
+    /// The rules that do not report in this file.
+    skipped_rules: List(Rule),
+  )
+}
+
+/// Parses each file of code in memory, then runs the rules over them, the
+/// same way as `run_rules_on_package`.
+///
+/// Returns one `FileOutcome` for each file, in the order of the files,
+/// named by its path. Each file reports problems, so a rule with the scope
+/// `AllFiles` sees every file. The errors are the errors of
+/// `run_rules_on_package`, except `FileUnreadable`, because nothing is read.
+/// The test kit in `dream_quality/sample` runs on it, and so can an editor
+/// that checks text that is not saved.
+///
+/// ### Lint code in memory <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/lint_sources.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type FileOutcome, SourceFile, run_rules_on_sources}
+/// import dream_quality/rules/code.{no_nested_case}
+///
+/// /// Lints a module that is not saved to a file.
+/// pub fn lint_unsaved(text: String) -> List(FileOutcome) {
+///   run_rules_on_sources(
+///     [SourceFile(path: "src/shop/cart.gleam", source: text, skipped_rules: [])],
+///     [no_nested_case(max_depth: 1)],
+///   )
+/// }
+/// ```
+pub fn run_rules_on_sources(
+  files: List(SourceFile),
+  rules: List(Rule),
+) -> List(FileOutcome) {
+  let outcome =
+    run_loaded_files(
+      list.map(files, source_to_package_file),
+      list.map(files, parse_source_file),
+      rules,
+    )
+  outcome.files
+}
+
+fn source_to_package_file(file: SourceFile) -> PackageFile {
+  CheckedFile(
+    read_path: file.path,
+    report_path: file.path,
+    skipped_rules: file.skipped_rules,
+  )
+}
+
+fn parse_source_file(
+  file: SourceFile,
+) -> Result(ModuleSnapshot, DreamError(QualityError)) {
+  use ast <- result.try(parse_file(file.path, file.source))
+  Ok(create_snapshot(path: file.path, source: file.source, ast: ast))
+}
+
+/// Runs the rules over files that are read and parsed, or that failed.
+fn run_loaded_files(
+  files files: List(PackageFile),
+  loaded loaded: List(Result(ModuleSnapshot, DreamError(QualityError))),
+  rules rules: List(Rule),
+) -> PackageOutcome {
   let all = case list.all(loaded, result.is_ok) {
     True -> list.map(result.values(loaded), File)
     False -> []

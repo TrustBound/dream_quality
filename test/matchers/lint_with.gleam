@@ -1,13 +1,12 @@
 //// A matcher step: runs the rules on a sample through the public API and
 //// gives the problems, with the `nolint` comments of the sample applied.
 
-import dream_quality.{type Problem, type Rule, run_rules_on_file_at}
+import dream_quality.{
+  type FileOutcome, type Problem, type Rule, SourceFile, run_rules_on_sources,
+}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
-import fixtures/packages.{create_directory_if_missing, save_file}
 import fixtures/snapshots.{type Sample}
-import gleam/int
-
-const scratch_folder = "build/test-snapshots"
+import gleam/list
 
 pub fn lint_with(
   result: MatchResult(Sample),
@@ -19,15 +18,14 @@ pub fn lint_with(
   }
 }
 
-/// Saves the sample in a file of its own and runs the rules on it.
+/// Runs the rules on the sample in memory, at the path of the sample.
 pub fn run_rules_on_sample(sample: Sample, rules: List(Rule)) -> List(Problem) {
-  create_directory_if_missing(scratch_folder)
-  let file =
-    scratch_folder <> "/" <> int.to_string(get_unique_integer()) <> ".gleam"
-  save_file(file, sample.source)
-  let assert Ok(report) = run_rules_on_file_at(file, sample.path, rules)
-  report.problems
+  [SourceFile(path: sample.path, source: sample.source, skipped_rules: [])]
+  |> run_rules_on_sources(rules)
+  |> list.flat_map(get_outcome_problems)
 }
 
-@external(erlang, "erlang", "unique_integer")
-fn get_unique_integer() -> Int
+fn get_outcome_problems(outcome: FileOutcome) -> List(Problem) {
+  let assert Ok(report) = outcome.report
+  report.problems
+}
