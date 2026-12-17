@@ -129,7 +129,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AGENTS.md` with their markers, and the lines `set_document` and
   `set_agent_document`; it does not change an `AGENTS.md` that is there.
   `result.get_document_states` says what the run
-  wrote, and the terminal and agent reporters say it.
+  wrote, and the terminal and agent reporters say it: "was written" for a
+  file that was not there (`DocumentCreated`), and "was updated" for a
+  file whose text changed. The command in the section quotes a folder
+  that has a character a shell reads, such as `cd 'two dir' && ...`.
 - `get_examples` reads the examples of a rule. `Example` is now a record
   with `path`, `bad` and `good`.
 - The engine: the opaque `Rule`, made by `create_rule(name:, description:,

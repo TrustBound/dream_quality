@@ -93,6 +93,9 @@ pub type RuleChange {
 pub type DocumentState {
   /// The run wrote the file, because the rules changed its text.
   DocumentWritten(path: String)
+  /// The run made the file, because it was not there. It can be outside
+  /// the package, such as `../AGENTS.md`.
+  DocumentCreated(path: String)
   /// The file already had the text of the rules, so the run did not
   /// touch it.
   DocumentUpToDate(path: String)
@@ -2015,8 +2018,8 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 ///
 /// ```gleam
 /// import dream_quality/result.{
-///   type DocumentState, type RunResult, DocumentConflicted, DocumentKept,
-///   DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
+///   type DocumentState, type RunResult, DocumentConflicted, DocumentCreated,
+///   DocumentKept, DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
 ///   DocumentUnread, DocumentUpToDate, DocumentWritten, create_run_result,
 ///   get_document_states, set_document_states,
 /// }
@@ -2039,6 +2042,7 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 /// fn describe_document(state: DocumentState) -> String {
 ///   case state {
 ///     DocumentWritten(path:) -> path <> " was updated"
+///     DocumentCreated(path:) -> path <> " was written"
 ///     DocumentUpToDate(path:) -> path <> " is up to date"
 ///     DocumentKept(path:) -> path <> " was not changed"
 ///     DocumentOutOfDate(path:) -> path <> " is out of date"
@@ -2066,8 +2070,8 @@ pub fn set_document_states(
 ///
 /// ```gleam
 /// import dream_quality/result.{
-///   type DocumentState, type RunResult, DocumentConflicted, DocumentKept,
-///   DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
+///   type DocumentState, type RunResult, DocumentConflicted, DocumentCreated,
+///   DocumentKept, DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
 ///   DocumentUnread, DocumentUpToDate, DocumentWritten, create_run_result,
 ///   get_document_states, set_document_states,
 /// }
@@ -2090,6 +2094,7 @@ pub fn set_document_states(
 /// fn describe_document(state: DocumentState) -> String {
 ///   case state {
 ///     DocumentWritten(path:) -> path <> " was updated"
+///     DocumentCreated(path:) -> path <> " was written"
 ///     DocumentUpToDate(path:) -> path <> " is up to date"
 ///     DocumentKept(path:) -> path <> " was not changed"
 ///     DocumentOutOfDate(path:) -> path <> " is out of date"

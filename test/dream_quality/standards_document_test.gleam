@@ -15,7 +15,8 @@ import fixtures/init_folders.{
   read_output, read_text, set_read_only, set_windows_line_ends,
 }
 import fixtures/packages.{create_package_with, save_file}
-import gleam/string.{repeat, split_once}
+import gleam/list.{filter}
+import gleam/string.{repeat, split, split_once, starts_with}
 import simplifile.{is_file}
 import snippets/rules/documented_standards.{get_documented_standards}
 
@@ -228,9 +229,11 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "Off: Lint.NoPanic\nNo problems. STANDARDS.md was updated. AGENTS.md was updated.",
+          "Off: Lint.NoPanic\nNo problems. STANDARDS.md was updated. AGENTS.md was written.",
         )
-        |> or_fail_with("Expected the changed file to be written")
+        |> or_fail_with(
+          "Expected the changed file to be updated, and the new file to be written",
+        )
       }),
       it(
         "writes a group of one rule, an empty setting, and no list of rules that are off",
@@ -660,6 +663,59 @@ pub fn tests() -> TestSuite {
         },
       ),
 
+      it(
+        "quotes a folder with a space or a quote in the command, so that a shell runs it as it is",
+        fn() {
+          // Arrange
+          let repository =
+            create_package_with("agents-quoted", [
+              #("two dir/gleam.toml", "name = \"two\"\n"),
+              #(
+                "two dir/src/two.gleam",
+                "pub fn get_total() -> Int {\n  1\n}\n",
+              ),
+              #("it's/gleam.toml", "name = \"its\"\n"),
+              #("it's/src/its.gleam", "pub fn get_count() -> Int {\n  2\n}\n"),
+              #(
+                "AGENTS.md",
+                "<!-- dream_quality:agents:start two -->\n<!-- dream_quality:agents:end two -->\n<!-- dream_quality:agents:start its -->\n<!-- dream_quality:agents:end its -->\n",
+              ),
+            ])
+
+          // Act
+          let _ =
+            run_in_vm(
+              arguments: [],
+              standards: AgentStandards(
+                root: repository <> "/two dir",
+                path: "../AGENTS.md",
+                moment: AtEachCommit,
+              ),
+            )
+          let _ =
+            run_in_vm(
+              arguments: [],
+              standards: AgentStandards(
+                root: repository <> "/it's",
+                path: "../AGENTS.md",
+                moment: AtEachCommit,
+              ),
+            )
+          let commands =
+            read_text(repository <> "/AGENTS.md")
+            |> split("\n")
+            |> filter(starts_with(_, "Follow these rules"))
+
+          // Assert
+          commands
+          |> should
+          |> be_equal([
+            "Follow these rules in each change to the package `two`. `cd 'two dir' && gleam run -m our_standards` checks the first list.",
+            "Follow these rules in each change to the package `its`. `cd 'it'\\''s' && gleam run -m our_standards` checks the first list.",
+          ])
+          |> or_fail_with("Expected each folder in single quotes")
+        },
+      ),
       it(
         "changes only the section of its package in a file that two packages share, byte for byte",
         fn() {

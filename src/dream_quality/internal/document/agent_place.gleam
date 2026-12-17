@@ -3,9 +3,9 @@
 //// of the file. The file can be outside the package, such as `../AGENTS.md`
 //// at the root of a repository with more than one package.
 
-import gleam/list.{append, drop, first, fold, length, repeat, reverse}
+import gleam/list.{all, append, drop, first, fold, length, repeat, reverse}
 import gleam/result.{replace_error, try, unwrap}
-import gleam/string.{join, split}
+import gleam/string.{contains, join, replace, split, to_graphemes}
 import simplifile.{read}
 import tom.{get_string, parse}
 
@@ -30,7 +30,22 @@ pub fn get_check_command(root: String, path path: String) -> String {
   let file = get_segments(get_full_path(root) <> "/" <> path)
   case get_relative_path(from: reverse(drop(reverse(file), 1)), to: package) {
     "" -> check_command
-    folder -> "cd " <> folder <> " && " <> check_command
+    folder -> "cd " <> quote_folder(folder) <> " && " <> check_command
+  }
+}
+
+/// The characters that a shell never reads in a path.
+const plain_characters =
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./-"
+
+/// The folder as a shell reads it. A folder with any other character goes
+/// in single quotes, and each single quote in it ends the quotes, adds an
+/// escaped quote, and starts them again, so that an agent can copy the line
+/// and run it.
+fn quote_folder(folder: String) -> String {
+  case all(to_graphemes(folder), contains(plain_characters, _)) {
+    True -> folder
+    False -> "'" <> replace(folder, "'", "'\\''") <> "'"
   }
 }
 

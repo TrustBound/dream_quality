@@ -266,7 +266,7 @@ pub fn get_documented_standards(root: String) -> Standards {
 
 ```text
 Off: Lint.NoPanic
-No problems. STANDARDS.md was updated. AGENTS.md was updated.
+No problems. STANDARDS.md was written. AGENTS.md was written.
 ```
 
 ### The section for agents that the run writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/agents.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>

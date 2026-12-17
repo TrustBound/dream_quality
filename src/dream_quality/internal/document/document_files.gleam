@@ -20,8 +20,8 @@ import dream_quality/internal/document/standards_document.{
 import dream_quality/internal/files/line_ends.{is_same_text}
 import dream_quality/internal/files/root_paths.{get_folder, join_root}
 import dream_quality/result.{
-  type Diagnostic, type DocumentState, Diagnostic, DocumentOutOfDate,
-  DocumentUpToDate, DocumentWritten,
+  type Diagnostic, type DocumentState, Diagnostic, DocumentCreated,
+  DocumentOutOfDate, DocumentUpToDate, DocumentWritten,
 }
 import dream_quality/standards.{type Standards}
 import gleam/list.{filter_map, map}
@@ -175,6 +175,7 @@ fn write_at(
         document,
         text: create_marked_file(document.part, markers: document.markers),
         full_path:,
+        new: True,
       )
     Error(error) -> Error(create_file_diagnostic(document, error))
   }
@@ -201,7 +202,7 @@ fn save_changed_text(
 ) -> Result(DocumentState, Diagnostic) {
   case is_same_text(new, text) {
     True -> Ok(DocumentUpToDate(path: document.path))
-    False -> save_text(document, text: new, full_path:)
+    False -> save_text(document, text: new, full_path:, new: False)
   }
 }
 
@@ -209,9 +210,10 @@ fn save_text(
   document: Document,
   text text: String,
   full_path full_path: String,
+  new new: Bool,
 ) -> Result(DocumentState, Diagnostic) {
   case document.writes {
-    True -> write_text(document, text:, full_path:)
+    True -> write_text(document, text:, full_path:, new:)
     False -> Ok(DocumentOutOfDate(path: document.path))
   }
 }
@@ -222,9 +224,10 @@ fn write_text(
   document: Document,
   text text: String,
   full_path full_path: String,
+  new new: Bool,
 ) -> Result(DocumentState, Diagnostic) {
   case create_directory_all(get_folder(full_path)) {
-    Ok(Nil) -> write_file(document, text:, full_path:)
+    Ok(Nil) -> write_file(document, text:, full_path:, new:)
     Error(error) -> Error(create_file_diagnostic(document, error))
   }
 }
@@ -233,10 +236,19 @@ fn write_file(
   document: Document,
   text text: String,
   full_path full_path: String,
+  new new: Bool,
 ) -> Result(DocumentState, Diagnostic) {
   case write(to: full_path, contents: text) {
-    Ok(Nil) -> Ok(DocumentWritten(path: document.path))
+    Ok(Nil) -> Ok(create_written_state(document.path, new:))
     Error(error) -> Error(create_file_diagnostic(document, error))
+  }
+}
+
+/// A person must know when a file appeared, also outside the package.
+fn create_written_state(path: String, new new: Bool) -> DocumentState {
+  case new {
+    True -> DocumentCreated(path:)
+    False -> DocumentWritten(path:)
   }
 }
 

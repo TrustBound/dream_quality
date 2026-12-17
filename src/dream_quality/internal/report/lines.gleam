@@ -9,12 +9,13 @@ import dream_quality.{
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
   type RuleResult, type RunResult, type StaleLines, DocumentConflicted,
-  DocumentKept, DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
-  DocumentUnread, DocumentUpToDate, DocumentWritten, GoneFile, GoneItem, Place,
-  get_diagnostics, get_document_states, get_exceptions, get_gone_places,
-  get_old_problems, get_problems, get_recorded_problems, get_rule_changes,
-  get_rules, get_rules_not_run, get_stale_lines, is_checked,
-  is_exceptions_listed, is_quiet, is_strict, is_timed,
+  DocumentCreated, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
+  DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate, DocumentWritten,
+  GoneFile, GoneItem, Place, get_diagnostics, get_document_states,
+  get_exceptions, get_gone_places, get_old_problems, get_problems,
+  get_recorded_problems, get_rule_changes, get_rules, get_rules_not_run,
+  get_stale_lines, is_checked, is_exceptions_listed, is_quiet, is_strict,
+  is_timed,
 }
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
@@ -378,6 +379,7 @@ fn format_milliseconds(microseconds: Int) -> String {
 fn format_document(state: DocumentState) -> String {
   case state {
     DocumentWritten(path:) -> path <> " was updated."
+    DocumentCreated(path:) -> path <> " was written."
     DocumentUpToDate(path:) -> path <> " is up to date."
     DocumentKept(path:) ->
       path

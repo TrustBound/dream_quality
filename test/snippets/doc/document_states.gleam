@@ -1,6 +1,6 @@
 import dream_quality/result.{
-  type DocumentState, type RunResult, DocumentConflicted, DocumentKept,
-  DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
+  type DocumentState, type RunResult, DocumentConflicted, DocumentCreated,
+  DocumentKept, DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
   DocumentUnread, DocumentUpToDate, DocumentWritten, create_run_result,
   get_document_states, set_document_states,
 }
@@ -23,6 +23,7 @@ pub fn describe_documents(run: RunResult) -> List(String) {
 fn describe_document(state: DocumentState) -> String {
   case state {
     DocumentWritten(path:) -> path <> " was updated"
+    DocumentCreated(path:) -> path <> " was written"
     DocumentUpToDate(path:) -> path <> " is up to date"
     DocumentKept(path:) -> path <> " was not changed"
     DocumentOutOfDate(path:) -> path <> " is out of date"
