@@ -7,18 +7,20 @@ import dream_quality.{
   ValueChange, get_name, get_text_paths, get_why,
 }
 import dream_quality/result.{
-  type Diagnostic, type DocumentState, type RuleChange, type RuleResult,
-  type RunResult, DocumentUpToDate, DocumentWritten, Place, get_diagnostics,
-  get_document_states, get_exceptions, get_problems, get_rule_changes, get_rules,
-  get_rules_not_run, is_checked, is_exceptions_listed, is_quiet, is_timed,
+  type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
+  type RuleResult, type RunResult, DocumentKept, DocumentUpToDate,
+  DocumentWritten, GoneFile, GoneItem, Place, get_diagnostics,
+  get_document_states, get_exceptions, get_gone_places, get_problems,
+  get_recorded_problems, get_rule_changes, get_rules, get_rules_not_run,
+  is_checked, is_exceptions_listed, is_quiet, is_timed,
 }
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
 import gleam/int.{to_string}
-import gleam/list.{any, find, length, map, reverse, sort, unique}
-import gleam/option.{type Option, None, Some, from_result, then}
+import gleam/list.{any, find, first, length, map, reverse, sort, unique}
+import gleam/option.{type Option, None, Some, from_result, then, unwrap}
 import gleam/order.{type Order}
-import gleam/string.{compare, join, replace}
+import gleam/string.{compare, join, replace, split}
 
 /// The problems of one rule, in the order of the result.
 pub type Group {
@@ -136,6 +138,29 @@ pub fn format_rules_not_run(run: RunResult) -> List(String) {
 /// compared, such as "STANDARDS.md is up to date.".
 pub fn format_documents(run: RunResult) -> List(String) {
   map(get_document_states(run), format_document)
+}
+
+/// The line with the number of problems that the baseline has, or none.
+pub fn format_recorded(run: RunResult) -> List(String) {
+  case get_recorded_problems(run) {
+    [] -> []
+    recorded -> [
+      "Baseline: "
+      <> format_count(length(recorded), singular: "problem", plural: "problems")
+      <> " in "
+      <> format_count(
+        length(unique(map(recorded, get_problem_path))),
+        singular: "file",
+        plural: "files",
+      ),
+    ]
+  }
+}
+
+/// One line for each place of the baseline that is gone, with the
+/// arguments that carry its lines to a new name.
+pub fn format_gone_places(run: RunResult) -> List(String) {
+  map(get_gone_places(run), format_gone_place)
 }
 
 /// The time block: a header, then one line for each rule that ran, or
@@ -300,5 +325,47 @@ fn format_document(state: DocumentState) -> String {
   case state {
     DocumentWritten(path:) -> path <> " was updated."
     DocumentUpToDate(path:) -> path <> " is up to date."
+    DocumentKept(path:) ->
+      path
+      <> " was not changed, because the run found a problem that it does not have."
   }
+}
+
+fn format_gone_place(gone: GonePlace) -> String {
+  case gone {
+    GoneFile(path:, lines:) ->
+      format_gone(path, lines:, old: path, new: "<new path>")
+    GoneItem(path:, lines:, place:) ->
+      format_gone(
+        place <> " in " <> path,
+        lines:,
+        old: path <> ":" <> place,
+        new: path <> ":" <> get_kind(place) <> " <new name>",
+      )
+  }
+}
+
+fn format_gone(
+  what: String,
+  lines lines: Int,
+  old old: String,
+  new new: String,
+) -> String {
+  what
+  <> " is gone, and the baseline has "
+  <> format_count(lines, singular: "line", plural: "lines")
+  <> " for it. If it has a new name, carry its lines with the arguments: baseline rename \""
+  <> old
+  <> "\" \""
+  <> new
+  <> "\""
+}
+
+/// The kind of a definition, such as `fn` for `fn load_cart`.
+fn get_kind(place: String) -> String {
+  split(place, " ") |> first |> from_result |> unwrap(place)
+}
+
+fn get_problem_path(problem: Problem) -> String {
+  problem.path
 }

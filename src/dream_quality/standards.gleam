@@ -31,6 +31,8 @@ pub opaque type Standards {
     file_exceptions: List(FileException),
     document: Option(String),
     short_document: Option(String),
+    baseline: Option(String),
+    base_branch: String,
   )
 }
 
@@ -100,6 +102,8 @@ pub fn create_standards() -> Standards {
     file_exceptions: [],
     document: None,
     short_document: None,
+    baseline: None,
+    base_branch: "main",
   )
 }
 
@@ -781,6 +785,117 @@ pub fn set_short_document(standards: Standards, path: String) -> Standards {
 /// ```
 pub fn get_short_document(standards: Standards) -> Option(String) {
   standards.short_document
+}
+
+/// Sets the folder of the baseline, such as `standards_baseline`, from the
+/// root of the package. The baseline holds the problems that the team
+/// accepted, so that only a new or worse problem fails a run. A full run
+/// writes it, and `check` compares with it.
+///
+/// Returns the standards with the folder.
+///
+/// ### Keep a baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/baseline_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_base_branch, get_baseline, set_base_branch, set_baseline,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The folder of the baseline and the branch that `check` compares with,
+/// /// as `#(Some("standards_baseline"), "develop")`.
+/// pub fn get_baseline_settings() -> #(Option(String), String) {
+///   let standards =
+///     create_standards()
+///     |> set_baseline("standards_baseline")
+///     |> set_base_branch("develop")
+///   #(get_baseline(standards), get_base_branch(standards))
+/// }
+/// ```
+pub fn set_baseline(standards: Standards, folder: String) -> Standards {
+  Standards(..standards, baseline: Some(folder))
+}
+
+/// Gets the folder of the baseline.
+///
+/// Returns `Some(folder)` after `set_baseline`, or `None` when each problem
+/// fails the run.
+///
+/// ### Keep a baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/baseline_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_base_branch, get_baseline, set_base_branch, set_baseline,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The folder of the baseline and the branch that `check` compares with,
+/// /// as `#(Some("standards_baseline"), "develop")`.
+/// pub fn get_baseline_settings() -> #(Option(String), String) {
+///   let standards =
+///     create_standards()
+///     |> set_baseline("standards_baseline")
+///     |> set_base_branch("develop")
+///   #(get_baseline(standards), get_base_branch(standards))
+/// }
+/// ```
+pub fn get_baseline(standards: Standards) -> Option(String) {
+  standards.baseline
+}
+
+/// Sets the branch that `check` compares with, such as `develop`. The
+/// default is `main`. `check` finds the commit where the branch of the
+/// run began, from the branch with this name, or else from the branch of
+/// this name on `origin`.
+///
+/// Returns the standards with the branch.
+///
+/// ### Keep a baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/baseline_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_base_branch, get_baseline, set_base_branch, set_baseline,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The folder of the baseline and the branch that `check` compares with,
+/// /// as `#(Some("standards_baseline"), "develop")`.
+/// pub fn get_baseline_settings() -> #(Option(String), String) {
+///   let standards =
+///     create_standards()
+///     |> set_baseline("standards_baseline")
+///     |> set_base_branch("develop")
+///   #(get_baseline(standards), get_base_branch(standards))
+/// }
+/// ```
+pub fn set_base_branch(standards: Standards, branch: String) -> Standards {
+  Standards(..standards, base_branch: branch)
+}
+
+/// Gets the branch that `check` compares with.
+///
+/// Returns the branch of `set_base_branch`, or `main`.
+///
+/// ### Keep a baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/baseline_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_base_branch, get_baseline, set_base_branch, set_baseline,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The folder of the baseline and the branch that `check` compares with,
+/// /// as `#(Some("standards_baseline"), "develop")`.
+/// pub fn get_baseline_settings() -> #(Option(String), String) {
+///   let standards =
+///     create_standards()
+///     |> set_baseline("standards_baseline")
+///     |> set_base_branch("develop")
+///   #(get_baseline(standards), get_base_branch(standards))
+/// }
+/// ```
+pub fn get_base_branch(standards: Standards) -> String {
+  standards.base_branch
 }
 
 /// Adds an exception for a whole file, for a file that cannot hold a

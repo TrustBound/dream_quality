@@ -12,6 +12,18 @@ import gleam/string.{starts_with}
 /// switches, the values of `--only` and `--reporter`, and the paths. A
 /// value flag keeps each value that it got, so a second one is an error
 /// and not a silent choice.
+/// A command of the baseline: the words after `baseline`.
+pub type BaselineCommand {
+  /// The command line has no word `baseline`.
+  NoBaselineCommand
+  /// `baseline record <rule>`: the baseline accepts the new and worse
+  /// problems of the rule.
+  RecordCommand(rule: String)
+  /// `baseline rename <old> <new>`: the lines of a file, a definition or
+  /// a rule go to its new name.
+  RenameCommand(old: String, new: String)
+}
+
 pub type Parsed {
   Parsed(
     explain: Bool,
@@ -31,6 +43,7 @@ pub type Parsed {
     /// The run may write the files of the standards. The command line
     /// sets it. `run_standards` does not, so it writes nothing.
     writes: Bool,
+    baseline: BaselineCommand,
   )
 }
 
@@ -41,10 +54,17 @@ pub type Parsed {
 pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
   let #(before, after) = parse_separator(arguments)
   use <- refuse_init(before)
+  use #(baseline, before) <- try(parse_baseline_word(before))
   let #(explain, fix, flags) = parse_command_word(before)
   use parsed <- try(parse_flags(
     flags,
-    Parsed(..empty_parsed, explain:, fix:, writes: True),
+    Parsed(
+      ..empty_parsed,
+      explain:,
+      fix:,
+      writes: baseline == NoBaselineCommand,
+      baseline:,
+    ),
   ))
   check_parsed(add_after_separator(parsed, after))
 }
@@ -68,6 +88,7 @@ pub const empty_parsed =
     allow_uncommitted: False,
     rules: [],
     writes: False,
+    baseline: NoBaselineCommand,
   )
 
 /// The arguments before the first `--`, and after it.
@@ -78,6 +99,22 @@ pub fn parse_separator(
     [] -> #([], [])
     ["--", ..rest] -> #([], rest)
     [first, ..rest] -> add_before_separator(first, parse_separator(rest))
+  }
+}
+
+/// The command of the baseline, and the arguments after it.
+fn parse_baseline_word(
+  before: List(String),
+) -> Result(#(BaselineCommand, List(String)), String) {
+  case before {
+    ["baseline", "record", rule, ..rest] -> Ok(#(RecordCommand(rule), rest))
+    ["baseline", "rename", old, new, ..rest] ->
+      Ok(#(RenameCommand(old:, new:), rest))
+    ["baseline", ..] ->
+      Error(
+        "baseline takes record <rule>, or rename <old> <new>. The name of a file is its path, such as src/shop/cart.gleam, and the name of a definition adds it after a colon, such as src/shop/cart.gleam:fn load_cart",
+      )
+    _ -> Ok(#(NoBaselineCommand, before))
   }
 }
 
@@ -193,6 +230,7 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
     False -> {
       use _ <- try(check_explain(parsed))
       use _ <- try(check_fix(parsed))
+      use _ <- try(check_baseline(parsed))
       use _ <- try(check_values(
         parsed.only,
         flag: "--only can name one rule",
@@ -206,6 +244,21 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
       Ok(parsed)
     }
   }
+}
+
+/// The commands of the baseline work on the whole package.
+fn check_baseline(parsed: Parsed) -> Result(Nil, String) {
+  case parsed.baseline, is_whole_package(parsed) {
+    NoBaselineCommand, _ | _, True -> Ok(Nil)
+    _, False ->
+      Error(
+        "baseline record and baseline rename work on the whole package, so they take no path and no --only",
+      )
+  }
+}
+
+fn is_whole_package(parsed: Parsed) -> Bool {
+  parsed.paths == [] && parsed.only == []
 }
 
 /// `explain` prints one rule, so it takes one name, and no flag or path.

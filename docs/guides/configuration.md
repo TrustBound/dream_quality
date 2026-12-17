@@ -722,3 +722,4 @@ The log does not have the exceptions yet. A later release adds a saved log file 
 - [All rules](../rules.md): what each one reports, and when a team wants it.
 - [Writing rules](writing-rules.md): write a rule of your team and add it here.
 - [Exceptions](exceptions.md): turn off one rule on one line, with a reason.
+- [The baseline](baseline.md): accept the problems of old code, so that only a new or worse problem fails a run.

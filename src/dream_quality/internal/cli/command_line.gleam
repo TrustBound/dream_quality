@@ -18,7 +18,13 @@ import dream_quality.{
   get_input, get_package_rules, get_severity, get_text_paths, is_text_check,
   run_rules_on_package, set_severity,
 }
-import dream_quality/internal/cli/arguments.{type Parsed, empty_parsed}
+import dream_quality/internal/baseline/baseline_update.{
+  type BaselineMode, CompareOnly, RecordRule, WriteWhenRecorded, apply_baseline,
+}
+import dream_quality/internal/baseline/name_change.{rename_in_baseline}
+import dream_quality/internal/cli/arguments.{
+  type Parsed, RecordCommand, RenameCommand, empty_parsed,
+}
 import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
 import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
@@ -43,8 +49,9 @@ import dream_quality/reporter.{
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type RuleResult, type RunResult,
   Diagnostic, RuleResult, create_run_result, get_exit_code, set_document_states,
-  set_exceptions, set_exceptions_listed, set_off_rules, set_quiet,
-  set_rule_changes, set_rules_not_run, set_timed, set_warn_fails,
+  set_exceptions, set_exceptions_listed, set_gone_places, set_off_rules,
+  set_quiet, set_recorded_problems, set_rule_changes, set_rules_not_run,
+  set_timed, set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -89,6 +96,8 @@ type Request {
     /// The run writes the files of the standards: a full run of the
     /// command line, with no `--only`.
     writes: Bool,
+    /// The rule of `baseline record`.
+    record: Option(String),
   )
 }
 
@@ -191,6 +200,7 @@ fn create_plain_request(chosen: Reporter) -> Request {
     only: [],
     fix: None,
     writes: False,
+    record: None,
   )
 }
 
@@ -270,6 +280,13 @@ fn has_name(rule: Rule, name: String) -> Bool {
 /// Runs `fix`, or the check and its reporter, when the run can start.
 /// Else the reporter says why it stopped.
 fn run_checked(parsed: Parsed, standards: Standards) -> CliOutcome {
+  case parsed.baseline {
+    RenameCommand(old:, new:) -> run_rename(standards, #(old, new))
+    _ -> run_rules(parsed, standards)
+  }
+}
+
+fn run_rules(parsed: Parsed, standards: Standards) -> CliOutcome {
   let #(request, prepared) = prepare_run(parsed, standards)
   case prepared, request.fix {
     Ok(ready), Some(flags) -> run_fix(ready.run, ready.targets, flags)
@@ -302,6 +319,7 @@ fn prepare_run(
       only: parsed.only,
       fix: get_fix_flags(parsed),
       writes: is_writing_run(parsed),
+      record: get_record_rule(parsed),
     )
   let problems =
     flatten([
@@ -309,6 +327,7 @@ fn prepare_run(
       get_reporter_problems(standards),
       output_problems,
       get_only_problems(parsed.only, rules),
+      get_record_problems(parsed, standards),
     ])
   #(
     request,
@@ -320,6 +339,84 @@ fn prepare_run(
       paths: parsed.paths,
     ),
   )
+}
+
+/// `baseline rename` carries the lines of the baseline, and runs no rule.
+fn run_rename(standards: Standards, names: #(String, String)) -> CliOutcome {
+  case standards.get_baseline(standards) {
+    Some(folder) ->
+      rename_in_baseline(
+        root: standards.get_root(standards),
+        folder:,
+        rules: list.map(standards.get_rules(standards), dream_quality.get_name),
+        names:,
+      )
+      |> finish_rename(standards)
+    None -> stop_with_message(standards, no_baseline)
+  }
+}
+
+fn finish_rename(
+  renamed: Result(String, String),
+  standards: Standards,
+) -> CliOutcome {
+  case renamed {
+    Ok(sentence) -> CliOutcome(exit_code: 0, output: sentence)
+    Error(message) -> stop_with_message(standards, message)
+  }
+}
+
+fn stop_with_message(standards: Standards, message: String) -> CliOutcome {
+  stop_command(
+    request: create_plain_request(create_terminal_reporter()),
+    standards:,
+    diagnostics: [create_message_diagnostic(message)],
+  )
+}
+
+const no_baseline =
+  "the standards have no baseline, so this command has nothing to change: add set_baseline(\"standards_baseline\") to the standards"
+
+fn get_record_rule(parsed: Parsed) -> Option(String) {
+  case parsed.baseline {
+    RecordCommand(rule:) -> Some(rule)
+    _ -> None
+  }
+}
+
+/// `baseline record` needs a baseline, and names a rule of the standards
+/// that is on.
+fn get_record_problems(
+  parsed: Parsed,
+  standards: Standards,
+) -> List(Diagnostic) {
+  case parsed.baseline, standards.get_baseline(standards) {
+    RecordCommand(rule:), Some(_) ->
+      get_record_rule_problems(rule, standards.get_rules(standards))
+    RecordCommand(..), None -> [create_message_diagnostic(no_baseline)]
+    _, _ -> []
+  }
+}
+
+fn get_record_rule_problems(
+  name: String,
+  rules: List(Rule),
+) -> List(Diagnostic) {
+  case find(rules, has_name(_, name)) |> result.map(is_on) {
+    Ok(True) -> []
+    Ok(False) -> [
+      create_message_diagnostic(
+        "baseline record names "
+        <> name
+        <> ", and that rule is off, so it has no problem to record",
+      ),
+    ]
+    Error(Nil) -> [
+      create_message_diagnostic(
+        "baseline record names an " <> format_unknown_rule(name, rules),
+      ),
+    ]
+  }
 }
 
 /// A full run of the command line writes the files of the standards. A
@@ -834,13 +931,47 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
       lint.diagnostics,
     ])
   let written = write_run_documents(run, diagnostics)
+  let baseline =
+    apply_baseline(
+      run.standards,
+      root: run.root,
+      problems: lint.problems,
+      exceptions: lint.exceptions,
+      mode: get_baseline_mode(run.request, diagnostics:, targets:),
+    )
   create_result(
     request: run.request,
     standards: run.standards,
     rules: filter_map(outcome.rules, create_rule_result(_, run.rules)),
-    lint: LintRun(..lint, diagnostics: append(diagnostics, written.1)),
+    lint: LintRun(
+      ..lint,
+      problems: baseline.failing,
+      diagnostics: flatten([diagnostics, written.1, baseline.diagnostics]),
+    ),
   )
-  |> set_document_states(written.0)
+  |> set_document_states(append(written.0, baseline.states))
+  |> set_recorded_problems(baseline.recorded)
+  |> set_gone_places(baseline.gone)
+}
+
+/// A run with a diagnostic writes no baseline. `baseline record` adds the
+/// lines of its rule. A full run of the whole package writes the lines
+/// when each problem is recorded.
+fn get_baseline_mode(
+  request: Request,
+  diagnostics diagnostics: List(Diagnostic),
+  targets targets: List(String),
+) -> BaselineMode {
+  case diagnostics, request.record, is_whole_writing_run(request, targets) {
+    [_, ..], _, _ -> CompareOnly
+    [], Some(rule), _ -> RecordRule(rule)
+    [], None, True -> WriteWhenRecorded
+    [], None, False -> CompareOnly
+  }
+}
+
+fn is_whole_writing_run(request: Request, targets: List(String)) -> Bool {
+  request.writes && targets == []
 }
 
 /// A full run of the command line with no diagnostic writes the files of

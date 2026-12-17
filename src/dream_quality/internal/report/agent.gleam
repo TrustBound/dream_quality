@@ -5,9 +5,9 @@
 import dream_quality.{type Problem}
 import dream_quality/internal/report/lines.{
   type Group, format_count, format_documents, format_exceptions,
-  format_group_header, format_problem_message, format_rule_changes,
-  format_rules_not_run, format_times, get_groups, get_shown_why,
-  is_stopped_unchecked, join_lines,
+  format_gone_places, format_group_header, format_problem_message,
+  format_recorded, format_rule_changes, format_rules_not_run, format_times,
+  get_groups, get_shown_why, is_stopped_unchecked, join_lines,
 }
 import dream_quality/result.{
   type Diagnostic, type RunResult, get_diagnostics, get_exit_code, get_problems,
@@ -46,6 +46,8 @@ fn format_checked(run: RunResult) -> String {
     format_stop(run),
     format_rule_changes(run),
     format_exceptions(run),
+    format_recorded(run),
+    format_gone_places(run),
     format_rules_not_run(run),
     format_times(run),
     format_documents(run),

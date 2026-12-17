@@ -88,13 +88,37 @@ pub type RuleChange {
 }
 
 /// The state of a file of the standards after a full run, such as
-/// `STANDARDS.md`.
+/// `STANDARDS.md`, or of the folder of the baseline.
 pub type DocumentState {
   /// The run wrote the file, because the rules changed its text.
   DocumentWritten(path: String)
   /// The file already had the text of the rules, so the run did not
   /// touch it.
   DocumentUpToDate(path: String)
+  /// The run did not change the folder of the baseline, because it found
+  /// a problem that the baseline does not have.
+  DocumentKept(path: String)
+}
+
+/// A place that the baseline has lines for, and that is gone now. When
+/// it has a new name, `baseline rename` carries its lines.
+pub type GonePlace {
+  /// A file that is not there now.
+  GoneFile(
+    /// The path of the file, from the root of the package.
+    path: String,
+    /// The number of lines that the baseline has for the file.
+    lines: Int,
+  )
+  /// A definition that its file does not have now.
+  GoneItem(
+    /// The path of the file, from the root of the package.
+    path: String,
+    /// The number of lines that the baseline has for the definition.
+    lines: Int,
+    /// The definition, such as `fn load_cart`.
+    place: String,
+  )
 }
 
 /// The result of one run.
@@ -112,6 +136,8 @@ pub opaque type RunResult {
     timed: Bool,
     exceptions_listed: Bool,
     documents: List(DocumentState),
+    recorded: List(Problem),
+    gone_places: List(GonePlace),
   )
 }
 
@@ -173,6 +199,8 @@ pub fn create_run_result(
     timed: False,
     exceptions_listed: False,
     documents: [],
+    recorded: [],
+    gone_places: [],
   )
 }
 
@@ -1894,8 +1922,8 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 ///
 /// ```gleam
 /// import dream_quality/result.{
-///   type DocumentState, type RunResult, DocumentUpToDate, DocumentWritten,
-///   create_run_result, get_document_states, set_document_states,
+///   type DocumentState, type RunResult, DocumentKept, DocumentUpToDate,
+///   DocumentWritten, create_run_result, get_document_states, set_document_states,
 /// }
 /// import gleam/list.{map}
 ///
@@ -1917,6 +1945,7 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 ///   case state {
 ///     DocumentWritten(path:) -> path <> " was updated"
 ///     DocumentUpToDate(path:) -> path <> " is up to date"
+///     DocumentKept(path:) -> path <> " was not changed"
 ///   }
 /// }
 /// ```
@@ -1936,8 +1965,8 @@ pub fn set_document_states(
 ///
 /// ```gleam
 /// import dream_quality/result.{
-///   type DocumentState, type RunResult, DocumentUpToDate, DocumentWritten,
-///   create_run_result, get_document_states, set_document_states,
+///   type DocumentState, type RunResult, DocumentKept, DocumentUpToDate,
+///   DocumentWritten, create_run_result, get_document_states, set_document_states,
 /// }
 /// import gleam/list.{map}
 ///
@@ -1959,11 +1988,215 @@ pub fn set_document_states(
 ///   case state {
 ///     DocumentWritten(path:) -> path <> " was updated"
 ///     DocumentUpToDate(path:) -> path <> " is up to date"
+///     DocumentKept(path:) -> path <> " was not changed"
 ///   }
 /// }
 /// ```
 pub fn get_document_states(run: RunResult) -> List(DocumentState) {
   run.documents
+}
+
+/// Sets the problems that the baseline has. They do not fail the run, and
+/// the reporters count them.
+///
+/// Returns the result with the problems in their order.
+///
+/// ### Describe the baseline of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/baseline_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Problem}
+/// import dream_quality/result.{
+///   type GonePlace, type RunResult, GoneFile, GoneItem, create_run_result,
+///   get_gone_places, get_recorded_problems, set_gone_places, set_recorded_problems,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
+///
+/// /// A run with the problems that the baseline has, and two places of the
+/// /// baseline that are gone.
+/// pub fn create_recorded_run(recorded: List(Problem)) -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_recorded_problems(recorded)
+///   |> set_gone_places([
+///     GoneFile(path: "src/shop/old_cart.gleam", lines: 3),
+///     GoneItem(path: "src/shop/cart.gleam", lines: 1, place: "fn load_cart"),
+///   ])
+/// }
+///
+/// /// "2 problems are in the baseline", for a team that shows the number.
+/// pub fn describe_recorded(run: RunResult) -> String {
+///   to_string(length(get_recorded_problems(run)))
+///   <> " problems are in the baseline"
+/// }
+///
+/// /// One line for each place that is gone, with the number of its lines.
+/// pub fn describe_gone(run: RunResult) -> List(String) {
+///   map(get_gone_places(run), describe_place)
+/// }
+///
+/// fn describe_place(gone: GonePlace) -> String {
+///   case gone {
+///     GoneFile(path:, lines:) -> path <> ": " <> to_string(lines) <> " lines"
+///     GoneItem(path:, lines:, place:) ->
+///       path <> ":" <> place <> ": " <> to_string(lines) <> " lines"
+///   }
+/// }
+/// ```
+pub fn set_recorded_problems(
+  run: RunResult,
+  problems: List(Problem),
+) -> RunResult {
+  RunResult(..run, recorded: sort(problems, compare_problems))
+}
+
+/// Gets the problems that the baseline has.
+///
+/// Returns them by path, line and column, or `[]` for a run with no
+/// baseline.
+///
+/// ### Describe the baseline of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/baseline_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Problem}
+/// import dream_quality/result.{
+///   type GonePlace, type RunResult, GoneFile, GoneItem, create_run_result,
+///   get_gone_places, get_recorded_problems, set_gone_places, set_recorded_problems,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
+///
+/// /// A run with the problems that the baseline has, and two places of the
+/// /// baseline that are gone.
+/// pub fn create_recorded_run(recorded: List(Problem)) -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_recorded_problems(recorded)
+///   |> set_gone_places([
+///     GoneFile(path: "src/shop/old_cart.gleam", lines: 3),
+///     GoneItem(path: "src/shop/cart.gleam", lines: 1, place: "fn load_cart"),
+///   ])
+/// }
+///
+/// /// "2 problems are in the baseline", for a team that shows the number.
+/// pub fn describe_recorded(run: RunResult) -> String {
+///   to_string(length(get_recorded_problems(run)))
+///   <> " problems are in the baseline"
+/// }
+///
+/// /// One line for each place that is gone, with the number of its lines.
+/// pub fn describe_gone(run: RunResult) -> List(String) {
+///   map(get_gone_places(run), describe_place)
+/// }
+///
+/// fn describe_place(gone: GonePlace) -> String {
+///   case gone {
+///     GoneFile(path:, lines:) -> path <> ": " <> to_string(lines) <> " lines"
+///     GoneItem(path:, lines:, place:) ->
+///       path <> ":" <> place <> ": " <> to_string(lines) <> " lines"
+///   }
+/// }
+/// ```
+pub fn get_recorded_problems(run: RunResult) -> List(Problem) {
+  run.recorded
+}
+
+/// Sets the places that the baseline has lines for, and that are gone.
+///
+/// Returns the result with the places in their order.
+///
+/// ### Describe the baseline of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/baseline_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Problem}
+/// import dream_quality/result.{
+///   type GonePlace, type RunResult, GoneFile, GoneItem, create_run_result,
+///   get_gone_places, get_recorded_problems, set_gone_places, set_recorded_problems,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
+///
+/// /// A run with the problems that the baseline has, and two places of the
+/// /// baseline that are gone.
+/// pub fn create_recorded_run(recorded: List(Problem)) -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_recorded_problems(recorded)
+///   |> set_gone_places([
+///     GoneFile(path: "src/shop/old_cart.gleam", lines: 3),
+///     GoneItem(path: "src/shop/cart.gleam", lines: 1, place: "fn load_cart"),
+///   ])
+/// }
+///
+/// /// "2 problems are in the baseline", for a team that shows the number.
+/// pub fn describe_recorded(run: RunResult) -> String {
+///   to_string(length(get_recorded_problems(run)))
+///   <> " problems are in the baseline"
+/// }
+///
+/// /// One line for each place that is gone, with the number of its lines.
+/// pub fn describe_gone(run: RunResult) -> List(String) {
+///   map(get_gone_places(run), describe_place)
+/// }
+///
+/// fn describe_place(gone: GonePlace) -> String {
+///   case gone {
+///     GoneFile(path:, lines:) -> path <> ": " <> to_string(lines) <> " lines"
+///     GoneItem(path:, lines:, place:) ->
+///       path <> ":" <> place <> ": " <> to_string(lines) <> " lines"
+///   }
+/// }
+/// ```
+pub fn set_gone_places(run: RunResult, places: List(GonePlace)) -> RunResult {
+  RunResult(..run, gone_places: places)
+}
+
+/// Gets the places that the baseline has lines for, and that are gone. A
+/// run that left the baseline as it was gives them, so that a person can
+/// carry the lines of a new name with `baseline rename`.
+///
+/// Returns the places in the order of `set_gone_places`, or `[]`.
+///
+/// ### Describe the baseline of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/baseline_states.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Problem}
+/// import dream_quality/result.{
+///   type GonePlace, type RunResult, GoneFile, GoneItem, create_run_result,
+///   get_gone_places, get_recorded_problems, set_gone_places, set_recorded_problems,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
+///
+/// /// A run with the problems that the baseline has, and two places of the
+/// /// baseline that are gone.
+/// pub fn create_recorded_run(recorded: List(Problem)) -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_recorded_problems(recorded)
+///   |> set_gone_places([
+///     GoneFile(path: "src/shop/old_cart.gleam", lines: 3),
+///     GoneItem(path: "src/shop/cart.gleam", lines: 1, place: "fn load_cart"),
+///   ])
+/// }
+///
+/// /// "2 problems are in the baseline", for a team that shows the number.
+/// pub fn describe_recorded(run: RunResult) -> String {
+///   to_string(length(get_recorded_problems(run)))
+///   <> " problems are in the baseline"
+/// }
+///
+/// /// One line for each place that is gone, with the number of its lines.
+/// pub fn describe_gone(run: RunResult) -> List(String) {
+///   map(get_gone_places(run), describe_place)
+/// }
+///
+/// fn describe_place(gone: GonePlace) -> String {
+///   case gone {
+///     GoneFile(path:, lines:) -> path <> ": " <> to_string(lines) <> " lines"
+///     GoneItem(path:, lines:, place:) ->
+///       path <> ":" <> place <> ": " <> to_string(lines) <> " lines"
+///   }
+/// }
+/// ```
+pub fn get_gone_places(run: RunResult) -> List(GonePlace) {
+  run.gone_places
 }
 
 fn compare_exceptions(a: Exception, b: Exception) -> Order {

@@ -1,0 +1,1 @@
+Carried 1 line of the baseline from src/shop.gleam:fn get_price to src/shop.gleam:fn get_cost.

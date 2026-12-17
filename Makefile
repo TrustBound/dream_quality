@@ -3,8 +3,11 @@
 .PHONY: build test format lint check-snippets check clean docs
 
 # Run the tests with the line coverage gate (fails below 100%).
+# Dream Test keeps the line counts of each child VM in a persistent term,
+# and the copies of that term fill the default 1 GB literal area before the
+# last test. +MIscs gives the VM 4 GB of literal area.
 test:
-	@gleam test
+	@ERL_FLAGS="+MIscs 4096" gleam test
 
 # Build the package, with every warning as an error
 build:

@@ -71,7 +71,7 @@ jobs:
         # coverage of every module in src.
         env:
           CI: "true"
-        run: gleam test
+        run: make test
 
       - name: Run the tool on its own code
         run: gleam run -m our_standards

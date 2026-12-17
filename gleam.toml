@@ -34,6 +34,7 @@ pages = [
   { title = "Make a rule package", path = "rule-packages.html", source = "./docs/guides/rule-packages.md" },
   { title = "Configuration", path = "configuration.html", source = "./docs/guides/configuration.md" },
   { title = "Exceptions", path = "exceptions.html", source = "./docs/guides/exceptions.md" },
+  { title = "The baseline", path = "baseline.html", source = "./docs/guides/baseline.md" },
 ]
 
 [tools.dream_snippets]

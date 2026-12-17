@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- The baseline: `standards.set_baseline` names a folder that holds the
+  problems that a team accepts. A run fails only when a file, place and
+  rule have more problems than lines. A full run writes the folder when
+  each problem is recorded. `baseline record <rule>` accepts the problems
+  of one rule, and `baseline rename <old> <new>` carries the lines of a
+  file, a definition or a rule to its new name. The run names each place
+  of the baseline that is gone. `result.get_recorded_problems` and
+  `result.get_gone_places` give them, and `DocumentKept` says that the
+  run did not change the baseline. See the guide "The baseline".
 - The files of the standards: `standards.set_document` and
   `set_short_document` name a Markdown file that each full run writes
   from the rules, between `<!-- dream_quality:start -->` and

@@ -56,6 +56,7 @@ import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/print_report.{print_report}
 import snippets/doc/team_reporter.{get_counted_standards}
 import snippets/one_rule
+import snippets/rules/baseline_standards.{get_baseline_standards}
 import snippets/rules/documented_standards.{get_documented_standards}
 
 /// What the command printed, and its exit code. `output` is stdout without
@@ -103,6 +104,9 @@ pub type TestStandards {
   /// package at `root`, with a group of one rule, a setting with an empty
   /// list, and no rule that is off.
   PlainDocumentedStandards(root: String)
+  /// The standards of the snippet `baseline_standards`, with the baseline
+  /// in `standards_baseline` of the package at `root`.
+  BaselineStandards(root: String)
   /// The standards of this repository.
   OurStandards
   /// These rules, with the root of the command.
@@ -309,6 +313,7 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     WarningStandards(warn_fails:) -> get_warning_standards(warn_fails)
     KitchenSinkStandards -> get_kitchen_sink_standards()
     DocumentedStandards(root:) -> get_documented_standards(root)
+    BaselineStandards(root:) -> get_baseline_standards(root)
     PlainDocumentedStandards(root:) ->
       create_standards()
       |> add_rule(allowed_dependencies([]))
