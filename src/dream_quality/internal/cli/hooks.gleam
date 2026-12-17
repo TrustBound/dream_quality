@@ -1,21 +1,26 @@
 //// `hook install` and `hook remove`: the Git hooks of the standards. A
 //// person runs `hook install`, and nothing else does. It writes four
-//// scripts in the Git folder, in `dream_quality-hooks`, and a small hook
-//// for each that runs its script. It never changes a hook that is there
-//// already, and never changes a setting of Git: then it shows the one line
-//// to add. `hook remove` deletes only the files that are exactly as
-//// `hook install` writes them.
+//// scripts for the package in the Git folder, in
+//// `dream_quality-hooks/<package>`, a runner for each hook in
+//// `dream_quality-hooks`, which runs the script of each package, and a
+//// small hook for each that runs its runner. Each package of a repository
+//// keeps its scripts. It never changes a hook that is there already, and
+//// never changes a setting of Git: then it shows the one line to add.
+//// `hook remove` deletes only the files that are exactly as `hook install`
+//// writes them, and the private folders of the package.
 
-import gleam/list.{all, any, append, filter_map, find, map, try_each}
+import gleam/bit_array.{from_string, to_string as bits_to_string}
+import gleam/int.{to_base16}
+import gleam/list.{all, any, append, filter_map, find, flatten, map, try_each}
 import gleam/option.{type Option, None, Some, from_result}
 import gleam/result.{map_error, replace_error, try, unwrap}
 import gleam/string.{
-  contains, drop_end, drop_start, join, length, replace, split, starts_with,
-  to_graphemes,
+  contains, drop_end, drop_start, ends_with, join, length, pad_start, replace,
+  split, starts_with, to_graphemes,
 }
 import simplifile.{
-  type FileError, Enoent, create_directory_all, delete, describe_error, is_file,
-  read, read_directory, set_permissions_octal, write,
+  type FileError, Enoent, create_directory_all, delete, describe_error,
+  is_directory, is_file, read, read_directory, set_permissions_octal, write,
 }
 
 /// What a command of the hooks prints, and its exit code.
@@ -34,6 +39,13 @@ type HookPlace {
     hooks: String,
     /// The folder of the scripts, in the common Git folder.
     scripts: String,
+    /// The common Git folder, which linked worktrees share.
+    common: String,
+    /// The name of the folder of the package, in the folder of the scripts
+    /// and in the private folder of each worktree: its path from the top
+    /// folder with a `/` before it, where each byte that is not a letter, a
+    /// digit, `.`, `_` or `-` is `%` and two hex digits. The root is `%2F`.
+    room: String,
     /// The folder of the package in the repository: empty for the root,
     /// else it ends with `/`.
     package: String,
@@ -147,6 +159,8 @@ fn find_hook_place(root: String, who: String) -> Result(HookPlace, String) {
     top:,
     hooks:,
     scripts: common <> "/dream_quality-hooks",
+    common:,
+    room: encode_room(package),
     package:,
     shared: run_git(
       root,
@@ -209,7 +223,7 @@ fn format_package(package: String) -> String {
 
 fn format_scripts_line(place: HookPlace) -> String {
   "The scripts are in "
-  <> get_shown_path(place.scripts, place)
+  <> get_shown_path(place.scripts <> "/" <> place.room, place)
   <> ". hook remove deletes them."
 }
 
@@ -222,11 +236,16 @@ fn get_shown_path(path: String, place: HookPlace) -> String {
 }
 
 fn write_scripts(place: HookPlace, module: String) -> Result(Nil, String) {
+  let folder = place.scripts <> "/" <> place.room
   use Nil <- try(
-    create_directory_all(place.scripts)
-    |> map_error(create_file_message(_, place.scripts)),
+    create_directory_all(folder) |> map_error(create_file_message(_, folder)),
   )
+  use Nil <- try(try_each(hook_names, write_runner(_, place)))
   try_each(hook_names, write_script(_, place:, module:))
+}
+
+fn write_runner(name: String, place: HookPlace) -> Result(Nil, String) {
+  write_program(place.scripts <> "/" <> name, runner_script)
 }
 
 fn write_script(
@@ -234,7 +253,7 @@ fn write_script(
   place place: HookPlace,
   module module: String,
 ) -> Result(Nil, String) {
-  let path = place.scripts <> "/" <> name
+  let path = place.scripts <> "/" <> place.room <> "/" <> name
   write_program(path, create_script(name, module:, package: place.package))
 }
 
@@ -349,6 +368,49 @@ fn create_script(
   get_template(name)
   |> replace("@MODULE@", module)
   |> replace("@PACKAGE@", quote_shell(package))
+  |> replace("@ROOM@", encode_room(package))
+}
+
+/// The name of the folder of a package: `shop/` gives `%2Fshop`, and the
+/// root gives `%2F`.
+fn encode_room(package: String) -> String {
+  let path = "/" <> drop_trailing_slash(package)
+  encode_bytes(from_string(path), "")
+}
+
+fn drop_trailing_slash(package: String) -> String {
+  case ends_with(package, "/") {
+    True -> drop_end(package, 1)
+    False -> package
+  }
+}
+
+fn encode_bytes(bytes: BitArray, done: String) -> String {
+  case bytes {
+    <<byte, rest:bytes>> -> encode_bytes(rest, done <> encode_byte(byte))
+    _ -> done
+  }
+}
+
+fn encode_byte(byte: Int) -> String {
+  case bits_to_string(<<byte>>) {
+    Ok(letter) -> encode_letter(letter, byte)
+    Error(Nil) -> format_byte(byte)
+  }
+}
+
+fn encode_letter(letter: String, byte: Int) -> String {
+  case contains(plain_letters, letter) {
+    True -> letter
+    False -> format_byte(byte)
+  }
+}
+
+const plain_letters =
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._"
+
+fn format_byte(byte: Int) -> String {
+  "%" <> pad_start(to_base16(byte), 2, "0")
 }
 
 fn get_template(name: String) -> String {
@@ -389,11 +451,83 @@ fn format_removed(lines: List(String)) -> String {
   }
 }
 
+/// Deletes the scripts and the private folders of the package. The
+/// runners and the hooks of Git go with the last package.
 fn delete_hooks(place: HookPlace) -> List(String) {
-  let hooks = filter_map(hook_names, delete_hook(_, place))
   let scripts = filter_map(hook_names, delete_script(_, place))
+  let _deleted = delete_empty_folder(place.scripts <> "/" <> place.room)
+  let rooms = delete_rooms(place)
+  flatten([scripts, rooms, delete_last(place)])
+}
+
+/// The runners and the hooks of Git, when no package has scripts.
+fn delete_last(place: HookPlace) -> List(String) {
+  case has_package_folder(place) {
+    True -> []
+    False -> delete_shared(place)
+  }
+}
+
+fn delete_shared(place: HookPlace) -> List(String) {
+  let hooks = filter_map(hook_names, delete_hook(_, place))
+  let runners = filter_map(hook_names, delete_runner(_, place))
   let _deleted = delete_empty_folder(place.scripts)
-  append(hooks, scripts)
+  append(hooks, runners)
+}
+
+/// Whether the folder of the scripts still has the folder of a package.
+fn has_package_folder(place: HookPlace) -> Bool {
+  read_directory(place.scripts)
+  |> unwrap([])
+  |> any(is_package_folder)
+}
+
+fn is_package_folder(name: String) -> Bool {
+  !list.contains(hook_names, name)
+}
+
+fn delete_runner(name: String, place: HookPlace) -> Result(String, Nil) {
+  let path = place.scripts <> "/" <> name
+  read(path)
+  |> replace_error(Nil)
+  |> result.map(delete_exact(
+    _,
+    path:,
+    expected: runner_script,
+    shown: get_shown_path(path, place),
+  ))
+}
+
+/// The private folder of the package in the Git folder of each worktree:
+/// the main one, and each linked one.
+fn delete_rooms(place: HookPlace) -> List(String) {
+  let linked =
+    read_directory(place.common <> "/worktrees")
+    |> unwrap([])
+    |> map(prepend_folder(place.common <> "/worktrees/", _))
+  [place.common, ..linked]
+  |> filter_map(delete_room(_, place))
+}
+
+fn prepend_folder(folder: String, name: String) -> String {
+  folder <> name
+}
+
+fn delete_room(git_dir: String, place: HookPlace) -> Result(String, Nil) {
+  let rooms = git_dir <> "/dream_quality"
+  let room = rooms <> "/" <> place.room
+  use Nil <- try(is_directory(room) |> unwrap(False) |> true_or_nil)
+  let shown = get_shown_path(room, place)
+  let deleted = format_deleted(delete(room), shown)
+  let _deleted = delete_empty_folder(rooms)
+  Ok(deleted)
+}
+
+fn true_or_nil(value: Bool) -> Result(Nil, Nil) {
+  case value {
+    True -> Ok(Nil)
+    False -> Error(Nil)
+  }
 }
 
 fn delete_hook(name: String, place: HookPlace) -> Result(String, Nil) {
@@ -411,7 +545,7 @@ fn delete_hook(name: String, place: HookPlace) -> Result(String, Nil) {
 /// A script is deleted when it is exactly the script that `hook install`
 /// writes for the module and the package that it names.
 fn delete_script(name: String, place: HookPlace) -> Result(String, Nil) {
-  let path = place.scripts <> "/" <> name
+  let path = place.scripts <> "/" <> place.room <> "/" <> name
   read(path)
   |> replace_error(Nil)
   |> result.map(delete_named_script(_, name:, path:, place:))
@@ -487,64 +621,105 @@ fn run_program(
   folder folder: String,
 ) -> #(Int, String)
 
-/// The `pre-commit` script: it checks the staged files in the private folder,
-/// and puts the files that the tool changed in the commit.
+/// The `pre-commit` script of one package: it checks the staged files in
+/// a private copy, and not the files on disk. With the words `push`, a
+/// commit and a branch, it checks that commit for the `pre-push` script,
+/// and only tells.
 const pre_commit_script =
   "#!/bin/sh
 # Made by dream_quality with \"hook install\". \"hook remove\" deletes it.
-# It checks the staged files in a private copy, and not the files on disk.
+# It checks the staged files of one package in a private copy, and not the files on disk.
 module=@MODULE@
 package=@PACKAGE@
 
 say() { printf 'dream_quality: %s\\n' \"$*\" >&2; }
-skip() { say \"$*. Git goes on without the check, and CI checks it.\"; exit 0; }
-
-git_dir=$(git rev-parse --absolute-git-dir) || skip \"this is not a Git repository\"
-room=\"$git_dir/dream_quality\"
+git_dir=$(git rev-parse --absolute-git-dir) || { say \"this is not a Git repository. Git goes on without the check, and CI checks it.\"; exit 0; }
+room=\"$git_dir/dream_quality/@ROOM@\"
+# A build holds the full path of its folder, so a moved or copied
+# repository starts with an empty private folder.
+[ \"$(cat \"$room/place\" 2> /dev/null)\" = \"$room\" ] || rm -rf \"$room\"
+mkdir -p \"$room\" && rm -f \"$room/result\" \"$room/ready\" \"$room/said\" \"$room/updated\" || exit 0
+where=; [ -n \"$package\" ] && where=\" of the package in ${package%/}\"
+# The commit-msg script says nothing more when this script said why it did not check.
+skip() { say \"$*. Git goes on without the check, and CI checks it.\"; : > \"$room/said\"; exit 0; }
 command -v gleam > /dev/null || skip \"the command gleam is missing\"
-word=
+top=$(git rev-parse --show-toplevel) || skip \"Git finds no work tree\"
+word= head= branch= range= files=yes
 case $1 in
-  push) tree=$2; word=check ;;
-  *) tree=$(git write-tree) || skip \"Git cannot read the staged files\" ;;
+  push) tree=$2; word=check; head=--head=$2; branch=--branch=$3 ;;
+  *)
+    tree=$(git write-tree) || skip \"Git cannot read the staged files\"
+    # The messages of earlier commits are not judged at a commit: they cannot change here. check and CI judge them.
+    git rev-parse -q --verify HEAD > /dev/null && range=--commits=HEAD..HEAD
+    # Only the packages with a changed file are checked. A commit that changes no file checks each package.
+    base=$(git rev-parse -q --verify 'HEAD^{tree}') || base=$(git hash-object -t tree /dev/null)
+    if [ -n \"$package\" ] && ! git diff-tree -r --quiet \"$base\" \"$tree\"; then
+      git diff-tree -r --quiet \"$base\" \"$tree\" -- \":(top,literal)$package\" && files=no
+    fi ;;
 esac
+git cat-file -e \"$tree:${package}gleam.toml\" 2> /dev/null || { say \"the package in ${package:-the root} is not in this commit, so it is not checked. If it moved, run hook remove in its old folder and hook install in the new one.\"; : > \"$room/said\"; exit 0; }
 
-# Copies the content to the private folder, and runs the tool there. It is
-# true only when the tool saved a result, so a crash is never an answer.
+# Copies the content to the private folder, builds it, and runs the tool
+# there. It is true only when the tool saved a result, so a crash is never
+# an answer. A package with no changed file is only built, for the
+# commit-msg script.
 ask() {
   why=\"Git cannot copy the staged files\"
-  mkdir -p \"$room/tree\" && rm -f \"$room/result\" \"$room/updated\" || return 1
+  mkdir -p \"$room/tree\" || return 1
   printf '%s\\n' \"$room\" > \"$room/place\" || return 1
   GIT_INDEX_FILE=\"$room/index\" git --git-dir=\"$git_dir\" --work-tree=\"$room/tree\" \\
     read-tree --reset -u \"$tree\" > \"$room/report.txt\" 2>&1 || return 1
+  # Gleam writes the path of a local dependency from the folder of the
+  # package, so the copy gets the full path from the folder on disk.
+  manifest=\"$room/tree/${package}manifest.toml\"
+  if [ -f \"$manifest\" ] && grep -q 'path = \"[^/]' \"$manifest\"; then
+    awk -v real=\"$top${package:+/${package%/}}\" '{
+      key = \"path = \\\"\"
+      at = index($0, key)
+      if (at > 0) {
+        start = at + length(key)
+        if (substr($0, start, 1) != \"/\") $0 = substr($0, 1, start - 1) real \"/\" substr($0, start)
+      }
+      print
+    }' \"$manifest\" > \"$manifest.new\" && mv -- \"$manifest.new\" \"$manifest\" || return 1
+  fi
   (
     # A program of this hook must not find the repository through the variables of Git.
     unset $(git rev-parse --local-env-vars)
     cd \"$room/tree/$package\" || exit 3
     gleam build > \"$room/build.txt\" 2>&1 || exit 3
-    exec gleam run --no-print-progress -m \"$module\" -- $word \\
+    [ $files = yes ] || exit 0
+    exec gleam run --no-print-progress -m \"$module\" -- $word ${head:+\"$head\"} ${branch:+\"$branch\"} $range \\
       --git-dir=\"$git_dir\" --package-path=\"$package\" --save-result=\"$room/result\"
   ) > \"$room/report.txt\" 2>&1
   code=$?
   why=\"the tool saved no result\"
   [ $code = 3 ] && why=\"the staged code does not build: $(sed -n '/^error/{p;q;}' \"$room/build.txt\")\"
-  [ -f \"$room/result\" ]
+  [ $code != 3 ] && { [ $files = no ] || [ -f \"$room/result\" ]; }
 }
 
-# A build holds the full path of its folder, so a moved or copied
-# repository starts with an empty private folder.
-[ \"$(cat \"$room/place\" 2> /dev/null)\" = \"$room\" ] || rm -rf \"$room\"
 if ! ask; then
   # The private folder can be broken when the code is correct.
-  rm -rf \"$room\"
+  rm -rf \"$room\" && mkdir -p \"$room\"
   ask || { cat \"$room/report.txt\" >&2 2> /dev/null; skip \"$why\"; }
 fi
+: > \"$room/ready\"
+[ $files = yes ] || exit 0
 if [ \"$1\" = push ]; then
-  [ $code = 0 ] || { cat \"$room/report.txt\" >&2; say \"CI will fail for this push. Run \\\"gleam run -m $module\\\", and commit the files.\"; }
+  if [ $code != 0 ]; then
+    cat \"$room/report.txt\" >&2
+    # Only a full run writes a file of the standards. It repairs nothing else.
+    if grep -q ' is out of date. A full run writes it.' \"$room/report.txt\"; then
+      say \"CI will fail for this push of $3$where. Run \\\"gleam run -m $module\\\", and commit the files.\"
+    else
+      say \"CI will fail for this push of $3$where.\"
+    fi
+  fi
   grep -qx 'checklist pull-request' \"$room/result\" && say \"if this branch has a pull request, look at its checklist again: this push can touch an item.\"
   exit 0
 fi
-[ $code = 0 ] || { cat \"$room/report.txt\" >&2; say \"the commit stops. The report is about the staged files.\"; exit 1; }
-grep '^Before this branch' \"$room/report.txt\" >&2
+[ $code = 0 ] || { cat \"$room/report.txt\" >&2; say \"the commit stops. The report is about the staged files$where.\"; exit 1; }
+grep -e '^Before this branch' -e '^Git checked out no branch' \"$room/report.txt\" >&2
 
 # Puts the files that the tool changed, added or deleted in this commit.
 in_room() { GIT_INDEX_FILE=\"$room/index\" git --git-dir=\"$git_dir\" --work-tree=\"$room/tree\" \"$@\"; }
@@ -556,7 +731,6 @@ while IFS= read -r line; do
       in_room add -A -- \":(top,literal)$path\" || exit 1 ;;
   esac
 done < \"$room/result\"
-top=$(git rev-parse --show-toplevel) || exit 1
 in_room diff-index --cached --name-only -z --no-renames \"$tree\" > \"$room/changed\" || exit 1
 export room tree top git_dir
 # The file on disk gets the new text too, but only when it has no changes of its own.
@@ -585,14 +759,15 @@ done' dream_quality < \"$room/changed\" || exit 1
 exit 0
 "
 
-/// The `post-commit` script: after `git commit <path>`, the normal index
-/// gets the files that the `pre-commit` script put in the commit.
+/// The `post-commit` script of one package: after `git commit <path>`, the
+/// normal index gets the files that the `pre-commit` script put in the
+/// commit.
 const post_commit_script =
   "#!/bin/sh
 # Made by dream_quality with \"hook install\". \"hook remove\" deletes it.
 # \"git commit <path>\" commits from an index of its own, so the normal index
 # gets the files that the pre-commit hook put in the commit.
-room=\"$(git rev-parse --absolute-git-dir)/dream_quality\"
+room=\"$(git rev-parse --absolute-git-dir)/dream_quality/@ROOM@\"
 [ -f \"$room/updated\" ] || exit 0
 xargs -0 sh -c '
 for record do
@@ -611,71 +786,126 @@ rm -f \"$room/updated\"
 exit 0
 "
 
-/// The `pre-push` script: it checks the last commit of each push, and only
-/// tells.
+/// The `pre-push` script of one package: it checks the last commit of each
+/// branch that the push sends, with the name of the branch on the remote,
+/// and only tells.
 const pre_push_script =
   "#!/bin/sh
 # Made by dream_quality with \"hook install\". \"hook remove\" deletes it.
 # A rebase, a cherry-pick and a clean merge run no commit hook, so this hook
-# checks the last commit of each push. It only tells, and never stops a push.
+# checks the last commit of each branch that the push sends, as CI will. It
+# only tells, and never stops a push. A tag starts no check in CI.
+module=@MODULE@
+package=@PACKAGE@
 check=\"$(dirname -- \"$0\")/pre-commit\"
-while read -r _ new _ _; do
-  case $new in *[!0]*) \"$check\" push \"$new\" ;; esac
+while read -r _ new remote _; do
+  case $remote in refs/heads/*) ;; *) continue ;; esac
+  case $new in *[!0]*) \"$check\" push \"$new\" \"${remote#refs/heads/}\" ;; esac
 done
 exit 0
 "
 
-/// The `commit-msg` script: it checks the message with the rules of the
-/// staged files. When the run fails only for the checklist of the commit,
-/// it asks the author on a terminal, and adds the line `Checklist: done`
-/// for a yes.
+/// The `commit-msg` script of one package: it checks the message with the
+/// rules of the package. When only the checklist of the commit fails it,
+/// it leaves the items for the runner, which asks one question for all
+/// packages.
 const commit_message_script =
   "#!/bin/sh
 # Made by dream_quality with \"hook install\". \"hook remove\" deletes it.
-# It checks the message with the rules of the staged files, and asks for the
-# checklist when the standards ask for it at each commit.
+# It checks the message with the rules of one package, and leaves the items
+# of its checklist for the commit-msg runner.
 module=@MODULE@
 package=@PACKAGE@
 
 say() { printf 'dream_quality: %s\\n' \"$*\" >&2; }
-
 git_dir=$(git rev-parse --absolute-git-dir) || exit 0
-room=\"$git_dir/dream_quality\"
-[ -f \"$room/result\" ] || { say \"the message was not checked, because the pre-commit hook saved no result. Git goes on, and CI checks it.\"; exit 0; }
+room=\"$git_dir/dream_quality/@ROOM@\"
+where=; [ -n \"$package\" ] && where=\" of the package in ${package%/}\"
+[ -f \"$room/said\" ] && exit 0
+[ -f \"$room/ready\" ] || { say \"the message was not checked, because the pre-commit hook saved no result. Git goes on, and CI checks it.\"; exit 0; }
 case $1 in
   /*) message=$1 ;;
   *) message=\"$(pwd)/$1\" ;;
 esac
 rm -f \"$room/message-result\"
+# The private index holds the files of this commit, also for \"git commit -a\"
+# and \"git commit <path>\", where Git commits from another index.
+tree=$(GIT_INDEX_FILE=\"$room/index\" git --git-dir=\"$git_dir\" write-tree) || tree=
 (
   unset $(git rev-parse --local-env-vars)
   cd \"$room/tree/$package\" || exit 3
-  exec gleam run --no-print-progress -m \"$module\" -- message \"$message\" \\
+  exec gleam run --no-print-progress -m \"$module\" -- message \"$message\" ${tree:+\"--tree=$tree\"} \\
     --git-dir=\"$git_dir\" --package-path=\"$package\" --save-result=\"$room/message-result\"
 ) > \"$room/message.txt\" 2>&1
 code=$?
 [ $code = 0 ] && exit 0
-cat \"$room/message.txt\" >&2
 if [ $code = 1 ] && grep -qx 'checklist commit' \"$room/message-result\" 2> /dev/null; then
-  if ( : < /dev/tty ) 2> /dev/null; then
-    printf 'Did you do these checks? [y/N] ' > /dev/tty
-    read -r answer < /dev/tty
-    case $answer in
-      y|Y|yes|Yes)
-        # The line goes above the scissors line of \"git commit -v\", because Git cuts the text below it.
-        awk '!put && / ------------------------ >8 ------------------------$/ { print \"\"; print \"Checklist: done\"; put = 1 }
-          { print }
-          END { if (!put) { print \"\"; print \"Checklist: done\" } }' \"$message\" > \"$message.new\" &&
-          mv -- \"$message.new\" \"$message\" && exit 0
-        say \"the line Checklist: done could not be added to $message\"; exit 1 ;;
-    esac
-    say \"the commit stops. Do the checks, then commit again. Git keeps the message in $message\"
-    exit 1
-  fi
-  say \"the commit stops. Do the checks, then commit again with the line Checklist: done in the message. Git keeps the message in $message\"
-  exit 1
+  named=\"at the root\"; [ -n \"$package\" ] && named=\"in ${package%/}\"
+  { printf 'The checklist of the package %s:\\n' \"$named\"; cat \"$room/message.txt\"; } > \"$room/checklist.txt\"
+  exit 0
 fi
-[ $code = 1 ] && { say \"the commit stops for its message. Git keeps the message in $message\"; exit 1; }
+cat \"$room/message.txt\" >&2
+[ $code = 1 ] && { say \"the commit stops for its message$where. Git keeps the message in $message\"; exit 1; }
 say \"the message was not checked. Git goes on, and CI checks it.\"
 exit 0
+"
+
+/// The runner of each hook: it runs the script of the hook of each
+/// package that `hook install` set up. A `pre-push` hook reads its lines
+/// one time, and gives them to each package. After the `commit-msg`
+/// scripts, it shows the items of the checklist of each package, and asks
+/// one question.
+const runner_script =
+  "#!/bin/sh
+# Made by dream_quality with \"hook install\". \"hook remove\" deletes it.
+# It runs the script of this hook for each package that \"hook install\" set up.
+name=$(basename -- \"$0\")
+scripts=$(dirname -- \"$0\")
+say() { printf 'dream_quality: %s\\n' \"$*\" >&2; }
+git_dir=$(git rev-parse --absolute-git-dir) || exit 0
+rooms=\"$git_dir/dream_quality\"
+case $name in
+  pre-push) input=$(cat) ;;
+  commit-msg) rm -f \"$rooms\"/*/checklist.txt ;;
+esac
+for script in \"$scripts\"/*/\"$name\"; do
+  [ -x \"$script\" ] || continue
+  if [ \"$name\" = pre-push ]; then
+    printf '%s\\n' \"$input\" | \"$script\" \"$@\" || exit 1
+  else
+    \"$script\" \"$@\" || exit 1
+  fi
+done
+[ \"$name\" = commit-msg ] || exit 0
+count=0
+for list in \"$rooms\"/*/checklist.txt; do
+  [ -f \"$list\" ] && count=$((count + 1))
+done
+[ $count = 0 ] && exit 0
+for list in \"$rooms\"/*/checklist.txt; do
+  [ -f \"$list\" ] || continue
+  # The name of the package helps only when more than one package asks.
+  if [ $count = 1 ]; then sed 1d \"$list\" >&2; else cat \"$list\" >&2; printf '\\n' >&2; fi
+done
+case $1 in
+  /*) message=$1 ;;
+  *) message=\"$(pwd)/$1\" ;;
+esac
+if ( : < /dev/tty ) 2> /dev/null; then
+  printf 'Did you do these checks? [y/N] ' > /dev/tty
+  read -r answer < /dev/tty
+  case $answer in
+    y|Y|yes|Yes)
+      # The line goes above the scissors line of \"git commit -v\", because Git cuts the text below it.
+      awk '!put && / ------------------------ >8 ------------------------$/ { print \"\"; print \"Checklist: done\"; put = 1 }
+        { print }
+        END { if (!put) { print \"\"; print \"Checklist: done\" } }' \"$message\" > \"$message.new\" &&
+        mv -- \"$message.new\" \"$message\" && exit 0
+      say \"the line Checklist: done could not be added to $message\"; exit 1 ;;
+  esac
+  say \"the commit stops. Do the checks, then commit again. Git keeps the message in $message\"
+  exit 1
+fi
+say \"the commit stops. Do the checks, then commit again with the line Checklist: done in the message. Git keeps the message in $message\"
+exit 1
 "

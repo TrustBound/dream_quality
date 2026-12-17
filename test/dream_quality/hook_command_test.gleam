@@ -61,7 +61,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        read_text(root <> "/.git/dream_quality-hooks/pre-commit")
+        read_text(root <> "/.git/dream_quality-hooks/%2F/pre-commit")
         |> should
         |> contain_string(
           "module=our_standards
@@ -187,7 +187,7 @@ echo mine
 .git/hooks/post-commit runs the script already.
 .git/hooks/commit-msg runs the script already.
 .git/hooks/pre-push runs the script already.
-The scripts are in .git/dream_quality-hooks. hook remove deletes them.",
+The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.",
         )
         |> or_fail_with(
           "Expected: says that a hook runs the script already on a second install",
@@ -241,7 +241,7 @@ The scripts are in .git/dream_quality-hooks. hook remove deletes them.",
           )
 
         // Assert
-        read_text(root <> "/.git/dream_quality-hooks/pre-commit")
+        read_text(root <> "/.git/dream_quality-hooks/%2F/pre-commit")
         |> should
         |> contain_string(
           "module=tools/standards
@@ -503,7 +503,10 @@ The scripts are in .git/dream_quality-hooks. hook remove deletes them.",
           )
 
         // Assert
-        read_text(repository <> "/.git/dream_quality-hooks/pre-commit")
+        read_text(
+          repository
+          <> "/.git/dream_quality-hooks/%2Fpkg%20it%27s%20%C3%BC/pre-commit",
+        )
         |> should
         |> contain_string(
           "package='pkg it'\\''s ü/'
@@ -598,7 +601,11 @@ The scripts are in .git/dream_quality-hooks. hook remove deletes them.",
         outcome.output
         |> should
         |> be_equal(
-          "Kept .git/hooks/pre-commit, because it is not the file that hook install writes.
+          "Deleted .git/dream_quality-hooks/%2F/pre-commit
+Deleted .git/dream_quality-hooks/%2F/post-commit
+Deleted .git/dream_quality-hooks/%2F/commit-msg
+Deleted .git/dream_quality-hooks/%2F/pre-push
+Kept .git/hooks/pre-commit, because it is not the file that hook install writes.
 Deleted .git/hooks/post-commit
 Deleted .git/hooks/commit-msg
 Deleted .git/hooks/pre-push
@@ -623,9 +630,9 @@ Deleted .git/dream_quality-hooks/pre-push",
             standards: BaselineStandards(root:),
           )
         let assert Ok(script) =
-          read(root <> "/.git/dream_quality-hooks/pre-commit")
+          read(root <> "/.git/dream_quality-hooks/%2F/pre-commit")
         save_nested(
-          root <> "/.git/dream_quality-hooks/pre-commit",
+          root <> "/.git/dream_quality-hooks/%2F/pre-commit",
           script <> "echo mine\n",
         )
 
@@ -640,14 +647,10 @@ Deleted .git/dream_quality-hooks/pre-push",
         outcome.output
         |> should
         |> be_equal(
-          "Deleted .git/hooks/pre-commit
-Deleted .git/hooks/post-commit
-Deleted .git/hooks/commit-msg
-Deleted .git/hooks/pre-push
-Kept .git/dream_quality-hooks/pre-commit, because it is not the file that hook install writes.
-Deleted .git/dream_quality-hooks/post-commit
-Deleted .git/dream_quality-hooks/commit-msg
-Deleted .git/dream_quality-hooks/pre-push",
+          "Kept .git/dream_quality-hooks/%2F/pre-commit, because it is not the file that hook install writes.
+Deleted .git/dream_quality-hooks/%2F/post-commit
+Deleted .git/dream_quality-hooks/%2F/commit-msg
+Deleted .git/dream_quality-hooks/%2F/pre-push",
         )
         |> or_fail_with("Expected: keeps a script that somebody changed")
       }),
@@ -731,7 +734,7 @@ Deleted .git/dream_quality-hooks/pre-push",
         outcome.output
         |> should
         |> contain_string(
-          "/test-cli-hk-linked/.git/dream_quality-hooks. hook remove deletes them.",
+          "/test-cli-hk-linked/.git/dream_quality-hooks/%2F. hook remove deletes them.",
         )
         |> or_fail_with("Expected the full path of the scripts")
       }),

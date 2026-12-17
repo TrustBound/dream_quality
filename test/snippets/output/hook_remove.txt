@@ -1,3 +1,7 @@
+Deleted .git/dream_quality-hooks/%2F/pre-commit
+Deleted .git/dream_quality-hooks/%2F/post-commit
+Deleted .git/dream_quality-hooks/%2F/commit-msg
+Deleted .git/dream_quality-hooks/%2F/pre-push
 Deleted .git/hooks/pre-commit
 Deleted .git/hooks/post-commit
 Deleted .git/hooks/commit-msg

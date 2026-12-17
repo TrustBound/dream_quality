@@ -508,6 +508,65 @@ git add -A",
         |> contain_string("exit 0")
         |> or_fail_with("Expected: exit 0")
       }),
+      it(
+        "sees no change of the rules in a local dependency with a full path",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s30")
+          let _arranged =
+            run_steps(
+              root,
+              "mkdir -p ../test-hook-s30-tiny/src
+printf 'name = \"tiny\"\\nversion = \"1.0.0\"\\n\\n[dependencies]\\ngleam_stdlib = \">= 1.0.0 and < 2.0.0\"\\n' > ../test-hook-s30-tiny/gleam.toml
+printf 'pub fn one() {\\n  1\\n}\\n' > ../test-hook-s30-tiny/src/tiny.gleam
+printf 'tiny = { path = \"%s\" }\\n' \"$(cd ../test-hook-s30-tiny && pwd)\" >> gleam.toml
+gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+git add -A
+git commit --no-verify -qm 'fix: tiny'
+git checkout -qb feature
+good w >> src/shop/page.gleam
+git add src
+git commit -qm 'fix: the page' > /dev/null 2>&1",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "[ -e $room/said ] && echo skipped || echo \"checked $(grep -c 'changes the rules' $room/report.txt)\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("checked 0")
+          |> or_fail_with("Expected: checked 0")
+        },
+      ),
+      it("says in one line that the command gleam is missing", fn() {
+        // Arrange
+        let root = create_hooked_repository("s23b")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "PATH=/usr/bin:/bin git commit -qm fix 2>&1 | grep -c dream_quality",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("1")
+        |> or_fail_with("Expected: 1")
+      }),
       it("lets the commit pass when the command gleam is missing", fn() {
         // Arrange
         let root = create_hooked_repository("s23")
@@ -978,6 +1037,108 @@ git commit -qam bad --no-verify",
         |> should
         |> contain_string("exit 0")
         |> or_fail_with("Expected: exit 0")
+      }),
+      it(
+        "judges the pushed branch and not the branch that Git checked out",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("p52")
+          let _arranged =
+            run_steps(
+              root,
+              "git init -q --bare ../test-hook-p52-remote
+git checkout -qb feature
+git commit --no-verify -q --allow-empty -m 'WIP: the page'",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "git push -q ../test-hook-p52-remote main 2>&1 | grep -c 'CI will fail'",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("0")
+          |> or_fail_with("Expected: 0")
+        },
+      ),
+      it("judges each branch of a push of two branches", fn() {
+        // Arrange
+        let root = create_hooked_repository("p53")
+        let _arranged =
+          run_steps(
+            root,
+            "git init -q --bare ../test-hook-p53-remote
+git checkout -qb feature
+git commit --no-verify -q --allow-empty -m 'WIP: the page'",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git push -q ../test-hook-p53-remote main feature 2>&1",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("CI will fail for this push of feature")
+        |> or_fail_with("Expected: CI will fail for this push of feature")
+      }),
+      it("says nothing for the push of a tag", fn() {
+        // Arrange
+        let root = create_hooked_repository("p54")
+        let _arranged =
+          run_steps(
+            root,
+            "git init -q --bare ../test-hook-p54-remote
+git checkout -qb feature
+git commit --no-verify -q --allow-empty -m 'WIP: the page'
+git tag v1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git push -q ../test-hook-p54-remote v1 2>&1 | grep -c dream_quality",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("0")
+        |> or_fail_with("Expected: 0")
+      }),
+      it("judges a push to another name with that name", fn() {
+        // Arrange
+        let root = create_hooked_repository("p55")
+        let _arranged =
+          run_steps(
+            root,
+            "git init -q --bare ../test-hook-p55-remote
+ask_branch_rule
+git checkout -qb feature/page
+good w >> src/shop/page.gleam
+git commit -qam 'fix: the page' > /dev/null 2>&1",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git push -q ../test-hook-p55-remote HEAD:WIP-page 2>&1",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("CI will fail for this push of WIP-page")
+        |> or_fail_with("Expected: CI will fail for this push of WIP-page")
       }),
       it("builds again and tells when a push has a broken private build", fn() {
         // Arrange
@@ -1613,7 +1774,7 @@ git commit -qam 'fix: cart' > /dev/null 2>&1",
         |> or_fail_with("Expected: exit 0")
       }),
       it(
-        "stops the next commit while the branch has a commit that breaks a rule",
+        "lets a commit pass while an earlier commit of the branch breaks a rule",
         fn() {
           // Arrange
           let root = create_hooked_repository("c7")
@@ -1628,13 +1789,93 @@ git add src",
 
           // Act
           let #(_exit_code, output) =
-            run_steps(root, "git commit -qm 'fix: the page' 2>&1")
+            run_steps(
+              root,
+              "git commit -qm 'fix: the page' > /dev/null 2>&1; echo \"exit $?\"",
+            )
 
           // Assert
           output
           |> should
-          |> contain_string("commit ")
-          |> or_fail_with("Expected: commit ")
+          |> contain_string("exit 0")
+          |> or_fail_with("Expected: exit 0")
+        },
+      ),
+      it("lets an amend repair the message of the last commit", fn() {
+        // Arrange
+        let root = create_hooked_repository("c7b")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+good w >> src/shop/page.gleam
+git commit --no-verify -qam 'WIP: the page'",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git commit --amend -qm 'feat: the page' > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 0")
+        |> or_fail_with("Expected: exit 0")
+      }),
+      it(
+        "says that CI will fail, and asks for no run, for a pushed message that breaks a rule",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("c8b")
+          let _arranged =
+            run_steps(
+              root,
+              "git init -q --bare ../test-hook-c8b-remote
+git checkout -qb feature
+git commit --no-verify -q --allow-empty -m 'WIP: the page'",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "git push -q ../test-hook-c8b-remote feature 2>&1 | grep -c 'gleam run'",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("0")
+          |> or_fail_with("Expected: 0")
+        },
+      ),
+      it(
+        "lets a commit cover an earlier commit with its name in a Nolint line",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("c9")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+git commit --no-verify -q --allow-empty -m 'WIP: the page'",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "git commit -q --allow-empty -m 'fix: the page' -m \"Nolint: Git.NoWip $(git rev-parse --short HEAD) -- it was pushed\" > /dev/null 2>&1; echo \"exit $?\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 0")
+          |> or_fail_with("Expected: exit 0")
         },
       ),
       it("says that CI will fail for a pushed commit that breaks a rule", fn() {
@@ -1660,6 +1901,79 @@ git commit --no-verify -q --allow-empty -m 'WIP: the page'",
       }),
     ]),
     group("the checklist", [
+      it("asks for the checklist at git commit -a", fn() {
+        // Arrange
+        let root = create_hooked_repository("k20")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+ask_checklist AtEachCommit
+good w >> src/shop/page.gleam",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "no_tty git commit -qam 'fix: the page' > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1")
+        |> or_fail_with("Expected: exit 1")
+      }),
+      it("asks for the checklist at git commit with a path", fn() {
+        // Arrange
+        let root = create_hooked_repository("k21")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+ask_checklist AtEachCommit
+good w >> src/shop/page.gleam",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "no_tty git commit -qm 'fix: the page' src/shop/page.gleam > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1")
+        |> or_fail_with("Expected: exit 1")
+      }),
+      it("does not say No problems when the checklist stops a commit", fn() {
+        // Arrange
+        let root = create_hooked_repository("k22")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+ask_checklist AtEachCommit
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "no_tty git commit -qm 'fix: the page' 2>&1 | grep -c 'No problems'",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("0")
+        |> or_fail_with("Expected: 0")
+      }),
       it("stops a commit at each commit when Git has no terminal to ask", fn() {
         // Arrange
         let root = create_hooked_repository("k1")
@@ -2044,6 +2358,368 @@ git commit -qm 'fix: the page' > /dev/null 2>&1",
         |> contain_string("count 0")
         |> or_fail_with("Expected: count 0")
       }),
+    ]),
+    group("packages", [
+      it(
+        "keeps the check of the root package when a package in a folder installs its hooks",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("m1")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+add_package two
+bad extra >> src/shop/page.gleam
+git add src",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "git commit -qm 'fix: the page' > /dev/null 2>&1; echo \"exit $?\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 1")
+          |> or_fail_with("Expected: exit 1")
+        },
+      ),
+      it("checks a package in a folder with its own hooks", fn() {
+        // Arrange
+        let root = create_hooked_repository("m2")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+add_package two
+bad extra >> two/src/shop/page.gleam
+git add two",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git commit -qm 'fix: the page' > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1")
+        |> or_fail_with("Expected: exit 1")
+      }),
+      it(
+        "names the package of a problem when a commit changes two packages",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("m3")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+add_package two
+good w >> src/shop/page.gleam
+bad extra >> two/src/shop/page.gleam
+git add src two",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm 'fix: the page' 2>&1")
+
+          // Assert
+          output
+          |> should
+          |> contain_string(
+            "The report is about the staged files of the package in two.",
+          )
+          |> or_fail_with(
+            "Expected: The report is about the staged files of the package in two.",
+          )
+        },
+      ),
+      it(
+        "checks the message with each package when a commit changes a file outside the packages",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("m4")
+          let _arranged =
+            run_steps(
+              root,
+              "mkdir one
+git mv dev src STANDARDS.md standards_baseline gleam.toml manifest.toml one/
+mv build one/build
+mv .gitignore one/.gitignore
+git add -A
+git commit -qm move --no-verify
+rm -rf .git/dream_quality-hooks .git/hooks/pre-commit .git/hooks/post-commit .git/hooks/commit-msg .git/hooks/pre-push
+(cd one && gleam run --no-print-progress -m our_standards -- hook install > /dev/null)
+cp -R one two
+git add -A
+git commit -qm two --no-verify
+(cd two && gleam run --no-print-progress -m our_standards -- hook install > /dev/null)
+git checkout -qb feature
+echo notes > NOTES.md
+git add NOTES.md",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "git commit -qm 'WIP: notes' > /dev/null 2>&1; echo \"exit $?\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 1")
+          |> or_fail_with("Expected: exit 1")
+        },
+      ),
+      it("shows the checklist of each package with one question", fn() {
+        // Arrange
+        let root = create_hooked_repository("m5")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+add_package two
+ask_checklist AtEachCommit
+(cd two && ask_checklist AtEachCommit)
+good w >> src/shop/page.gleam
+good w >> two/src/shop/page.gleam
+git add src two",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "no_tty git commit -qm 'fix: the pages' 2>&1")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("The checklist of the package in two:")
+        |> or_fail_with("Expected: The checklist of the package in two:")
+      }),
+      it(
+        "keeps the hooks of the root package when the package in a folder removes its hooks",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("m6")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+add_package two
+(cd two && gleam run --no-print-progress -m our_standards -- hook remove > /dev/null)
+bad extra >> src/shop/page.gleam
+git add src",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "git commit -qm 'fix: the page' > /dev/null 2>&1; echo \"exit $?\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 1")
+          |> or_fail_with("Expected: exit 1")
+        },
+      ),
+      it(
+        "deletes the private folder when the last package removes its hooks",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("m7")
+          let _arranged =
+            run_steps(
+              root,
+              "gleam run --no-print-progress -m our_standards -- hook remove > /dev/null",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "[ -e .git/dream_quality ] && echo kept || echo gone",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("gone")
+          |> or_fail_with("Expected: gone")
+        },
+      ),
+      it(
+        "deletes the private folder of a linked worktree when the package removes its hooks",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("m8")
+          let _arranged =
+            run_steps(
+              root,
+              "git worktree add -q ../test-hook-m8-tree -b tree
+(cd ../test-hook-m8-tree && good w >> src/shop/page.gleam && git commit -qam 'fix: the page' > /dev/null 2>&1)
+gleam run --no-print-progress -m our_standards -- hook remove > /dev/null",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "[ -e .git/worktrees/test-hook-m8-tree/dream_quality ] && echo kept || echo gone",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("gone")
+          |> or_fail_with("Expected: gone")
+        },
+      ),
+      it("goes on when the branch moved a package", fn() {
+        // Arrange
+        let root = create_hooked_repository("m9")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+add_package two
+git mv two three",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm 'fix: the move' 2>&1")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("the package in two/ is not in this commit")
+        |> or_fail_with("Expected: the package in two/ is not in this commit")
+      }),
+    ]),
+    group("a new repository", [
+      it("checks the message of the first commit of a repository", fn() {
+        // Arrange
+        let root = create_hooked_repository("f3")
+        let _arranged =
+          run_steps(
+            root,
+            "mv .git/dream_quality/%2F ../test-hook-f3-room
+rm -rf .git
+git init -q -b main
+gleam run --no-print-progress -m our_standards -- hook install > /dev/null
+mkdir -p .git/dream_quality
+mv ../test-hook-f3-room .git/dream_quality/%2F
+git add -A",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git commit -qm 'WIP: first' > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1")
+        |> or_fail_with("Expected: exit 1")
+      }),
+      it("checks the files of the first commit of a repository", fn() {
+        // Arrange
+        let root = create_hooked_repository("f3b")
+        let _arranged =
+          run_steps(
+            root,
+            "mv .git/dream_quality/%2F ../test-hook-f3b-room
+rm -rf .git
+git init -q -b main
+gleam run --no-print-progress -m our_standards -- hook install > /dev/null
+mkdir -p .git/dream_quality
+mv ../test-hook-f3b-room .git/dream_quality/%2F
+bad extra >> src/shop/page.gleam
+git add -A",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git commit -qm 'fix: first' > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1")
+        |> or_fail_with("Expected: exit 1")
+      }),
+    ]),
+    group("no branch", [
+      it("checks the files when Git checked out no branch", fn() {
+        // Arrange
+        let root = create_hooked_repository("d1")
+        let _arranged =
+          run_steps(
+            root,
+            "ask_branch_rule
+git checkout -q --detach
+bad extra >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git commit -qm 'fix: the page' > /dev/null 2>&1; echo \"exit $?\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1")
+        |> or_fail_with("Expected: exit 1")
+      }),
+      it(
+        "says that the rules of the branch name did not run when Git checked out no branch",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("d2")
+          let _arranged =
+            run_steps(
+              root,
+              "ask_branch_rule
+git checkout -q --detach
+good w >> src/shop/page.gleam
+git add src",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm 'fix: the page' 2>&1")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("Git checked out no branch")
+          |> or_fail_with("Expected: Git checked out no branch")
+        },
+      ),
     ]),
     group("a repository", [
       it("puts the baseline in a commit in a linked worktree", fn() {

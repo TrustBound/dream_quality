@@ -4,4 +4,4 @@ pre-commit: dream_quality_hook="$(git rev-parse --path-format=absolute --git-com
 post-commit: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/post-commit"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
 commit-msg: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/commit-msg"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
 pre-push: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/pre-push"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
-The scripts are in .git/dream_quality-hooks. hook remove deletes them.
+The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.
