@@ -18,7 +18,10 @@ import gleam/string.{join, pad_end, trim_end}
 
 /// The parts of the line of one rule, in the order of the line.
 pub type NumberLine {
-  NumberLine(rule: String, parts: List(String))
+  /// The name of the rule, the parts of its line, and whether the run
+  /// compared it with the commit where the branch began and found no
+  /// change.
+  NumberLine(rule: String, parts: List(String), unchanged: Bool)
 }
 
 /// The line of each rule that the tool counts for, in the order of the
@@ -84,9 +87,17 @@ fn create_counted_line(
   case is_reader_check(rule), find(start, is_same_rule(_, numbers)) {
     True, _ -> Error(Nil)
     False, Ok(before) ->
-      Ok(NumberLine(numbers.rule, create_change_parts(before, numbers, unit:)))
+      Ok(NumberLine(
+        numbers.rule,
+        create_change_parts(before, numbers, unit:),
+        unchanged: is_unchanged(before, numbers),
+      ))
     False, Error(Nil) ->
-      Ok(NumberLine(numbers.rule, create_plain_parts(numbers, unit:)))
+      Ok(NumberLine(
+        numbers.rule,
+        create_plain_parts(numbers, unit:),
+        unchanged: False,
+      ))
   }
 }
 
@@ -124,12 +135,25 @@ fn create_change_parts(
   now: RuleNumbers,
   unit unit: String,
 ) -> List(String) {
-  case before.problems == now.problems && before.files == now.files {
+  case is_unchanged(before, now) {
     True -> [format_no_change(now)]
     False -> [
       to_string(before.problems) <> " -> " <> format_problems(now.problems),
       ..create_file_change(before, now, unit:)
     ]
+  }
+}
+
+/// The two pairs that a line prints are the same: the problems, and the
+/// percentages, or the counts of a rule with no percentage.
+fn is_unchanged(before: RuleNumbers, now: RuleNumbers) -> Bool {
+  before.problems == now.problems && is_same_share(before, now)
+}
+
+fn is_same_share(before: RuleNumbers, now: RuleNumbers) -> Bool {
+  case get_percent(before), get_percent(now) {
+    Some(old), Some(new) -> old == new
+    _, _ -> before.files == now.files
   }
 }
 

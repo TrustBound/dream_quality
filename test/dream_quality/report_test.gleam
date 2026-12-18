@@ -5,13 +5,14 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
-  ExceptedStandards, MessageRule, NoNestedCase, RootedStandards, WarnLineRule,
-  run_in_vm, run_in_vm_at,
+  ExceptedStandards, MessageRule, NoNestedCase, Printed, RootedStandards,
+  WarnLineRule, run_in_vm, run_in_vm_at,
 }
 import fixtures/json_schema.{get_sarif_problems}
 import fixtures/packages.{create_package_with}
 import fixtures/sarif_logs.{create_log_at}
-import simplifile.{delete, write}
+import gleam/string.{replace}
+import simplifile.{delete, read, write}
 
 pub fn tests() -> TestSuite {
   describe("the word report", [
@@ -452,6 +453,109 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("a log that it cannot show", [
+      it("refuses a log with a path that leaves the repository", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-leave", [#("src/nest.gleam", nested_source)])
+        let standards =
+          RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:)
+        let file = root <> "/run.sarif"
+        let _saved =
+          run_in_vm(arguments: ["--save-result=" <> file], standards:)
+        let assert Ok(text) = read(file)
+        let assert Ok(Nil) =
+          write(
+            file,
+            replace(
+              text,
+              "\"uri\":\"" <> root <> "/src/nest.gleam",
+              "\"uri\":\"../../etc/passwd",
+            ),
+          )
+
+        // Act
+        let outcome = run_in_vm(arguments: ["report", file], standards:)
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 2,
+          output: "report cannot show "
+            <> file
+            <> ": the file is not a SARIF log that dream_quality wrote: a part of it has another shape",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the log to be refused")
+      }),
+      it("refuses a log with an absolute path", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-absolute", [
+            #("src/nest.gleam", nested_source),
+          ])
+        let standards =
+          RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:)
+        let file = root <> "/run.sarif"
+        let _saved =
+          run_in_vm(arguments: ["--save-result=" <> file], standards:)
+        let assert Ok(text) = read(file)
+        let assert Ok(Nil) =
+          write(
+            file,
+            replace(
+              text,
+              "\"uri\":\"" <> root <> "/src/nest.gleam",
+              "\"uri\":\"file:///etc/passwd",
+            ),
+          )
+
+        // Act
+        let outcome = run_in_vm(arguments: ["report", file], standards:)
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 2,
+          output: "report cannot show "
+            <> file
+            <> ": the file is not a SARIF log that dream_quality wrote: a part of it has another shape",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the log to be refused")
+      }),
+      it("refuses a log with a package folder that leaves the repository", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-folder", [#("src/nest.gleam", nested_source)])
+        let standards =
+          RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:)
+        let file = root <> "/run.sarif"
+        let _saved =
+          run_in_vm(arguments: ["--save-result=" <> file], standards:)
+        let assert Ok(text) = read(file)
+        let assert Ok(Nil) =
+          write(
+            file,
+            replace(text, "\"packageFolder\":\"\"", "\"packageFolder\":\"../\""),
+          )
+
+        // Act
+        let outcome = run_in_vm(arguments: ["report", file], standards:)
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 2,
+          output: "report cannot show "
+            <> file
+            <> ": the file is not a SARIF log that dream_quality wrote: a part of it has another shape",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the log to be refused")
+      }),
       it("says that a log of another tool is not of dream_quality", fn() {
         // Arrange
         let root =

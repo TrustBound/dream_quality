@@ -10,7 +10,7 @@ import fixtures/commands.{BaselineStandards, run_in_vm}
 import fixtures/git_branches.{run_git, start_branch, start_repository}
 import fixtures/packages.{create_package_with}
 import gleam/option.{None, Some}
-import gleam/string.{contains, trim_end}
+import gleam/string.{contains, split_once, trim_end}
 import simplifile.{delete, read, write}
 
 pub fn tests() -> TestSuite {
@@ -260,6 +260,49 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string("no change: 1 problem, 50.0%")
+        |> or_fail_with("Expected no change")
+      }),
+      it("shows no change when the branch adds a file with no problem", fn() {
+        // Arrange
+        let root =
+          create_package_with("nb-same-more", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #(
+              "src/fee.gleam",
+              "//// The fee.\n\npub fn get_fee() -> Int {\n  1\n}\n",
+            ),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        let assert Ok(Nil) =
+          write(
+            root <> "/src/tax.gleam",
+            "//// The tax.\n\npub fn get_tax() -> Int {\n  1\n}\n",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "--numbers"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(
+          "Functions.FewParameters   no change: 0 problems, 100%",
+        )
         |> or_fail_with("Expected no change")
       }),
       it("counts a removed file that had a problem", fn() {
@@ -603,6 +646,143 @@ pub fn tests() -> TestSuite {
         |> contain_string("1 -> 2 problems, 50.0% -> 0.0% of files have none")
         |> or_fail_with("Expected the change in the summary")
       }),
+      it(
+        "puts the problems before the numbers in the summary of a pull request",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("nb-gh-order", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #(
+                "src/fee.gleam",
+                "//// The fee.\n\npub fn get_fee() -> Int {\n  1\n}\n",
+              ),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          let assert Ok(Nil) =
+            write(
+              root <> "/src/fee.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check", "--reporter=github"],
+              standards: BaselineStandards(root:),
+            )
+
+          // Assert
+          let before_numbers = case split_once(outcome.output, "<details>") {
+            Ok(#(before, _after)) -> before
+            Error(Nil) -> ""
+          }
+          contains(before_numbers, "case nested inside case")
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the problem before the numbers")
+        },
+      ),
+      it("puts the rules with no change inside a details element", fn() {
+        // Arrange
+        let root =
+          create_package_with("nb-gh-details", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #(
+              "src/fee.gleam",
+              "//// The fee.\n\npub fn get_fee() -> Int {\n  1\n}\n",
+            ),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        let assert Ok(Nil) =
+          write(
+            root <> "/src/fee.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "--reporter=github"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("<details><summary>8 rules with no change</summary>")
+        |> or_fail_with(
+          "Expected the 8 rules with no change in a details element",
+        )
+      }),
+      it(
+        "counts the old problems of the baseline in the summary of a pull request",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("nb-gh-old", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #(
+                "src/fee.gleam",
+                "//// The fee.\n\npub fn get_fee() -> Int {\n  1\n}\n",
+              ),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          let assert Ok(Nil) =
+            write(
+              root <> "/src/fee.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check", "--reporter=github"],
+              standards: BaselineStandards(root:),
+            )
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string(
+            "Baseline: 1 problem in 1 file. The baseline holds them, so they do not fail this branch.",
+          )
+          |> or_fail_with("Expected the count of the old problems")
+        },
+      ),
       it("gives the numbers of the guide", fn() {
         // Arrange
         let root =
