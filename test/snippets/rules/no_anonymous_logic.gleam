@@ -6,6 +6,11 @@ pub fn format_ids(ids: List(Int)) -> List(String) {
   list.map(ids, fn(id) { "#" <> int.to_string(id) })
 }
 
+/// Flagged: the body makes two calls, one inside the other.
+pub fn format_sizes(ids: List(Int)) -> List(String) {
+  list.map(ids, fn(id) { format_id(int.absolute_value(id)) })
+}
+
 /// Passes: the step has a name.
 pub fn format_ids_named(ids: List(Int)) -> List(String) {
   list.map(ids, format_id)

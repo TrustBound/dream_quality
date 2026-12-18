@@ -43,10 +43,11 @@ import glance.{
   type Function, type FunctionParameter, type Import, type Module, type Pattern,
   type RecordUpdateField, type Span, type Statement, type Type, type TypeAlias,
   type UnqualifiedImport, type Variant, type VariantField, Assert, Assignment,
-  BinaryOperator, Block, Call, Case, Discarded, Expression, FieldAccess, Fn,
-  FnCapture, LabelledVariantField, LetAssert, Named, NamedType, Panic,
-  PatternDiscard, PatternString, Pipe, Private, Public, RecordUpdate,
-  ShorthandField, Todo, UnlabelledVariantField, Variable,
+  BinaryOperator, Block, Call, Case, Discarded, Expression, FieldAccess, Float,
+  Fn, FnCapture, Int, LabelledVariantField, LetAssert, List, Named, NamedType,
+  Panic, PatternDiscard, PatternString, Pipe, Private, Public, RecordUpdate,
+  ShorthandField, String, Todo, Tuple, TupleIndex, UnlabelledVariantField,
+  Variable,
 }
 import gleam/int.{add, compare, to_string}
 import gleam/list.{
@@ -56,7 +57,7 @@ import gleam/list.{
 import gleam/option.{None, Some, to_result, unwrap}
 import gleam/order.{type Order}
 import gleam/result.{try}
-import gleam/string.{trim_end}
+import gleam/string.{lowercase, slice, trim_end, uppercase}
 
 /// How the module uses each name: every `Variable`, and the ones in the
 /// place of the function of a call. It also keeps the functions of the
@@ -320,12 +321,18 @@ pub fn no_assert() -> Rule {
 }
 
 /// Makes the rule `Lint.NoAnonymousLogic`: the body of an anonymous
-/// function is one call, such as `fn() { send_count(result, limit) }`.
+/// function is one call of a named function on plain values, such as
+/// `fn() { send_count(result, limit) }`.
 ///
-/// Returns the rule. It has no setting. It reports an anonymous function
-/// whose body has more than one statement, or one expression that is not a
-/// call. It does not look into the arguments of the call, so
-/// `fn(x) { f(g(x)) }` passes. A `use` is not an anonymous function here.
+/// Returns the rule. It has no setting. A plain value runs no call: a name,
+/// a literal, a field, a constructor or a record update that holds plain
+/// values, a list or a tuple of them, or a function value. The rule reports
+/// any other body: more than one statement, a block, a call in an argument
+/// such as `fn(x) { f(g(x)) }`, a call before a pipe such as
+/// `fn(x) { g(x) |> f }`, a pipe of two steps, or no call. It does not
+/// report a body that uses a name from outside the function, because the
+/// code does not show whether the team allows that closure, such as at the
+/// start of a process. A `use` is not an anonymous function here.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_anonymous_logic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -1072,7 +1079,7 @@ fn find_anonymous_logic(files: Files, _settings: Settings) -> List(Finding) {
   flat_map(get_files(files), find_expressions(
     _,
     match: get_logic_function_span,
-    message: "the body of this anonymous function is not one call: move it into a named function, and pass that function",
+    message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
   ))
 }
 
@@ -1094,14 +1101,79 @@ fn get_span_unless_call(body: Expression, at: Span) -> Result(Span, Nil) {
 
 fn is_one_call(expression: Expression) -> Bool {
   case expression {
-    Call(function: Variable(..), ..) | Call(function: FieldAccess(..), ..) ->
-      True
-    BinaryOperator(name: Pipe, right: Variable(..), ..)
-    | BinaryOperator(name: Pipe, right: FieldAccess(..), ..)
-    | BinaryOperator(name: Pipe, right: Call(..), ..)
-    | BinaryOperator(name: Pipe, right: FnCapture(..), ..) -> True
+    Call(function: Variable(..), arguments:, ..)
+    | Call(function: FieldAccess(..), arguments:, ..) ->
+      all(arguments, is_plain_field)
+    BinaryOperator(name: Pipe, left:, right:, ..) ->
+      is_plain_value(left) && is_piped_call(right)
     _ -> False
   }
+}
+
+fn is_piped_call(expression: Expression) -> Bool {
+  case expression {
+    Variable(..) | FieldAccess(..) -> True
+    Call(..) -> is_one_call(expression)
+    FnCapture(function: Variable(..), arguments_before:, arguments_after:, ..)
+    | FnCapture(
+        function: FieldAccess(..),
+        arguments_before:,
+        arguments_after:,
+        ..,
+      ) -> all(append(arguments_before, arguments_after), is_plain_field)
+    _ -> False
+  }
+}
+
+/// A value that runs no call of a function: a name, a literal, a field of
+/// one, a constructor or a record update of such values, or a function
+/// value, which the rule checks on its own.
+fn is_plain_value(expression: Expression) -> Bool {
+  case expression {
+    Variable(..) | Int(..) | Float(..) | String(..) | Fn(..) -> True
+    FieldAccess(container:, ..) -> is_plain_value(container)
+    TupleIndex(tuple:, ..) -> is_plain_value(tuple)
+    Tuple(elements:, ..) | List(elements:, rest: None, ..) ->
+      all(elements, is_plain_value)
+    List(elements:, rest: Some(rest), ..) ->
+      all([rest, ..elements], is_plain_value)
+    Call(function:, arguments:, ..) ->
+      is_constructor(function) && all(arguments, is_plain_field)
+    FnCapture(arguments_before:, arguments_after:, ..) ->
+      all(append(arguments_before, arguments_after), is_plain_field)
+    RecordUpdate(record:, fields:, ..) ->
+      is_plain_value(record) && all(fields, is_plain_update_field)
+    _ -> False
+  }
+}
+
+fn is_plain_field(field: Field(Expression)) -> Bool {
+  case field {
+    glance.LabelledField(item:, ..) | glance.UnlabelledField(item) ->
+      is_plain_value(item)
+    ShorthandField(..) -> True
+  }
+}
+
+fn is_plain_update_field(field: RecordUpdateField(Expression)) -> Bool {
+  case field.item {
+    Some(item) -> is_plain_value(item)
+    None -> True
+  }
+}
+
+/// A constructor starts with a capital letter, alone or after the name of
+/// its module.
+fn is_constructor(function: Expression) -> Bool {
+  case function {
+    Variable(name:, ..) | FieldAccess(label: name, ..) -> is_capitalized(name)
+    _ -> False
+  }
+}
+
+fn is_capitalized(name: String) -> Bool {
+  let first = slice(name, 0, 1)
+  first != "" && first == uppercase(first) && first != lowercase(first)
 }
 
 fn find_kept_captures(files: Files, _settings: Settings) -> List(Finding) {

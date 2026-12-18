@@ -716,6 +716,11 @@ pub fn format_ids(ids: List(Int)) -> List(String) {
   list.map(ids, fn(id) { "#" <> int.to_string(id) })
 }
 
+/// Flagged: the body makes two calls, one inside the other.
+pub fn format_sizes(ids: List(Int)) -> List(String) {
+  list.map(ids, fn(id) { format_id(int.absolute_value(id)) })
+}
+
 /// Passes: the step has a name.
 pub fn format_ids_named(ids: List(Int)) -> List(String) {
   list.map(ids, format_id)
@@ -734,13 +739,16 @@ fn format_id(id: Int) -> String {
 ### The report for the anonymous function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_anonymous_logic.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-Lint.NoAnonymousLogic, 1 error
-src/no_anonymous_logic.gleam:6:17: [Lint.NoAnonymousLogic] the body of this anonymous function is not one call: move it into a named function, and pass that function
+Lint.NoAnonymousLogic, 2 errors
+src/no_anonymous_logic.gleam:6:17: [Lint.NoAnonymousLogic] the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function
+src/no_anonymous_logic.gleam:11:17: [Lint.NoAnonymousLogic] the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function
 
-1 problem.
+2 problems.
 ```
 
-The body passes when it is exactly one call: `f(x)`, `module.f(x)`, or a pipe into one function, as `x |> f`. The arguments can hold calls. Any other body gets a report: two lines, an operator such as `<>`, a `case`, or a value with no call. A `use` line is not an anonymous function, so it gets no report.
+The body passes when it is exactly one call of a named function on plain values: `f(x)`, `module.f(x)`, or a pipe of a plain value into one function, as `x |> f` or `x |> f(y)`. A plain value runs no call: a name, a literal, a field such as `order.total`, a constructor such as `Ok(x)` or `Count(limit)` that holds plain values, a record update of plain values, a list or a tuple of them, or a function value such as `f(_, x)` or `fn(x) { ... }`, which the rule checks on its own. Any other body gets a report: two lines, a `let` or a `use` before the call, a block, a call in an argument such as `f(g(x))`, a call before a pipe such as `g(x) |> f`, a pipe of two steps, an operator such as `<>`, a `case`, or a value with no call. A `use` line in a function is not an anonymous function, so it gets no report.
+
+The rule does not report a body that uses a name from outside the anonymous function, such as `fn() { send_count(result, limit) }`. The code does not show whether the team allows that closure, such as at the start of a process, so a reader checks it.
 
 ## Lint.NoKeptCapture
 
