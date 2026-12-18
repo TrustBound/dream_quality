@@ -8,8 +8,8 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
-  type Printed, ExcludedLineRule, LineOneTextRule, LineRule, Printed,
-  RootedStandards, ScopedStandards, run_in_vm, run_in_vm_at,
+  type Printed, ExcludedLineRule, InitStandards, LineOneTextRule, LineRule,
+  Printed, RootedStandards, ScopedStandards, run_in_vm, run_in_vm_at,
 }
 import fixtures/git_branches.{
   commit_all, run_git, start_branch, start_repository,
@@ -59,6 +59,25 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the changed file from the root .")
       },
     ),
+    it("checks a changed module with the file that init writes", fn() {
+      // Arrange
+      let root = create_branch_package("ch-init")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+
+      // Act
+      let outcome =
+        run_in_vm_at(
+          folder: root,
+          arguments: get_command_arguments("changed"),
+          standards: InitStandards(rules: [LineRule(line: 1)]),
+        )
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/cart.gleam"])
+      |> or_fail_with("Expected the changed file with the file of init")
+    }),
     it(
       "checks a change on the base branch when the run starts in the folder of the package",
       fn() {

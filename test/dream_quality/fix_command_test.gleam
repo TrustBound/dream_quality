@@ -10,10 +10,11 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
   BothOneToTwo, BothOverlap, EditPathRule, ExceptedStandards, FirstOneToTwo,
-  MissingFile, NoNeedlessQualification, NoNew, NoNote, NoTextError, OldToNew,
-  OneToOne, OneToTwo, OneToUnknown, OneToUnused, OrderInFile, OutsideFile,
-  PeelOne, PriceOneToTwo, RateToFactor, RootedStandards, RulesStandards,
-  TouchedOneToTwo, TwiceOneUnsafe, UnsafeOneToTwo, run_in_vm,
+  InitStandards, MissingFile, NoNeedlessQualification, NoNew, NoNote,
+  NoTextError, OldToNew, OneToOne, OneToTwo, OneToUnknown, OneToUnused,
+  OrderInFile, OutsideFile, PeelOne, PriceOneToTwo, RateToFactor,
+  RootedStandards, RulesStandards, TouchedOneToTwo, TwiceOneUnsafe,
+  UnsafeOneToTwo, run_in_vm, run_in_vm_at,
 }
 import fixtures/fix_packages.{
   commit_package, create_fix_package, create_git_linked_package,
@@ -424,6 +425,37 @@ pub fn tests() -> TestSuite {
         "import shop/price.{get_price}\n\npub fn get_total() -> Int {\n  get_price()\n}\n",
       ))
       |> or_fail_with("Expected the fix outside Git")
+    }),
+    it("fixes a committed package with the file that init writes", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "init-file", files: [
+          #(
+            "src/shop.gleam",
+            "import shop/price\n\npub fn get_total() -> Int {\n  price.get_price()\n}\n",
+          ),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+        ])
+      commit_package(root)
+
+      // Act
+      let outcome =
+        run_in_vm_at(
+          folder: root,
+          arguments: ["fix"],
+          standards: InitStandards(rules: [NoNeedlessQualification]),
+        )
+
+      // Assert
+      #(outcome.exit_code, read(root <> "/src/shop.gleam"))
+      |> should
+      |> be_equal(#(
+        0,
+        Ok(
+          "import shop/price.{get_price}\n\npub fn get_total() -> Int {\n  get_price()\n}\n",
+        ),
+      ))
+      |> or_fail_with("Expected the fix written with the file of init")
     }),
     it("holds a file that is not formatted", fn() {
       // Arrange
