@@ -1,0 +1,5 @@
+Api.NoInternalAttribute, 2 errors
+src/shop/cart.gleam:6:1: [Api.NoInternalAttribute] format_price has @internal, but it builds and reads no opaque type of shop/cart, and no other code of shop/cart uses it: move it to a module under shop/internal/
+src/shop/internal/codec.gleam:3:1: [Api.NoInternalAttribute] shop/internal/codec is hidden, so @internal does nothing: remove it
+
+2 problems.

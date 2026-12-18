@@ -1,15 +1,16 @@
 //// Optional rules about modules and their imports: the order of the parts
 //// of a file, a name that is both a module and a folder, the folders under
-//// `internal/`, needless module names, and forbidden imports.
+//// `internal/`, needless module names, forbidden imports, and `@internal`.
 //// No rule is on until a team adds it to its standards.
 
 import dream_quality.{
-  type File, type Files, type Finding, type Fix, type Rule, type Settings,
-  type Texts, type TextsSetting, AllFiles, OnModules, OnTexts, Source, add_fix,
-  create_file_finding, create_finding, create_line_finding, create_rule,
-  create_texts_setting, get_files, get_kind, get_module_name, get_path,
-  get_paths as get_package_paths, get_source, get_syntax, get_texts,
-  set_allowed_inputs, set_input, set_ordered, set_texts,
+  type File, type Files, type Finding, type Fix, type Rule, type SettingValue,
+  type Settings, type Texts, type TextsSetting, AllFiles, OnModules,
+  OnModulesAndTexts, OnTexts, Source, TextsValue, add_fix, create_file_finding,
+  create_finding, create_line_finding, create_rule, create_texts_setting,
+  get_files, get_kind, get_module_name, get_path, get_paths as get_package_paths,
+  get_setting_values, get_source, get_syntax, get_texts, set_allowed_inputs,
+  set_input, set_ordered, set_texts,
 }
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/fix/file_order.{
@@ -18,6 +19,9 @@ import dream_quality/internal/fix/file_order.{
 import dream_quality/internal/fix/imports.{
   type QualifiedUse, QualifiedUse, create_import_fixes,
 }
+import dream_quality/internal/hidden/attributes.{type ItemFacts, get_item_facts}
+import dream_quality/internal/hidden/items.{ConstantItem, FunctionItem}
+import dream_quality/internal/hidden/visibility.{Hidden, Unknown, Visible}
 import dream_quality/internal/syntax/byte.{get_line_number}
 import dream_quality/internal/syntax/calls.{
   get_last_segment, has_internal_attribute,
@@ -164,6 +168,218 @@ pub fn internal_folders() -> Rule {
     description: "A hidden module is in the folder of its job.",
     check: OnModules(find_modules_directly_in_internal),
   )
+}
+
+/// Which `@internal` items `Api.NoInternalAttribute` allows outside the
+/// modules that Gleam hides.
+pub type InternalAllowance {
+  /// No item has `@internal`.
+  NoInternal
+  /// A function or a constant that builds or reads an opaque type of its
+  /// module has `@internal`, because only that module can do it.
+  OpaqueTypeAccess
+}
+
+/// Who calls the `@internal` items of a package, as its standards say.
+pub type InternalCallers {
+  /// Another package can call them, so the rule cannot know each use.
+  AnyPackage
+  /// No package calls the `@internal` items of another package.
+  OwnPackageOnly
+}
+
+/// Makes the rule `Api.NoInternalAttribute`: `@internal` is only for an
+/// item that must stay in the module of an opaque type.
+///
+/// Returns the rule. Its setting `allow` says what has a reason for
+/// `@internal`. It reads all modules together, `gleam.toml`, and the Erlang
+/// and JavaScript files of `src`, so its input is always all files. It
+/// reports:
+///
+/// - with any setting, an item with `@internal` in a module that Gleam
+///   hides, where `@internal` does nothing;
+/// - with `NoInternal`, each other item with `@internal`, in a module that
+///   Gleam surely does not hide;
+/// - with `OpaqueTypeAccess` and `OwnPackageOnly`, an item that can move
+///   to a hidden module: no part of it builds or reads an opaque type of
+///   its module, and no other code of its module uses it. The part of it
+///   is the item and each private function, constant and type that it
+///   names, again and again. Then the hidden module imports the old one
+///   when it needs to, the old one never imports the hidden one, and no
+///   import cycle comes. When other code of the module uses the item, the
+///   move can make a cycle, which Gleam forbids, so the rule does not
+///   report it;
+/// - with `OwnPackageOnly`, a function or a constant with `@internal` that
+///   no other module of `src` or `dev`, and no Erlang or JavaScript file of
+///   `src`, names: then only a test uses it.
+///
+/// `set_internal_callers` sets `OwnPackageOnly`. The default,
+/// `AnyPackage`, leaves out the last two reports, because another package
+/// can call an `@internal` item, and a move or a private item breaks it.
+/// The modules that Gleam hides come from the line `internal_modules` of
+/// `gleam.toml`, or `<package>/internal` and the modules under it when the
+/// line is not there. A module that the rule cannot place, because a
+/// pattern has `?` or `[`, or `gleam.toml` does not parse, gets only the
+/// last report. The rule reads the names in the text of each definition,
+/// so a name in a string or a comment counts as a use: that can hide a
+/// report, never make a wrong one.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_internal_attribute.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/modules.{
+///   OpaqueTypeAccess, OwnPackageOnly, no_internal_attribute, set_internal_callers,
+/// }
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team that keeps @internal for opaque types, and
+/// /// whose packages never call the @internal code of another package.
+/// pub fn create_shop_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(
+///     no_internal_attribute(allow: OpaqueTypeAccess)
+///     |> set_internal_callers(OwnPackageOnly),
+///   )
+/// }
+/// ```
+pub fn no_internal_attribute(allow allow: InternalAllowance) -> Rule {
+  create_rule(
+    name: "Api.NoInternalAttribute",
+    description: "@internal is only for an item that must stay in the module of an opaque type.",
+    check: OnModulesAndTexts(
+      paths: ["gleam.toml", "src/**/*.erl", "src/**/*.mjs"],
+      find: find_internal_attributes,
+    ),
+  )
+  |> set_internal_allowance(allow)
+}
+
+/// Sets what `Api.NoInternalAttribute` allows.
+///
+/// Returns the rule with the setting.
+///
+/// ### Forbid each @internal <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_internal.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/modules.{
+///   type InternalAllowance, NoInternal, OpaqueTypeAccess, get_internal_allowance,
+///   no_internal_attribute, set_internal_allowance,
+/// }
+///
+/// /// The rule of a team that allows no @internal at all.
+/// pub fn create_strict_rule() -> Rule {
+///   no_internal_attribute(allow: OpaqueTypeAccess)
+///   |> set_internal_allowance(NoInternal)
+/// }
+///
+/// /// NoInternal for `create_strict_rule()`.
+/// pub fn get_allowance() -> InternalAllowance {
+///   get_internal_allowance(create_strict_rule())
+/// }
+/// ```
+pub fn set_internal_allowance(rule: Rule, allow: InternalAllowance) -> Rule {
+  set_texts(rule, setting: get_allowance_setting(), value: [
+    format_allowance(allow),
+  ])
+}
+
+/// Gets what `Api.NoInternalAttribute` allows.
+///
+/// Returns the allowance that the rule was made with, or the last that
+/// `set_internal_allowance` set.
+///
+/// ### Forbid each @internal <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_internal.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/modules.{
+///   type InternalAllowance, NoInternal, OpaqueTypeAccess, get_internal_allowance,
+///   no_internal_attribute, set_internal_allowance,
+/// }
+///
+/// /// The rule of a team that allows no @internal at all.
+/// pub fn create_strict_rule() -> Rule {
+///   no_internal_attribute(allow: OpaqueTypeAccess)
+///   |> set_internal_allowance(NoInternal)
+/// }
+///
+/// /// NoInternal for `create_strict_rule()`.
+/// pub fn get_allowance() -> InternalAllowance {
+///   get_internal_allowance(create_strict_rule())
+/// }
+/// ```
+pub fn get_internal_allowance(rule: Rule) -> InternalAllowance {
+  get_rule_texts(rule, get_allowance_setting())
+  |> result.map(parse_allowance)
+  |> result.unwrap(OpaqueTypeAccess)
+}
+
+/// Sets who calls the `@internal` items, for `Api.NoInternalAttribute`.
+///
+/// Returns the rule with the setting. With `OwnPackageOnly`, the rule also
+/// reports an item that can move to a hidden module, and an item that only
+/// tests use.
+///
+/// ### Own package only <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/internal_callers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/modules.{
+///   type InternalCallers, OpaqueTypeAccess, OwnPackageOnly, get_internal_callers,
+///   no_internal_attribute, set_internal_callers,
+/// }
+///
+/// /// The rule of a team whose packages never call the @internal code of
+/// /// another package.
+/// pub fn create_own_rule() -> Rule {
+///   no_internal_attribute(allow: OpaqueTypeAccess)
+///   |> set_internal_callers(OwnPackageOnly)
+/// }
+///
+/// /// OwnPackageOnly for `create_own_rule()`, and AnyPackage for a rule
+/// /// that kept the default.
+/// pub fn get_callers() -> InternalCallers {
+///   get_internal_callers(create_own_rule())
+/// }
+/// ```
+pub fn set_internal_callers(rule: Rule, callers: InternalCallers) -> Rule {
+  set_texts(rule, setting: get_callers_setting(), value: [
+    format_callers(callers),
+  ])
+}
+
+/// Gets who calls the `@internal` items, for `Api.NoInternalAttribute`.
+///
+/// Returns `AnyPackage` for a rule that `set_internal_callers` never
+/// changed.
+///
+/// ### Own package only <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/internal_callers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/modules.{
+///   type InternalCallers, OpaqueTypeAccess, OwnPackageOnly, get_internal_callers,
+///   no_internal_attribute, set_internal_callers,
+/// }
+///
+/// /// The rule of a team whose packages never call the @internal code of
+/// /// another package.
+/// pub fn create_own_rule() -> Rule {
+///   no_internal_attribute(allow: OpaqueTypeAccess)
+///   |> set_internal_callers(OwnPackageOnly)
+/// }
+///
+/// /// OwnPackageOnly for `create_own_rule()`, and AnyPackage for a rule
+/// /// that kept the default.
+/// pub fn get_callers() -> InternalCallers {
+///   get_internal_callers(create_own_rule())
+/// }
+/// ```
+pub fn get_internal_callers(rule: Rule) -> InternalCallers {
+  get_rule_texts(rule, get_callers_setting())
+  |> result.map(parse_callers)
+  |> result.unwrap(AnyPackage)
 }
 
 /// Makes the rule `Imports.NoNeedlessQualification`: a name from another
@@ -888,4 +1104,164 @@ fn drop_folder_end(path: String) -> String {
     True -> drop_end(path, 1)
     False -> path
   }
+}
+
+fn get_allowance_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "allow",
+    description: "The @internal items that have a reason: none, or opaque for those that build or read an opaque type of their module.",
+    default: ["opaque"],
+  )
+}
+
+fn get_callers_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "callers",
+    description: "Who calls the @internal items: any for any package, own for the package itself.",
+    default: ["any"],
+  )
+}
+
+fn format_allowance(allow: InternalAllowance) -> String {
+  case allow {
+    NoInternal -> "none"
+    OpaqueTypeAccess -> "opaque"
+  }
+}
+
+/// The allowance of the texts that `format_allowance` wrote. Only
+/// `set_internal_allowance` can set the setting, so other texts do not
+/// come.
+fn parse_allowance(texts: List(String)) -> InternalAllowance {
+  case texts {
+    ["none"] -> NoInternal
+    _ -> OpaqueTypeAccess
+  }
+}
+
+fn format_callers(callers: InternalCallers) -> String {
+  case callers {
+    AnyPackage -> "any"
+    OwnPackageOnly -> "own"
+  }
+}
+
+/// The callers of the texts that `format_callers` wrote.
+fn parse_callers(texts: List(String)) -> InternalCallers {
+  case texts {
+    ["own"] -> OwnPackageOnly
+    _ -> AnyPackage
+  }
+}
+
+/// The texts of a setting that the rule holds.
+fn get_rule_texts(
+  rule: Rule,
+  setting: TextsSetting,
+) -> Result(List(String), Nil) {
+  get_setting_values(rule)
+  |> list.find_map(get_setting_texts(_, setting))
+}
+
+fn get_setting_texts(
+  value: SettingValue,
+  setting: TextsSetting,
+) -> Result(List(String), Nil) {
+  case value {
+    TextsValue(setting: found, value:) if found == setting -> Ok(value)
+    _ -> Error(Nil)
+  }
+}
+
+fn find_internal_attributes(
+  files: Files,
+  texts: Texts,
+  settings settings: Settings,
+) -> List(Finding) {
+  let allow = parse_allowance(get_texts(settings, get_allowance_setting()))
+  let callers = parse_callers(get_texts(settings, get_callers_setting()))
+  get_item_facts(files, texts)
+  |> flat_map(find_item_problems(_, allow:, callers:))
+}
+
+fn find_item_problems(
+  facts: ItemFacts,
+  allow allow: InternalAllowance,
+  callers callers: InternalCallers,
+) -> List(Finding) {
+  case facts.visibility {
+    Hidden -> [
+      create_item_finding(
+        facts,
+        facts.module <> " is hidden, so @internal does nothing: remove it",
+      ),
+    ]
+    Visible(hidden_place:) ->
+      find_visible_problems(facts, allow:, callers:, place: hidden_place)
+    Unknown -> find_test_only_problems(facts, callers)
+  }
+}
+
+fn find_visible_problems(
+  facts: ItemFacts,
+  allow allow: InternalAllowance,
+  callers callers: InternalCallers,
+  place place: String,
+) -> List(Finding) {
+  case allow, callers {
+    NoInternal, _ -> [
+      create_item_finding(
+        facts,
+        facts.item.name
+          <> " has @internal, and the standards allow no @internal: make it private, or move it to a module "
+          <> place,
+      ),
+    ]
+    OpaqueTypeAccess, AnyPackage -> []
+    OpaqueTypeAccess, OwnPackageOnly ->
+      append(
+        find_movable_problems(facts, place),
+        find_test_only_problems(facts, callers),
+      )
+  }
+}
+
+/// An item that can move to a hidden module with no import cycle.
+fn find_movable_problems(facts: ItemFacts, place: String) -> List(Finding) {
+  case facts.is_opaque_user || facts.is_used_in_module {
+    True -> []
+    False -> [
+      create_item_finding(
+        facts,
+        facts.item.name
+          <> " has @internal, but it builds and reads no opaque type of "
+          <> facts.module
+          <> ", and no other code of "
+          <> facts.module
+          <> " uses it: move it to a module "
+          <> place,
+      ),
+    ]
+  }
+}
+
+/// A function or a constant that no other module of the package names.
+fn find_test_only_problems(
+  facts: ItemFacts,
+  callers: InternalCallers,
+) -> List(Finding) {
+  case callers, facts.item.kind, facts.is_used_elsewhere {
+    OwnPackageOnly, FunctionItem, False | OwnPackageOnly, ConstantItem, False -> [
+      create_item_finding(
+        facts,
+        facts.item.name
+          <> " has @internal, and no other module of the package uses it: make it private, and test it through the public API",
+      ),
+    ]
+    _, _, _ -> []
+  }
+}
+
+fn create_item_finding(facts: ItemFacts, message: String) -> Finding {
+  create_finding(facts.file, at: facts.item.at, message:)
 }

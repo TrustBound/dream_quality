@@ -42,6 +42,7 @@ import dream_quality/init_test
 import dream_quality/input_test
 import dream_quality/markdown_test
 import dream_quality/messages_test
+import dream_quality/modules_and_texts_test
 import dream_quality/named_types_test
 import dream_quality/numbers_history_test
 import dream_quality/numbers_test
@@ -73,6 +74,8 @@ import dream_quality/rules/local_time_test
 import dream_quality/rules/markdown_rules_test
 import dream_quality/rules/modules_test
 import dream_quality/rules/names_test
+import dream_quality/rules/no_hidden_code_test
+import dream_quality/rules/no_internal_attribute_test
 import dream_quality/rules/tests_test
 import dream_quality/run_promises_test
 import dream_quality/sample_parity_test
@@ -172,6 +175,9 @@ pub fn main() {
     commit_title_test.tests(),
     git_test.tests(),
     hidden_modules_test.tests(),
+    modules_and_texts_test.tests(),
+    no_hidden_code_test.tests(),
+    no_internal_attribute_test.tests(),
     checklist_rules_test.tests(),
     input_test.tests(),
     position_test.tests(),
