@@ -4,14 +4,17 @@
 //// it to its standards.
 
 import dream_quality.{
-  type BodyLine, type IntSetting, type Message, type MessageFinding, type Rule,
-  type Settings, type TextsSetting, BodyLine, BranchName, Commit,
-  EmptyLineBelowTitle, NothingBelowTitle, OnMessages, PullRequest,
-  TextBelowTitle, create_int_setting, create_message_finding,
-  create_pattern_setting, create_rule, create_texts_setting, get_body_lines,
-  get_comment_lines, get_int, get_texts, is_removed_by_git, set_int, set_part,
-  set_parts, set_suggestion, set_texts,
+  type AddedFile, type BodyLine, type Finding, type IntSetting, type Message,
+  type MessageFinding, type RepositoryFiles, type Rule, type Settings,
+  type TextsSetting, BodyLine, BranchName, Commit, EmptyLineBelowTitle,
+  NothingBelowTitle, OnMessages, OnRepository, PullRequest, TextBelowTitle,
+  create_file_finding, create_int_setting, create_message_finding,
+  create_pattern_setting, create_rule, create_texts_setting, get_added_files,
+  get_body_lines, get_comment_lines, get_ignored_paths, get_int, get_texts,
+  get_tracked_files, is_removed_by_git, set_int, set_part, set_parts,
+  set_suggestion, set_texts,
 }
+import dream_quality/internal/files/glob
 import dream_quality/internal/messages/footers.{
   type Footer, get_footers, get_last_paragraph, read_footer,
 }
@@ -23,13 +26,14 @@ import dream_quality/internal/messages/title_header.{
 }
 import gleam/int
 import gleam/list.{
-  any, contains, drop_while, filter, filter_map, map, reverse, take_while,
+  any, append, contains, drop_while, filter, filter_map, map, reverse,
+  take_while,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string.{
-  drop_end, drop_start, ends_with, join, length, lowercase, split, starts_with,
-  trim, trim_end, uppercase,
+  drop_end, drop_start, ends_with, join, length, lowercase, replace, split,
+  starts_with, trim, trim_end, uppercase,
 }
 
 /// Whether the title of a commit has a scope in parentheses.
@@ -604,6 +608,109 @@ pub fn pull_request_labels() -> Rule {
     description: "A pull request has a label.",
     check: OnMessages([PullRequest], find_label_problems),
   )
+}
+
+/// The paths of files that are never in Git, such as `**/.env` and
+/// `**/*.pem`, and the paths that are allowed anyway, such as
+/// `**/.env.example`. Both rules of the paths take the same one, so they
+/// never disagree. Make one with `create_forbidden_paths`.
+pub opaque type ForbiddenPaths {
+  ForbiddenPaths(
+    patterns: List(String),
+    allowed: List(String),
+    path_case: LetterCase,
+  )
+}
+
+/// Makes the paths of files that are never in Git. A pattern is relative
+/// to the root of the package: `*` stands for a part of one name, and `**`
+/// for any number of folders, none included, so `**/.env` names `.env`
+/// and `config/.env`.
+///
+/// Returns the paths, with no allowed path, in any case: `**/.env` names
+/// `.ENV` too.
+pub fn create_forbidden_paths(
+  patterns patterns: List(String),
+) -> ForbiddenPaths {
+  ForbiddenPaths(patterns:, allowed: [], path_case: AnyCase)
+}
+
+/// Sets the patterns of the paths that are allowed, though a pattern of
+/// the forbidden paths names them, such as `**/.env.example` or a key of
+/// the tests under `test/**/*.pem`.
+pub fn set_allowed_paths(
+  paths: ForbiddenPaths,
+  patterns patterns: List(String),
+) -> ForbiddenPaths {
+  ForbiddenPaths(..paths, allowed: patterns)
+}
+
+/// Sets whether the case of a path matters. With `ExactCase`, `**/.env`
+/// does not name `.ENV`.
+pub fn set_path_case(
+  paths: ForbiddenPaths,
+  path_case: LetterCase,
+) -> ForbiddenPaths {
+  ForbiddenPaths(..paths, path_case:)
+}
+
+/// Gets the patterns of the paths that are never in Git.
+pub fn get_patterns(paths: ForbiddenPaths) -> List(String) {
+  paths.patterns
+}
+
+/// Gets the patterns of the paths that are allowed anyway.
+pub fn get_allowed_patterns(paths: ForbiddenPaths) -> List(String) {
+  paths.allowed
+}
+
+/// Gets whether the case of a path matters.
+pub fn get_path_case(paths: ForbiddenPaths) -> LetterCase {
+  paths.path_case
+}
+
+/// Makes the rule `Git.ForbiddenFiles`: no file that the paths name is in
+/// Git.
+///
+/// Returns the rule with the settings `patterns`, `allowed` and
+/// `path_case`. It reports each file that Git tracks, staged files
+/// included, ignored or not: `git rm --cached` takes it out of Git and
+/// keeps it on the disk. In a branch, it also reports a file that a commit
+/// of the branch added and a later commit deleted, because the file stays
+/// in the history. A file that a merge brings in counts as added by the
+/// merge. A submodule is not a file. Outside Git, the rule does not run.
+pub fn forbidden_files(paths: ForbiddenPaths) -> Rule {
+  create_rule(
+    name: "Git.ForbiddenFiles",
+    description: "No secret file is in Git.",
+    check: OnRepository(ignore_paths: ask_nothing, find: find_forbidden_files),
+  )
+  |> set_forbidden_paths(paths)
+}
+
+/// Makes the rule `Git.ForbiddenFilesIgnored`: Git ignores the files that
+/// the paths name, so that `git add .` never adds one.
+///
+/// Returns the rule with the settings `patterns`, `allowed` and
+/// `path_case`. Git judges paths, not patterns, so the rule asks Git about
+/// sample paths of each pattern: each `*` becomes `x`, and each `**`
+/// becomes no folder and one folder `x/`, so `**/*.key` gives `x.key` and
+/// `x/x.key`. A sample that an allowed pattern names is not asked. Git
+/// counts each `.gitignore`, `.git/info/exclude` and `core.excludesFile`,
+/// with their negations.
+///
+/// Each problem is true, but the rule does not prove that Git ignores every
+/// name: a `.gitignore` that ignores `x.key` and not `secret.key` passes.
+pub fn forbidden_files_ignored(paths: ForbiddenPaths) -> Rule {
+  create_rule(
+    name: "Git.ForbiddenFilesIgnored",
+    description: "Git ignores secret files.",
+    check: OnRepository(
+      ignore_paths: get_sample_paths,
+      find: find_forbidden_not_ignored,
+    ),
+  )
+  |> set_forbidden_paths(paths)
 }
 
 fn get_types_setting() -> TextsSetting {
@@ -1684,4 +1791,239 @@ fn find_label_problems(
     ]
     _ -> []
   }
+}
+
+fn set_forbidden_paths(rule: Rule, paths: ForbiddenPaths) -> Rule {
+  rule
+  |> set_texts(setting: get_forbidden_setting(), value: paths.patterns)
+  |> set_texts(setting: get_allowed_setting(), value: paths.allowed)
+  |> set_texts(setting: get_path_case_setting(), value: [
+    format_letter_case(paths.path_case),
+  ])
+}
+
+fn get_forbidden_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "patterns",
+    description: "The paths of files that are never in Git, such as **/.env.",
+    default: [],
+  )
+}
+
+fn get_allowed_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "allowed",
+    description: "The paths that are allowed anyway, such as **/.env.example.",
+    default: [],
+  )
+}
+
+fn get_path_case_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "path_case",
+    description: "Whether the case of a path matters: exact or any.",
+    default: ["any"],
+  )
+}
+
+fn read_forbidden_paths(settings: Settings) -> ForbiddenPaths {
+  ForbiddenPaths(
+    patterns: get_texts(settings, get_forbidden_setting()),
+    allowed: get_texts(settings, get_allowed_setting()),
+    path_case: case get_texts(settings, get_path_case_setting()) {
+      ["exact"] -> ExactCase
+      _ -> AnyCase
+    },
+  )
+}
+
+fn ask_nothing(_settings: Settings) -> List(String) {
+  []
+}
+
+fn find_forbidden_files(
+  files: RepositoryFiles,
+  settings: Settings,
+) -> List(Finding) {
+  let paths = read_forbidden_paths(settings)
+  let tracked =
+    get_tracked_files(files)
+    |> filter_map(name_forbidden(_, paths))
+    |> map(create_tracked_finding)
+  let deleted =
+    get_added_files(files)
+    |> filter(is_deleted_later)
+    |> filter_map(name_forbidden_added(_, paths))
+    |> map(create_deleted_finding)
+  append(tracked, deleted)
+}
+
+fn is_deleted_later(file: AddedFile) -> Bool {
+  !file.kept
+}
+
+/// The path and the first pattern that names it, when no allowed pattern
+/// names it.
+fn name_forbidden(
+  path: String,
+  paths: ForbiddenPaths,
+) -> Result(#(String, String), Nil) {
+  case any(paths.allowed, is_path_match(_, path:, path_case: paths.path_case)) {
+    True -> Error(Nil)
+    False ->
+      list.find(paths.patterns, is_path_match(
+        _,
+        path:,
+        path_case: paths.path_case,
+      ))
+      |> result.map(pair_path(_, path))
+  }
+}
+
+fn name_forbidden_added(
+  file: AddedFile,
+  paths: ForbiddenPaths,
+) -> Result(#(AddedFile, String), Nil) {
+  name_forbidden(file.path, paths)
+  |> result.map(pair_added(_, file))
+}
+
+fn pair_path(pattern: String, path: String) -> #(String, String) {
+  #(path, pattern)
+}
+
+fn pair_added(
+  named: #(String, String),
+  file: AddedFile,
+) -> #(AddedFile, String) {
+  #(file, named.1)
+}
+
+fn is_path_match(
+  pattern: String,
+  path path: String,
+  path_case path_case: LetterCase,
+) -> Bool {
+  case path_case {
+    ExactCase -> glob.is_match(pattern, path)
+    AnyCase -> glob.is_match(lowercase(pattern), lowercase(path))
+  }
+}
+
+fn create_tracked_finding(named: #(String, String)) -> Finding {
+  let #(path, pattern) = named
+  create_file_finding(
+    path,
+    message: path
+      <> " is in Git, and "
+      <> pattern
+      <> " names files that are never in Git: run git rm --cached "
+      <> path
+      <> ", which keeps the file on the disk",
+  )
+}
+
+fn create_deleted_finding(named: #(AddedFile, String)) -> Finding {
+  let #(file, pattern) = named
+  create_file_finding(
+    file.path,
+    message: file.path
+      <> ", which "
+      <> pattern
+      <> " names, was added in "
+      <> file.commit
+      <> " and deleted in a later commit: the file stays in the history, so take it out of the commits of the branch",
+  )
+}
+
+/// The sample paths of each pattern that no allowed pattern names.
+fn get_sample_paths(settings: Settings) -> List(String) {
+  let paths = read_forbidden_paths(settings)
+  paths.patterns
+  |> list.flat_map(get_allowed_samples(_, paths))
+  |> list.unique
+}
+
+fn get_allowed_samples(pattern: String, paths: ForbiddenPaths) -> List(String) {
+  create_samples(pattern)
+  |> filter(is_not_allowed(_, paths))
+}
+
+fn is_not_allowed(sample: String, paths: ForbiddenPaths) -> Bool {
+  !any(paths.allowed, is_path_match(_, path: sample, path_case: paths.path_case))
+}
+
+/// Each `*` becomes `x`. Each `**` becomes no folder and one folder `x`,
+/// except a last `**`, which stands for a file and becomes `x`.
+fn create_samples(pattern: String) -> List(String) {
+  split(pattern, "/")
+  |> list.reverse
+  |> create_sample_segments
+  |> map(join(_, "/"))
+}
+
+/// The segments come last first, so the first one is the name of the file.
+fn create_sample_segments(segments: List(String)) -> List(List(String)) {
+  case segments {
+    [] -> [[]]
+    ["**", ..rest] -> append_to_each(create_folder_samples(rest), "x")
+    [name, ..rest] ->
+      append_to_each(create_folder_samples(rest), replace(name, "*", "x"))
+  }
+}
+
+fn create_folder_samples(segments: List(String)) -> List(List(String)) {
+  case segments {
+    [] -> [[]]
+    ["**", ..rest] -> {
+      let earlier = create_folder_samples(rest)
+      append(earlier, append_to_each(earlier, "x"))
+    }
+    [name, ..rest] ->
+      append_to_each(create_folder_samples(rest), replace(name, "*", "x"))
+  }
+}
+
+fn append_to_each(
+  samples: List(List(String)),
+  segment: String,
+) -> List(List(String)) {
+  map(samples, append(_, [segment]))
+}
+
+fn find_forbidden_not_ignored(
+  files: RepositoryFiles,
+  settings: Settings,
+) -> List(Finding) {
+  let paths = read_forbidden_paths(settings)
+  let ignored = get_ignored_paths(files)
+  filter_map(paths.patterns, find_unignored_sample(_, paths:, ignored:))
+}
+
+/// The first sample of the pattern that Git does not ignore.
+fn find_unignored_sample(
+  pattern: String,
+  paths paths: ForbiddenPaths,
+  ignored ignored: List(String),
+) -> Result(Finding, Nil) {
+  get_allowed_samples(pattern, paths)
+  |> list.find(is_not_in(_, ignored))
+  |> result.map(create_unignored_finding(_, pattern))
+}
+
+fn is_not_in(sample: String, ignored: List(String)) -> Bool {
+  !contains(ignored, sample)
+}
+
+fn create_unignored_finding(sample: String, pattern: String) -> Finding {
+  create_file_finding(
+    ".gitignore",
+    message: "Git does not ignore "
+      <> sample
+      <> ", a path that "
+      <> pattern
+      <> " names: add "
+      <> pattern
+      <> " to .gitignore",
+  )
 }

@@ -16,6 +16,7 @@ import dream_quality/cli_test
 import dream_quality/command_test
 import dream_quality/comment_lines_test
 import dream_quality/commit_guide_test
+import dream_quality/config_flag_test
 import dream_quality/discovery_test
 import dream_quality/doc_examples_test
 import dream_quality/doc_output_test
@@ -75,6 +76,7 @@ import dream_quality/run_promises_test
 import dream_quality/sample_parity_test
 import dream_quality/sample_test
 import dream_quality/sarif_test
+import dream_quality/secret_files_test
 import dream_quality/section_order_fix_test
 import dream_quality/settings_test
 import dream_quality/skipped_folders_test
@@ -155,6 +157,7 @@ pub fn main() {
     local_time_test.tests(),
     comment_lines_test.tests(),
     commit_guide_test.tests(),
+    secret_files_test.tests(),
     skipped_folders_test.tests(),
     text_span_finding_test.tests(),
     text_span_places_test.tests(),
@@ -179,6 +182,7 @@ pub fn main() {
     reporter_test.tests(),
     result_test.tests(),
     reporters_test.tests(),
+    config_flag_test.tests(),
     root_test.tests(),
     settings_test.tests(),
     snippets_test.tests(),

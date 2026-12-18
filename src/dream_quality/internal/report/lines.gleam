@@ -3,8 +3,8 @@
 //// times.
 
 import dream_quality.{
-  type Exception, type Problem, type SettingChange, OtherChange, ValueChange,
-  get_part,
+  type Exception, type Problem, type SettingChange, type SettingValue,
+  OtherChange, ValueChange, format_setting_value, get_part, get_setting_name,
 }
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
@@ -12,18 +12,19 @@ import dream_quality/result.{
   DocumentConflicted, DocumentCreated, DocumentKept, DocumentNotCompared,
   DocumentOutOfDate, DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate,
   DocumentWritten, GoneFile, GoneItem, NewProblems, Place, TextFiles,
-  get_diagnostics, get_document_states, get_exceptions, get_fact_guidance,
-  get_fact_input, get_fact_name, get_fact_part_guidances, get_fact_why,
-  get_gone_places, get_notes, get_old_problems, get_problems,
+  get_diagnostics, get_document_states, get_exceptions, get_fact_exclude,
+  get_fact_guidance, get_fact_include, get_fact_input, get_fact_name,
+  get_fact_part_guidances, get_fact_settings, get_fact_severity, get_fact_why,
+  get_gone_places, get_notes, get_off_rules, get_old_problems, get_problems,
   get_recorded_problems, get_rule_changes, get_rules, get_rules_not_run,
   get_shown_problems, get_stale_lines, is_checked, is_exceptions_listed,
-  is_quiet, is_strict, is_timed,
+  is_quiet, is_settings_listed, is_strict, is_timed,
 }
-import dream_quality/severity.{Warn}
+import dream_quality/severity.{type Severity, Off, Warn}
 import gleam/dict.{type Dict, to_list}
 import gleam/int.{to_string}
 import gleam/list.{
-  any, append, filter, find, first, length, map, reverse, sort, unique,
+  any, append, filter, find, first, flatten, length, map, reverse, sort, unique,
 }
 import gleam/option.{type Option, None, Some, from_result, then, unwrap}
 import gleam/order.{type Order}
@@ -294,6 +295,117 @@ pub fn format_times(run: RunResult) -> List(String) {
   case is_timed(run) {
     False -> []
     True -> ["Times:", ..map(get_rules(run), format_rule_time)]
+  }
+}
+
+/// The settings block of `--config`: a header, then one line for each rule
+/// that ran, with its final severity, include, exclude and settings, the
+/// package that gave it when the team changed it, and the value in the
+/// package of each part that the team changed. A last line names the rules
+/// that are off. Nothing when the run did not ask for `--config`.
+pub fn format_settings(run: RunResult) -> List(String) {
+  case is_settings_listed(run) {
+    False -> []
+    True ->
+      flatten([
+        ["Settings:"],
+        map(get_rules(run), format_rule_settings(_, get_rule_changes(run))),
+        format_off_settings(get_off_rules(run)),
+      ])
+  }
+}
+
+fn format_rule_settings(ran: RuleResult, changes: List(RuleChange)) -> String {
+  let name = get_fact_name(ran.facts)
+  let #(package, changed) = case find(changes, is_change_of_rule(_, name)) {
+    Ok(change) -> #(" from " <> change.package, change.changes)
+    Error(Nil) -> #("", [])
+  }
+  let parts = get_setting_parts(ran.facts)
+  let names = map(parts, first_of_pair)
+  let shown =
+    list.append(
+      map(parts, format_setting_part(_, changed)),
+      changed |> filter(is_not_shown(_, names)) |> map(format_setting_change),
+    )
+  join_lines("  " <> name <> package <> ": " <> join(shown, ", "))
+}
+
+fn is_change_of_rule(change: RuleChange, name: String) -> Bool {
+  change.rule == name
+}
+
+fn first_of_pair(pair: #(String, String)) -> String {
+  pair.0
+}
+
+/// The parts of a rule that have a short value: the severity, the include
+/// and the exclude when they hold a pattern, and each setting.
+fn get_setting_parts(facts: RuleFacts) -> List(#(String, String)) {
+  flatten([
+    [#("severity", format_severity(get_fact_severity(facts)))],
+    get_pattern_part("include", get_fact_include(facts)),
+    get_pattern_part("exclude", get_fact_exclude(facts)),
+    map(get_fact_settings(facts), get_value_part),
+  ])
+}
+
+fn get_pattern_part(
+  part: String,
+  patterns: List(String),
+) -> List(#(String, String)) {
+  case patterns {
+    [] -> []
+    _ -> [#(part, join(patterns, " "))]
+  }
+}
+
+fn get_value_part(value: SettingValue) -> #(String, String) {
+  #(get_setting_name(value), format_setting_value(value))
+}
+
+/// The severity of a rule that ran. A rule that is off does not run, so the
+/// line of a result never holds `Off`, as in the level of the SARIF log.
+fn format_severity(chosen: Severity) -> String {
+  case chosen {
+    Warn -> "warn"
+    severity.Error | Off -> "error"
+  }
+}
+
+/// A part and its value, and the value in the package when the team
+/// changed it.
+fn format_setting_part(
+  part: #(String, String),
+  changed: List(SettingChange),
+) -> String {
+  case find(changed, is_value_change_of(_, part.0)) {
+    Ok(ValueChange(before:, ..)) ->
+      part.0 <> " " <> part.1 <> " (the package has " <> before <> ")"
+    Ok(OtherChange(..)) | Error(Nil) -> part.0 <> " " <> part.1
+  }
+}
+
+fn is_value_change_of(change: SettingChange, name: String) -> Bool {
+  case change {
+    ValueChange(part:, ..) -> part == name
+    OtherChange(..) -> False
+  }
+}
+
+/// A change of a part that the line does not show with a value, such as
+/// the input or the why.
+fn is_not_shown(change: SettingChange, names: List(String)) -> Bool {
+  case change {
+    ValueChange(part:, ..) -> !list.contains(names, part)
+    OtherChange(..) -> True
+  }
+}
+
+fn format_off_settings(names: List(String)) -> List(String) {
+  case names {
+    [] -> []
+    _ -> [join_lines("  Off: " <> join(names, ", "))]
   }
 }
 

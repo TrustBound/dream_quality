@@ -17,9 +17,10 @@ import dream_quality.{
   type Rule, type RulePackage, type RuleRun, type SourceMessage, AllFiles,
   CheckedFile, CheckedText, Commit, Edit, Exception, FileOutcome, Fix,
   LintReport, ListedFile, Problem, ProblemFix, UncheckedFile, get_exclude,
-  get_include, get_input, get_message_kinds, get_package_rules, get_severity,
-  get_text_paths, is_text_check, is_types_check, run_rules_on_messages,
-  run_rules_on_package, run_typed_rules_on_package, set_severity,
+  get_ignore_paths, get_include, get_input, get_message_kinds, get_package_rules,
+  get_severity, get_text_paths, is_repository_check, is_text_check,
+  is_types_check, run_rules_on_messages, run_rules_on_package,
+  run_rules_on_repository, run_typed_rules_on_package, set_severity,
 }
 import dream_quality/internal/baseline/baseline_update.{
   type BaselineMode, CheckBranch, CheckOnBaseBranch, CheckStrict, CompareOnly,
@@ -60,6 +61,7 @@ import dream_quality/internal/exceptions/file_exceptions.{
 }
 import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
+import dream_quality/internal/files/repository_files.{read_repository_files}
 import dream_quality/internal/files/rule_files
 import dream_quality/internal/files/skipped_folders.{Read, Skipped, get_place}
 import dream_quality/internal/files/text_walk.{
@@ -76,7 +78,9 @@ import dream_quality/internal/messages/read_messages.{
   read_messages,
 }
 import dream_quality/internal/report/explain.{format_rule, format_unknown_rule}
-import dream_quality/internal/report/rule_changes.{get_rule_changes}
+import dream_quality/internal/report/rule_changes.{
+  add_rule_package, get_rule_changes,
+}
 import dream_quality/internal/report/usage.{format_usage}
 import dream_quality/reporter.{
   type Reporter, create_agent_reporter, create_github_reporter,
@@ -86,13 +90,14 @@ import dream_quality/result.{
   type Diagnostic, type DocumentState, type RuleNumbers, type RuleResult,
   type RunResult, type ShownProblems, type StartNumbers, AllModules, AllProblems,
   Diagnostic, DocumentTypesNotCompared, EachModule, Messages, NoStartNumbers,
-  NumbersAtStart, Reader, RuleResult, TextFiles as TextFileFacts,
-  create_run_result, get_exit_code, get_fact_input, get_fact_name,
-  get_rule_facts, get_rule_numbers, set_document_states, set_exceptions,
-  set_exceptions_listed, set_fixes, set_gone_places, set_notes, set_numbered,
-  set_off_rules, set_old_problems, set_package_folder, set_quiet,
-  set_recorded_problems, set_rule_changes, set_rules_not_run, set_shown_problems,
-  set_stale_lines, set_start_numbers, set_strict, set_timed, set_warn_fails,
+  NumbersAtStart, Reader, Repository as RepositoryFacts, RuleResult,
+  TextFiles as TextFileFacts, create_run_result, get_exit_code, get_fact_input,
+  get_fact_name, get_rule_facts, get_rule_numbers, set_document_states,
+  set_exceptions, set_exceptions_listed, set_fixes, set_gone_places, set_notes,
+  set_numbered, set_off_rules, set_old_problems, set_package_folder, set_quiet,
+  set_recorded_problems, set_rule_changes, set_rules_not_run,
+  set_settings_listed, set_shown_problems, set_stale_lines, set_start_numbers,
+  set_strict, set_timed, set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -134,6 +139,8 @@ type Request {
     /// `--all`: the reporters also show the problems that the baseline
     /// records.
     all_shown: Bool,
+    /// `--config`: the reporters show the final settings of each rule.
+    settings: Bool,
     /// `--numbers`: the reporters show the numbers of each rule.
     numbered: Bool,
     exceptions: Bool,
@@ -243,6 +250,17 @@ type MessagesChecked {
     notes: List(String),
     /// The messages that the run read.
     messages: List(SourceMessage),
+  )
+}
+
+/// What the rules of the repository found, why the run could not read Git,
+/// and the number of files that Git tracks, when the run read them.
+type RepositoryChecked {
+  RepositoryChecked(
+    problems: List(Problem),
+    diagnostics: List(Diagnostic),
+    notes: List(String),
+    tracked: Option(Int),
   )
 }
 
@@ -357,6 +375,7 @@ fn create_plain_request(chosen: Reporter) -> Request {
     quiet: False,
     timed: False,
     all_shown: False,
+    settings: False,
     numbered: False,
     exceptions: False,
     only: [],
@@ -697,6 +716,7 @@ fn prepare_run(
       quiet: parsed.quiet,
       timed: parsed.times,
       all_shown: parsed.all,
+      settings: parsed.config,
       numbered: parsed.numbers,
       exceptions: parsed.exceptions,
       only: parsed.only,
@@ -1090,7 +1110,7 @@ fn create_result(
 ) -> RunResult {
   let all = standards.get_rules(standards)
   create_run_result(
-    rules: rules,
+    rules: list.map(rules, add_rule_package(_, standards)),
     problems: lint.problems,
     diagnostics: lint.diagnostics,
   )
@@ -1104,6 +1124,7 @@ fn create_result(
   |> set_shown_problems(get_shown(standards, all_shown: request.all_shown))
   |> set_quiet(request.quiet)
   |> set_timed(request.timed)
+  |> set_settings_listed(request.settings)
   |> set_numbered(request.numbered)
 }
 
@@ -1538,6 +1559,7 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
     )
   option.map(setup.copy, delete_copy)
   let messages = check_messages(run)
+  let repository = check_repository(run)
   create_result(
     request: run.request,
     standards: run.standards,
@@ -1545,16 +1567,23 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
       found.rules,
       rules: run.rules,
       messages: messages.messages,
-    ),
+    )
+      |> filter(is_not_repository_result)
+      |> append(count_repository_rules(run.rules, repository.tracked)),
     lint: LintRun(
       ..found.lint,
-      problems: append(baseline.failing, messages.problems),
+      problems: flatten([
+        baseline.failing,
+        messages.problems,
+        repository.problems,
+      ]),
       diagnostics: flatten([
         found.diagnostics,
         written.1,
         setup.diagnostics,
         baseline.diagnostics,
         messages.diagnostics,
+        repository.diagnostics,
       ]),
     ),
   )
@@ -1567,7 +1596,114 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   |> set_stale_lines(baseline.stale)
   |> set_strict(baseline.strict)
   |> set_start_numbers(get_compared_start(setup.start, strict: baseline.strict))
-  |> set_notes(messages.notes)
+  |> set_notes(append(messages.notes, repository.notes))
+}
+
+/// The problems of the rules that read the files of Git. A run outside Git
+/// runs none of them, and says so in a note, as for the rules of messages.
+/// A command of Git that fails makes the run incomplete.
+fn check_repository(run: PackageRun) -> RepositoryChecked {
+  let rules = filter(run.rules, is_on) |> filter(is_repository_check)
+  case rules {
+    [] ->
+      RepositoryChecked(problems: [], diagnostics: [], notes: [], tracked: None)
+    _ -> read_and_check_repository(run, rules)
+  }
+}
+
+fn read_and_check_repository(
+  run: PackageRun,
+  rules: List(Rule),
+) -> RepositoryChecked {
+  case find_repository(run.root, given: run.request.git, who: "the run") {
+    Error(reason) ->
+      RepositoryChecked(
+        problems: [],
+        diagnostics: [],
+        notes: [
+          "The rules of the repository did not read Git: " <> reason <> ".",
+        ],
+        tracked: None,
+      )
+    Ok(repository) ->
+      check_read_repository(
+        read_repository(run, repository:, rules:),
+        rules: rules,
+      )
+  }
+}
+
+fn check_read_repository(
+  read: Result(dream_quality.RepositoryFiles, String),
+  rules rules: List(Rule),
+) -> RepositoryChecked {
+  case read {
+    Ok(files) ->
+      RepositoryChecked(
+        problems: run_rules_on_repository(files, rules),
+        diagnostics: [],
+        notes: [],
+        tracked: Some(list.length(dream_quality.get_tracked_files(files))),
+      )
+    Error(reason) ->
+      RepositoryChecked(
+        problems: [],
+        diagnostics: [
+          create_message_diagnostic(
+            "The rules of the repository could not read Git: " <> reason,
+          ),
+        ],
+        notes: [],
+        tracked: None,
+      )
+  }
+}
+
+fn read_repository(
+  run: PackageRun,
+  repository repository: Repository,
+  rules rules: List(Rule),
+) -> Result(dream_quality.RepositoryFiles, String) {
+  use start <- result.try(find_branch_start(
+    repository,
+    base_branch: standards.get_base_branch(run.standards),
+    who: "the rules of the repository",
+  ))
+  read_repository_files(
+    repository,
+    start:,
+    ignore_paths: rules |> flat_map(get_ignore_paths) |> unique,
+  )
+}
+
+/// A rule of the repository counts the files that Git tracks, and has no
+/// numbers when the run did not read Git.
+fn count_repository_rules(
+  rules: List(Rule),
+  tracked: Option(Int),
+) -> List(RuleResult) {
+  case tracked {
+    None -> []
+    Some(files) ->
+      rules
+      |> filter(is_on)
+      |> filter(is_repository_check)
+      |> list.map(create_repository_rule_result(_, files))
+  }
+}
+
+/// The run of the files counts a rule of the repository with no file, so
+/// that count gives way to the count of the files of Git.
+fn is_not_repository_result(ran: RuleResult) -> Bool {
+  case get_fact_input(ran.facts) {
+    RepositoryFacts(..) -> False
+    EachModule | AllModules | TextFileFacts(..) | Messages(..) | Reader(..) ->
+      True
+  }
+}
+
+fn create_repository_rule_result(rule: Rule, files: Int) -> RuleResult {
+  RuleResult(facts: get_rule_facts(rule), files:, microseconds: 0)
 }
 
 /// The note of a run whose rules that read types were not compared with
@@ -2257,7 +2393,11 @@ fn count_message_rules(
 fn has_read_something(ran: RuleResult) -> Bool {
   case get_fact_input(ran.facts) {
     Messages(..) -> ran.files > 0
-    EachModule | AllModules | TextFileFacts(..) | Reader(..) -> True
+    EachModule
+    | AllModules
+    | TextFileFacts(..)
+    | Reader(..)
+    | RepositoryFacts(..) -> True
   }
 }
 
@@ -2268,7 +2408,11 @@ fn recount_messages(
   case get_fact_input(ran.facts) {
     Messages(kinds:) ->
       RuleResult(..ran, files: count_kind_messages(kinds, messages))
-    EachModule | AllModules | TextFileFacts(..) | Reader(..) -> ran
+    EachModule
+    | AllModules
+    | TextFileFacts(..)
+    | Reader(..)
+    | RepositoryFacts(..) -> ran
   }
 }
 
