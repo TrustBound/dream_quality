@@ -8,6 +8,7 @@ import dream_quality.{
   run_rules_on_file, set_input, validate_rules,
 }
 import dream_quality/reporter
+import dream_quality/result.{create_run_result} as _
 import dream_quality/rules/code.{no_error_discard}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{get_problems, run_rule, validate_problems}
@@ -26,6 +27,7 @@ import gleam/list.{flat_map, length, map, repeat, take}
 import gleam/result
 import matchers/have_problems.{have_problems}
 import snippets/doc/allowed_words_rule.{banned_words}
+import snippets/doc/check_requests.{get_check_requests}
 import snippets/doc/check_rules.{check_twin_rules}
 import snippets/doc/check_standards.{check_missing_rule}
 import snippets/doc/count_reporter.{count_reporter}
@@ -47,6 +49,7 @@ import snippets/doc/max_lines.{max_lines}
 import snippets/doc/necessary_file.{is_necessary_files_text_check}
 import snippets/doc/no_dev_modules.{no_dev_modules}
 import snippets/doc/no_space_in_path.{no_space_in_path}
+import snippets/doc/package_folder.{create_shop_run, get_repository_path}
 import snippets/doc/package_rule_changes.{get_changes_of_the_team}
 import snippets/doc/package_rule_names.{describe_package}
 import snippets/doc/pick_rules.{get_rules}
@@ -63,6 +66,7 @@ import snippets/doc/sample_two_files.{
 }
 import snippets/doc/standards_root.{get_checked_folder}
 import snippets/doc/standards_settings.{get_standards_settings}
+import snippets/doc/start_numbers.{create_compared_run, describe_comparison}
 import snippets/doc/strict_rule.{can_have_exceptions, get_strict_discard_rule}
 import snippets/doc/strict_standards.{get_strict_standards}
 import snippets/doc/team_reporter.{
@@ -552,9 +556,50 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "ran Lint.NoNestedCase on 4 files; off Lint.NoErrorDiscard; not run Functions.FewParameters; 1 notes; 0 problems; 1 diagnostics; 1 exceptions; exceptions listed yes; quiet no; timed yes; checked yes; exit code 2",
+          "ran Lint.NoNestedCase on 4 files; off Lint.NoErrorDiscard; not run Functions.FewParameters; 1 notes; 0 problems; 1 diagnostics; 1 exceptions; exceptions listed yes; quiet no; timed yes; warn fails yes; checked yes; exit code 2",
         )
         |> or_fail_with("Expected the description of the stopped run")
+      }),
+      it("gives one completed request for a run with no problem", fn() {
+        // Arrange
+        let run = create_run_result(rules: [], problems: [], diagnostics: [])
+
+        // Act
+        let requests = get_check_requests(run)
+
+        // Assert
+        requests
+        |> should
+        |> be_equal(
+          "[{\"name\":\"Standards\",\"status\":\"completed\",\"conclusion\":\"success\",\"output\":{\"title\":\"No problems\",\"summary\":\"**No problems**\",\"annotations\":[]}}]",
+        )
+        |> or_fail_with("Expected one completed request")
+      }),
+      it("describes the numbers of a branch", fn() {
+        // Arrange
+        let run = create_compared_run()
+
+        // Act
+        let description = describe_comparison(run)
+
+        // Assert
+        description
+        |> should
+        |> be_equal("numbers shown, 1 rule compared")
+        |> or_fail_with("Expected the numbers of one rule")
+      }),
+      it("gives a path from the root of the repository", fn() {
+        // Arrange
+        let run = create_shop_run()
+
+        // Act
+        let path = get_repository_path(run, "src/cart.gleam")
+
+        // Assert
+        path
+        |> should
+        |> be_equal("shop/src/cart.gleam")
+        |> or_fail_with("Expected the path with the folder of the package")
       }),
       it("lists the reporter that the example standards add", fn() {
         // Arrange

@@ -96,11 +96,8 @@ pub fn read_messages(
     _ ->
       read_kinds(
         kinds,
-        repository: find_repository(
-          root,
-          given: git,
-          who: "the rules of messages",
-        ),
+        repository: find_repository(root, given: git, who: "the run")
+          |> map_error(create_no_git_reason),
         base_branch:,
         flags:,
       )
@@ -146,7 +143,54 @@ pub fn create_commit_message(
   )
 }
 
+/// With no repository, a full run reads only the file of a pull request,
+/// and says one time why it read no other message. `check` stops for it.
 fn read_kinds(
+  kinds: List(MessageKind),
+  repository repository: Result(Repository, String),
+  base_branch base_branch: String,
+  flags flags: MessageFlags,
+) -> MessagesRead {
+  case repository, flags.check {
+    Error(reason), False ->
+      MessagesRead(
+        ..combine_reads([
+          read_pull_request_kind(kinds, file: flags.pull_request),
+        ]),
+        notes: create_no_git_notes(kinds, reason),
+      )
+    Error(reason), True ->
+      MessagesRead(
+        ..combine_reads([
+          read_pull_request_kind(kinds, file: flags.pull_request),
+        ]),
+        reasons: create_no_git_notes(kinds, reason),
+      )
+    Ok(_repository), _ ->
+      read_git_kinds(kinds, repository:, base_branch:, flags:)
+  }
+}
+
+fn create_no_git_reason(reason: String) -> String {
+  "The rules of messages did not read Git: " <> reason <> "."
+}
+
+/// The line about a missing repository, only when a kind needs Git.
+fn create_no_git_notes(
+  kinds: List(MessageKind),
+  reason: String,
+) -> List(String) {
+  case any(kinds, is_git_kind) {
+    True -> [reason]
+    False -> []
+  }
+}
+
+fn is_git_kind(kind: MessageKind) -> Bool {
+  kind != PullRequest
+}
+
+fn read_git_kinds(
   kinds: List(MessageKind),
   repository repository: Result(Repository, String),
   base_branch base_branch: String,

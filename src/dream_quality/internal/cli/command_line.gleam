@@ -41,7 +41,8 @@ import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
 }
 import dream_quality/internal/cli/hooks.{run_hook_command}
-import dream_quality/internal/cli/saved_result.{save_result}
+import dream_quality/internal/cli/report_command.{run_report, save_log}
+import dream_quality/internal/cli/saved_result.{save_hook_lines}
 import dream_quality/internal/document/document_files.{
   compare_documents, write_documents,
 }
@@ -65,16 +66,17 @@ import dream_quality/internal/report/explain.{format_rule, format_unknown_rule}
 import dream_quality/internal/report/rule_changes.{get_rule_changes}
 import dream_quality/internal/report/usage.{format_usage}
 import dream_quality/reporter.{
-  type Reporter, create_agent_reporter, create_sarif_reporter,
-  create_terminal_reporter, format_result,
+  type Reporter, create_agent_reporter, create_github_reporter,
+  create_sarif_reporter, create_terminal_reporter, format_result,
 }
 import dream_quality/result.{
-  type Diagnostic, type DocumentState, type RuleResult, type RunResult,
-  Diagnostic, RuleResult, create_run_result, get_exit_code, set_document_states,
-  set_exceptions, set_exceptions_listed, set_gone_places, set_notes,
-  set_off_rules, set_old_problems, set_quiet, set_recorded_problems,
-  set_rule_changes, set_rules_not_run, set_stale_lines, set_strict, set_timed,
-  set_warn_fails,
+  type Diagnostic, type DocumentState, type RuleNumbers, type RuleResult,
+  type RunResult, type StartNumbers, Diagnostic, NoStartNumbers, NumbersAtStart,
+  RuleResult, create_run_result, get_exit_code, get_rule_numbers,
+  set_document_states, set_exceptions, set_exceptions_listed, set_gone_places,
+  set_notes, set_numbered, set_off_rules, set_old_problems, set_package_folder,
+  set_quiet, set_recorded_problems, set_rule_changes, set_rules_not_run,
+  set_stale_lines, set_start_numbers, set_strict, set_timed, set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -113,6 +115,8 @@ type Request {
     reporter: Reporter,
     quiet: Bool,
     timed: Bool,
+    /// `--numbers`: the reporters show the numbers of each rule.
+    numbered: Bool,
     exceptions: Bool,
     only: List(String),
     fix: Option(FixFlags),
@@ -127,8 +131,10 @@ type Request {
     /// `--git-dir` and `--package-path`, which the Git hooks give, and the
     /// commit and the branch of `--head` and `--branch`.
     git: GitFlags,
-    /// The file of `--save-result`, where the run saves its result for a
+    /// The file of `--hook-lines`, where the run saves its result for a
     /// Git hook.
+    hook_lines: Option(String),
+    /// The file of `--save-result`, where the run saves its SARIF log.
     save_result: Option(String),
     /// `--commits` and `--pull-request`.
     messages: MessageFlags,
@@ -151,6 +157,9 @@ type BaselineSetup {
     mode: BaselineMode,
     diagnostics: List(Diagnostic),
     copy: Option(String),
+    /// The numbers of each rule where the branch began, or why the run
+    /// has none.
+    start: StartNumbers,
   )
 }
 
@@ -237,6 +246,7 @@ const empty_lint = LintRun(problems: [], exceptions: [], diagnostics: [])
 pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
   case arguments {
     ["hook", ..words] -> run_hooks(words, standards)
+    ["report", ..words] -> run_saved_report(words, standards)
     _ -> run_line(arguments, standards)
   }
 }
@@ -253,6 +263,12 @@ pub fn run_standards(standards: Standards) -> RunResult {
 fn run_hooks(words: List(String), standards: Standards) -> CliOutcome {
   let answer =
     run_hook_command(words, get_canonical_path(standards.get_root(standards)))
+  CliOutcome(exit_code: answer.exit_code, output: answer.output)
+}
+
+/// `report <file>`: shows a saved result with a reporter of the run.
+fn run_saved_report(words: List(String), standards: Standards) -> CliOutcome {
+  let answer = run_report(words, find: find_reporter(_, standards))
   CliOutcome(exit_code: answer.exit_code, output: answer.output)
 }
 
@@ -279,6 +295,7 @@ fn create_plain_request(chosen: Reporter) -> Request {
     reporter: chosen,
     quiet: False,
     timed: False,
+    numbered: False,
     exceptions: False,
     only: [],
     fix: None,
@@ -286,6 +303,7 @@ fn create_plain_request(chosen: Reporter) -> Request {
     record: None,
     check: False,
     git: no_git_flags,
+    hook_lines: None,
     save_result: None,
     messages: no_message_flags,
     message: None,
@@ -324,6 +342,7 @@ fn get_known_reporters(standards: Standards) -> List(Reporter) {
     create_terminal_reporter(),
     create_agent_reporter(),
     create_sarif_reporter(),
+    create_github_reporter(),
     ..standards.get_reporters(standards)
   ]
 }
@@ -380,10 +399,12 @@ fn run_rules(parsed: Parsed, standards: Standards) -> CliOutcome {
   case prepared, request.fix {
     Ok(ready), Some(flags) -> run_fix(ready.run, ready.targets, flags)
     _, _ -> {
+      let run = run_prepared(prepared) |> add_package_folder(request)
       let #(outcome, asked) =
-        finish_run(run_prepared(prepared), request)
+        finish_run(run, request)
         |> finish_checklist(request:, prepared:)
-      finish_saved(outcome, request:, standards:, asked:)
+      finish_hook_lines(outcome, request:, standards:, asked:)
+      |> finish_saved_log(run:, file: request.save_result)
     }
   }
 }
@@ -438,17 +459,59 @@ fn add_checklist_text(output: String, text: String) -> String {
   }
 }
 
+/// The folder where the run started, in its Git repository, for the
+/// output that GitHub reads: its paths start at the root of the
+/// repository. Only a SARIF log and the `github` reporter need it, so only
+/// they start Git for it.
+fn add_package_folder(run: RunResult, request: Request) -> RunResult {
+  case is_repository_output(request) {
+    True -> set_package_folder(run, get_start_folder())
+    False -> run
+  }
+}
+
+fn is_repository_output(request: Request) -> Bool {
+  request.save_result != None
+  || list.contains(["sarif", "github"], reporter.get_name(request.reporter))
+}
+
+/// Out of a Git repository, the paths stay as they are, so the reason
+/// that Git gives does not change the folder.
+fn get_start_folder() -> String {
+  find_repository(".", given: no_git_flags, who: "The run")
+  |> result.map(get_prefix)
+  |> unwrap("")
+}
+
+fn get_prefix(repository: Repository) -> String {
+  repository.prefix
+}
+
+/// Saves the SARIF log of the run for `report`. A log that cannot be
+/// saved stops the run.
+fn finish_saved_log(
+  outcome: CliOutcome,
+  run run: RunResult,
+  file file: Option(String),
+) -> CliOutcome {
+  case save_log(file, run:) {
+    Ok(Nil) -> outcome
+    Error(message) ->
+      CliOutcome(exit_code: 2, output: outcome.output <> "\n" <> message)
+  }
+}
+
 /// Saves the result for a Git hook. A result that cannot be saved stops
 /// the run, so the hook sees no answer.
-fn finish_saved(
+fn finish_hook_lines(
   outcome: CliOutcome,
   request request: Request,
   standards standards: Standards,
   asked asked: Bool,
 ) -> CliOutcome {
   case
-    save_result(
-      request.save_result,
+    save_hook_lines(
+      request.hook_lines,
       exit_code: outcome.exit_code,
       standards:,
       asked:,
@@ -565,6 +628,7 @@ fn prepare_run(
       reporter: chosen,
       quiet: parsed.quiet,
       timed: parsed.times,
+      numbered: parsed.numbers,
       exceptions: parsed.exceptions,
       only: parsed.only,
       fix: get_fix_flags(parsed),
@@ -572,6 +636,7 @@ fn prepare_run(
       record: get_record_rule(parsed),
       check: parsed.check,
       git: get_git_flags(parsed),
+      hook_lines: first(parsed.hook_lines_files) |> from_result,
       save_result: first(parsed.save_results) |> from_result,
       messages: MessageFlags(
         commits: first(parsed.commits) |> from_result,
@@ -923,6 +988,7 @@ fn create_result(
   |> set_warn_fails(standards.get_warn_fails(standards))
   |> set_quiet(request.quiet)
   |> set_timed(request.timed)
+  |> set_numbered(request.numbered)
 }
 
 fn get_off_names(rules: List(Rule)) -> List(String) {
@@ -1230,6 +1296,7 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   |> set_old_problems(baseline.old)
   |> set_stale_lines(baseline.stale)
   |> set_strict(baseline.strict)
+  |> set_start_numbers(get_compared_start(setup.start, strict: baseline.strict))
   |> set_notes(messages.notes)
 }
 
@@ -1327,7 +1394,8 @@ fn choose_baseline_setup(
   case is_branch_check(run, diagnostics), is_branch_writing(run, mode) {
     True, _ -> get_check_setup(run)
     False, True -> get_write_setup(run)
-    False, False -> BaselineSetup(mode:, diagnostics: [], copy: None)
+    False, False ->
+      BaselineSetup(mode:, diagnostics: [], copy: None, start: no_compare)
   }
 }
 
@@ -1345,7 +1413,8 @@ fn is_branch_writing(run: PackageRun, mode: BaselineMode) -> Bool {
 fn get_check_setup(run: PackageRun) -> BaselineSetup {
   case get_branch_start(run, "check") {
     Error(message) -> create_check_stop(message)
-    Ok(OnBaseBranch) -> BaselineSetup(CheckOnBaseBranch, [], None)
+    Ok(OnBaseBranch) ->
+      BaselineSetup(CheckOnBaseBranch, [], None, NoStartNumbers(on_base_branch))
     Ok(StartedAt(commit:, repository:)) ->
       copy_start(commit, repository:, who: "check")
       |> create_check_branch_setup(run, _)
@@ -1390,7 +1459,13 @@ fn get_branch_write_setup(
       who: "The run",
     )
   {
-    Ok(OnBaseBranch) -> BaselineSetup(WriteWhenRecorded(None), [], None)
+    Ok(OnBaseBranch) ->
+      BaselineSetup(
+        WriteWhenRecorded(None),
+        [],
+        None,
+        NoStartNumbers(on_base_branch),
+      )
     Ok(StartedAt(commit:, repository:)) ->
       copy_start(commit, repository:, who: "The run")
       |> create_write_branch_setup(run, _)
@@ -1399,7 +1474,12 @@ fn get_branch_write_setup(
 }
 
 fn create_noted_setup(message: String, copy: Option(String)) -> BaselineSetup {
-  BaselineSetup(WriteWhenRecorded(Some(message)), [], copy)
+  BaselineSetup(
+    WriteWhenRecorded(Some(message)),
+    [],
+    copy,
+    NoStartNumbers(message),
+  )
 }
 
 fn copy_start(
@@ -1425,6 +1505,7 @@ fn create_check_branch_setup(
         CompareOnly,
         [create_check_diagnostic(message)],
         Some(copy.folder),
+        NoStartNumbers(message),
       )
     Ok(root) -> choose_check_mode(run, root:, folder: copy.folder)
   }
@@ -1436,24 +1517,31 @@ fn choose_check_mode(
   folder folder: String,
 ) -> BaselineSetup {
   case is_rules_change(run.root, start: root) {
-    True -> BaselineSetup(CheckStrict, [], Some(folder))
+    True ->
+      BaselineSetup(CheckStrict, [], Some(folder), NoStartNumbers(rules_change))
     False -> run_on_copy(run, root:) |> create_check_mode(root:, folder:)
   }
 }
 
 fn create_check_mode(
-  found: Result(List(Problem), String),
+  found: Result(Found, String),
   root root: String,
   folder folder: String,
 ) -> BaselineSetup {
   case found {
-    Ok(problems) ->
-      BaselineSetup(CheckBranch(root:, problems:), [], Some(folder))
+    Ok(found) ->
+      BaselineSetup(
+        CheckBranch(root:, problems: found.lint.problems),
+        [],
+        Some(folder),
+        NumbersAtStart(get_start_rule_numbers(found)),
+      )
     Error(message) ->
       BaselineSetup(
         CompareOnly,
         [create_check_diagnostic(message)],
         Some(folder),
+        NoStartNumbers(message),
       )
   }
 }
@@ -1474,19 +1562,25 @@ fn choose_write_mode(
   folder folder: String,
 ) -> BaselineSetup {
   case is_rules_change(run.root, start: root) {
-    True -> BaselineSetup(WriteStrict, [], Some(folder))
+    True ->
+      BaselineSetup(WriteStrict, [], Some(folder), NoStartNumbers(rules_change))
     False -> run_on_copy(run, root:) |> create_write_mode(root:, folder:)
   }
 }
 
 fn create_write_mode(
-  found: Result(List(Problem), String),
+  found: Result(Found, String),
   root root: String,
   folder folder: String,
 ) -> BaselineSetup {
   case found {
-    Ok(problems) ->
-      BaselineSetup(WriteInBranch(root:, problems:), [], Some(folder))
+    Ok(found) ->
+      BaselineSetup(
+        WriteInBranch(root:, problems: found.lint.problems),
+        [],
+        Some(folder),
+        NumbersAtStart(get_start_rule_numbers(found)),
+      )
     Error(message) -> create_noted_setup(message, Some(folder))
   }
 }
@@ -1495,15 +1589,12 @@ fn create_write_mode(
 /// branch began, and writes nothing. The paths of the problems are
 /// canonical, so the root of the copy is too: a temporary folder can be
 /// under a link, such as /var on macOS.
-fn run_on_copy(
-  run: PackageRun,
-  root root: String,
-) -> Result(List(Problem), String) {
+fn run_on_copy(run: PackageRun, root root: String) -> Result(Found, String) {
   let request =
     Request(..run.request, writes: False, check: False, record: None)
   let found = find_problems(PackageRun(..run, root:, request:), [])
   case found.diagnostics {
-    [] -> Ok(found.lint.problems)
+    [] -> Ok(found)
     [first, ..] ->
       Error(
         "the same rules stop on the commit where the branch began: "
@@ -1512,8 +1603,46 @@ fn run_on_copy(
   }
 }
 
+/// The numbers of each rule in the run on the commit where the branch
+/// began, counted as the run counts its own.
+fn get_start_rule_numbers(found: Found) -> List(RuleNumbers) {
+  create_run_result(
+    rules: found.rules,
+    problems: found.lint.problems,
+    diagnostics: [],
+  )
+  |> set_exceptions(found.lint.exceptions)
+  |> get_rule_numbers
+}
+
+/// A strict check compares no number: the branch changes the rules, so an
+/// old number would come from other rules.
+fn get_compared_start(
+  start: StartNumbers,
+  strict strict: Bool,
+) -> StartNumbers {
+  case strict {
+    True -> NoStartNumbers(rules_change)
+    False -> start
+  }
+}
+
+const no_compare =
+  NoStartNumbers(
+    "only check, and a full run of a package with a baseline, compare with the commit where the branch began",
+  )
+
+const on_base_branch = "the run is on the base branch"
+
+const rules_change = "the branch changes the rules"
+
 fn create_check_stop(message: String) -> BaselineSetup {
-  BaselineSetup(CompareOnly, [create_check_diagnostic(message)], None)
+  BaselineSetup(
+    CompareOnly,
+    [create_check_diagnostic(message)],
+    None,
+    NoStartNumbers(message),
+  )
 }
 
 fn create_check_diagnostic(message: String) -> Diagnostic {

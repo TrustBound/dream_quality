@@ -25,10 +25,11 @@ import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   BlankStandards, BuiltStandards, NoErrorDiscard, NoNestedCase, OneRuleStandards,
 }
-import gleam/list.{contains}
+import gleam/list.{contains, filter}
 import gleam/result.{map}
+import gleam/string.{contains as has_text}
 import shop_standards.{create_shop_standards}
-import simplifile.{read}
+import simplifile.{read, read_directory}
 import snippets/init/package_changed
 import snippets/one_rule
 import snippets/team_command.{get_team_standards}
@@ -376,6 +377,27 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(load_expected("pool", 1))
         |> or_fail_with("Expected pool.txt with exit code 1")
+      }),
+    ]),
+    group("the pages of HexDocs", [
+      it("lists each guide in the pages of gleam.toml", fn() {
+        // Arrange
+        let assert Ok(toml) = read("gleam.toml")
+        let assert Ok(guides) = read_directory("docs/guides")
+
+        // Act
+        let missing =
+          filter(guides, fn(guide) {
+            !has_text(toml, "source = \"./docs/guides/" <> guide <> "\"")
+          })
+
+        // Assert
+        missing
+        |> should
+        |> be_equal([])
+        |> or_fail_with(
+          "Expected each file of docs/guides in [documentation] pages",
+        )
       }),
     ]),
     group("the list of all rules", [

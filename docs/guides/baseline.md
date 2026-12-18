@@ -178,7 +178,7 @@ A Git hook can run the tool on a copy of the staged files, outside the repositor
 | `--head=<commit>` | The commit to judge, in place of `HEAD`. The `pre-push` hook gives each pushed commit. It goes with a full run or `check`. |
 | `--branch=<name>` | The name of the branch, in place of the branch that Git checked out. The `pre-push` hook gives the name that the branch gets on the remote. |
 | `--tree=<id>` | With `message` only: the tree of the commit, from `git write-tree`. The checklist reads the staged files from it. |
-| `--save-result=<file>` | When the run is complete, with exit code 0 or 1, the run writes to this file the files of the standards that it wrote. With exit code 2 it writes no file. So a hook knows that the run gave an answer. A line says when the checklist is in the pull request, or when only the checklist of a commit failed `message`. It goes alone too, and with `message`. |
+| `--hook-lines=<file>` | Only for the hooks. When the run is complete, with exit code 0 or 1, the run writes to this file the files of the standards that it wrote. With exit code 2 it writes no file. So a hook knows that the run gave an answer. A line says when the checklist is in the pull request, or when only the checklist of a commit failed `message`. It goes alone too, and with `message`. |
 
 The run compares the files of the copy with the commit where the branch began. It reads that commit from the Git folder, and does not use the index or the files of the repository. During a merge that is not committed yet, the branches that come in count as part of the branch, so a problem of the base branch does not fail the merge.
 

@@ -9,9 +9,10 @@ import dream_quality/internal/report/lines.{
   format_rules_not_run, format_stale_lines, format_strict, format_times,
   get_groups, get_shown_why, is_stopped_unchecked, join_lines,
 }
+import dream_quality/internal/report/numbers.{format_numbers_block}
 import dream_quality/result.{
   type DocumentState, type RunResult, DocumentUnread, get_diagnostics,
-  get_document_states, get_exit_code, get_off_rules, get_problems,
+  get_document_states, get_exit_code, get_off_rules, get_problems, is_numbered,
 }
 import gleam/int.{sum}
 import gleam/list.{append, filter, flatten, length, map}
@@ -73,6 +74,7 @@ fn format_footer(run: RunResult) -> List(String) {
     format_rules_not_run(run),
     format_notes(run),
     format_times(run),
+    format_numbers(run),
     [join([format_summary(run), ..format_documents(run)], " ")],
   ])
 }
@@ -131,5 +133,13 @@ fn format_problem_count(run: RunResult) -> String {
     0, 1 -> "No problems, but the check fails."
     0, _ -> "No problems."
     count, _ -> format_count(count, "problem", "problems") <> "."
+  }
+}
+
+/// The block of the numbers of each rule, with `--numbers`.
+fn format_numbers(run: RunResult) -> List(String) {
+  case is_numbered(run) {
+    True -> format_numbers_block(run)
+    False -> []
   }
 }

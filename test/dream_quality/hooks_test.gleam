@@ -1016,7 +1016,7 @@ git commit -qam bad --no-verify",
       it("does not stop a push that CI will fail", fn() {
         // Arrange
         let root = create_hooked_repository("p51b")
-        let _arranged =
+        let assert #(0, _) =
           run_steps(
             root,
             "git init -q --bare ../test-hook-p51b-remote
@@ -1029,7 +1029,7 @@ git commit -qam bad --no-verify",
         let #(_exit_code, output) =
           run_steps(
             root,
-            "git push -q ../test-hook-p51b-remote feature > /dev/null 2>&1; echo \"exit $?\"",
+            "git push -q ../test-hook-p51b-remote feature 2>&1; echo \"exit $?\"",
           )
 
         // Assert
@@ -2639,6 +2639,89 @@ git add src two",
         },
       ),
       it(
+        "starts the report of each package with its name when a commit has a problem in two packages",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("pk16")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+add_package two
+bad extra >> src/shop/page.gleam
+bad extra >> two/src/shop/page.gleam
+git add src two",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "echo \"count $(git commit -qm 'fix: the pages' 2>&1 | grep -c -x -e 'The package in two:' -e 'The package at the root:')\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("count 2")
+          |> or_fail_with("Expected: count 2")
+        },
+      ),
+      it(
+        "names no package in the report when the repository has one package",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("pk17")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+bad extra >> src/shop/page.gleam
+git add src",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "echo \"count $(git commit -qm 'fix: the page' 2>&1 | grep -c '^The package ')\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("count 0")
+          |> or_fail_with("Expected: count 0")
+        },
+      ),
+      it(
+        "starts the report of a push with the name of its package when the repository has two packages",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("pk18")
+          let assert #(0, _) =
+            run_steps(
+              root,
+              "git init -q --bare ../test-hook-pk18-remote
+git checkout -qb feature
+add_package two
+bad extra >> two/src/shop/page.gleam
+git add two
+git commit -qm 'fix: the page' --no-verify",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git push -q ../test-hook-pk18-remote feature 2>&1")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("The package in two:\n")
+          |> or_fail_with("Expected: The package in two:")
+        },
+      ),
+      it(
         "names each package with a problem in one line when a commit stops",
         fn() {
           // Arrange
@@ -2672,7 +2755,7 @@ git add src two",
         "shows one heading for each package in the checklist of two packages",
         fn() {
           // Arrange
-          let root = create_hooked_repository("m12")
+          let root = create_hooked_repository("m16")
           let _arranged =
             run_steps(
               root,
@@ -2732,11 +2815,11 @@ git add src two",
       ),
       it("names the package in a folder when CI will fail for a push", fn() {
         // Arrange
-        let root = create_hooked_repository("m15")
+        let root = create_hooked_repository("pk15")
         let _arranged =
           run_steps(
             root,
-            "git init -q --bare ../test-hook-m15-remote
+            "git init -q --bare ../test-hook-pk15-remote
 git checkout -qb feature
 add_package two
 bad extra >> two/src/shop/page.gleam
@@ -2746,7 +2829,7 @@ git commit -qm 'fix: the page' --no-verify",
 
         // Act
         let #(_exit_code, output) =
-          run_steps(root, "git push -q ../test-hook-m15-remote feature 2>&1")
+          run_steps(root, "git push -q ../test-hook-pk15-remote feature 2>&1")
 
         // Assert
         output

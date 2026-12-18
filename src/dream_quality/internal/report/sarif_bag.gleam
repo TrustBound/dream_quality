@@ -1,0 +1,241 @@
+//// The property bags of the SARIF log: what SARIF has no field for, so
+//// that `report` can read the log again and show the same result.
+////
+//// - The bag of the run has the switches of the run, the notes, the
+////   exceptions, the states of the files of the standards, and what the
+////   baseline found: the problems that it recorded, the old problems, the
+////   places that are gone and the lines that are old.
+//// - The bag of a result has the column and the span of the problem as the
+////   run counted them, because the SARIF column counts UTF-16 code units.
+//// - The bag of a rule has the kinds of messages that it reads and the
+////   steps of a reader.
+
+import dream_quality.{
+  type Exception, type MessageKind, type Problem, type Rule, type SettingValue,
+  BranchName, Commit, FixupCommit, IntValue, MergeCommit, PullRequest,
+  TextsValue, get_message_kinds, get_reader_fix, get_reader_good,
+  get_reader_steps, get_setting_description, get_setting_name,
+  get_setting_values, is_reader_check,
+}
+import dream_quality/result.{
+  type DocumentState, type GonePlace, type RuleNumbers, type RunResult,
+  type StaleLines, type StartNumbers, DocumentConflicted, DocumentKept,
+  DocumentNotCompared, DocumentOutOfDate, DocumentUnread, DocumentUpToDate,
+  DocumentWritten, FileCount, GoneFile, GoneItem, NoStartNumbers, NumbersAtStart,
+  UnknownFiles, get_document_states, get_exceptions, get_gone_places, get_notes,
+  get_off_rules, get_old_problems, get_package_folder, get_percent,
+  get_recorded_problems, get_rule_numbers, get_rules_not_run, get_stale_lines,
+  get_start_numbers, is_exceptions_listed, is_numbered, is_quiet, is_strict,
+  is_timed, is_warn_failing,
+}
+import dream_quality/severity.{type Severity, Error, Off, Warn}
+import gleam/json.{type Json, array, bool, int, object, string}
+import gleam/option.{None, Some}
+
+/// The fields of the bag of the run, after its version.
+pub fn create_run_fields(run: RunResult) -> List(#(String, Json)) {
+  [
+    #("warnFails", bool(is_warn_failing(run))),
+    #("quiet", bool(is_quiet(run))),
+    #("timed", bool(is_timed(run))),
+    #("exceptionsListed", bool(is_exceptions_listed(run))),
+    #("strict", bool(is_strict(run))),
+    #("packageFolder", string(get_package_folder(run))),
+    #("numbers", array(get_rule_numbers(run), create_numbers_json)),
+    #("numbered", bool(is_numbered(run))),
+    #("start", create_start_json(get_start_numbers(run))),
+    #("offRules", array(get_off_rules(run), string)),
+    #("rulesNotRun", array(get_rules_not_run(run), string)),
+    #("notes", array(get_notes(run), string)),
+    #("exceptions", array(get_exceptions(run), create_exception_json)),
+    #("documents", array(get_document_states(run), create_document_json)),
+    #("recorded", array(get_recorded_problems(run), create_problem_json)),
+    #("oldProblems", array(get_old_problems(run), create_problem_json)),
+    #("gonePlaces", array(get_gone_places(run), create_gone_json)),
+    #("staleLines", array(get_stale_lines(run), create_stale_json)),
+  ]
+}
+
+/// The fields of the bag of a result: the line of code, and the column
+/// and the span as the run counted them.
+pub fn create_result_fields(problem: Problem) -> List(#(String, Json)) {
+  [
+    #("code", string(problem.code)),
+    #("column", int(problem.column)),
+    #("span", array([problem.span.start, problem.span.end], int)),
+  ]
+}
+
+/// The fields of the bag of a rule: its settings in their order, which a
+/// JSON object does not keep, and the kinds of messages or the steps of a
+/// reader.
+pub fn create_rule_fields(rule: Rule) -> List(#(String, Json)) {
+  [
+    #("settings", array(get_setting_values(rule), create_setting_json)),
+    ..create_check_fields(rule)
+  ]
+}
+
+fn create_check_fields(rule: Rule) -> List(#(String, Json)) {
+  case is_reader_check(rule), get_message_kinds(rule) {
+    True, _ -> [#("reader", create_reader_json(rule))]
+    False, [] -> []
+    False, kinds -> [#("messageKinds", array(kinds, create_kind_json))]
+  }
+}
+
+/// A problem with each of its fields, for the lists of the baseline and
+/// the exceptions.
+pub fn create_problem_json(problem: Problem) -> Json {
+  object([
+    #("path", string(problem.path)),
+    #("rule", string(problem.rule)),
+    #("severity", string(get_severity_name(problem.severity))),
+    #("span", array([problem.span.start, problem.span.end], int)),
+    #("line", int(problem.line)),
+    #("column", int(problem.column)),
+    #("message", string(problem.message)),
+    #("code", string(problem.code)),
+  ])
+}
+
+/// The name of a severity in the bags.
+pub fn get_severity_name(severity: Severity) -> String {
+  case severity {
+    Error -> "error"
+    Warn -> "warn"
+    Off -> "off"
+  }
+}
+
+/// The name of a kind of message in the bags.
+pub fn get_kind_name(kind: MessageKind) -> String {
+  case kind {
+    Commit -> "commit"
+    MergeCommit -> "merge_commit"
+    FixupCommit -> "fixup_commit"
+    BranchName -> "branch_name"
+    PullRequest -> "pull_request"
+  }
+}
+
+fn create_setting_json(value: SettingValue) -> Json {
+  case value {
+    IntValue(value: number, ..) ->
+      object([
+        #("name", string(get_setting_name(value))),
+        #("description", string(get_setting_description(value))),
+        #("int", int(number)),
+      ])
+    TextsValue(value: texts, ..) ->
+      object([
+        #("name", string(get_setting_name(value))),
+        #("description", string(get_setting_description(value))),
+        #("texts", array(texts, string)),
+      ])
+  }
+}
+
+fn create_kind_json(kind: MessageKind) -> Json {
+  string(get_kind_name(kind))
+}
+
+fn create_reader_json(rule: Rule) -> Json {
+  object([
+    #("steps", array(get_reader_steps(rule), string)),
+    #("good", string(get_reader_good(rule))),
+    #("fix", string(get_reader_fix(rule))),
+  ])
+}
+
+fn create_exception_json(exception: Exception) -> Json {
+  object([
+    #("problem", create_problem_json(exception.problem)),
+    #("reason", string(exception.reason)),
+  ])
+}
+
+fn create_document_json(state: DocumentState) -> Json {
+  case state {
+    DocumentWritten(path:) -> create_state_json("written", path:, more: [])
+    DocumentUpToDate(path:) -> create_state_json("up_to_date", path:, more: [])
+    DocumentKept(path:) -> create_state_json("kept", path:, more: [])
+    DocumentOutOfDate(path:) ->
+      create_state_json("out_of_date", path:, more: [])
+    DocumentConflicted(path:, caused:) ->
+      create_state_json("conflicted", path:, more: [#("caused", bool(caused))])
+    DocumentNotCompared(path:, reason:) ->
+      create_state_json("not_compared", path:, more: [
+        #("reason", string(reason)),
+      ])
+    DocumentUnread(path:, problems:) ->
+      create_state_json("unread", path:, more: [#("problems", int(problems))])
+  }
+}
+
+fn create_state_json(
+  state: String,
+  path path: String,
+  more more: List(#(String, Json)),
+) -> Json {
+  object([#("state", string(state)), #("path", string(path)), ..more])
+}
+
+fn create_gone_json(place: GonePlace) -> Json {
+  case place {
+    GoneFile(path:, lines:) ->
+      object([#("path", string(path)), #("lines", int(lines))])
+    GoneItem(path:, lines:, place:) ->
+      object([
+        #("path", string(path)),
+        #("lines", int(lines)),
+        #("place", string(place)),
+      ])
+  }
+}
+
+fn create_stale_json(stale: StaleLines) -> Json {
+  object([
+    #("path", string(stale.path)),
+    #("place", string(stale.place)),
+    #("rule", string(stale.rule)),
+    #("lines", int(stale.lines)),
+    #("caused", bool(stale.caused)),
+  ])
+}
+
+/// The count and the percentage of one rule, as the history of the
+/// numbers keeps them. A rule with no whole has no `clean`, `whole` or
+/// `percent`.
+fn create_numbers_json(numbers: RuleNumbers) -> Json {
+  object([
+    #("rule", string(numbers.rule)),
+    #("problems", int(numbers.problems)),
+    ..get_file_fields(numbers)
+  ])
+}
+
+fn get_file_fields(numbers: RuleNumbers) -> List(#(String, Json)) {
+  case numbers.files, get_percent(numbers) {
+    FileCount(clean:, whole:), Some(percent) -> [
+      #("clean", int(clean)),
+      #("whole", int(whole)),
+      #("percent", string(percent)),
+    ]
+    FileCount(clean:, whole:), None -> [
+      #("clean", int(clean)),
+      #("whole", int(whole)),
+    ]
+    UnknownFiles, _ -> []
+  }
+}
+
+/// The numbers where the branch began, or the reason that the run has
+/// none.
+fn create_start_json(start: StartNumbers) -> Json {
+  case start {
+    NumbersAtStart(numbers) ->
+      object([#("numbers", array(numbers, create_numbers_json))])
+    NoStartNumbers(reason) -> object([#("reason", string(reason))])
+  }
+}

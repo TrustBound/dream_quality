@@ -3,7 +3,7 @@ import dream_quality/result.{
   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-  is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+  is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
   set_warn_fails,
 }
@@ -68,6 +68,7 @@ pub fn describe_run(run: RunResult) -> String {
       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
       "quiet " <> bool_to_word(is_quiet(run)),
       "timed " <> bool_to_word(is_timed(run)),
+      "warn fails " <> bool_to_word(is_warn_failing(run)),
       "checked " <> bool_to_word(is_checked(run)),
       "exit code " <> to_string(get_exit_code(run)),
     ],
