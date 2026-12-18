@@ -27,8 +27,11 @@ import fixtures/packages.{create_read_only_folder}
 import fixtures/projects.{
   create_package_with, start_empty_repository, start_repository,
 }
+import glance
 import gleam/list.{map}
 import gleam/string.{contains, starts_with}
+import glexer
+import glexer/token
 import simplifile.{is_file, read}
 import snippets/doc/reader_rule.{
   ask_at_each_commit, comments_are_true, get_answers, get_moment, get_steps,
@@ -277,7 +280,11 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(
             Error([
-              ExampleUnparseable(rule: "Lint.NoPanic", path: "src/shop.gleam"),
+              ExampleUnparseable(
+                rule: "Lint.NoPanic",
+                path: "src/shop.gleam",
+                cause: glance.UnexpectedToken(token.Pub, glexer.Position(0)),
+              ),
             ]),
           )
           |> or_fail_with("Expected the example that does not parse")

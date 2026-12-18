@@ -129,8 +129,12 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       <> " to replace: add a new rule or a copy with add_rule"
     InputNotAllowed(rule:, input:) ->
       rule <> " does not allow the input " <> format_input(input)
-    ExampleUnparseable(rule:, path:) ->
-      rule <> ": the example " <> path <> " does not parse"
+    ExampleUnparseable(rule:, path:, cause:) ->
+      rule
+      <> ": the example "
+      <> path
+      <> " does not parse: "
+      <> format_parse_error(cause)
     BadExampleNotReported(rule:, path:) ->
       rule
       <> " finds nothing in the bad source of its example "

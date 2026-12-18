@@ -25,6 +25,8 @@ import fixtures/rules.{bad_word_rule, line_rule, module_names_rule, span_rule}
 import fixtures/standards_runs.{run_with_reporter, run_with_terminal}
 import glance.{Span}
 import gleam/result
+import glexer
+import glexer/token
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 
 const three_lines = "pub fn a() -> Int {\n  1\n}"
@@ -165,7 +167,13 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          Error([ExampleUnparseable(rule: "Test.BadWord", path: "src/a.gleam")]),
+          Error([
+            ExampleUnparseable(
+              rule: "Test.BadWord",
+              path: "src/a.gleam",
+              cause: glance.UnexpectedEndOfInput,
+            ),
+          ]),
         )
         |> or_fail_with("Expected the bad source to be unparseable")
       }),
@@ -184,7 +192,13 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          Error([ExampleUnparseable(rule: "Test.BadWord", path: "src/a.gleam")]),
+          Error([
+            ExampleUnparseable(
+              rule: "Test.BadWord",
+              path: "src/a.gleam",
+              cause: glance.UnexpectedToken(token.Pub, glexer.Position(0)),
+            ),
+          ]),
         )
         |> or_fail_with("Expected the good source to be unparseable")
       }),
@@ -668,7 +682,9 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal("Test.BadWord: the example src/a.gleam does not parse")
+        |> be_equal(
+          "Test.BadWord: the example src/a.gleam does not parse: unexpected token \"fn\"",
+        )
         |> or_fail_with("Expected the unparseable example")
       }),
       it("reports a place outside the file as a diagnostic", fn() {
