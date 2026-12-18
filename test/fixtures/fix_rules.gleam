@@ -178,6 +178,18 @@ pub fn peel_one() -> Rule {
   )
 }
 
+/// A problem on each `1` with a safe fix, an unsafe fix and a suggestion.
+/// Their titles and texts have braces and letters outside ASCII, and the
+/// unsafe fix edits the file twice, then `src/note.gleam`, then the file
+/// again.
+pub fn three_fixes() -> Rule {
+  create_rule(
+    name: "Fix.ThreeFixes",
+    description: "No 1.",
+    check: OnModules(find_three_fixes),
+  )
+}
+
 /// Puts `0` before each `1` and makes the `1` a `2`, in one fix: an insert
 /// at the start of the span that the other edit changes.
 pub fn one_to_zero_two() -> Rule {
@@ -504,6 +516,39 @@ fn create_peel_fix(
   Fix(title:, safety: Unsafe(because: "it changes the number"), edits: [
     Edit(path: get_path(file), span: Span(start, start + 1), text:),
   ])
+}
+
+fn find_three_fixes(files: Files, _settings: Settings) -> List(Finding) {
+  flat_map(get_files(files), find_three_in_file)
+}
+
+fn find_three_in_file(file: File) -> List(Finding) {
+  let path = get_path(file)
+  use start <- list.map(get_text_starts(get_source(file), "1"))
+  let one = Span(start, start + 1)
+  create_finding(file, at: one, message: "this is 1")
+  |> add_fix(
+    Fix(title: "Put {0}", safety: Safe, edits: [
+      Edit(path:, span: one, text: "é{2}"),
+    ]),
+  )
+  |> add_fix(
+    Fix(
+      title: "Remove 1 and note it",
+      safety: Unsafe(because: "it {changes} the number"),
+      edits: [
+        Edit(path:, span: one, text: ""),
+        Edit(path:, span: Span(start + 1, start + 1), text: "!"),
+        Edit(path: "src/note.gleam", span: Span(0, 0), text: "// 1 \"é\"\n"),
+        Edit(path:, span: Span(0, 0), text: "// note\n"),
+      ],
+    ),
+  )
+  |> add_fix(
+    Fix(title: "Name it «one»", safety: Suggestion, edits: [
+      Edit(path:, span: one, text: "one"),
+    ]),
+  )
 }
 
 fn find_one_to_zero_two(files: Files, _settings: Settings) -> List(Finding) {

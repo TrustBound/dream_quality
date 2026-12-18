@@ -190,7 +190,7 @@
         }
       ],
       "properties": {
-        "schemaVersion": 2,
+        "schemaVersion": 3,
         "warnFails": false,
         "quiet": false,
         "timed": false,

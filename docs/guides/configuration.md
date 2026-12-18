@@ -758,7 +758,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
         }
       ],
       "properties": {
-        "schemaVersion": 2,
+        "schemaVersion": 3,
         "warnFails": false,
         "quiet": false,
         "timed": false,
@@ -839,6 +839,7 @@ What the log holds:
 
 - `tool.driver.rules`: first the rules that ran, in the order of the standards, then the rules that are off, then the rules that `--only` left out. The four rules of the exceptions are rules that ran, so they come first in a new standards. A rule has its description, its why as `fullDescription`, its link as `helpUri`, its severity as `level` and its settings as `parameters`. A rule that is off has `enabled: false`.
 - `results`: one for each problem, with its rule, `level`, message and place. A `{` or `}` in a message is a brace of the text, because SARIF uses one brace for a placeholder.
+- `fixes`: a result whose problem has a fix lists each fix, with its title as `description` and its safety in `properties`: `safe`, `unsafe` with `because`, or `suggestion`. Each edit is a `replacement` whose `deletedRegion` gives `byteOffset` and `byteLength`, because an edit replaces bytes. A fix that edits more than one file has an `artifactChanges` entry for each run of edits in the same file, in the order of the edits, so `report` shows the fix as the run did.
 - `invocations`: `executionSuccessful` is `false` when a diagnostic stopped the run. A run that stopped before it checked a file has no `results` and no rules, as the schema allows for a log that is not of a scan, so no reader takes it for a clean run. Each diagnostic is a `toolExecutionNotifications` entry, with its place when it has one. `ruleConfigurationOverrides` turns off each rule that `--only` left out.
 - `columnKind` is `utf16CodeUnits`: a column counts UTF-16 code units, as SARIF tools expect. The terminal counts graphemes, so the two columns differ on a line with an emoji before the problem.
 - A path is a URI: a space is `%20`, and a letter outside ASCII is its UTF-8 bytes, such as `%C3%A9`. An absolute path starts with `file://`.
