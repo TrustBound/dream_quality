@@ -343,10 +343,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         let assert Ok(page) = read(folder <> "/README.md")
-        let date = case split_once(page, "Commit `" <> second <> "`, ") {
-          Ok(#(_heading, rest)) -> slice(rest, 0, 10)
-          Error(Nil) -> ""
-        }
+        let date = get_commit_date(page, commit: second)
         let assert Ok(guide) = read("test/snippets/output/numbers_page.md")
         page
         |> replace(date, "2026-12-16")
@@ -1322,4 +1319,12 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
+}
+
+/// The date after the heading of the commit in the page, or nothing.
+fn get_commit_date(page: String, commit commit: String) -> String {
+  case split_once(page, "Commit `" <> commit <> "`, ") {
+    Ok(#(_heading, rest)) -> slice(rest, 0, 10)
+    Error(Nil) -> ""
+  }
 }

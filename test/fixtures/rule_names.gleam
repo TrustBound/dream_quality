@@ -5,9 +5,9 @@ import dream_quality.{
   run_rules_on_package,
 }
 
+import dream_errors.{get_message}
 import fixtures/rule_sets.{get_core_rules}
 import gleam/list.{map}
-import gleam/string.{inspect}
 
 /// The core rules of the tests.
 pub fn get_rules_default() -> List(Rule) {
@@ -24,7 +24,7 @@ pub fn get_rule(problem: Problem) -> String {
 pub fn get_rule_names(path: String, rules: List(Rule)) -> List(String) {
   case run_rules_on_file(path, rules) {
     Ok(report) -> map(report.problems, get_rule)
-    Error(error) -> [inspect(error)]
+    Error(error) -> [get_message(error)]
   }
 }
 
@@ -40,6 +40,6 @@ pub fn get_package_rule_names(
 pub fn get_outcome_rule_names(outcome: FileOutcome) -> List(String) {
   case outcome.report {
     Ok(report) -> map(report.problems, get_rule)
-    Error(error) -> [inspect(error)]
+    Error(error) -> [get_message(error)]
   }
 }

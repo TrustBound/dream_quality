@@ -191,10 +191,7 @@ fn read_fix_column_names() -> Result(List(String), FileError) {
 }
 
 fn get_fixed_row_name(line: String) -> Result(String, Nil) {
-  case
-    ends_with(line, "| Safe |") || ends_with(line, "| Unsafe |"),
-    split_once(line, "| [`")
-  {
+  case is_fixed_row(line), split_once(line, "| [`") {
     True, Ok(#("", rest)) -> split_once(rest, "`]") |> result.map(get_first)
     _, _ -> Error(Nil)
   }
@@ -233,16 +230,37 @@ fn get_single_rule(text: String) -> List(String) {
   }
 }
 
+/// Whether the row of the table names a fix that is safe or unsafe.
+fn is_fixed_row(line: String) -> Bool {
+  ends_with(line, "| Safe |") || ends_with(line, "| Unsafe |")
+}
+
 fn get_header_rule(line: String) -> Result(String, Nil) {
   use #(name, count) <- try(split_once(line, ", "))
-  case
-    contains(name, ".") && !contains(name, " "),
-    ends_with(count, " error")
-    || ends_with(count, " errors")
-    || ends_with(count, " warning")
-    || ends_with(count, " warnings")
-  {
+  get_counted_rule(name, count:)
+}
+
+/// The name of the rule, when the name is a rule and the count counts
+/// errors or warnings.
+fn get_counted_rule(name: String, count count: String) -> Result(String, Nil) {
+  case is_rule_name(name), is_problem_count(count) {
     True, True -> Ok(name)
     _, _ -> Error(Nil)
   }
+}
+
+fn is_rule_name(name: String) -> Bool {
+  contains(name, ".") && !contains(name, " ")
+}
+
+fn is_problem_count(count: String) -> Bool {
+  is_error_count(count) || is_warning_count(count)
+}
+
+fn is_error_count(count: String) -> Bool {
+  ends_with(count, " error") || ends_with(count, " errors")
+}
+
+fn is_warning_count(count: String) -> Bool {
+  ends_with(count, " warning") || ends_with(count, " warnings")
 }

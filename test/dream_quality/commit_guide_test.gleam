@@ -11,7 +11,7 @@ import fixtures/commands.{
 import fixtures/git_branches.{run_git}
 import fixtures/init_folders.{save_nested}
 import fixtures/projects.{create_package_with, start_repository}
-import fixtures/rule_examples.{get_shown_report}
+import fixtures/rule_examples.{load_shown_report}
 import gleam/list.{append, each, filter}
 import gleam/string.{contains, replace, split}
 import simplifile.{type FileError, read}
@@ -32,7 +32,7 @@ pub fn tests() {
         // Assert
         output
         |> should
-        |> be_equal(get_shown_report("shop_commit_title", 1))
+        |> be_equal(load_shown_report("shop_commit_title", 1))
         |> or_fail_with("Expected shop_commit_title.txt with exit code 1")
       }),
       it("reports the sections of the template at step 2", fn() {
@@ -48,7 +48,7 @@ pub fn tests() {
         // Assert
         output
         |> should
-        |> be_equal(get_shown_report("shop_commit_template", 1))
+        |> be_equal(load_shown_report("shop_commit_template", 1))
         |> or_fail_with("Expected shop_commit_template.txt with exit code 1")
       }),
       it("prints the guidance of the team at step 3", fn() {
@@ -64,7 +64,7 @@ pub fn tests() {
         // Assert
         output
         |> should
-        |> be_equal(get_shown_report("shop_commit_guidance", 1))
+        |> be_equal(load_shown_report("shop_commit_guidance", 1))
         |> or_fail_with("Expected shop_commit_guidance.txt with exit code 1")
       }),
       it("prints the guidance of the team in the report for agents", fn() {
@@ -101,7 +101,7 @@ pub fn tests() {
         // Assert
         output
         |> should
-        |> be_equal(get_shown_report("shop_commit_good", 0))
+        |> be_equal(load_shown_report("shop_commit_good", 0))
         |> or_fail_with("Expected shop_commit_good.txt with exit code 0")
       }),
     ]),

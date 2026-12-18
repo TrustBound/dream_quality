@@ -22,10 +22,10 @@ import fixtures/message_rules.{get_message}
 import fixtures/projects.{
   create_comment_repository, create_package_with, start_repository,
 }
-import fixtures/rule_examples.{get_shown_report}
+import fixtures/rule_examples.{load_shown_report}
 import fixtures/stand_in_ps.{
   GitAbove, GitArgumentsFail, GitWithCleanup, GitWithNoArguments, JunkTable,
-  TableFails, get_stand_in_environment,
+  TableFails, save_ps_stand_in,
 }
 import gleam/list.{each, last, map}
 import gleam/option.{None}
@@ -53,7 +53,7 @@ pub fn tests() -> TestSuite {
         fn() {
           // Arrange
           let environment =
-            get_stand_in_environment("build/stand-in-ps/cl-ps-git", GitAbove)
+            save_ps_stand_in("build/stand-in-ps/cl-ps-git", GitAbove)
 
           // Act
           let output = run_message("cl-ps-git", config: [], environment:)
@@ -70,10 +70,7 @@ pub fn tests() -> TestSuite {
       it("says nothing when the arguments of Git name a cleanup", fn() {
         // Arrange
         let environment =
-          get_stand_in_environment(
-            "build/stand-in-ps/cl-ps-cleanup",
-            GitWithCleanup,
-          )
+          save_ps_stand_in("build/stand-in-ps/cl-ps-cleanup", GitWithCleanup)
 
         // Act
         let output = run_message("cl-ps-cleanup", config: [], environment:)
@@ -87,10 +84,7 @@ pub fn tests() -> TestSuite {
       it("says nothing when ps gives no arguments for Git", fn() {
         // Arrange
         let environment =
-          get_stand_in_environment(
-            "build/stand-in-ps/cl-ps-empty",
-            GitWithNoArguments,
-          )
+          save_ps_stand_in("build/stand-in-ps/cl-ps-empty", GitWithNoArguments)
 
         // Act
         let output = run_message("cl-ps-empty", config: [], environment:)
@@ -104,7 +98,7 @@ pub fn tests() -> TestSuite {
       it("says nothing when ps fails to give the arguments of Git", fn() {
         // Arrange
         let environment =
-          get_stand_in_environment(
+          save_ps_stand_in(
             "build/stand-in-ps/cl-ps-args-fail",
             GitArgumentsFail,
           )
@@ -121,7 +115,7 @@ pub fn tests() -> TestSuite {
       it("says nothing when ps fails to give the table", fn() {
         // Arrange
         let environment =
-          get_stand_in_environment("build/stand-in-ps/cl-ps-fail", TableFails)
+          save_ps_stand_in("build/stand-in-ps/cl-ps-fail", TableFails)
 
         // Act
         let output = run_message("cl-ps-fail", config: [], environment:)
@@ -135,7 +129,7 @@ pub fn tests() -> TestSuite {
       it("says nothing when the table of ps has no line for the tool", fn() {
         // Arrange
         let environment =
-          get_stand_in_environment("build/stand-in-ps/cl-ps-junk", JunkTable)
+          save_ps_stand_in("build/stand-in-ps/cl-ps-junk", JunkTable)
 
         // Act
         let output = run_message("cl-ps-junk", config: [], environment:)
@@ -379,7 +373,7 @@ pub fn tests() -> TestSuite {
         #(outcome.0, trim_end(outcome.1))
         |> Ok
         |> should
-        |> be_equal(get_shown_report("commit_sections_comment", 1))
+        |> be_equal(load_shown_report("commit_sections_comment", 1))
         |> or_fail_with("Expected commit_sections_comment.txt with exit code 1")
       }),
       it("refuses a heading that the cleanup strip removes from -m", fn() {

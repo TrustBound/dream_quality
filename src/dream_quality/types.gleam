@@ -203,28 +203,6 @@ pub type TypesError {
 ///   )
 /// }
 ///
-/// fn find_sizes(
-///   files: Files,
-///   types types: PublicTypes,
-///   settings _settings: Settings,
-/// ) -> List(Finding) {
-///   get_files(files)
-///   |> filter(is_public_file(_, types))
-///   |> map(create_size_finding(_, types))
-/// }
-///
-/// /// A hidden module, a test and a module with `@internal` are not public.
-/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
-///   has_module(types, get_module_name(file))
-/// }
-///
-/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
-///   create_file_finding(
-///     get_path(file),
-///     message: describe_module(types, get_module_name(file)),
-///   )
-/// }
-///
 /// /// Such as "shop/cart of shop on erlang, 1 of 2 public modules: 2
 /// /// functions, 1 type, 0 aliases, 1 constant. Its functions use Cart, Int.
 /// /// It has the type Cart."
@@ -251,6 +229,28 @@ pub type TypesError {
 ///   <> join(get_used_names(functions), ", ")
 ///   <> "."
 ///   <> describe_cart(types, module)
+/// }
+///
+/// fn find_sizes(
+///   files: Files,
+///   types types: PublicTypes,
+///   settings _settings: Settings,
+/// ) -> List(Finding) {
+///   get_files(files)
+///   |> filter(is_public_file(_, types))
+///   |> map(create_size_finding(_, types))
+/// }
+///
+/// /// A hidden module, a test and a module with `@internal` are not public.
+/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
+///   has_module(types, get_module_name(file))
+/// }
+///
+/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
+///   create_file_finding(
+///     get_path(file),
+///     message: describe_module(types, get_module_name(file)),
+///   )
 /// }
 ///
 /// fn count(number: Int, word: String) -> String {
@@ -328,28 +328,6 @@ pub fn get_package_name(types: PublicTypes) -> String {
 ///   )
 /// }
 ///
-/// fn find_sizes(
-///   files: Files,
-///   types types: PublicTypes,
-///   settings _settings: Settings,
-/// ) -> List(Finding) {
-///   get_files(files)
-///   |> filter(is_public_file(_, types))
-///   |> map(create_size_finding(_, types))
-/// }
-///
-/// /// A hidden module, a test and a module with `@internal` are not public.
-/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
-///   has_module(types, get_module_name(file))
-/// }
-///
-/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
-///   create_file_finding(
-///     get_path(file),
-///     message: describe_module(types, get_module_name(file)),
-///   )
-/// }
-///
 /// /// Such as "shop/cart of shop on erlang, 1 of 2 public modules: 2
 /// /// functions, 1 type, 0 aliases, 1 constant. Its functions use Cart, Int.
 /// /// It has the type Cart."
@@ -376,6 +354,28 @@ pub fn get_package_name(types: PublicTypes) -> String {
 ///   <> join(get_used_names(functions), ", ")
 ///   <> "."
 ///   <> describe_cart(types, module)
+/// }
+///
+/// fn find_sizes(
+///   files: Files,
+///   types types: PublicTypes,
+///   settings _settings: Settings,
+/// ) -> List(Finding) {
+///   get_files(files)
+///   |> filter(is_public_file(_, types))
+///   |> map(create_size_finding(_, types))
+/// }
+///
+/// /// A hidden module, a test and a module with `@internal` are not public.
+/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
+///   has_module(types, get_module_name(file))
+/// }
+///
+/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
+///   create_file_finding(
+///     get_path(file),
+///     message: describe_module(types, get_module_name(file)),
+///   )
 /// }
 ///
 /// fn count(number: Int, word: String) -> String {
@@ -452,28 +452,6 @@ pub fn get_target(types: PublicTypes) -> String {
 ///   )
 /// }
 ///
-/// fn find_sizes(
-///   files: Files,
-///   types types: PublicTypes,
-///   settings _settings: Settings,
-/// ) -> List(Finding) {
-///   get_files(files)
-///   |> filter(is_public_file(_, types))
-///   |> map(create_size_finding(_, types))
-/// }
-///
-/// /// A hidden module, a test and a module with `@internal` are not public.
-/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
-///   has_module(types, get_module_name(file))
-/// }
-///
-/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
-///   create_file_finding(
-///     get_path(file),
-///     message: describe_module(types, get_module_name(file)),
-///   )
-/// }
-///
 /// /// Such as "shop/cart of shop on erlang, 1 of 2 public modules: 2
 /// /// functions, 1 type, 0 aliases, 1 constant. Its functions use Cart, Int.
 /// /// It has the type Cart."
@@ -500,6 +478,28 @@ pub fn get_target(types: PublicTypes) -> String {
 ///   <> join(get_used_names(functions), ", ")
 ///   <> "."
 ///   <> describe_cart(types, module)
+/// }
+///
+/// fn find_sizes(
+///   files: Files,
+///   types types: PublicTypes,
+///   settings _settings: Settings,
+/// ) -> List(Finding) {
+///   get_files(files)
+///   |> filter(is_public_file(_, types))
+///   |> map(create_size_finding(_, types))
+/// }
+///
+/// /// A hidden module, a test and a module with `@internal` are not public.
+/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
+///   has_module(types, get_module_name(file))
+/// }
+///
+/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
+///   create_file_finding(
+///     get_path(file),
+///     message: describe_module(types, get_module_name(file)),
+///   )
 /// }
 ///
 /// fn count(number: Int, word: String) -> String {
@@ -576,28 +576,6 @@ pub fn get_modules(types: PublicTypes) -> List(String) {
 ///   )
 /// }
 ///
-/// fn find_sizes(
-///   files: Files,
-///   types types: PublicTypes,
-///   settings _settings: Settings,
-/// ) -> List(Finding) {
-///   get_files(files)
-///   |> filter(is_public_file(_, types))
-///   |> map(create_size_finding(_, types))
-/// }
-///
-/// /// A hidden module, a test and a module with `@internal` are not public.
-/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
-///   has_module(types, get_module_name(file))
-/// }
-///
-/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
-///   create_file_finding(
-///     get_path(file),
-///     message: describe_module(types, get_module_name(file)),
-///   )
-/// }
-///
 /// /// Such as "shop/cart of shop on erlang, 1 of 2 public modules: 2
 /// /// functions, 1 type, 0 aliases, 1 constant. Its functions use Cart, Int.
 /// /// It has the type Cart."
@@ -624,6 +602,28 @@ pub fn get_modules(types: PublicTypes) -> List(String) {
 ///   <> join(get_used_names(functions), ", ")
 ///   <> "."
 ///   <> describe_cart(types, module)
+/// }
+///
+/// fn find_sizes(
+///   files: Files,
+///   types types: PublicTypes,
+///   settings _settings: Settings,
+/// ) -> List(Finding) {
+///   get_files(files)
+///   |> filter(is_public_file(_, types))
+///   |> map(create_size_finding(_, types))
+/// }
+///
+/// /// A hidden module, a test and a module with `@internal` are not public.
+/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
+///   has_module(types, get_module_name(file))
+/// }
+///
+/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
+///   create_file_finding(
+///     get_path(file),
+///     message: describe_module(types, get_module_name(file)),
+///   )
 /// }
 ///
 /// fn count(number: Int, word: String) -> String {
@@ -682,7 +682,9 @@ pub fn has_module(types: PublicTypes, module: String) -> Bool {
 ///   create_finding, create_rule, get_files, get_module_name, get_syntax,
 ///   is_types_check,
 /// }
-/// import dream_quality/types.{type PublicTypes, get_function, is_prelude_type}
+/// import dream_quality/types.{
+///   type PublicFunction, type PublicTypes, get_function, is_prelude_type,
+/// }
 /// import glance.{type Definition, type Function}
 /// import gleam/list.{filter, flat_map, map}
 /// import gleam/option.{None, Some}
@@ -727,8 +729,7 @@ pub fn has_module(types: PublicTypes, module: String) -> Bool {
 /// ) -> Bool {
 ///   let name = function.definition.name
 ///   case get_function(types, module: get_module_name(file), name:) {
-///     Some(public) ->
-///       ends_with(name, "_total") && is_prelude_type(public.return, "Float")
+///     Some(public) -> is_float_total(name, public)
 ///     None -> False
 ///   }
 /// }
@@ -740,6 +741,10 @@ pub fn has_module(types: PublicTypes, module: String) -> Bool {
 ///     message: function.definition.name
 ///       <> " returns a Float: give the cents as an Int",
 ///   )
+/// }
+///
+/// fn is_float_total(name: String, public: PublicFunction) -> Bool {
+///   ends_with(name, "_total") && is_prelude_type(public.return, "Float")
 /// }
 /// ```
 pub fn get_function(
@@ -784,28 +789,6 @@ pub fn get_function(
 ///   )
 /// }
 ///
-/// fn find_sizes(
-///   files: Files,
-///   types types: PublicTypes,
-///   settings _settings: Settings,
-/// ) -> List(Finding) {
-///   get_files(files)
-///   |> filter(is_public_file(_, types))
-///   |> map(create_size_finding(_, types))
-/// }
-///
-/// /// A hidden module, a test and a module with `@internal` are not public.
-/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
-///   has_module(types, get_module_name(file))
-/// }
-///
-/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
-///   create_file_finding(
-///     get_path(file),
-///     message: describe_module(types, get_module_name(file)),
-///   )
-/// }
-///
 /// /// Such as "shop/cart of shop on erlang, 1 of 2 public modules: 2
 /// /// functions, 1 type, 0 aliases, 1 constant. Its functions use Cart, Int.
 /// /// It has the type Cart."
@@ -832,6 +815,28 @@ pub fn get_function(
 ///   <> join(get_used_names(functions), ", ")
 ///   <> "."
 ///   <> describe_cart(types, module)
+/// }
+///
+/// fn find_sizes(
+///   files: Files,
+///   types types: PublicTypes,
+///   settings _settings: Settings,
+/// ) -> List(Finding) {
+///   get_files(files)
+///   |> filter(is_public_file(_, types))
+///   |> map(create_size_finding(_, types))
+/// }
+///
+/// /// A hidden module, a test and a module with `@internal` are not public.
+/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
+///   has_module(types, get_module_name(file))
+/// }
+///
+/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
+///   create_file_finding(
+///     get_path(file),
+///     message: describe_module(types, get_module_name(file)),
+///   )
 /// }
 ///
 /// fn count(number: Int, word: String) -> String {
@@ -911,28 +916,6 @@ pub fn get_functions(
 ///   )
 /// }
 ///
-/// fn find_sizes(
-///   files: Files,
-///   types types: PublicTypes,
-///   settings _settings: Settings,
-/// ) -> List(Finding) {
-///   get_files(files)
-///   |> filter(is_public_file(_, types))
-///   |> map(create_size_finding(_, types))
-/// }
-///
-/// /// A hidden module, a test and a module with `@internal` are not public.
-/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
-///   has_module(types, get_module_name(file))
-/// }
-///
-/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
-///   create_file_finding(
-///     get_path(file),
-///     message: describe_module(types, get_module_name(file)),
-///   )
-/// }
-///
 /// /// Such as "shop/cart of shop on erlang, 1 of 2 public modules: 2
 /// /// functions, 1 type, 0 aliases, 1 constant. Its functions use Cart, Int.
 /// /// It has the type Cart."
@@ -959,6 +942,28 @@ pub fn get_functions(
 ///   <> join(get_used_names(functions), ", ")
 ///   <> "."
 ///   <> describe_cart(types, module)
+/// }
+///
+/// fn find_sizes(
+///   files: Files,
+///   types types: PublicTypes,
+///   settings _settings: Settings,
+/// ) -> List(Finding) {
+///   get_files(files)
+///   |> filter(is_public_file(_, types))
+///   |> map(create_size_finding(_, types))
+/// }
+///
+/// /// A hidden module, a test and a module with `@internal` are not public.
+/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
+///   has_module(types, get_module_name(file))
+/// }
+///
+/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
+///   create_file_finding(
+///     get_path(file),
+///     message: describe_module(types, get_module_name(file)),
+///   )
 /// }
 ///
 /// fn count(number: Int, word: String) -> String {
@@ -1038,28 +1043,6 @@ pub fn get_custom_types(
 ///   )
 /// }
 ///
-/// fn find_sizes(
-///   files: Files,
-///   types types: PublicTypes,
-///   settings _settings: Settings,
-/// ) -> List(Finding) {
-///   get_files(files)
-///   |> filter(is_public_file(_, types))
-///   |> map(create_size_finding(_, types))
-/// }
-///
-/// /// A hidden module, a test and a module with `@internal` are not public.
-/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
-///   has_module(types, get_module_name(file))
-/// }
-///
-/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
-///   create_file_finding(
-///     get_path(file),
-///     message: describe_module(types, get_module_name(file)),
-///   )
-/// }
-///
 /// /// Such as "shop/cart of shop on erlang, 1 of 2 public modules: 2
 /// /// functions, 1 type, 0 aliases, 1 constant. Its functions use Cart, Int.
 /// /// It has the type Cart."
@@ -1086,6 +1069,28 @@ pub fn get_custom_types(
 ///   <> join(get_used_names(functions), ", ")
 ///   <> "."
 ///   <> describe_cart(types, module)
+/// }
+///
+/// fn find_sizes(
+///   files: Files,
+///   types types: PublicTypes,
+///   settings _settings: Settings,
+/// ) -> List(Finding) {
+///   get_files(files)
+///   |> filter(is_public_file(_, types))
+///   |> map(create_size_finding(_, types))
+/// }
+///
+/// /// A hidden module, a test and a module with `@internal` are not public.
+/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
+///   has_module(types, get_module_name(file))
+/// }
+///
+/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
+///   create_file_finding(
+///     get_path(file),
+///     message: describe_module(types, get_module_name(file)),
+///   )
 /// }
 ///
 /// fn count(number: Int, word: String) -> String {
@@ -1162,28 +1167,6 @@ pub fn get_aliases(types: PublicTypes, module: String) -> List(PublicAlias) {
 ///   )
 /// }
 ///
-/// fn find_sizes(
-///   files: Files,
-///   types types: PublicTypes,
-///   settings _settings: Settings,
-/// ) -> List(Finding) {
-///   get_files(files)
-///   |> filter(is_public_file(_, types))
-///   |> map(create_size_finding(_, types))
-/// }
-///
-/// /// A hidden module, a test and a module with `@internal` are not public.
-/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
-///   has_module(types, get_module_name(file))
-/// }
-///
-/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
-///   create_file_finding(
-///     get_path(file),
-///     message: describe_module(types, get_module_name(file)),
-///   )
-/// }
-///
 /// /// Such as "shop/cart of shop on erlang, 1 of 2 public modules: 2
 /// /// functions, 1 type, 0 aliases, 1 constant. Its functions use Cart, Int.
 /// /// It has the type Cart."
@@ -1210,6 +1193,28 @@ pub fn get_aliases(types: PublicTypes, module: String) -> List(PublicAlias) {
 ///   <> join(get_used_names(functions), ", ")
 ///   <> "."
 ///   <> describe_cart(types, module)
+/// }
+///
+/// fn find_sizes(
+///   files: Files,
+///   types types: PublicTypes,
+///   settings _settings: Settings,
+/// ) -> List(Finding) {
+///   get_files(files)
+///   |> filter(is_public_file(_, types))
+///   |> map(create_size_finding(_, types))
+/// }
+///
+/// /// A hidden module, a test and a module with `@internal` are not public.
+/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
+///   has_module(types, get_module_name(file))
+/// }
+///
+/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
+///   create_file_finding(
+///     get_path(file),
+///     message: describe_module(types, get_module_name(file)),
+///   )
 /// }
 ///
 /// fn count(number: Int, word: String) -> String {
@@ -1290,28 +1295,6 @@ pub fn get_constants(
 ///   )
 /// }
 ///
-/// fn find_sizes(
-///   files: Files,
-///   types types: PublicTypes,
-///   settings _settings: Settings,
-/// ) -> List(Finding) {
-///   get_files(files)
-///   |> filter(is_public_file(_, types))
-///   |> map(create_size_finding(_, types))
-/// }
-///
-/// /// A hidden module, a test and a module with `@internal` are not public.
-/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
-///   has_module(types, get_module_name(file))
-/// }
-///
-/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
-///   create_file_finding(
-///     get_path(file),
-///     message: describe_module(types, get_module_name(file)),
-///   )
-/// }
-///
 /// /// Such as "shop/cart of shop on erlang, 1 of 2 public modules: 2
 /// /// functions, 1 type, 0 aliases, 1 constant. Its functions use Cart, Int.
 /// /// It has the type Cart."
@@ -1338,6 +1321,28 @@ pub fn get_constants(
 ///   <> join(get_used_names(functions), ", ")
 ///   <> "."
 ///   <> describe_cart(types, module)
+/// }
+///
+/// fn find_sizes(
+///   files: Files,
+///   types types: PublicTypes,
+///   settings _settings: Settings,
+/// ) -> List(Finding) {
+///   get_files(files)
+///   |> filter(is_public_file(_, types))
+///   |> map(create_size_finding(_, types))
+/// }
+///
+/// /// A hidden module, a test and a module with `@internal` are not public.
+/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
+///   has_module(types, get_module_name(file))
+/// }
+///
+/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
+///   create_file_finding(
+///     get_path(file),
+///     message: describe_module(types, get_module_name(file)),
+///   )
 /// }
 ///
 /// fn count(number: Int, word: String) -> String {
@@ -1421,28 +1426,6 @@ pub fn has_public_type(
 ///   )
 /// }
 ///
-/// fn find_sizes(
-///   files: Files,
-///   types types: PublicTypes,
-///   settings _settings: Settings,
-/// ) -> List(Finding) {
-///   get_files(files)
-///   |> filter(is_public_file(_, types))
-///   |> map(create_size_finding(_, types))
-/// }
-///
-/// /// A hidden module, a test and a module with `@internal` are not public.
-/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
-///   has_module(types, get_module_name(file))
-/// }
-///
-/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
-///   create_file_finding(
-///     get_path(file),
-///     message: describe_module(types, get_module_name(file)),
-///   )
-/// }
-///
 /// /// Such as "shop/cart of shop on erlang, 1 of 2 public modules: 2
 /// /// functions, 1 type, 0 aliases, 1 constant. Its functions use Cart, Int.
 /// /// It has the type Cart."
@@ -1469,6 +1452,28 @@ pub fn has_public_type(
 ///   <> join(get_used_names(functions), ", ")
 ///   <> "."
 ///   <> describe_cart(types, module)
+/// }
+///
+/// fn find_sizes(
+///   files: Files,
+///   types types: PublicTypes,
+///   settings _settings: Settings,
+/// ) -> List(Finding) {
+///   get_files(files)
+///   |> filter(is_public_file(_, types))
+///   |> map(create_size_finding(_, types))
+/// }
+///
+/// /// A hidden module, a test and a module with `@internal` are not public.
+/// fn is_public_file(file: File, types: PublicTypes) -> Bool {
+///   has_module(types, get_module_name(file))
+/// }
+///
+/// fn create_size_finding(file: File, types: PublicTypes) -> Finding {
+///   create_file_finding(
+///     get_path(file),
+///     message: describe_module(types, get_module_name(file)),
+///   )
 /// }
 ///
 /// fn count(number: Int, word: String) -> String {
@@ -1532,7 +1537,9 @@ pub fn walk_named_types(type_: Type) -> List(Type) {
 ///   create_finding, create_rule, get_files, get_module_name, get_syntax,
 ///   is_types_check,
 /// }
-/// import dream_quality/types.{type PublicTypes, get_function, is_prelude_type}
+/// import dream_quality/types.{
+///   type PublicFunction, type PublicTypes, get_function, is_prelude_type,
+/// }
 /// import glance.{type Definition, type Function}
 /// import gleam/list.{filter, flat_map, map}
 /// import gleam/option.{None, Some}
@@ -1577,8 +1584,7 @@ pub fn walk_named_types(type_: Type) -> List(Type) {
 /// ) -> Bool {
 ///   let name = function.definition.name
 ///   case get_function(types, module: get_module_name(file), name:) {
-///     Some(public) ->
-///       ends_with(name, "_total") && is_prelude_type(public.return, "Float")
+///     Some(public) -> is_float_total(name, public)
 ///     None -> False
 ///   }
 /// }
@@ -1590,6 +1596,10 @@ pub fn walk_named_types(type_: Type) -> List(Type) {
 ///     message: function.definition.name
 ///       <> " returns a Float: give the cents as an Int",
 ///   )
+/// }
+///
+/// fn is_float_total(name: String, public: PublicFunction) -> Bool {
+///   ends_with(name, "_total") && is_prelude_type(public.return, "Float")
 /// }
 /// ```
 pub fn is_prelude_type(type_: Type, name: String) -> Bool {

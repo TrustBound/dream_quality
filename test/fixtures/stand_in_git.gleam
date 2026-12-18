@@ -14,7 +14,7 @@ import simplifile.{
 /// the PATH with the folder in front, and the path of the log. With
 /// `empty_first`, the stand-in gives an empty answer to the first question
 /// about the variables, as when Git is not there.
-pub fn get_logged_git_environment(
+pub fn save_git_stand_in(
   folder: String,
   empty_first empty_first: Bool,
 ) -> List(#(String, String)) {
@@ -36,7 +36,7 @@ pub fn get_logged_git_environment(
 /// `questions: <count>, other calls: <more than one or not>`. A run that
 /// calls Git only once proves nothing about the questions, so the text
 /// says whether Git ran more than once for other things.
-pub fn get_git_questions(folder: String) -> String {
+pub fn load_git_questions(folder: String) -> String {
   let assert Ok(log) = read(get_log(folder))
   let calls = filter(split(log, "\n"), is_call)
   let questions = length(filter(calls, is_question))

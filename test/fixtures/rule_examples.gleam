@@ -50,7 +50,7 @@ pub fn get_typed_example_report(
 
 /// The report that the docs show for the example, with the exit code of
 /// the run.
-pub fn get_shown_report(
+pub fn load_shown_report(
   name: String,
   exit_code: Int,
 ) -> Result(#(Int, String), FileError) {

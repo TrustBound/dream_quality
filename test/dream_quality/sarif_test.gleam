@@ -8,12 +8,12 @@ import dream_quality/standards.{add_rule, create_standards, set_paths, set_root}
 import dream_test/matchers.{be_equal, be_true, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/json_schema.{get_sarif_problems}
+import fixtures/json_schema.{load_sarif_problems}
 import fixtures/projects.{create_package_with}
 import fixtures/rules.{line_rule, message_rule, span_rule}
 import fixtures/sarif_logs.{
-  create_log_at, get_first, get_first_result, get_golden_problems,
-  get_package_version, get_pointers, get_start_column, get_uri, run_sarif_log,
+  create_log_at, get_first, get_first_result, get_pointers, get_start_column,
+  get_uri, load_golden_problems, load_package_version, run_sarif_log,
   unicode_end, unicode_standards, unicode_start,
 }
 import fixtures/standards_runs.{run_with_reporter, run_with_terminal}
@@ -44,7 +44,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         outcome.output
-        |> get_sarif_problems
+        |> load_sarif_problems
         |> should
         |> be_equal([])
         |> or_fail_with("Expected the log to conform to the schema")
@@ -71,7 +71,7 @@ pub fn tests() -> TestSuite {
 
           // Assert
           outcome.output
-          |> get_sarif_problems
+          |> load_sarif_problems
           |> should
           |> be_equal([])
           |> or_fail_with("Expected the link to conform to the schema")
@@ -79,7 +79,7 @@ pub fn tests() -> TestSuite {
       ),
       it("finds no problem in any SARIF log in test/golden", fn() {
         // Act
-        let problems = get_golden_problems()
+        let problems = load_golden_problems()
 
         // Assert
         problems
@@ -92,7 +92,7 @@ pub fn tests() -> TestSuite {
         let log = "{\"runs\":[]}"
 
         // Act
-        let problems = get_sarif_problems(log)
+        let problems = load_sarif_problems(log)
 
         // Assert
         problems
@@ -106,7 +106,7 @@ pub fn tests() -> TestSuite {
           "{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"t\"}},\"extra\":1}]}"
 
         // Act
-        let problems = get_sarif_problems(log)
+        let problems = load_sarif_problems(log)
 
         // Assert
         problems
@@ -121,7 +121,7 @@ pub fn tests() -> TestSuite {
           |> replace("\"startLine\":1", "\"startLine\":0")
 
         // Act
-        let problems = get_sarif_problems(log)
+        let problems = load_sarif_problems(log)
 
         // Assert
         problems
@@ -137,7 +137,7 @@ pub fn tests() -> TestSuite {
         let log = create_log_at("a b.gleam")
 
         // Act
-        let problems = get_sarif_problems(log)
+        let problems = load_sarif_problems(log)
 
         // Assert
         problems
@@ -153,7 +153,7 @@ pub fn tests() -> TestSuite {
         let log = create_log_at("é.gleam")
 
         // Act
-        let problems = get_sarif_problems(log)
+        let problems = load_sarif_problems(log)
 
         // Assert
         problems
@@ -169,7 +169,7 @@ pub fn tests() -> TestSuite {
         let log = create_log_at("100%.gleam")
 
         // Act
-        let problems = get_sarif_problems(log)
+        let problems = load_sarif_problems(log)
 
         // Assert
         problems
@@ -182,7 +182,7 @@ pub fn tests() -> TestSuite {
       }),
       it("finds a log that is not JSON", fn() {
         // Act
-        let problems = get_sarif_problems("Exceptions: 1 in 1 file")
+        let problems = load_sarif_problems("Exceptions: 1 in 1 file")
 
         // Assert
         problems
@@ -349,7 +349,7 @@ pub fn tests() -> TestSuite {
         |> get_first("runs")
         |> run(at(["tool", "driver", "version"], decode.string))
         |> should
-        |> be_equal(Ok(get_package_version()))
+        |> be_equal(Ok(load_package_version()))
         |> or_fail_with("Expected the version in gleam.toml")
       }),
     ]),

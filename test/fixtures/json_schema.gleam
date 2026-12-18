@@ -39,10 +39,10 @@ const checked = [
 /// ## Example
 ///
 /// ```gleam
-/// get_sarif_problems("{\"version\":\"2.1.0\",\"runs\":[]}")
+/// load_sarif_problems("{\"version\":\"2.1.0\",\"runs\":[]}")
 /// // -> []
 /// ```
-pub fn get_sarif_problems(text: String) -> List(String) {
+pub fn load_sarif_problems(text: String) -> List(String) {
   case read(sarif_schema_path), parse(text, decode.dynamic) {
     Ok(schema_text), Ok(value) -> check_against(value, schema_text)
     Error(error), _ -> [

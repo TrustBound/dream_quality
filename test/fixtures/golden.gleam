@@ -450,7 +450,7 @@ pub const unparseable_noext_error =
 /// The nolint fixture's covered report: the directive above the function
 /// holds, so there is no problem, and the problem that it covers is an
 /// exception with its reason.
-pub fn get_nolint_fixture_report() -> Result(LintReport, a) {
+pub fn load_nolint_fixture_report() -> Result(LintReport, a) {
   let assert Ok(source) = read("fixtures/nolint.gleam")
   Ok(
     LintReport(

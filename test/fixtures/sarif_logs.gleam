@@ -3,7 +3,7 @@
 
 import dream_quality/reporter.{create_sarif_reporter}
 import dream_quality/standards.{type Standards, add_rule, create_standards}
-import fixtures/json_schema.{get_sarif_problems}
+import fixtures/json_schema.{load_sarif_problems}
 import fixtures/rules.{span_rule}
 import fixtures/standards_runs.{run_with_reporter}
 import gleam/dynamic.{type Dynamic, nil}
@@ -97,7 +97,7 @@ pub fn get_head(parts: #(String, String)) -> String {
 
 /// Each golden SARIF log of test/golden that does not conform, with its
 /// problems.
-pub fn get_golden_problems() -> List(#(String, List(String))) {
+pub fn load_golden_problems() -> List(#(String, List(String))) {
   "test/golden"
   |> read_directory
   |> unwrap([])
@@ -110,7 +110,7 @@ pub fn get_golden_problems() -> List(#(String, List(String))) {
 /// The problems of the golden log, or the error when it cannot be read.
 pub fn check_golden(name: String) -> #(String, List(String)) {
   case read("test/golden/" <> name) {
-    Ok(text) -> #(name, get_sarif_problems(text))
+    Ok(text) -> #(name, load_sarif_problems(text))
     Error(error) -> #(name, [describe_error(error)])
   }
 }
@@ -121,7 +121,7 @@ pub fn has_problems(entry: #(String, List(String))) -> Bool {
 }
 
 /// The version of gleam.toml.
-pub fn get_package_version() -> String {
+pub fn load_package_version() -> String {
   let text = read("gleam.toml") |> unwrap("")
   text
   |> split("\n")

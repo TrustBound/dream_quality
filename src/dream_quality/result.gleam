@@ -3770,14 +3770,18 @@ pub fn get_rule_numbers(run: RunResult) -> List(RuleNumbers) {
 ///
 /// /// "numbers shown, 1 rule compared"
 /// pub fn describe_comparison(run: RunResult) -> String {
-///   let shown = case is_numbered(run) {
-///     True -> "numbers shown, "
-///     False -> "numbers not shown, "
-///   }
+///   let shown = format_numbered(run)
 ///   case get_start_numbers(run) {
 ///     NumbersAtStart(numbers) ->
 ///       shown <> to_string(length(numbers)) <> " rule compared"
 ///     NoStartNumbers(reason) -> shown <> "no comparison: " <> reason
+///   }
+/// }
+///
+/// fn format_numbered(run: RunResult) -> String {
+///   case is_numbered(run) {
+///     True -> "numbers shown, "
+///     False -> "numbers not shown, "
 ///   }
 /// }
 /// ```
@@ -3818,14 +3822,18 @@ pub fn set_numbered(run: RunResult, numbered: Bool) -> RunResult {
 ///
 /// /// "numbers shown, 1 rule compared"
 /// pub fn describe_comparison(run: RunResult) -> String {
-///   let shown = case is_numbered(run) {
-///     True -> "numbers shown, "
-///     False -> "numbers not shown, "
-///   }
+///   let shown = format_numbered(run)
 ///   case get_start_numbers(run) {
 ///     NumbersAtStart(numbers) ->
 ///       shown <> to_string(length(numbers)) <> " rule compared"
 ///     NoStartNumbers(reason) -> shown <> "no comparison: " <> reason
+///   }
+/// }
+///
+/// fn format_numbered(run: RunResult) -> String {
+///   case is_numbered(run) {
+///     True -> "numbers shown, "
+///     False -> "numbers not shown, "
 ///   }
 /// }
 /// ```
@@ -3865,14 +3873,18 @@ pub fn is_numbered(run: RunResult) -> Bool {
 ///
 /// /// "numbers shown, 1 rule compared"
 /// pub fn describe_comparison(run: RunResult) -> String {
-///   let shown = case is_numbered(run) {
-///     True -> "numbers shown, "
-///     False -> "numbers not shown, "
-///   }
+///   let shown = format_numbered(run)
 ///   case get_start_numbers(run) {
 ///     NumbersAtStart(numbers) ->
 ///       shown <> to_string(length(numbers)) <> " rule compared"
 ///     NoStartNumbers(reason) -> shown <> "no comparison: " <> reason
+///   }
+/// }
+///
+/// fn format_numbered(run: RunResult) -> String {
+///   case is_numbered(run) {
+///     True -> "numbers shown, "
+///     False -> "numbers not shown, "
 ///   }
 /// }
 /// ```
@@ -3914,14 +3926,18 @@ pub fn set_start_numbers(run: RunResult, numbers: StartNumbers) -> RunResult {
 ///
 /// /// "numbers shown, 1 rule compared"
 /// pub fn describe_comparison(run: RunResult) -> String {
-///   let shown = case is_numbered(run) {
-///     True -> "numbers shown, "
-///     False -> "numbers not shown, "
-///   }
+///   let shown = format_numbered(run)
 ///   case get_start_numbers(run) {
 ///     NumbersAtStart(numbers) ->
 ///       shown <> to_string(length(numbers)) <> " rule compared"
 ///     NoStartNumbers(reason) -> shown <> "no comparison: " <> reason
+///   }
+/// }
+///
+/// fn format_numbered(run: RunResult) -> String {
+///   case is_numbered(run) {
+///     True -> "numbers shown, "
+///     False -> "numbers not shown, "
 ///   }
 /// }
 /// ```

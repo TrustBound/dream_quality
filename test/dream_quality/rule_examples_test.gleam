@@ -37,7 +37,7 @@ import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/rule_examples.{
-  get_example_report, get_shown_report, get_typed_example_report,
+  get_example_report, get_typed_example_report, load_shown_report,
 }
 
 pub fn tests() -> TestSuite {
@@ -57,7 +57,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_panic", 1))
+      |> be_equal(load_shown_report("no_panic", 1))
       |> or_fail_with("Expected no_panic.txt with exit code 1")
     }),
     it("shows the report of the example of Lint.NoTodo", fn() {
@@ -75,7 +75,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_todo", 1))
+      |> be_equal(load_shown_report("no_todo", 1))
       |> or_fail_with("Expected no_todo.txt with exit code 1")
     }),
     it("shows the report of the example of Lint.NoEcho", fn() {
@@ -93,7 +93,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_echo", 1))
+      |> be_equal(load_shown_report("no_echo", 1))
       |> or_fail_with("Expected no_echo.txt with exit code 1")
     }),
     it("shows the report of the example of Lint.NoLetAssert", fn() {
@@ -111,7 +111,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_let_assert", 1))
+      |> be_equal(load_shown_report("no_let_assert", 1))
       |> or_fail_with("Expected no_let_assert.txt with exit code 1")
     }),
     it("shows the report of the example of Lint.NoAssert", fn() {
@@ -129,7 +129,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_assert", 1))
+      |> be_equal(load_shown_report("no_assert", 1))
       |> or_fail_with("Expected no_assert.txt with exit code 1")
     }),
     it("shows the report of the example of Lint.NoAnonymousLogic", fn() {
@@ -147,7 +147,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_anonymous_logic", 1))
+      |> be_equal(load_shown_report("no_anonymous_logic", 1))
       |> or_fail_with("Expected no_anonymous_logic.txt with exit code 1")
     }),
     it("shows the report of the example of Lint.NoKeptCapture", fn() {
@@ -165,7 +165,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_kept_capture", 1))
+      |> be_equal(load_shown_report("no_kept_capture", 1))
       |> or_fail_with("Expected no_kept_capture.txt with exit code 1")
     }),
     it("shows the report of the example of Lint.NoHiddenUnusedParameter", fn() {
@@ -188,7 +188,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_hidden_unused_parameter", 1))
+      |> be_equal(load_shown_report("no_hidden_unused_parameter", 1))
       |> or_fail_with(
         "Expected no_hidden_unused_parameter.txt with exit code 1",
       )
@@ -208,7 +208,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("few_paths", 1))
+      |> be_equal(load_shown_report("few_paths", 1))
       |> or_fail_with("Expected few_paths.txt with exit code 1")
     }),
     it("shows the report of the example of Functions.MaxLines", fn() {
@@ -226,7 +226,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("function_lines", 1))
+      |> be_equal(load_shown_report("function_lines", 1))
       |> or_fail_with("Expected function_lines.txt with exit code 1")
     }),
     it("shows the report of the example of Files.MaxLines", fn() {
@@ -244,7 +244,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("file_lines", 1))
+      |> be_equal(load_shown_report("file_lines", 1))
       |> or_fail_with("Expected file_lines.txt with exit code 1")
     }),
     it("shows the report of the example of Lint.BannedCalls", fn() {
@@ -262,7 +262,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("banned_calls", 1))
+      |> be_equal(load_shown_report("banned_calls", 1))
       |> or_fail_with("Expected banned_calls.txt with exit code 1")
     }),
     it("shows the report of the example of Lint.NoCopiedFunction", fn() {
@@ -280,7 +280,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_copied_function", 1))
+      |> be_equal(load_shown_report("no_copied_function", 1))
       |> or_fail_with("Expected no_copied_function.txt with exit code 1")
     }),
     it("shows the report of the example of Erlang.NoAnonymousFun", fn() {
@@ -301,7 +301,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_anonymous_fun", 1))
+      |> be_equal(load_shown_report("no_anonymous_fun", 1))
       |> or_fail_with("Expected no_anonymous_fun.txt with exit code 1")
     }),
     it("shows the report of the example of Modules.HiddenOutsideInternal", fn() {
@@ -323,7 +323,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("hidden_outside_internal", 1))
+      |> be_equal(load_shown_report("hidden_outside_internal", 1))
       |> or_fail_with("Expected hidden_outside_internal.txt with exit code 1")
     }),
     it("shows the report of the example of Types.MaxBoolFields", fn() {
@@ -341,7 +341,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("bool_fields", 1))
+      |> be_equal(load_shown_report("bool_fields", 1))
       |> or_fail_with("Expected bool_fields.txt with exit code 1")
     }),
     it("shows the report of the example of Types.NoPairedOptions", fn() {
@@ -359,7 +359,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_paired_options", 1))
+      |> be_equal(load_shown_report("no_paired_options", 1))
       |> or_fail_with("Expected no_paired_options.txt with exit code 1")
     }),
     it("shows the report of the example of Functions.NoFixedOption", fn() {
@@ -377,7 +377,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_fixed_option", 1))
+      |> be_equal(load_shown_report("no_fixed_option", 1))
       |> or_fail_with("Expected no_fixed_option.txt with exit code 1")
     }),
     it("shows the report of the example of Functions.NoFixedText", fn() {
@@ -395,7 +395,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_fixed_text", 1))
+      |> be_equal(load_shown_report("no_fixed_text", 1))
       |> or_fail_with("Expected no_fixed_text.txt with exit code 1")
     }),
     it("shows the report of the example of Functions.ClientPlace", fn() {
@@ -413,7 +413,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("client_place", 1))
+      |> be_equal(load_shown_report("client_place", 1))
       |> or_fail_with("Expected client_place.txt with exit code 1")
     }),
     it(
@@ -434,7 +434,7 @@ pub fn tests() -> TestSuite {
         // Assert
         report
         |> should
-        |> be_equal(get_shown_report("client_last", 1))
+        |> be_equal(load_shown_report("client_last", 1))
         |> or_fail_with("Expected client_last.txt with exit code 1")
       },
     ),
@@ -453,7 +453,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("bool_prefix", 1))
+      |> be_equal(load_shown_report("bool_prefix", 1))
       |> or_fail_with("Expected bool_prefix.txt with exit code 1")
     }),
     it("shows the report of the example of Functions.WrittenReturnType", fn() {
@@ -473,7 +473,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("written_return_type", 1))
+      |> be_equal(load_shown_report("written_return_type", 1))
       |> or_fail_with("Expected written_return_type.txt with exit code 1")
     }),
     it("shows the report of the example of Naming.NoPropertyWithoutGet", fn() {
@@ -496,7 +496,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_property_without_get", 1))
+      |> be_equal(load_shown_report("no_property_without_get", 1))
       |> or_fail_with("Expected no_property_without_get.txt with exit code 1")
     }),
     it("shows the report of the example of Naming.BannedWords", fn() {
@@ -514,7 +514,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("banned_words", 1))
+      |> be_equal(load_shown_report("banned_words", 1))
       |> or_fail_with("Expected banned_words.txt with exit code 1")
     }),
     it("shows the report of the example of Naming.BannedFirstWords", fn() {
@@ -532,7 +532,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("banned_first_words", 1))
+      |> be_equal(load_shown_report("banned_first_words", 1))
       |> or_fail_with("Expected banned_first_words.txt with exit code 1")
     }),
     it("shows the report of the example of Naming.NoGetFromStorage", fn() {
@@ -552,7 +552,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_get_from_storage", 1))
+      |> be_equal(load_shown_report("no_get_from_storage", 1))
       |> or_fail_with("Expected no_get_from_storage.txt with exit code 1")
     }),
     it("shows the report of the example of Naming.MaxWords", fn() {
@@ -570,7 +570,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("name_words", 1))
+      |> be_equal(load_shown_report("name_words", 1))
       |> or_fail_with("Expected name_words.txt with exit code 1")
     }),
     it("shows the report of the example of Docs.ModuleDoc", fn() {
@@ -588,7 +588,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("module_doc", 1))
+      |> be_equal(load_shown_report("module_doc", 1))
       |> or_fail_with("Expected module_doc.txt with exit code 1")
     }),
     it("shows the report of the example of Docs.FunctionDoc", fn() {
@@ -606,7 +606,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("function_doc", 1))
+      |> be_equal(load_shown_report("function_doc", 1))
       |> or_fail_with("Expected function_doc.txt with exit code 1")
     }),
     it("shows the report of the example of Docs.TypeDoc", fn() {
@@ -624,7 +624,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("type_doc", 1))
+      |> be_equal(load_shown_report("type_doc", 1))
       |> or_fail_with("Expected type_doc.txt with exit code 1")
     }),
     it("shows the report of the example of Docs.ConstructorDoc", fn() {
@@ -642,7 +642,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("constructor_doc", 1))
+      |> be_equal(load_shown_report("constructor_doc", 1))
       |> or_fail_with("Expected constructor_doc.txt with exit code 1")
     }),
     it("shows the report of the example of Docs.ConstantDoc", fn() {
@@ -660,7 +660,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("constant_doc", 1))
+      |> be_equal(load_shown_report("constant_doc", 1))
       |> or_fail_with("Expected constant_doc.txt with exit code 1")
     }),
     it("shows the report of the example of Docs.FunctionExample", fn() {
@@ -678,7 +678,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("function_example", 1))
+      |> be_equal(load_shown_report("function_example", 1))
       |> or_fail_with("Expected function_example.txt with exit code 1")
     }),
     it("shows the report of the example of Modules.Order", fn() {
@@ -697,7 +697,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("order_in_file", 1))
+      |> be_equal(load_shown_report("order_in_file", 1))
       |> or_fail_with("Expected order_in_file.txt with exit code 1")
     }),
     it("shows the report of the example of Modules.NoModuleAndFolder", fn() {
@@ -718,7 +718,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_module_and_folder", 1))
+      |> be_equal(load_shown_report("no_module_and_folder", 1))
       |> or_fail_with("Expected no_module_and_folder.txt with exit code 1")
     }),
     it("shows the report of the example of Modules.InternalFolders", fn() {
@@ -736,7 +736,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("internal_folders", 1))
+      |> be_equal(load_shown_report("internal_folders", 1))
       |> or_fail_with("Expected internal_folders.txt with exit code 1")
     }),
     it(
@@ -761,7 +761,7 @@ pub fn tests() -> TestSuite {
         // Assert
         report
         |> should
-        |> be_equal(get_shown_report("no_needless_qualification", 1))
+        |> be_equal(load_shown_report("no_needless_qualification", 1))
         |> or_fail_with(
           "Expected no_needless_qualification.txt with exit code 1",
         )
@@ -784,7 +784,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("forbidden_imports", 1))
+      |> be_equal(load_shown_report("forbidden_imports", 1))
       |> or_fail_with("Expected forbidden_imports.txt with exit code 1")
     }),
     it("shows the report of the example of Tests.NoLostAssertion", fn() {
@@ -808,7 +808,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_lost_assertion", 1))
+      |> be_equal(load_shown_report("no_lost_assertion", 1))
       |> or_fail_with("Expected no_lost_assertion.txt with exit code 1")
     }),
     it("shows the report of the example of Tests.ArrangeActAssert", fn() {
@@ -832,7 +832,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("arrange_act_assert", 1))
+      |> be_equal(load_shown_report("arrange_act_assert", 1))
       |> or_fail_with("Expected arrange_act_assert.txt with exit code 1")
     }),
     it("shows the report of the example of Tests.NoComparedBool", fn() {
@@ -855,7 +855,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_compared_bool", 1))
+      |> be_equal(load_shown_report("no_compared_bool", 1))
       |> or_fail_with("Expected no_compared_bool.txt with exit code 1")
     }),
     it("shows the report of the example of Tests.OneMatcherPerFile", fn() {
@@ -873,7 +873,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("one_matcher_per_file", 1))
+      |> be_equal(load_shown_report("one_matcher_per_file", 1))
       |> or_fail_with("Expected one_matcher_per_file.txt with exit code 1")
     }),
     it("shows the report of the example of Tests.TestFileForModule", fn() {
@@ -897,7 +897,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("test_file_for_module", 1))
+      |> be_equal(load_shown_report("test_file_for_module", 1))
       |> or_fail_with("Expected test_file_for_module.txt with exit code 1")
     }),
     it("shows the report of the example of Tests.NoHiddenCode", fn() {
@@ -919,7 +919,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_hidden_code", 1))
+      |> be_equal(load_shown_report("no_hidden_code", 1))
       |> or_fail_with("Expected no_hidden_code.txt with exit code 1")
     }),
     it("shows the report of the example of Api.NoInternalAttribute", fn() {
@@ -950,7 +950,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_internal_attribute", 1))
+      |> be_equal(load_shown_report("no_internal_attribute", 1))
       |> or_fail_with("Expected no_internal_attribute.txt with exit code 1")
     }),
     it("shows the report of the example of Api.NoFunctionResult", fn() {
@@ -970,7 +970,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_function_result", 1))
+      |> be_equal(load_shown_report("no_function_result", 1))
       |> or_fail_with("Expected no_function_result.txt with exit code 1")
     }),
     it("shows the report of the example of Api.NoTextError", fn() {
@@ -990,7 +990,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_text_error", 1))
+      |> be_equal(load_shown_report("no_text_error", 1))
       |> or_fail_with("Expected no_text_error.txt with exit code 1")
     }),
     it("shows the report of the example of Lint.NoDroppedError", fn() {
@@ -1010,7 +1010,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_dropped_error", 1))
+      |> be_equal(load_shown_report("no_dropped_error", 1))
       |> or_fail_with("Expected no_dropped_error.txt with exit code 1")
     }),
     it("shows the report of the example of Lint.NoInspectedError", fn() {
@@ -1030,7 +1030,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_inspected_error", 1))
+      |> be_equal(load_shown_report("no_inspected_error", 1))
       |> or_fail_with("Expected no_inspected_error.txt with exit code 1")
     }),
     it("shows the report of the example of Api.NoNilError", fn() {
@@ -1050,7 +1050,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_nil_error", 1))
+      |> be_equal(load_shown_report("no_nil_error", 1))
       |> or_fail_with("Expected no_nil_error.txt with exit code 1")
     }),
     it("shows the report of the example of Api.NoHiddenType", fn() {
@@ -1071,7 +1071,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("no_hidden_type", 1))
+      |> be_equal(load_shown_report("no_hidden_type", 1))
       |> or_fail_with("Expected no_hidden_type.txt with exit code 1")
     }),
     it("shows the report of the example of Api.SharedError", fn() {
@@ -1092,7 +1092,7 @@ pub fn tests() -> TestSuite {
       // Assert
       report
       |> should
-      |> be_equal(get_shown_report("shared_error", 1))
+      |> be_equal(load_shown_report("shared_error", 1))
       |> or_fail_with("Expected shared_error.txt with exit code 1")
     }),
   ])

@@ -798,13 +798,19 @@ const other_ps =
 echo 'no table here'
 "
 
-fn create_hook(root: String, hook: Hook) -> String {
-  let #(path, shells) = case hook {
+/// The line of the PATH of the hook, and the number of shells that it
+/// starts through.
+fn get_hook_start(root: String, hook: Hook) -> #(String, Int) {
+  case hook {
     Direct -> #("", 0)
     ThroughShells(count:) -> #("", count)
     LoggedPs -> #("PATH=\"" <> root <> "/bin/logged:$PATH\"; export PATH\n", 0)
     OtherPs -> #("PATH=\"" <> root <> "/bin/other:$PATH\"; export PATH\n", 0)
   }
+}
+
+fn create_hook(root: String, hook: Hook) -> String {
+  let #(path, shells) = get_hook_start(root, hook)
   join(
     [
       "#!/bin/sh\n",

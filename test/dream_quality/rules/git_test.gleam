@@ -21,7 +21,7 @@ import fixtures/git_branches.{run_git}
 import fixtures/init_folders.{save_nested}
 import fixtures/message_rules.{get_message}
 import fixtures/projects.{create_package_with, start_repository}
-import fixtures/rule_examples.{get_shown_report}
+import fixtures/rule_examples.{load_shown_report}
 import gleam/list.{map}
 import gleam/option.{None, Some}
 import gleam/string.{contains}
@@ -1252,7 +1252,7 @@ pub fn tests() -> TestSuite {
         // Assert
         Ok(#(outcome.exit_code, outcome.output))
         |> should
-        |> be_equal(get_shown_report("git_rules", 1))
+        |> be_equal(load_shown_report("git_rules", 1))
         |> or_fail_with("Expected git_rules.txt with exit code 1")
       }),
     ]),

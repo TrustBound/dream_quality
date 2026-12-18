@@ -30,7 +30,7 @@ pub fn tests() -> TestSuite {
           contains(
             outcome.output,
             "\nChanged: Functions.FewParameters (max_unlabelled: 2 -> 3)\n"
-              <> get_configured_block()
+              <> load_configured_block()
               <> "2 problems.",
           ),
         )
@@ -119,7 +119,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         #(
-          contains(outcome.output, get_configured_block()),
+          contains(outcome.output, load_configured_block()),
           contains(outcome.output, "nobody can release one alone"),
         )
         |> should
@@ -140,7 +140,7 @@ pub fn tests() -> TestSuite {
         // Assert
         contains(
           outcome.output,
-          "\n" <> get_configured_block() <> "Result: 2 problems, exit code 1.",
+          "\n" <> load_configured_block() <> "Result: 2 problems, exit code 1.",
         )
         |> should
         |> be_equal(True)
@@ -218,7 +218,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        contains(outcome.output, "\n" <> get_configured_block() <> "Result: ")
+        contains(outcome.output, "\n" <> load_configured_block() <> "Result: ")
         |> should
         |> be_equal(True)
         |> or_fail_with("Expected the settings in the agent output")
@@ -343,7 +343,7 @@ pub fn tests() -> TestSuite {
 
 /// The settings block of `ConfiguredPackageStandards`, as the docs show it
 /// in `test/snippets/output/config.txt`.
-fn get_configured_block() -> String {
+fn load_configured_block() -> String {
   let assert Ok(text) = read("test/snippets/output/config.txt")
   text
 }
