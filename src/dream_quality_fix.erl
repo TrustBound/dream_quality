@@ -5,7 +5,7 @@
 
 -module(dream_quality_fix).
 -export([run_program/3, get_temp_folder/0, get_compiled_code/1,
-         keep_slug_characters/1]).
+         keep_slug_characters/1, drop_terminal_codes/1]).
 
 %% Runs a program found on the PATH in the folder, and gives its exit code
 %% and its output, with the errors in the output. env finds the program, and
@@ -138,4 +138,15 @@ keep_slug_characters(Text) ->
         <<"[^\\p{L}\\p{M}\\p{Nd}_ -]">>,
         <<>>,
         [global, unicode, ucp, {return, binary}]
+    ).
+
+%% The text without the codes that color or move the text of a terminal:
+%% each sequence of ESC, [, parameter bytes, intermediate bytes and one
+%% final byte, as ECMA-48 writes a control sequence.
+drop_terminal_codes(Text) ->
+    re:replace(
+        Text,
+        <<"\e\\[[0-?]*[ -/]*[@-~]">>,
+        <<>>,
+        [global, unicode, {return, binary}]
     ).

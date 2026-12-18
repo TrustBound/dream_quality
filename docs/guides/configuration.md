@@ -409,7 +409,7 @@ The proofs build the package for Erlang. So the package must have the Erlang tar
 
 When each proof passes, the tool writes the changed files. Before it writes, it compares each file of the package with the text that it copied. When one has changed, as when you saved it while `fix` worked, it writes nothing, and says so. A run without the word `fix` never writes a file.
 
-One wrong fix does not stop the others. When a proof fails, the tool puts the files of the fixes in groups: two fixes that change one file are in the same group. It tries half of the groups, then the other half, and splits each half that fails again, until each group that fails is alone. Then it writes the fixes of the groups that pass, and lists each group that fails under `Not fixed:`, with the reason, and the rule, the place and the title of each of its fixes. The output says how many sets of fixes the tool tried. Each try builds the copy and runs the tests again. With 1,000 groups and one wrong group, the tool needs 19 to 21 tries in all, the first try of all the fixes included. A safe fix that fails its proof is a fault of its rule, and the output says so: tell the author of the rule. When each group fails, the tool writes nothing.
+One wrong fix does not stop the others. When a proof fails, the tool puts the files of the fixes in groups: two fixes that change one file are in the same group. It tries half of the groups, then the other half, and splits each half that fails again, until each group that fails is alone. Then it writes the fixes of the groups that pass, and lists each group that fails under `Not fixed:`, with the reason, and the rule, the place and the title of each of its fixes. The output says how many sets of fixes the tool tried, the first set with all the fixes. Each try builds the copy and runs the tests again. With 1,000 groups and one wrong group, the tool needs 19 to 21 tries in all, the first try of all the fixes included. A fix that fails a proof of the compiler, so that the package does not build, has a new warning, or has other compiled code or another public interface, is a fault of its rule, and the output says so: tell the author of the rule. When each group fails, the tool writes nothing.
 
 In this package, `src/shop.gleam` writes `price.get_price()` on line 4, and no other name of the file is `get_price`. The fix adds `get_price` to `import shop/price`, and writes `get_price()`:
 
@@ -424,7 +424,7 @@ The compiled code and the public interface are the same.
 ```
 
 - `--show` makes the fixes in the copy and proves them, lists them, and writes nothing.
-- `--rule=RULE` makes only the fixes of one rule. `fix` takes it in place of `--only`.
+- `--rule=RULE` makes only the fixes of one rule. `fix` takes it in place of `--only`. A name that no rule of the standards has, a rule that is off, and a rule that finds problems and gives a fix to none of them stop the run with exit code 2 and write nothing. A rule that finds no problem gives `No fix to make.`
 - `--unsafe` also makes the unsafe fixes. A rule makes a fix unsafe when the fix can change what the code does. Then the tool does not prove that the compiled code and the public interface are the same. The other proofs still run.
 - `--choose=PATH:LINE:NUMBER` makes one suggestion. A rule gives suggestions when a person must decide, such as two names to pick from. `fix` does not make them, and lists each one with its place after the fixes. The number counts the suggestions of that line. After a choice, the next run numbers the suggestions that are left again, so run `fix` to see the places before each choice. A place that has no suggestion writes nothing, and the output gives the places of that file, at most 10. `--choose` goes alone: not with `--unsafe` or `--rule`, and one time only.
 - `--recorded` also fixes the problems that the [baseline](baseline.md) records. Without it, `fix` leaves them, because the team decided to keep them for now.
@@ -439,7 +439,12 @@ A fix can change a file that is not a Gleam module, such as a Markdown guide or 
 - A safe fix of `gleam.toml` or `manifest.toml` never runs: they set how the package builds. The rule must make the fix unsafe, and `fix --unsafe` makes it.
 - The tool proves a safe fix of no other kind of file. An unsafe fix of one runs with `--unsafe`.
 
-When the tests fail after the fixes, `fix` writes nothing and prints the output of `gleam test`. Run the tests without the fixes first. When they pass there, a fix changed something that a test reads, such as a fixture whose line numbers a test checks, or a file whose imports a test compares. Leave that file out of the rule with `set_exclude`, and run `fix` again.
+When the tests fail with a set of fixes, the tool runs them again on the package with no fix, so the output says only what is certain. It lists the fixes of that set, and the output of `gleam test` with no terminal codes, and the files of these fixes stay as they were:
+
+- When the tests pass with no fix, a fix changed what a test sees. A fix that changes what the code does is a fault of its rule. A test that reads the source of a file fails for any change of that file, such as a fixture whose line numbers a test checks: leave that file out of the rule with `set_exclude`, and run `fix` again.
+- When the tests fail with no fix too, the tool cannot prove a fix with them, and stops after the first try. Make the tests pass, then run `fix` again. The output is the output of `gleam test` with no fix.
+
+When the tool makes no fix, as when it holds each file, the output lists the held files and says nothing about the proofs.
 
 ### The terminal reporter
 
