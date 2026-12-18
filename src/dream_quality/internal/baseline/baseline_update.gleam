@@ -104,6 +104,8 @@ type Lines {
     placed: List(Placed),
     excepted: List(PlacedException),
     items: Dict(String, List(Item)),
+    /// Whether the folder of the baseline was there when the run read it.
+    found: Bool,
   )
 }
 
@@ -139,21 +141,32 @@ pub fn apply_baseline(
 }
 
 fn apply_folder(run: BaselineRun, mode: BaselineMode) -> BaselineOutcome {
-  case read_baseline(join_root(run.root, run.folder)) {
-    Ok(old) -> apply_lines(run, old:, mode:)
+  case load_baseline(join_root(run.root, run.folder)) {
+    Ok(#(found, old)) -> apply_lines(run, old:, found:, mode:)
     Error(diagnostic) -> create_unread_outcome(run, diagnostic)
   }
+}
+
+/// Whether the folder is there, and its lines. A folder that is not there
+/// has none.
+fn load_baseline(
+  folder: String,
+) -> Result(#(Bool, Dict(String, List(BaselineLine))), Diagnostic) {
+  use found <- try(load_folder_presence(folder))
+  use old <- try(read_baseline(folder))
+  Ok(#(found, old))
 }
 
 fn apply_lines(
   run: BaselineRun,
   old old: Dict(String, List(BaselineLine)),
+  found found: Bool,
   mode mode: BaselineMode,
 ) -> BaselineOutcome {
   let items = read_items(run, old)
   let stored = old
   case follow_moves(old, items:, root: run.root, old_files: run.old_files) {
-    Ok(old) -> apply_moved_lines(run, stored:, old:, items:, mode:)
+    Ok(old) -> apply_moved_lines(run, stored:, old:, items:, found:, mode:)
     Error(failure) ->
       create_unread_outcome(run, create_failure_diagnostic(failure))
   }
@@ -164,6 +177,7 @@ fn apply_moved_lines(
   stored stored: Dict(String, List(BaselineLine)),
   old old: Dict(String, List(BaselineLine)),
   items items: Dict(String, List(Item)),
+  found found: Bool,
   mode mode: BaselineMode,
 ) -> BaselineOutcome {
   let placed = map(run.problems, place_problem(_, items:, root: run.root))
@@ -172,7 +186,7 @@ fn apply_moved_lines(
   apply_mode(
     mode,
     run:,
-    lines: Lines(stored:, old:, current:, placed:, excepted:, items:),
+    lines: Lines(stored:, old:, current:, placed:, excepted:, items:, found:),
   )
 }
 
@@ -482,20 +496,7 @@ fn write_lines(
   new new: Dict(String, List(BaselineLine)),
 ) -> BaselineOutcome {
   let path = join_root(run.root, run.folder)
-  case load_folder_presence(path) {
-    Ok(found) -> write_found_lines(run, lines:, new:, found:)
-    Error(diagnostic) -> create_unread_outcome(run, diagnostic)
-  }
-}
-
-fn write_found_lines(
-  run: BaselineRun,
-  lines lines: Lines,
-  new new: Dict(String, List(BaselineLine)),
-  found found: Bool,
-) -> BaselineOutcome {
-  let path = join_root(run.root, run.folder)
-  let state = create_written_state(run.folder, new: !found)
+  let state = create_written_state(run.folder, new: !lines.found)
   write_baseline(
     path,
     old: lines.stored,

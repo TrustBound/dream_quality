@@ -46,9 +46,16 @@ const conflict_marks = ["<<<<<<<", "=======", ">>>>>>>", "|||||||"]
 pub fn read_baseline(
   folder: String,
 ) -> Result(Dict(String, List(BaselineLine)), Diagnostic) {
+  use files <- try(list_baseline_files(folder))
+  read_line_files(folder, files)
+}
+
+/// The files of the folder of the baseline. A folder that is not there has
+/// none.
+fn list_baseline_files(folder: String) -> Result(List(String), Diagnostic) {
   case get_files(folder) {
-    Ok(files) -> read_line_files(folder, files)
-    Error(Enoent) -> Ok(dict.new())
+    Ok(files) -> Ok(files)
+    Error(Enoent) -> Ok([])
     Error(error) -> Error(create_file_diagnostic(folder, error))
   }
 }
@@ -60,11 +67,7 @@ pub fn read_baseline(
 pub fn find_conflicted_files(
   folder: String,
 ) -> Result(List(String), Diagnostic) {
-  use files <- try(case get_files(folder) {
-    Ok(files) -> Ok(files)
-    Error(Enoent) -> Ok([])
-    Error(error) -> Error(create_file_diagnostic(folder, error))
-  })
+  use files <- try(list_baseline_files(folder))
   use signed <- try(
     files
     |> filter(is_line_file(_, folder))

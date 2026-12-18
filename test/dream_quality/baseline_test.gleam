@@ -184,6 +184,39 @@ pub fn tests() -> TestSuite {
           "Expected the cause, not a rules.jsonl that counts as out of date",
         )
       }),
+      it(
+        "names the cause when the folder of the baseline links to itself",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("bl-folder-loop", [
+              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+            ])
+          let assert Ok(Nil) =
+            simplifile.create_symlink(
+              "standards_baseline",
+              root <> "/standards_baseline",
+            )
+
+          // Act
+          let printed =
+            run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+          // Assert
+          #(
+            printed.exit_code,
+            contains(
+              printed.output,
+              root
+                <> "/standards_baseline: the run cannot read or write the baseline here: Too many levels of symbolic links\n",
+            ),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with("Expected the cause, not a folder that is not there")
+        },
+      ),
       it("writes only rules.jsonl when the package has no problem", fn() {
         // Arrange
         let root =
