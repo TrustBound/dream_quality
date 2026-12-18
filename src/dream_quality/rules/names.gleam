@@ -78,7 +78,7 @@ pub fn no_module_prefix() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Naming.NoPropertyWithoutGet`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_property_without_get())
 /// }
@@ -108,7 +108,7 @@ pub fn no_property_without_get() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Naming.BannedWords`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(banned_words(words: ["ctx", "req"]))
 /// }
@@ -135,7 +135,7 @@ pub fn banned_words(words words: List(String)) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Naming.BannedFirstWords`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(banned_first_words(words: ["handle", "process"]))
 /// }
@@ -165,7 +165,7 @@ pub fn banned_first_words(words words: List(String)) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Naming.NoGetFromStorage`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_get_from_storage(storage: ["simplifile"]))
 /// }
@@ -192,7 +192,7 @@ pub fn no_get_from_storage(storage storage: List(String)) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Naming.MaxWords`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(name_words(max_words: 3))
 /// }

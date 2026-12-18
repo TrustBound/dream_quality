@@ -10,6 +10,7 @@ import dream_quality/internal/document/standards_document.{
   type Markers, create_agent_markers, end_marker, start_marker,
 }
 import dream_quality/internal/syntax/byte
+import dream_quality/internal/syntax/calls.{get_last_segment}
 import glance.{
   type AssignmentName, type Definition, type Function, type Import, type Module,
   type UnqualifiedImport, Discarded, Named, NamedType, Public,
@@ -54,6 +55,7 @@ type InitError {
   NoPackageFunction(path: String)
   ManyPackageFunctions(path: String, names: List(String))
   NotWritten(path: String, cause: FileError)
+  NoGleamName(name: String)
 }
 
 /// What the file starts from: nothing, or a rule package with the name of
@@ -95,13 +97,14 @@ fn write_start(
 ) -> Result(String, InitError) {
   use request <- try(parse_request(arguments, Request(None, None)))
   use _ <- try(check_package(folder, NoPackageHere))
+  use team <- try(get_team_function(get_package_name(folder)))
   use _ <- try(check_root(folder, request.root))
   use _ <- try(check_target(folder))
   use start <- try(find_start(folder, request.package))
   let exclude = get_project_exclude(folder, request.root)
   use _ <- try(write_target(
     folder,
-    format_source(start:, root: request.root, exclude:),
+    format_source(start:, team:, root: request.root, exclude:),
   ))
   use written <- try(write_documents(join(folder, unwrap(request.root, "."))))
   Ok(format_next_steps(start:, root: request.root, exclude:, written:))
@@ -404,15 +407,17 @@ fn add_path_part(parts: List(String), part: String) -> List(String) {
 /// of their modules, and a line longer than 80 characters broken in two.
 fn format_source(
   start start: Start,
+  team team: String,
   root root: Option(String),
   exclude exclude: Option(String),
 ) -> String {
   let imports =
     [
-      #("dream_quality/command", ["run_command"]),
+      #("dream_quality/command", ["run_command_line"]),
       #(
         "dream_quality/standards",
         flatten([
+          ["type Standards"],
           get_start_names(start),
           [
             "create_standards",
@@ -424,13 +429,13 @@ fn format_source(
           get_option_names(root, "set_root"),
         ]),
       ),
-      ..get_start_import(start)
+      ..get_start_import(start, team)
     ]
     |> sort(compare_imports)
     |> list.map(format_import)
   let steps =
     flatten([
-      get_start_steps(start),
+      get_start_steps(start, team),
       values([
         option.map(root, format_root_step),
         option.map(exclude, format_exclude_step),
@@ -438,14 +443,19 @@ fn format_source(
     ])
   flatten([
     imports,
-    ["", "pub fn main() -> Nil {", "  create_standards()"],
+    ["", "pub fn main() -> Nil {", format_main_call(team), "}", ""],
+    [
+      "/// The standards of the package, for `main`.",
+      "pub fn " <> team <> "() -> Standards {",
+      "  create_standards()",
+    ],
     steps,
     [
       format_step("set_document", format_string(document)),
       format_step("set_baseline", format_string(baseline_folder)),
       format_step("set_agent_document", format_string(agent_document)),
     ],
-    ["  |> run_command", "}", ""],
+    ["}", ""],
   ])
   |> string.join("\n")
 }
@@ -464,17 +474,74 @@ fn get_option_names(value: Option(String), name: String) -> List(String) {
   }
 }
 
-fn get_start_import(start: Start) -> List(#(String, List(String))) {
+/// The import of the rule package. When its function has the name of the
+/// function of the team, the module is imported whole, and the step calls
+/// the function through it.
+fn get_start_import(
+  start: Start,
+  team: String,
+) -> List(#(String, List(String))) {
   case start {
     Blank -> []
+    FromPackage(package:, function:, ..) if function == team -> [
+      #(package, []),
+    ]
     FromPackage(package:, function:, ..) -> [#(package, [function])]
   }
 }
 
-fn get_start_steps(start: Start) -> List(String) {
+fn get_start_steps(start: Start, team: String) -> List(String) {
   case start {
     Blank -> []
+    FromPackage(package:, function:, ..) if function == team -> [
+      format_step(
+        "add_package",
+        get_last_segment(package) <> "." <> function <> "()",
+      ),
+    ]
     FromPackage(function:, ..) -> [format_step("add_package", function <> "()")]
+  }
+}
+
+/// The function of the team: `create_<package>_standards`, from the name
+/// of the package. A name that is not a Gleam name makes no function name.
+fn get_team_function(name: String) -> Result(String, InitError) {
+  case is_gleam_name(name) {
+    True -> Ok("create_" <> name <> "_standards")
+    False -> Error(NoGleamName(name:))
+  }
+}
+
+/// Whether the name is a name of a Gleam package: a lower-case letter, then
+/// lower-case letters, digits and `_`.
+fn is_gleam_name(name: String) -> Bool {
+  case string.pop_grapheme(name) {
+    Ok(#(first, rest)) ->
+      is_lower_letter(first)
+      && list.all(string.to_graphemes(rest), is_name_character)
+    Error(Nil) -> False
+  }
+}
+
+fn is_name_character(character: String) -> Bool {
+  is_lower_letter(character) || is_digit(character) || character == "_"
+}
+
+fn is_lower_letter(character: String) -> Bool {
+  string.contains("abcdefghijklmnopqrstuvwxyz", character)
+}
+
+fn is_digit(character: String) -> Bool {
+  string.contains("0123456789", character)
+}
+
+/// The call in `main`, broken in two as `gleam format` breaks it when it is
+/// longer than 80 characters.
+fn format_main_call(team: String) -> String {
+  let line = "  run_command_line(" <> team <> "())"
+  case length(line) <= 80 {
+    True -> line
+    False -> "  run_command_line(\n    " <> team <> "(),\n  )"
   }
 }
 
@@ -486,7 +553,13 @@ fn compare_imports(
 }
 
 fn format_import(import_: #(String, List(String))) -> String {
-  let #(module, names) = import_
+  case import_ {
+    #(module, []) -> "import " <> module
+    #(module, names) -> format_names_import(module, names)
+  }
+}
+
+fn format_names_import(module: String, names: List(String)) -> String {
   let line = "import " <> module <> ".{" <> string.join(names, ", ") <> "}"
   case length(line) <= 80 {
     True -> line
@@ -793,6 +866,10 @@ fn format_error(error: InitError) -> String {
       <> ". init cannot choose, so it wrote nothing. Write "
       <> target
       <> " yourself, with the one that you want"
+    NoGleamName(name:) ->
+      "the name of the package, \""
+      <> name
+      <> "\", is not a Gleam name, so init cannot name the function create_<name>_standards: give gleam.toml a name of lower-case letters, digits and _ that starts with a letter, then run init again"
     NotWritten(path:, cause:) ->
       "could not write " <> path <> ": " <> describe_error(cause)
   }

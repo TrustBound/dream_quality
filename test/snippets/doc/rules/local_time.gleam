@@ -8,7 +8,7 @@ const local_time_calls = [
 ]
 
 /// The standards of a team that uses UTC outside the user interface.
-pub fn get_standards() -> Standards {
+pub fn create_shop_standards() -> Standards {
   create_standards()
   |> add_rule(
     banned_calls(calls: local_time_calls)

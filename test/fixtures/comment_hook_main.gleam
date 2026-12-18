@@ -3,7 +3,7 @@
 //// a shop, in the folder of the hook. The variable HEADINGS, split at `|`,
 //// replaces the headings `## Why` and `## What`.
 
-import dream_quality/command.{run_command}
+import dream_quality/command.{run_command_line}
 import dream_quality/rules/git.{
   NeedsScope, commit_sections, commit_title, create_template, create_title_form,
 }
@@ -20,7 +20,7 @@ pub fn main() -> Nil {
   )
   |> add_rule(commit_sections(create_template(headings: get_wanted_headings())))
   |> set_root(".")
-  |> run_command
+  |> run_command_line
 }
 
 fn get_wanted_headings() -> List(String) {
