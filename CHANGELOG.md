@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.1.0] - Unreleased
 
+### Changed
+- A failure to read a file, to run a program or to parse a text no longer
+  becomes a default answer. The run names the path or the command and the
+  cause, as a diagnostic, an error of the command, or an exit code of 2.
+  This covers `fix`, the reader of public types and the test kit, the
+  baseline and the comparison with the base branch, `hook install` and
+  `hook remove`, `init`, `numbers`, the documents, the walk of texts, the
+  checklist, `changed`, and the reader of commit messages. A value that
+  is not there (a file, a setting of Git, a commit) is still a stated
+  case, such as "no `MERGE_HEAD`" or "no `core.hooksPath`".
+- `TypesError` has six new constructors: `PackageFileUnreadable`,
+  `ConfigUnparseable`, `TargetNotText`, `DependenciesNotTable`,
+  `SampleUnwritten` and `ManifestLeft`.
+- `ExampleUnparseable` has a third field, `cause: glance.Error`, and its
+  message names the error of the parser.
+- `hook remove` ends with the exit code 2 when it could not read or
+  delete a file.
+
 ### Added
 - The code of Dream Quality follows the Dream rule set of
   `dream_standards`. The public functions of the API for rules of messages
