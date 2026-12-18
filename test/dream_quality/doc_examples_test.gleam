@@ -572,7 +572,7 @@ pub fn tests() -> TestSuite {
           result
           |> should
           |> be_equal(
-            "Team.ShortNames; Names have at most 20 letters.; texts README.md; warn; A short name fits on one line.; https://example.com/short-names; include src/**; exclude src/generated/**; 1 settings",
+            "Team.ShortNames; Names have at most 20 letters.; texts README.md; warn; A short name fits on one line.; https://example.com/short-names; include src/**; exclude src/generated/**; Name the thing, not its type.; 1 part guidances; 1 settings",
           )
           |> or_fail_with("Expected each fact of the saved rule")
         },
@@ -588,7 +588,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Lint.NoNestedCase; Cases are nested at most `max_depth` levels deep.; each module; error; no reason; no link; include ; exclude ; 1 settings",
+          "Lint.NoNestedCase; Cases are nested at most `max_depth` levels deep.; each module; error; no reason; no link; include ; exclude ; no guidance; 0 part guidances; 1 settings",
         )
         |> or_fail_with("Expected the facts of Lint.NoNestedCase")
       }),

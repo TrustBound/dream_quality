@@ -1,0 +1,116 @@
+//// The footers of a commit message, as Conventional Commits 1.0.0 (items
+//// 8 to 10, 16) defines them: the last paragraph of the body, when its
+//// first line is a footer. A footer is a token, then `: ` or ` #`, then a
+//// value that is not blank. A token has no spaces, with a `-` in their
+//// place, except `BREAKING CHANGE`. A line that is not a footer goes on
+//// the value of the footer above it. The words `breaking change` in
+//// another case count as a token too, so a rule can name them.
+
+import dream_quality.{type BodyLine, BodyLine}
+import gleam/list.{drop_while, reverse, take_while}
+import gleam/result
+import gleam/string.{contains, lowercase, split_once, trim}
+
+/// One footer, at the line of its token.
+pub type Footer {
+  Footer(token: String, value: String, line: Int)
+}
+
+/// The footers of the body, in order. A body whose last paragraph does not
+/// start with a footer has none.
+pub fn get_footers(lines: List(BodyLine)) -> List(Footer) {
+  case get_last_paragraph(lines) {
+    [BodyLine(text:, line:), ..rest] ->
+      start_footers(read_footer(text, line), rest)
+    [] -> []
+  }
+}
+
+fn start_footers(
+  first: Result(Footer, Nil),
+  rest: List(BodyLine),
+) -> List(Footer) {
+  case first {
+    Ok(footer) -> read_footers(rest, [footer])
+    Error(Nil) -> []
+  }
+}
+
+/// The lines after the last empty line.
+pub fn get_last_paragraph(lines: List(BodyLine)) -> List(BodyLine) {
+  lines
+  |> reverse
+  |> drop_while(is_blank_line)
+  |> take_while(is_text_line)
+  |> reverse
+}
+
+fn is_blank_line(line: BodyLine) -> Bool {
+  trim(line.text) == ""
+}
+
+fn is_text_line(line: BodyLine) -> Bool {
+  !is_blank_line(line)
+}
+
+fn read_footers(lines: List(BodyLine), footers: List(Footer)) -> List(Footer) {
+  case lines, footers {
+    [], _ -> reverse(footers)
+    [BodyLine(text:, line:), ..rest], [last, ..others] ->
+      read_footers(rest, add_line(read_footer(text, line), text, last, others))
+    [_, ..rest], [] -> read_footers(rest, [])
+  }
+}
+
+/// A new footer, or the line on the value of the last one.
+fn add_line(
+  footer: Result(Footer, Nil),
+  text text: String,
+  last last: Footer,
+  others others: List(Footer),
+) -> List(Footer) {
+  case footer {
+    Ok(footer) -> [footer, last, ..others]
+    Error(Nil) -> [Footer(..last, value: last.value <> "\n" <> text), ..others]
+  }
+}
+
+/// A footer with `: `, or else with ` #`, of one line.
+pub fn read_footer(text: String, line: Int) -> Result(Footer, Nil) {
+  read_footer_with(text, ": ", line)
+  |> result.lazy_or(fn() { read_footer_with(text, " #", line) })
+}
+
+fn read_footer_with(
+  text: String,
+  separator separator: String,
+  line line: Int,
+) -> Result(Footer, Nil) {
+  use #(token, value) <- result.try(split_once(text, separator))
+  create_footer(token, value, line)
+}
+
+fn create_footer(
+  token: String,
+  value value: String,
+  line line: Int,
+) -> Result(Footer, Nil) {
+  case is_token(token) && trim(value) != "" {
+    True -> Ok(Footer(token:, value:, line:))
+    False -> Error(Nil)
+  }
+}
+
+fn is_token(token: String) -> Bool {
+  lowercase(token) == "breaking change"
+  || token != ""
+  && list.all(string.to_graphemes(token), is_token_character)
+}
+
+fn is_token_character(character: String) -> Bool {
+  character != ""
+  && contains(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-",
+    character,
+  )
+}

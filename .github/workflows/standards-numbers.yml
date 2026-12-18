@@ -62,7 +62,7 @@ jobs:
             if gleam build > /dev/null 2>&1; then
               gleam run -m our_standards -- numbers "$NUMBERS" --branch="$BRANCH"
             else
-              printf '{"report":1,"commit":"%s","rules":{}}\n' "$commit" >> "$NUMBERS/history.jsonl"
+              printf '{"report":1,"commit":"%s","date":"%s","rules":{}}\n' "$commit" "$(git log -1 --format=%cs "$commit")" >> "$NUMBERS/history.jsonl"
             fi
           done
 

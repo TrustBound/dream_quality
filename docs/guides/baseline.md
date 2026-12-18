@@ -169,7 +169,7 @@ No problems, but the check fails. standards_baseline/rules.jsonl is up to date.
 
 ## Flags for Git hooks
 
-A Git hook can run the tool on a copy of the staged files, outside the repository. Then the run cannot find the repository by its folder. Two flags tell it where the repository is. They go together, once each, and only with a full run or `check` of the whole package. The hooks of `hook install` give them for you: see [Git hooks](git-hooks.md).
+A Git hook can run the tool on a copy of the staged files, outside the repository. Then the run cannot find the repository by its folder. Two flags tell it where the repository is: `--git-dir` and `--package-path`. They go together, once each, and only with a full run or `check` of the whole package. The other flags of the table give the run what the hook knows, and each row says where it goes. The hooks of `hook install` give them for you: see [Git hooks](git-hooks.md).
 
 | Flag | Value |
 | --- | --- |

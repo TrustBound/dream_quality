@@ -86,14 +86,23 @@ pub fn tests() -> TestSuite {
       #(
         contains(
           outcome.output,
-          "Not fixed:\n  src/shop/b.gleam  the tests fail after its fixes\n",
+          "Not fixed:\n  src/shop/b.gleam  the tests fail with its fixes\n    Fix.UnsafeOneToTwo at src/shop/b.gleam:2  ",
         ),
+        contains(
+          outcome.output,
+          "\n    The tests pass without these fixes and fail with them, and the files of these fixes are as they were. A fix that changes what the code does is a fault of its rule. A test that reads the source of a file fails for any change of that file: to keep such a file as it is, leave it out of the rule with set_exclude.\n    The output of gleam test with the fixes:\n",
+        ),
+        contains(outcome.output, "both changed"),
+        contains(outcome.output, "not of your code"),
         read(root <> "/src/shop/a.gleam"),
         read(root <> "/src/shop/b.gleam"),
       )
       |> should
       |> be_equal(#(
         True,
+        True,
+        True,
+        False,
         Ok("pub fn get_a() -> Int {\n  2\n}\n"),
         Ok("pub fn get_b() -> Int {\n  1\n}\n"),
       ))

@@ -8,8 +8,8 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
-  type Printed, ExcludedLineRule, LineOneTextRule, LineRule, Printed,
-  RootedStandards, ScopedStandards, run_in_vm,
+  type Printed, type TestRule, ExcludedLineRule, LineOneTextRule, LineRule,
+  NoTextError, Printed, RootedStandards, ScopedStandards, run_in_vm,
 }
 import fixtures/git_branches.{
   commit_all, run_git, start_branch, start_repository,
@@ -25,6 +25,9 @@ const cart_source = "pub fn get_count() -> Int {\n  1\n}\n"
 const price_source = "pub fn get_price() -> Int {\n  2\n}\n"
 
 const tax_source = "pub fn get_tax() -> Int {\n  3\n}\n"
+
+const text_error_source =
+  "pub fn charge() -> Result(Int, String) {\n  Ok(1)\n}\n"
 
 pub fn tests() -> TestSuite {
   describe("changed", [
@@ -424,6 +427,56 @@ pub fn tests() -> TestSuite {
       |> be_equal(Printed(exit_code: 0, output: "No problems.", errors: ""))
       |> or_fail_with("Expected no diagnostic for a text that no rule reads")
     }),
+    it(
+      "reports a problem of a rule that reads types only in a changed file",
+      fn() {
+        // Arrange
+        let root = create_files("ch-types")
+        save_nested(root <> "/src/shop/tax.gleam", text_error_source)
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(root <> "/src/shop/cart.gleam", text_error_source)
+
+        // Act
+        let outcome = run_changed_with(root, [NoTextError])
+
+        // Assert
+        #(outcome.exit_code, get_checked_files(outcome.output, root))
+        |> should
+        |> be_equal(#(1, ["src/shop/cart.gleam"]))
+        |> or_fail_with("Expected the problem of the changed file only")
+      },
+    ),
+    it("reads the types of the files that did not change", fn() {
+      // Arrange
+      let root = create_files("ch-types-alias")
+      save_nested(
+        root <> "/src/shop/tax.gleam",
+        "pub type Message =\n  String\n",
+      )
+      start_repository(root)
+      start_branch(root, "feature")
+      save_nested(
+        root <> "/src/shop/cart.gleam",
+        "import shop/tax\n\npub fn charge() -> Result(Int, tax.Message) {\n  Ok(1)\n}\n",
+      )
+
+      // Act
+      let outcome = run_changed_with(root, [NoTextError])
+
+      // Assert
+      #(
+        outcome.exit_code,
+        contains(
+          outcome.output,
+          root
+            <> "/src/shop/cart.gleam:3:1: [Api.NoTextError] charge returns a Result with a String error",
+        ),
+      )
+      |> should
+      |> be_equal(#(1, True))
+      |> or_fail_with("Expected the alias of the unchanged file to count")
+    }),
     it("stops with exit code 2 outside Git", fn() {
       // Arrange
       let root = create_files("ch-no-git")
@@ -540,6 +593,13 @@ fn create_branch_package(name: String) -> String {
 
 /// Runs the command of test/snippets/commands/changed.sh, which the guide
 /// shows.
+fn run_changed_with(root: String, rules: List(TestRule)) -> Printed {
+  run_in_vm(
+    arguments: get_command_arguments("changed"),
+    standards: RootedStandards(rules:, root:),
+  )
+}
+
 fn run_changed(root: String) -> Printed {
   run_in_vm(
     arguments: get_command_arguments("changed"),

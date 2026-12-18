@@ -14,6 +14,7 @@ import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import glance.{Span}
+import gleam/option.{None}
 import snippets/doc/fixed_run.{create_fixed_run, get_fix_titles}
 
 pub fn tests() -> TestSuite {
@@ -133,6 +134,8 @@ fn create_three_kinds_run() -> result.RunResult {
 
 fn create_problem(line line: Int, start start: Int) -> Problem {
   Problem(
+    suggestion: None,
+    part: None,
     rule: "Shop.Total",
     severity: Error,
     path: "src/cart.gleam",

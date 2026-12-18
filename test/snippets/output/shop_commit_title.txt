@@ -1,0 +1,9 @@
+Git.CommitTitle, 3 errors
+commit message:1:1: [Git.CommitTitle] the scope Cart is not one of cart, pay, stock
+commit message:1:1: [Git.CommitTitle] the text after the colon starts with "K", and your standards want a lower case letter
+commit message:1:1: [Git.CommitTitle] the type Fix is not one of feat, fix, docs
+
+Git.TitleEnd, 1 error
+commit message:1:1: [Git.TitleEnd] the title ends with ., which your standards do not allow: remove it
+
+4 problems.

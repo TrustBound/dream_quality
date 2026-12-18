@@ -1,6 +1,6 @@
 //// Turns the outcomes of a package run into lines a test can compare.
 
-import dream_errors.{message}
+import dream_errors.{get_message}
 import dream_quality.{type FileOutcome, type Problem}
 import dream_quality/severity.{type Severity, Off, Warn}
 import gleam/list.{flat_map, map}
@@ -15,7 +15,7 @@ pub fn format_outcomes(outcomes: List(FileOutcome)) -> List(String) {
 fn format_outcome(outcome: FileOutcome) -> List(String) {
   case outcome.report {
     Ok(report) -> map(report.problems, format_problem)
-    Error(error) -> [outcome.read_path <> ": " <> message(error)]
+    Error(error) -> [outcome.read_path <> ": " <> get_message(error)]
   }
 }
 

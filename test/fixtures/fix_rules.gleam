@@ -322,13 +322,16 @@ pub fn text_file() -> Rule {
 
 /// As `unsafe_one_to_two`, and when it sees a `2`, which only the copy has
 /// after a fix, it writes `7` to src/shop.gleam of the package
-/// build/test-fix/touched, as a person who changes the file while `fix`
-/// works.
-pub fn touched_one_to_two() -> Rule {
+/// build/test-fix/<package>, as a person who changes the file while `fix`
+/// works. Each test names its own package, so tests that run at the same
+/// time never write to the same file.
+pub fn touched_one_to_two(package package: String) -> Rule {
   create_rule(
     name: "Fix.TouchedOneToTwo",
     description: "No 1.",
-    check: OnModules(find_touched_one_to_two),
+    check: OnModules(fn(files, settings) {
+      find_touched_one_to_two(files, settings, package:)
+    }),
   )
 }
 
@@ -756,9 +759,13 @@ fn create_other_edit(edit: OtherEdit, all: List(File)) -> Edit {
   )
 }
 
-fn find_touched_one_to_two(files: Files, settings: Settings) -> List(Finding) {
+fn find_touched_one_to_two(
+  files: Files,
+  settings: Settings,
+  package package: String,
+) -> List(Finding) {
   case any(get_files(files), has_two) {
-    True -> touch_package()
+    True -> touch_package(package)
     False -> Nil
   }
   find_unsafe_one_to_two(files, settings)
@@ -768,10 +775,10 @@ fn has_two(file: File) -> Bool {
   contains(get_source(file), "2")
 }
 
-fn touch_package() -> Nil {
+fn touch_package(package: String) -> Nil {
   let assert Ok(Nil) =
     write(
-      to: "build/test-fix/touched/src/shop.gleam",
+      to: "build/test-fix/" <> package <> "/src/shop.gleam",
       contents: "pub fn get_total() -> Int {\n  7\n}\n",
     )
   Nil

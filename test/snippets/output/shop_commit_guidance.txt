@@ -1,0 +1,15 @@
+Git.CommitSectionOrder, 1 error
+commit message:5:1: [Git.CommitSectionOrder] the heading "## What" comes before "## Why", and the list puts it after: move it
+
+Git.CommitTitle, 1 error
+  How: The scope is the part of the shop that the change is in.
+commit message:1:1: [Git.CommitTitle] the scope checkout is not one of cart, pay, stock
+
+Git.EmptyCommitSection, 1 error
+commit message:8:1: [Git.EmptyCommitSection] the section "## Why" has no text: write it
+  How: The reason for the change, which the diff does not show.
+
+Git.TextBeforeSections, 1 error
+commit message:3:1: [Git.TextBeforeSections] the body has text before the heading "## What": move it into a section
+
+4 problems.

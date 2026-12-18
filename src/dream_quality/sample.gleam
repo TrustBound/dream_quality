@@ -5,7 +5,7 @@
 //// `nolint` comments with the four rules of the exceptions. The kit needs
 //// no test framework.
 
-import dream_errors.{type Error as DreamError, cause}
+import dream_errors.{type Error as DreamError, get_cause}
 import dream_quality.{
   type Edit, type FileOutcome, type LintReport, type Problem, type ProblemFix,
   type QualityError, type Rule, type RuleProblem, Problem, SourceFile,
@@ -724,13 +724,11 @@ fn format_file_error(error: DreamError(QualityError)) -> String {
   format_diagnostic(format_lint_error(error, get_error_path(error)))
 }
 
-/// The path that each error of a file names. An error of the kit always
-/// has a cause, because only the engine makes it.
+/// The path that each error of a file names.
 fn get_error_path(error: DreamError(QualityError)) -> String {
   error
-  |> cause
-  |> option.map(get_cause_path)
-  |> option.unwrap("")
+  |> get_cause
+  |> get_cause_path
 }
 
 fn get_cause_path(error: QualityError) -> String {
@@ -954,6 +952,8 @@ fn place_expected(
 /// code.
 fn create_whole_file_problem(expected: ExpectedProblem, rule: Rule) -> Problem {
   Problem(
+    suggestion: None,
+    part: None,
     path: option.unwrap(expected.path, ""),
     rule: get_name(rule),
     severity: get_severity(rule),
@@ -1063,6 +1063,8 @@ fn create_placed_problem(
 ) -> Problem {
   let #(line, column) = byte_to_position(file.source, start)
   Problem(
+    suggestion: None,
+    part: None,
     path: file.path,
     rule: get_name(rule),
     severity: get_severity(rule),

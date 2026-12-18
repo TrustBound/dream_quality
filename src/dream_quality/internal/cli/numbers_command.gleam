@@ -38,7 +38,7 @@ type Commit {
 }
 
 const usage =
-  "numbers takes the folder of the branch standards-reports, and can take --branch=<name> for the heading of its page, such as numbers ../numbers --branch=main"
+  "numbers takes the folder of history.jsonl and README.md, and can take --branch=<name> for the heading of its page, such as numbers ../numbers --branch=main"
 
 /// Measures the commit with `measure`, and saves its line and the page in
 /// the folder that `words` names.
@@ -95,7 +95,7 @@ fn check_folder(folder: String) -> Result(Nil, String) {
       Error(
         "numbers cannot find the folder "
         <> folder
-        <> ": check out the branch standards-reports there first",
+        <> ": make the folder first, with the files of the branch standards-reports when it has them",
       )
   }
 }

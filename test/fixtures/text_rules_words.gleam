@@ -1,12 +1,12 @@
 //// Rules of the tests that read texts.
 
-import dream_errors.{cause}
+import dream_errors.{get_cause}
 import dream_quality.{
   FileOutcome, OnTexts, create_example, create_rule, create_text_finding,
   create_texts_setting, get_text, get_text_files, get_texts, set_name,
 }
 import gleam/list.{filter, flat_map, index_map, map}
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/string.{contains, split}
 
 /// The cause of the error of the outcome, or None when it has a report.
@@ -14,7 +14,7 @@ pub fn get_error_cause(outcome: dream_quality.FileOutcome) {
   let FileOutcome(report:, ..) = outcome
   case report {
     Ok(_) -> None
-    Error(error) -> cause(error)
+    Error(error) -> Some(get_cause(error))
   }
 }
 

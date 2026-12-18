@@ -4,6 +4,7 @@
 
 import dream_quality.{
   type Exception, type Problem, type SettingChange, OtherChange, ValueChange,
+  get_part,
 }
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
@@ -11,11 +12,11 @@ import dream_quality/result.{
   DocumentConflicted, DocumentCreated, DocumentKept, DocumentNotCompared,
   DocumentOutOfDate, DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate,
   DocumentWritten, GoneFile, GoneItem, Place, TextFiles, get_diagnostics,
-  get_document_states, get_exceptions, get_fact_input, get_fact_name,
-  get_fact_why, get_gone_places, get_notes, get_old_problems, get_problems,
-  get_recorded_problems, get_rule_changes, get_rules, get_rules_not_run,
-  get_stale_lines, is_checked, is_exceptions_listed, is_quiet, is_strict,
-  is_timed,
+  get_document_states, get_exceptions, get_fact_guidance, get_fact_input,
+  get_fact_name, get_fact_part_guidances, get_fact_why, get_gone_places,
+  get_notes, get_old_problems, get_problems, get_recorded_problems,
+  get_rule_changes, get_rules, get_rules_not_run, get_stale_lines, is_checked,
+  is_exceptions_listed, is_quiet, is_strict, is_timed,
 }
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
@@ -23,7 +24,7 @@ import gleam/int.{to_string}
 import gleam/list.{any, filter, find, first, length, map, reverse, sort, unique}
 import gleam/option.{type Option, None, Some, from_result, then, unwrap}
 import gleam/order.{type Order}
-import gleam/string.{compare, join, replace, split}
+import gleam/string.{compare, join, replace, split, trim_end}
 
 /// The problems of one rule, in the order of the result.
 pub type Group {
@@ -72,6 +73,49 @@ pub fn get_shown_why(run: RunResult, rule: String) -> Option(String) {
       |> from_result
       |> then(get_rule_why)
   }
+}
+
+/// The guidance of a team for a rule of the result, unless the run is
+/// quiet or the rule has none.
+pub fn get_shown_guidance(run: RunResult, rule: String) -> Option(String) {
+  case is_quiet(run) {
+    True -> None
+    False ->
+      find_rule(run, rule)
+      |> then(get_rule_guidance)
+  }
+}
+
+/// The guidance of a team for the part of the rule that a problem is
+/// about, when the problem names a part and the team gave its guidance.
+pub fn get_part_guidance(run: RunResult, problem: Problem) -> Option(String) {
+  case get_part(problem), find_rule(run, problem.rule) {
+    Some(part), Some(rule_result) ->
+      get_fact_part_guidances(rule_result.facts)
+      |> find(is_guidance_of(_, part))
+      |> from_result
+      |> option.map(get_guidance_text)
+    _, _ -> None
+  }
+}
+
+fn find_rule(run: RunResult, rule: String) -> Option(RuleResult) {
+  run
+  |> get_rules
+  |> find(has_rule_name(_, rule))
+  |> from_result
+}
+
+fn get_rule_guidance(rule_result: RuleResult) -> Option(String) {
+  get_fact_guidance(rule_result.facts)
+}
+
+fn is_guidance_of(guidance: #(String, String), part: String) -> Bool {
+  trim_end(guidance.0) == trim_end(part)
+}
+
+fn get_guidance_text(guidance: #(String, String)) -> String {
+  guidance.1
 }
 
 /// A problem as `path:line:column: [Rule] message`, on one line, or as

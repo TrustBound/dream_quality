@@ -390,6 +390,8 @@ fn result_decoder(folder: String) -> Decoder(#(Problem, List(ProblemFix))) {
   use fixes <- optional_field("fixes", [], list(fix_decoder(folder)))
   let problem =
     Problem(
+      suggestion: None,
+      part: None,
       path: location.0,
       rule:,
       severity: get_level_severity(level),
@@ -569,6 +571,8 @@ fn problem_decoder() -> Decoder(Problem) {
   use message <- field("message", string)
   use code <- field("code", string)
   success(Problem(
+    suggestion: None,
+    part: None,
     path:,
     rule:,
     severity:,

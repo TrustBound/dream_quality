@@ -2,15 +2,16 @@
 //// cannot be read or parsed, and a path outside a package. The console is
 //// the edge of the system, so typed errors become text here.
 
-import dream_errors.{type Error as DreamError, cause, message}
+import dream_errors.{type Error as DreamError, get_cause}
 import dream_quality.{
-  type QualityError, type ReportedPlace, type RuleProblem, BadExampleNotReported,
-  DuplicateRule, ExampleUnparseable, ExceptionForUnknownRule,
-  ExceptionNotAllowed, ExceptionWithoutReason, FileUnreadable,
-  GoodExampleReported, InputNotAllowed, InvalidExceptionPath, InvalidLink,
-  InvalidRuleName, InvalidTextPath, NoRuleToSet, PlaceOutsideFile,
+  type PatternFault, type QualityError, type ReportedPlace, type RuleProblem,
+  BadExampleNotReported, DuplicateRule, EmptyBraces, ExampleUnparseable,
+  ExceptionForUnknownRule, ExceptionNotAllowed, ExceptionWithoutReason,
+  FileUnreadable, GoodExampleReported, InputNotAllowed, InvalidExceptionPath,
+  InvalidLink, InvalidPattern, InvalidRuleName, InvalidTextPath, NestedBraces,
+  NoRuleToSet, PartGuidanceTwice, PartGuidanceWithoutParts, PlaceOutsideFile,
   RepeatedException, ReportedBytes, ReportedLine, SettingBelowMinimum,
-  SourceUnparseable,
+  SourceUnparseable, UnclosedBrace, UnknownName, UnknownPart, UnopenedBrace,
 }
 import dream_quality/internal/cli/files.{create_read_diagnostic}
 import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
@@ -18,7 +19,9 @@ import dream_quality/internal/report/explain.{format_input}
 import dream_quality/result.{type Diagnostic, Diagnostic, Place}
 import glance.{UnexpectedEndOfInput, UnexpectedToken}
 import gleam/int.{to_string}
-import gleam/option.{None, Some, map, unwrap}
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/string.{join}
 import glexer/token
 
 pub fn create_message_diagnostic(message: String) -> Diagnostic {
@@ -40,15 +43,12 @@ pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
 
 /// A diagnostic from the engine's error. The typed cause says what went
 /// wrong; the path is the one the target named, so the diagnostic matches
-/// the problems of the same file. Every error the engine returns carries
-/// its cause, and the shared error's own message is the fallback.
+/// the problems of the same file.
 pub fn format_lint_error(
   error: DreamError(QualityError),
   path: String,
 ) -> Diagnostic {
-  cause(error)
-  |> map(format_standards_error(_, path))
-  |> unwrap(Diagnostic(path: path, place: None, message: message(error)))
+  format_standards_error(get_cause(error), path)
 }
 
 /// A diagnostic from an error in finding the package, with the path that
@@ -88,6 +88,30 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       <> to_string(value)
       <> ", the least it can be is "
       <> to_string(minimum)
+    InvalidPattern(rule:, setting:, pattern:, fault:) ->
+      rule
+      <> ": the pattern \""
+      <> pattern
+      <> "\" of "
+      <> setting
+      <> " does not parse: "
+      <> format_pattern_fault(fault)
+    UnknownPart(rule:, part:, parts:) ->
+      rule
+      <> ": the guidance of a part names \""
+      <> part
+      <> "\", which is no part of the rule: write one of "
+      <> join(list.map(parts, quote_part), ", ")
+    PartGuidanceTwice(rule:, part:) ->
+      rule
+      <> ": the guidance of the part \""
+      <> part
+      <> "\" is there two times: keep one"
+    PartGuidanceWithoutParts(rule:, part:) ->
+      rule
+      <> ": the guidance of the part \""
+      <> part
+      <> "\" is on a rule that has no parts: give it with set_guidance"
     NoRuleToSet(name:) ->
       "set_rule found no rule named "
       <> name
@@ -172,4 +196,31 @@ fn describe_reported_place(place: ReportedPlace) -> String {
       "the bytes " <> to_string(start) <> " to " <> to_string(end)
     ReportedLine(line:) -> "the line " <> to_string(line)
   }
+}
+
+fn format_pattern_fault(fault: PatternFault) -> String {
+  case fault {
+    UnclosedBrace(column) ->
+      "column "
+      <> to_string(column)
+      <> ": the { does not close: write {{} for a {"
+    UnopenedBrace(column) ->
+      "column " <> to_string(column) <> ": the } has no {: write {}} for a }"
+    EmptyBraces(column) ->
+      "column "
+      <> to_string(column)
+      <> ": the braces are empty: write {}} for a }"
+    UnknownName(column:, name:) ->
+      "column "
+      <> to_string(column)
+      <> ": {"
+      <> name
+      <> "} is no name of a pattern: write {digits}, {word}, {a,b}, {*}, {{} or {}}"
+    NestedBraces(column) ->
+      "column " <> to_string(column) <> ": braces cannot be inside braces"
+  }
+}
+
+fn quote_part(part: String) -> String {
+  "\"" <> part <> "\""
 }
