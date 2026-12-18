@@ -580,14 +580,15 @@ fn is_public_source_module(file: File) -> Bool {
   && !is_internal(get_module_name(file))
 }
 
-/// Whether the first `src`, `test` or `dev` folder of the path is `src`.
-/// A Gleam file in none of them, as a file that is kept out of the build
-/// on purpose, is no module, so it needs no test file.
+/// Whether a folder of the path is `src`. A file is a `Source` file when
+/// its first `src`, `test` or `dev` folder is `src`, or when it has none of
+/// them, so a `src` folder is all that tells the two apart. A Gleam file in
+/// no such folder, as a file that is kept out of the build on purpose, is
+/// no module, so it needs no test file.
 fn is_under_src(segments: List(String)) -> Bool {
   case segments {
     [] | [_] -> False
     ["src", ..] -> True
-    ["test", ..] | ["dev", ..] -> False
     [_, ..rest] -> is_under_src(rest)
   }
 }
