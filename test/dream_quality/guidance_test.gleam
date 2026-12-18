@@ -18,10 +18,12 @@ import dream_quality/rules/git.{
   commit_section_order, commit_sections, create_template, empty_commit_sections,
   text_before_sections,
 }
+import dream_quality/sample.{create_sample, run_rule}
 import dream_quality/standards.{get_rules}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/sample_checks.{get_mismatch_text}
 import gleam/list.{filter, map}
 import gleam/option.{type Option, None, Some}
 import gleam/string.{starts_with}
@@ -256,6 +258,55 @@ pub fn tests() -> TestSuite {
         )
       }),
     ]),
+    group("the messages of the errors of parts", [
+      it("names the parts of the rule for an unknown part", fn() {
+        // Act
+        let text =
+          part_message(
+            sections() |> set_part_guidance(part: "## How", text: "x"),
+          )
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: Git.CommitSections: the guidance of a part names \"## How\", which is no part of the rule: write one of \"## Why\", \"## What\"",
+        ))
+        |> or_fail_with("Expected the message of the error")
+      }),
+      it("names a part given two times", fn() {
+        // Act
+        let text =
+          part_message(
+            sections()
+            |> set_part_guidance(part: "## Why", text: "x")
+            |> set_part_guidance(part: "## Why", text: "y"),
+          )
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: Git.CommitSections: the guidance of the part \"## Why\" is there two times: keep one",
+        ))
+        |> or_fail_with("Expected the message of the error")
+      }),
+      it("names a part on a rule with no parts", fn() {
+        // Act
+        let text =
+          part_message(
+            no_panic() |> set_part_guidance(part: "## Why", text: "x"),
+          )
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: Lint.NoPanic: the guidance of the part \"## Why\" is on a rule that has no parts: give it with set_guidance",
+        ))
+        |> or_fail_with("Expected the message of the error")
+      }),
+    ]),
     group("the parts of a rule", [
       it("gives the headings of the template as the parts", fn() {
         // Act
@@ -378,4 +429,10 @@ fn report(reporter: Reporter, quiet quiet: Bool) -> String {
   create_run_result(rules: rule_results, problems:, diagnostics: [])
   |> set_quiet(quiet)
   |> format_result(reporter, _)
+}
+
+fn part_message(rule: dream_quality.Rule) -> Result(Nil, String) {
+  create_sample(path: "src/a.gleam", source: "pub fn a() { 1 }")
+  |> run_rule(rule)
+  |> get_mismatch_text([])
 }

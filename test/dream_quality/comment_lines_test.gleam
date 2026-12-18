@@ -12,15 +12,19 @@ import dream_quality/rules/git.{commit_sections, create_template}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/commands.{GitRulesStandards, run_in_vm_with}
 import fixtures/comment_hooks.{
   Direct, LoggedPs, OtherPs, ThroughShells, commit_and_show,
   create_comment_repository, run_steps,
 }
+import fixtures/git_branches.{run_git, start_repository}
+import fixtures/init_folders.{save_nested}
 import fixtures/message_rules.{get_message}
+import fixtures/packages.{create_package_with}
 import fixtures/rule_examples.{get_shown_report}
-import gleam/list.{map}
+import gleam/list.{each, map}
 import gleam/option.{None}
-import gleam/string.{contains}
+import gleam/string.{contains, trim}
 
 /// A message with both headings, which Git removes as comments with the
 /// cleanup strip.
@@ -38,6 +42,54 @@ const why_missing =
 
 pub fn tests() -> TestSuite {
   describe("the comment lines of a commit message", [
+    group("the hook in the test process, with no Git above it", [
+      it(
+        "says nothing of a heading that Git can keep when no Git process is above the tool",
+        fn() {
+          // Act
+          let output = run_message("cl-vm-plain", config: [], environment: [])
+
+          // Assert
+          output
+          |> should
+          |> be_equal("No problems.")
+          |> or_fail_with("Expected no report, as the cleanup is not certain")
+        },
+      ),
+      it(
+        "says nothing of a heading when Git got settings of its command line",
+        fn() {
+          // Act
+          let output =
+            run_message("cl-vm-given", config: [], environment: [
+              #("GIT_CONFIG_COUNT", "1"),
+              #("GIT_CONFIG_KEY_0", "commit.cleanup"),
+              #("GIT_CONFIG_VALUE_0", "verbatim"),
+            ])
+
+          // Assert
+          output
+          |> should
+          |> be_equal("No problems.")
+          |> or_fail_with("Expected no report, as Git can keep the heading")
+        },
+      ),
+      it("says nothing of a heading with core.commentChar auto", fn() {
+        // Act
+        let output =
+          run_message(
+            "cl-vm-auto",
+            config: [["config", "core.commentChar", "auto"]],
+            environment: [],
+          )
+
+        // Assert
+        output
+        |> should
+        |> be_equal("No problems.")
+        |> or_fail_with("Expected no report, as Git picks another sign")
+      }),
+    ]),
     group("the rule Git.CommitSections", [
       it("reports a heading that Git removes as a comment", fn() {
         // Arrange
@@ -719,3 +771,25 @@ fn get_asks() -> Int
 
 @external(erlang, "comment_hooks_ffi", "reset_asks")
 fn reset_asks() -> Nil
+
+/// The output of the command `message` on a message with the headings of
+/// the template, in a new repository with the Git settings of `config`.
+fn run_message(
+  name: String,
+  config config: List(List(String)),
+  environment environment: List(#(String, String)),
+) -> String {
+  let root = create_package_with(name, [#("README.md", "# Shop\n")])
+  start_repository(root)
+  each(config, run_git(root, _))
+  save_nested(
+    root <> "/msg.txt",
+    "feat(cart): keep the total\n\n## Why\n- a\n\n## What\n- b\n",
+  )
+  run_in_vm_with(
+    arguments: ["message", root <> "/msg.txt"],
+    standards: GitRulesStandards(root:),
+    environment:,
+  ).output
+  |> trim
+}

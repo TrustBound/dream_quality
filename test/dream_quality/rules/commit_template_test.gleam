@@ -10,8 +10,9 @@ import dream_quality.{
 }
 import dream_quality/rules/git.{
   type Template, AnyCase, OptionalScope, commit_section_order, commit_sections,
-  create_template, create_title_form, empty_commit_sections, set_free_types,
-  set_type_case, text_before_sections,
+  create_template, create_title_form, empty_commit_sections, get_free_type_case,
+  get_free_types, get_headings, set_free_types, set_type_case,
+  text_before_sections,
 }
 import dream_quality/standards.{get_rules}
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -86,6 +87,23 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal([])
         |> or_fail_with("Expected the free type to need no template")
+      }),
+    ]),
+    group("the readers of a template", [
+      it("gives back the headings and the free types", fn() {
+        // Act
+        let template = free_template_any_case()
+        let parts = #(
+          get_headings(template),
+          get_free_types(template),
+          get_free_type_case(template),
+        )
+
+        // Assert
+        parts
+        |> should
+        |> be_equal(#(["## Why", "## What"], ["docs"], AnyCase))
+        |> or_fail_with("Expected each part of the template")
       }),
     ]),
     group("Git.CommitSectionOrder", [

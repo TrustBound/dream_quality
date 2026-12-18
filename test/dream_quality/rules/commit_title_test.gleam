@@ -11,15 +11,18 @@ import dream_quality.{
 }
 import dream_quality/rules/git.{
   type TitleForm, AnyCase, LowerLetter, MarkForbidden, NeedsScope, NoScope,
-  OptionalScope, UpperLetter, commit_title, create_title_form, set_breaking_mark,
-  set_first_letter, set_scope_patterns, set_scopes, set_type_case, title_end,
-  title_length, title_pattern,
+  OptionalScope, UpperLetter, commit_title, create_title_form, get_breaking_mark,
+  get_first_letter, get_scope, get_scope_patterns, get_scopes, get_type_case,
+  get_types, set_breaking_mark, set_first_letter, set_scope_patterns, set_scopes,
+  set_type_case, title_end, title_length, title_pattern,
 }
+import dream_quality/sample.{create_sample, run_rule}
 import dream_quality/standards.{get_rules}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/message_rules.{get_message, get_place}
+import fixtures/sample_checks.{get_mismatch_text}
 import gleam/int
 import gleam/list.{first, map}
 import gleam/option.{type Option, None, Some}
@@ -1248,6 +1251,153 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected no problem")
       }),
     ]),
+    group("the message of a pattern that does not parse", [
+      it("names the column of a brace that does not close", fn() {
+        // Act
+        let text = pattern_message("DRM-{digits")
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: Git.CommitTitle: the pattern \"DRM-{digits\" of scope_patterns does not parse: column 5: the { does not close: write {{} for a {",
+        ))
+        |> or_fail_with("Expected the message of the error")
+      }),
+      it("names the column of a brace with no start", fn() {
+        // Act
+        let text = pattern_message("DRM}")
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: Git.CommitTitle: the pattern \"DRM}\" of scope_patterns does not parse: column 4: the } has no {: write {}} for a }",
+        ))
+        |> or_fail_with("Expected the message of the error")
+      }),
+      it("names empty braces", fn() {
+        // Act
+        let text = pattern_message("DRM-{}")
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: Git.CommitTitle: the pattern \"DRM-{}\" of scope_patterns does not parse: column 5: the braces are empty: write {}} for a }",
+        ))
+        |> or_fail_with("Expected the message of the error")
+      }),
+      it("names an unknown name", fn() {
+        // Act
+        let text = pattern_message("DRM-{number}")
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: Git.CommitTitle: the pattern \"DRM-{number}\" of scope_patterns does not parse: column 5: {number} is no name of a pattern: write {digits}, {word}, {a,b}, {*}, {{} or {}}",
+        ))
+        |> or_fail_with("Expected the message of the error")
+      }),
+      it("names braces inside braces", fn() {
+        // Act
+        let text = pattern_message("{a,{b}}")
+
+        // Assert
+        text
+        |> should
+        |> be_equal(Error(
+          "The rule did not run: Git.CommitTitle: the pattern \"{a,{b}}\" of scope_patterns does not parse: column 4: braces cannot be inside braces",
+        ))
+        |> or_fail_with("Expected the message of the error")
+      }),
+    ]),
+    group("the readers of a title form", [
+      it("gives back each part of the form", fn() {
+        // Arrange
+        let form =
+          create_title_form(types: ["feat"], scope: NeedsScope)
+          |> set_type_case(AnyCase)
+          |> set_scopes(["cart"])
+          |> set_scope_patterns(["DRM-{digits}"])
+          |> set_breaking_mark(MarkForbidden)
+          |> set_first_letter(LowerLetter)
+
+        // Act
+        let parts = #(
+          get_types(form),
+          get_type_case(form),
+          get_scope(form),
+          get_scopes(form),
+          get_scope_patterns(form),
+          get_breaking_mark(form),
+          get_first_letter(form),
+        )
+
+        // Assert
+        parts
+        |> should
+        |> be_equal(#(
+          ["feat"],
+          AnyCase,
+          NeedsScope,
+          ["cart"],
+          ["DRM-{digits}"],
+          MarkForbidden,
+          LowerLetter,
+        ))
+        |> or_fail_with("Expected each part that the steps set")
+      }),
+    ]),
+    group("the edges of the form", [
+      it("names the form with no scope for a title of no form", fn() {
+        // Act
+        let problems =
+          check_title(
+            "keep the total",
+            create_title_form(types: ["fix"], scope: NoScope),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> be_equal([
+          "the title does not have the form type: text, with a type from fix: write it in that form",
+        ])
+        |> or_fail_with("Expected the form with no scope")
+      }),
+      it("reads no type from a title that starts with a parenthesis", fn() {
+        // Act
+        let problems =
+          check_title(
+            "(cart): keep",
+            create_title_form(types: ["fix"], scope: OptionalScope),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> be_equal([
+          "the title does not have the form type: text or type(scope): text, with a type from fix: write it in that form",
+        ])
+        |> or_fail_with("Expected the message of the form")
+      }),
+      it("suggests nothing for a title with no text after the colon", fn() {
+        // Act
+        let suggestion =
+          suggest_title(
+            "Fix(cart):",
+            create_title_form(types: ["fix"], scope: OptionalScope),
+          )
+
+        // Assert
+        suggestion
+        |> should
+        |> be_equal(None)
+        |> or_fail_with("Expected no suggestion, as the text is missing")
+      }),
+    ]),
     group("the patterns of a scope", [
       it("matches a star with any text, also none", fn() {
         // Act
@@ -1577,4 +1727,14 @@ fn suggest_with(title: String, rule: Rule) -> Option(String) {
     Ok(problem) -> get_suggestion(problem)
     Error(Nil) -> None
   }
+}
+
+/// The text of the error of the standards for a scope pattern.
+fn pattern_message(pattern: String) -> Result(Nil, String) {
+  create_sample(path: "src/a.gleam", source: "pub fn a() { 1 }")
+  |> run_rule(commit_title(
+    create_title_form(types: ["fix"], scope: NeedsScope)
+    |> set_scope_patterns([pattern]),
+  ))
+  |> get_mismatch_text([])
 }

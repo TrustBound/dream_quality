@@ -23,6 +23,59 @@ import snippets/rules/body_rules.{get_body_standards}
 
 pub fn tests() -> TestSuite {
   describe("the body and the footers of a commit", [
+    group("a message made from its text", [
+      it("reads nothing below a title with one line break", fn() {
+        // Act
+        let message = create_message(kind: Commit, text: "fix: x\n")
+
+        // Assert
+        #(message.body, message.below_title)
+        |> should
+        |> be_equal(#("", NothingBelowTitle))
+        |> or_fail_with("Expected the body and the line below the title")
+      }),
+      it("reads nothing below a title with an empty line", fn() {
+        // Act
+        let message = create_message(kind: Commit, text: "fix: x\n\n")
+
+        // Assert
+        #(message.body, message.below_title)
+        |> should
+        |> be_equal(#("", NothingBelowTitle))
+        |> or_fail_with("Expected the body and the line below the title")
+      }),
+      it("reads a body on the line below the title", fn() {
+        // Act
+        let message =
+          create_message(kind: Commit, text: "fix: x\nThe sum.\nMore.")
+
+        // Assert
+        #(message.body, message.below_title)
+        |> should
+        |> be_equal(#("The sum.\nMore.", TextBelowTitle))
+        |> or_fail_with("Expected the body and the line below the title")
+      }),
+      it("reads a body of one line on the line below the title", fn() {
+        // Act
+        let message = create_message(kind: Commit, text: "fix: x\nThe sum.")
+
+        // Assert
+        #(message.body, message.below_title)
+        |> should
+        |> be_equal(#("The sum.", TextBelowTitle))
+        |> or_fail_with("Expected the body and the line below the title")
+      }),
+      it("reads a body after the empty line", fn() {
+        // Act
+        let message = create_message(kind: Commit, text: "fix: x\n\nThe sum.")
+
+        // Assert
+        #(message.body, message.below_title)
+        |> should
+        |> be_equal(#("The sum.", EmptyLineBelowTitle))
+        |> or_fail_with("Expected the body and the line below the title")
+      }),
+    ]),
     group("the body rules of the guide", [
       it("reports each body rule of the snippet", fn() {
         // Act
