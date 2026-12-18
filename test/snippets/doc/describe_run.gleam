@@ -1,11 +1,11 @@
-import dream_quality.{Exception, Problem, get_name}
+import dream_quality.{Exception, Problem}
 import dream_quality/result.{
   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-  create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-  get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-  is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-  set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-  set_warn_fails,
+  create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+  get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+  get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+  is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+  set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 }
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{Error}
@@ -20,7 +20,11 @@ import gleam/string.{join}
 /// note and one exception that `--exceptions` lists.
 pub fn create_stopped_run() -> RunResult {
   let ran =
-    RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+    RuleResult(
+      facts: get_rule_facts(no_nested_case(max_depth: 1)),
+      files: 4,
+      microseconds: 1200,
+    )
   let broken =
     Diagnostic(
       path: "src/broken.gleam",
@@ -77,7 +81,7 @@ pub fn describe_run(run: RunResult) -> String {
 }
 
 fn get_rule_line(ran: RuleResult) -> String {
-  get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+  get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 }
 
 fn bool_to_word(value: Bool) -> String {
