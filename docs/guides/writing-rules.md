@@ -353,7 +353,7 @@ fn find_wrong_branch(
 
 A [full run](getting-started.md#a-full-run) and `check` read the messages from Git:
 
-- **The commits** that the branch adds to the base branch. On the base branch, there are none. `--commits=RANGE` gives another range.
+- **The commits** that the branch adds to the base branch. On the base branch, there are none. `--base=BRANCH` gives another base branch for the run, and `--commits=RANGE` gives another range.
 - **The branch name**, from the branch that Git checked out. `--branch=NAME` gives it when Git checked out no branch, as in many CI jobs. Without it, the run stops with exit code 2.
 - **The pull request**, only from `--pull-request=FILE`: a JSON file with a `title` and a `body`.
 

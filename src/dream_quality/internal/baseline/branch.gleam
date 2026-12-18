@@ -353,7 +353,7 @@ fn find_base_reference(
         <> base_branch
         <> " and no origin/"
         <> base_branch
-        <> " to compare with. Fetch it first. In CI, fetch the whole history, such as with fetch-depth: 0",
+        <> " to compare with. Fetch it first, or give the base branch with --base=<branch>. In CI, fetch the whole history, such as with fetch-depth: 0",
       )
   }
 }

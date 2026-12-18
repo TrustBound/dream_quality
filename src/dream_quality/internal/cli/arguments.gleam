@@ -79,6 +79,9 @@ pub type Parsed {
     commits: List(String),
     /// The values of `--branch`: the name of the branch.
     branches: List(String),
+    /// The values of `--base`: the base branch of this run, in place of
+    /// the base branch of the standards.
+    bases: List(String),
     /// The values of `--head`: the commit that the run judges in place of
     /// `HEAD`, as the `pre-push` hook gives it.
     heads: List(String),
@@ -161,6 +164,7 @@ pub const empty_parsed =
     save_results: [],
     commits: [],
     branches: [],
+    bases: [],
     heads: [],
     trees: [],
     pull_requests: [],
@@ -316,6 +320,8 @@ fn parse_flags(
       parse_flags(rest, Parsed(..parsed, commits: [range, ..parsed.commits]))
     ["--branch=" <> name, ..rest] ->
       parse_flags(rest, Parsed(..parsed, branches: [name, ..parsed.branches]))
+    ["--base=" <> name, ..rest] ->
+      parse_flags(rest, Parsed(..parsed, bases: [name, ..parsed.bases]))
     ["--tree=" <> tree, ..rest] ->
       parse_flags(rest, Parsed(..parsed, trees: [tree, ..parsed.trees]))
     ["--head=" <> commit, ..rest] ->
@@ -378,6 +384,7 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
       use _ <- try(check_save_result(parsed))
       use _ <- try(check_all(parsed))
       use _ <- try(check_message_flags(parsed))
+      use _ <- try(check_base(parsed))
       use _ <- try(check_message_paths(parsed))
       use _ <- try(check_tree(parsed))
       use _ <- try(check_values(
@@ -545,6 +552,23 @@ fn check_message_run(parsed: Parsed) -> Result(Nil, String) {
     _, False ->
       Error(
         "--commits, --branch, --head and --pull-request go only with a full run or check, with no word such as fix, explain, baseline or message",
+      )
+  }
+}
+
+/// `--base` names one branch, and goes only with a run that compares
+/// with the base branch: a full run, `check` or `changed`.
+fn check_base(parsed: Parsed) -> Result(Nil, String) {
+  use _ <- try(check_values(
+    parsed.bases,
+    flag: "--base can name one branch",
+    empty: "--base needs a branch after =, such as --base=release/1.0.0",
+  ))
+  case parsed.bases, is_full_run(parsed) || parsed.changed {
+    [], _ | _, True -> Ok(Nil)
+    _, False ->
+      Error(
+        "--base goes only with a full run, check or changed, with no word such as fix, explain, baseline or message",
       )
   }
 }

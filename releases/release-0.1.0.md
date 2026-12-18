@@ -20,6 +20,7 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **Reporters**: problems in groups by rule with the why one time, a short form for a coding agent, and reporters of your team as Gleam functions
 - **SARIF for other tools**: `--reporter=sarif` prints one SARIF 2.1.0 log. SARIF is the OASIS standard. The tests check each log against its schema
 - **One rule at a time**: `--only=RULE` runs one rule with the rules of the exceptions and names the rules that did not run, `--quiet` leaves out the why, and `--times` shows the time of each rule
+- **The base of each pull request**: `--base=BRANCH` compares a full run, `check` or `changed` with the branch that a pull request goes into, such as `release/1.0.0`, in place of the one base branch of the standards
 - **Exit codes for CI**: 0 when each rule of the run ran and found nothing new, 1 for a problem, and 2 when something did not run
 - **`explain RULE`**: what a rule checks, and its settings in your run
 - **`fix`, with proof**: the tool makes the fixes in a copy of the package, and writes them only when the copy compiles with no new warning, with the same compiled code and the same public interface, and passes its tests. It proves on the Erlang build, so it holds a file with code for JavaScript only. `Modules.Order` and `Imports.NoNeedlessQualification` give fixes, and so can each rule of your team, with `add_fix`

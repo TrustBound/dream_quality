@@ -1136,6 +1136,222 @@ pub fn tests() -> TestSuite {
         ))
         |> or_fail_with("Expected the problem of develop to be told")
       }),
+      it(
+        "compares with the branch of --base in a repository with no main",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-base", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+          start_repository(root)
+          run_git(root, ["branch", "--quiet", "-m", "release/1.0"])
+          start_branch(root, "feature")
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: get_command_arguments("check_base"),
+              standards: BaselineStandards(root:),
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 0,
+            output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nBefore this branch: 1 problem of Lint.NoNestedCase with no line in the baseline. They do not fail this branch.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the problem of release/1.0 to be told")
+        },
+      ),
+      it(
+        "compares with the branch of --base over the base branch of the standards",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-base-wins", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+          start_repository(root)
+          run_git(root, ["branch", "--quiet", "-m", "release/1.0"])
+          start_branch(root, "feature")
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check", "--base=release/1.0"],
+              standards: BranchStandards(root:, base_branch: "develop"),
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 0,
+            output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nBefore this branch: 1 problem of Lint.NoNestedCase with no line in the baseline. They do not fail this branch.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected --base to win over develop")
+        },
+      ),
+      it(
+        "compares with origin when the branch of --base is only on origin",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-base-origin", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+          start_repository(root)
+          run_git(root, ["branch", "--quiet", "-m", "release/1.0"])
+          run_git(root, [
+            "update-ref",
+            "refs/remotes/origin/release/1.0",
+            "HEAD",
+          ])
+          start_branch(root, "feature")
+          run_git(root, ["branch", "--quiet", "-D", "release/1.0"])
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check", "--base=release/1.0"],
+              standards: BaselineStandards(root:),
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 0,
+            output: "Off: Lint.NoPanic\nBaseline: 1 problem in 1 file\nBefore this branch: 1 problem of Lint.NoNestedCase with no line in the baseline. They do not fail this branch.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with(
+            "Expected the problem of origin/release/1.0 to be told",
+          )
+        },
+      ),
+      it("fails a problem with no line on the branch of --base itself", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-base-self", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+        start_repository(root)
+        run_git(root, ["branch", "--quiet", "-m", "release/1.0"])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "--base=release/1.0"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(1)
+        |> or_fail_with(
+          "Expected the problem with no line to fail on the base branch",
+        )
+      }),
+      it("stops when the branch of --base does not exist", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-base-missing", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+        start_repository(root)
+        run_git(root, ["branch", "--quiet", "-m", "release/1.0"])
+        start_branch(root, "feature")
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "--base=release/9.9"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        #(outcome.exit_code, outcome.output)
+        |> should
+        |> be_equal(#(
+          2,
+          "check finds no branch release/9.9 and no origin/release/9.9 to compare with. Fetch it first, or give the base branch with --base=<branch>. In CI, fetch the whole history, such as with fetch-depth: 0\n\nLint.NoNestedCase, 1 error\nbuild/test-cli-ck-base-missing/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: 1 problem.",
+        ))
+        |> or_fail_with(
+          "Expected the missing branch of --base to stop the check",
+        )
+      }),
       it("compares a package in a folder of the repository", fn() {
         // Arrange
         let root =
@@ -1837,7 +2053,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(Printed(
           exit_code: 2,
-          output: "check finds no branch main and no origin/main to compare with. Fetch it first. In CI, fetch the whole history, such as with fetch-depth: 0\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+          output: "check finds no branch main and no origin/main to compare with. Fetch it first, or give the base branch with --base=<branch>. In CI, fetch the whole history, such as with fetch-depth: 0\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
           errors: "",
         ))
         |> or_fail_with("Expected the message about the base branch")
