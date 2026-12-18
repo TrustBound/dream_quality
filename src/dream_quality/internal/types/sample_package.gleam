@@ -6,20 +6,24 @@
 
 import dream_quality/internal/syntax/tree.{get_import_module}
 import dream_quality/internal/types/export.{load_public_types}
-import dream_quality/types.{type PublicTypes, type TypesError}
+import dream_quality/types.{
+  type PublicTypes, type TypesError, ConfigUnparseable, DependenciesNotTable,
+  PackageFileUnreadable, SampleUnwritten,
+}
 import glance.{type Module}
 import gleam/dict.{keys}
 import gleam/list.{
   contains, drop, filter, filter_map, find, flat_map, map, reverse, try_each,
-  unique,
+  try_map, unique,
 }
-import gleam/result.{replace_error, try, unwrap}
+import gleam/option.{type Option, None, Some, values}
+import gleam/result.{map_error, try, unwrap}
 import gleam/string.{join, split, split_once}
 import simplifile.{
-  type FileError, create_directory_all, current_directory, delete, is_file, read,
-  read_directory, write,
+  create_directory_all, current_directory, delete, is_file, read, read_directory,
+  write,
 }
-import tom.{get_table, parse}
+import tom.{NotFound, WrongType, get_table, parse}
 
 /// One file of a sample: its path and its text.
 pub type SampleText {
@@ -30,13 +34,16 @@ pub type SampleText {
 /// the public API, and deletes the folder. A `gleam.toml` of the sample
 /// gives the name, the target and the other settings of the package, but
 /// no dependencies. Without one, the package has the name of the first
-/// folder under `src`.
+/// folder under `src`, or the name `sample` when it has no file there.
+///
+/// A folder for temporary files that cannot be deleted stays there, where
+/// the system deletes it, so the types do not wait for it.
 pub fn load_sample_types(
   files: List(SampleText),
 ) -> Result(PublicTypes, TypesError) {
   let folder = get_temporary_folder()
-  let packages = load_packages_folder()
-  let _written = write_package(files, folder:, packages:)
+  use packages <- try(load_packages_folder())
+  use Nil <- try(write_package(files, folder:, packages:))
   let types = load_public_types(folder)
   let _deleted = delete(folder)
   types
@@ -46,19 +53,20 @@ fn write_package(
   files: List(SampleText),
   folder folder: String,
   packages packages: String,
-) -> Result(Nil, FileError) {
-  let manifest =
-    get_own_manifest(files)
-    <> "\n[dependencies]\n"
-    <> format_dependencies(files, packages)
+) -> Result(Nil, TypesError) {
+  use dependencies <- try(format_dependencies(files, packages))
+  let manifest = get_own_manifest(files) <> "\n[dependencies]\n" <> dependencies
   [SampleText("gleam.toml", manifest), ..filter(files, is_not_manifest)]
   |> try_each(write_file(_, folder))
 }
 
-fn write_file(file: SampleText, folder: String) -> Result(Nil, FileError) {
+fn write_file(file: SampleText, folder: String) -> Result(Nil, TypesError) {
   let path = folder <> "/" <> file.path
-  use _ <- try(create_directory_all(get_parent_folder(path)))
-  write(to: path, contents: file.text)
+  {
+    use _ <- try(create_directory_all(get_parent_folder(path)))
+    write(to: path, contents: file.text)
+  }
+  |> map_error(SampleUnwritten(path, _))
 }
 
 fn get_parent_folder(path: String) -> String {
@@ -88,10 +96,10 @@ fn is_manifest(file: SampleText) -> Bool {
 }
 
 fn get_package_name(files: List(SampleText)) -> String {
-  files
-  |> filter_map(get_source_root)
-  |> list.first
-  |> unwrap("sample")
+  case filter_map(files, get_source_root) {
+    [name, ..] -> name
+    [] -> "sample"
+  }
 }
 
 /// `src/shop/cart.gleam` and `src/shop.gleam` give `shop`.
@@ -109,15 +117,21 @@ fn get_first(parts: #(String, String)) -> String {
 
 /// A path dependency for each package that a module of the sample imports,
 /// and for the packages that those need.
-fn format_dependencies(files: List(SampleText), packages: String) -> String {
-  let available = read_directory(packages) |> unwrap([])
-  files
-  |> flat_map(get_imported_modules)
-  |> unique
-  |> filter_map(find_package(_, available:, packages:))
-  |> add_needed_packages(packages:, found: [])
-  |> map(format_dependency(_, packages))
-  |> join("\n")
+fn format_dependencies(
+  files: List(SampleText),
+  packages: String,
+) -> Result(String, TypesError) {
+  use available <- try(
+    read_directory(packages) |> map_error(PackageFileUnreadable(packages, _)),
+  )
+  use found <- try(
+    files
+    |> flat_map(get_imported_modules)
+    |> unique
+    |> try_map(find_package(_, available:, packages:)),
+  )
+  use needed <- try(add_needed_packages(values(found), packages:, found: []))
+  Ok(join(map(needed, format_dependency(_, packages)), "\n"))
 }
 
 fn get_imported_modules(file: SampleText) -> List(String) {
@@ -131,21 +145,36 @@ fn get_import_modules(syntax: Module) -> List(String) {
   map(syntax.imports, get_import_module)
 }
 
+/// The package that has the module, or `None` when no downloaded package
+/// has it, such as a module of the sample itself.
 fn find_package(
   module: String,
   available available: List(String),
   packages packages: String,
-) -> Result(String, Nil) {
-  find(available, has_module_file(_, module:, packages:))
+) -> Result(Option(String), TypesError) {
+  case available {
+    [] -> Ok(None)
+    [package, ..rest] -> {
+      let path = packages <> "/" <> package <> "/src/" <> module <> ".gleam"
+      use found <- try(
+        is_file(path) |> map_error(PackageFileUnreadable(path, _)),
+      )
+      choose_package(found, package:, rest:, module:, packages:)
+    }
+  }
 }
 
-fn has_module_file(
-  package: String,
+fn choose_package(
+  found: Bool,
+  package package: String,
+  rest rest: List(String),
   module module: String,
   packages packages: String,
-) -> Bool {
-  is_file(packages <> "/" <> package <> "/src/" <> module <> ".gleam")
-  |> unwrap(False)
+) -> Result(Option(String), TypesError) {
+  case found {
+    True -> Ok(Some(package))
+    False -> find_package(module, available: rest, packages:)
+  }
 }
 
 /// The packages and each package that they need, each one time.
@@ -153,15 +182,17 @@ fn add_needed_packages(
   waiting: List(String),
   packages packages: String,
   found found: List(String),
-) -> List(String) {
+) -> Result(List(String), TypesError) {
   case waiting {
-    [] -> reverse(found)
-    [first, ..rest] ->
+    [] -> Ok(reverse(found))
+    [first, ..rest] -> {
+      use needs <- try(get_new_needs(first, packages:, found:))
       add_needed_packages(
-        list.append(rest, get_new_needs(first, packages:, found:)),
+        list.append(rest, needs),
         packages:,
         found: add_new(found, first),
       )
+    }
   }
 }
 
@@ -170,9 +201,9 @@ fn get_new_needs(
   package: String,
   packages packages: String,
   found found: List(String),
-) -> List(String) {
+) -> Result(List(String), TypesError) {
   case contains(found, package) {
-    True -> []
+    True -> Ok([])
     False -> read_needed_packages(package, packages)
   }
 }
@@ -184,18 +215,20 @@ fn add_new(found: List(String), package: String) -> List(String) {
   }
 }
 
-fn read_needed_packages(package: String, packages: String) -> List(String) {
-  read(packages <> "/" <> package <> "/gleam.toml")
-  |> replace_error(Nil)
-  |> try(parse_dependency_names)
-  |> unwrap([])
-}
-
-fn parse_dependency_names(text: String) -> Result(List(String), Nil) {
-  use toml <- try(parse(text) |> replace_error(Nil))
-  get_table(toml, ["dependencies"])
-  |> result.map(keys)
-  |> replace_error(Nil)
+/// The packages that the `gleam.toml` of a package names as dependencies.
+/// A file with no table of dependencies names none.
+fn read_needed_packages(
+  package: String,
+  packages: String,
+) -> Result(List(String), TypesError) {
+  let path = packages <> "/" <> package <> "/gleam.toml"
+  use text <- try(read(path) |> map_error(PackageFileUnreadable(path, _)))
+  use toml <- try(parse(text) |> map_error(ConfigUnparseable(path, _)))
+  case get_table(toml, ["dependencies"]) {
+    Ok(table) -> Ok(keys(table))
+    Error(NotFound(..)) -> Ok([])
+    Error(WrongType(got:, ..)) -> Error(DependenciesNotTable(path:, got:))
+  }
 }
 
 fn format_dependency(package: String, packages: String) -> String {
@@ -203,8 +236,10 @@ fn format_dependency(package: String, packages: String) -> String {
 }
 
 /// The downloaded packages of the project that runs the test.
-fn load_packages_folder() -> String {
-  current_directory() |> unwrap(".") |> string.append("/build/packages")
+fn load_packages_folder() -> Result(String, TypesError) {
+  current_directory()
+  |> result.map(string.append(_, "/build/packages"))
+  |> map_error(PackageFileUnreadable(".", _))
 }
 
 @external(erlang, "dream_quality_fix", "get_temporary_folder")

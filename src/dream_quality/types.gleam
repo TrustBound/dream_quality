@@ -11,6 +11,7 @@ import gleam/option.{type Option, from_result}
 import gleam/result.{unwrap}
 import gleam/string.{compare}
 import simplifile.{type FileError}
+import tom.{type ParseError}
 
 /// The public API of one package: its name, its target, and each public
 /// module with its public functions, types, type aliases and constants.
@@ -168,6 +169,51 @@ pub type TypesError {
   UnknownForm(
     /// What the reader found.
     cause: DecodeError,
+  )
+  /// A file of the package that the reader needs cannot be read: its
+  /// `gleam.toml`, or the check whether it has a `manifest.toml`.
+  PackageFileUnreadable(
+    /// The path of the file.
+    path: String,
+    /// Why it cannot be read.
+    cause: FileError,
+  )
+  /// The `gleam.toml` of the package does not parse.
+  ConfigUnparseable(
+    /// The path of the file.
+    path: String,
+    /// The error of the parser.
+    cause: ParseError,
+  )
+  /// The target in `gleam.toml` is not a text.
+  TargetNotText(
+    /// The path of the file.
+    path: String,
+    /// The type of the value that the file has.
+    got: String,
+  )
+  /// The `dependencies` of a `gleam.toml` that the test kit reads is not a
+  /// table.
+  DependenciesNotTable(
+    /// The path of the file.
+    path: String,
+    /// The type of the value that the file has.
+    got: String,
+  )
+  /// The test kit cannot write a file of a sample to its folder.
+  SampleUnwritten(
+    /// The path of the file.
+    path: String,
+    /// Why it cannot be written.
+    cause: FileError,
+  )
+  /// The compiler wrote a `manifest.toml` for a package that had none, and
+  /// the reader cannot delete it, so a file that Git sees stays.
+  ManifestLeft(
+    /// The path of the file.
+    path: String,
+    /// Why it cannot be deleted.
+    cause: FileError,
   )
 }
 

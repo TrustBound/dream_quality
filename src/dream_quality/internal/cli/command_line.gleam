@@ -84,6 +84,7 @@ import dream_quality/internal/report/rule_changes.{
   add_rule_package, get_rule_changes,
 }
 import dream_quality/internal/report/usage.{format_usage}
+import dream_quality/internal/system/failure.{format_failure}
 import dream_quality/reporter.{
   type Reporter, create_agent_reporter, create_github_reporter,
   create_sarif_reporter, create_terminal_reporter, format_result,
@@ -2259,7 +2260,10 @@ fn create_write_mode(
 fn run_on_copy(run: PackageRun, root root: String) -> Result(Found, String) {
   let request =
     Request(..run.request, writes: False, check: False, record: None)
-  copy_dependencies(run.rules, from: run.root, to: root)
+  use Nil <- try(
+    copy_dependencies(run.rules, from: run.root, to: root)
+    |> map_error(format_failure),
+  )
   let found = find_problems(PackageRun(..run, root:, request:), [])
   case found.diagnostics {
     [] -> Ok(found)

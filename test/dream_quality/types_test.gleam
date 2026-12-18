@@ -7,13 +7,14 @@ import dream_quality.{
   type Finding, type Problem, OnTypes, create_file_finding, create_rule,
 }
 import dream_quality/sample.{
-  type Sample, add_file, create_sample, get_problems, run_rule,
+  type Sample, type SampleError, type SampleRun, TypesUnavailable, add_file,
+  create_sample, get_problems, run_rule,
 }
 import dream_quality/types.{
   type PublicAlias, type PublicConstant, type PublicFunction, type PublicType,
-  type PublicTypes, get_aliases, get_constants, get_custom_types, get_function,
-  get_functions, get_modules, get_package_name, get_target, has_module,
-  has_public_type, is_prelude_type,
+  type PublicTypes, SampleUnwritten, get_aliases, get_constants,
+  get_custom_types, get_function, get_functions, get_modules, get_package_name,
+  get_target, has_module, has_public_type, is_prelude_type,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -23,9 +24,36 @@ import gleam/list.{map, unique}
 import gleam/option.{type Option, None, Some}
 import gleam/result.{replace_error}
 import gleam/string.{join}
+import simplifile.{describe_error}
 
 pub fn tests() -> TestSuite {
   describe("the readers of the public types of a package", [
+    it("names the file and its cause when a sample cannot be written", fn() {
+      // Arrange
+      let sample =
+        create_sample(path: "src/shop.gleam", source: "pub const total = 1\n")
+        |> add_file(path: "src/shop.gleam/inner.gleam", source: "")
+
+      // Act
+      let result =
+        run_rule(
+          sample,
+          create_rule(
+            name: "Test.Types",
+            description: "Reads the types.",
+            check: OnTypes(fn(_files, _types, _settings) { [] }),
+          ),
+        )
+
+      // Assert
+      result
+      |> describe_unwritten
+      |> should
+      |> be_equal("src/shop.gleam/inner.gleam: Not a directory")
+      |> or_fail_with(
+        "Expected the file that cannot be written, with its cause, not a run on a half-written sample",
+      )
+    }),
     it("gives the package, the target and the modules in order", fn() {
       // Act
       let found = run_types_rule(format_package_lines)
@@ -219,4 +247,21 @@ fn create_shop_sample() -> Sample {
     path: "src/shop/internal/secret.gleam",
     source: "pub type Float {\n  Float\n}\n",
   )
+}
+
+fn describe_unwritten(result: Result(SampleRun, SampleError)) -> String {
+  case result {
+    Error(TypesUnavailable(SampleUnwritten(path:, cause:))) ->
+      get_sample_path(path) <> ": " <> describe_error(cause)
+    _ -> "another result"
+  }
+}
+
+/// The path of a file in the folder of the sample, which has a new name in
+/// each run.
+fn get_sample_path(path: String) -> String {
+  case string.split_once(path, "/src/") {
+    Ok(#(_folder, rest)) -> "src/" <> rest
+    Error(Nil) -> path
+  }
 }
