@@ -1194,23 +1194,56 @@ fn keep_passing_title(
   }
 }
 
-/// The parts with each repair that is certain: the case of the type when
-/// one type of the list is the same in another case, and a scope with no
-/// spaces at its edges. `format_header` puts the marks after the scope and
-/// a space after the colon.
+/// The parts with each repair that is certain: the case of the type or
+/// of the scope when one name of the list is the same in another case, a
+/// scope with no spaces at its edges, one mark ! in place of more, and the
+/// case of the first letter when the rest of the first word is in lower
+/// case. `format_header` puts the mark after the scope and a space after
+/// the colon.
 fn repair_header(header: Header, form: TitleForm) -> Header {
-  let type_name = case
-    filter(form.types, is_same_in_any_case(_, header.type_name))
-  {
-    [only] -> only
-    _ -> header.type_name
-  }
+  let marks = int.min(header.marks_before + header.marks_after, 1)
   Header(
-    ..header,
-    type_name:,
-    scope: option.map(header.scope, trim),
+    type_name: pick_listed_case(header.type_name, form.types),
+    scope: option.map(header.scope, fn(scope) {
+      pick_listed_case(trim(scope), form.scopes)
+    }),
+    marks_before: 0,
+    marks_after: marks,
     spaced: Joined,
+    text: repair_first_letter(header.text, form.first_letter),
   )
+}
+
+/// The one name of the list that is the same in another case, or else
+/// the name as it is.
+fn pick_listed_case(name: String, names: List(String)) -> String {
+  case filter(names, is_same_in_any_case(_, name)) {
+    [only] -> only
+    _ -> name
+  }
+}
+
+/// The text with its first letter in the case of the standards, when the
+/// rest of the first word is in lower case, so that `API` and `iPhone`
+/// stay as they are.
+fn repair_first_letter(text: String, letter: FirstLetter) -> String {
+  let start = string.length(text) - string.length(string.trim_start(text))
+  let words = string.trim_start(text)
+  let first = string.slice(words, 0, 1)
+  let rest = drop_start(words, 1)
+  let word_rest = case split(rest, " ") {
+    [word, ..] -> word
+    [] -> rest
+  }
+  let changed = case letter {
+    LowerLetter -> lowercase(first)
+    UpperLetter -> uppercase(first)
+    AnyLetter -> first
+  }
+  case word_rest == lowercase(word_rest) && string.length(changed) == 1 {
+    True -> string.slice(text, 0, start) <> changed <> rest
+    False -> text
+  }
 }
 
 fn is_same_in_any_case(left: String, right: String) -> Bool {

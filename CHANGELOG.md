@@ -552,3 +552,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when a footer line has no space after the colon, is above the last
   paragraph, or is in a last paragraph that starts with prose.
   `Git.BreakingChangeFooter` gives one problem for a footer in lower case.
+- The better title of `Git.CommitTitle` also gives the scope in the case
+  of the list, one mark `!` in place of more, and the first letter in the
+  case of `set_first_letter` when the rest of the first word is in lower
+  case.

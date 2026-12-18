@@ -2242,7 +2242,14 @@ With a list and patterns, a scope passes when it is on the list or matches a pat
 
 The length of a title and its last sign are rules of their own, `Git.TitleLength` and `Git.TitleEnd`, because they hold for each form of title.
 
-When each repair of a title is certain, the first problem ends with the better title on a line of its own, for you to copy: the type in the case of the list, when one type of the list is the same in another case; the mark moved after the scope; a space after the colon; and a scope with no spaces around it. The rule checks the better title again, and gives it only when it has no problem. An unknown type or a missing scope needs a guess, so it gets no better title. The tool never changes the message.
+When each repair of a title is certain, the first problem ends with the better title on a line of its own, for you to copy. The repairs are:
+
+- the type or the scope in the case of the list, when one name of the list is the same in another case;
+- the mark after the scope, and one mark in place of more;
+- a space after the colon, and a scope with no spaces around it;
+- the first letter in the case that `set_first_letter` asks for, when the rest of the first word is in lower case, so `Keep` becomes `keep` but `API` and `iPhone` stay.
+
+The rule checks the better title again, and gives it only when it has no problem. An unknown type, a missing scope, a scope that only a pattern could take, a first word such as `API`, and a mark or a scope that your standards forbid each need a guess or would lose what the title says, so they get no better title. The tool never changes the message.
 
 ## Git.TitleLength
 

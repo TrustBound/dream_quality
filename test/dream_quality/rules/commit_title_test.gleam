@@ -803,6 +803,243 @@ pub fn tests() -> TestSuite {
         |> be_equal(Some("fix(cart): keep the total"))
         |> or_fail_with("Expected the suggested title")
       }),
+      it("suggests one mark in place of two", fn() {
+        // Act
+        let suggestion =
+          suggest_title(
+            "feat!!: drop v1",
+            create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: OptionalScope,
+            ),
+          )
+
+        // Assert
+        suggestion
+        |> should
+        |> be_equal(Some("feat!: drop v1"))
+        |> or_fail_with("Expected the suggested title")
+      }),
+      it("suggests one mark for a mark before and after the scope", fn() {
+        // Act
+        let suggestion =
+          suggest_title(
+            "feat!(cart)!: drop v1",
+            create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: OptionalScope,
+            ),
+          )
+
+        // Assert
+        suggestion
+        |> should
+        |> be_equal(Some("feat(cart)!: drop v1"))
+        |> or_fail_with("Expected the suggested title")
+      }),
+      it("suggests the scope in the case of the list", fn() {
+        // Act
+        let suggestion =
+          suggest_title(
+            "fix(Cart): keep the total",
+            create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: OptionalScope,
+            )
+              |> set_scopes(["cart", "api"]),
+          )
+
+        // Assert
+        suggestion
+        |> should
+        |> be_equal(Some("fix(cart): keep the total"))
+        |> or_fail_with("Expected the suggested title")
+      }),
+      it(
+        "suggests nothing when two scopes of the list differ only in case",
+        fn() {
+          // Act
+          let suggestion =
+            suggest_title(
+              "fix(CART): keep the total",
+              create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: OptionalScope,
+              )
+                |> set_scopes(["cart", "Cart"]),
+            )
+
+          // Assert
+          suggestion
+          |> should
+          |> be_equal(None)
+          |> or_fail_with("Expected the suggested title")
+        },
+      ),
+      it("suggests nothing for a scope that only a pattern could take", fn() {
+        // Act
+        let suggestion =
+          suggest_title(
+            "fix(drm-12): keep the total",
+            create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: OptionalScope,
+            )
+              |> set_scope_patterns(["DRM-{digits}"]),
+          )
+
+        // Assert
+        suggestion
+        |> should
+        |> be_equal(None)
+        |> or_fail_with("Expected the suggested title")
+      }),
+      it("suggests the first letter in lower case", fn() {
+        // Act
+        let suggestion =
+          suggest_title(
+            "fix: Keep the total",
+            create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: OptionalScope,
+            )
+              |> set_first_letter(LowerLetter),
+          )
+
+        // Assert
+        suggestion
+        |> should
+        |> be_equal(Some("fix: keep the total"))
+        |> or_fail_with("Expected the suggested title")
+      }),
+      it("suggests the first letter in upper case", fn() {
+        // Act
+        let suggestion =
+          suggest_title(
+            "fix: keep the total",
+            create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: OptionalScope,
+            )
+              |> set_first_letter(UpperLetter),
+          )
+
+        // Assert
+        suggestion
+        |> should
+        |> be_equal(Some("fix: Keep the total"))
+        |> or_fail_with("Expected the suggested title")
+      }),
+      it(
+        "suggests the first letter and the space after the colon at one time",
+        fn() {
+          // Act
+          let suggestion =
+            suggest_title(
+              "fix:Keep the total",
+              create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: OptionalScope,
+              )
+                |> set_first_letter(LowerLetter),
+            )
+
+          // Assert
+          suggestion
+          |> should
+          |> be_equal(Some("fix: keep the total"))
+          |> or_fail_with("Expected the suggested title")
+        },
+      ),
+      it("suggests nothing for a first word in capitals", fn() {
+        // Act
+        let suggestion =
+          suggest_title(
+            "fix: API keeps the total",
+            create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: OptionalScope,
+            )
+              |> set_first_letter(LowerLetter),
+          )
+
+        // Assert
+        suggestion
+        |> should
+        |> be_equal(None)
+        |> or_fail_with("Expected the suggested title")
+      }),
+      it("suggests nothing for a first word with a capital inside it", fn() {
+        // Act
+        let suggestion =
+          suggest_title(
+            "fix: iPhone keeps the total",
+            create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: OptionalScope,
+            )
+              |> set_first_letter(UpperLetter),
+          )
+
+        // Assert
+        suggestion
+        |> should
+        |> be_equal(None)
+        |> or_fail_with("Expected the suggested title")
+      }),
+      it(
+        "suggests nothing for a first letter with no one letter in upper case",
+        fn() {
+          // Act
+          let suggestion =
+            suggest_title(
+              "fix: ßig total",
+              create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: OptionalScope,
+              )
+                |> set_first_letter(UpperLetter),
+            )
+
+          // Assert
+          suggestion
+          |> should
+          |> be_equal(None)
+          |> or_fail_with("Expected the suggested title")
+        },
+      ),
+      it("suggests nothing for a mark that the standards forbid", fn() {
+        // Act
+        let suggestion =
+          suggest_title(
+            "feat!: drop v1",
+            create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: OptionalScope,
+            )
+              |> set_breaking_mark(MarkForbidden),
+          )
+
+        // Assert
+        suggestion
+        |> should
+        |> be_equal(None)
+        |> or_fail_with("Expected the suggested title")
+      }),
+      it("suggests nothing for a scope that the standards forbid", fn() {
+        // Act
+        let suggestion =
+          suggest_title(
+            "fix(cart): keep",
+            create_title_form(types: ["feat", "fix", "docs"], scope: NoScope),
+          )
+
+        // Assert
+        suggestion
+        |> should
+        |> be_equal(None)
+        |> or_fail_with("Expected the suggested title")
+      }),
       it("suggests each repair at one time", fn() {
         // Act
         let suggestions =
@@ -888,23 +1125,26 @@ pub fn tests() -> TestSuite {
         |> be_equal(None)
         |> or_fail_with("Expected the suggested title")
       }),
-      it("suggests nothing when the repaired title still fails", fn() {
-        // Act
-        let suggestions =
-          suggest_title(
-            "feat!(cart)!: change",
-            create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: OptionalScope,
-            ),
-          )
+      it(
+        "suggests nothing when a type of no list is left after the repairs",
+        fn() {
+          // Act
+          let suggestions =
+            suggest_title(
+              "Feet(cart):change",
+              create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: OptionalScope,
+              ),
+            )
 
-        // Assert
-        suggestions
-        |> should
-        |> be_equal(None)
-        |> or_fail_with("Expected the suggested title")
-      }),
+          // Assert
+          suggestions
+          |> should
+          |> be_equal(None)
+          |> or_fail_with("Expected the suggested title")
+        },
+      ),
       it("suggests nothing for a scope that is empty after the repair", fn() {
         // Act
         let suggestions =
@@ -922,24 +1162,27 @@ pub fn tests() -> TestSuite {
         |> be_equal(None)
         |> or_fail_with("Expected the suggested title")
       }),
-      it("suggests nothing when the repair leaves a wrong first letter", fn() {
-        // Act
-        let suggestions =
-          suggest_title(
-            "Fix(cart): Keep",
-            create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: OptionalScope,
+      it(
+        "suggests nothing when the repairs leave a first word in capitals",
+        fn() {
+          // Act
+          let suggestions =
+            suggest_title(
+              "Fix(cart): API is kept",
+              create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: OptionalScope,
+              )
+                |> set_first_letter(LowerLetter),
             )
-              |> set_first_letter(LowerLetter),
-          )
 
-        // Assert
-        suggestions
-        |> should
-        |> be_equal(None)
-        |> or_fail_with("Expected the suggested title")
-      }),
+          // Assert
+          suggestions
+          |> should
+          |> be_equal(None)
+          |> or_fail_with("Expected the suggested title")
+        },
+      ),
     ]),
     group("Git.TitleLength", [
       it("passes a title of the most characters", fn() {
