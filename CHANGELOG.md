@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- `Lint.NoAnonymousLogic` passes a body only when it is one call of a
+  named function on plain values: names, literals, fields, constructors,
+  record updates, lists, tuples and function values. It now reports a
+  call in an argument, as `fn(x) { f(g(x)) }`, a call before a pipe, as
+  `fn(x) { g(x) |> f }`, and a pipe of two steps. Its message says to
+  move the body into a named function that takes each value that it
+  needs as a parameter.
 - `set_message_kinds` sets the kinds of message that a rule of messages
   reads, such as a title rule of a team that squashes, which reads the
   title of the pull request too. An empty list stops the run with exit

@@ -1789,7 +1789,7 @@ pub fn tests() -> TestSuite {
         |> have_problems([
           create_expected_problem(
             at: "fn(id)",
-            message: "the body of this anonymous function is not one call: move it into a named function, and pass that function",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
           ),
         ])
         |> or_fail_with(
@@ -1817,7 +1817,7 @@ pub fn tests() -> TestSuite {
         |> have_problems([
           create_expected_problem(
             at: "fn()",
-            message: "the body of this anonymous function is not one call: move it into a named function, and pass that function",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
           ),
         ])
         |> or_fail_with("Expected two steps to be reported")
@@ -1840,7 +1840,7 @@ pub fn tests() -> TestSuite {
         |> have_problems([
           create_expected_problem(
             at: "fn() { 0 }",
-            message: "the body of this anonymous function is not one call: move it into a named function, and pass that function",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
           ),
         ])
         |> or_fail_with("Expected a body with no call to be reported")
@@ -1899,7 +1899,81 @@ pub fn tests() -> TestSuite {
         |> have_problems([])
         |> or_fail_with("Expected a pipe into one function to pass")
       }),
-      it("accepts a call whose arguments hold calls", fn() {
+      it(
+        "reports a fold step that takes apart a tuple and inserts a route",
+        fn() {
+          // Arrange
+          let sample =
+            create_kit_sample_with(name: "shop", kind: Source, lines: [
+              "pub fn scope_routes(",
+              "  inner_router: Router,",
+              "  router_value: Router,",
+              "  prefix_segments: List(String),",
+              "  prefix_param_names: List(String),",
+              "  enter: Enter,",
+              ") -> Router {",
+              "  let scoped_router =",
+              "    list.fold(",
+              "      list.reverse(inner_router.routes),",
+              "      router_value,",
+              "      fn(outer_router, inner_route) {",
+              "        let #(method_string, segments, handler) = inner_route",
+              "        insert_route(",
+              "          outer_router,",
+              "          method_string,",
+              "          list.append(prefix_segments, segments),",
+              "          scoped_handler(handler, prefix_param_names, enter),",
+              "        )",
+              "      },",
+              "    )",
+              "  scoped_router",
+              "}",
+            ])
+
+          // Act
+          let problems = run_rule(sample, no_anonymous_logic())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "fn(outer_router, inner_route)",
+              message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+            ),
+          ])
+          |> or_fail_with(
+            "Expected the fold step of the pull request to be reported",
+          )
+        },
+      ),
+      it("reports a let of a pattern before one call", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn send_pairs(pairs: List(#(Int, Int))) -> Nil {",
+            "  each(pairs, fn(pair) {",
+            "    let #(count, limit) = pair",
+            "    send_count(count, limit)",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn(pair)",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with("Expected the let before the call to be reported")
+      }),
+      it("reports a call whose argument is a call", fn() {
         // Arrange
         let sample =
           create_kit_sample_with(name: "shop", kind: Source, lines: [
@@ -1914,8 +1988,484 @@ pub fn tests() -> TestSuite {
         // Assert
         problems
         |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn()",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with("Expected the call in the argument to be reported")
+      }),
+      it(
+        "reports a call whose argument is a call through the name of a module",
+        fn() {
+          // Arrange
+          let sample =
+            create_kit_sample_with(name: "shop", kind: Source, lines: [
+              "pub fn add_routes(router: Router, prefix: List(String)) -> Router {",
+              "  fold(routes, router, fn(router, segments) {",
+              "    insert_route(router, list.append(prefix, segments))",
+              "  })",
+              "}",
+            ])
+
+          // Act
+          let problems = run_rule(sample, no_anonymous_logic())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "fn(router, segments)",
+              message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+            ),
+          ])
+          |> or_fail_with(
+            "Expected the qualified call in the argument to be reported",
+          )
+        },
+      ),
+      it("reports a constructor that holds a call", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn start_counter(limit: Int) -> Pid {",
+            "  spawn(fn() { send_count(Ok(double(limit))) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn()",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with(
+          "Expected the call inside the constructor to be reported",
+        )
+      }),
+      it("reports a field of the result of a call", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn start_sender(id: Int) -> Pid {",
+            "  spawn(fn() { send_total(load_order(id).total) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn()",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with("Expected the call before the field to be reported")
+      }),
+      it("reports an argument that is an operator", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn start_counter(limit: Int) -> Pid {",
+            "  spawn(fn() { send_count(limit * 2) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn()",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with("Expected the operator in the argument to be reported")
+      }),
+      it("reports a capture in an argument that holds a call", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn add_all(lists: List(List(Int)), limit: Int) -> List(List(Int)) {",
+            "  map(lists, fn(items) { map(items, add(_, double(limit))) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn(items)",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with("Expected the call inside the capture to be reported")
+      }),
+      it("reports a use before one call", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn save_all(ids: List(Int)) -> List(Result(Nil, Nil)) {",
+            "  map(ids, fn(id) {",
+            "    use order <- try(load_order(id))",
+            "    save_order(order)",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn(id)",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with("Expected the use before the call to be reported")
+      }),
+      it("reports a block around one call", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn start_counter(limit: Int) -> Pid {",
+            "  spawn(fn() { { send_count(limit) } })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn()",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with("Expected the block to be reported")
+      }),
+      it("reports a pipe whose start is a call", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn clean_names(names: List(String)) -> List(String) {",
+            "  map(names, fn(name) { trim(name) |> lowercase })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn(name)",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with("Expected the call before the pipe to be reported")
+      }),
+      it("reports a pipe of two steps", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn clean_names(names: List(String)) -> List(String) {",
+            "  map(names, fn(name) { name |> trim |> lowercase })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn(name)",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with("Expected the second step of the pipe to be reported")
+      }),
+      it("reports a pipe into a call whose argument is a call", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn pad_names(names: List(String), width: Int) -> List(String) {",
+            "  map(names, fn(name) { name |> pad(double(width)) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn(name)",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with(
+          "Expected the call in the argument of the pipe to be reported",
+        )
+      }),
+      it("accepts one call that uses names from outside the function", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn add_routes(router: Router, prefix: List(String)) -> Router {",
+            "  fold(routes, router, fn(router, segments) { insert_route(router, prefix, segments) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
         |> have_problems([])
-        |> or_fail_with("Expected only the shape of the body to count")
+        |> or_fail_with(
+          "Expected a closure of one call to pass, because a reader checks it",
+        )
+      }),
+      it("accepts arguments that are fields, constructors and literals", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn start_sender(order: Order, limit: Int) -> Pid {",
+            "  spawn(fn() {",
+            "    send_total(order.total, Count(limit), count.Limit(limit), Ok(order.id), #(1, \"a\"), [limit, ..order.limits], Nil)",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected plain values to pass")
+      }),
+      it("accepts a record update with plain values", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn start_sender(order: Order, limit: Int) -> Pid {",
+            "  spawn(fn() { send_order(Order(..order, limit: limit)) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected a record update of plain values to pass")
+      }),
+      it("accepts a capture and an anonymous function as arguments", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn start_sender(orders: List(Order), limit: Int) -> Pid {",
+            "  spawn(fn() { send_each(orders, discount(_, limit), fn(order) { send_order(order) }) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected a function value as an argument to pass")
+      }),
+      it("accepts a pipe of a field into a call with plain values", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn pad_totals(orders: List(Order), width: Int) -> List(String) {",
+            "  map(orders, fn(order) { order.total |> pad(width) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected a pipe of plain values to pass")
+      }),
+      it("accepts a pipe into a capture of plain values", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn pad_names(names: List(String), width: Int) -> List(String) {",
+            "  map(names, fn(name) { name |> pad(_, width) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with(
+          "Expected a pipe into a capture of plain values to pass",
+        )
+      }),
+      it("reports a pipe into a capture that holds a call", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn pad_names(names: List(String), width: Int) -> List(String) {",
+            "  map(names, fn(name) { name |> pad(_, double(width)) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn(name)",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with(
+          "Expected the call inside the piped capture to be reported",
+        )
+      }),
+      it("reports a pipe into a block", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn clean_names(names: List(String)) -> List(String) {",
+            "  map(names, fn(name) { name |> { trim } })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn(name)",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with("Expected the block after the pipe to be reported")
+      }),
+      it("accepts an element of a tuple and a shorthand label", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn start_counter(pair: #(Int, Int), limit: Int) -> Pid {",
+            "  spawn(fn() { send_count(pair.0, limit:) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with(
+          "Expected a tuple element and a shorthand label to pass",
+        )
+      }),
+      it("accepts a record update with a shorthand label", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn start_sender(order: Order, limit: Int) -> Pid {",
+            "  spawn(fn() { send_order(Order(..order, limit:)) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with(
+          "Expected a record update with a shorthand label to pass",
+        )
+      }),
+      it("reports an argument that calls the result of a call", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn start_counter(limit: Int) -> Pid {",
+            "  spawn(fn() { send_count(get_counter()(limit)) })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_anonymous_logic())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn()",
+            message: "the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function",
+          ),
+        ])
+        |> or_fail_with(
+          "Expected the call of a returned function to be reported",
+        )
       }),
       it("accepts use, which is not an anonymous function", fn() {
         // Arrange
