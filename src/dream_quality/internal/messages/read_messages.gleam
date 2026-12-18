@@ -694,17 +694,27 @@ fn read_message_settings(
 ) -> Result(MessageSettings, String) {
   use comment_setting <- try(read_setting(repository, "core.commentChar"))
   use cleanup <- try(read_setting(repository, "commit.cleanup"))
-  use editor <- try(run_in_repository(repository, ["var", "GIT_EDITOR"]))
+  use editor <- try(run_git_query(repository, ["var", "GIT_EDITOR"]))
   use parents <- try(count_parents(repository))
   use author <- try(run_in_repository(repository, ["var", "GIT_AUTHOR_IDENT"]))
   Ok(MessageSettings(
     cleanup: get_cleanup(cleanup),
-    edited: editor != ":",
+    edited: is_edited(editor),
     comment: get_comment_sign(comment_setting),
     picked_comment: comment_setting == "auto",
     parents:,
     author: drop_time(author),
   ))
+}
+
+/// Git sets `GIT_EDITOR` to `:` when it opens no editor. With no editor
+/// at all, `git var` ends with the exit code 1: Git then commits only a
+/// message that it is given, and does not edit it.
+fn is_edited(editor: Option(String)) -> Bool {
+  case editor {
+    Some(":") | None -> False
+    Some(_) -> True
+  }
 }
 
 /// A setting that is not set is an empty text: each reader of a setting

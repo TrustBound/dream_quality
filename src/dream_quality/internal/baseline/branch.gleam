@@ -710,15 +710,37 @@ fn run_text(
 }
 
 /// The output of a program with each byte as it is: `Ok` when its exit
-/// code is 0.
+/// code is 0. A failure gives the words of the program, or, when it
+/// printed nothing, the command and its exit code: a cause is never
+/// empty.
 fn run_bytes(
   program: String,
   arguments arguments: List(String),
   folder folder: String,
 ) -> Result(String, String) {
-  case run_program(program, arguments:, folder:) {
-    #(0, output) -> Ok(output)
-    #(_status, output) -> Error(output)
+  run_program(program, arguments:, folder:)
+  |> create_run_bytes(program:, arguments:, folder:)
+}
+
+fn create_run_bytes(
+  ran: #(Int, String),
+  program program: String,
+  arguments arguments: List(String),
+  folder folder: String,
+) -> Result(String, String) {
+  case ran, trim(ran.1) {
+    #(0, output), _ -> Ok(output)
+    #(exit_code, output), "" ->
+      Error(
+        format_failure(RunFailed(
+          program:,
+          arguments:,
+          folder:,
+          exit_code:,
+          output:,
+        )),
+      )
+    #(_exit_code, output), _ -> Error(output)
   }
 }
 

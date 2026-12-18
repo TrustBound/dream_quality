@@ -36,7 +36,7 @@ pub fn tests() -> TestSuite {
       // Arrange
       let sample =
         create_sample(path: "src/shop.gleam", source: "pub const total = 1\n")
-        |> add_file(path: "src/shop.gleam/inner.gleam", source: "")
+        |> add_file(path: get_long_path(), source: "")
 
       // Act
       let message =
@@ -56,7 +56,9 @@ pub fn tests() -> TestSuite {
       |> replace_error_path
       |> should
       |> be_equal(Error(
-        "The rule did not run: the test kit cannot write <sample>/src/shop.gleam/inner.gleam: Not a directory",
+        "The rule did not run: the test kit cannot write <sample>/"
+        <> get_long_path()
+        <> ": File name too long",
       ))
       |> or_fail_with("Expected the words for a sample that cannot be written")
     }),
@@ -108,7 +110,7 @@ pub fn tests() -> TestSuite {
       // Arrange
       let sample =
         create_sample(path: "src/shop.gleam", source: "pub const total = 1\n")
-        |> add_file(path: "src/shop.gleam/inner.gleam", source: "")
+        |> add_file(path: get_long_path(), source: "")
 
       // Act
       let result =
@@ -125,7 +127,7 @@ pub fn tests() -> TestSuite {
       result
       |> describe_unwritten
       |> should
-      |> be_equal("src/shop.gleam/inner.gleam: Not a directory")
+      |> be_equal(get_long_path() <> ": File name too long")
       |> or_fail_with(
         "Expected the file that cannot be written, with its cause, not a run on a half-written sample",
       )
@@ -403,4 +405,10 @@ fn describe_outcome(outcome: Result(Nil, String)) -> String {
     Ok(Nil) -> "no mismatch"
     Error(message) -> message
   }
+}
+
+/// A file name longer than each system takes, so that the write of the
+/// sample fails with the same cause on each system.
+fn get_long_path() -> String {
+  "src/" <> string.repeat("a", times: 300) <> ".gleam"
 }

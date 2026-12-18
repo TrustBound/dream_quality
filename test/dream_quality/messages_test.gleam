@@ -25,7 +25,8 @@ import fixtures/message_rules.{
 }
 import fixtures/packages.{get_current_directory}
 import fixtures/projects.{
-  create_package_with, start_empty_repository, start_repository,
+  create_package_with, save_failing_program, start_empty_repository,
+  start_repository,
 }
 import glance.{Span}
 import gleam/list.{length, map}
@@ -2702,6 +2703,7 @@ pub fn tests() -> TestSuite {
             ),
           ])
         start_repository(root)
+        run_git(root, ["config", "core.editor", "vi"])
         save_nested(
           root <> "/" <> "msg.txt",
           "# Please enter the commit message\nfix: the price\n",
@@ -2746,6 +2748,85 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(1)
         |> or_fail_with("Expected exit code 1")
+      }),
+      it("keeps the comment lines when Git finds no editor", fn() {
+        // Arrange
+        let root =
+          create_package_with("mw-no-editor-found", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        save_nested(root <> "/" <> "msg.txt", "# update\nfix: the price\n")
+        let environment =
+          save_failing_program(
+            "build/test-cli-mw-no-editor-found-bin",
+            program: "git",
+            failing: "var GIT_EDITOR",
+            exit_code: 1,
+            output: "",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["message", root <> "/msg.txt"],
+            standards: MessageStandards(root:),
+            environment:,
+          )
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(1)
+        |> or_fail_with("Expected the comment lines to stay, as with no editor")
+      }),
+      it("names the command when Git fails and prints nothing", fn() {
+        // Arrange
+        let root =
+          create_package_with("mw-silent-git", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        save_nested(root <> "/" <> "msg.txt", "# update\nfix: the price\n")
+        let environment =
+          save_failing_program(
+            "build/test-cli-mw-silent-git-bin",
+            program: "git",
+            failing: "var GIT_AUTHOR_IDENT",
+            exit_code: 3,
+            output: "",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["message", root <> "/msg.txt"],
+            standards: MessageStandards(root:),
+            environment:,
+          )
+
+        // Assert
+        #(
+          outcome.exit_code,
+          string.starts_with(outcome.output, "git var GIT_AUTHOR_IDENT in /"),
+          string.ends_with(
+            outcome.output,
+            "/build/test-cli-mw-silent-git ended with the exit code 3, and printed nothing",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True, True))
+        |> or_fail_with(
+          "Expected the command and its exit code, never an empty cause",
+        )
       }),
       it("keeps the comment lines with commit.cleanup verbatim", fn() {
         // Arrange
@@ -2812,6 +2893,7 @@ pub fn tests() -> TestSuite {
             ),
           ])
         start_repository(root)
+        run_git(root, ["config", "core.editor", "vi"])
         run_git(root, ["config", "commit.cleanup", "scissors"])
         save_nested(
           root <> "/" <> "msg.txt",
@@ -2873,6 +2955,7 @@ pub fn tests() -> TestSuite {
             ),
           ])
         start_repository(root)
+        run_git(root, ["config", "core.editor", "vi"])
         run_git(root, ["config", "core.commentChar", ";"])
         save_nested(root <> "/" <> "msg.txt", "; update\nfix: the price\n")
 
@@ -2927,6 +3010,7 @@ pub fn tests() -> TestSuite {
             ),
           ])
         start_repository(root)
+        run_git(root, ["config", "core.editor", "vi"])
         save_nested(
           root <> "/" <> "msg.txt",
           "update\n\n# ------------------------ >8 ------------------------\nNolint: Git.TitleForm -- the diff of git commit -v\n",
@@ -3018,6 +3102,7 @@ pub fn tests() -> TestSuite {
             ),
           ])
         start_repository(root)
+        run_git(root, ["config", "core.editor", "vi"])
         save_nested(root <> "/" <> "msg.txt", "# only a comment\n\n")
 
         // Act

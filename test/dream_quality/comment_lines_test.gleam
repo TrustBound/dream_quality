@@ -56,7 +56,12 @@ pub fn tests() -> TestSuite {
             save_ps_stand_in("build/stand-in-ps/cl-ps-git", GitAbove)
 
           // Act
-          let output = run_message("cl-ps-git", config: [], environment:)
+          let output =
+            run_message(
+              "cl-ps-git",
+              config: [["config", "core.editor", "vi"]],
+              environment:,
+            )
 
           // Assert
           output

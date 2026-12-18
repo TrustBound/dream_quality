@@ -1605,6 +1605,7 @@ pub fn tests() -> TestSuite {
             ),
           ])
         start_repository(root)
+        run_git(root, ["config", "core.editor", "vi"])
         save_nested(
           root <> "/" <> "src/shop.gleam",
           "//// The shop.\n\npub fn price() -> Int {\n  2\n}\n",
