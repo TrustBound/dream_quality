@@ -708,6 +708,7 @@ fn prepare_run(
       get_reporter_problems(standards),
       output_problems,
       get_only_problems(parsed.only, rules),
+      get_fix_rule_problems(parsed, rules),
       get_record_problems(parsed, standards),
     ])
   #(
@@ -978,6 +979,45 @@ fn get_only_rule_problems(name: String, rules: List(Rule)) -> List(Diagnostic) {
     Error(Nil) -> [
       create_message_diagnostic(
         "--only names an " <> format_unknown_rule(name, rules),
+      ),
+    ]
+  }
+}
+
+/// Each rule of `fix --rule` must be a rule of the standards, with its
+/// name in the same capitals, and it must be on.
+fn get_fix_rule_problems(
+  parsed: Parsed,
+  rules: List(Rule),
+) -> List(Diagnostic) {
+  case parsed.fix {
+    True -> list.flat_map(parsed.rules, get_fix_rule_name_problems(_, rules))
+    False -> []
+  }
+}
+
+fn get_fix_rule_name_problems(
+  name: String,
+  rules: List(Rule),
+) -> List(Diagnostic) {
+  case find(rules, has_name(_, name)) {
+    Ok(rule) -> get_off_fix_rule_problems(rule)
+    Error(Nil) -> [
+      create_message_diagnostic(
+        "fix --rule names an " <> format_unknown_rule(name, rules),
+      ),
+    ]
+  }
+}
+
+fn get_off_fix_rule_problems(rule: Rule) -> List(Diagnostic) {
+  case is_on(rule) {
+    True -> []
+    False -> [
+      create_message_diagnostic(
+        "fix --rule names "
+        <> dream_quality.get_name(rule)
+        <> ", which is off in the standards: turn it on with set_severity to fix its problems",
       ),
     ]
   }

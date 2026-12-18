@@ -218,8 +218,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The fixes of `Modules.Order` and `Imports.NoNeedlessQualification`.
 - `fix` keeps each fix that passes when another fails: it tries the groups
   of files in halves, writes the groups that pass, and lists each group
-  that fails with its reason, its rules, places and titles, and says that
-  a failed fix is a fault of its rule. Then it exits with code 1.
+  that fails with its reason, its rules, places and titles. When a fix
+  fails a proof of the compiler, it says that the fault is in its rule.
+  When the tests fail with a group of fixes, it runs them again with no
+  fix, says which of the two it found, and prints the output of
+  `gleam test` with no terminal codes. When the tests fail with no fix
+  too, it stops after the first try. Then it exits with code 1.
+- `fix --rule=RULE` refuses, with exit code 2, a name that no rule of the
+  standards has, a rule that is off, and a rule whose problems have no
+  fix. A run that makes no fix says nothing about the proofs.
 - `Suggestion`, a fix that a person picks: `fix` lists the suggestions,
   and `fix --choose=PATH:LINE:NUMBER` makes one. `fix --recorded` also
   fixes the problems that the baseline records.

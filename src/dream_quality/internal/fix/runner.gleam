@@ -76,7 +76,9 @@ type FixError {
   NewWarnings(before: Int, after: Int)
   CodeChanged(modules: List(String))
   InterfaceChanged
-  TestsFailed(output: String)
+  /// The tests fail after the fixes that the try made. The tool then ran
+  /// them once more on the package with no fix, to say which it is.
+  TestsFailed(output: String, without: TestsWithoutFixes, made: List(Made))
   FileFailed(path: String)
   FixKeptProblem(path: String, rule: String)
   ProblemsRose(path: String, rule: String)
@@ -95,6 +97,13 @@ type FixError {
     fixes: List(ProblemFix),
   )
   TextRefused(path: String, refusal: TextRefusal)
+}
+
+/// What `gleam test` does on the package with no fix.
+type TestsWithoutFixes {
+  PassWithoutFixes
+  /// The tests fail with no fix, with the output of that run.
+  FailWithoutFixes(output: String)
 }
 
 /// One fix that a round made.
@@ -225,13 +234,48 @@ pub fn run_fixes(
           suggestions: list_suggestions(outcomes),
         )),
       )
-    [], None ->
+    [], None -> format_nothing_to_fix(outcomes, flags)
+    _, _ -> run_in_copy(root, flags, check, outcomes)
+  }
+}
+
+/// No fix to make. With `--rule`, a rule that found problems and gave a
+/// fix to none of them stops the run: the person asked for fixes that the
+/// rule does not give.
+fn format_nothing_to_fix(
+  outcomes: List(FileOutcome),
+  flags: FixFlags,
+) -> FixOutcome {
+  let reports = filter_map(outcomes, get_report)
+  let problems =
+    flat_map(reports, get_report_problems)
+    |> filter(is_chosen_problem(_, flags))
+  let fixes =
+    flat_map(reports, get_report_fixes) |> filter(is_chosen_rule(_, flags))
+  case flags.rules, problems, fixes {
+    [_, ..], [_, ..], [] ->
+      FixOutcome(
+        exit_code: 2,
+        output: "fix wrote nothing: "
+          <> join(flags.rules, ", ")
+          <> " found "
+          <> format_count(length(problems), "problem", "problems")
+          <> ", and none has a fix. Fix them by hand",
+      )
+    _, _, _ ->
       FixOutcome(
         exit_code: 0,
         output: join(["No fix to make.", ..format_suggestions(outcomes)], "\n"),
       )
-    _, _ -> run_in_copy(root, flags, check, outcomes)
   }
+}
+
+fn get_report_problems(report: LintReport) -> List(Problem) {
+  report.problems
+}
+
+fn is_chosen_problem(problem: Problem, flags: FixFlags) -> Bool {
+  contains(flags.rules, problem.rule)
 }
 
 fn run_in_copy(
@@ -308,6 +352,15 @@ fn search_fixes(
 ) -> Search(Group, Passed, FixError) {
   case try_fixes(run, baseline:, outcomes:) {
     Ok(passed) -> Search(good: [], passed: Ok(passed), bad: [], tries: 1)
+    // With no fix the tests fail too, so each set of fixes fails: a search
+    // would only run the tests again.
+    Error(TestsFailed(without: FailWithoutFixes(..), ..) as error) ->
+      Search(
+        good: [],
+        passed: Error(Nil),
+        bad: [#(get_all_fix_paths(candidates), error)],
+        tries: 1,
+      )
     Error(error) ->
       search_after_failure(
         get_groups(candidates),
@@ -840,15 +893,26 @@ fn choose_tests(
 ) -> Result(TestProof, FixError) {
   case made, found {
     [], _ -> Ok(NothingToTest)
-    _, Ok(True) -> run_tests(run)
+    _, Ok(True) -> run_tests(run, made:)
     _, _ -> Ok(NoTestModule)
   }
 }
 
-fn run_tests(run: FixRun) -> Result(TestProof, FixError) {
+/// `gleam test` in the copy with the fixes. When it fails, the tests run
+/// again on the package with no fix, so the output says only what is
+/// certain: whether the fixes or the package make them fail.
+fn run_tests(
+  run: FixRun,
+  made made: List(Made),
+) -> Result(TestProof, FixError) {
   let #(status, output) = run_gleam(run, ["test"])
-  use <- check_status(status, TestsFailed(output))
-  Ok(TestsPassed)
+  use <- guard(status == 0, Ok(TestsPassed))
+  use Nil <- try(refresh_copy(run))
+  let without = case run_gleam(run, ["test"]) {
+    #(0, _) -> PassWithoutFixes
+    #(_, without_output) -> FailWithoutFixes(without_output)
+  }
+  Error(TestsFailed(output:, without:, made:))
 }
 
 /// An unsafe fix or a suggestion: the proof of the same code does not
@@ -1520,7 +1584,7 @@ fn format_made(
     ..map(rounds.made, format_one_made)
   ]
   |> append(format_held(rounds.held, failed: search.bad, fixes:))
-  |> append(["", ..format_proof(rounds, proof)])
+  |> append(format_proof(rounds, proof))
   |> append(format_tries(search))
   |> append(format_suggestions(now))
   |> join("\n")
@@ -1552,6 +1616,38 @@ fn format_one_failed(
     |> filter(is_in_group(_, failed.0))
     |> map(format_failed_fix)
   ]
+  |> append(format_tests_notes(failed.1))
+}
+
+/// After the fixes of a group whose tests fail: what the run of the tests
+/// with no fix showed, the two causes, and the output of `gleam test`.
+fn format_tests_notes(error: FixError) -> List(String) {
+  case error {
+    TestsFailed(output:, without: PassWithoutFixes, ..) -> [
+      "    The tests pass without these fixes and fail with them, and the files of these fixes are as they were. A fix that changes what the code does is a fault of its rule. A test that reads the source of a file fails for any change of that file: to keep such a file as it is, leave it out of the rule with set_exclude.",
+      "    The output of gleam test with the fixes:",
+      ..format_test_output(output)
+    ]
+    TestsFailed(without: FailWithoutFixes(output:), ..) -> [
+      "    The tests fail without the fixes too, so the tool cannot prove a fix with them. Make the tests pass, then run fix again.",
+      "    The output of gleam test without the fixes:",
+      ..format_test_output(output)
+    ]
+    _ -> []
+  }
+}
+
+fn format_test_output(output: String) -> List(String) {
+  map(split(trim(drop_colors(output)), "\n"), indent_test_line)
+}
+
+/// The text with no terminal codes: a test runner colors its output, and
+/// the output of `fix` is plain text.
+@external(erlang, "dream_quality_fix", "drop_terminal_codes")
+fn drop_colors(text: String) -> String
+
+fn indent_test_line(line: String) -> String {
+  "      " <> line
 }
 
 fn format_each_failed(
@@ -1559,11 +1655,32 @@ fn format_each_failed(
   fixes fixes: List(ProblemFix),
 ) -> List(String) {
   flat_map(bad, format_one_failed(_, fixes:))
-  |> append([fault_line])
+  |> append(format_fault(bad))
 }
 
-/// A fix that fails a proof comes from its rule: the code before it built
-/// and passed its tests.
+/// The compiler proves it: the code built before the fixes and its
+/// compiled code was the code after them, so a failure there comes from
+/// the fixes. A test, a count of problems or a comment says nothing that
+/// certain.
+fn format_fault(bad: List(#(Group, FixError))) -> List(String) {
+  case any(bad, is_compiler_failure) {
+    True -> [fault_line]
+    False -> []
+  }
+}
+
+fn is_compiler_failure(failed: #(Group, FixError)) -> Bool {
+  case failed.1 {
+    FixedBuildFailed(..)
+    | NewWarnings(..)
+    | CodeChanged(..)
+    | InterfaceChanged -> True
+    _ -> False
+  }
+}
+
+/// A fix that fails a proof of the compiler comes from its rule: the code
+/// before it built.
 const fault_line =
   "  A fix that fails its proof is a fault of its rule, not of your code. Tell the author of the rule what the line above says."
 
@@ -1588,7 +1705,7 @@ fn format_short_error(error: FixError) -> String {
   case error {
     FixedBuildFailed(output:) ->
       "the package does not build after its fixes" <> format_first_error(output)
-    TestsFailed(..) -> "the tests fail after its fixes"
+    TestsFailed(..) -> "the tests fail with its fixes"
     _ -> format_fix_error(error)
   }
 }
@@ -1649,12 +1766,15 @@ fn format_head(
   }
 }
 
+/// What the copy proved, after the fixes that were made. With no fix made
+/// there is nothing to prove, so the output says nothing about it.
 fn format_proof(rounds: Rounds, proof: TestProof) -> List(String) {
+  use <- guard(rounds.made == [], [])
   let proved =
     "In a copy, the tool proved: the code compiles with no new warning,"
     <> format_tests_clause(proof)
     <> " the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make."
-  [proved, format_code_proof(rounds), ..format_test_notes(proof)]
+  ["", proved, format_code_proof(rounds), ..format_test_notes(proof)]
 }
 
 fn format_tests_clause(proof: TestProof) -> String {
@@ -1756,9 +1876,12 @@ fn format_fix_error(error: FixError) -> String {
     CodeChanged(modules:) ->
       "the fixes change the compiled code of " <> join(modules, ", ")
     InterfaceChanged -> "the fixes change the public interface"
-    TestsFailed(output:) ->
-      "the tests fail after the fixes. When they pass without the fixes, a fix changes what a test sees, such as the line of a function in a file that a test reads. Leave that file out of the rule with set_exclude. The output of gleam test:\n"
-      <> output
+    TestsFailed(made:, ..) ->
+      "the tests fail with these fixes:\n"
+      <> join(
+        append(map(made, format_one_made), format_tests_notes(error)),
+        "\n",
+      )
     FileFailed(path:) -> "the tool could not read or write " <> path
     FixKeptProblem(path:, rule:) ->
       "a fix of " <> rule <> " in " <> path <> " did not remove its problem"
