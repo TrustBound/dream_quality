@@ -13,14 +13,18 @@
 //// keeps its spelling.
 
 import dream_quality/internal/files/root_paths.{join_root}
-import gleam/dict.{type Dict, keys}
-import gleam/list.{append, fold, reverse}
-import gleam/result.{is_ok, map, try, unwrap}
-import gleam/string.{
-  drop_end, drop_start, ends_with, join, last, split, split_once, starts_with,
-  trim,
+import dream_quality/internal/system/failure.{
+  type Failure, get_toml_array, parse_toml,
 }
-import tom.{type Toml, get, get_string, parse}
+import gleam/dict.{type Dict}
+import gleam/list.{any, append, fold, reverse}
+import gleam/option
+import gleam/result.{is_ok, map, try}
+import gleam/string.{
+  drop_end, drop_start, ends_with, join, last, replace, split, split_once,
+  starts_with, trim,
+}
+import tom.{type Toml, as_table, get, get_string}
 
 /// Which file the lines come from.
 type Config {
@@ -35,6 +39,7 @@ type Pass {
     config: Config,
     root: String,
     document: Dict(String, Toml),
+    packages: List(Toml),
     section: String,
     lines: List(String),
   )
@@ -47,27 +52,57 @@ type PathValue {
 }
 
 /// gleam.toml with the path of each local dependency resolved from the
-/// absolute path `root` of the package.
-pub fn resolve_config_paths(text: String, root root: String) -> String {
+/// absolute path `root` of the package. A text that does not parse gives
+/// the failure, with the gleam.toml of the package.
+pub fn resolve_config_paths(
+  text: String,
+  root root: String,
+) -> Result(String, Failure) {
   resolve_lines(text, config: PackageConfig, root:)
 }
 
 /// manifest.toml with the path of each local requirement and of each local
-/// package resolved from the absolute path `root` of the package.
-pub fn resolve_manifest_paths(text: String, root root: String) -> String {
+/// package resolved from the absolute path `root` of the package. A text
+/// that does not parse, or whose `packages` is not a list, gives the
+/// failure, with the manifest.toml of the package.
+pub fn resolve_manifest_paths(
+  text: String,
+  root root: String,
+) -> Result(String, Failure) {
   resolve_lines(text, config: Manifest, root:)
 }
 
-/// A file that does not parse stays as it is: Gleam cannot build it
-/// either, and the run says so.
 fn resolve_lines(
   text: String,
   config config: Config,
   root root: String,
-) -> String {
-  parse(text)
-  |> map(resolve_parsed_lines(text, config:, root:, document: _))
-  |> unwrap(text)
+) -> Result(String, Failure) {
+  let path = join_root(root, get_file_name(config))
+  use document <- try(parse_toml(text, path:))
+  use packages <- try(load_packages(document, config:, path:))
+  Ok(resolve_parsed_lines(text, config:, root:, document:, packages:))
+}
+
+fn get_file_name(config: Config) -> String {
+  case config {
+    PackageConfig -> "gleam.toml"
+    Manifest -> "manifest.toml"
+  }
+}
+
+/// The packages of manifest.toml. gleam.toml has none. A manifest with no
+/// `packages` has no package.
+fn load_packages(
+  document: Dict(String, Toml),
+  config config: Config,
+  path path: String,
+) -> Result(List(Toml), Failure) {
+  case config {
+    PackageConfig -> Ok([])
+    Manifest ->
+      get_toml_array(document, key: ["packages"], path:)
+      |> map(option.unwrap(_, []))
+  }
 }
 
 fn resolve_parsed_lines(
@@ -75,8 +110,9 @@ fn resolve_parsed_lines(
   config config: Config,
   root root: String,
   document document: Dict(String, Toml),
+  packages packages: List(Toml),
 ) -> String {
-  let start = Pass(config:, root:, document:, section: "", lines: [])
+  let start = Pass(config:, root:, document:, packages:, section: "", lines: [])
   let done = fold(split(text, "\n"), start, resolve_line)
   join(reverse(done.lines), "\n")
 }
@@ -108,7 +144,7 @@ fn is_header(text: String) -> Bool {
 fn is_local_line(pass: Pass, line: String) -> Bool {
   case pass.config {
     PackageConfig -> is_local_config_line(pass, line)
-    Manifest -> is_local_manifest_line(pass.section, line)
+    Manifest -> is_local_manifest_line(pass, line)
   }
 }
 
@@ -117,7 +153,7 @@ fn is_local_line(pass: Pass, line: String) -> Bool {
 /// its own, as `[dependencies.money]`.
 fn is_local_config_line(pass: Pass, line: String) -> Bool {
   case get_dependency_table(pass.section) {
-    Ok(#(_section, "")) -> is_local_inline(line)
+    Ok(#(section, "")) -> is_local_key(pass.document, section:, line:)
     Ok(#(section, name)) -> is_local_table(pass.document, section:, name:)
     Error(Nil) -> False
   }
@@ -144,20 +180,33 @@ fn get_named_table(
   }
 }
 
-/// The line, parsed alone, is a dependency with a path and no Git
-/// repository.
-fn is_local_inline(line: String) -> Bool {
-  parse(line)
-  |> map(has_local_entry)
-  |> unwrap(False)
+/// The key of the line names a dependency of the table, in the parsed
+/// file, with a path and no Git repository. A line with no `=` holds no
+/// key. A dotted key, as `money.path`, names the dependency with its
+/// first part.
+fn is_local_key(
+  document: Dict(String, Toml),
+  section section: String,
+  line line: String,
+) -> Bool {
+  case split_once(line, "=") {
+    Ok(#(key, _value)) ->
+      is_local_dependency(document, [section, get_key_name(key)])
+    Error(Nil) -> False
+  }
 }
 
-/// One entry, as a line of a table holds.
-fn has_local_entry(document: Dict(String, Toml)) -> Bool {
-  case keys(document) {
-    [name] -> is_local_dependency(document, [name])
-    _ -> False
+/// The first part of a key, with no space and no quote around it.
+fn get_key_name(key: String) -> String {
+  let text = trim(key)
+  case split_once(text, ".") {
+    Ok(#(first, _rest)) -> drop_quotes(trim(first))
+    Error(Nil) -> drop_quotes(text)
   }
+}
+
+fn drop_quotes(name: String) -> String {
+  name |> replace("\"", "") |> replace("'", "")
 }
 
 fn is_local_table(
@@ -182,29 +231,38 @@ fn append_key(key: List(String), last: String) -> List(String) {
 }
 
 /// In manifest.toml, a line of `[requirements]` with a local path, or a
-/// line of `packages` with the source `local`. Gleam writes each one on a
-/// line of its own.
-fn is_local_manifest_line(section: String, line: String) -> Bool {
-  case section {
-    "requirements" -> is_local_inline(line)
-    _ -> is_local_package(line)
+/// line of `packages` that names a package with the source `local`. Gleam
+/// writes each one on a line of its own, with the name first.
+fn is_local_manifest_line(pass: Pass, line: String) -> Bool {
+  case pass.section {
+    "requirements" ->
+      is_local_key(pass.document, section: "requirements", line:)
+    _ -> is_local_package_line(pass.packages, line)
   }
 }
 
-/// A package of the list, parsed as the value of a key of its own.
-fn is_local_package(line: String) -> Bool {
-  let text = trim(line)
-  let value = case ends_with(text, ",") {
-    True -> drop_end(text, 1)
-    False -> text
+fn is_local_package_line(packages: List(Toml), line: String) -> Bool {
+  case get_package_name(line) {
+    Ok(name) -> any(packages, is_local_package(_, name))
+    Error(Nil) -> False
   }
-  parse("package = " <> value)
-  |> map(is_local_source)
-  |> unwrap(False)
 }
 
-fn is_local_source(document: Dict(String, Toml)) -> Bool {
-  get_string(document, ["package", "source"]) == Ok("local")
+/// The name in a line such as `{ name = "coin", ... }`.
+fn get_package_name(line: String) -> Result(String, Nil) {
+  use #(_before, rest) <- try(split_once(line, "name = \""))
+  use #(name, _after) <- try(split_once(rest, "\""))
+  Ok(name)
+}
+
+/// The package of the list has the name and the source `local`.
+fn is_local_package(package: Toml, name: String) -> Bool {
+  as_table(package) |> map(is_local_named(_, name)) == Ok(True)
+}
+
+fn is_local_named(table: Dict(String, Toml), name: String) -> Bool {
+  get_string(table, ["name"]) == Ok(name)
+  && get_string(table, ["source"]) == Ok("local")
 }
 
 /// The line with the value of its key `path` made absolute. The key can
@@ -231,10 +289,11 @@ fn find_path_value(
   }
 }
 
-/// The text before a key ends where a key can start.
+/// The text before a key ends where a key can start. A dot starts the
+/// last part of a dotted key, as `money.path`.
 fn is_key_start(head: String) -> Bool {
   case last(head) {
-    Ok(" ") | Ok("\t") | Ok("{") | Ok(",") | Error(Nil) -> True
+    Ok(" ") | Ok("\t") | Ok("{") | Ok(",") | Ok(".") | Error(Nil) -> True
     _ -> False
   }
 }

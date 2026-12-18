@@ -26,7 +26,9 @@ import fixtures/projects.{
 }
 import gleam/list.{map}
 import gleam/string.{contains, starts_with}
-import simplifile.{create_directory_all, read, set_permissions_octal}
+import simplifile.{
+  append, create_directory_all, read, set_permissions_octal, write,
+}
 
 pub fn tests() -> TestSuite {
   describe("fix", [
@@ -611,6 +613,58 @@ pub fn tests() -> TestSuite {
       |> contain_string("Fixed 1 problem in 1 file:")
       |> or_fail_with("Expected the fix in the package with a path dependency")
     }),
+    it("fixes a package with a path dependency under a dotted key", fn() {
+      // Arrange
+      let root =
+        create_linked_package(
+          name: "dotted-link",
+          shop_links: "[dependencies]\nmoney.path = \"../money\"\n",
+          money_links: "",
+          files: [
+            #(
+              "src/shop.gleam",
+              "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+            ),
+          ],
+        )
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix in the package with a path dependency")
+    }),
+    it("fixes a package with a path dependency under a quoted key", fn() {
+      // Arrange
+      let root =
+        create_linked_package(
+          name: "quoted-key-link",
+          shop_links: "[dependencies]\n\"money\" = { path = \"../money\" }\n",
+          money_links: "",
+          files: [
+            #(
+              "src/shop.gleam",
+              "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+            ),
+          ],
+        )
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with("Expected the fix in the package with a path dependency")
+    }),
     it("fixes a package with a path dependency written with many spaces", fn() {
       // Arrange
       let root =
@@ -865,6 +919,87 @@ pub fn tests() -> TestSuite {
         "Expected the manifest.toml of the package to stay the same",
       )
     }),
+    it("names the manifest.toml of the package when it does not parse", fn() {
+      // Arrange
+      let root =
+        create_linked_package(
+          name: "broken-manifest",
+          shop_links: "[dependencies]\nmoney = { path = \"../money\" }\n",
+          money_links: "[dependencies]\ncoin = { path = \"../coin\" }\n",
+          files: [
+            #(
+              "src/shop.gleam",
+              "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+            ),
+          ],
+        )
+      let assert Ok(Nil) = append(root <> "/manifest.toml", "[broken\n")
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      #(outcome.exit_code, outcome.output)
+      |> should
+      |> be_equal(#(
+        2,
+        "fix wrote nothing: could not parse "
+          <> get_current_directory()
+          <> "/"
+          <> root
+          <> "/manifest.toml: found \n where = must be",
+      ))
+      |> or_fail_with(
+        "Expected the manifest.toml of the package, not a build of the copy",
+      )
+    }),
+    it(
+      "names the manifest.toml of the package when its packages are not a list",
+      fn() {
+        // Arrange
+        let root =
+          create_linked_package(
+            name: "text-packages",
+            shop_links: "[dependencies]\nmoney = { path = \"../money\" }\n",
+            money_links: "[dependencies]\ncoin = { path = \"../coin\" }\n",
+            files: [
+              #(
+                "src/shop.gleam",
+                "import money\n\npub fn get_total() -> Int {\n  money.get_amount()\n}\n",
+              ),
+            ],
+          )
+        let assert Ok(Nil) =
+          write(
+            to: root <> "/manifest.toml",
+            contents: "packages = \"none\"
+
+[requirements]
+money = { path = \"../money\" }
+",
+          )
+        let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+        // Assert
+        #(outcome.exit_code, outcome.output)
+        |> should
+        |> be_equal(#(
+          2,
+          "fix wrote nothing: the value of packages in "
+            <> get_current_directory()
+            <> "/"
+            <> root
+            <> "/manifest.toml is String where Array must be",
+        ))
+        |> or_fail_with("Expected the packages that are not a list")
+      },
+    ),
     it("fixes a file while a rule that reads types is on", fn() {
       // Arrange
       let root =
