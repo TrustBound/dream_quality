@@ -42,9 +42,9 @@ pub fn tests() -> TestSuite {
           exit_code: 1,
           output: "Lint.NoNestedCase, 1 error\n"
             <> root
-            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
             <> root
-            <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+            <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
           errors: "",
         ))
         |> or_fail_with("Expected the problem to fail the run")
@@ -97,7 +97,10 @@ pub fn tests() -> TestSuite {
         // Assert
         #(
           outcome.exit_code,
-          contains(outcome.output, "does not have. The run compares"),
+          contains(
+            outcome.output,
+            "does not have. The run needs the Git repository of",
+          ),
           contains(outcome.output, "baseline record"),
         )
         |> should
@@ -608,9 +611,9 @@ pub fn tests() -> TestSuite {
               <> root
               <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper (fn get_price has 2 problems of this rule, and the baseline has 1)\n"
               <> root
-              <> "/src/shop.gleam:11:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper (fn get_price has 2 problems of this rule, and the baseline has 1)\n\nOff: Lint.NoPanic\n2 problems. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+              <> "/src/shop.gleam:11:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper (fn get_price has 2 problems of this rule, and the baseline has 1)\n\nOff: Lint.NoPanic\n2 problems. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
               <> root
-              <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+              <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
             errors: "",
           ))
           |> or_fail_with("Expected both problems with the counts")
@@ -918,9 +921,9 @@ pub fn tests() -> TestSuite {
             exit_code: 1,
             output: "Lint.NoNestedCase, 1 error\n"
               <> root
-              <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+              <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
               <> root
-              <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+              <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
             errors: "",
           ))
           |> or_fail_with("Expected the rename arguments")
@@ -960,9 +963,9 @@ pub fn tests() -> TestSuite {
             exit_code: 1,
             output: "Lint.NoNestedCase, 1 error\n"
               <> root
-              <> "/src/cart.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam\" \"<new path>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+              <> "/src/cart.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam\" \"<new path>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
               <> root
-              <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+              <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
             errors: "",
           ))
           |> or_fail_with("Expected the rename arguments of the file")
@@ -1427,9 +1430,9 @@ pub fn tests() -> TestSuite {
               <> root
               <> "/README.md:7:1: [Docs.FenceLanguage] this code fence names no language: write it after the opening fence, such as gleam, or text illustration for a drawing (this file has 2 problems of this rule, and the baseline has 1)\n\nLint.NoNestedCase, 1 error\n"
               <> root
-              <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\n3 problems. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+              <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\n3 problems. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
               <> root
-              <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+              <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
             errors: "",
           ))
           |> or_fail_with("Expected the counts of the file")
@@ -1473,9 +1476,9 @@ pub fn tests() -> TestSuite {
             <> root
             <> "/src/shop.gleam:5:1: [Exceptions.NoReason] this exception for Lint.NoNestedCase has no reason: write why after --, such as // nolint:Lint.NoNestedCase -- the reason (this module has 2 problems of this rule, and the baseline has 1)\n"
             <> root
-            <> "/src/shop.gleam:13:1: [Exceptions.NoReason] this exception for Lint.NoNestedCase has no reason: write why after --, such as // nolint:Lint.NoNestedCase -- the reason (this module has 2 problems of this rule, and the baseline has 1)\n\nOff: Lint.NoPanic\n2 problems. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+            <> "/src/shop.gleam:13:1: [Exceptions.NoReason] this exception for Lint.NoNestedCase has no reason: write why after --, such as // nolint:Lint.NoNestedCase -- the reason (this module has 2 problems of this rule, and the baseline has 1)\n\nOff: Lint.NoPanic\n2 problems. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
             <> root
-            <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+            <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
           errors: "",
         ))
         |> or_fail_with("Expected the counts of the module")
@@ -1522,9 +1525,9 @@ pub fn tests() -> TestSuite {
             <> root
             <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
             <> root
-            <> "/src/till.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/cart.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/cart.gleam\" \"<new path>\"\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n2 problems. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+            <> "/src/till.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/cart.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/cart.gleam\" \"<new path>\"\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n2 problems. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
             <> root
-            <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+            <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
           errors: "",
         ))
         |> or_fail_with("Expected the file and the function")

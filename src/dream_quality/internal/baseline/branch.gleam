@@ -8,6 +8,7 @@ import dream_quality/internal/system/failure.{
   load_text, parse_gleam, run_command,
 }
 import glance.{type Module}
+import gleam/int
 import gleam/list.{filter, filter_map, flatten, map, try_map, unique}
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map as map_result, map_error, try, unwrap}
@@ -77,12 +78,51 @@ pub fn find_repository(
   given given: GitFlags,
   who who: String,
 ) -> Result(Repository, String) {
+  load_repository(root, given:)
+  |> map_error(format_repository_error(_, who:))
+}
+
+/// Why Git gave no repository. The run never guesses from the text of Git
+/// which one it is: each case keeps what Git said.
+pub type RepositoryError {
+  /// The program `git` is not on the PATH: `env` ends with the exit code
+  /// 127 then.
+  GitNotStarted(output: String)
+  /// Git ran and gave no repository: the folder is outside any
+  /// repository, or Git refuses the repository there.
+  NoRepository(folder: String, exit_code: Int, output: String)
+}
+
+/// The repository of the package, or what Git said instead.
+pub fn load_repository(
+  root: String,
+  given given: GitFlags,
+) -> Result(Repository, RepositoryError) {
   case given.place {
-    None -> find_work_tree(root, who)
+    None -> find_work_tree(root)
     Some(#(git_folder, package_path)) ->
       load_git_folder(root, git_folder:, package_path:)
   }
   |> map_result(set_head(_, given))
+}
+
+/// The error in words, with the exit code and the text of Git.
+pub fn format_repository_error(
+  error: RepositoryError,
+  who who: String,
+) -> String {
+  case error {
+    GitNotStarted(output:) ->
+      who <> " needs Git, and git is not on the PATH: " <> trim(output)
+    NoRepository(folder:, exit_code:, output:) ->
+      who
+      <> " needs the Git repository of "
+      <> folder
+      <> ", and Git ended with the exit code "
+      <> int.to_string(exit_code)
+      <> ": "
+      <> trim(output)
+  }
 }
 
 /// Finds where the current branch began on `base_branch`, or on
@@ -243,39 +283,32 @@ pub fn load_package_file_presence(
   load_file_presence(join_root(root, path))
 }
 
-fn find_work_tree(root: String, who: String) -> Result(Repository, String) {
-  use folder <- try(
-    run_git(["rev-parse", "--show-toplevel"], root)
-    |> map_error(create_message(
-      _,
-      who
-        <> " compares with the base branch in Git, and "
-        <> root
-        <> " is not in a Git repository: ",
-    )),
-  )
-  use prefix <- try(
-    run_git(["rev-parse", "--show-prefix"], root)
-    |> map_error(create_message(_, who <> " cannot read the branch from Git: ")),
-  )
+fn find_work_tree(root: String) -> Result(Repository, RepositoryError) {
+  use folder <- try(ask_repository(["rev-parse", "--show-toplevel"], root))
+  use prefix <- try(ask_repository(["rev-parse", "--show-prefix"], root))
   Ok(Repository(git_folder: None, folder:, prefix:, head: "HEAD", branch: None))
+}
+
+fn ask_repository(
+  arguments: List(String),
+  folder: String,
+) -> Result(String, RepositoryError) {
+  case run_program("git", arguments:, folder:) {
+    #(0, output) -> Ok(trim(output))
+    #(127, output) -> Error(GitNotStarted(output:))
+    #(exit_code, output) -> Error(NoRepository(folder:, exit_code:, output:))
+  }
 }
 
 fn load_git_folder(
   root: String,
   git_folder git_folder: String,
   package_path package_path: String,
-) -> Result(Repository, String) {
-  use absolute <- try(
-    run_git(
-      ["--git-dir=" <> git_folder, "rev-parse", "--absolute-git-dir"],
-      ".",
-    )
-    |> map_error(create_message(
-      _,
-      "--git-dir=" <> git_folder <> " does not name a Git folder: ",
-    )),
-  )
+) -> Result(Repository, RepositoryError) {
+  use absolute <- try(ask_repository(
+    ["--git-dir=" <> git_folder, "rev-parse", "--absolute-git-dir"],
+    ".",
+  ))
   Ok(Repository(
     git_folder: Some(absolute),
     folder: root,
@@ -581,10 +614,6 @@ fn split_lines(output: String) -> List(String) {
 
 fn is_line(line: String) -> Bool {
   line != ""
-}
-
-fn run_git(arguments: List(String), folder: String) -> Result(String, String) {
-  run_text("git", arguments:, folder:)
 }
 
 /// The arguments of a Git command, after `--git-dir` when it is given.

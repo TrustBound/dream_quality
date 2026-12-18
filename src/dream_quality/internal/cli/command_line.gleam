@@ -29,9 +29,10 @@ import dream_quality/internal/baseline/baseline_update.{
   WriteWhenRecorded, apply_baseline,
 }
 import dream_quality/internal/baseline/branch.{
-  type BranchStart, type GitFlags, type Repository, GitFlags, OnBaseBranch,
-  StartedAt, copy_commit, delete_copy, find_branch_start, find_repository,
-  is_rules_change, no_git_flags,
+  type BranchStart, type GitFlags, type Repository, GitFlags, GitNotStarted,
+  NoRepository, OnBaseBranch, StartedAt, copy_commit, delete_copy,
+  find_branch_start, find_repository, is_rules_change, load_repository,
+  no_git_flags,
 }
 import dream_quality/internal/baseline/moves.{
   type OldFiles, CopiedCommit, LastCommit, NoOldFiles,
@@ -571,12 +572,13 @@ fn is_repository_output(request: Request) -> Bool {
   || list.contains(["sarif", "github"], reporter.get_name(request.reporter))
 }
 
-/// Out of a Git repository, the paths stay as they are, so the reason
-/// that Git gives does not change the folder.
+/// The folder of the run inside its repository. The paths need no Git:
+/// with no repository, whatever Git said, they stay as they are.
 fn get_start_folder() -> String {
-  find_repository(".", given: no_git_flags, who: "The run")
-  |> result.map(get_prefix)
-  |> unwrap("")
+  case load_repository(".", given: no_git_flags) {
+    Ok(repository) -> get_prefix(repository)
+    Error(GitNotStarted(..)) | Error(NoRepository(..)) -> ""
+  }
 }
 
 fn get_prefix(repository: Repository) -> String {
@@ -1794,9 +1796,12 @@ fn get_old_files(run: PackageRun, mode: BaselineMode) -> OldFiles {
 }
 
 fn get_last_commit(run: PackageRun) -> OldFiles {
-  find_repository(run.root, given: run.request.git, who: "the run")
-  |> result.map(LastCommit)
-  |> unwrap(NoOldFiles)
+  // Old files are an extra: with no repository, whatever Git said, the
+  // run checks every file as new.
+  case load_repository(run.root, given: run.request.git) {
+    Ok(repository) -> LastCommit(repository)
+    Error(GitNotStarted(..)) | Error(NoRepository(..)) -> NoOldFiles
+  }
 }
 
 /// Runs the rules on the files of the targets, and writes nothing.

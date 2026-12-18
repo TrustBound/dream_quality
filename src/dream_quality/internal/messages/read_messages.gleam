@@ -10,9 +10,9 @@ import dream_quality.{
   create_checked_comments, create_comments, create_message, no_comments,
 }
 import dream_quality/internal/baseline/branch.{
-  type BranchStart, type GitFlags, type Repository, OnBaseBranch, StartedAt,
-  find_branch_start, find_repository, normalize_line_ends, run_git_query,
-  run_in_repository,
+  type BranchStart, type GitFlags, type Repository, GitNotStarted, NoRepository,
+  OnBaseBranch, StartedAt, find_branch_start, find_repository, load_repository,
+  normalize_line_ends, run_git_query, run_in_repository,
 }
 import dream_quality/internal/messages/cleanup_flag.{has_no_cleanup_flag}
 import dream_quality/internal/messages/message_text.{
@@ -125,13 +125,7 @@ pub fn read_message_file(
   git git: GitFlags,
 ) -> Result(List(SourceMessage), String) {
   use text <- try(read(path) |> map_error(create_file_reason(_, path)))
-  // Out of a Git repository, the message has the settings of Git with no
-  // setting. A failure to read a setting of a repository stops the run.
-  use settings <- try(
-    find_repository(root, given: git, who: "message")
-    |> result.map(read_message_settings)
-    |> unwrap(Ok(default_settings)),
-  )
+  use settings <- try(load_message_settings(root, git))
   clean_message(
     text,
     cleanup: settings.cleanup,
@@ -682,6 +676,19 @@ fn create_file_reason(error: FileError, path: String) -> String {
 }
 
 /// Git sets `GIT_EDITOR` to `:` when it opens no editor.
+/// The settings of Git for the message. A message file needs no Git: with
+/// no repository, whatever Git said, it has the settings of Git with no
+/// setting. A failure to read a setting of a repository stops the run.
+fn load_message_settings(
+  root: String,
+  git: GitFlags,
+) -> Result(MessageSettings, String) {
+  case load_repository(root, given: git) {
+    Ok(repository) -> read_message_settings(repository)
+    Error(GitNotStarted(..)) | Error(NoRepository(..)) -> Ok(default_settings)
+  }
+}
+
 fn read_message_settings(
   repository: Repository,
 ) -> Result(MessageSettings, String) {

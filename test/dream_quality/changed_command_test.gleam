@@ -580,11 +580,34 @@ pub fn tests() -> TestSuite {
       // Assert
       #(
         outcome.exit_code,
-        contains(outcome.output, "is not in a Git repository"),
+        contains(outcome.output, "and Git ended with the exit code 128"),
       )
       |> should
       |> be_equal(#(2, True))
       |> or_fail_with("Expected exit code 2 and the reason")
+    }),
+    it("shows the words of Git when Git refuses the repository", fn() {
+      // Arrange
+      let root = create_files("ch-broken-head")
+      start_repository(root)
+      let assert Ok(Nil) = write(root <> "/.git/HEAD", "not a reference\n")
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      #(
+        outcome.exit_code,
+        contains(
+          outcome.output,
+          "needs the Git repository of "
+            <> root
+            <> ", and Git ended with the exit code 128: fatal:",
+        ),
+      )
+      |> should
+      |> be_equal(#(2, True))
+      |> or_fail_with("Expected exit code 2 and the words of Git")
     }),
     it("stops with exit code 2 when there is no base branch", fn() {
       // Arrange
