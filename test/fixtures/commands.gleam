@@ -136,6 +136,9 @@ pub type TestStandards {
   /// The standards of `ChecklistStandards`, with the checklist at each
   /// commit, and the rule of messages `Git.TitleForm`.
   CommitChecklistStandards(root: String)
+  /// The checklist of each commit, with `Lint.NoNestedCase` and no rule
+  /// that is off, so that a clean run says only "No problems.".
+  PlainCommitChecklistStandards(root: String)
   /// The standards of this repository.
   OurStandards
   /// These rules, with the root of the command.
@@ -400,6 +403,13 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     ChecklistElsewhereStandards(root:) ->
       get_checklist_standards(root)
       |> set_checklist_template("docs/github/pr.md")
+    PlainCommitChecklistStandards(root:) ->
+      create_standards()
+      |> add_rule(no_nested_case(max_depth: 1))
+      |> add_rule(comments_are_true())
+      |> add_rule(title_form())
+      |> set_checklist_moment(AtEachCommit)
+      |> set_root(root)
     CommitChecklistStandards(root:) ->
       get_baseline_standards(root)
       |> add_rule(comments_are_true())

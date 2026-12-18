@@ -6,7 +6,10 @@ import dream_quality/result.{FileCount, RuleNumbers, UnknownFiles, get_percent}
 import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/commands.{BaselineStandards, run_in_vm}
+import fixtures/commands.{
+  BaselineStandards, CommitChecklistStandards, LineOneTextRule, MessageStandards,
+  MissingFilesRule, NoNestedCase, RootedStandards, run_in_vm,
+}
 import fixtures/git_branches.{run_git, start_branch, start_repository}
 import fixtures/packages.{create_package_with}
 import gleam/option.{None, Some}
@@ -184,6 +187,127 @@ pub fn tests() -> TestSuite {
       ),
     ]),
     group("a branch", [
+      it(
+        "shows no change and no percentage for a rule with no file on both sides",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("nb-none-same", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+            ])
+          start_repository(root)
+          start_branch(root, "feature")
+          let assert Ok(Nil) =
+            write(
+              root <> "/src/fee.gleam",
+              "pub fn get_fee() -> Int {\n  1\n}\n",
+            )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check", "--numbers"],
+              standards: RootedStandards(
+                rules: [NoNestedCase(max_depth: 1), LineOneTextRule(paths: [])],
+                root:,
+              ),
+            )
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string("no change: 0 problems\n")
+          |> or_fail_with("Expected no change with no percentage")
+        },
+      ),
+      it("shows only the problems of a rule that counts no files", fn() {
+        // Arrange
+        let root =
+          create_package_with("nb-unknown-change", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+          ])
+        start_repository(root)
+        start_branch(root, "feature")
+        let assert Ok(Nil) = write(root <> "/NOTES.md", "Notes\n")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "--numbers"],
+            standards: RootedStandards(
+              rules: [
+                NoNestedCase(max_depth: 1),
+                MissingFilesRule(wanted: ["NOTES.md", "TODO.md"]),
+              ],
+              root:,
+            ),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("2 -> 1 problem\n")
+        |> or_fail_with("Expected only the problems")
+      }),
+      it("counts the messages of a rule of messages", fn() {
+        // Arrange
+        let root =
+          create_package_with("nb-messages", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+          ])
+        start_repository(root)
+        start_branch(root, "feature")
+        let assert Ok(Nil) =
+          write(root <> "/src/fee.gleam", "pub fn get_fee() -> Int {\n  1\n}\n")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["--numbers"],
+            standards: MessageStandards(root:),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(" messages have none")
+        |> or_fail_with("Expected the messages as the unit")
+      }),
+      it("gives no line to a rule that a person checks", fn() {
+        // Arrange
+        let root =
+          create_package_with("nb-reader", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+          ])
+        start_repository(root)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["--numbers"],
+            standards: CommitChecklistStandards(root:),
+          )
+
+        // Assert
+        contains(outcome.output, "Docs.CommentsAreTrue")
+        |> should
+        |> be_equal(False)
+        |> or_fail_with("Expected no line for the rule of a reader")
+      }),
       it("shows the change of a rule when the branch adds a problem", fn() {
         // Arrange
         let root =
