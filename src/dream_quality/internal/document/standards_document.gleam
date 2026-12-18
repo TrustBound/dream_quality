@@ -5,10 +5,10 @@
 
 import dream_quality.{
   type Example, type Rule, type SettingValue, Example, IntValue, TextsValue,
-  format_setting_value, get_description, get_examples, get_exclude, get_include,
-  get_link, get_name, get_reader_fix, get_reader_good, get_reader_steps,
-  get_setting_name, get_setting_values, get_severity, get_why,
-  is_ordered_setting, is_reader_check,
+  format_setting_value, get_description, get_examples, get_exclude, get_guidance,
+  get_include, get_link, get_name, get_part_guidances, get_reader_fix,
+  get_reader_good, get_reader_steps, get_setting_name, get_setting_values,
+  get_severity, get_why, is_ordered_setting, is_reader_check,
 }
 import dream_quality/severity.{Off, Warn}
 import gleam/int.{add, max, to_string}
@@ -185,12 +185,13 @@ fn format_group(group: Group) -> List(String) {
   ["## " <> group.name, ..map(group.rules, format_rule)]
 }
 
-/// A rule: its heading, its description, its why, its examples, how it
-/// runs, and its link.
+/// A rule: its heading, its description, its why, its guidance, its
+/// examples, how it runs, and its link.
 fn format_rule(rule: Rule) -> String {
   [
     ["### " <> get_name(rule), get_description(rule)],
     format_why(get_why(rule)),
+    format_guidance(rule),
     format_reader_check(rule),
     flat_map(get_examples(rule), format_example),
     [format_run(rule)],
@@ -205,6 +206,40 @@ fn format_why(why: Option(String)) -> List(String) {
     Some(text) -> ["**Why?** " <> text]
     None -> []
   }
+}
+
+/// The guidance of the team as its own paragraph, then one item for each
+/// part that has guidance. A part with no guidance has no item.
+fn format_guidance(rule: Rule) -> List(String) {
+  [
+    list_guidance(rule),
+    format_part_list(get_part_guidances(rule)),
+  ]
+  |> flatten
+}
+
+fn list_guidance(rule: Rule) -> List(String) {
+  case get_guidance(rule) {
+    Some(text) -> [text]
+    None -> []
+  }
+}
+
+fn format_part_list(parts: List(#(String, String))) -> List(String) {
+  case parts {
+    [] -> []
+    _ -> [join(map(parts, format_part_item(_, indent: "")), "\n")]
+  }
+}
+
+/// An item of the guidance of a part. The lines of the text after the
+/// first keep their breaks, indented within the item.
+fn format_part_item(part: #(String, String), indent indent: String) -> String {
+  indent <> "- `" <> part.0 <> "`: " <> indent_lines(part.1, indent <> "  ")
+}
+
+fn indent_lines(text: String, indent: String) -> String {
+  replace(text, "\n", "\n" <> indent)
 }
 
 fn format_link(link: Option(String)) -> List(String) {
@@ -381,7 +416,27 @@ fn format_rule_line(rule: Rule, end: List(String)) -> String {
     ]
     |> flatten
     |> join(" ")
-  join([line, ..map(long, format_long_setting)], "\n")
+  [
+    [line],
+    map(long, format_long_setting),
+    format_agent_guidance(rule),
+  ]
+  |> flatten
+  |> join("\n")
+}
+
+/// The guidance of the team below the line of its rule, as an item, then
+/// one item for each part that has guidance.
+fn format_agent_guidance(rule: Rule) -> List(String) {
+  [
+    map(list_guidance(rule), format_guidance_item),
+    map(get_part_guidances(rule), format_part_item(_, indent: "  ")),
+  ]
+  |> flatten
+}
+
+fn format_guidance_item(text: String) -> String {
+  "  - " <> indent_lines(text, "    ")
 }
 
 /// The text of a rule with a full stop at its end, when it ends with no
