@@ -2719,6 +2719,36 @@ git add two",
         |> or_fail_with("Expected: TWO.md in the commit")
       }),
       it(
+        "puts the file for agents of the package above its folder into the commit",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("pk20")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+add_package two
+sed -e 's/set_baseline, set_document,/set_agent_document, set_baseline, set_document,/' -e 's/set_document(\"STANDARDS.md\")/set_document(\"STANDARDS.md\") |> set_agent_document(\"..\\/AGENTS.md\")/' two/dev/our_standards.gleam > two.tmp && mv two.tmp two/dev/our_standards.gleam
+git add two",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "git commit -qm 'fix: the file for agents of two' > /dev/null 2>&1; echo \"in the commit: $(git ls-tree --name-only HEAD AGENTS.md two/AGENTS.md | tr '\\n' ' ')\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("in the commit: AGENTS.md \n")
+          |> or_fail_with(
+            "Expected the top-level AGENTS.md in the commit, and no two/AGENTS.md",
+          )
+        },
+      ),
+      it(
         "names no package in the report when the repository has one package",
         fn() {
           // Arrange
