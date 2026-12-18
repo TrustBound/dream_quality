@@ -2,7 +2,7 @@
 
 Three workflows bring the standards to GitHub. The first checks each pull request, and saves the result. The second shows that result on the pull request. The third saves the numbers of each rule after each merge to `main`, on the branch `standards-reports`.
 
-The workflows of this repository are the examples. Copy them to `.github/workflows` of your project, and keep the name of your module of standards in place of `our_standards`.
+The workflows of this repository are the examples. Copy them to `.github/workflows` of your project, and put the name of your module of standards in place of `our_standards`. `HEXPM_READ_API_KEY` is a read-only Hex key, so that the lookups of the dependencies do not reach the limit of Hex for requests with no key. Leave out that line when your project has no such key.
 
 ## Contents
 
@@ -222,7 +222,7 @@ jobs:
             if gleam build > /dev/null 2>&1; then
               gleam run -m our_standards -- numbers "$NUMBERS" --branch="$BRANCH"
             else
-              printf '{"report":1,"commit":"%s","rules":{}}\n' "$commit" >> "$NUMBERS/history.jsonl"
+              printf '{"report":1,"commit":"%s","date":"%s","rules":{}}\n' "$commit" "$(git log -1 --format=%cs "$commit")" >> "$NUMBERS/history.jsonl"
             fi
           done
 

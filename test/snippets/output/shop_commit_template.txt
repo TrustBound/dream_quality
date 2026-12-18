@@ -1,0 +1,10 @@
+Git.CommitSectionOrder, 1 error
+commit message:5:1: [Git.CommitSectionOrder] the heading "## What" comes before "## Why", and the list puts it after: move it
+
+Git.EmptyCommitSection, 1 error
+commit message:8:1: [Git.EmptyCommitSection] the section "## Why" has no text: write it
+
+Git.TextBeforeSections, 1 error
+commit message:3:1: [Git.TextBeforeSections] the body has text before the heading "## What": move it into a section
+
+3 problems.

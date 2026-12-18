@@ -1,6 +1,6 @@
 # Start from an empty folder
 
-This guide starts the standards of a new package in two ways. A blank start gives a file with no rule, and you add the rules that your team picks. A start from a rule package gives a file with all rules of the package that your team uses. In both, `init` writes `dev/our_standards.gleam` and a `STANDARDS.md`, and the file runs at once. Each full run writes the rules into `STANDARDS.md`, as [the configuration guide](configuration.md#the-files-of-the-standards) shows.
+This guide starts the standards of a new package in two ways. A blank start gives a file with no rule, and you add the rules that your team picks. A start from a rule package gives a file with all rules of the package that your team uses. In both, `init` writes `dev/our_standards.gleam`, a `STANDARDS.md` and an `AGENTS.md`, and the file runs at once. Each full run writes the rules into `STANDARDS.md`, as [the configuration guide](configuration.md#the-files-of-the-standards) shows.
 
 ## Contents
 
@@ -87,7 +87,7 @@ A rule package is a Gleam package that gives a list of rules. A team writes one 
 ### Add the rule package, then start from it <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/init_package.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
-gleam add --dev shop_standards
+gleam add --dev dream_quality shop_standards
 gleam run -m dream_quality -- init --package=shop_standards
 ```
 
@@ -231,7 +231,7 @@ You can give `--root` and `--package` together.
 ## What init does not do
 
 - It never changes a file. When `dev/our_standards.gleam` is there, it stops with exit code 2, and writes nothing.
-- It writes only `dev/our_standards.gleam`. It does not add a dependency. Add the packages with `gleam add` first.
+- It writes only `dev/our_standards.gleam`, `STANDARDS.md` and `AGENTS.md`. It does not add a dependency. Add the packages with `gleam add` first.
 - It picks no rule for you. A blank start has no rule, and a start from a rule package has the rules of that package.
 
 `gleam run -m our_standards -- init` does not run `init`: it stops and says to use `gleam run -m dream_quality -- init`.

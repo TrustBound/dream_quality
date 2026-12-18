@@ -12,14 +12,14 @@
 //// system, so this module turns typed errors into text.
 
 import dream_quality.{
-  type Edit, type Exception, type FileOutcome, type LintReport, type PackageFile,
-  type PackageOutcome, type Problem, type ProblemFix, type Rule,
-  type RulePackage, type RuleRun, type SourceMessage, AllFiles, CheckedFile,
-  CheckedText, Commit, Edit, Exception, FileOutcome, Fix, LintReport, ListedFile,
-  Problem, ProblemFix, UncheckedFile, get_exclude, get_include, get_input,
-  get_message_kinds, get_package_rules, get_severity, get_text_paths,
-  is_text_check, is_types_check, run_rules_on_messages, run_rules_on_package,
-  run_typed_rules_on_package, set_severity,
+  type Edit, type Exception, type FileOutcome, type LintReport, type MessageKind,
+  type PackageFile, type PackageOutcome, type Problem, type ProblemFix,
+  type Rule, type RulePackage, type RuleRun, type SourceMessage, AllFiles,
+  CheckedFile, CheckedText, Commit, Edit, Exception, FileOutcome, Fix,
+  LintReport, ListedFile, Problem, ProblemFix, UncheckedFile, get_exclude,
+  get_include, get_input, get_message_kinds, get_package_rules, get_severity,
+  get_text_paths, is_text_check, is_types_check, run_rules_on_messages,
+  run_rules_on_package, run_typed_rules_on_package, set_severity,
 }
 import dream_quality/internal/baseline/baseline_update.{
   type BaselineMode, CheckBranch, CheckOnBaseBranch, CheckStrict, CompareOnly,
@@ -84,13 +84,15 @@ import dream_quality/reporter.{
 }
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type RuleNumbers, type RuleResult,
-  type RunResult, type StartNumbers, Diagnostic, DocumentTypesNotCompared,
-  NoStartNumbers, NumbersAtStart, RuleResult, create_run_result, get_exit_code,
-  get_rule_facts, get_rule_numbers, set_document_states, set_exceptions,
-  set_exceptions_listed, set_fixes, set_gone_places, set_notes, set_numbered,
-  set_off_rules, set_old_problems, set_package_folder, set_quiet,
-  set_recorded_problems, set_rule_changes, set_rules_not_run, set_stale_lines,
-  set_start_numbers, set_strict, set_timed, set_warn_fails,
+  type RunResult, type StartNumbers, AllModules, Diagnostic,
+  DocumentTypesNotCompared, EachModule, Messages, NoStartNumbers, NumbersAtStart,
+  Reader, RuleResult, TextFiles as TextFileFacts, create_run_result,
+  get_exit_code, get_fact_input, get_fact_name, get_rule_facts, get_rule_numbers,
+  set_document_states, set_exceptions, set_exceptions_listed, set_fixes,
+  set_gone_places, set_notes, set_numbered, set_off_rules, set_old_problems,
+  set_package_folder, set_quiet, set_recorded_problems, set_rule_changes,
+  set_rules_not_run, set_stale_lines, set_start_numbers, set_strict, set_timed,
+  set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -236,6 +238,8 @@ type MessagesChecked {
     problems: List(Problem),
     diagnostics: List(Diagnostic),
     notes: List(String),
+    /// The messages that the run read.
+    messages: List(SourceMessage),
   )
 }
 
@@ -602,7 +606,11 @@ fn run_message(run: PackageRun, file: String) -> RunResult {
   create_result(
     request: run.request,
     standards: run.standards,
-    rules: [],
+    rules: count_message_rules(
+      [],
+      rules: run.rules,
+      messages: result.unwrap(read, []),
+    ),
     lint: LintRun(
       ..empty_lint,
       problems: check_written_message(run, result.unwrap(read, [])),
@@ -667,6 +675,7 @@ fn check_messages(run: PackageRun) -> MessagesChecked {
       ),
     diagnostics: list.map(read.reasons, create_message_diagnostic),
     notes: read.notes,
+    messages: read.messages,
   )
 }
 
@@ -708,6 +717,7 @@ fn prepare_run(
       get_reporter_problems(standards),
       output_problems,
       get_only_problems(parsed.only, rules),
+      get_fix_rule_problems(parsed, rules),
       get_record_problems(parsed, standards),
     ])
   #(
@@ -978,6 +988,45 @@ fn get_only_rule_problems(name: String, rules: List(Rule)) -> List(Diagnostic) {
     Error(Nil) -> [
       create_message_diagnostic(
         "--only names an " <> format_unknown_rule(name, rules),
+      ),
+    ]
+  }
+}
+
+/// Each rule of `fix --rule` must be a rule of the standards, with its
+/// name in the same capitals, and it must be on.
+fn get_fix_rule_problems(
+  parsed: Parsed,
+  rules: List(Rule),
+) -> List(Diagnostic) {
+  case parsed.fix {
+    True -> list.flat_map(parsed.rules, get_fix_rule_name_problems(_, rules))
+    False -> []
+  }
+}
+
+fn get_fix_rule_name_problems(
+  name: String,
+  rules: List(Rule),
+) -> List(Diagnostic) {
+  case find(rules, has_name(_, name)) {
+    Ok(rule) -> get_off_fix_rule_problems(rule)
+    Error(Nil) -> [
+      create_message_diagnostic(
+        "fix --rule names an " <> format_unknown_rule(name, rules),
+      ),
+    ]
+  }
+}
+
+fn get_off_fix_rule_problems(rule: Rule) -> List(Diagnostic) {
+  case is_on(rule) {
+    True -> []
+    False -> [
+      create_message_diagnostic(
+        "fix --rule names "
+        <> dream_quality.get_name(rule)
+        <> ", which is off in the standards: turn it on with set_severity to fix its problems",
       ),
     ]
   }
@@ -1479,7 +1528,11 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   create_result(
     request: run.request,
     standards: run.standards,
-    rules: found.rules,
+    rules: count_message_rules(
+      found.rules,
+      rules: run.rules,
+      messages: messages.messages,
+    ),
     lint: LintRun(
       ..found.lint,
       problems: append(baseline.failing, messages.problems),
@@ -2164,6 +2217,81 @@ fn get_package_report_path(file: PackageFile) -> String {
 
 fn get_package_read_path(file: PackageFile) -> String {
   file.read_path
+}
+
+/// The rules that ran, where each rule of messages that is on counts the
+/// messages of its kinds that the run read, in place of files. A rule of
+/// messages that the run did not list yet comes after the others, so the
+/// reports find its why and the guidance of the team. A rule of messages
+/// that read no message did not run, so it has no result and no numbers.
+fn count_message_rules(
+  ran: List(RuleResult),
+  rules rules: List(Rule),
+  messages messages: List(SourceMessage),
+) -> List(RuleResult) {
+  let counted = list.map(ran, recount_messages(_, messages))
+  let names = list.map(ran, get_ran_name)
+  rules
+  |> filter(is_on)
+  |> filter(is_message_rule)
+  |> filter(is_not_named(_, names))
+  |> list.map(create_message_rule_result(_, messages))
+  |> append(counted, _)
+  |> filter(has_read_something)
+}
+
+/// A rule of messages ran when it read a message.
+fn has_read_something(ran: RuleResult) -> Bool {
+  case get_fact_input(ran.facts) {
+    Messages(..) -> ran.files > 0
+    EachModule | AllModules | TextFileFacts(..) | Reader(..) -> True
+  }
+}
+
+fn recount_messages(
+  ran: RuleResult,
+  messages: List(SourceMessage),
+) -> RuleResult {
+  case get_fact_input(ran.facts) {
+    Messages(kinds:) ->
+      RuleResult(..ran, files: count_kind_messages(kinds, messages))
+    EachModule | AllModules | TextFileFacts(..) | Reader(..) -> ran
+  }
+}
+
+fn create_message_rule_result(
+  rule: Rule,
+  messages: List(SourceMessage),
+) -> RuleResult {
+  RuleResult(
+    facts: get_rule_facts(rule),
+    files: count_kind_messages(get_message_kinds(rule), messages),
+    microseconds: 0,
+  )
+}
+
+/// The count of messages of the kinds that a rule reads.
+fn count_kind_messages(
+  kinds: List(MessageKind),
+  messages: List(SourceMessage),
+) -> Int {
+  list.count(messages, is_message_of(_, kinds))
+}
+
+fn is_message_of(source: SourceMessage, kinds: List(MessageKind)) -> Bool {
+  list.contains(kinds, source.message.kind)
+}
+
+fn is_message_rule(rule: Rule) -> Bool {
+  get_message_kinds(rule) != []
+}
+
+fn is_not_named(rule: Rule, names: List(String)) -> Bool {
+  !list.contains(names, dream_quality.get_name(rule))
+}
+
+fn get_ran_name(ran: RuleResult) -> String {
+  get_fact_name(ran.facts)
 }
 
 /// The rule of a rule run, with its files and its time.

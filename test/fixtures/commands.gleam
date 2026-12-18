@@ -71,6 +71,9 @@ import snippets/one_rule
 import snippets/rules/baseline_standards.{get_baseline_standards}
 import snippets/rules/documented_standards.{get_documented_standards}
 import snippets/rules/git_rules.{get_message_standards}
+import snippets/rules/shop_commit_guidance.{get_shop_guidance_standards}
+import snippets/rules/shop_commit_template.{get_shop_template_standards}
+import snippets/rules/shop_commit_title.{get_shop_title_standards}
 
 /// What the command printed, and its exit code. `output` is stdout without
 /// the line break that the command adds after the report, and `errors` is
@@ -80,6 +83,16 @@ pub type Printed {
 }
 
 /// The standards of a test in the new BEAM.
+/// The steps of the guide of commit messages.
+pub type ShopCommitStep {
+  /// The form of the title.
+  TitleStep
+  /// The title and the template.
+  TemplateStep
+  /// The title and the template, with the guidance of the team.
+  GuidanceStep
+}
+
 pub type TestStandards {
   /// The standards of `create_standards`, with no rule that checks the
   /// code.
@@ -168,6 +181,9 @@ pub type TestStandards {
   /// The standards of the messages of a shop in the docs, with the root at
   /// `root`.
   GitRulesStandards(root: String)
+  /// The commit rules of the shop in the guide of commit messages, at one
+  /// of its steps.
+  ShopCommitStandards(step: ShopCommitStep, root: String)
   /// The standards of `ChecklistStandards`, with the template of the pull
   /// request in `docs/github/pr.md`.
   ChecklistElsewhereStandards(root: String)
@@ -502,6 +518,12 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       get_baseline_standards(root) |> add_rule(branch_name())
     ChecklistStandards(root:) -> get_checklist_standards(root)
     GitRulesStandards(root:) -> get_message_standards() |> set_root(root)
+    ShopCommitStandards(step: TitleStep, root:) ->
+      get_shop_title_standards() |> set_root(root)
+    ShopCommitStandards(step: TemplateStep, root:) ->
+      get_shop_template_standards() |> set_root(root)
+    ShopCommitStandards(step: GuidanceStep, root:) ->
+      get_shop_guidance_standards() |> set_root(root)
     ChecklistElsewhereStandards(root:) ->
       get_checklist_standards(root)
       |> set_checklist_template("docs/github/pr.md")

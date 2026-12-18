@@ -97,7 +97,7 @@ Nothing in a rule package is locked. A team that adds your package gets each rul
 - change a rule: `set_rule` takes the form of the team, such as a warning, other `include` and `exclude` patterns, or another limit.
 - turn a rule off: `set_rule` with `set_severity(Off)`.
 
-Each run shows what the team changed, on the `Changed:` line. [The start guide](getting-started.md#change-a-rule-of-the-package) shows the line.
+Each run shows what the team changed, on the `Changed:` line, and each rule that the team turned off, on the `Off:` line. [The start guide](getting-started.md#change-a-rule-of-the-package) shows both lines.
 
 Two rules cannot have the same name in one standards. When the team adds a rule with `add_rule` that has the name of a rule of your package, the run stops with exit code 2. So does a second package with a rule of the same name. Use `set_rule` to change a rule of a package.
 
@@ -283,12 +283,12 @@ Test each rule with the test kit of Dream Quality, as [the testing guide](testin
 
 ## Publish the package
 
-Publish the package to Hex with `gleam publish`. A team then adds it and starts its standards from it.
+Publish the package to Hex with `gleam publish`. A team then adds it and starts its standards from it. The team adds Dream Quality too, because the file of its standards imports it.
 
 ### Start from the package <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/init_package.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
-gleam add --dev shop_standards
+gleam add --dev dream_quality shop_standards
 gleam run -m dream_quality -- init --package=shop_standards
 ```
 

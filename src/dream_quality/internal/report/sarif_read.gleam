@@ -375,6 +375,8 @@ fn result_decoder(folder: String) -> Decoder(Problem) {
   use column <- subfield(["properties", "column"], int)
   use span <- subfield(["properties", "span"], span_decoder())
   success(Problem(
+    suggestion: None,
+    part: None,
     path: location.0,
     rule:,
     severity: get_level_severity(level),
@@ -500,6 +502,8 @@ fn problem_decoder() -> Decoder(Problem) {
   use message <- field("message", string)
   use code <- field("code", string)
   success(Problem(
+    suggestion: None,
+    part: None,
     path:,
     rule:,
     severity:,

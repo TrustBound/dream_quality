@@ -354,6 +354,8 @@ pub fn expect_cart_api_problems() -> List(ExpectedProblem) {
 }
 ```
 
+The first sample is for `Shop.NoFloatTotalResult` of [Write a rule that reads types](writing-rules.md#write-a-rule-that-reads-types). The second is for `Shop.PublicApiSize`, the example of the module [`dream_quality/types`](https://hexdocs.pm/dream_quality/dream_quality/types.html).
+
 Run it with `run_rule` and `validate_problems`, as the other tests do. The package of the sample:
 
 - **Has the name of the first folder under `src`**, `shop` here. A file `gleam.toml` in the sample gives the name, the `target` and the other settings instead. Write no dependencies in it.

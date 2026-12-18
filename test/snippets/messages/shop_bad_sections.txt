@@ -1,0 +1,8 @@
+fix(cart): keep the total
+
+The total was off.
+
+## What
+- round the total one time
+
+## Why
