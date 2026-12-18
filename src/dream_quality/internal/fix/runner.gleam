@@ -8,7 +8,7 @@ import dream_quality.{
   type Safety, Safe, Suggestion, Unsafe,
 }
 import dream_quality/internal/files/root_paths.{join_root}
-import dream_quality/internal/fix/edits.{apply_edits}
+import dream_quality/internal/fix/edits.{apply_edits, has_overlapping_edits}
 import dream_quality/internal/fix/halves.{
   type Search, Search, search_after_failure,
 }
@@ -81,7 +81,8 @@ type FixError {
   FixKeptProblem(path: String, rule: String)
   ProblemsRose(path: String, rule: String)
   CommentsChanged(path: String)
-  TooManyRounds
+  /// The rules whose fixes ran in the last two rounds.
+  TooManyRounds(rules: List(String))
   NoSuggestion(choice: Choice, suggestions: List(#(Choice, ProblemFix)))
   LinkedFile(path: String)
   NotInGit
@@ -116,6 +117,11 @@ type Rounds {
     held: List(Held),
     /// The text of each changed file as the tool copied it.
     originals: Dict(String, String),
+    /// Each fix that waited in the last round, with the fix that it
+    /// overlapped. The same pair in the next round holds the file.
+    waited: Set(#(String, String)),
+    /// The rules whose fixes ran, for the last two rounds.
+    recent: List(List(String)),
   )
 }
 
@@ -148,10 +154,30 @@ type Chosen {
 
 /// The fixes of a file after a round: written, or held because two edits
 /// overlap. `originals` holds each file that the edits name, with its text
-/// before the round.
+/// before the round. `waited` pairs each fix that overlapped a written fix
+/// with that fix: it waits for the next round, where its place is new.
 type Applied {
-  Written(chosen: Chosen, originals: List(#(String, String)))
-  Overlapping(chosen: Chosen, originals: List(#(String, String)))
+  Written(
+    chosen: Chosen,
+    originals: List(#(String, String)),
+    waited: List(#(String, String)),
+  )
+  Overlapping(
+    chosen: Chosen,
+    originals: List(#(String, String)),
+    waited: List(#(String, String)),
+  )
+}
+
+/// The fixes of one file in one round: those that it writes, those that
+/// wait because they overlap a written fix, and those whose own edits
+/// overlap.
+type Selected {
+  Selected(
+    taken: List(ProblemFix),
+    waited: List(#(String, String)),
+    broken: List(ProblemFix),
+  )
 }
 
 /// What every step of a run shares.
@@ -326,6 +352,8 @@ fn try_fixes(
       formatted: set.new(),
       held: [],
       originals: dict.new(),
+      waited: set.new(),
+      recent: [],
     ),
     1,
   ))
@@ -989,7 +1017,7 @@ fn choose_round(
   case candidates, round > most_rounds, run.flags.choose, round {
     [], _, _, _ -> Ok(rounds)
     _, _, Some(_), round if round > 1 -> Ok(rounds)
-    _, True, _, _ -> Error(TooManyRounds)
+    _, True, _, _ -> Error(TooManyRounds(rules: unique(flatten(rounds.recent))))
     _, False, _, _ -> run_next_round(run, rounds:, candidates:, round:)
   }
 }
@@ -1103,7 +1131,7 @@ fn run_round(
     |> dict.to_list
     |> map(choose_file_fixes)
     |> select_apart
-    |> try_map(apply_file_fixes(_, run)),
+    |> try_map(apply_file_fixes(_, run:, waited: rounds.waited)),
   )
   let #(written, overlapping) = partition(applied, is_written)
   let originals = flat_map(written, get_applied_originals)
@@ -1120,6 +1148,8 @@ fn run_round(
       changed: union(rounds.changed, from_list(paths)),
       held: append(rounds.held, map(overlapping, hold_overlapping)),
       originals: merge(dict.from_list(originals), rounds.originals),
+      waited: from_list(flat_map(written, get_applied_waited)),
+      recent: take([unique(map(chosen, get_chosen_rule)), ..rounds.recent], 2),
     ),
   )
 }
@@ -1162,13 +1192,24 @@ fn get_applied_chosen(applied: Applied) -> Chosen {
   applied.chosen
 }
 
+fn get_chosen_rule(chosen: Chosen) -> String {
+  chosen.rule
+}
+
+fn get_applied_waited(applied: Applied) -> List(#(String, String)) {
+  applied.waited
+}
+
 fn hold_overlapping(applied: Applied) -> Held {
   Held(path: applied.chosen.path, reason: EditsOverlap)
 }
 
-/// The fixes of the rule of the first problem of the file.
+/// The fixes of the rule of the first problem of the file, in the order
+/// that the rule gave them. `group` gives the fixes of a file in the
+/// reverse order, so this turns them back.
 fn choose_file_fixes(entry: #(String, List(ProblemFix))) -> Chosen {
-  let #(path, candidates) = entry
+  let path = entry.0
+  let candidates = reverse(entry.1)
   let rule =
     sort(candidates, compare_candidates)
     |> list.first
@@ -1194,19 +1235,73 @@ fn get_fix_edits(candidate: ProblemFix) -> List(Edit) {
 }
 
 /// Writes the edits of the fixes in the copy, each one to the file that it
-/// names. When two edits overlap in one of the files, it writes none.
-fn apply_file_fixes(chosen: Chosen, run: FixRun) -> Result(Applied, FixError) {
-  let edits = flat_map(chosen.fixes, get_fix_edits)
+/// names. A fix that overlaps a fix before it waits for the next round. The
+/// tool holds the file when a fix has edits that overlap each other, or
+/// when a fix waits again for the same fix as in the round before: then
+/// the two undo each other.
+fn apply_file_fixes(
+  chosen: Chosen,
+  run run: FixRun,
+  waited waited: Set(#(String, String)),
+) -> Result(Applied, FixError) {
+  let selected =
+    fold(
+      sort(chosen.fixes, compare_candidates),
+      Selected([], [], []),
+      select_fix,
+    )
+  let taken = reverse(selected.taken)
+  let edits = flat_map(taken, get_fix_edits)
   use originals <- try(
-    unique(map(edits, get_edit_path))
+    unique(map(flat_map(chosen.fixes, get_fix_edits), get_edit_path))
     |> try_map(read_copy_file(run, _)),
   )
-  case try_map(originals, apply_path_edits(_, edits)) {
-    Ok(fixed) ->
+  case selected.broken, any(selected.waited, set.contains(waited, _)) {
+    [], False -> {
+      use fixed <- try(
+        try_map(originals, apply_path_edits(_, edits))
+        |> result.replace_error(FileFailed(chosen.path)),
+      )
       try_each(fixed, write_copy_file(run, _))
-      |> result.replace(Written(chosen:, originals:))
-    Error(Nil) -> Ok(Overlapping(chosen:, originals:))
+      |> result.replace(Written(
+        chosen: Chosen(..chosen, fixes: taken),
+        originals:,
+        waited: selected.waited,
+      ))
+    }
+    _, _ -> Ok(Overlapping(chosen:, originals:, waited: []))
   }
+}
+
+/// Takes the fix when its edits overlap neither each other nor a fix taken
+/// before it.
+fn select_fix(selected: Selected, candidate: ProblemFix) -> Selected {
+  let edits = candidate.fix.edits
+  let blocker = find(selected.taken, overlaps(_, edits))
+  case has_overlapping_edits(edits), blocker {
+    True, _ -> Selected(..selected, broken: [candidate, ..selected.broken])
+    False, Ok(taken) ->
+      Selected(..selected, waited: [
+        #(get_fix_key(candidate), get_fix_key(taken)),
+        ..selected.waited
+      ])
+    False, Error(Nil) ->
+      Selected(..selected, taken: [candidate, ..selected.taken])
+  }
+}
+
+fn overlaps(taken: ProblemFix, edits: List(Edit)) -> Bool {
+  has_overlapping_edits(append(taken.fix.edits, edits))
+}
+
+/// A fix by its rule, its problem and its title, which stay the same from
+/// one round to the next while its place moves.
+fn get_fix_key(candidate: ProblemFix) -> String {
+  candidate.problem.rule
+  <> "\n"
+  <> candidate.problem.message
+  <> "\n"
+  <> candidate.fix.title
 }
 
 fn read_copy_file(
@@ -1670,8 +1765,11 @@ fn format_fix_error(error: FixError) -> String {
     ProblemsRose(path:, rule:) ->
       "after the fixes, " <> path <> " has more problems of " <> rule
     CommentsChanged(path:) -> "the fixes change the comments of " <> path
-    TooManyRounds ->
-      "after " <> to_string(most_rounds) <> " rounds, a run still finds a fix"
+    TooManyRounds(rules:) ->
+      "after "
+      <> to_string(most_rounds)
+      <> " rounds, a run still finds a fix. The last two rounds made fixes of "
+      <> join(rules, ", ")
     NoSuggestion(choice:, suggestions:) ->
       "no suggestion has the place "
       <> format_choice(choice)

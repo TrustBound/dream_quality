@@ -27,20 +27,21 @@
 //// lines that a team already allowed.
 
 import dream_quality.{
-  type Problem, type Rule, type SettingChange, type SettingValue, AllFiles,
-  EachFile, IntValue, OtherChange, TextsValue, ValueChange, get_description,
-  get_exclude, get_include, get_input, get_link, get_message_kinds, get_name,
-  get_setting_name, get_setting_values, get_severity, get_text_paths, get_why,
-  is_reader_check, is_text_check,
+  type Problem, type SettingChange, type SettingValue, IntValue, OtherChange,
+  TextsValue, ValueChange, get_setting_name,
 }
+
 import dream_quality/internal/report/lines.{is_stopped_unchecked}
 import dream_quality/internal/report/sarif_bag.{
   create_result_fields, create_rule_fields, create_run_fields,
 }
 import dream_quality/result.{
-  type Diagnostic, type Place, type RuleChange, type RuleResult, type RunResult,
-  get_diagnostics, get_off_rules, get_package_folder, get_problems,
-  get_rule_changes, get_rules, get_rules_not_run,
+  type Diagnostic, type Place, type RuleChange, type RuleInput, type RuleResult,
+  type RunResult, AllModules, EachModule, Messages, Reader, TextFiles,
+  get_diagnostics, get_fact_description, get_fact_exclude, get_fact_include,
+  get_fact_input, get_fact_link, get_fact_name, get_fact_settings,
+  get_fact_severity, get_fact_why, get_off_rules, get_package_folder,
+  get_problems, get_rule_changes, get_rules, get_rules_not_run,
 }
 import dream_quality/severity.{type Severity, Off, Warn}
 import gleam/bit_array.{from_string}
@@ -191,27 +192,27 @@ fn get_descriptors(run: RunResult) -> List(Descriptor) {
 }
 
 fn create_ran_descriptor(ran: RuleResult) -> Descriptor {
-  let rule = ran.rule
-  let name = get_name(rule)
+  let facts = ran.facts
+  let name = get_fact_name(facts)
   Descriptor(
     id: name,
     json: object(
       flatten([
         [
           #("id", json.string(name)),
-          #("shortDescription", create_text(get_description(rule))),
+          #("shortDescription", create_text(get_fact_description(facts))),
         ],
-        get_optional_text("fullDescription", get_why(rule)),
-        get_optional_uri(get_link(rule)),
+        get_optional_text("fullDescription", get_fact_why(facts)),
+        get_optional_uri(get_fact_link(facts)),
         [
           #(
             "defaultConfiguration",
             object([
               #("enabled", bool(True)),
-              #("level", json.string(get_level(get_severity(rule)))),
+              #("level", json.string(get_level(get_fact_severity(facts)))),
               #(
                 "parameters",
-                object(map(get_setting_values(rule), create_parameter)),
+                object(map(get_fact_settings(facts), create_parameter)),
               ),
             ]),
           ),
@@ -219,12 +220,12 @@ fn create_ran_descriptor(ran: RuleResult) -> Descriptor {
             "properties",
             object(
               flatten([
-                [#("input", json.string(get_input_name(rule)))],
-                get_text_path_properties(rule),
-                create_rule_fields(rule),
+                [#("input", json.string(get_input_name(get_fact_input(facts))))],
+                get_text_path_properties(get_fact_input(facts)),
+                create_rule_fields(facts),
                 [
-                  #("include", array(get_include(rule), json.string)),
-                  #("exclude", array(get_exclude(rule), json.string)),
+                  #("include", array(get_fact_include(facts), json.string)),
+                  #("exclude", array(get_fact_exclude(facts), json.string)),
                   #("files", json.int(ran.files)),
                   #("microseconds", json.int(ran.microseconds)),
                 ],
@@ -237,30 +238,27 @@ fn create_ran_descriptor(ran: RuleResult) -> Descriptor {
   )
 }
 
-/// The files that a rule of texts reads. A rule of modules has none.
-fn get_text_path_properties(rule: Rule) -> List(#(String, Json)) {
-  case get_text_paths(rule) {
-    [] -> []
-    paths -> [#("textPaths", array(paths, json.string))]
+/// The files that a rule of texts reads. A rule of modules has none, and
+/// a rule of each text file writes none.
+fn get_text_path_properties(input: RuleInput) -> List(#(String, Json)) {
+  case input {
+    TextFiles(paths: [_, ..] as paths) -> [
+      #("textPaths", array(paths, json.string)),
+    ]
+    _ -> []
   }
 }
 
 /// The input of the rule: "each_file", "all_files", "text_files" for a
 /// rule of texts, whose files are in "textPaths", or "messages" for a rule
 /// of messages, or "reader" for a rule that a reader checks.
-fn get_input_name(rule: Rule) -> String {
-  case is_reader_check(rule), get_message_kinds(rule) {
-    True, _ -> "reader"
-    False, [] -> get_file_input_name(rule)
-    False, _kinds -> "messages"
-  }
-}
-
-fn get_file_input_name(rule: Rule) -> String {
-  case is_text_check(rule), get_input(rule) {
-    True, _ -> "text_files"
-    False, EachFile -> "each_file"
-    False, AllFiles -> "all_files"
+fn get_input_name(input: RuleInput) -> String {
+  case input {
+    EachModule -> "each_file"
+    AllModules -> "all_files"
+    TextFiles(..) -> "text_files"
+    Messages(..) -> "messages"
+    Reader(..) -> "reader"
   }
 }
 

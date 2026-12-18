@@ -85,11 +85,11 @@ import dream_quality/result.{
   type Diagnostic, type DocumentState, type RuleNumbers, type RuleResult,
   type RunResult, type StartNumbers, Diagnostic, DocumentTypesNotCompared,
   NoStartNumbers, NumbersAtStart, RuleResult, create_run_result, get_exit_code,
-  get_rule_numbers, set_document_states, set_exceptions, set_exceptions_listed,
-  set_fixes, set_gone_places, set_notes, set_numbered, set_off_rules,
-  set_old_problems, set_package_folder, set_quiet, set_recorded_problems,
-  set_rule_changes, set_rules_not_run, set_stale_lines, set_start_numbers,
-  set_strict, set_timed, set_warn_fails,
+  get_rule_facts, get_rule_numbers, set_document_states, set_exceptions,
+  set_exceptions_listed, set_fixes, set_gone_places, set_notes, set_numbered,
+  set_off_rules, set_old_problems, set_package_folder, set_quiet,
+  set_recorded_problems, set_rule_changes, set_rules_not_run, set_stale_lines,
+  set_start_numbers, set_strict, set_timed, set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -2166,7 +2166,11 @@ fn create_rule_result(
 }
 
 fn add_rule_work(rule: Rule, work: RuleRun) -> RuleResult {
-  RuleResult(rule: rule, files: work.files, microseconds: work.microseconds)
+  RuleResult(
+    facts: get_rule_facts(rule),
+    files: work.files,
+    microseconds: work.microseconds,
+  )
 }
 
 /// Command line paths replace the paths of the standards, which are
