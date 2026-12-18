@@ -1147,6 +1147,35 @@ pub fn tests() -> TestSuite {
           "Expected: the file is a SARIF log of t, not of dream_quality",
         )
       }),
+      it("stops with exit code 2 for a log of the bags of version 3", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-version-three", [
+            #("src/clean.gleam", clean_source),
+          ])
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) =
+          write(
+            file,
+            "{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"dream_quality\",\"rules\":[]}},\"invocations\":[{\"toolExecutionNotifications\":[]}],\"properties\":{\"schemaVersion\":3}}]}",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", file],
+            standards: RootedStandards(
+              rules: [NoNestedCase(max_depth: 1)],
+              root:,
+            ),
+          )
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected exit code 2 for a log of an older version")
+      }),
       it("refuses a log with bags of another version", fn() {
         // Arrange
         let root =

@@ -352,5 +352,6 @@ Commit `c96870d`, 2026-12-16. A job writes this page after each merge.
 
 - **The right to write is for the whole repository, not for one branch.** Protect `main` from direct pushes, so that only the job of the numbers writes with it.
 - **A rule that protects `standards-reports` stops the job.** The job tries its push three times, and then says so. Let the job push to that branch.
+- **A pull request that upgrades dream_quality to new bags shows no result.** The check runs the version of the pull request, and the report job runs the version of `main`. When the two versions write different bags, `report` stops with exit code 2 and says both versions, and the report job fails. Merge the upgrade on the result of the check job. The next pull request shows its result again.
 - **Do not ask that a pull request has the newest `main`.** `check` compares with the commit where the branch began, so the work of others does not change the result.
 - **Link to the page with its full address** in the README of the project, such as `https://github.com/OWNER/REPOSITORY/blob/standards-reports/README.md`. HexDocs does not know a relative link.
