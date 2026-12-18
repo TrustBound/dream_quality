@@ -6,3 +6,9 @@
 # The BEAM's crash dump: a halted process that crashed leaves one behind,
 # and it belongs to neither the repo nor the run.
 erl_crash.dump
+# Files that hold secrets.
+**/.env
+**/.env.*
+**/*.key
+**/*.p12
+**/*.pem
