@@ -21,6 +21,7 @@ import fixtures/packages.{
 }
 import gleam/list.{take}
 import gleam/string.{contains, split, split_once, trim_end}
+import simplifile.{is_directory, is_file}
 
 pub fn tests() -> TestSuite {
   describe("init", [
@@ -87,6 +88,73 @@ pub fn tests() -> TestSuite {
         |> be_equal(#(1, True, True))
         |> or_fail_with(
           "Expected the problem of the file and both documents written",
+        )
+      },
+    ),
+    it(
+      "writes no baseline folder while a run finds a problem, and says so",
+      fn() {
+        // Arrange
+        let folder = create_init_folder("baseline-problem")
+        save_nested(
+          folder <> "/src/shop.gleam",
+          "pub fn get_total() -> Int {\n  1\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm_at(
+            folder:,
+            arguments: [],
+            standards: InitStandards(rules: [LineRule(line: 1)]),
+          )
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "standards_baseline was not written, because the run found a problem that it does not have.",
+          ),
+          is_directory(folder <> "/standards_baseline"),
+        )
+        |> should
+        |> be_equal(#(1, True, Ok(False)))
+        |> or_fail_with(
+          "Expected exit 1, the line of the baseline, and no folder",
+        )
+      },
+    ),
+    it(
+      "writes the baseline folder when the problems of the rule are recorded, and passes",
+      fn() {
+        // Arrange
+        let folder = create_init_folder("baseline-record")
+        save_nested(
+          folder <> "/src/shop.gleam",
+          "pub fn get_total() -> Int {\n  1\n}\n",
+        )
+        let standards = InitStandards(rules: [LineRule(line: 1)])
+        let _ =
+          run_in_vm_at(
+            folder:,
+            arguments: ["baseline", "record", "Test.Line"],
+            standards:,
+          )
+
+        // Act
+        let outcome = run_in_vm_at(folder:, arguments: [], standards:)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(outcome.output, "Baseline: 1 problem in 1 file"),
+          is_file(folder <> "/standards_baseline/src/shop.gleam.jsonl"),
+        )
+        |> should
+        |> be_equal(#(0, True, Ok(True)))
+        |> or_fail_with(
+          "Expected the recorded problem to pass, with its line in the folder",
         )
       },
     ),
@@ -200,7 +268,7 @@ pub fn tests() -> TestSuite {
       written
       |> should
       |> be_equal(
-        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{\n  create_standards, set_agent_document, set_document, set_root,\n}\n\npub fn main() -> Nil {\n  create_standards()\n  |> set_root(\"../test-init-root-other\")\n  |> set_document(\"STANDARDS.md\")\n  |> set_agent_document(\"AGENTS.md\")\n  |> run_command\n}\n",
+        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{\n  create_standards, set_agent_document, set_baseline, set_document, set_root,\n}\n\npub fn main() -> Nil {\n  create_standards()\n  |> set_root(\"../test-init-root-other\")\n  |> set_document(\"STANDARDS.md\")\n  |> set_baseline(\"standards_baseline\")\n  |> set_agent_document(\"AGENTS.md\")\n  |> run_command\n}\n",
       )
       |> or_fail_with("Expected set_root, and no set_exclude")
     }),
@@ -251,7 +319,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(#(
           0,
-          "Wrote dev/our_standards.gleam and STANDARDS.md.\nEach full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.\nAGENTS.md exists, so init did not change it. Each full run writes the rules for agents between these two lines in it, so add them if they are not there:\n<!-- dream_quality:agents:start shop -->\n<!-- dream_quality:agents:end shop -->\n\nNo rule is on yet. Next:\n1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html\n2. Add each one to the file with add_rule. The guide shows how: https://hexdocs.pm/dream_quality/choosing-rules.html\n3. Run the checks: gleam run -m our_standards\nUntil you add a rule, the run says that no rule is on, and stops with exit code 2.",
+          "Wrote dev/our_standards.gleam and STANDARDS.md.\nEach full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.\nAGENTS.md exists, so init did not change it. Each full run writes the rules for agents between these two lines in it, so add them if they are not there:\n<!-- dream_quality:agents:start shop -->\n<!-- dream_quality:agents:end shop -->\nA full run with no problem outside the baseline writes it into standards_baseline. Commit that folder with your code.\nTo accept the problems that a rule finds now, run: gleam run -m our_standards -- baseline record RULE\nFor no baseline, remove the line set_baseline.\n\nNo rule is on yet. Next:\n1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html\n2. Add each one to the file with add_rule. The guide shows how: https://hexdocs.pm/dream_quality/choosing-rules.html\n3. Run the checks: gleam run -m our_standards\nUntil you add a rule, the run says that no rule is on, and stops with exit code 2.",
           "# Ours\r\nÜ\n",
         ))
         |> or_fail_with("Expected the file as it was, and the two lines")
@@ -272,7 +340,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(
         Ok(#(
           "Wrote dev/our_standards.gleam.",
-          "STANDARDS.md exists, so init did not change it. Each full run writes the rules between the lines <!-- dream_quality:start --> and <!-- dream_quality:end --> in it, so add them if they are not there.\nAGENTS.md exists, so init did not change it. Each full run writes the rules for agents between these two lines in it, so add them if they are not there:\n<!-- dream_quality:agents:start shop -->\n<!-- dream_quality:agents:end shop -->\n\nNo rule is on yet. Next:\n1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html\n2. Add each one to the file with add_rule. The guide shows how: https://hexdocs.pm/dream_quality/choosing-rules.html\n3. Run the checks: gleam run -m our_standards\nUntil you add a rule, the run says that no rule is on, and stops with exit code 2.",
+          "STANDARDS.md exists, so init did not change it. Each full run writes the rules between the lines <!-- dream_quality:start --> and <!-- dream_quality:end --> in it, so add them if they are not there.\nAGENTS.md exists, so init did not change it. Each full run writes the rules for agents between these two lines in it, so add them if they are not there:\n<!-- dream_quality:agents:start shop -->\n<!-- dream_quality:agents:end shop -->\nA full run with no problem outside the baseline writes it into standards_baseline. Commit that folder with your code.\nTo accept the problems that a rule finds now, run: gleam run -m our_standards -- baseline record RULE\nFor no baseline, remove the line set_baseline.\n\nNo rule is on yet. Next:\n1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html\n2. Add each one to the file with add_rule. The guide shows how: https://hexdocs.pm/dream_quality/choosing-rules.html\n3. Run the checks: gleam run -m our_standards\nUntil you add a rule, the run says that no rule is on, and stops with exit code 2.",
         )),
       )
       |> or_fail_with("Expected only the module to be written")
@@ -305,7 +373,7 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(Printed(
         exit_code: 0,
-        output: "Wrote dev/our_standards.gleam and AGENTS.md.\nSTANDARDS.md exists, so init did not change it. Each full run writes the rules between the lines <!-- dream_quality:start --> and <!-- dream_quality:end --> in it, so add them if they are not there.\nEach full run writes the rules for agents into AGENTS.md, between its two markers. Your own text around them stays.\n\nNo rule is on yet. Next:\n1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html\n2. Add each one to the file with add_rule. The guide shows how: https://hexdocs.pm/dream_quality/choosing-rules.html\n3. Run the checks: gleam run -m our_standards\nUntil you add a rule, the run says that no rule is on, and stops with exit code 2.",
+        output: "Wrote dev/our_standards.gleam and AGENTS.md.\nSTANDARDS.md exists, so init did not change it. Each full run writes the rules between the lines <!-- dream_quality:start --> and <!-- dream_quality:end --> in it, so add them if they are not there.\nEach full run writes the rules for agents into AGENTS.md, between its two markers. Your own text around them stays.\nA full run with no problem outside the baseline writes it into standards_baseline. Commit that folder with your code.\nTo accept the problems that a rule finds now, run: gleam run -m our_standards -- baseline record RULE\nFor no baseline, remove the line set_baseline.\n\nNo rule is on yet. Next:\n1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html\n2. Add each one to the file with add_rule. The guide shows how: https://hexdocs.pm/dream_quality/choosing-rules.html\n3. Run the checks: gleam run -m our_standards\nUntil you add a rule, the run says that no rule is on, and stops with exit code 2.",
         errors: "",
       ))
       |> or_fail_with("Expected the lines to add")
@@ -874,9 +942,9 @@ pub fn tests() -> TestSuite {
       written
       |> should
       |> be_equal(
-        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{\n  create_standards, set_agent_document, set_document, set_root,\n}\n\npub fn main() -> Nil {\n  create_standards()\n  |> set_root(\n    \""
+        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{\n  create_standards, set_agent_document, set_baseline, set_document, set_root,\n}\n\npub fn main() -> Nil {\n  create_standards()\n  |> set_root(\n    \""
         <> root
-        <> "\",\n  )\n  |> set_document(\"STANDARDS.md\")\n  |> set_agent_document(\"AGENTS.md\")\n  |> run_command\n}\n",
+        <> "\",\n  )\n  |> set_document(\"STANDARDS.md\")\n  |> set_baseline(\"standards_baseline\")\n  |> set_agent_document(\"AGENTS.md\")\n  |> run_command\n}\n",
       )
       |> or_fail_with("Expected the root as given, on its own line")
     }),
@@ -927,8 +995,8 @@ pub fn tests() -> TestSuite {
         |> be_equal([
           "import dream_quality/command.{run_command}",
           "import dream_quality/standards.{",
-          "  add_package, create_standards, set_agent_document, set_document, set_exclude,",
-          "  set_root,",
+          "  add_package, create_standards, set_agent_document, set_baseline, set_document,",
+          "  set_exclude, set_root,",
           "}",
         ])
         |> or_fail_with("Expected set_root on a line of its own")
@@ -954,7 +1022,7 @@ pub fn tests() -> TestSuite {
       written
       |> should
       |> be_equal(
-        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{\n  add_package, create_standards, set_agent_document, set_document, set_root,\n}\nimport shop_standards.{create_shop_standards}\n\npub fn main() -> Nil {\n  create_standards()\n  |> add_package(create_shop_standards())\n  |> set_root(\"../test-init-both-root\")\n  |> set_document(\"STANDARDS.md\")\n  |> set_agent_document(\"AGENTS.md\")\n  |> run_command\n}\n",
+        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{\n  add_package, create_standards, set_agent_document, set_baseline, set_document,\n  set_root,\n}\nimport shop_standards.{create_shop_standards}\n\npub fn main() -> Nil {\n  create_standards()\n  |> add_package(create_shop_standards())\n  |> set_root(\"../test-init-both-root\")\n  |> set_document(\"STANDARDS.md\")\n  |> set_baseline(\"standards_baseline\")\n  |> set_agent_document(\"AGENTS.md\")\n  |> run_command\n}\n",
       )
       |> or_fail_with("Expected the root and the package")
     }),
@@ -1095,7 +1163,7 @@ pub fn tests() -> TestSuite {
       outcome.output
       |> should
       |> be_equal(
-        "Wrote dev/our_standards.gleam, STANDARDS.md and AGENTS.md.\nEach full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.\nEach full run writes the rules for agents into AGENTS.md, between its two markers. Your own text around them stays.\n\nAll rules of shop_standards are on. Next:\n1. Run the checks: gleam run -m our_standards\n2. Change a rule with set_rule, and give it your form of the rule.\n3. Turn a rule off with set_rule and set_severity(Off).\nEach run shows what you changed.",
+        "Wrote dev/our_standards.gleam, STANDARDS.md and AGENTS.md.\nEach full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.\nEach full run writes the rules for agents into AGENTS.md, between its two markers. Your own text around them stays.\nA full run with no problem outside the baseline writes it into standards_baseline. Commit that folder with your code.\nTo accept the problems that a rule finds now, run: gleam run -m our_standards -- baseline record RULE\nFor no baseline, remove the line set_baseline.\n\nAll rules of shop_standards are on. Next:\n1. Run the checks: gleam run -m our_standards\n2. Change a rule with set_rule, and give it your form of the rule.\n3. Turn a rule off with set_rule and set_severity(Off).\nEach run shows what you changed.",
       )
       |> or_fail_with("Expected the steps with no example")
     }),
