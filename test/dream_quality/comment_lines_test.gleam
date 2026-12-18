@@ -880,6 +880,8 @@ fn run_message(
 ) -> String {
   let root = create_package_with(name, [#("README.md", "# Shop\n")])
   start_repository(root)
+  // Git shows comment lines only in a message that an editor opens.
+  run_git(root, ["config", "core.editor", "vi"])
   each(config, run_git(root, _))
   save_nested(
     root <> "/msg.txt",

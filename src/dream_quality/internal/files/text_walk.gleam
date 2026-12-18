@@ -5,15 +5,16 @@
 //// the same files with Git and without it.
 
 import dream_quality/internal/files/skipped_folders.{
-  Skipped, get_place, is_skipped_folder, is_source_folder,
-  load_gleam_toml_presence, needs_root_check,
+  type Place, Skipped, is_skipped_folder, is_source_folder,
+  load_gleam_toml_presence, load_place, needs_root_check,
 }
 import gleam/list.{append, fold, length, map, sort, take}
-import gleam/result.{map as map_result, unwrap}
+import gleam/option.{type Option, None, Some}
+import gleam/result.{try}
 import gleam/string.{compare, split}
 import simplifile.{
-  type FileError, type FileType, Directory, File, Other, Symlink, file_info_type,
-  is_directory, is_file, link_info, read_directory,
+  type FileError, type FileType, Directory, Enoent, File, Symlink, file_info,
+  file_info_type, is_file, link_info, read_directory,
 }
 
 /// The files that a walk found, as paths relative to the root, and each
@@ -46,45 +47,57 @@ pub fn walk_package(root: String) -> Walked {
 /// those folders again. Any other path gives nothing here, because the
 /// walk of the package has its files.
 pub fn walk_named(root: String, path: String) -> Walked {
-  let segments = split(path, "/")
-  let full = root <> "/" <> path
-  case is_directory(full) |> unwrap(False) {
-    True -> walk_named_folder(root, path:, folders: segments)
-    False ->
-      walk_named_file(
-        root,
-        path:,
-        folders: take(segments, length(segments) - 1),
-      )
+  case load_named_entry(root, path) {
+    Ok(#(kind, place)) -> walk_named_entry(kind, place:, root:, path:)
+    Error(unread) -> Walked([], [unread])
   }
 }
 
-fn walk_named_folder(
+/// What the named path is, or `None` when it is not there, and the place
+/// of its folder. One look at the path comes first: when it can see the
+/// path, it can see each folder above it too.
+fn load_named_entry(
   root: String,
+  path: String,
+) -> Result(#(Option(FileType), Place), #(String, FileError)) {
+  let full = root <> "/" <> path
+  use kind <- try(load_named_kind(full))
+  let segments = split(path, "/")
+  let folders = case kind {
+    Some(Directory) -> segments
+    _ -> take(segments, length(segments) - 1)
+  }
+  use place <- try(load_place(root:, folders:))
+  Ok(#(kind, place))
+}
+
+fn load_named_kind(
+  full: String,
+) -> Result(Option(FileType), #(String, FileError)) {
+  case file_info(full) {
+    Ok(info) -> Ok(Some(file_info_type(info)))
+    Error(Enoent) -> Ok(None)
+    Error(cause) -> Error(#(full, cause))
+  }
+}
+
+/// A named folder or file in a folder that the walk skips gives its
+/// files. Any other path gives nothing here: the walk of the package has
+/// its files, or it is not there.
+fn walk_named_entry(
+  kind: Option(FileType),
+  place place: Place,
+  root root: String,
   path path: String,
-  folders folders: List(String),
 ) -> Walked {
-  case get_place(root:, folders:) {
-    Skipped(_) ->
+  case kind, place {
+    Some(Directory), Skipped(_) ->
       walk_folder(Folder(
         full: root <> "/" <> path,
         relative: path,
         in_source: False,
       ))
-    _ -> Walked([], [])
-  }
-}
-
-fn walk_named_file(
-  root: String,
-  path path: String,
-  folders folders: List(String),
-) -> Walked {
-  case
-    get_place(root:, folders:),
-    is_file(root <> "/" <> path) |> unwrap(False)
-  {
-    Skipped(_), True -> Walked([path], [])
+    Some(File), Skipped(_) -> Walked([path], [])
     _, _ -> Walked([], [])
   }
 }
@@ -137,15 +150,15 @@ fn walk_entry(
     )
   let entry =
     Entry(full:, path: join_relative(folder.relative, name), name:, in_source:)
-  link_info(full)
-  |> map_result(file_info_type)
-  |> unwrap(Other)
-  |> walk_kind(entry)
+  case link_info(full) {
+    Ok(info) -> walk_kind(file_info_type(info), entry)
+    Error(cause) -> Walked([], [#(full, cause)])
+  }
 }
 
 /// A folder is walked, a link is read, and a file is a path. An entry
-/// that is none of them, such as a FIFO, or that the walk cannot see any
-/// more, gives no path.
+/// that is none of them, such as a FIFO, gives no path. An entry that the
+/// walk cannot see any more is unread, with its cause.
 fn walk_kind(kind: FileType, entry: Entry) -> Walked {
   case kind {
     Directory -> walk_child_folder(entry)
@@ -170,9 +183,10 @@ fn walk_child_folder(entry: Entry) -> Walked {
 /// A link to a file counts as the file. A link to a folder, or a link to
 /// nothing, gives no file.
 fn walk_link(entry: Entry) -> Walked {
-  case is_file(entry.full) |> unwrap(False) {
-    True -> Walked([entry.path], [])
-    False -> Walked([], [])
+  case is_file(entry.full) {
+    Ok(True) -> Walked([entry.path], [])
+    Ok(False) -> Walked([], [])
+    Error(cause) -> Walked([], [#(entry.full, cause)])
   }
 }
 

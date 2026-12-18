@@ -39,8 +39,8 @@ import dream_quality/standards.{
   set_shown_problems,
 }
 import dream_test/vm.{
-  type VmError, type VmOutcome, arguments, directory, environment, format_error,
-  new, run, timeout_ms,
+  type VmConfig, type VmError, type VmOutcome, arguments, directory, environment,
+  format_error, new, run, timeout_ms,
 }
 import fixtures/fix_rules.{
   both_one_to_two, both_overlap, edit_path, first_one_to_two, missing_file,
@@ -67,7 +67,7 @@ import fixtures/text_fix_rules.{text_one_to_two}
 import fixtures/text_rules.{line_one_text_rule, missing_file_rule}
 import gleam/list.{fold, map}
 import gleam/option.{type Option, None, Some}
-import gleam/string.{drop_end, ends_with}
+import gleam/string.{drop_end, ends_with, join}
 import our_standards.{create_dream_quality_standards}
 import shop_standards.{
   create_shop_standards, no_error_discard as shop_no_error_discard,
@@ -95,6 +95,9 @@ import snippets/rules/title_rules.{get_title_standards}
 /// What the command printed, and its exit code. `output` is stdout without
 /// the line break that the command adds after the report, and `errors` is
 /// stderr.
+/// A watch that prints what still runs after `milliseconds`.
+type Watch
+
 pub type Printed {
   Printed(exit_code: Int, output: String, errors: String)
 }
@@ -395,7 +398,7 @@ pub fn run_in_vm(
   new()
   |> arguments(command_arguments)
   |> timeout_ms(180_000)
-  |> run(main: run_test_command, input: standards)
+  |> run_watched(standards:, arguments: command_arguments)
   |> create_printed
 }
 
@@ -410,7 +413,7 @@ pub fn run_in_vm_with(
   |> arguments(command_arguments)
   |> environment(variables)
   |> timeout_ms(180_000)
-  |> run(main: run_test_command, input: standards)
+  |> run_watched(standards:, arguments: command_arguments)
   |> create_printed
 }
 
@@ -425,7 +428,7 @@ pub fn run_in_vm_at(
   |> arguments(command_arguments)
   |> directory(folder)
   |> timeout_ms(180_000)
-  |> run(main: run_test_command, input: standards)
+  |> run_watched(standards:, arguments: command_arguments)
   |> create_printed
 }
 
@@ -442,7 +445,7 @@ pub fn run_in_vm_at_with(
   |> directory(folder)
   |> environment(variables)
   |> timeout_ms(180_000)
-  |> run(main: run_test_command, input: standards)
+  |> run_watched(standards:, arguments: command_arguments)
   |> create_printed
 }
 
@@ -911,3 +914,25 @@ fn get_standard_commit_standards(root: String) -> Standards {
 fn feature_title() -> Rule {
   commit_title(create_title_form(types: ["feat", "fix"], scope: NeedsScope))
 }
+
+/// Runs the command with `standards` in the new BEAM of `config`. When it
+/// still runs after 45 seconds, past the slowest test, a watch prints the
+/// processes of this test run and the copy folders of `fix`, so a stall
+/// names what it waits on. The watch changes no outcome.
+fn run_watched(
+  config: VmConfig,
+  standards standards: TestStandards,
+  arguments command_arguments: List(String),
+) -> Result(VmOutcome, VmError) {
+  let watch =
+    start_watch(45_000, "the command " <> join(command_arguments, " "))
+  let outcome = run(config, main: run_test_command, input: standards)
+  stop_watch(watch)
+  outcome
+}
+
+@external(erlang, "stall_watch_ffi", "start_watch")
+fn start_watch(milliseconds: Int, label: String) -> Watch
+
+@external(erlang, "stall_watch_ffi", "stop_watch")
+fn stop_watch(watch: Watch) -> Nil

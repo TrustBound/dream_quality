@@ -20,7 +20,9 @@ import dream_quality/internal/cli/type_run.{format_types_error}
 import dream_quality/internal/exceptions/exception_rules.{names}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files.{is_skipped}
-import dream_quality/internal/fix/edits.{apply_edits}
+import dream_quality/internal/fix/edits.{
+  type EditFailure, OverlappingEdits, apply_edits,
+}
 import dream_quality/internal/report/lines.{format_diagnostic, join_lines}
 import dream_quality/internal/syntax/byte.{get_utf8_byte_count}
 import dream_quality/internal/types/sample_package.{
@@ -94,6 +96,9 @@ pub type SampleError {
   /// Two edits of the fixes in the file overlap, so no order of them is
   /// certain.
   EditsOverlap(path: String)
+  /// An edit of the fixes in the file has a span that is not in the text
+  /// of the file.
+  EditOutsideText(path: String)
 }
 
 /// A problem that a test expects: the code where it starts, and its
@@ -310,8 +315,9 @@ pub fn get_fixes(run: SampleRun) -> List(ProblemFix) {
 /// share an edit, such as the names that they add to one import.
 ///
 /// Returns an error with the cause `NoSuchFile` when the sample has no file
-/// at the path, and with the cause `EditsOverlap` when two edits in the
-/// file overlap.
+/// at the path, with the cause `EditsOverlap` when two edits in the file
+/// overlap, and with the cause `EditOutsideText` when an edit has a span
+/// that is not in the text of the file.
 ///
 /// ### Test the fix of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_fixes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -344,7 +350,7 @@ pub fn get_fixed_source(
   |> flat_map(get_fix_edits)
   |> filter(is_edit_of(_, path))
   |> apply_edits(file.source, _)
-  |> replace_error(EditsOverlap(path))
+  |> map_error(create_edit_error(_, path))
 }
 
 /// Gives the problems of a run on a sample.
@@ -640,6 +646,13 @@ pub fn format_problems(problems: List(Problem)) -> String {
   }
 }
 
+fn create_edit_error(failure: EditFailure, path: String) -> SampleError {
+  case failure {
+    OverlappingEdits -> EditsOverlap(path)
+    edits.EditOutsideText -> EditOutsideText(path)
+  }
+}
+
 fn has_sample_path(file: SampleFile, path: String) -> Bool {
   file.path == path
 }
@@ -705,6 +718,10 @@ fn format_sample_error(error: SampleError) -> String {
       "the sample has no file at "
       <> path
       <> ": give the path of one of its files"
+    EditOutsideText(path:) ->
+      "a fix changes a place that is not in the text of "
+      <> path
+      <> ": make each edit of the fix name a place in the text"
     EditsOverlap(path:) ->
       "two fixes change the same place in "
       <> path

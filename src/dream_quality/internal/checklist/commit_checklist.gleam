@@ -4,7 +4,8 @@
 
 import dream_quality.{type Rule, type SourceMessage}
 import dream_quality/internal/baseline/branch.{
-  type GitFlags, type Repository, find_repository, run_in_repository,
+  type GitFlags, type Repository, find_repository, run_git_query,
+  run_in_repository,
 }
 import dream_quality/internal/checklist/checklist_place.{is_asked_at_each_commit}
 import dream_quality/internal/checklist/checklist_text.{
@@ -13,9 +14,9 @@ import dream_quality/internal/checklist/checklist_text.{
 import dream_quality/internal/files/rule_files.{is_skipped}
 import dream_quality/internal/messages/read_messages.{read_message_file}
 import dream_quality/standards.{type Standards, get_rules}
-import gleam/list.{any, filter, filter_map, first, flat_map}
+import gleam/list.{any, filter, filter_map, flat_map}
 import gleam/option.{type Option, None, Some}
-import gleam/result.{map, map_error, try, unwrap, values}
+import gleam/result.{map, map_error, try}
 import gleam/string.{drop_start, length, split, starts_with, trim_end}
 
 /// The line that says that the author did the checks.
@@ -85,7 +86,8 @@ fn read_staged_paths(
   repository: Repository,
   tree: Option(String),
 ) -> Result(List(String), String) {
-  run_in_repository(repository, get_diff_arguments(repository, tree))
+  use arguments <- try(get_diff_arguments(repository, tree))
+  run_in_repository(repository, arguments)
   |> map(split(_, "\n"))
   |> map(filter_map(_, drop_prefix(_, repository.prefix)))
   |> map_error(add_staged_reason)
@@ -96,28 +98,26 @@ fn read_staged_paths(
 fn get_diff_arguments(
   repository: Repository,
   tree: Option(String),
-) -> List(String) {
+) -> Result(List(String), String) {
   case tree {
-    None -> ["diff", "--cached", "--name-only", "--no-renames"]
-    Some(tree) -> [
-      "diff-tree",
-      "-r",
-      "--name-only",
-      "--no-renames",
-      get_head_tree(repository),
-      tree,
-    ]
+    None -> Ok(["diff", "--cached", "--name-only", "--no-renames"])
+    Some(tree) -> {
+      use head <- try(get_head_tree(repository))
+      Ok(["diff-tree", "-r", "--name-only", "--no-renames", head, tree])
+    }
   }
 }
 
-fn get_head_tree(repository: Repository) -> String {
-  [
-    run_in_repository(repository, ["rev-parse", "-q", "--verify", "HEAD^{tree}"]),
-    run_in_repository(repository, ["hash-object", "-t", "tree", "/dev/null"]),
-  ]
-  |> values
-  |> first
-  |> unwrap("")
+/// The tree of `HEAD`, or the empty tree before the first commit.
+fn get_head_tree(repository: Repository) -> Result(String, String) {
+  use head <- try(
+    run_git_query(repository, ["rev-parse", "-q", "--verify", "HEAD^{tree}"]),
+  )
+  case head {
+    Some(tree) -> Ok(tree)
+    None ->
+      run_in_repository(repository, ["hash-object", "-t", "tree", "/dev/null"])
+  }
 }
 
 fn drop_prefix(path: String, prefix: String) -> Result(String, Nil) {

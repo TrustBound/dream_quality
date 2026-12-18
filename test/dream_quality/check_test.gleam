@@ -6,11 +6,12 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   BaselineStandards, BranchStandards, DocumentedStandards, InitStandards,
-  LineRule, Printed, run_in_vm, run_in_vm_at, run_in_vm_with,
+  LineRule, Printed, TypedBaselineStandards, run_in_vm, run_in_vm_at,
+  run_in_vm_with,
 }
 import fixtures/git_branches.{
-  add_saving_hook, add_worktree, commit_all, read_saved_variables, run_git,
-  start_branch,
+  add_saving_hook, add_worktree, commit_all, read_commit, read_saved_variables,
+  run_git, start_branch,
 }
 import fixtures/init_folders.{
   get_command_arguments, read_output, read_text, save_nested,
@@ -21,8 +22,10 @@ import fixtures/projects.{
   create_package_with, start_empty_repository, start_repository,
 }
 import fixtures/stand_in_git.{load_git_questions, save_git_stand_in}
-import gleam/string.{contains}
-import simplifile.{delete, is_file}
+import gleam/string.{contains, drop_start, slice}
+import simplifile.{
+  create_directory_all, create_symlink, delete, is_file, set_permissions_octal,
+}
 import snippets/doc/check_states.{create_checked_run, describe_check}
 
 pub fn tests() -> TestSuite {
@@ -278,6 +281,37 @@ pub fn tests() -> TestSuite {
           errors: "",
         ))
         |> or_fail_with("Expected the problem of get_fee to fail")
+      }),
+      it("names the cause when check in a branch cannot read rules.jsonl", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-branch-rules-folder", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        let rules = root <> "/standards_baseline/rules.jsonl"
+        let assert Ok(Nil) = simplifile.delete(rules)
+        let assert Ok(Nil) = create_directory_all(rules)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            root
+              <> "/standards_baseline/rules.jsonl: the run cannot read or write the baseline here: Is a directory\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause, not rules that count as changed")
       }),
       it(
         "fails for a problem that came back, also when an old line would cover it",
@@ -1191,6 +1225,410 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the problem of develop to be told")
       }),
       it(
+        "names the words of Git when Git cannot look for the base branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-base-log", [
+              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check"],
+              standards: BranchStandards(root:, base_branch: "main@{99}"),
+            )
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(
+              outcome.output,
+              "check cannot ask Git for main@{99}: git rev-parse --verify --quiet main@{99}^{commit} in /",
+            )
+              && contains(
+              outcome.output,
+              "/"
+                <> root
+                <> " ended with the exit code 128, and printed nothing\n",
+            ),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with(
+            "Expected the words of Git, not a base that is not there",
+          )
+        },
+      ),
+      it(
+        "names the cause when it cannot read the merge that is not committed",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-merge-head-folder", [
+              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          let assert Ok(Nil) = create_directory_all(root <> "/.git/MERGE_HEAD")
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(
+              outcome.output,
+              "/" <> root <> "/.git/MERGE_HEAD: Is a directory\n",
+            ),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with("Expected the cause")
+        },
+      ),
+      it("names the cause when it cannot read a file that sets the rules", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-manifest-locked", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("manifest.toml", "packages = []\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        let manifest = root <> "/manifest.toml"
+        let assert Ok(Nil) = set_permissions_octal(manifest, 0o000)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+        let assert Ok(Nil) = set_permissions_octal(manifest, 0o644)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "could not read " <> root <> "/manifest.toml: Permission denied\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause")
+      }),
+      it("stops a full run in a branch when dev is a file", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-file-run", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("dev", "a file\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "could not read " <> root <> "/dev: Not a directory\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause, not a baseline that is up to date")
+      }),
+      it(
+        "names both causes when no run on the start of the branch can read it",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck_start_loop_typed", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: TypedBaselineStandards(root:),
+            )
+          let _ =
+            run_in_vm(arguments: [], standards: TypedBaselineStandards(root:))
+          let assert Ok(Nil) =
+            create_symlink("loop.gleam", root <> "/src/loop.gleam")
+          start_repository(root)
+          start_branch(root, "feature")
+          run_git(root, ["rm", "--quiet", "src/loop.gleam"])
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check"],
+              standards: TypedBaselineStandards(root:),
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 2,
+            output: "the same rules stop on the commit where the branch began: could not read: Too many levels of symbolic links. The other rules did not run on that commit either: could not read: Too many levels of symbolic links\n\nBaseline: 1 problem in 1 file\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the cause of both runs on the start")
+        },
+      ),
+      it("goes on and says why when the rules at the start do not parse", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-token", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("dev/rules.gleam", "pub fn 1() {}\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/dev/rules.gleam",
+          "//// The rules.\n\npub const rules = 1\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "\nThe rules at the commit where the branch began do not parse, so the run counts the rules of the branch as changed: could not parse ",
+          ),
+          contains(
+            outcome.output,
+            "/dev/rules.gleam: unexpected token \"pub\" at byte 0\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(1, True, True))
+        |> or_fail_with(
+          "Expected the run to go on and name the words of the parser",
+        )
+      }),
+      it("goes on when the rules at the start end too soon", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-short", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("dev/rules.gleam", "pub fn main("),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/dev/rules.gleam",
+          "//// The rules.\n\npub const rules = 1\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "\nThe rules at the commit where the branch began do not parse, so the run counts the rules of the branch as changed: could not parse ",
+          ),
+          contains(outcome.output, "/dev/rules.gleam: unexpected end of file\n"),
+        )
+        |> should
+        |> be_equal(#(1, True, True))
+        |> or_fail_with(
+          "Expected the run to go on and name the words of the parser",
+        )
+      }),
+      it("goes on in a full run when the rules at the start do not parse", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-full", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("dev/rules.gleam", "pub fn main("),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/dev/rules.gleam",
+          "//// The rules.\n\npub const rules = 1\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "\nThe rules at the commit where the branch began do not parse, so the run counts the rules of the branch as changed: could not parse ",
+          ),
+          contains(outcome.output, "/dev/rules.gleam: unexpected end of file\n"),
+        )
+        |> should
+        |> be_equal(#(0, True, True))
+        |> or_fail_with(
+          "Expected the run to go on and name the words of the parser",
+        )
+      }),
+      it("names the cause when it cannot read the rules at the start", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-loop", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+          ])
+        let assert Ok(Nil) = create_directory_all(root <> "/dev")
+        let assert Ok(Nil) =
+          create_symlink("rules.gleam", root <> "/dev/rules.gleam")
+        start_repository(root)
+        start_branch(root, "feature")
+        let assert Ok(Nil) = simplifile.delete(root <> "/dev/rules.gleam")
+        save_nested(
+          root <> "/dev/rules.gleam",
+          "//// The rules.\n\npub const rules = 1\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(outcome.output, "/dev: Too many levels of symbolic links\n"),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause, not a change of the rules")
+      }),
+      it(
+        "stops when the rules of the branch and of its start do not parse",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-dev-end", [
+              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+              #("dev/rules.gleam", "pub fn main("),
+            ])
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(root <> "/dev/rules.gleam", "pub fn main(")
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(
+              outcome.output,
+              root
+                <> "/dev/rules.gleam:1:13: could not parse: unexpected end of file\n",
+            ),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with("Expected the words of the parser for the branch")
+        },
+      ),
+      it("stops when the rules of the branch do not parse", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-branch", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("dev/rules.gleam", "//// The rules.\n\npub const rules = 1\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(root <> "/dev/rules.gleam", "pub fn 1() {}\n")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            root
+              <> "/dev/rules.gleam:1:1: could not parse: unexpected token \"pub\"\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the words of the parser for the branch")
+      }),
+      it("names the cause when dev is a file and not a folder", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-file", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("dev", "a file\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "could not read " <> root <> "/dev: Not a directory\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause, not a package with no rules")
+      }),
+      it(
         "compares with the branch of --base in a repository with no main",
         fn() {
           // Arrange
@@ -2009,7 +2447,7 @@ pub fn tests() -> TestSuite {
         // Assert
         outcome.output
         |> should
-        |> contain_string("is not in a Git repository: ")
+        |> contain_string(", and Git ended with the exit code 128: ")
         |> or_fail_with("Expected the message about Git")
       }),
       it(
@@ -2711,6 +3149,232 @@ pub fn tests() -> TestSuite {
         |> be_equal(Ok(False))
         |> or_fail_with("Expected no small file of src/shop.gleam")
       }),
+      it("follows no move of a file that the last commit does not have", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-not-committed", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        run_git(root, ["rm", "--cached", "--quiet", "src/shop.gleam"])
+        run_git(root, ["commit", "--quiet", "--message", "Leave out the shop"])
+        let _ = delete(root <> "/src/shop.gleam")
+        save_nested(
+          root <> "/src/cart.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Lint.NoNestedCase, 1 error\n"
+            <> root
+            <> "/src/cart.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam\" \"<new path>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the problem in cart.gleam to fail")
+      }),
+      it("follows no move of a place that the old file does not have", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-no-old-place", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+          ])
+        start_repository(root)
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        let _ = delete(root <> "/src/shop.gleam")
+        save_nested(
+          root <> "/src/cart.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Lint.NoNestedCase, 1 error\n"
+            <> root
+            <> "/src/cart.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam\" \"<new path>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have.",
+          errors: "",
+        ))
+        |> or_fail_with(
+          "Expected no move of a place the old file does not have",
+        )
+      }),
+      it(
+        "names the cause when it cannot read the old file at the start of the branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("mv-start-folder", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          let _ = delete(root <> "/src/shop.gleam")
+          save_nested(root <> "/src/shop.gleam/note.txt", "A note.\n")
+          start_repository(root)
+          start_branch(root, "feature")
+          let _ = delete(root <> "/src/shop.gleam")
+          save_nested(
+            root <> "/src/cart.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(outcome.output, "/src/shop.gleam: Is a directory\n"),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with("Expected the cause, not a file that was not there")
+        },
+      ),
+      it(
+        "follows no move of a file that the start of the branch does not have",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("mv-start-absent", [
+              #("src/start.gleam", "//// The start.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = delete(root <> "/src/shop.gleam")
+          save_nested(
+            root <> "/src/cart.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 1,
+            output: "Lint.NoNestedCase, 1 error\n"
+              <> root
+              <> "/src/cart.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/shop.gleam: the baseline has 1 line of Lint.NoNestedCase in fn get_price with no problem. This branch made it old: a full run removes it.\nsrc/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam\" \"<new path>\"\n1 problem. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with(
+            "Expected no move of a file that the start does not have",
+          )
+        },
+      ),
+      it("names the cause when it cannot read the old file of a move", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-old-locked", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        let blob = read_commit(root, "HEAD:src/shop.gleam")
+        let object =
+          root
+          <> "/.git/objects/"
+          <> slice(blob, 0, 2)
+          <> "/"
+          <> drop_start(blob, 2)
+        let _ = delete(root <> "/src/shop.gleam")
+        save_nested(
+          root <> "/src/cart.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+        let assert Ok(Nil) = set_permissions_octal(object, 0o000)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        let assert Ok(Nil) = set_permissions_octal(object, 0o444)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "ended with the exit code 128: error: unable to open loose object "
+              <> blob
+              <> ": Permission denied",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause, not lines that are dropped")
+      }),
       it("does not move lines to a place that has lines", fn() {
         // Arrange
         let root =
@@ -2822,9 +3486,9 @@ pub fn tests() -> TestSuite {
           exit_code: 1,
           output: "Lint.NoNestedCase, 1 error\n"
             <> root
-            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
             <> root
-            <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+            <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
           errors: "",
         ))
         |> or_fail_with("Expected the new name to fail")

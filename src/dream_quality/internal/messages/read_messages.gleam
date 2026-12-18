@@ -10,25 +10,26 @@ import dream_quality.{
   create_checked_comments, create_comments, create_message, no_comments,
 }
 import dream_quality/internal/baseline/branch.{
-  type BranchStart, type GitFlags, type Repository, OnBaseBranch, StartedAt,
-  find_branch_start, find_repository, normalize_line_ends, run_in_repository,
+  type BranchStart, type GitFlags, type Repository, GitNotStarted, NoRepository,
+  OnBaseBranch, StartedAt, find_branch_start, find_repository, load_repository,
+  normalize_line_ends, run_git_query, run_in_repository,
 }
 import dream_quality/internal/messages/cleanup_flag.{has_no_cleanup_flag}
 import dream_quality/internal/messages/message_text.{
   type Cleanup, Default, clean_message, get_cleanup, get_comment_lines,
 }
+import dream_quality/internal/system/failure.{ReadFailed, format_failure}
 import gleam/dynamic/decode.{
   type Decoder, field, optional, optional_field, success,
 }
 import gleam/json.{parse}
 import gleam/list.{
-  any, append, contains, drop, filter_map, find, first, flatten, length, map,
-  reverse,
+  any, append, contains, drop, filter_map, find, flatten, length, map, reverse,
 }
-import gleam/option.{type Option, None, Some, from_result}
-import gleam/result.{is_ok, map_error, replace_error, try, unwrap, values}
+import gleam/option.{type Option, None, Some, then, values}
+import gleam/result.{map_error, replace_error, try, unwrap}
 import gleam/string.{join, slice, split, starts_with, trim_end}
-import simplifile.{type FileError, describe_error, read}
+import simplifile.{type FileError, Enoent, describe_error, read}
 
 /// What the command line says about the messages.
 pub type MessageFlags {
@@ -124,10 +125,7 @@ pub fn read_message_file(
   git git: GitFlags,
 ) -> Result(List(SourceMessage), String) {
   use text <- try(read(path) |> map_error(create_file_reason(_, path)))
-  let settings =
-    find_repository(root, given: git, who: "message")
-    |> result.map(read_message_settings)
-    |> unwrap(default_settings)
+  use settings <- try(load_message_settings(root, git))
   clean_message(
     text,
     cleanup: settings.cleanup,
@@ -429,7 +427,7 @@ fn check_whole_history(
   repository: Repository,
   commits: List(LoggedCommit),
 ) -> Result(Nil, String) {
-  let cut = read_shallow_commits(repository)
+  use cut <- try(read_shallow_commits(repository))
   case find(commits, is_cut(_, cut)) {
     Ok(commit) ->
       Error(
@@ -441,17 +439,29 @@ fn check_whole_history(
   }
 }
 
-fn read_shallow_commits(repository: Repository) -> List(String) {
-  run_in_repository(repository, [
-    "rev-parse", "--path-format=absolute", "--git-path", "shallow",
-  ])
-  |> try(read_text)
-  |> unwrap("")
-  |> split("\n")
+/// The commits where a shallow clone is cut. A clone with all of its
+/// history has no `shallow` file.
+fn read_shallow_commits(
+  repository: Repository,
+) -> Result(List(String), String) {
+  use path <- try(git_path(repository, "shallow"))
+  use text <- try(read_text_if_there(path))
+  Ok(split(option.unwrap(text, ""), "\n"))
 }
 
-fn read_text(path: String) -> Result(String, String) {
-  read(path) |> map_error(describe_error)
+fn git_path(repository: Repository, name: String) -> Result(String, String) {
+  run_in_repository(repository, [
+    "rev-parse", "--path-format=absolute", "--git-path", name,
+  ])
+}
+
+/// The text of a file of Git, or `None` when it is not there.
+fn read_text_if_there(path: String) -> Result(Option(String), String) {
+  case read(path) {
+    Ok(text) -> Ok(Some(text))
+    Error(Enoent) -> Ok(None)
+    Error(error) -> Error(format_failure(ReadFailed(path, error)))
+  }
 }
 
 fn is_cut(commit: LoggedCommit, cut: List(String)) -> Bool {
@@ -489,10 +499,19 @@ fn read_branch_kind(
 ) -> #(Result(List(SourceMessage), String), List(String)) {
   case contains(kinds, BranchName) {
     True ->
-      repository
-      |> read_branch_name
-      |> place_branch(base_branch:, check:)
+      place_read_branch(read_branch_name(repository), base_branch:, check:)
     False -> #(Ok([]), [])
+  }
+}
+
+fn place_read_branch(
+  read: Result(Option(String), String),
+  base_branch base_branch: String,
+  check check: Bool,
+) -> #(Result(List(SourceMessage), String), List(String)) {
+  case read {
+    Ok(name) -> place_branch(name, base_branch:, check:)
+    Error(reason) -> #(Error(reason), [])
   }
 }
 
@@ -516,44 +535,50 @@ const no_branch_note =
 
 /// The name of `--branch`, else the branch that Git checked out, else the
 /// branch of a rebase that stopped. `None` when there is none.
-fn read_branch_name(repository: Repository) -> Option(String) {
+fn read_branch_name(repository: Repository) -> Result(Option(String), String) {
   case repository.branch {
-    Some(name) -> Some(name)
+    Some(name) -> Ok(Some(name))
     None -> read_checked_out_branch(repository)
   }
 }
 
-fn read_checked_out_branch(repository: Repository) -> Option(String) {
-  [
-    run_in_repository(repository, ["symbolic-ref", "--quiet", "--short", "HEAD"]),
-    read_rebase_branch(repository, "rebase-merge"),
-    read_rebase_branch(repository, "rebase-apply"),
-  ]
-  |> values
-  |> first
-  |> from_result
+/// `symbolic-ref --quiet` ends with the exit code 1 when Git checked out
+/// no branch.
+fn read_checked_out_branch(
+  repository: Repository,
+) -> Result(Option(String), String) {
+  use branch <- try(
+    run_git_query(repository, ["symbolic-ref", "--quiet", "--short", "HEAD"]),
+  )
+  use merge <- try(read_rebase_branch(repository, "rebase-merge"))
+  use apply <- try(read_rebase_branch(repository, "rebase-apply"))
+  Ok(first_some([branch, merge, apply]))
+}
+
+fn first_some(found: List(Option(String))) -> Option(String) {
+  case values(found) {
+    [name, ..] -> Some(name)
+    [] -> None
+  }
 }
 
 /// During a rebase, Git keeps the name of the branch in
 /// `rebase-merge/head-name` or `rebase-apply/head-name`.
+/// No rebase has no such file, and a rebase of a commit that is no
+/// branch has no `refs/heads/` there.
 fn read_rebase_branch(
   repository: Repository,
   folder: String,
-) -> Result(String, String) {
-  run_in_repository(repository, [
-    "rev-parse",
-    "--path-format=absolute",
-    "--git-path",
-    folder <> "/head-name",
-  ])
-  |> try(read_text)
-  |> try(drop_heads)
+) -> Result(Option(String), String) {
+  use path <- try(git_path(repository, folder <> "/head-name"))
+  use text <- try(read_text_if_there(path))
+  Ok(then(text, drop_heads))
 }
 
-fn drop_heads(reference: String) -> Result(String, String) {
+fn drop_heads(reference: String) -> Option(String) {
   case trim_end(reference) {
-    "refs/heads/" <> name -> Ok(name)
-    _ -> Error("")
+    "refs/heads/" <> name -> Some(name)
+    _ -> None
   }
 }
 
@@ -651,22 +676,55 @@ fn create_file_reason(error: FileError, path: String) -> String {
 }
 
 /// Git sets `GIT_EDITOR` to `:` when it opens no editor.
-fn read_message_settings(repository: Repository) -> MessageSettings {
-  let comment_setting = read_setting(repository, "core.commentChar")
-  MessageSettings(
-    cleanup: get_cleanup(read_setting(repository, "commit.cleanup")),
-    edited: run_in_repository(repository, ["var", "GIT_EDITOR"]) != Ok(":"),
-    comment: get_comment_sign(comment_setting),
-    picked_comment: comment_setting == "auto",
-    parents: count_parents(repository),
-    author: run_in_repository(repository, ["var", "GIT_AUTHOR_IDENT"])
-      |> result.map(drop_time)
-      |> unwrap(""),
-  )
+/// The settings of Git for the message. A message file needs no Git: with
+/// no repository, whatever Git said, it has the settings of Git with no
+/// setting. A failure to read a setting of a repository stops the run.
+fn load_message_settings(
+  root: String,
+  git: GitFlags,
+) -> Result(MessageSettings, String) {
+  case load_repository(root, given: git) {
+    Ok(repository) -> read_message_settings(repository)
+    Error(GitNotStarted(..)) | Error(NoRepository(..)) -> Ok(default_settings)
+  }
 }
 
-fn read_setting(repository: Repository, name: String) -> String {
-  run_in_repository(repository, ["config", "--get", name]) |> unwrap("")
+fn read_message_settings(
+  repository: Repository,
+) -> Result(MessageSettings, String) {
+  use comment_setting <- try(read_setting(repository, "core.commentChar"))
+  use cleanup <- try(read_setting(repository, "commit.cleanup"))
+  use editor <- try(run_git_query(repository, ["var", "GIT_EDITOR"]))
+  use parents <- try(count_parents(repository))
+  use author <- try(run_in_repository(repository, ["var", "GIT_AUTHOR_IDENT"]))
+  Ok(MessageSettings(
+    cleanup: get_cleanup(cleanup),
+    edited: is_edited(editor),
+    comment: get_comment_sign(comment_setting),
+    picked_comment: comment_setting == "auto",
+    parents:,
+    author: drop_time(author),
+  ))
+}
+
+/// Git sets `GIT_EDITOR` to `:` when it opens no editor. With no editor
+/// at all, `git var` ends with the exit code 1: Git then commits only a
+/// message that it is given, and does not edit it.
+fn is_edited(editor: Option(String)) -> Bool {
+  case editor {
+    Some(":") | None -> False
+    Some(_) -> True
+  }
+}
+
+/// A setting that is not set is an empty text: each reader of a setting
+/// gives the default of Git for it.
+fn read_setting(
+  repository: Repository,
+  name: String,
+) -> Result(String, String) {
+  run_git_query(repository, ["config", "--get", name])
+  |> result.map(option.unwrap(_, ""))
 }
 
 /// With `auto`, Git picks a sign that no line of the message starts with,
@@ -680,16 +738,13 @@ fn get_comment_sign(setting: String) -> String {
 }
 
 /// A merge that is not committed yet has `MERGE_HEAD`.
-fn count_parents(repository: Repository) -> Int {
-  case
-    is_ok(
-      run_in_repository(repository, [
-        "rev-parse", "--quiet", "--verify", "MERGE_HEAD",
-      ]),
-    )
-  {
-    True -> 2
-    False -> 1
+fn count_parents(repository: Repository) -> Result(Int, String) {
+  use merge <- try(
+    run_git_query(repository, ["rev-parse", "--quiet", "--verify", "MERGE_HEAD"]),
+  )
+  case merge {
+    Some(_head) -> Ok(2)
+    None -> Ok(1)
   }
 }
 

@@ -9,21 +9,32 @@
 //// `hook remove` deletes only the files that are exactly as `hook install`
 //// writes them, and the private folders of the package.
 
+import dream_quality/internal/baseline/branch.{load_package_file_presence}
+import dream_quality/internal/system/failure.{format_failure}
 import gleam/bit_array.{from_string, to_string as bits_to_string}
 import gleam/int.{to_base16}
-import gleam/list.{all, any, append, filter_map, find, flatten, map, try_each}
-import gleam/option.{type Option, None, Some, from_result}
-import gleam/result.{map_error, replace_error, try, unwrap}
+import gleam/list.{
+  all, any, append, find, flat_map, flatten, map, try_each, try_map,
+}
+import gleam/option.{type Option, None, Some}
+import gleam/result.{map_error, try}
 import gleam/string.{
   contains, drop_end, drop_start, ends_with, join, length, pad_start, replace,
   split, starts_with, to_graphemes,
 }
 import simplifile.{
   type FileError, Enoent, create_directory_all, delete, describe_error,
-  is_directory, is_file, read, read_directory, set_permissions_octal, write,
+  is_directory, read, read_directory, set_permissions_octal, write,
 }
 
 /// What a command of the hooks prints, and its exit code.
+/// One line of `hook remove`: a step that it did, or one that it could
+/// not do.
+type Removal {
+  Removed(line: String)
+  RemoveFailed(line: String)
+}
+
 pub type HookAnswer {
   /// The exit code is 0 when the command did its work, and 2 when it wrote
   /// nothing because of a wrong argument or no Git repository.
@@ -117,7 +128,11 @@ fn is_lower(letter: String) -> Bool {
 
 fn check_module_file(root: String, module: String) -> Result(Nil, String) {
   let files = ["dev/" <> module <> ".gleam", "src/" <> module <> ".gleam"]
-  case any(files, is_package_file(_, root)) {
+  use found <- try(
+    try_map(files, load_package_file_presence(_, root))
+    |> map_error(format_failure),
+  )
+  case any(found, is_true) {
     True -> Ok(Nil)
     False ->
       Error(
@@ -130,8 +145,8 @@ fn check_module_file(root: String, module: String) -> Result(Nil, String) {
   }
 }
 
-fn is_package_file(path: String, root: String) -> Bool {
-  is_file(root <> "/" <> path) == Ok(True)
+fn is_true(value: Bool) -> Bool {
+  value
 }
 
 fn find_hook_place(root: String, who: String) -> Result(HookPlace, String) {
@@ -155,6 +170,7 @@ fn find_hook_place(root: String, who: String) -> Result(HookPlace, String) {
     arguments: ["rev-parse", "--path-format=absolute", "--git-path", "hooks"],
     who:,
   ))
+  use shared <- try(load_hooks_path(root, who:))
   Ok(HookPlace(
     top:,
     hooks:,
@@ -162,13 +178,28 @@ fn find_hook_place(root: String, who: String) -> Result(HookPlace, String) {
     common:,
     room: encode_room(package),
     package:,
-    shared: run_git(
-      root,
-      arguments: ["config", "--get", "core.hooksPath"],
-      who:,
-    )
-      |> from_result,
+    shared:,
   ))
+}
+
+/// The `core.hooksPath` of Git, or `None` when it is not set: `git config
+/// --get` ends with the exit code 1 for a key with no value.
+fn load_hooks_path(
+  root: String,
+  who who: String,
+) -> Result(Option(String), String) {
+  case
+    run_program(
+      "git",
+      arguments: ["config", "--get", "core.hooksPath"],
+      folder: root,
+    )
+  {
+    #(0, output) -> Ok(Some(drop_line_end(output)))
+    #(1, _output) -> Ok(None)
+    #(_status, output) ->
+      Error(who <> " works in a Git repository. Git says: " <> output)
+  }
 }
 
 /// The output of a Git command without its last line end.
@@ -429,10 +460,29 @@ fn quote_shell(text: String) -> String {
 
 fn remove_hooks(root: String) -> HookAnswer {
   case find_hook_place(root, "hook remove") {
-    Ok(place) ->
-      HookAnswer(exit_code: 0, output: format_removed(delete_hooks(place)))
+    Ok(place) -> create_removed_answer(delete_hooks(place))
     Error(message) -> HookAnswer(exit_code: 2, output: message)
   }
+}
+
+/// A step of `hook remove` that it could not do makes the exit code 2.
+fn create_removed_answer(removals: List(Removal)) -> HookAnswer {
+  let exit_code = case any(removals, is_failed) {
+    True -> 2
+    False -> 0
+  }
+  HookAnswer(exit_code:, output: format_removed(map(removals, get_line)))
+}
+
+fn is_failed(removal: Removal) -> Bool {
+  case removal {
+    RemoveFailed(_) -> True
+    Removed(_) -> False
+  }
+}
+
+fn get_line(removal: Removal) -> String {
+  removal.line
 }
 
 fn format_removed(lines: List(String)) -> String {
@@ -444,128 +494,167 @@ fn format_removed(lines: List(String)) -> String {
 
 /// Deletes the scripts and the private folders of the package. The
 /// runners and the hooks of Git go with the last package.
-fn delete_hooks(place: HookPlace) -> List(String) {
-  let scripts = filter_map(hook_names, delete_script(_, place))
-  let _deleted = delete_empty_folder(place.scripts <> "/" <> place.room)
+fn delete_hooks(place: HookPlace) -> List(Removal) {
+  let scripts = flat_map(hook_names, delete_script(_, place))
+  let room =
+    delete_empty_folder(place.scripts <> "/" <> place.room, shown: place.room)
   let rooms = delete_rooms(place)
-  flatten([scripts, rooms, delete_last(place)])
+  flatten([scripts, room, rooms, delete_last(place)])
 }
 
-/// The runners and the hooks of Git, when no package has scripts.
-fn delete_last(place: HookPlace) -> List(String) {
-  case has_package_folder(place) {
+/// The runners and the hooks of Git, when no package has scripts. A folder
+/// of scripts that is not there has none.
+fn delete_last(place: HookPlace) -> List(Removal) {
+  case read_directory(place.scripts) {
+    Ok(names) -> delete_last_when_alone(any(names, is_package_folder), place:)
+    Error(Enoent) -> delete_shared(place)
+    Error(error) -> [
+      create_failed("read", shown: get_shown_path(place.scripts, place), error:),
+    ]
+  }
+}
+
+fn delete_last_when_alone(
+  has_package: Bool,
+  place place: HookPlace,
+) -> List(Removal) {
+  case has_package {
     True -> []
     False -> delete_shared(place)
   }
 }
 
-fn delete_shared(place: HookPlace) -> List(String) {
-  let hooks = filter_map(hook_names, delete_hook(_, place))
-  let runners = filter_map(hook_names, delete_runner(_, place))
-  let _deleted = delete_empty_folder(place.scripts)
-  append(hooks, runners)
-}
-
-/// Whether the folder of the scripts still has the folder of a package.
-fn has_package_folder(place: HookPlace) -> Bool {
-  read_directory(place.scripts)
-  |> unwrap([])
-  |> any(is_package_folder)
+fn delete_shared(place: HookPlace) -> List(Removal) {
+  let hooks = flat_map(hook_names, delete_hook(_, place))
+  let runners = flat_map(hook_names, delete_runner(_, place))
+  let folder =
+    delete_empty_folder(
+      place.scripts,
+      shown: get_shown_path(place.scripts, place),
+    )
+  flatten([hooks, runners, folder])
 }
 
 fn is_package_folder(name: String) -> Bool {
   !list.contains(hook_names, name)
 }
 
-fn delete_runner(name: String, place: HookPlace) -> Result(String, Nil) {
+fn delete_runner(name: String, place: HookPlace) -> List(Removal) {
   let path = place.scripts <> "/" <> name
-  read(path)
-  |> replace_error(Nil)
-  |> result.map(delete_exact(
-    _,
-    path:,
-    expected: runner_script,
-    shown: get_shown_path(path, place),
-  ))
+  let shown = get_shown_path(path, place)
+  delete_if_there(path, shown:, expected: get_runner_script)
+}
+
+fn get_runner_script(_text: String) -> String {
+  runner_script
 }
 
 /// The private folder of the package in the Git folder of each worktree:
-/// the main one, and each linked one.
-fn delete_rooms(place: HookPlace) -> List(String) {
-  let linked =
-    read_directory(place.common <> "/worktrees")
-    |> unwrap([])
-    |> map(prepend_folder(place.common <> "/worktrees/", _))
-  [place.common, ..linked]
-  |> filter_map(delete_room(_, place))
+/// the main one, and each linked one. A repository with no linked
+/// worktree has no `worktrees` folder.
+fn delete_rooms(place: HookPlace) -> List(Removal) {
+  let worktrees = place.common <> "/worktrees"
+  read_directory(worktrees) |> delete_listed_rooms(worktrees:, place:)
+}
+
+/// A repository with no linked worktree has only its own room.
+fn delete_listed_rooms(
+  listed: Result(List(String), FileError),
+  worktrees worktrees: String,
+  place place: HookPlace,
+) -> List(Removal) {
+  case listed {
+    Ok(names) ->
+      [place.common, ..map(names, prepend_folder(worktrees <> "/", _))]
+      |> flat_map(delete_room(_, place))
+    Error(Enoent) -> delete_room(place.common, place)
+    Error(error) -> [
+      create_failed("read", shown: get_shown_path(worktrees, place), error:),
+      ..delete_room(place.common, place)
+    ]
+  }
 }
 
 fn prepend_folder(folder: String, name: String) -> String {
   folder <> name
 }
 
-fn delete_room(git_folder: String, place: HookPlace) -> Result(String, Nil) {
+fn delete_room(git_folder: String, place: HookPlace) -> List(Removal) {
   let rooms = git_folder <> "/dream_quality"
   let room = rooms <> "/" <> place.room
-  use Nil <- try(is_directory(room) |> unwrap(False) |> true_or_nil)
   let shown = get_shown_path(room, place)
-  let deleted = format_deleted(delete(room), shown)
-  let _deleted = delete_empty_folder(rooms)
-  Ok(deleted)
+  is_directory(room) |> delete_found_room(room:, rooms:, shown:, place:)
 }
 
-fn true_or_nil(value: Bool) -> Result(Nil, Nil) {
-  case value {
-    True -> Ok(Nil)
-    False -> Error(Nil)
+fn delete_found_room(
+  found: Result(Bool, FileError),
+  room room: String,
+  rooms rooms: String,
+  shown shown: String,
+  place place: HookPlace,
+) -> List(Removal) {
+  case found {
+    Ok(True) -> [
+      create_deleted(delete(room), shown),
+      ..delete_empty_folder(rooms, shown: get_shown_path(rooms, place))
+    ]
+    Ok(False) -> []
+    Error(error) -> [create_failed("read", shown:, error:)]
   }
 }
 
-fn delete_hook(name: String, place: HookPlace) -> Result(String, Nil) {
+fn delete_hook(name: String, place: HookPlace) -> List(Removal) {
   let path = place.hooks <> "/" <> name
-  read(path)
-  |> replace_error(Nil)
-  |> result.map(delete_exact(
-    _,
-    path:,
-    expected: create_hook(name),
-    shown: get_shown_path(path, place),
-  ))
+  let shown = get_shown_path(path, place)
+  delete_if_there(path, shown:, expected: get_hook(_, name))
+}
+
+fn get_hook(_text: String, name: String) -> String {
+  create_hook(name)
 }
 
 /// A script is deleted when it is exactly the script that `hook install`
 /// writes for the module and the package that it names.
-fn delete_script(name: String, place: HookPlace) -> Result(String, Nil) {
+fn delete_script(name: String, place: HookPlace) -> List(Removal) {
   let path = place.scripts <> "/" <> place.room <> "/" <> name
-  read(path)
-  |> replace_error(Nil)
-  |> result.map(delete_named_script(_, name:, path:, place:))
-}
-
-fn delete_named_script(
-  text: String,
-  name name: String,
-  path path: String,
-  place place: HookPlace,
-) -> String {
-  delete_exact(
-    text,
-    path:,
-    expected: create_script(
-      name,
-      module: get_value(text, "module="),
-      package: place.package,
-    ),
+  delete_if_there(
+    path,
     shown: get_shown_path(path, place),
+    expected: create_named_script(_, name:, package: place.package),
   )
 }
 
-/// The rest of the first line of `text` that starts with `key`.
+/// The script that `hook install` writes for the module that `text` names.
+fn create_named_script(
+  text: String,
+  name name: String,
+  package package: String,
+) -> String {
+  create_script(name, module: get_value(text, "module="), package:)
+}
+
+/// Deletes the file when its text is the one that `hook install` writes.
+/// A file that is not there needs nothing.
+fn delete_if_there(
+  path: String,
+  shown shown: String,
+  expected expected: fn(String) -> String,
+) -> List(Removal) {
+  case read(path) {
+    Ok(text) -> [delete_exact(text, path:, expected: expected(text), shown:)]
+    Error(Enoent) -> []
+    Error(error) -> [create_failed("read", shown:, error:)]
+  }
+}
+
+/// The rest of the first line of `text` that starts with `key`, or an
+/// empty text when no line does: such a script is not one that `hook
+/// install` writes, so it stays.
 fn get_value(text: String, key: String) -> String {
-  split(text, "\n")
-  |> find(starts_with(_, key))
-  |> result.map(drop_start(_, length(key)))
-  |> unwrap("")
+  case find(split(text, "\n"), starts_with(_, key)) {
+    Ok(line) -> drop_start(line, length(key))
+    Error(Nil) -> ""
+  }
 }
 
 fn delete_exact(
@@ -573,26 +662,47 @@ fn delete_exact(
   path path: String,
   expected expected: String,
   shown shown: String,
-) -> String {
+) -> Removal {
   case text == expected {
-    True -> format_deleted(delete(path), shown)
+    True -> create_deleted(delete(path), shown)
     False ->
-      "Kept "
-      <> shown
-      <> ", because it is not the file that hook install writes."
+      Removed(
+        "Kept "
+        <> shown
+        <> ", because it is not the file that hook install writes.",
+      )
   }
 }
 
-fn format_deleted(deleted: Result(Nil, FileError), shown: String) -> String {
+fn create_deleted(deleted: Result(Nil, FileError), shown: String) -> Removal {
   case deleted {
-    Ok(Nil) -> "Deleted " <> shown
-    Error(error) ->
-      "hook remove cannot delete " <> shown <> ": " <> describe_error(error)
+    Ok(Nil) -> Removed("Deleted " <> shown)
+    Error(error) -> create_failed("delete", shown:, error:)
   }
 }
 
-fn delete_empty_folder(folder: String) -> Result(Nil, FileError) {
-  read_directory(folder) |> try(delete_when_empty(_, folder))
+fn create_failed(
+  verb: String,
+  shown shown: String,
+  error error: FileError,
+) -> Removal {
+  RemoveFailed(
+    "hook remove cannot "
+    <> verb
+    <> " "
+    <> shown
+    <> ": "
+    <> describe_error(error),
+  )
+}
+
+/// Deletes the folder when it is empty. A folder that is not there needs
+/// nothing.
+fn delete_empty_folder(folder: String, shown shown: String) -> List(Removal) {
+  case read_directory(folder) |> try(delete_when_empty(_, folder)) {
+    Ok(Nil) | Error(Enoent) -> []
+    Error(error) -> [create_failed("delete", shown:, error:)]
+  }
 }
 
 fn delete_when_empty(

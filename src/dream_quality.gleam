@@ -37,7 +37,7 @@ import gleam/list.{
   index_map, partition, reverse, sort, take, try_map, unique,
 }
 import gleam/option.{type Option, None, Some}
-import gleam/result.{replace_error, try, unwrap}
+import gleam/result.{map_error, replace_error, try, unwrap}
 import gleam/string.{
   compare, drop_end, ends_with, join, split, split_once, starts_with,
   to_graphemes, trim, trim_end,
@@ -616,6 +616,8 @@ pub type RuleProblem {
     rule: String,
     /// The path of the example.
     path: String,
+    /// The error of the parser.
+    cause: glance.Error,
   )
   /// The rule finds nothing in the bad source of an example.
   BadExampleNotReported(
@@ -961,6 +963,17 @@ type FileRun {
 /// comments cover, with their reasons.
 type Applied {
   Applied(problems: List(Problem), exceptions: List(Exception))
+}
+
+/// Why no check ran on the source of an example.
+type ExampleUnchecked {
+  /// A reader, the compiler or a repository runs the check of the rule.
+  RunElsewhere
+  /// The source does not parse.
+  ExampleNotParsed(cause: glance.Error)
+  /// A check of messages that reads no kind has no kind for its example:
+  /// `NoMessageKinds` reports the rule.
+  NoKindToRead
 }
 
 /// Makes the comments of a message: the lines that Git takes for
@@ -6560,7 +6573,12 @@ fn get_example_problem(rule: Rule, example: Example) -> List(RuleProblem) {
     run_check_on_example(rule, example.path, example.good)
   {
     Ok(bad), Ok(good) -> judge_example(rule, example.path, bad, good)
-    _, _ -> get_unchecked_example_problems(rule, example.path)
+    Error(unchecked), _ | _, Error(unchecked) ->
+      get_unchecked_example_problems(
+        unchecked,
+        rule: rule.name,
+        path: example.path,
+      )
   }
 }
 
@@ -6569,14 +6587,13 @@ fn get_example_problem(rule: Rule, example: Example) -> List(RuleProblem) {
 /// reads types need the compiler, so the test kit runs them, and they are
 /// no problem here. For another rule, the example does not parse.
 fn get_unchecked_example_problems(
-  rule: Rule,
-  path: String,
+  unchecked: ExampleUnchecked,
+  rule rule: String,
+  path path: String,
 ) -> List(RuleProblem) {
-  case rule.check {
-    ByReader(..) | OnTypes(..) | OnRepository(..) -> []
-    OnModules(..) | OnModulesAndTexts(..) | OnTexts(..) | OnMessages(..) -> [
-      ExampleUnparseable(rule: rule.name, path:),
-    ]
+  case unchecked {
+    RunElsewhere | NoKindToRead -> []
+    ExampleNotParsed(cause:) -> [ExampleUnparseable(rule:, path:, cause:)]
   }
 }
 
@@ -6617,12 +6634,14 @@ fn get_good_example_problems(
 }
 
 /// The findings of the check on one source of an example. A check of
-/// modules needs a source that parses. A check of texts reads any text.
+/// modules needs a source that parses. A check of texts reads any text. A
+/// check of messages reads the source as a message of the first kind that
+/// it reads.
 fn run_check_on_example(
   rule rule: Rule,
   path path: String,
   source source: String,
-) -> Result(List(Finding), Nil) {
+) -> Result(List(Finding), ExampleUnchecked) {
   case rule.check {
     OnModules(find:) ->
       parse_example(path, source)
@@ -6635,12 +6654,13 @@ fn run_check_on_example(
         Texts(files: [TextFile(path:, text: source)], paths: [path]),
         rule.settings,
       ))
-    OnMessages(kinds:, find:) ->
+    OnMessages(kinds: [], ..) -> Error(NoKindToRead)
+    OnMessages(kinds: [kind, ..], find:) ->
       Ok(
-        find(parse_example_message(source, kinds), rule.settings)
+        find(create_message(kind:, text: source), rule.settings)
         |> list.map(create_example_finding(_, path)),
       )
-    OnTypes(..) | OnRepository(..) | ByReader(..) -> Error(Nil)
+    OnTypes(..) | OnRepository(..) | ByReader(..) -> Error(RunElsewhere)
   }
 }
 
@@ -6662,13 +6682,14 @@ fn run_find_on_example(
   find(Files([file]), settings)
 }
 
-/// Parses the source of an example. The rule problem names only the path
-/// of the example, so the parse error itself is not kept.
-fn parse_example(path: String, source: String) -> Result(File, Nil) {
+fn parse_example(
+  path: String,
+  source: String,
+) -> Result(File, ExampleUnchecked) {
   glance.module(source)
   |> result.map(create_snapshot(path:, source:, ast: _))
   |> result.map(File)
-  |> replace_error(Nil)
+  |> map_error(ExampleNotParsed)
 }
 
 /// One problem for each rule whose name an earlier rule already has.
@@ -8399,13 +8420,6 @@ fn add_trailer(
     ]
     _ -> trailers
   }
-}
-
-/// The source of an example of a check of messages: its first line is the
-/// title, and the text after the next line is the body. Its kind is the
-/// first kind that the check reads.
-fn parse_example_message(source: String, kinds: List(MessageKind)) -> Message {
-  create_message(kind: list.first(kinds) |> unwrap(Commit), text: source)
 }
 
 fn create_example_finding(finding: MessageFinding, path: String) -> Finding {

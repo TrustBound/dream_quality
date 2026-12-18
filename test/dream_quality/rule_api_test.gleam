@@ -3,10 +3,11 @@
 
 import dream_errors.{Failed}
 import dream_quality.{
-  BadExampleNotReported, DuplicateRule, ExampleUnparseable, GoodExampleReported,
-  InvalidRuleName, PlaceOutsideFile, ReportedBytes, ReportedLine, create_example,
-  quality_error_to_dream_error, run_rules_on_file, set_examples, set_name,
-  set_severity, validate_rules,
+  type Message, type MessageFinding, type Settings, BadExampleNotReported,
+  DuplicateRule, ExampleUnparseable, GoodExampleReported, InvalidRuleName,
+  NoMessageKinds, OnMessages, PlaceOutsideFile, ReportedBytes, ReportedLine,
+  create_example, create_rule, quality_error_to_dream_error, run_rules_on_file,
+  set_examples, set_name, set_severity, validate_rules,
 }
 import dream_quality/reporter.{create_sarif_reporter}
 import dream_quality/rules/code.{no_nested_case}
@@ -23,8 +24,10 @@ import fixtures/golden_files.{parse_sarif, read_golden_sarif}
 import fixtures/projects.{create_package_with}
 import fixtures/rules.{bad_word_rule, line_rule, module_names_rule, span_rule}
 import fixtures/standards_runs.{run_with_reporter, run_with_terminal}
-import glance.{Span}
+import glance.{Span, UnexpectedEndOfInput, UnexpectedToken}
 import gleam/result
+import glexer.{Position}
+import glexer/token.{Pub}
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 
 const three_lines = "pub fn a() -> Int {\n  1\n}"
@@ -59,6 +62,30 @@ pub fn tests() -> TestSuite {
         |> be_equal(Error([DuplicateRule("Test.Span")]))
         |> or_fail_with("Expected the second rule to clash with the first")
       }),
+      it(
+        "reports a rule of messages with no kind once, and not its example",
+        fn() {
+          // Arrange
+          let rule =
+            create_rule(
+              name: "Test.NoKind",
+              description: "Reads no kind of message.",
+              check: OnMessages(kinds: [], find: find_no_message_problem),
+            )
+            |> set_examples([
+              create_example(path: "message", bad: "bad", good: "good"),
+            ])
+
+          // Act
+          let result = validate_rules([rule])
+
+          // Assert
+          result
+          |> should
+          |> be_equal(Error([NoMessageKinds(rule: "Test.NoKind")]))
+          |> or_fail_with("Expected only the missing kinds")
+        },
+      ),
       it("accepts an example whose bad source the rule reports", fn() {
         // Arrange
         let rule =
@@ -165,7 +192,13 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          Error([ExampleUnparseable(rule: "Test.BadWord", path: "src/a.gleam")]),
+          Error([
+            ExampleUnparseable(
+              rule: "Test.BadWord",
+              path: "src/a.gleam",
+              cause: UnexpectedEndOfInput,
+            ),
+          ]),
         )
         |> or_fail_with("Expected the bad source to be unparseable")
       }),
@@ -184,7 +217,13 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          Error([ExampleUnparseable(rule: "Test.BadWord", path: "src/a.gleam")]),
+          Error([
+            ExampleUnparseable(
+              rule: "Test.BadWord",
+              path: "src/a.gleam",
+              cause: UnexpectedToken(Pub, Position(0)),
+            ),
+          ]),
         )
         |> or_fail_with("Expected the good source to be unparseable")
       }),
@@ -668,7 +707,9 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal("Test.BadWord: the example src/a.gleam does not parse")
+        |> be_equal(
+          "Test.BadWord: the example src/a.gleam does not parse: unexpected token \"fn\"",
+        )
         |> or_fail_with("Expected the unparseable example")
       }),
       it("reports a place outside the file as a diagnostic", fn() {
@@ -736,4 +777,11 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
+}
+
+fn find_no_message_problem(
+  _message: Message,
+  settings _settings: Settings,
+) -> List(MessageFinding) {
+  []
 }

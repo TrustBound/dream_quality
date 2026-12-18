@@ -25,13 +25,14 @@ import fixtures/message_rules.{
 }
 import fixtures/packages.{get_current_directory}
 import fixtures/projects.{
-  create_package_with, start_empty_repository, start_repository,
+  create_package_with, save_failing_program, start_empty_repository,
+  start_repository,
 }
 import glance.{Span}
 import gleam/list.{length, map}
 import gleam/option.{None}
-import gleam/string.{contains, slice, split}
-import simplifile.{delete}
+import gleam/string.{contains, ends_with, slice, split, starts_with}
+import simplifile.{create_directory_all, delete, set_permissions_octal}
 import snippets/doc/branch_name_rule.{check_branch, get_branch_kinds}
 
 pub fn tests() -> TestSuite {
@@ -2599,6 +2600,72 @@ pub fn tests() -> TestSuite {
           "Expected: commit message:1:1: [Git.TitleForm] the title does not start",
         )
       }),
+      it("names the words of Git when it cannot read the branch", fn() {
+        // Arrange
+        let root =
+          create_package_with("mw-branch-locked", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        let branch = root <> "/.git/refs/heads/main"
+        let assert Ok(Nil) = set_permissions_octal(branch, 0o000)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: MessageStandards(root:))
+        let assert Ok(Nil) = set_permissions_octal(branch, 0o644)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "/"
+              <> root
+              <> " ended with the exit code 128: fatal: No such ref: HEAD\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with(
+          "Expected the words of Git, not a branch that is not there",
+        )
+      }),
+      it("names the cause when it cannot read the branch of a rebase", fn() {
+        // Arrange
+        let root =
+          create_package_with("mw-rebase-folder", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["checkout", "--quiet", "--detach"])
+        let assert Ok(Nil) =
+          create_directory_all(root <> "/.git/rebase-merge/head-name")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "/" <> root <> "/.git/rebase-merge/head-name: Is a directory\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause, not a branch that is not there")
+      }),
       it("passes a commit message in the right form", fn() {
         // Arrange
         let root =
@@ -2636,6 +2703,7 @@ pub fn tests() -> TestSuite {
             ),
           ])
         start_repository(root)
+        run_git(root, ["config", "core.editor", "vi"])
         save_nested(
           root <> "/" <> "msg.txt",
           "# Please enter the commit message\nfix: the price\n",
@@ -2680,6 +2748,85 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(1)
         |> or_fail_with("Expected exit code 1")
+      }),
+      it("keeps the comment lines when Git finds no editor", fn() {
+        // Arrange
+        let root =
+          create_package_with("mw-no-editor-found", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        save_nested(root <> "/" <> "msg.txt", "# update\nfix: the price\n")
+        let environment =
+          save_failing_program(
+            "build/test-cli-mw-no-editor-found-bin",
+            program: "git",
+            failing: "var GIT_EDITOR",
+            exit_code: 1,
+            output: "",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["message", root <> "/msg.txt"],
+            standards: MessageStandards(root:),
+            environment:,
+          )
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(1)
+        |> or_fail_with("Expected the comment lines to stay, as with no editor")
+      }),
+      it("names the command when Git fails and prints nothing", fn() {
+        // Arrange
+        let root =
+          create_package_with("mw-silent-git", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        save_nested(root <> "/" <> "msg.txt", "# update\nfix: the price\n")
+        let environment =
+          save_failing_program(
+            "build/test-cli-mw-silent-git-bin",
+            program: "git",
+            failing: "var GIT_AUTHOR_IDENT",
+            exit_code: 3,
+            output: "",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["message", root <> "/msg.txt"],
+            standards: MessageStandards(root:),
+            environment:,
+          )
+
+        // Assert
+        #(
+          outcome.exit_code,
+          starts_with(outcome.output, "git var GIT_AUTHOR_IDENT in /"),
+          ends_with(
+            outcome.output,
+            "/build/test-cli-mw-silent-git ended with the exit code 3, and printed nothing",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True, True))
+        |> or_fail_with(
+          "Expected the command and its exit code, never an empty cause",
+        )
       }),
       it("keeps the comment lines with commit.cleanup verbatim", fn() {
         // Arrange
@@ -2746,6 +2893,7 @@ pub fn tests() -> TestSuite {
             ),
           ])
         start_repository(root)
+        run_git(root, ["config", "core.editor", "vi"])
         run_git(root, ["config", "commit.cleanup", "scissors"])
         save_nested(
           root <> "/" <> "msg.txt",
@@ -2807,6 +2955,7 @@ pub fn tests() -> TestSuite {
             ),
           ])
         start_repository(root)
+        run_git(root, ["config", "core.editor", "vi"])
         run_git(root, ["config", "core.commentChar", ";"])
         save_nested(root <> "/" <> "msg.txt", "; update\nfix: the price\n")
 
@@ -2861,6 +3010,7 @@ pub fn tests() -> TestSuite {
             ),
           ])
         start_repository(root)
+        run_git(root, ["config", "core.editor", "vi"])
         save_nested(
           root <> "/" <> "msg.txt",
           "update\n\n# ------------------------ >8 ------------------------\nNolint: Git.TitleForm -- the diff of git commit -v\n",
@@ -2952,6 +3102,7 @@ pub fn tests() -> TestSuite {
             ),
           ])
         start_repository(root)
+        run_git(root, ["config", "core.editor", "vi"])
         save_nested(root <> "/" <> "msg.txt", "# only a comment\n\n")
 
         // Act

@@ -3,17 +3,20 @@
 
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/internal/syntax/tree.{get_import_module}
-import glance.{type Module}
-import gleam/list.{any, filter, flat_map, flatten, map, unique}
-import gleam/option.{type Option, None, Some}
-import gleam/result.{
-  is_ok, map as map_result, map_error, replace_error, try, unwrap,
+import dream_quality/internal/system/failure.{
+  type Failure, GleamUnparseable, ReadFailed, RunFailed, format_failure,
+  load_file_presence, load_text, parse_gleam, run_command,
 }
+import glance.{type Module}
+import gleam/int.{to_string}
+import gleam/list.{filter, filter_map, flatten, map, try_map, unique}
+import gleam/option.{type Option, None, Some}
+import gleam/result.{map as map_result, map_error, try, unwrap}
 import gleam/set.{type Set, contains, from_list, to_list, union}
 import gleam/string.{
   drop_start, ends_with, join, length, replace, split, split_once, trim,
 }
-import simplifile.{delete, get_files, is_file, read}
+import simplifile.{type FileError, Enoent, delete, get_files, read}
 
 /// The Git repository of a package, and how to reach it.
 pub type Repository {
@@ -60,6 +63,29 @@ pub type BranchStart {
   )
 }
 
+/// Why Git gave no repository. The run never guesses from the text of Git
+/// which one it is: each case keeps what Git said.
+pub type RepositoryError {
+  /// The program `git` is not on the PATH: `env` ends with the exit code
+  /// 127 then.
+  GitNotStarted(output: String)
+  /// Git ran and gave no repository: the folder is outside any
+  /// repository, or Git refuses the repository there.
+  NoRepository(folder: String, exit_code: Int, output: String)
+}
+
+/// What the comparison of the rules of a branch with its start found.
+pub type RulesComparison {
+  /// The branch has the rules of its start.
+  SameRules
+  /// The branch changed the rules.
+  ChangedRules
+  /// A module of the rules at the start of the branch does not parse. A
+  /// start with no readable rules has no rules that the branch could be
+  /// equal to, so the branch changed the rules.
+  StartRulesUnreadable(cause: Failure)
+}
+
 /// The flags of a run that names no Git folder, commit or branch.
 pub const no_git_flags = GitFlags(place: None, head: None, branch: None)
 
@@ -75,12 +101,40 @@ pub fn find_repository(
   given given: GitFlags,
   who who: String,
 ) -> Result(Repository, String) {
+  load_repository(root, given:)
+  |> map_error(format_repository_error(_, who:))
+}
+
+/// The repository of the package, or what Git said instead.
+pub fn load_repository(
+  root: String,
+  given given: GitFlags,
+) -> Result(Repository, RepositoryError) {
   case given.place {
-    None -> find_work_tree(root, who)
+    None -> find_work_tree(root)
     Some(#(git_folder, package_path)) ->
       load_git_folder(root, git_folder:, package_path:)
   }
   |> map_result(set_head(_, given))
+}
+
+/// The error in words, with the exit code and the text of Git.
+pub fn format_repository_error(
+  error: RepositoryError,
+  who who: String,
+) -> String {
+  case error {
+    GitNotStarted(output:) ->
+      who <> " needs Git, and git is not on the PATH: " <> trim(output)
+    NoRepository(folder:, exit_code:, output:) ->
+      who
+      <> " needs the Git repository of "
+      <> folder
+      <> ", and Git ended with the exit code "
+      <> to_string(exit_code)
+      <> ": "
+      <> trim(output)
+  }
 }
 
 /// Finds where the current branch began on `base_branch`, or on
@@ -100,46 +154,53 @@ pub fn find_branch_start(
   base_branch base_branch: String,
   who who: String,
 ) -> Result(BranchStart, String) {
-  case is_commit(repository, repository.head) {
+  use found <- try(load_commit_presence(repository, repository.head, who:))
+  case found {
     True -> find_named_start(repository, base_branch:, who:)
     False -> Ok(OnBaseBranch)
   }
 }
 
-/// The text of a file in a commit, such as `HEAD:src/shop.gleam`, with
-/// each byte as it is.
-pub fn read_commit_file(
+/// The text of a file of the package in the last commit, with each byte as
+/// it is, or `None` when that commit has no such file.
+pub fn load_commit_file(
   repository: Repository,
-  reference: String,
-) -> Result(String, Nil) {
-  run_bytes(
-    "git",
-    arguments: get_git_arguments(repository, ["show", reference]),
-    folder: repository.folder,
+  path: String,
+) -> Result(Option(String), Failure) {
+  let full = repository.prefix <> path
+  use listed <- try(
+    run_git_command(repository, ["ls-tree", "HEAD", "--", full]),
   )
-  |> replace_error(Nil)
+  case listed {
+    "" -> Ok(None)
+    _ ->
+      run_git_command(repository, ["show", "HEAD:" <> full]) |> map_result(Some)
+  }
 }
 
-/// Deletes the copy of `copy_commit`.
+/// Deletes the copy of `copy_commit`. A copy that cannot be deleted stays
+/// in the folder for temporary files, where the system deletes it, so the
+/// run does not wait for it.
 pub fn delete_copy(folder: String) -> Nil {
   let _deleted = delete(folder)
   Nil
 }
 
-/// Whether the branch changed the rules: the `gleam.toml` or the
-/// `manifest.toml` of the package, a module in `dev/`, or a module that a
-/// module in `dev/` imports, directly or through other modules. It
-/// compares the files of the package in `root` with the files of the
-/// package at the commit where the branch began, in `start`.
-pub fn is_rules_change(root: String, start start: String) -> Bool {
-  [
-    ["gleam.toml", "manifest.toml"],
-    to_list(load_rule_modules(root)),
-    to_list(load_rule_modules(start)),
-  ]
-  |> flatten
-  |> unique
-  |> any(is_changed_file(_, root:, start:))
+/// Compares the rules of the branch with the rules where it began: the
+/// `gleam.toml` or the `manifest.toml` of the package, a module in `dev/`,
+/// or a module that a module in `dev/` imports, directly or through other
+/// modules. It compares the files of the package in `root` with the files
+/// of the package at the commit where the branch began, in `start`.
+///
+/// A module of the branch that does not parse is an error: it is the code
+/// under check. A module of the start that does not parse is a named case,
+/// so the run never stops the repair of a start that does not compile.
+pub fn compare_rules(
+  root: String,
+  start start: String,
+) -> Result(RulesComparison, Failure) {
+  use own <- try(load_rule_modules(root))
+  compare_started_rules(load_rule_modules(start), own:, root:, start:)
 }
 
 /// Copies the package at `commit` into the new folder `folder`.
@@ -186,47 +247,87 @@ pub fn run_in_repository(
   )
 }
 
+/// Asks Git a question whose answer can be "none": the exit code 1, as
+/// `config --get` gives for a setting that is not set, and
+/// `symbolic-ref --quiet` and `rev-parse --verify --quiet` give for a
+/// reference that is not there. Any other failure is an error.
+pub fn run_git_query(
+  repository: Repository,
+  arguments: List(String),
+) -> Result(Option(String), String) {
+  let arguments = get_git_arguments(repository, arguments)
+  run_program("git", arguments:, folder: repository.folder)
+  |> create_query_answer(arguments:, folder: repository.folder)
+}
+
 pub fn normalize_line_ends(text: String) -> String {
   replace(text, "\r\n", "\n")
 }
 
-pub fn is_package_file(path: String, root: String) -> Bool {
-  is_file(join_root(root, path)) == Ok(True)
+/// Whether the package at `root` has a file at `path`.
+pub fn load_package_file_presence(
+  path: String,
+  root: String,
+) -> Result(Bool, Failure) {
+  load_file_presence(join_root(root, path))
 }
 
-fn find_work_tree(root: String, who: String) -> Result(Repository, String) {
-  use folder <- try(
-    run_git(["rev-parse", "--show-toplevel"], root)
-    |> map_error(create_message(
-      _,
-      who
-        <> " compares with the base branch in Git, and "
-        <> root
-        <> " is not in a Git repository: ",
-    )),
+fn run_git_command(
+  repository: Repository,
+  arguments: List(String),
+) -> Result(String, Failure) {
+  run_command(
+    "git",
+    arguments: get_git_arguments(repository, arguments),
+    folder: repository.folder,
   )
-  use prefix <- try(
-    run_git(["rev-parse", "--show-prefix"], root)
-    |> map_error(create_message(_, who <> " cannot read the branch from Git: ")),
-  )
+}
+
+fn create_comparison(changed: Bool) -> RulesComparison {
+  case changed {
+    True -> ChangedRules
+    False -> SameRules
+  }
+}
+
+fn find_work_tree(root: String) -> Result(Repository, RepositoryError) {
+  use folder <- try(ask_repository(
+    ["rev-parse", "--show-toplevel"],
+    folder: root,
+    shown: root,
+  ))
+  use prefix <- try(ask_repository(
+    ["rev-parse", "--show-prefix"],
+    folder: root,
+    shown: root,
+  ))
   Ok(Repository(git_folder: None, folder:, prefix:, head: "HEAD", branch: None))
+}
+
+/// Runs Git in `folder` for the repository that `shown` names.
+fn ask_repository(
+  arguments: List(String),
+  folder folder: String,
+  shown shown: String,
+) -> Result(String, RepositoryError) {
+  case run_program("git", arguments:, folder:) {
+    #(0, output) -> Ok(trim(output))
+    #(127, output) -> Error(GitNotStarted(output:))
+    #(exit_code, output) ->
+      Error(NoRepository(folder: shown, exit_code:, output:))
+  }
 }
 
 fn load_git_folder(
   root: String,
   git_folder git_folder: String,
   package_path package_path: String,
-) -> Result(Repository, String) {
-  use absolute <- try(
-    run_git(
-      ["--git-dir=" <> git_folder, "rev-parse", "--absolute-git-dir"],
-      ".",
-    )
-    |> map_error(create_message(
-      _,
-      "--git-dir=" <> git_folder <> " does not name a Git folder: ",
-    )),
-  )
+) -> Result(Repository, RepositoryError) {
+  use absolute <- try(ask_repository(
+    ["--git-dir=" <> git_folder, "rev-parse", "--absolute-git-dir"],
+    folder: ".",
+    shown: git_folder,
+  ))
   Ok(Repository(
     git_folder: Some(absolute),
     folder: root,
@@ -257,12 +358,13 @@ fn find_start(
   who who: String,
 ) -> Result(BranchStart, String) {
   use reference <- try(find_base_reference(repository, base_branch:, who:))
+  use heads <- try(get_merge_heads(repository, who))
   use commit <- try(
     run_in_repository(repository, [
       "merge-base",
       reference,
       repository.head,
-      ..get_merge_heads(repository)
+      ..heads
     ])
     |> map_error(create_message(
       _,
@@ -274,47 +376,99 @@ fn find_start(
 
 /// The commits of a merge that is not committed yet: one line of
 /// `MERGE_HEAD` for each, and more than one for an octopus merge. A run
-/// that judges another commit than `HEAD` has none.
-fn get_merge_heads(repository: Repository) -> List(String) {
+/// that judges another commit than `HEAD` has none, and so has a
+/// repository with no `MERGE_HEAD`.
+fn get_merge_heads(
+  repository: Repository,
+  who: String,
+) -> Result(List(String), String) {
   case repository.head {
-    "HEAD" -> read_merge_heads(repository)
-    _ -> []
+    "HEAD" -> read_merge_heads(repository, who)
+    _ -> Ok([])
   }
 }
 
-fn read_merge_heads(repository: Repository) -> List(String) {
-  run_in_repository(repository, [
-    "rev-parse",
-    "--path-format=absolute",
-    "--git-path",
-    "MERGE_HEAD",
-  ])
-  |> try(read_text)
-  |> map_result(split_lines)
-  |> unwrap([])
+fn read_merge_heads(
+  repository: Repository,
+  who: String,
+) -> Result(List(String), String) {
+  use path <- try(
+    run_in_repository(repository, [
+      "rev-parse",
+      "--path-format=absolute",
+      "--git-path",
+      "MERGE_HEAD",
+    ])
+    |> map_error(create_message(_, who <> " cannot find the merge in Git: ")),
+  )
+  read(path) |> create_merge_heads(path:)
 }
 
-fn read_text(path: String) -> Result(String, String) {
-  read(path) |> replace_error("")
+/// No `MERGE_HEAD` means no merge.
+fn create_merge_heads(
+  read: Result(String, FileError),
+  path path: String,
+) -> Result(List(String), String) {
+  case read {
+    Ok(text) -> Ok(split_lines(text))
+    Error(Enoent) -> Ok([])
+    Error(cause) -> Error(format_failure(ReadFailed(path, cause)))
+  }
 }
 
-fn is_changed_file(
-  path: String,
+/// Whether one of the files differs between the package and the copy, as
+/// the comparison sees them. It stops at the first file that differs.
+fn find_changed_file(
+  paths: List(String),
   root root: String,
   start start: String,
-) -> Bool {
-  read_compared(root, path) != read_compared(start, path)
+) -> Result(Bool, Failure) {
+  case paths {
+    [] -> Ok(False)
+    [path, ..rest] -> {
+      use own <- try(read_compared(root, path))
+      use started <- try(read_compared(start, path))
+      choose_changed(own == started, rest:, root:, start:)
+    }
+  }
 }
 
-/// The text of a file as the comparison sees it. Gleam writes the path of
-/// a local dependency in `manifest.toml` from the folder where it builds,
-/// so a copy of the package has another path. The path comes from
-/// `gleam.toml`, which the comparison reads too, so it is left out.
-fn read_compared(root: String, path: String) -> Result(String, Nil) {
-  read(join_root(root, path))
-  |> replace_error(Nil)
-  |> map_result(normalize_line_ends)
-  |> map_result(drop_local_paths(_, path))
+fn choose_changed(
+  same: Bool,
+  rest rest: List(String),
+  root root: String,
+  start start: String,
+) -> Result(Bool, Failure) {
+  case same {
+    True -> find_changed_file(rest, root:, start:)
+    False -> Ok(True)
+  }
+}
+
+/// The text of a file as the comparison sees it, or `None` when the
+/// package has no such file. Gleam writes the path of a local dependency
+/// in `manifest.toml` from the folder where it builds, so a copy of the
+/// package has another path. The path comes from `gleam.toml`, which the
+/// comparison reads too, so it is left out.
+fn read_compared(
+  root: String,
+  path: String,
+) -> Result(Option(String), Failure) {
+  let full = join_root(root, path)
+  read(full) |> create_compared(path:, full:)
+}
+
+/// A file that is not there is a stated case: `None`.
+fn create_compared(
+  read: Result(String, FileError),
+  path path: String,
+  full full: String,
+) -> Result(Option(String), Failure) {
+  case read {
+    Ok(text) -> Ok(Some(drop_local_paths(normalize_line_ends(text), path)))
+    Error(Enoent) -> Ok(None)
+    Error(cause) -> Error(ReadFailed(full, cause))
+  }
 }
 
 fn drop_local_paths(text: String, path: String) -> String {
@@ -348,10 +502,22 @@ fn find_base_reference(
   base_branch base_branch: String,
   who who: String,
 ) -> Result(String, String) {
-  case
-    is_commit(repository, base_branch),
-    is_commit(repository, "origin/" <> base_branch)
-  {
+  use local <- try(load_commit_presence(repository, base_branch, who:))
+  use remote <- try(load_commit_presence(
+    repository,
+    "origin/" <> base_branch,
+    who:,
+  ))
+  choose_base_reference(local:, remote:, base_branch:, who:)
+}
+
+fn choose_base_reference(
+  local local: Bool,
+  remote remote: Bool,
+  base_branch base_branch: String,
+  who who: String,
+) -> Result(String, String) {
+  case local, remote {
     True, _ -> Ok(base_branch)
     False, True -> Ok("origin/" <> base_branch)
     False, False ->
@@ -366,39 +532,92 @@ fn find_base_reference(
   }
 }
 
-fn is_commit(repository: Repository, reference: String) -> Bool {
-  run_in_repository(repository, [
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    reference <> "^{commit}",
-  ])
-  |> is_ok
+/// Whether Git has the commit. `rev-parse --verify --quiet` ends with the
+/// exit code 1 when it has none; any other failure stops the run.
+fn load_commit_presence(
+  repository: Repository,
+  reference: String,
+  who who: String,
+) -> Result(Bool, String) {
+  let arguments =
+    get_git_arguments(repository, [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      reference <> "^{commit}",
+    ])
+  run_program("git", arguments:, folder: repository.folder)
+  |> create_commit_presence(
+    arguments:,
+    reference:,
+    folder: repository.folder,
+    who:,
+  )
+}
+
+/// The exit code 1 of `rev-parse --verify --quiet` is the stated "no such
+/// commit".
+fn create_commit_presence(
+  ran: #(Int, String),
+  arguments arguments: List(String),
+  reference reference: String,
+  folder folder: String,
+  who who: String,
+) -> Result(Bool, String) {
+  case ran {
+    #(0, _output) -> Ok(True)
+    #(1, _output) -> Ok(False)
+    #(exit_code, output) ->
+      Error(
+        who
+        <> " cannot ask Git for "
+        <> reference
+        <> ": "
+        <> format_failure(RunFailed(
+          program: "git",
+          arguments:,
+          folder:,
+          exit_code:,
+          output:,
+        )),
+      )
+  }
 }
 
 /// The modules that the modules in `dev/` import, by their path from the
-/// root of the package.
-fn load_rule_modules(root: String) -> Set(String) {
-  get_files(root <> "/dev")
-  |> unwrap([])
+/// root of the package. A package with no `dev/` folder has none.
+fn load_rule_modules(root: String) -> Result(Set(String), Failure) {
+  let dev = root <> "/dev"
+  use files <- try(get_files(dev) |> create_dev_files(dev:))
+  files
   |> filter(ends_with(_, ".gleam"))
   |> map(drop_start(_, length(root) + 1))
   |> add_imported(set.new(), paths: _, root:)
+}
+
+/// No `dev/` folder means no rule modules.
+fn create_dev_files(
+  listed: Result(List(String), FileError),
+  dev dev: String,
+) -> Result(List(String), Failure) {
+  case listed {
+    Ok(files) -> Ok(files)
+    Error(Enoent) -> Ok([])
+    Error(cause) -> Error(ReadFailed(dev, cause))
+  }
 }
 
 fn add_imported(
   seen: Set(String),
   paths paths: List(String),
   root root: String,
-) -> Set(String) {
+) -> Result(Set(String), Failure) {
   case filter(unique(paths), is_new(_, seen)) {
-    [] -> seen
-    new ->
-      add_imported(
-        union(seen, from_list(new)),
-        paths: flat_map(new, load_imported_paths(_, root)),
-        root:,
-      )
+    [] -> Ok(seen)
+    new -> {
+      use imported <- try(try_map(new, load_imported_paths(_, root)))
+      add_imported(union(seen, from_list(new)), paths: flatten(imported), root:)
+    }
   }
 }
 
@@ -406,25 +625,53 @@ fn is_new(path: String, seen: Set(String)) -> Bool {
   !contains(seen, path)
 }
 
-/// The files of the package that one module imports. A module that does
-/// not parse imports nothing.
-fn load_imported_paths(path: String, root: String) -> List(String) {
-  read(join_root(root, path))
-  |> unwrap("")
-  |> glance.module
-  |> result.map(get_import_modules)
-  |> unwrap([])
-  |> flat_map(get_module_paths(_, root))
+/// The files of the package that one module imports.
+fn load_imported_paths(
+  path: String,
+  root: String,
+) -> Result(List(String), Failure) {
+  let full = join_root(root, path)
+  use text <- try(load_text(full))
+  use parsed <- try(parse_gleam(text, path: full))
+  let modules = get_import_modules(parsed)
+  use paths <- try(try_map(modules, get_module_paths(_, root)))
+  Ok(flatten(paths))
 }
 
 fn get_import_modules(parsed: Module) -> List(String) {
   map(parsed.imports, get_import_module)
 }
 
-fn get_module_paths(module: String, root: String) -> List(String) {
+fn get_module_paths(
+  module: String,
+  root: String,
+) -> Result(List(String), Failure) {
   ["src/", "dev/", "test/"]
   |> map(append_module(_, module))
-  |> filter(is_package_file(_, root))
+  |> try_map(pair_package_file(_, root))
+  |> map_result(keep_found)
+}
+
+fn pair_package_file(
+  path: String,
+  root: String,
+) -> Result(#(String, Bool), Failure) {
+  load_package_file_presence(path, root) |> map_result(pair(path, _))
+}
+
+fn pair(path: String, found: Bool) -> #(String, Bool) {
+  #(path, found)
+}
+
+fn keep_found(pairs: List(#(String, Bool))) -> List(String) {
+  filter_map(pairs, get_found_path)
+}
+
+fn get_found_path(pair: #(String, Bool)) -> Result(String, Nil) {
+  case pair.1 {
+    True -> Ok(pair.0)
+    False -> Error(Nil)
+  }
 }
 
 fn append_module(folder: String, module: String) -> String {
@@ -438,10 +685,6 @@ fn split_lines(output: String) -> List(String) {
 
 fn is_line(line: String) -> Bool {
   line != ""
-}
-
-fn run_git(arguments: List(String), folder: String) -> Result(String, String) {
-  run_text("git", arguments:, folder:)
 }
 
 /// The arguments of a Git command, after `--git-dir` when it is given.
@@ -467,15 +710,37 @@ fn run_text(
 }
 
 /// The output of a program with each byte as it is: `Ok` when its exit
-/// code is 0.
+/// code is 0. A failure gives the words of the program, or, when it
+/// printed nothing, the command and its exit code: a cause is never
+/// empty.
 fn run_bytes(
   program: String,
   arguments arguments: List(String),
   folder folder: String,
 ) -> Result(String, String) {
-  case run_program(program, arguments:, folder:) {
-    #(0, output) -> Ok(output)
-    #(_status, output) -> Error(output)
+  run_program(program, arguments:, folder:)
+  |> create_run_bytes(program:, arguments:, folder:)
+}
+
+fn create_run_bytes(
+  ran: #(Int, String),
+  program program: String,
+  arguments arguments: List(String),
+  folder folder: String,
+) -> Result(String, String) {
+  case ran, trim(ran.1) {
+    #(0, output), _ -> Ok(output)
+    #(exit_code, output), "" ->
+      Error(
+        format_failure(RunFailed(
+          program:,
+          arguments:,
+          folder:,
+          exit_code:,
+          output:,
+        )),
+      )
+    #(_exit_code, output), _ -> Error(output)
   }
 }
 
@@ -531,5 +796,55 @@ fn read_current_branch(
         _,
         who <> " cannot read the branch from Git: ",
       ))
+  }
+}
+
+/// The rules of the start that do not parse are a named case; the start
+/// that the run cannot read stops it.
+fn compare_started_rules(
+  started: Result(Set(String), Failure),
+  own own: Set(String),
+  root root: String,
+  start start: String,
+) -> Result(RulesComparison, Failure) {
+  case started {
+    Ok(started) -> compare_rule_files(own:, started:, root:, start:)
+    Error(GleamUnparseable(..) as cause) -> Ok(StartRulesUnreadable(cause:))
+    Error(failure) -> Error(failure)
+  }
+}
+
+fn compare_rule_files(
+  own own: Set(String),
+  started started: Set(String),
+  root root: String,
+  start start: String,
+) -> Result(RulesComparison, Failure) {
+  [["gleam.toml", "manifest.toml"], to_list(own), to_list(started)]
+  |> flatten
+  |> unique
+  |> find_changed_file(root:, start:)
+  |> map_result(create_comparison)
+}
+
+/// The exit code 1 is the stated "none" of the question.
+fn create_query_answer(
+  ran: #(Int, String),
+  arguments arguments: List(String),
+  folder folder: String,
+) -> Result(Option(String), String) {
+  case ran {
+    #(0, output) -> Ok(Some(trim(output)))
+    #(1, _output) -> Ok(None)
+    #(exit_code, output) ->
+      Error(
+        format_failure(RunFailed(
+          program: "git",
+          arguments:,
+          folder:,
+          exit_code:,
+          output:,
+        )),
+      )
   }
 }

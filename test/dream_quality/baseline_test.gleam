@@ -10,10 +10,10 @@ import fixtures/commands.{
 import fixtures/init_folders.{
   get_command_arguments, read_output, read_text, save_nested, set_read_only,
 }
-import fixtures/projects.{create_package_with}
+import fixtures/projects.{create_package_with, start_repository}
 import gleam/option.{Some}
 import gleam/string.{contains}
-import simplifile.{delete, is_directory, is_file}
+import simplifile.{create_symlink, delete, is_directory, is_file}
 import snippets/doc/baseline_settings.{get_baseline_settings}
 import snippets/doc/baseline_states.{create_recorded_run, describe_gone}
 
@@ -42,9 +42,9 @@ pub fn tests() -> TestSuite {
           exit_code: 1,
           output: "Lint.NoNestedCase, 1 error\n"
             <> root
-            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
             <> root
-            <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+            <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
           errors: "",
         ))
         |> or_fail_with("Expected the problem to fail the run")
@@ -97,7 +97,10 @@ pub fn tests() -> TestSuite {
         // Assert
         #(
           outcome.exit_code,
-          contains(outcome.output, "does not have. The run compares"),
+          contains(
+            outcome.output,
+            "does not have. The run needs the Git repository of",
+          ),
           contains(outcome.output, "baseline record"),
         )
         |> should
@@ -155,6 +158,62 @@ pub fn tests() -> TestSuite {
         |> be_equal(Ok(False))
         |> or_fail_with("Expected no folder")
       }),
+      it("names the cause when check cannot read rules.jsonl", fn() {
+        // Arrange
+        let root =
+          create_package_with("bl-rules-folder", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("standards_baseline/rules.jsonl/inner", ""),
+          ])
+        start_repository(root)
+
+        // Act
+        let printed =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        printed
+        |> should
+        |> be_equal(Printed(
+          exit_code: 2,
+          output: "build/test-cli-bl-rules-folder/standards_baseline/rules.jsonl: the run cannot read or write the baseline here: Is a directory\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+          errors: "",
+        ))
+        |> or_fail_with(
+          "Expected the cause, not a rules.jsonl that counts as out of date",
+        )
+      }),
+      it(
+        "names the cause when the folder of the baseline links to itself",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("bl-folder-loop", [
+              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+            ])
+          let assert Ok(Nil) =
+            create_symlink("standards_baseline", root <> "/standards_baseline")
+
+          // Act
+          let printed =
+            run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+          // Assert
+          #(
+            printed.exit_code,
+            contains(
+              printed.output,
+              root
+                <> "/standards_baseline: the run cannot read or write the baseline here: Too many levels of symbolic links\n",
+            ),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with("Expected the cause, not a folder that is not there")
+        },
+      ),
       it("writes only rules.jsonl when the package has no problem", fn() {
         // Arrange
         let root =
@@ -582,9 +641,9 @@ pub fn tests() -> TestSuite {
               <> root
               <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper (fn get_price has 2 problems of this rule, and the baseline has 1)\n"
               <> root
-              <> "/src/shop.gleam:11:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper (fn get_price has 2 problems of this rule, and the baseline has 1)\n\nOff: Lint.NoPanic\n2 problems. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+              <> "/src/shop.gleam:11:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper (fn get_price has 2 problems of this rule, and the baseline has 1)\n\nOff: Lint.NoPanic\n2 problems. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
               <> root
-              <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+              <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
             errors: "",
           ))
           |> or_fail_with("Expected both problems with the counts")
@@ -892,9 +951,9 @@ pub fn tests() -> TestSuite {
             exit_code: 1,
             output: "Lint.NoNestedCase, 1 error\n"
               <> root
-              <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+              <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
               <> root
-              <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+              <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
             errors: "",
           ))
           |> or_fail_with("Expected the rename arguments")
@@ -934,9 +993,9 @@ pub fn tests() -> TestSuite {
             exit_code: 1,
             output: "Lint.NoNestedCase, 1 error\n"
               <> root
-              <> "/src/cart.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam\" \"<new path>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+              <> "/src/cart.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam\" \"<new path>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
               <> root
-              <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+              <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
             errors: "",
           ))
           |> or_fail_with("Expected the rename arguments of the file")
@@ -1141,6 +1200,98 @@ pub fn tests() -> TestSuite {
         ))
         |> or_fail_with("Expected the refusal")
       }),
+      it("carries the lines of a definition whose file is gone", fn() {
+        // Arrange
+        let root =
+          create_package_with("bl-item-file-gone", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = delete(root <> "/src/shop.gleam")
+        save_nested(
+          root <> "/src/cart.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: [
+              "baseline",
+              "rename",
+              "src/shop.gleam:fn get_price",
+              "src/cart.gleam:fn get_price",
+            ],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Carried 1 line of the baseline from src/shop.gleam:fn get_price to src/cart.gleam:fn get_price.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the lines carried to cart.gleam")
+      }),
+      it(
+        "names the cause when it cannot read the old file of a definition",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("bl-item-file-folder", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = delete(root <> "/src/shop.gleam")
+          save_nested(root <> "/src/shop.gleam/note.txt", "A note.\n")
+          save_nested(
+            root <> "/src/cart.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: [
+                "baseline",
+                "rename",
+                "src/shop.gleam:fn get_price",
+                "src/cart.gleam:fn get_price",
+              ],
+              standards: BaselineStandards(root:),
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 2,
+            output: "could not read "
+              <> root
+              <> "/src/shop.gleam: Is a directory",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the cause, not a definition that is gone")
+        },
+      ),
       it("refuses a new name that is not there", fn() {
         // Arrange
         let root =
@@ -1401,9 +1552,9 @@ pub fn tests() -> TestSuite {
               <> root
               <> "/README.md:7:1: [Docs.FenceLanguage] this code fence names no language: write it after the opening fence, such as gleam, or text illustration for a drawing (this file has 2 problems of this rule, and the baseline has 1)\n\nLint.NoNestedCase, 1 error\n"
               <> root
-              <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\n3 problems. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+              <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\n3 problems. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
               <> root
-              <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+              <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
             errors: "",
           ))
           |> or_fail_with("Expected the counts of the file")
@@ -1447,9 +1598,9 @@ pub fn tests() -> TestSuite {
             <> root
             <> "/src/shop.gleam:5:1: [Exceptions.NoReason] this exception for Lint.NoNestedCase has no reason: write why after --, such as // nolint:Lint.NoNestedCase -- the reason (this module has 2 problems of this rule, and the baseline has 1)\n"
             <> root
-            <> "/src/shop.gleam:13:1: [Exceptions.NoReason] this exception for Lint.NoNestedCase has no reason: write why after --, such as // nolint:Lint.NoNestedCase -- the reason (this module has 2 problems of this rule, and the baseline has 1)\n\nOff: Lint.NoPanic\n2 problems. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+            <> "/src/shop.gleam:13:1: [Exceptions.NoReason] this exception for Lint.NoNestedCase has no reason: write why after --, such as // nolint:Lint.NoNestedCase -- the reason (this module has 2 problems of this rule, and the baseline has 1)\n\nOff: Lint.NoPanic\n2 problems. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
             <> root
-            <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+            <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
           errors: "",
         ))
         |> or_fail_with("Expected the counts of the module")
@@ -1496,9 +1647,9 @@ pub fn tests() -> TestSuite {
             <> root
             <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
             <> root
-            <> "/src/till.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/cart.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/cart.gleam\" \"<new path>\"\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n2 problems. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+            <> "/src/till.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/cart.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/cart.gleam\" \"<new path>\"\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n2 problems. standards_baseline was not written, because the run found a problem that it does not have. The run needs the Git repository of "
             <> root
-            <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
+            <> ", and Git ended with the exit code 128: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
           errors: "",
         ))
         |> or_fail_with("Expected the file and the function")

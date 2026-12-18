@@ -55,21 +55,22 @@ import fixtures/comment_hooks.{
 import fixtures/git_branches.{commit_all, run_git}
 import fixtures/init_folders.{create_manifest, save_nested}
 import fixtures/packages.{
-  create_directory_if_missing, fixture_root, get_current_directory, save_file,
-  set_no_permissions,
+  create_directory_if_missing, create_empty_directory, fixture_root,
+  get_current_directory, save_file, set_no_permissions,
 }
 import gleam/dict.{type Dict, from_list, get}
 import gleam/int.{to_string}
 import gleam/list.{
-  any, append, drop, each, filter, filter_map, flat_map, length, map, reverse,
-  take,
+  any, append, drop, each, filter, filter_map, find, flat_map, length, map,
+  reverse, take,
 }
+import gleam/regexp.{from_string, replace}
 import gleam/result.{replace_error, try, unwrap}
 import gleam/set.{type Set, contains, insert, new}
 import gleam/string.{join, split, starts_with, trim}
 import simplifile.{
   copy_directory, create_directory_all, create_symlink, describe_error,
-  is_directory, read, set_permissions_octal, write,
+  is_directory, is_file, read, set_permissions_octal, write,
 }
 import tom.{type Toml, InlineTable, get_array, get_string, get_table, parse}
 
@@ -438,6 +439,76 @@ pub fn create_comment_repository(
   full
 }
 
+/// The text with `<copy>` in place of the path of each copy that `fix`
+/// makes in the folder for temporary files, which has a new name in each
+/// run.
+pub fn mask_copy_folder(text: String) -> String {
+  let assert Ok(copy) = from_string("/[^ ]*/dream_quality_fix_[0-9]+_[0-9]+")
+  replace(each: copy, in: text, with: "<copy>")
+}
+
+/// A program that fails, for the tests of a world where a program does not
+/// do its job. Saves in `folder` a stand-in for `program` that prints
+/// `output` and exits with `exit_code` when its arguments start with
+/// `failing`, and runs the real program for other arguments. Gives the
+/// variables of a test BEAM: the PATH with the stand-in in front.
+pub fn save_failing_program(
+  folder: String,
+  program program: String,
+  failing failing: String,
+  exit_code exit_code: Int,
+  output output: String,
+) -> List(#(String, String)) {
+  let full = get_current_directory() <> "/" <> folder
+  let path = full <> "/" <> program
+  let assert Ok(Nil) = create_directory_all(full)
+  let assert Ok(Nil) =
+    write(
+      path,
+      "#!/bin/sh\ncase \"$*\" in\n  '"
+        <> failing
+        <> "'*) printf '%s' '"
+        <> output
+        <> "'; exit "
+        <> to_string(exit_code)
+        <> ";;\nesac\n"
+        <> real_program_lines
+        <> program
+        <> " \"$@\"\n",
+    )
+  let assert Ok(Nil) = set_permissions_octal(path, 0o755)
+  [#("PATH", full <> ":" <> get_test_path())]
+}
+
+/// A program that does more than its job, for the tests of a world that
+/// changes while the tool runs. Saves in `folder` a stand-in for `program`
+/// that runs the real program, then runs `script` in the same folder when
+/// its arguments start with `acting`, and exits as the real program did.
+/// Gives the variables of a test BEAM: the PATH with the stand-in in front.
+pub fn save_acting_program(
+  folder: String,
+  program program: String,
+  acting acting: String,
+  script script: String,
+) -> List(#(String, String)) {
+  let full = get_current_directory() <> "/" <> folder
+  let path = full <> "/" <> program
+  let assert Ok(Nil) = create_directory_all(full)
+  let assert Ok(Nil) =
+    write(
+      path,
+      "#!/bin/sh\nhere=$(cd \"$(dirname \"$0\")\" && pwd)\nrest=$(printf '%s' \"$PATH\" | tr ':' '\\n' | grep -vx \"$here\" | paste -sd: -)\nPATH=$rest "
+        <> program
+        <> " \"$@\"\nstatus=$?\ncase \"$*\" in\n  '"
+        <> acting
+        <> "'*) "
+        <> script
+        <> ";;\nesac\nexit $status\n",
+    )
+  let assert Ok(Nil) = set_permissions_octal(path, 0o755)
+  [#("PATH", full <> ":" <> get_test_path())]
+}
+
 /// Writes the package `shop` under build/test-fix/<name>, with the files of
 /// `files` as #(path, text), and returns its root.
 pub fn create_fix_package(
@@ -639,6 +710,13 @@ pub fn create_pkgmix() -> String {
 /// The folder of all repositories of the hook tests. Spotlight on macOS
 /// does not index a folder whose name ends in `.noindex`, so it does not
 /// read the many files that each test writes.
+/// The end of a stand-in: it takes its own folder out of the PATH and runs
+/// the real program of the name that follows.
+const real_program_lines =
+  "here=$(cd \"$(dirname \"$0\")\" && pwd)
+rest=$(printf '%s' \"$PATH\" | tr ':' '\\n' | grep -vx \"$here\" | paste -sd: -)
+PATH=$rest exec "
+
 const hook_folder = "build/hooks.noindex"
 
 /// The folder of the template repository.
@@ -716,6 +794,31 @@ pub fn run_steps(root: String, steps: String) -> #(Int, String) {
     ],
     folder: root,
   )
+}
+
+/// A folder for the PATH of the run with links to only the programs that
+/// it needs: `dirname` for the script `erl`, and `mkdir` for a stand-in
+/// `gleam`. So no `gleam` and no `git` of the machine is on it, wherever
+/// they are.
+pub fn create_program_folder(root: String) -> String {
+  let folder = get_current_directory() <> "/" <> root <> "-bin"
+  create_empty_directory(folder)
+  link_program(folder, "dirname")
+  link_program(folder, "mkdir")
+  folder
+}
+
+/// A folder whose `build/packages` holds the downloaded packages of
+/// `files`, as #(path under build/packages, text), for a test kit that runs
+/// in that folder. Returns the full path of the folder.
+pub fn create_downloaded_packages(
+  name: String,
+  files files: List(#(String, String)),
+) -> String {
+  let root = "build/test-types-downloaded-" <> name
+  create_project_folder(root)
+  each(files, save_downloaded_file(_, root))
+  get_current_directory() <> "/" <> root
 }
 
 /// Makes the folder of a new project, with `require_new_folder` first.
@@ -1074,3 +1177,21 @@ fn run_program(
   arguments arguments: List(String),
   folder folder: String,
 ) -> #(Int, String)
+
+@external(erlang, "stand_in_ps_ffi", "get_path")
+fn get_test_path() -> String
+
+fn link_program(folder: String, name: String) -> Nil {
+  let assert Ok(target) =
+    find(["/bin/" <> name, "/usr/bin/" <> name], is_program)
+  let assert Ok(Nil) = create_symlink(target, folder <> "/" <> name)
+  Nil
+}
+
+fn is_program(path: String) -> Bool {
+  is_file(path) == Ok(True)
+}
+
+fn save_downloaded_file(file: #(String, String), root: String) -> Nil {
+  save_nested(root <> "/build/packages/" <> file.0, file.1)
+}

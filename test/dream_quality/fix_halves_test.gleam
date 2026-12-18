@@ -10,7 +10,9 @@ import fixtures/commands.{
   UnsafeOneToTwo, run_in_vm, run_in_vm_with,
 }
 import fixtures/packages.{get_current_directory}
-import fixtures/projects.{create_fix_package, create_linked_package}
+import fixtures/projects.{
+  create_fix_package, create_linked_package, save_acting_program,
+}
 import gleam/list.{all, filter, map, reverse}
 import gleam/string.{contains, ends_with, join, split}
 import simplifile.{delete, is_file, read}
@@ -131,6 +133,39 @@ pub fn tests() -> TestSuite {
         Ok("pub fn get_a() -> Int {\n  1\n}\n"),
       ))
       |> or_fail_with("Expected both groups named, and no write")
+    }),
+    it("gives a short line with no words of a compiler that printed none", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "halves-silent", files: [
+          #("src/shop/a.gleam", "pub fn get_a() -> Int {\n  1\n}\n"),
+          #("src/shop/b.gleam", "pub fn get_b() -> Int {\n  1\n}\n"),
+        ])
+      let environment =
+        save_acting_program(
+          "build/test-fix/halves-silent-bin",
+          program: "gleam",
+          acting: "build",
+          script: "if grep -q 2 src/shop/a.gleam src/shop/b.gleam; then echo stopped; exit 1; fi",
+        )
+      let standards = RootedStandards(rules: [OneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm_with(
+          arguments: ["fix", "--allow-uncommitted"],
+          standards:,
+          environment:,
+        )
+
+      // Assert
+      #(outcome.exit_code, outcome.output)
+      |> should
+      |> be_equal(#(
+        2,
+        "fix wrote nothing: each group of fixes fails a proof:\n  src/shop/a.gleam  the package does not build after its fixes\n    Fix.OneToTwo at src/shop/a.gleam:2  Put 2\n  src/shop/b.gleam  the package does not build after its fixes\n    Fix.OneToTwo at src/shop/b.gleam:2  Put 2\n  A fix that fails its proof is a fault of its rule, not of your code. Tell the author of the rule what the line above says.\nA proof failed, so the tool tried the fixes in 3 sets to keep each fix that passes.",
+      ))
+      |> or_fail_with("Expected the short line with no words of the compiler")
     }),
     it("stops and writes nothing when a dependency stops building", fn() {
       // Arrange

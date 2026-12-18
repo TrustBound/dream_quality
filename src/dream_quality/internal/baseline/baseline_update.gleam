@@ -5,8 +5,8 @@
 
 import dream_quality.{type Exception, type Problem}
 import dream_quality/internal/baseline/baseline_files.{
-  type BaselineLine, find_conflicted_files, read_baseline, rules_file,
-  write_baseline,
+  type BaselineLine, find_conflicted_files, load_folder_presence,
+  load_text_if_there, read_baseline, rules_file, write_baseline,
 }
 import dream_quality/internal/baseline/comparison.{
   type CheckBase, type CheckComparison, type Comparison, type Placed,
@@ -16,6 +16,7 @@ import dream_quality/internal/baseline/comparison.{
 }
 import dream_quality/internal/baseline/moves.{type OldFiles, follow_moves}
 import dream_quality/internal/baseline/places.{type Item, get_items, get_place}
+import dream_quality/internal/cli/diagnostics.{create_failure_diagnostic}
 import dream_quality/internal/cli/files.{get_repository_relative_path}
 import dream_quality/internal/files/line_ends.{is_same_text}
 import dream_quality/internal/files/root_paths.{join_root}
@@ -31,8 +32,8 @@ import gleam/list.{
   split_while, unique,
 }
 import gleam/option.{type Option, None, Some}
-import gleam/result.{map as map_result, unwrap}
-import simplifile.{type FileError, is_directory, read}
+import gleam/result.{map as map_result, try, unwrap}
+import simplifile.{type FileError, read}
 
 /// What a run does with the baseline.
 pub type BaselineMode {
@@ -103,6 +104,8 @@ type Lines {
     placed: List(Placed),
     excepted: List(PlacedException),
     items: Dict(String, List(Item)),
+    /// Whether the folder of the baseline was there when the run read it.
+    found: Bool,
   )
 }
 
@@ -138,27 +141,52 @@ pub fn apply_baseline(
 }
 
 fn apply_folder(run: BaselineRun, mode: BaselineMode) -> BaselineOutcome {
-  case read_baseline(join_root(run.root, run.folder)) {
-    Ok(old) -> apply_lines(run, old:, mode:)
+  case load_baseline(join_root(run.root, run.folder)) {
+    Ok(#(found, old)) -> apply_lines(run, old:, found:, mode:)
     Error(diagnostic) -> create_unread_outcome(run, diagnostic)
   }
+}
+
+/// Whether the folder is there, and its lines. A folder that is not there
+/// has none.
+fn load_baseline(
+  folder: String,
+) -> Result(#(Bool, Dict(String, List(BaselineLine))), Diagnostic) {
+  use found <- try(load_folder_presence(folder))
+  use old <- try(read_baseline(folder))
+  Ok(#(found, old))
 }
 
 fn apply_lines(
   run: BaselineRun,
   old old: Dict(String, List(BaselineLine)),
+  found found: Bool,
   mode mode: BaselineMode,
 ) -> BaselineOutcome {
   let items = read_items(run, old)
   let stored = old
-  let old = follow_moves(old, items:, root: run.root, old_files: run.old_files)
+  case follow_moves(old, items:, root: run.root, old_files: run.old_files) {
+    Ok(old) -> apply_moved_lines(run, stored:, old:, items:, found:, mode:)
+    Error(failure) ->
+      create_unread_outcome(run, create_failure_diagnostic(failure))
+  }
+}
+
+fn apply_moved_lines(
+  run: BaselineRun,
+  stored stored: Dict(String, List(BaselineLine)),
+  old old: Dict(String, List(BaselineLine)),
+  items items: Dict(String, List(Item)),
+  found found: Bool,
+  mode mode: BaselineMode,
+) -> BaselineOutcome {
   let placed = map(run.problems, place_problem(_, items:, root: run.root))
   let excepted = map(run.exceptions, place_exception(_, items:, root: run.root))
   let current = create_lines(placed, excepted)
   apply_mode(
     mode,
     run:,
-    lines: Lines(stored:, old:, current:, placed:, excepted:, items:),
+    lines: Lines(stored:, old:, current:, placed:, excepted:, items:, found:),
   )
 }
 
@@ -203,9 +231,10 @@ fn check_branch(
   problems problems: List(Problem),
   kept kept: List(Problem),
 ) -> BaselineOutcome {
-  case is_rules_record_current(run) {
-    False -> check_lines(run, lines:, base: StrictBase, before: [])
-    True -> check_from_base(run, lines:, root:, problems:, kept:)
+  case load_rules_record_current(run) {
+    Error(diagnostic) -> create_unread_outcome(run, diagnostic)
+    Ok(False) -> check_lines(run, lines:, base: StrictBase, before: [])
+    Ok(True) -> check_from_base(run, lines:, root:, problems:, kept:)
   }
 }
 
@@ -216,8 +245,14 @@ fn check_from_base(
   problems problems: List(Problem),
   kept kept: List(Problem),
 ) -> BaselineOutcome {
-  case read_baseline(join_root(root, run.folder)) {
-    Ok(old) ->
+  let folder = join_root(root, run.folder)
+  let base = {
+    use old <- try(read_baseline(folder))
+    use before <- try(find_conflicted_files(folder))
+    Ok(#(old, before))
+  }
+  case base {
+    Ok(#(old, before)) ->
       check_lines(
         run,
         lines:,
@@ -226,7 +261,7 @@ fn check_from_base(
           old:,
           kept: filter(lines.placed, is_kept(_, kept)),
         ),
-        before: find_conflicted_files(join_root(root, run.folder)),
+        before:,
       )
     Error(diagnostic) -> create_unread_outcome(run, diagnostic)
   }
@@ -263,12 +298,16 @@ fn check_lines(
 ) -> BaselineOutcome {
   let compared =
     compare_for_check(lines.placed, lines: lines.old, base:, ran: run.ran)
+  let #(states, diagnostics) = case load_check_states(run, before:) {
+    Ok(states) -> #(states, [])
+    Error(diagnostic) -> #([], [diagnostic])
+  }
   BaselineOutcome(
     failing: compared.failing,
     recorded: compared.recorded,
     gone: get_gone_places(lines.old, items: lines.items),
-    states: [get_rules_record_state(run), ..get_conflicted_states(run, before:)],
-    diagnostics: [],
+    states:,
+    diagnostics:,
     old: compared.old,
     stale: compared.stale,
     strict: base == StrictBase,
@@ -280,9 +319,18 @@ fn check_lines(
 fn get_conflicted_states(
   run: BaselineRun,
   before before: List(String),
-) -> List(DocumentState) {
+) -> Result(List(DocumentState), Diagnostic) {
   find_conflicted_files(join_root(run.root, run.folder))
-  |> map(create_conflicted_state(_, folder: run.folder, before:))
+  |> map_result(map(_, create_conflicted_state(_, folder: run.folder, before:)))
+}
+
+fn load_check_states(
+  run: BaselineRun,
+  before before: List(String),
+) -> Result(List(DocumentState), Diagnostic) {
+  use rules <- try(get_rules_record_state(run))
+  use conflicted <- try(get_conflicted_states(run, before:))
+  Ok([rules, ..conflicted])
 }
 
 fn create_conflicted_state(
@@ -297,17 +345,21 @@ fn create_conflicted_state(
 }
 
 /// Whether `rules.jsonl` has the rules of the standards now.
-fn is_rules_record_current(run: BaselineRun) -> Bool {
-  read(get_rules_record_path(run))
-  |> map_result(is_same_text(_, create_rules_text(get_rules(run.standards))))
-  == Ok(True)
+/// A `rules.jsonl` that is not there is not current.
+fn load_rules_record_current(run: BaselineRun) -> Result(Bool, Diagnostic) {
+  use found <- try(load_text_if_there(get_rules_record_path(run)))
+  let rules = create_rules_text(get_rules(run.standards))
+  Ok(option.map(found, is_same_text(_, rules)) == Some(True))
 }
 
-fn get_rules_record_state(run: BaselineRun) -> DocumentState {
+fn get_rules_record_state(
+  run: BaselineRun,
+) -> Result(DocumentState, Diagnostic) {
   let path = run.folder <> "/" <> rules_file
-  case is_rules_record_current(run) {
-    True -> DocumentUpToDate(path)
-    False -> DocumentOutOfDate(path)
+  use current <- try(load_rules_record_current(run))
+  case current {
+    True -> Ok(DocumentUpToDate(path))
+    False -> Ok(DocumentOutOfDate(path))
   }
 }
 
@@ -444,7 +496,7 @@ fn write_lines(
   new new: Dict(String, List(BaselineLine)),
 ) -> BaselineOutcome {
   let path = join_root(run.root, run.folder)
-  let state = create_written_state(run.folder, new: !is_folder(path))
+  let state = create_written_state(run.folder, new: !lines.found)
   write_baseline(
     path,
     old: lines.stored,
@@ -456,10 +508,6 @@ fn write_lines(
     folder: run.folder,
     state:,
   )
-}
-
-fn is_folder(path: String) -> Bool {
-  is_directory(path) == Ok(True)
 }
 
 /// A person must know when the folder appeared.

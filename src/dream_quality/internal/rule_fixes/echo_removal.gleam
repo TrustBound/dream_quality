@@ -88,17 +88,14 @@ pub fn get_echo_fix(
   ))
 }
 
-/// A comment in the bytes that go would go with them.
+/// A comment in the bytes that go would go with them. Bytes that are not
+/// whole characters cannot be judged, so they count as a comment, and the
+/// fix is left out.
 fn has_comment(span: Span, source: String) -> Bool {
-  contains(get_bytes_text(source, span), "//")
-}
-
-/// The text of the bytes. Bytes that are not whole characters give `//`,
-/// so the fix is left out.
-fn get_bytes_text(source: String, span: Span) -> String {
   slice(from_string(source), span.start, span.end - span.start)
-  |> try(to_string)
-  |> unwrap("//")
+  |> result.try(to_string)
+  |> result.map(contains(_, "//"))
+  |> unwrap(True)
 }
 
 fn create_edit(span: Span, path: String) -> Edit {

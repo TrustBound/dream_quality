@@ -4,12 +4,15 @@
 
 import dream_quality.{type Rule, get_name, get_severity, is_types_check}
 import dream_quality/internal/files/rule_files.{is_skipped}
+import dream_quality/internal/syntax/toml_strings.{format_parse_error}
+import dream_quality/internal/system/failure.{type Failure, WriteFailed}
 import dream_quality/internal/types/export.{load_public_types}
 import dream_quality/result.{type Diagnostic, Diagnostic}
 import dream_quality/severity.{Off}
 import dream_quality/types.{
-  type PublicTypes, type TypesError, ExportFailed, ExportUnreadable,
-  GleamMissing, UnknownForm, has_module,
+  type PublicTypes, type TypesError, ConfigUnparseable, DependenciesNotTable,
+  ExportFailed, ExportUnreadable, GleamMissing, ManifestLeft,
+  PackageFileUnreadable, SampleUnwritten, TargetNotText, UnknownForm, has_module,
 }
 import gleam/dynamic/decode
 import gleam/json.{
@@ -17,10 +20,11 @@ import gleam/json.{
 }
 import gleam/list.{any, drop_while, filter, map}
 import gleam/option.{None}
+import gleam/result.{map_error} as _
 import gleam/string.{
   drop_end, drop_start, inspect, join, split, split_once, starts_with, trim,
 }
-import simplifile.{copy_directory, describe_error, is_directory}
+import simplifile.{copy_directory, describe_error}
 
 /// The types of a run.
 pub type RunTypes {
@@ -54,14 +58,11 @@ pub fn copy_dependencies(
   rules: List(Rule),
   from root: String,
   to copy: String,
-) -> Nil {
+) -> Result(Nil, Failure) {
   let packages = root <> "/build/packages"
-  case has_typed_rule(rules), is_directory(packages) {
-    True, Ok(True) -> {
-      let _copied = copy_directory(packages, copy <> "/build/packages")
-      Nil
-    }
-    _, _ -> Nil
+  case has_typed_rule(rules) {
+    True -> copy_packages(packages, to: copy <> "/build/packages")
+    False -> Ok(Nil)
   }
 }
 
@@ -101,11 +102,45 @@ pub fn format_types_error(error: TypesError) -> String {
       <> path
       <> ": "
       <> describe_error(cause)
+    PackageFileUnreadable(path:, cause:) ->
+      "the rules that read types cannot read "
+      <> path
+      <> ": "
+      <> describe_error(cause)
+    ConfigUnparseable(path:, cause:) ->
+      "the rules that read types cannot parse "
+      <> path
+      <> ": "
+      <> format_parse_error(cause)
+    TargetNotText(path:, got:) ->
+      "the target in " <> path <> " is " <> got <> " where String must be"
+    DependenciesNotTable(path:, got:) ->
+      "the dependencies in "
+      <> path
+      <> " are "
+      <> got
+      <> " where a table must be"
+    SampleUnwritten(path:, cause:) ->
+      "the test kit cannot write " <> path <> ": " <> describe_error(cause)
+    ManifestLeft(path:, cause:) ->
+      "the compiler wrote "
+      <> path
+      <> ", and the rules that read types cannot delete it: "
+      <> describe_error(cause)
+      <> ": delete it"
     UnknownForm(cause:) ->
       "the types from this version of Gleam have a form that this version of dream_quality cannot read ("
       <> format_form_error(cause)
       <> "): use a version of Gleam that it supports"
   }
+}
+
+/// The run of the package asked the compiler for its types before the
+/// copy, and the compiler keeps the downloaded packages in
+/// `build/packages`. A run whose compiler gave no types stops before it
+/// copies the start of a branch.
+fn copy_packages(packages: String, to target: String) -> Result(Nil, Failure) {
+  copy_directory(packages, target) |> map_error(WriteFailed(target, _))
 }
 
 fn load_ready_types(root: String) -> RunTypes {
