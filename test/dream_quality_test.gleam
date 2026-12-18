@@ -16,6 +16,7 @@ import dream_quality/command_test
 import dream_quality/discovery_test
 import dream_quality/doc_examples_test
 import dream_quality/doc_output_test
+import dream_quality/echo_fix_test
 import dream_quality/engine_test
 import dream_quality/exclude_pattern_test
 import dream_quality/explain_test
@@ -100,6 +101,7 @@ pub fn main() {
     fix_choices_test.tests(),
     fix_texts_test.tests(),
     guide_contents_fix_test.tests(),
+    echo_fix_test.tests(),
     fix_command_test.tests(),
     fix_halves_test.tests(),
     fix_report_test.tests(),

@@ -172,6 +172,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each `##` section, with the anchors that GitHub makes. `dream_snippets`
   is now a dependency, for those anchors. The list of all rules has the
   column Fix.
+- An unsafe fix of `Lint.NoEcho`: `echo` goes, and its value stays.
 - `get_fixes` and `get_fixed_source` in the test kit, and the sample errors
   `NoSuchFile` and `EditsOverlap`.
 - A link, a why and examples on a rule: `set_link`, `set_why` and

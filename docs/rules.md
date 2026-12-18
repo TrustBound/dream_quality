@@ -17,7 +17,7 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Imports.AllowedDependencies`](#importsalloweddependencies) | A dependency in `gleam.toml` that is not on the list `allowed` | `allowed`, the package names | None |
 | [`Lint.NoPanic`](#lintnopanic) | A `panic` | None | None |
 | [`Lint.NoTodo`](#lintnotodo) | A `todo` | None | None |
-| [`Lint.NoEcho`](#lintnoecho) | An `echo` | None | None |
+| [`Lint.NoEcho`](#lintnoecho) | An `echo` | None | Unsafe |
 | [`Lint.NoLetAssert`](#lintnoletassert) | A `let assert` | None | None |
 | [`Lint.NoAssert`](#lintnoassert) | An `assert` | None | None |
 | [`Lint.NoAnonymousLogic`](#lintnoanonymouslogic) | An anonymous function whose body is not one call | None | None |
@@ -593,6 +593,7 @@ src/no_echo.gleam:5:3: [Lint.NoEcho] echo prints the file and the line into the 
 
 The rule reports `echo` alone and as a step of a pipe. Gleam gives a warning for it too, so the example is in a text file.
 
+The rule has an unsafe fix, which `fix --unsafe` makes, because the compiled code changes: `echo x` gives `x`, `x |> echo` gives `x`, and `as "label"` goes with its `echo`. Gleam warns about a value that a statement does not use, so in a statement before the last one of its block, a variable or a literal goes with its statement, a call stays, and another value gets no fix. There is no fix when a comment is in the bytes that would go.
 
 ## Lint.NoLetAssert
 
