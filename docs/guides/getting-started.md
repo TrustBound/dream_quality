@@ -26,7 +26,7 @@ Add Dream Quality as a development dependency:
 gleam add --dev dream_quality
 ```
 
-The first build prints three warnings, `Deprecated value used`, from glexer and glance, the two packages that Dream Quality uses to read Gleam code. Each one is a call of `string.byte_size`, a function that the standard library deprecates since gleam_stdlib 1.3. The warnings are expected, and the build goes on.
+The first build prints `Deprecated value used` warnings from glexer and glance, the two packages that Dream Quality uses to read Gleam code. They come from calls of `string.byte_size`, a function that gleam_stdlib deprecates. They are not from your code or from Dream Quality, and the build goes on.
 
 ## A blank start
 
