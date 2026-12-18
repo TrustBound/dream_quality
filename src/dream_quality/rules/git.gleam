@@ -1963,12 +1963,11 @@ fn create_samples(pattern: String) -> List(String) {
 }
 
 /// The segments come last first, so the first one is the name of the file.
+/// A last `**` stands for a file; each other name is read as a folder is.
 fn create_sample_segments(segments: List(String)) -> List(List(String)) {
   case segments {
-    [] -> [[]]
     ["**", ..rest] -> append_to_each(create_folder_samples(rest), "x")
-    [name, ..rest] ->
-      append_to_each(create_folder_samples(rest), replace(name, "*", "x"))
+    _ -> create_folder_samples(segments)
   }
 }
 
