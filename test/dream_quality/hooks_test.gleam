@@ -4,7 +4,7 @@
 //// study of the hooks: a commit, other hooks, merges, a push, a broken
 //// private folder, and the places of a repository.
 
-import dream_test/matchers.{contain_string, or_fail_with, should}
+import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_all, before_all, describe, group, it}
 import fixtures/hook_repositories.{
@@ -12,12 +12,38 @@ import fixtures/hook_repositories.{
   run_steps,
 }
 import fixtures/init_folders.{read_output}
+import gleam/string.{contains}
 
 pub fn tests() -> TestSuite {
   describe("the Git hooks", [
     before_all(create_hook_template),
     after_all(delete_hook_repositories),
     group("a commit", [
+      it("stops a commit that stages a secret file", fn() {
+        // Arrange
+        let root = create_hooked_repository("x1")
+        let _arranged =
+          run_steps(
+            root,
+            "ask_secret_rules
+git checkout -qb feature
+printf 'KEY=1\\n' > .env
+git add .env",
+          )
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "out=$(git commit -qm 'fix: the settings' 2>&1); code=$?
+case \"$out\" in *'.env is in Git, and **/.env names files that are never in Git'*) named=named ;; *) named=unnamed ;; esac
+echo \"exit $code $named\"",
+          )
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1 named")
+        |> or_fail_with("Expected exit 1 and the problem of .env")
+      }),
       it("puts the smaller baseline in the commit of a repair", fn() {
         // Arrange
         let root = create_hooked_repository("s1")
@@ -542,6 +568,44 @@ sed 's/max_depth: 1/max_depth: 2/' dev/our_standards.gleam > rules.tmp && mv rul
         |> should
         |> contain_string("exit 1")
         |> or_fail_with("Expected: exit 1")
+      }),
+      it("stops a commit with a problem under the file that init writes", fn() {
+        // Arrange
+        let root = create_hooked_repository("init-file")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+cat > dev/our_standards.gleam <<'END'
+import dream_quality/command.{run_command}
+import dream_quality/rules/code.{no_nested_case}
+import dream_quality/standards.{
+  add_rule, create_standards, set_agent_document, set_document,
+}
+
+pub fn main() -> Nil {
+  create_standards()
+  |> add_rule(no_nested_case(max_depth: 1))
+  |> set_document(\"STANDARDS.md\")
+  |> set_agent_document(\"AGENTS.md\")
+  |> run_command
+}
+END
+bad extra >> src/shop/page.gleam
+git add -A",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm bad 2>&1; echo \"exit $?\"")
+
+        // Assert
+        #(contains(output, "exit 1"), contains(output, "src/shop/page.gleam:"))
+        |> should
+        |> be_equal(#(True, True))
+        |> or_fail_with(
+          "Expected the commit stopped, with the problem of the staged file",
+        )
       }),
       it("passes the first commit of a repository", fn() {
         // Arrange

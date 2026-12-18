@@ -70,6 +70,9 @@ const document = "STANDARDS.md"
 
 const agent_document = "AGENTS.md"
 
+/// The folder of the baseline, which the first full run writes.
+const baseline_folder = "standards_baseline"
+
 /// Which of the two files of text `init` wrote, and the markers of the
 /// section for agents. A file that exists stays as it is.
 type Written {
@@ -411,7 +414,12 @@ fn format_source(
         "dream_quality/standards",
         flatten([
           get_start_names(start),
-          ["create_standards", "set_agent_document", "set_document"],
+          [
+            "create_standards",
+            "set_agent_document",
+            "set_baseline",
+            "set_document",
+          ],
           get_option_names(exclude, "set_exclude"),
           get_option_names(root, "set_root"),
         ]),
@@ -434,6 +442,7 @@ fn format_source(
     steps,
     [
       format_step("set_document", format_string(document)),
+      format_step("set_baseline", format_string(baseline_folder)),
       format_step("set_agent_document", format_string(agent_document)),
     ],
     ["  |> run_command", "}", ""],
@@ -614,9 +623,21 @@ fn format_written(written: Written) -> List(String) {
     ["Wrote " <> format_names(written) <> "."],
     format_document_lines(written.document),
     format_agent_lines(written),
+    baseline_lines,
   ]
   |> flatten
 }
+
+/// What a new user needs to know of the baseline, which is on from the
+/// start: when a run writes it, how to accept problems, and how to have
+/// none.
+const baseline_lines = [
+  "A full run with no problem outside the baseline writes it into "
+    <> baseline_folder
+    <> ". Commit that folder with your code.",
+  "To accept the problems that a rule finds now, run: gleam run -m our_standards -- baseline record RULE",
+  "For no baseline, remove the line set_baseline.",
+]
 
 fn format_names(written: Written) -> String {
   case written.document, written.agents {

@@ -1,7 +1,11 @@
 //// The title and body rules, and the correct example of standard 12.1, on
 //// commits that Git writes, through the real command.
 
-import dream_quality.{BranchName, Commit, FixupCommit, MergeCommit, PullRequest}
+import dream_quality.{
+  BranchName, Commit, FixupCommit, MergeCommit, PullRequest, get_message_kinds,
+  is_repository_check, set_message_kinds,
+}
+import dream_quality/rules/git.{create_forbidden_paths, forbidden_files}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -397,6 +401,20 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(True)
         |> or_fail_with("Expected the kinds and the kinds of the package")
+      }),
+      it("leaves a rule that reads no message as it is", fn() {
+        // Arrange
+        let rule =
+          forbidden_files(create_forbidden_paths(patterns: ["**/.env"]))
+
+        // Act
+        let changed = set_message_kinds(rule, [Commit])
+
+        // Assert
+        #(get_message_kinds(changed), is_repository_check(changed))
+        |> should
+        |> be_equal(#([], True))
+        |> or_fail_with("Expected no kinds and the check of the repository")
       }),
       it("keeps the kinds in a saved run and in report", fn() {
         // Arrange

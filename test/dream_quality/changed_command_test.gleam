@@ -9,8 +9,9 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
   type Printed, type TestRule, BaselineStandards, ExcludedLineRule,
-  LineOneTextRule, LineRule, NoTextError, PlainDocumentedStandards, Printed,
-  RootedStandards, ScopedStandards, TestedModule, run_in_vm,
+  InitStandards, LineOneTextRule, LineRule, NoTextError,
+  PlainDocumentedStandards, Printed, RootedStandards, ScopedStandards,
+  TestedModule, run_in_vm, run_in_vm_at,
 }
 import fixtures/git_branches.{
   commit_all, run_git, start_branch, start_repository,
@@ -46,6 +47,95 @@ pub fn tests() -> TestSuite {
       |> be_equal(["src/shop/cart.gleam"])
       |> or_fail_with("Expected only the unstaged file")
     }),
+    it(
+      "checks a changed file when the run starts in the folder of the package",
+      fn() {
+        // Arrange
+        let root = create_branch_package("ch-here")
+        save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+
+        // Act
+        let outcome = run_changed_here(root, paths: [])
+
+        // Assert
+        get_checked_files(outcome.output, root)
+        |> should
+        |> be_equal(["src/shop/cart.gleam"])
+        |> or_fail_with("Expected the changed file from the root .")
+      },
+    ),
+    it("checks a changed module with the file that init writes", fn() {
+      // Arrange
+      let root = create_branch_package("ch-init")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+
+      // Act
+      let outcome =
+        run_in_vm_at(
+          folder: root,
+          arguments: get_command_arguments("changed"),
+          standards: InitStandards(rules: [LineRule(line: 1)]),
+        )
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/cart.gleam"])
+      |> or_fail_with("Expected the changed file with the file of init")
+    }),
+    it(
+      "checks a change on the base branch when the run starts in the folder of the package",
+      fn() {
+        // Arrange
+        let root = create_main_package("ch-here-main")
+        save_nested(root <> "/src/shop/price.gleam", price_source <> "\n")
+
+        // Act
+        let outcome = run_changed_here(root, paths: [])
+
+        // Assert
+        get_checked_files(outcome.output, root)
+        |> should
+        |> be_equal(["src/shop/price.gleam"])
+        |> or_fail_with("Expected the uncommitted file of main from the root .")
+      },
+    ),
+    it(
+      "leaves out a changed file outside the paths when the run starts in the folder of the package",
+      fn() {
+        // Arrange
+        let root = create_branch_package("ch-here-scope")
+        save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+        save_nested(root <> "/fixtures/old.gleam", tax_source)
+
+        // Act
+        let outcome = run_changed_here(root, paths: ["src"])
+
+        // Assert
+        get_checked_files(outcome.output, root)
+        |> should
+        |> be_equal(["src/shop/cart.gleam"])
+        |> or_fail_with("Expected only the file under src from the root .")
+      },
+    ),
+    it(
+      "checks each changed file when the path of the standards is the folder of the package",
+      fn() {
+        // Arrange
+        let root = create_branch_package("ch-here-dot")
+        save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+        save_nested(root <> "/fixtures/old.gleam", tax_source)
+
+        // Act
+        let outcome = run_changed_here(root, paths: ["."])
+
+        // Assert
+        get_checked_files(outcome.output, root)
+        |> should
+        |> be_equal(["fixtures/old.gleam", "src/shop/cart.gleam"])
+        |> or_fail_with("Expected both changed files with the path .")
+      },
+    ),
     it("leaves out a changed file outside the paths of the standards", fn() {
       // Arrange
       let root = create_branch_package("ch-scope")
@@ -691,6 +781,21 @@ fn create_branch_package(name: String) -> String {
   let root = create_main_package(name)
   start_branch(root, "feature")
   root
+}
+
+/// Runs `changed` in the folder of the package with the root `.`, as the
+/// file that `init` writes does.
+fn run_changed_here(root: String, paths paths: List(String)) -> Printed {
+  run_in_vm_at(
+    folder: root,
+    arguments: get_command_arguments("changed"),
+    standards: ScopedStandards(
+      rules: [LineRule(line: 1)],
+      root: ".",
+      paths:,
+      exclude: [],
+    ),
+  )
 }
 
 /// Runs the command of test/snippets/commands/changed.sh, which the guide

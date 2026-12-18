@@ -76,6 +76,7 @@ import dream_quality/run_promises_test
 import dream_quality/sample_parity_test
 import dream_quality/sample_test
 import dream_quality/sarif_test
+import dream_quality/secret_files_test
 import dream_quality/section_order_fix_test
 import dream_quality/settings_test
 import dream_quality/skipped_folders_test
@@ -156,6 +157,7 @@ pub fn main() {
     comment_lines_test.tests(),
     commit_guide_test.tests(),
     commit_rule_commits_test.tests(),
+    secret_files_test.tests(),
     skipped_folders_test.tests(),
     text_span_finding_test.tests(),
     text_span_places_test.tests(),

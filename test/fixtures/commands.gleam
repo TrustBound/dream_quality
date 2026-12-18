@@ -17,10 +17,10 @@ import dream_quality/rules/code.{
 }
 import dream_quality/rules/docs.{guide_contents, readme_section_order}
 import dream_quality/rules/git.{
-  FooterNeeded, NeedsScope, blank_line_after_title, breaking_change_footer,
-  commit_section_order, commit_sections, commit_title, create_template,
-  create_title_form, empty_commit_sections, pull_request_labels,
-  text_before_sections,
+  type ForbiddenPaths, FooterNeeded, NeedsScope, blank_line_after_title,
+  breaking_change_footer, commit_section_order, commit_sections, commit_title,
+  create_template, create_title_form, empty_commit_sections, forbidden_files,
+  forbidden_files_ignored, pull_request_labels, text_before_sections,
 }
 import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
 import dream_quality/rules/modules.{
@@ -82,6 +82,7 @@ import snippets/rules/baseline_standards.{get_baseline_standards}
 import snippets/rules/body_rules.{get_body_standards}
 import snippets/rules/documented_standards.{get_documented_standards}
 import snippets/rules/git_rules.{get_message_standards}
+import snippets/rules/secret_files.{get_secret_standards}
 import snippets/rules/shop_commit_guidance.{get_shop_guidance_standards}
 import snippets/rules/shop_commit_template.{get_shop_template_standards}
 import snippets/rules/shop_commit_title.{get_shop_title_standards}
@@ -132,6 +133,11 @@ pub type TestStandards {
   /// The standards of `ShopPackageStandards` at `root`, where the team
   /// changes the severity and the reason of `Lint.NoNestedCase`.
   ChangedPackageStandards(root: String)
+  /// The file that `init` writes, test/snippets/init/blank.gleam, with
+  /// these rules added by `add_rule`, as the guide adds them, and nothing
+  /// else. It has no root, so the run checks the folder that it runs in:
+  /// run it with `run_in_vm_at`. With no rule, it is the file as written.
+  InitStandards(rules: List(TestRule))
   /// The standards of `ShopPackageStandards` at `root`, where the team
   /// raises the limit of `Functions.FewParameters` to 3, turns off
   /// `Lint.NoErrorDiscard`, and adds `Lint.NoPanic` of its own for `src/**`.
@@ -225,6 +231,11 @@ pub type TestStandards {
   /// The standards of `ChecklistStandards`, with the checklist at each
   /// commit, and the rule of messages `Git.TitleForm`.
   CommitChecklistStandards(root: String)
+  /// The two rules of secret files, with these paths, and the root at
+  /// `root`.
+  SecretStandards(root: String, paths: ForbiddenPaths)
+  /// The standards of secret files in the docs, with the root at `root`.
+  SecretDocStandards(root: String)
   /// The checklist of each commit, with `Lint.NoNestedCase` and no rule
   /// that is off, so that a clean run says only "No problems.".
   PlainCommitChecklistStandards(root: String)
@@ -606,6 +617,17 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> add_rule(comments_are_true())
       |> add_rule(title_form())
       |> set_checklist_moment(AtEachCommit)
+    SecretStandards(root:, paths:) ->
+      create_standards()
+      |> add_rule(forbidden_files(paths))
+      |> add_rule(forbidden_files_ignored(paths))
+      |> set_root(root)
+    SecretDocStandards(root:) -> get_secret_standards() |> set_root(root)
+    InitStandards(rules:) ->
+      fold(rules, create_standards(), add_test_rule)
+      |> set_document("STANDARDS.md")
+      |> set_baseline("standards_baseline")
+      |> set_agent_document("AGENTS.md")
     PlainDocumentedStandards(root:) ->
       create_standards()
       |> add_rule(allowed_dependencies([]))
@@ -669,6 +691,10 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> set_baseline("standards_baseline")
       |> fold(exceptions, _, add_test_exception)
   }
+}
+
+fn add_test_rule(standards: Standards, rule: TestRule) -> Standards {
+  add_rule(standards, create_test_rule(rule))
 }
 
 fn create_test_rule(rule: TestRule) -> Rule {

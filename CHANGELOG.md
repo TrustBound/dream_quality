@@ -16,6 +16,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of messages.
 - The reporters print the better text of a problem of messages, such as
   a title with each certain repair, on a line `Better:` below the problem.
+- Checks of the repository: the check `OnRepository(ignore_paths, find)`
+  gets the files that Git tracks in the package, the files that the
+  commits of the branch added, and which of some paths Git ignores, in
+  `RepositoryFiles`. The run reads Git only when such a rule is on, and
+  outside Git it runs none of them and says why. `create_repository_files`
+  makes the files for a test, and `run_rules_on_repository` runs the rules
+  on them.
+- The rules `Git.ForbiddenFiles` and `Git.ForbiddenFilesIgnored`, in
+  `dream_quality/rules/git`: a secret file in Git, such as `.env` or a key,
+  a secret file that the branch added and deleted, since it stays in the
+  history, and a pattern of secret files that Git does not ignore. Both
+  take the same `ForbiddenPaths`, from `create_forbidden_paths`, with
+  allowed patterns and a choice of case.
+- `Lint.NoCopiedFunction` has the setting `min_body_nodes`
+  (`no_copied_function(min_body_nodes: 12)`): it compares two functions
+  only when each body has at least that many nodes of the syntax tree.
+  Its message gives the count and states only that the two functions are
+  the same. docs/rules.md shows six pairs with their counts, and a pair
+  that the rule reports though it is two facts.
 - The run flag `--config`: the terminal and agent reporters show the final
   settings of each rule that ran (severity, include, exclude and each
   setting), the package of a rule that the team changed with the value in
@@ -510,8 +529,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `gleam run -m dream_quality -- init` writes the first
   `dev/our_standards.gleam` of a package: blank, with all rules of a rule
   package (`--package=NAME`), or for the package in another folder
-  (`--root=FOLDER`). It never changes a file, and the file that it writes
-  is formatted and runs at once.
+  (`--root=FOLDER`). The file turns the baseline on with
+  `set_baseline("standards_baseline")`, and init says when a run writes
+  that folder, how to record the problems of a rule, and how to have no
+  baseline. It never changes a file, and the file that it writes is
+  formatted and runs at once.
 - `Erlang.NoAnonymousFun` reports an anonymous function in an Erlang
   file, outside comments, strings, characters and attributes.
 - `Modules.HiddenOutsideInternal` reports a module in `src` that a

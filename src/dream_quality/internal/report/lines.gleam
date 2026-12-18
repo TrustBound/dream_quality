@@ -13,7 +13,7 @@ import dream_quality/result.{
   type StaleLines, AllModules, DocumentConflicted, DocumentCreated, DocumentKept,
   DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
   DocumentUnread, DocumentUpToDate, DocumentWritten, EachModule, GoneFile,
-  GoneItem, Messages, Place, Reader, TextFiles, get_diagnostics,
+  GoneItem, Messages, Place, Reader, Repository, TextFiles, get_diagnostics,
   get_document_states, get_exceptions, get_fact_exclude, get_fact_guidance,
   get_fact_include, get_fact_input, get_fact_name, get_fact_part_guidances,
   get_fact_settings, get_fact_severity, get_fact_why, get_gone_places, get_notes,
@@ -338,7 +338,7 @@ fn get_setting_parts(facts: RuleFacts) -> List(#(String, String)) {
 fn get_kinds_part(input: RuleInput) -> List(#(String, String)) {
   case input {
     Messages(kinds:) -> [#("kinds", join(map(kinds, get_kind_name), " "))]
-    AllModules | EachModule | TextFiles(..) | Reader(..) -> []
+    AllModules | EachModule | TextFiles(..) | Reader(..) | Repository(..) -> []
   }
 }
 
@@ -557,7 +557,7 @@ fn format_document(state: DocumentState) -> String {
     DocumentUpToDate(path:) -> path <> " is up to date."
     DocumentKept(path:) ->
       path
-      <> " was not changed, because the run found a problem that it does not have."
+      <> " was not written, because the run found a problem that it does not have."
     DocumentOutOfDate(path:) -> path <> " is out of date. A full run writes it."
     DocumentConflicted(path:, caused: True) ->
       path

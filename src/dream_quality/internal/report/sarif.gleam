@@ -40,11 +40,12 @@ import dream_quality/internal/report/sarif_bag.{
 }
 import dream_quality/result.{
   type Diagnostic, type Place, type RuleChange, type RuleInput, type RuleResult,
-  type RunResult, AllModules, EachModule, Messages, Reader, TextFiles,
-  get_diagnostics, get_fact_description, get_fact_exclude, get_fact_include,
-  get_fact_input, get_fact_link, get_fact_name, get_fact_settings,
-  get_fact_severity, get_fact_why, get_fixes, get_off_rules, get_package_folder,
-  get_problems, get_rule_changes, get_rules, get_rules_not_run,
+  type RunResult, AllModules, EachModule, Messages, Reader, Repository,
+  TextFiles, get_diagnostics, get_fact_description, get_fact_exclude,
+  get_fact_include, get_fact_input, get_fact_link, get_fact_name,
+  get_fact_settings, get_fact_severity, get_fact_why, get_fixes, get_off_rules,
+  get_package_folder, get_problems, get_rule_changes, get_rules,
+  get_rules_not_run,
 }
 import dream_quality/severity.{type Severity, Off, Warn}
 import gleam/bit_array.{from_string}
@@ -227,6 +228,7 @@ fn create_ran_descriptor(ran: RuleResult) -> Descriptor {
               flatten([
                 [#("input", json.string(get_input_name(get_fact_input(facts))))],
                 get_text_path_properties(get_fact_input(facts)),
+                get_repository_path_properties(get_fact_input(facts)),
                 create_rule_fields(facts),
                 [
                   #("include", array(get_fact_include(facts), json.string)),
@@ -254,9 +256,22 @@ fn get_text_path_properties(input: RuleInput) -> List(#(String, Json)) {
   }
 }
 
+/// The paths that a rule of the repository asks Git about. A rule that
+/// asks about none writes none.
+fn get_repository_path_properties(input: RuleInput) -> List(#(String, Json)) {
+  case input {
+    Repository(paths: [_, ..] as paths) -> [
+      #("repositoryPaths", array(paths, json.string)),
+    ]
+    _ -> []
+  }
+}
+
 /// The input of the rule: "each_file", "all_files", "text_files" for a
 /// rule of texts, whose files are in "textPaths", or "messages" for a rule
-/// of messages, or "reader" for a rule that a reader checks.
+/// of messages, "reader" for a rule that a reader checks, or "repository"
+/// for a rule that reads the files of Git, whose paths are in
+/// "repositoryPaths".
 fn get_input_name(input: RuleInput) -> String {
   case input {
     EachModule -> "each_file"
@@ -264,6 +279,7 @@ fn get_input_name(input: RuleInput) -> String {
     TextFiles(..) -> "text_files"
     Messages(..) -> "messages"
     Reader(..) -> "reader"
+    Repository(..) -> "repository"
   }
 }
 

@@ -1291,6 +1291,239 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Lint.NoCopiedFunction: no two functions have the same types and the same body.
     group("Lint.NoCopiedFunction", [
+      it(
+        "counts the patterns of lists, bit arrays and records, and each shorthand field",
+        fn() {
+          // Arrange
+          let sample =
+            create_kit_sample_with(name: "shop", kind: Source, lines: [
+              "pub fn get_total(items: List(Int), data: BitArray, bill: Bill) -> Bill {",
+              "  let assert [first, ..rest] as all = items",
+              "  let assert <<size:8>> = data",
+              "  let Bill(tax:, ..) = bill",
+              "  Bill(..bill, tax:) |> apply(add_tax(tax:, _))",
+              "}",
+              "",
+              "pub fn get_sum(list: List(Int), bytes: BitArray, sale: Bill) -> Bill {",
+              "  let assert [first, ..rest] as all = list",
+              "  let assert <<size:8>> = bytes",
+              "  let Bill(tax:, ..) = sale",
+              "  Bill(..sale, tax:) |> apply(add_tax(tax:, _))",
+              "}",
+            ])
+
+          // Act
+          let problems =
+            run_rule(sample, no_copied_function(min_body_nodes: 23))
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "pub fn get_sum",
+              message: "get_sum has the same parameter types and result type as get_total at line 1, and the same body of 23 nodes when the parameters have the same names",
+            ),
+          ])
+          |> or_fail_with("Expected the pair to be reported at the limit")
+        },
+      ),
+      it("reports a pair whose body has as many nodes as the limit", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn get_total(order: Order, rate: Int) -> Int {",
+            "  order.price + order.price * rate / 100",
+            "}",
+            "",
+            "pub fn get_sum(cart: Order, tax: Int) -> Int {",
+            "  cart.price + cart.price * tax / 100",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 9))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_sum",
+            message: "get_sum has the same parameter types and result type as get_total at line 1, and the same body of 9 nodes when the parameters have the same names",
+          ),
+        ])
+        |> or_fail_with("Expected the pair to be reported at the limit")
+      }),
+      it("leaves a pair whose body has one node fewer than the limit", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn get_total(order: Order, rate: Int) -> Int {",
+            "  order.price + order.price * rate / 100",
+            "}",
+            "",
+            "pub fn get_sum(cart: Order, tax: Int) -> Int {",
+            "  cart.price + cart.price * tax / 100",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 10))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected no problem below the limit")
+      }),
+      it("counts each shorthand field of a call", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn get_total(bill: Bill) -> Receipt {",
+            "  let total = bill.subtotal + bill.tax",
+            "  Receipt(total:, paid: bill.paid >= total)",
+            "}",
+            "",
+            "pub fn get_sum(sale: Bill) -> Receipt {",
+            "  let total = sale.subtotal + sale.tax",
+            "  Receipt(total:, paid: sale.paid >= total)",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 14))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_sum",
+            message: "get_sum has the same parameter types and result type as get_total at line 1, and the same body of 14 nodes when the parameters have the same names",
+          ),
+        ])
+        |> or_fail_with("Expected the pair to be reported at the limit")
+      }),
+      it("counts each pattern of each branch of a case", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn get_total(value: Result(Int, Nil)) -> Int {",
+            "  case value {",
+            "    Ok(amount) -> amount",
+            "    Error(_) -> 0",
+            "  }",
+            "}",
+            "",
+            "pub fn get_sum(found: Result(Int, Nil)) -> Int {",
+            "  case found {",
+            "    Ok(amount) -> amount",
+            "    Error(_) -> 0",
+            "  }",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 8))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_sum",
+            message: "get_sum has the same parameter types and result type as get_total at line 1, and the same body of 8 nodes when the parameters have the same names",
+          ),
+        ])
+        |> or_fail_with("Expected the pair to be reported at the limit")
+      }),
+      it("counts the body of an anonymous function", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn get_total(items: List(Item)) -> List(Int) {",
+            "  list.map(items, fn(item) { item.price + 1 })",
+            "}",
+            "",
+            "pub fn get_sum(lines: List(Item)) -> List(Int) {",
+            "  list.map(lines, fn(item) { item.price + 1 })",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 9))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_sum",
+            message: "get_sum has the same parameter types and result type as get_total at line 1, and the same body of 9 nodes when the parameters have the same names",
+          ),
+        ])
+        |> or_fail_with("Expected the pair to be reported at the limit")
+      }),
+      it("counts a use and its pattern", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn get_total(id: Int) -> Result(Int, Nil) {",
+            "  use value <- result.try(load(id))",
+            "  Ok(value + 1)",
+            "}",
+            "",
+            "pub fn get_sum(key: Int) -> Result(Int, Nil) {",
+            "  use value <- result.try(load(key))",
+            "  Ok(value + 1)",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 13))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_sum",
+            message: "get_sum has the same parameter types and result type as get_total at line 1, and the same body of 13 nodes when the parameters have the same names",
+          ),
+        ])
+        |> or_fail_with("Expected the pair to be reported at the limit")
+      }),
+      it("counts each pattern inside a tuple pattern", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn get_total(pair: #(Int, #(Int, Int))) -> Int {",
+            "  let #(first, #(second, third)) = pair",
+            "  first + second + third",
+            "}",
+            "",
+            "pub fn get_sum(item: #(Int, #(Int, Int))) -> Int {",
+            "  let #(first, #(second, third)) = item",
+            "  first + second + third",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 12))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_sum",
+            message: "get_sum has the same parameter types and result type as get_total at line 1, and the same body of 12 nodes when the parameters have the same names",
+          ),
+        ])
+        |> or_fail_with("Expected the pair to be reported at the limit")
+      }),
       it("reports a copy with other names for the parameters", fn() {
         // Arrange
         let sample =
@@ -1305,7 +1538,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, no_copied_function())
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 1))
 
         // Assert
         problems
@@ -1313,7 +1546,7 @@ pub fn tests() -> TestSuite {
         |> have_problems([
           create_expected_problem(
             at: "pub fn get_sum",
-            message: "get_sum has the same parameter types, result type and body as get_total at line 1: keep one of them",
+            message: "get_sum has the same parameter types and result type as get_total at line 1, and the same body of 9 nodes when the parameters have the same names",
           ),
         ])
         |> or_fail_with("Expected the second function to be reported")
@@ -1332,7 +1565,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, no_copied_function())
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 1))
 
         // Assert
         problems
@@ -1356,7 +1589,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, no_copied_function())
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 1))
 
         // Assert
         problems
@@ -1378,7 +1611,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, no_copied_function())
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 1))
 
         // Assert
         problems
@@ -1400,7 +1633,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, no_copied_function())
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 1))
 
         // Assert
         problems
@@ -1424,7 +1657,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, no_copied_function())
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 1))
 
         // Assert
         problems
@@ -1448,7 +1681,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, no_copied_function())
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 1))
 
         // Assert
         problems
@@ -1456,7 +1689,7 @@ pub fn tests() -> TestSuite {
         |> have_problems([
           create_expected_problem(
             at: "pub fn get_sum",
-            message: "get_sum has the same parameter types, result type and body as get_total at line 1: keep one of them",
+            message: "get_sum has the same parameter types and result type as get_total at line 1, and the same body of 8 nodes when the parameters have the same names",
           ),
         ])
         |> or_fail_with("Expected a body with a let to be compared")
@@ -1476,7 +1709,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, no_copied_function())
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 1))
 
         // Assert
         problems
@@ -1500,7 +1733,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, no_copied_function())
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 1))
 
         // Assert
         problems
@@ -1524,7 +1757,7 @@ pub fn tests() -> TestSuite {
             ])
 
           // Act
-          let problems = run_rule(sample, no_copied_function())
+          let problems = run_rule(sample, no_copied_function(min_body_nodes: 1))
 
           // Assert
           problems
@@ -1553,7 +1786,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, no_copied_function())
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 1))
 
         // Assert
         problems
@@ -1561,7 +1794,7 @@ pub fn tests() -> TestSuite {
         |> have_problems([
           create_expected_problem(
             at: "fn approve_invoice",
-            message: "approve_invoice has the same parameter types, result type and body as load_invoice at line 1: keep one of them",
+            message: "approve_invoice has the same parameter types and result type as load_invoice at line 1, and the same body of 4 nodes when the parameters have the same names",
           ),
         ])
         |> or_fail_with(
@@ -1584,7 +1817,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, no_copied_function())
+        let problems = run_rule(sample, no_copied_function(min_body_nodes: 1))
 
         // Assert
         problems

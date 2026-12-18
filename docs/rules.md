@@ -27,7 +27,7 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Functions.MaxLines`](#functionsmaxlines) | A function with more than `max_lines` lines | `max_lines`, 1 or more | None |
 | [`Files.MaxLines`](#filesmaxlines) | A file with more than `max_lines` lines | `max_lines`, 1 or more | None |
 | [`Lint.BannedCalls`](#lintbannedcalls) | A call of a function on the list `calls` | `calls`, the functions and the modules | None |
-| [`Lint.NoCopiedFunction`](#lintnocopiedfunction) | A function with the same types and body as an earlier function | None | None |
+| [`Lint.NoCopiedFunction`](#lintnocopiedfunction) | A function with the same types and body as an earlier function, with at least `min_body_nodes` nodes | `min_body_nodes`, 1 or more | None |
 | [`Types.MaxBoolFields`](#typesmaxboolfields) | A constructor with more than `max_fields` fields of the type `Bool` | `max_fields`, 0 or more | None |
 | [`Types.NoPairedOptions`](#typesnopairedoptions) | Two `Option` fields that each place sets together | None | None |
 | [`Functions.NoFixedOption`](#functionsnofixedoption) | An `Option` parameter of a private function that each call gives `None`, or each call gives `Some` | None | None |
@@ -79,6 +79,8 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Git.TextBeforeSections`](#gittextbeforesections) | Text in a commit body before the first heading of the template | the template | None |
 | [`Git.BranchName`](#gitbranchname) | A branch that is no base branch and does not start with a prefix and a name | `prefixes` and `base` | None |
 | [`Git.PullRequestLabel`](#gitpullrequestlabel) | A pull request with no label | None | None |
+| [`Git.ForbiddenFiles`](#gitforbiddenfiles) | A file in Git that a pattern names, such as `.env`, or one that the branch added and deleted | `patterns`, `allowed` and `path_case` | None |
+| [`Git.ForbiddenFilesIgnored`](#gitforbiddenfilesignored) | A pattern of secret files that Git does not ignore | `patterns`, `allowed` and `path_case` | None |
 | [`Api.NoFunctionResult`](#apinofunctionresult) | A public function that returns a function | None | None |
 | [`Api.NoTextError`](#apinotexterror) | A public function that returns a `Result` with a `String` error | None | None |
 | [`Api.NoNilError`](#apinonilerror) | A public function that returns a `Result` with a `Nil` error | None | None |
@@ -1012,40 +1014,149 @@ pub fn get_standards() -> Standards {
 
 ## Lint.NoCopiedFunction
 
-- **Turn it on when** your team wants one place for each piece of logic.
+- **Turn it on when** your team wants one place for each piece of logic, and accepts that some reports are two facts that are the same today.
 - **Leave it off when** your team keeps two copies on purpose, because they will change apart.
-- **Add it:** `no_copied_function()`, from `dream_quality/rules/code`
+- **Add it:** `no_copied_function(min_body_nodes: 12)`, from `dream_quality/rules/code`
 
-### A copied function and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_copied_function.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+Two functions are the same when they have the same parameter types, the same result type and the same body, with the parameters renamed. The rule compares only functions that give a type to each parameter and to the result, and that have a Gleam body. It reports the later function, names the earlier one and gives the count of nodes of the body. A body of only `todo` holds no code yet, so the rule does not compare it. Two definitions of one name, each for its own `@target`, are not compared.
+
+### Pick min_body_nodes
+
+The rule compares two bodies only when each has at least `min_body_nodes` nodes of the syntax tree. A node is each expression, each pattern, each shorthand field such as `total:`, and each `let`, `use` and `assert`, at every level, also inside an anonymous function. A name of a parameter is no node, so other names do not hide a pair. The count is in each report.
+
+Small bodies often state two facts that are the same today: two limits that are both `10`, or the name to show and the key to sort by that are both `user.name`. A larger body is more often one piece of logic. Pick the number below which your team says two bodies can be two facts, and run the rule on your code: each report shows the count, so a report that your team does not accept shows where to move the limit.
+
+No number makes every report one piece of logic. In the example below, `get_shipping_label` and `get_invoice_heading` have 13 nodes and the same body today, but the label of a parcel and the heading of an invoice can change apart. The rule cannot know that, so a report says that two functions are the same, not that one of them is wrong. A person decides.
+
+### Six pairs and the limit 12 <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_copied_function.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-pub fn get_order_total(price: Int, tax: Int) -> Int {
-  price + price * tax / 100
+import gleam/int
+import gleam/list
+import gleam/option.{type Option, None}
+import gleam/string
+
+pub type Item {
+  Item(price: Int, count: Int)
 }
 
-/// Flagged: only the names of the parameters are different.
-pub fn get_cart_total(cost: Int, rate: Int) -> Int {
-  cost + cost * rate / 100
+pub type Bill {
+  Bill(subtotal: Int, tax: Int, paid: Int)
 }
 
-/// Passes: the body is different.
-pub fn get_net_total(price: Int, tax: Int) -> Int {
-  price - price * tax / 100
+pub type Receipt {
+  Receipt(total: Int, paid: Bool)
+}
+
+pub type NameError {
+  BadName
+}
+
+pub type User {
+  User(name: String)
+}
+
+pub type Cart {
+  Cart(items: List(Item), coupon: Option(String))
+}
+
+pub type Order {
+  Order(name: String, street: String, city: String, zip: String)
+}
+
+pub fn get_line_total(item: Item) -> Int {
+  item.price * item.count
+}
+
+/// Reported: the same sum with tax, in two places.
+pub fn get_cart_total(items: List(Item), tax: Int) -> Int {
+  let subtotal = int.sum(list.map(items, get_line_total))
+  subtotal + subtotal * tax / 100
+}
+
+pub fn get_order_total(lines: List(Item), rate: Int) -> Int {
+  let subtotal = int.sum(list.map(lines, get_line_total))
+  subtotal + subtotal * rate / 100
+}
+
+/// Reported: the same check of a name, in two places.
+pub fn check_user_name(name: String) -> Result(String, NameError) {
+  case string.length(name) > 0 && string.length(name) <= 64 {
+    True -> Ok(name)
+    False -> Error(BadName)
+  }
+}
+
+pub fn check_shop_name(title: String) -> Result(String, NameError) {
+  case string.length(title) > 0 && string.length(title) <= 64 {
+    True -> Ok(title)
+    False -> Error(BadName)
+  }
+}
+
+/// Reported: the same receipt, in two places.
+pub fn create_receipt(bill: Bill) -> Receipt {
+  let total = bill.subtotal + bill.tax
+  Receipt(total:, paid: bill.paid >= total)
+}
+
+pub fn create_store_receipt(sale: Bill) -> Receipt {
+  let total = sale.subtotal + sale.tax
+  Receipt(total:, paid: sale.paid >= total)
+}
+
+/// Left: two limits that are 10 today, and can change apart.
+pub fn get_default_timeout() -> Int {
+  10
+}
+
+pub fn get_default_retries() -> Int {
+  10
+}
+
+/// Left: the name to show and the key to sort by are the same today.
+pub fn get_display_name(user: User) -> String {
+  user.name
+}
+
+pub fn get_sort_key(user: User) -> String {
+  user.name
+}
+
+/// Left: an empty cart, written in two places.
+pub fn create_cart() -> Cart {
+  Cart(items: [], coupon: None)
+}
+
+pub fn create_empty_cart() -> Cart {
+  Cart(items: [], coupon: None)
+}
+
+/// Reported, but two facts: the label of a parcel and the heading of an
+/// invoice are the same today, and the rule cannot know that they can
+/// change apart.
+pub fn get_shipping_label(order: Order) -> String {
+  string.join([order.name, order.street, order.city, order.zip], ", ")
+}
+
+pub fn get_invoice_heading(order: Order) -> String {
+  string.join([order.name, order.street, order.city, order.zip], ", ")
 }
 ```
 
-### The report for the copy <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_copied_function.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report with the limit 12 <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_copied_function.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-Lint.NoCopiedFunction, 1 error
-src/no_copied_function.gleam:6:1: [Lint.NoCopiedFunction] get_cart_total has the same parameter types, result type and body as get_order_total at line 1: keep one of them
+Lint.NoCopiedFunction, 4 errors
+src/no_copied_function.gleam:44:1: [Lint.NoCopiedFunction] get_order_total has the same parameter types and result type as get_cart_total at line 39, and the same body of 17 nodes when the parameters have the same names
+src/no_copied_function.gleam:57:1: [Lint.NoCopiedFunction] check_shop_name has the same parameter types and result type as check_user_name at line 50, and the same body of 22 nodes when the parameters have the same names
+src/no_copied_function.gleam:70:1: [Lint.NoCopiedFunction] create_store_receipt has the same parameter types and result type as create_receipt at line 65, and the same body of 14 nodes when the parameters have the same names
+src/no_copied_function.gleam:109:1: [Lint.NoCopiedFunction] get_invoice_heading has the same parameter types and result type as get_shipping_label at line 105, and the same body of 13 nodes when the parameters have the same names
 
-1 problem.
+4 problems.
 ```
 
-Two functions are copies when they have the same parameter types, the same result type and the same body, with the parameters renamed. The rule compares only functions that give a type to each parameter and to the result, and that have a Gleam body. It reports the later copy, and names the earlier one. A body of only `todo` holds no code yet, so it is no copy. Two definitions of one name, each for its own `@target`, are no copy.
-
-Two functions with a small body can state two different facts. Two defaults that are both `10`, or two checks that are both `stock > 0`, are not one job. A larger body can do this too: the shipping zone and the tax zone of a country can have the same `case` today, and differ next year. So a report says that two functions are the same, not that one of them is wrong. A person decides.
+The pairs of 17, 22 and 14 nodes are each one piece of logic in two places. The pairs of 1, 2 and 4 nodes are left. The pair of 13 nodes is reported, though it is two facts.
 
 ## Types.MaxBoolFields
 
@@ -2510,6 +2621,69 @@ The rule reports a branch that is not on the list `base`, and whose name does no
 - **Add it:** `pull_request_labels()`, from `dream_quality/rules/git`
 
 The rule reads the `labels` of the file that `--pull-request=FILE` gives, as GitHub writes it. A file with no `labels` gets no report, because nobody knows its labels. Whether a label is the correct one is a question for a reader.
+
+## Git.ForbiddenFiles
+
+- **Turn it on when** your team keeps secrets, such as `.env` files and keys, out of Git.
+- **Leave it off when** your package has no secret files.
+- **Add it:** `forbidden_files(create_forbidden_paths(patterns: ["**/.env"]))`, from `dream_quality/rules/git`
+
+The rule reports each file that Git tracks in the package and a pattern names, staged files included, whether Git ignores it or not. A pattern is relative to the root of the package: `*` stands for a part of one name, and `**` for any number of folders, none included, so `**/.env` names `.env` and `config/.env`. The case of a path does not matter, so `**/*.pem` names `CERT.PEM`; `set_path_case(ExactCase)` makes it matter. A path that an allowed pattern names gets no report, such as `**/.env.example`, or a key of the tests under `test/**/*.key`. A submodule is not a file, so it gets no report.
+
+The fix is `git rm --cached` on the file: Git no longer tracks it, and the file stays on the disk. In a branch, the rule also reports a file that a commit of the branch added and a later commit deleted, with the commit, because the file stays in the history. A file that a merge brings in counts as added by the merge, and a file that a move gives a secret name counts as added. Outside Git, the rule does not run, and the run says why.
+
+A key that only the tests use protects nothing, so it may be in Git. The rule cannot know what a key protects, so the allowed patterns, and your guidance, say which keys those are.
+
+## Git.ForbiddenFilesIgnored
+
+- **Turn it on when** you turn on `Git.ForbiddenFiles`, so that `git add .` never adds a secret file.
+- **Leave it off when** your package has no secret files.
+- **Add it:** `forbidden_files_ignored(create_forbidden_paths(patterns: ["**/.env"]))`, from `dream_quality/rules/git`
+
+Git judges paths, not patterns, so the rule asks Git about sample paths of each pattern: each `*` becomes `x`, and each `**` becomes no folder and one folder `x/`, so `**/*.key` gives `x.key` and `x/x.key`. The rule reports the first sample of a pattern that Git does not ignore, and a sample that an allowed pattern names is not asked. Git counts each `.gitignore`, the ones above the package included, `.git/info/exclude` and `core.excludesFile`, with their negations. A tracked file does not change the answer.
+
+Each report is true, but the rule does not prove that Git ignores every name of a pattern: a `.gitignore` that ignores `x.key` and not `secret.key` passes. Write the same patterns in the `.gitignore` as in the rule, and both rules hold.
+
+### The secret files of a team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/secret_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/rules/git.{
+  type ForbiddenPaths, create_forbidden_paths, forbidden_files,
+  forbidden_files_ignored, set_allowed_paths,
+}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The secret files of a team: environment files and keys. The example of
+/// the environment, and the keys of the tests, may be in Git.
+pub fn get_secret_paths() -> ForbiddenPaths {
+  create_forbidden_paths(patterns: [
+    "**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/*.p12",
+  ])
+  |> set_allowed_paths(patterns: [
+    "**/.env.example", "test/**/*.pem", "test/**/*.key", "test/**/*.p12",
+  ])
+}
+
+/// The standards of the team: no secret file is in Git, and Git ignores
+/// them.
+pub fn get_secret_standards() -> Standards {
+  create_standards()
+  |> add_rule(forbidden_files(get_secret_paths()))
+  |> add_rule(forbidden_files_ignored(get_secret_paths()))
+}
+```
+
+### The report for a package with a .env in Git <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/secret_files.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Git.ForbiddenFiles, 1 error
+.env: [Git.ForbiddenFiles] .env is in Git, and **/.env names files that are never in Git: run git rm --cached .env, which keeps the file on the disk
+
+Git.ForbiddenFilesIgnored, 1 error
+.gitignore: [Git.ForbiddenFilesIgnored] Git does not ignore .env, a path that **/.env names: add **/.env to .gitignore
+
+2 problems.
+```
 
 ## The rules that read types
 
