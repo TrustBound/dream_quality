@@ -529,10 +529,11 @@ pub fn tests() -> TestSuite {
       |> be_equal(diagnostics_sorted)
       |> or_fail_with("Expected the diagnostics sorted by path")
     }),
-    it("keeps both diagnostics of a doubly-targeted locked directory", fn() {
+    it("reports a doubly-targeted locked directory one time", fn() {
       // Arrange
-      // The locked directory is walked from its parent and targeted itself,
-      // and each route reports it.
+      // The locked directory is walked from its parent and targeted itself.
+      // Both routes meet the same path with the same cause, and the run
+      // shows each diagnostic one time.
       let dir = packages.create_double_locked()
 
       // Act
@@ -543,7 +544,7 @@ pub fn tests() -> TestSuite {
       ran
       |> output()
       |> be_equal(golden.create_double_locked)
-      |> or_fail_with("Expected both routes to report the locked directory")
+      |> or_fail_with("Expected one diagnostic for the locked directory")
     }),
     it("exits 0 for a warning-only run by default", fn() {
       // Arrange
