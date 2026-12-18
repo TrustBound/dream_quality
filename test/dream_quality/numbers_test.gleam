@@ -10,8 +10,8 @@ import fixtures/commands.{
   BaselineStandards, CommitChecklistStandards, LineOneTextRule, MessageStandards,
   MissingFilesRule, NoNestedCase, RootedStandards, run_in_vm,
 }
-import fixtures/git_branches.{run_git, start_branch, start_repository}
-import fixtures/packages.{create_package_with}
+import fixtures/git_branches.{run_git, start_branch}
+import fixtures/projects.{create_package_with, start_repository}
 import gleam/option.{None, Some}
 import gleam/string.{contains, split_once, trim_end}
 import simplifile.{delete, read, write}

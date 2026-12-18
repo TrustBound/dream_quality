@@ -17,10 +17,10 @@ import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   GitRulesStandards, PullRequestLabels, RootedStandards, run_in_vm,
 }
-import fixtures/git_branches.{run_git, start_repository}
+import fixtures/git_branches.{run_git}
 import fixtures/init_folders.{save_nested}
 import fixtures/message_rules.{get_message}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with, start_repository}
 import fixtures/rule_examples.{get_shown_report}
 import gleam/list.{map}
 import gleam/option.{None, Some}

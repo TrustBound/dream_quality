@@ -8,7 +8,7 @@ import dream_quality/standards.{
 }
 import fixtures/commands.{type TestStandards, run_in_vm}
 import fixtures/golden_files.{parse_sarif}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/standards_runs.{run_with_reporter}
 import gleam/dynamic.{type Dynamic}
 import gleam/list.{append, drop, filter, filter_map, flat_map, sort, try_map}

@@ -16,12 +16,12 @@ import fixtures/commands.{
   PriceOneToTwo, RateToFactor, RootedStandards, RulesStandards, TouchedOneToTwo,
   TwiceOneUnsafe, UnsafeOneToTwo, run_in_vm, run_in_vm_at,
 }
-import fixtures/fix_packages.{
-  commit_package, create_fix_package, create_git_linked_package,
-  create_linked_package, create_named_link_package, create_outside_package,
-}
 import fixtures/packages.{
   get_current_directory, save_file, set_full_permissions, set_no_permissions,
+}
+import fixtures/projects.{
+  commit_package, create_fix_package, create_git_linked_package,
+  create_linked_package, create_named_link_package, create_outside_package,
 }
 import gleam/list.{map}
 import gleam/string.{contains, starts_with}

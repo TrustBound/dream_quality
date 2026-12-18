@@ -24,7 +24,7 @@ import fixtures/commands.{ShopPackageStandards, run_in_vm}
 import fixtures/package_cases.{
   code_limit_setting, create_shop_package, nested_source,
 }
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/standards_runs.{run_with_reporter, run_with_terminal}
 import gleam/json.{object, preprocessed_array, string, to_string}
 import gleam/list.{map}

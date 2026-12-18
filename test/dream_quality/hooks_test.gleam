@@ -7,11 +7,11 @@
 import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_all, before_all, describe, group, it}
-import fixtures/hook_repositories.{
+import fixtures/init_folders.{read_output}
+import fixtures/projects.{
   create_hook_template, create_hooked_repository, delete_hook_repositories,
   run_steps,
 }
-import fixtures/init_folders.{read_output}
 import gleam/string.{contains}
 
 pub fn tests() -> TestSuite {
@@ -615,7 +615,7 @@ git add -A",
             root,
             "copy $room/tree/build ../test-hook-s22-build
 rm -rf .git
-git init -q -b main
+start_empty_repository main
 gleam run --no-print-progress -m our_standards -- hook install > /dev/null
 seed_seat \"$PWD/.git\" %2F '' ../test-hook-s22-build
 git add -A",
@@ -1322,7 +1322,7 @@ git commit -q --no-edit > /dev/null 2>&1",
           let _arranged =
             run_steps(
               root,
-              "git init -q --bare ../test-hook-p56-remote
+              "create_remote ../test-hook-p56-remote
 git checkout -qb feature
 printf 'pub fn stop() {\\n  panic\\n}\\n' >> src/shop/page.gleam
 git commit -qam 'fix: the stop' > /dev/null 2>&1
@@ -1355,7 +1355,7 @@ git checkout -q feature",
           let _arranged =
             run_steps(
               root,
-              "git init -q --bare ../test-hook-p56b-remote
+              "create_remote ../test-hook-p56b-remote
 git checkout -qb feature
 printf 'pub fn stop() {\\n  panic\\n}\\n' >> src/shop/page.gleam
 git commit -qam 'fix: the stop' > /dev/null 2>&1
@@ -1384,7 +1384,7 @@ git merge -q --no-edit main > /dev/null 2>&1",
         let _arranged =
           run_steps(
             root,
-            "git init -q --bare ../test-hook-p51-remote
+            "create_remote ../test-hook-p51-remote
 git checkout -qb feature
 bad extra >> src/shop/page.gleam
 git commit -qam bad --no-verify",
@@ -1406,7 +1406,7 @@ git commit -qam bad --no-verify",
         let assert #(0, _) =
           run_steps(
             root,
-            "git init -q --bare ../test-hook-p51b-remote
+            "create_remote ../test-hook-p51b-remote
 git checkout -qb feature
 bad extra >> src/shop/page.gleam
 git commit -qam bad --no-verify",
@@ -1433,7 +1433,7 @@ git commit -qam bad --no-verify",
           let _arranged =
             run_steps(
               root,
-              "git init -q --bare ../test-hook-p52-remote
+              "create_remote ../test-hook-p52-remote
 git checkout -qb feature
 git commit --no-verify -q --allow-empty -m 'WIP: the page'",
             )
@@ -1458,7 +1458,7 @@ git commit --no-verify -q --allow-empty -m 'WIP: the page'",
         let _arranged =
           run_steps(
             root,
-            "git init -q --bare ../test-hook-p53-remote
+            "create_remote ../test-hook-p53-remote
 git checkout -qb feature
 git commit --no-verify -q --allow-empty -m 'WIP: the page'",
           )
@@ -1482,7 +1482,7 @@ git commit --no-verify -q --allow-empty -m 'WIP: the page'",
         let _arranged =
           run_steps(
             root,
-            "git init -q --bare ../test-hook-p54-remote
+            "create_remote ../test-hook-p54-remote
 git checkout -qb feature
 git commit --no-verify -q --allow-empty -m 'WIP: the page'
 git tag v1",
@@ -1507,7 +1507,7 @@ git tag v1",
         let _arranged =
           run_steps(
             root,
-            "git init -q --bare ../test-hook-p55-remote
+            "create_remote ../test-hook-p55-remote
 ask_branch_rule
 git checkout -qb feature/page
 good w >> src/shop/page.gleam
@@ -1533,7 +1533,7 @@ git commit -qam 'fix: the page' > /dev/null 2>&1",
         let _arranged =
           run_steps(
             root,
-            "git init -q --bare ../test-hook-p47-remote
+            "create_remote ../test-hook-p47-remote
 git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 printf broken > $room/tree/build/dev/erlang/gleam_stdlib/ebin/gleam@list.beam
@@ -2220,7 +2220,7 @@ git commit --no-verify -qam 'WIP: the page'",
           let _arranged =
             run_steps(
               root,
-              "git init -q --bare ../test-hook-c8b-remote
+              "create_remote ../test-hook-c8b-remote
 git checkout -qb feature
 git commit --no-verify -q --allow-empty -m 'WIP: the page'",
             )
@@ -2271,7 +2271,7 @@ git commit --no-verify -q --allow-empty -m 'WIP: the page'",
         let _arranged =
           run_steps(
             root,
-            "git init -q --bare ../test-hook-c8-remote
+            "create_remote ../test-hook-c8-remote
 git checkout -qb feature
 git commit --no-verify -q --allow-empty -m 'WIP: the page'",
           )
@@ -2700,7 +2700,7 @@ git add dev",
         let _arranged =
           run_steps(
             root,
-            "git init -q --bare ../test-hook-k9-remote
+            "create_remote ../test-hook-k9-remote
 git checkout -qb feature
 ask_checklist InPullRequest",
           )
@@ -2725,7 +2725,7 @@ ask_checklist InPullRequest",
         let _arranged =
           run_steps(
             root,
-            "git init -q --bare ../test-hook-k10-remote
+            "create_remote ../test-hook-k10-remote
 git checkout -qb feature
 good w >> src/shop/page.gleam
 git add src
@@ -3147,7 +3147,7 @@ git add src",
           let assert #(0, _) =
             run_steps(
               root,
-              "git init -q --bare ../test-hook-pk18-remote
+              "create_remote ../test-hook-pk18-remote
 git checkout -qb feature
 add_package two
 bad extra >> two/src/shop/page.gleam
@@ -3264,7 +3264,7 @@ git add src two",
         let _arranged =
           run_steps(
             root,
-            "git init -q --bare ../test-hook-pk15-remote
+            "create_remote ../test-hook-pk15-remote
 git checkout -qb feature
 add_package two
 bad extra >> two/src/shop/page.gleam
@@ -3294,7 +3294,7 @@ git commit -qm 'fix: the page' --no-verify",
             root,
             "mv .git/dream_quality/%2F ../test-hook-f3-room
 rm -rf .git
-git init -q -b main
+start_empty_repository main
 gleam run --no-print-progress -m our_standards -- hook install > /dev/null
 mkdir -p .git/dream_quality
 mv ../test-hook-f3-room .git/dream_quality/%2F
@@ -3322,7 +3322,7 @@ git add -A",
             root,
             "mv .git/dream_quality/%2F ../test-hook-f3b-room
 rm -rf .git
-git init -q -b main
+start_empty_repository main
 gleam run --no-print-progress -m our_standards -- hook install > /dev/null
 mkdir -p .git/dream_quality
 mv ../test-hook-f3b-room .git/dream_quality/%2F

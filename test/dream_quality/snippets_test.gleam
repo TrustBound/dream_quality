@@ -10,7 +10,7 @@ import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{Printed}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/snippet_lines.{
   get_messages, get_rules_and_lines, get_rules_and_lines_with,
 }

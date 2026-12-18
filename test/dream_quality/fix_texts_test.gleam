@@ -10,7 +10,7 @@ import fixtures/commands.{
   GuideContentsRule, RootedStandards, SectionOrderRule, TextFile, TextOneToTwo,
   run_in_vm,
 }
-import fixtures/fix_packages.{create_fix_package}
+import fixtures/projects.{create_fix_package}
 import simplifile.{read}
 
 const shop_source = "pub fn get_total() -> Int {\n  0\n}\n"

@@ -3,8 +3,7 @@
 //// and every builder makes its own directory under build/, so tests running
 //// in parallel never share a file.
 
-import gleam/list.{length, take}
-import gleam/string.{join, repeat, split}
+import gleam/string.{repeat}
 import simplifile.{
   create_directory_all, create_symlink, delete_all, describe_error,
   set_permissions_octal, write, write_bits,
@@ -102,79 +101,6 @@ pub fn create_empty_directory(path: String) -> Nil {
   Nil
 }
 
-/// The plain package under build/test-config/: a gleam.toml and an empty
-/// src. The root path comes back.
-pub fn create_package(name: String) -> String {
-  let root = fixture_root <> "/" <> name
-  create_directory_if_missing(fixture_root)
-  create_empty_directory(root)
-  save_file(root <> "/gleam.toml", "name = \"" <> name <> "\"\n")
-  create_directory_if_missing(root <> "/src")
-  root
-}
-
-/// The CLI's kitchen-sink package under build/test-cli-<name>, for the run
-/// that `standards_sets.get_kitchen_sink_standards` sets up. mixed.gleam
-/// offends twice, whole_file.gleam is the run exclude's target, and
-/// named/pool.gleam is the rule exclude's.
-pub fn create_config_package(name: String) -> String {
-  let root = "build/test-cli-" <> name
-  create_empty_directory(root)
-  save_file(root <> "/gleam.toml", "name = \"test-cli\"\n")
-  create_directory_if_missing(root <> "/src")
-  create_directory_if_missing(root <> "/src/named")
-  save_file(
-    root <> "/src/mixed.gleam",
-    "pub fn mixed_open(text: String) -> Int {\n"
-      <> "  case parse(text) {\n"
-      <> "    Error(_) -> 0\n"
-      <> "    Ok(value) -> case value {\n"
-      <> "      1 -> 1\n"
-      <> "      _ -> 2\n"
-      <> "    }\n"
-      <> "  }\n"
-      <> "}\n",
-  )
-  save_file(
-    root <> "/src/whole_file.gleam",
-    "pub fn whole(x: Int) -> Int {\n"
-      <> "  case x {\n"
-      <> "    1 -> case x {\n"
-      <> "      _ -> 2\n"
-      <> "    }\n"
-      <> "    _ -> 3\n"
-      <> "  }\n"
-      <> "}\n",
-  )
-  save_file(
-    root <> "/src/named/pool.gleam",
-    "pub fn pool_open(x: Int) -> Int {\n"
-      <> "  case x {\n"
-      <> "    1 -> case x {\n"
-      <> "      _ -> 2\n"
-      <> "    }\n"
-      <> "    _ -> 3\n"
-      <> "  }\n"
-      <> "}\n",
-  )
-  root
-}
-
-/// The warning-only package for the warn_fails exit-code tests: the only
-/// problem of src/warn.gleam is one of NoModulePrefix, which
-/// `standards_sets.get_warning_standards` makes a warning.
-pub fn create_warn_package(name: String) -> String {
-  let root = "build/test-cli-warnfails-" <> name
-  create_empty_directory(root)
-  save_file(root <> "/gleam.toml", "name = \"warnfails\"\n")
-  create_directory_if_missing(root <> "/src")
-  save_file(
-    root <> "/src/warn.gleam",
-    "pub fn warn_open(x: Int) -> Int {\n  x\n}\n",
-  )
-  root
-}
-
 /// The doubly-targeted locked directory: sub/ holds one clean file, and
 /// sub/inner is locked, so the walk from the parent and the walk of the
 /// target each report it.
@@ -218,73 +144,11 @@ pub fn create_locked_directory(path: String) -> Nil {
   Nil
 }
 
-/// The locked tree: the manifest sits in the tree's parent, so the tree
-/// resolves to the default config and both rules run. locked/ is unreadable,
-/// deeplink.gleam symlinks into it, and the files beside them still offend.
-pub fn create_locked_tree() -> String {
-  let dir = "build/locked-tree/inner-tree"
-  remove_paths(["build/locked-tree"])
-  create_directory_if_missing("build/locked-tree")
-  save_file("build/locked-tree/gleam.toml", "name = \"locked_tree\"\n")
-  create_directory_if_missing(dir)
-  save_file(
-    dir <> "/a.gleam",
-    "pub fn sub_a(x: Int) -> Int {\n"
-      <> "  case x {\n"
-      <> "    1 -> case x {\n"
-      <> "      _ -> 2\n"
-      <> "    }\n"
-      <> "    _ -> 3\n"
-      <> "  }\n"
-      <> "}\n",
-  )
-  save_file(
-    dir <> "/b.gleam",
-    "pub fn sub_b(result: Result(Int, String)) -> Int {\n"
-      <> "  case load(result) {\n"
-      <> "    Error(_) -> 0\n"
-      <> "    Ok(value) -> value\n"
-      <> "  }\n"
-      <> "}\n",
-  )
-  create_directory_if_missing(dir <> "/locked")
-  save_file(dir <> "/locked/inner.gleam", "pub fn inner() -> Int {\n  1\n}\n")
-  let assert Ok(Nil) =
-    create_symlink(to: "locked/inner.gleam", from: dir <> "/deeplink.gleam")
-  set_no_permissions(dir <> "/locked")
-  dir
-}
-
 /// Unlocks and removes the locked tree.
 pub fn remove_locked_tree() -> Nil {
   set_full_permissions("build/locked-tree/inner-tree/locked")
   remove_paths(["build/locked-tree"])
   Nil
-}
-
-/// The package with a readable but not traversable directory: its src/
-/// entry asks whether the directory is a package root, that stat fails,
-/// and the entry is walked as a folder like any other, which then fails
-/// its own stat.
-pub fn create_pkgmix() -> String {
-  let dir = "build/pkgmix"
-  create_empty_directory(dir)
-  save_file(dir <> "/gleam.toml", "name = \"pkgmix\"\n")
-  create_directory_if_missing(dir <> "/locked444")
-  create_directory_if_missing(dir <> "/locked444/src")
-  save_file(
-    dir <> "/locked444/src/y.gleam",
-    "pub fn y(x: Int) -> Int {\n"
-      <> "  case x {\n"
-      <> "    1 -> case x {\n"
-      <> "      _ -> 2\n"
-      <> "    }\n"
-      <> "    _ -> 3\n"
-      <> "  }\n"
-      <> "}\n",
-  )
-  let assert Ok(Nil) = set_permissions_octal(dir <> "/locked444", 0o444)
-  dir
 }
 
 /// Restores and removes the pkgmix tree.
@@ -358,36 +222,6 @@ pub fn create_long_name_target() -> String {
 pub fn remove_long_name() -> Nil {
   remove_paths(["build/long"])
   Nil
-}
-
-/// A package under build/test-cli-<name> with the given source files, each a path under the root and its content. The root
-/// comes back.
-pub fn create_package_with(
-  name: String,
-  files: List(#(String, String)),
-) -> String {
-  let root = "build/test-cli-" <> name
-  create_empty_directory(root)
-  save_file(root <> "/gleam.toml", "name = \"" <> name <> "\"\n")
-  save_files(root, files)
-  root
-}
-
-fn save_files(root: String, files: List(#(String, String))) -> Nil {
-  case files {
-    [] -> Nil
-    [#(path, content), ..rest] -> {
-      let assert Ok(Nil) =
-        create_directory_all(get_parent_directory(root <> "/" <> path))
-      save_file(root <> "/" <> path, content)
-      save_files(root, rest)
-    }
-  }
-}
-
-fn get_parent_directory(path: String) -> String {
-  let segments = split(path, "/")
-  join(take(segments, length(segments) - 1), "/")
 }
 
 /// A module whose only problem is a recovered Error(_) discard on line 3.

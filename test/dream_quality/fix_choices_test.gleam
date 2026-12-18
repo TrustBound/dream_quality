@@ -9,9 +9,9 @@ import fixtures/commands.{
   OneToTwo, OneToTwoOrThree, RecordedExceptedStandards, RecordedStandards,
   RootedStandards, UnsafeOneToTwo, UnsafeRateToFactor, run_in_vm,
 }
-import fixtures/fix_packages.{create_fix_package}
 import fixtures/init_folders.{save_nested}
 import fixtures/packages.{get_current_directory}
+import fixtures/projects.{create_fix_package}
 import gleam/string.{contains}
 import simplifile.{create_directory_all, create_symlink, delete, read}
 

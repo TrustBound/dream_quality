@@ -14,6 +14,7 @@ import fixtures/packages.{
   create_directory_if_missing, create_empty_directory, get_current_directory,
   save_file,
 }
+import fixtures/projects.{create_package_toml, create_project_folder}
 import gleam/list.{find}
 import gleam/string.{contains, ends_with, split, starts_with}
 import simplifile.{create_symlink, is_file, set_permissions_octal}
@@ -31,8 +32,8 @@ const text_error_message =
 /// `manifest.toml`.
 fn create_shop(folder: String, source: String) -> String {
   let root = "build/test-types-" <> folder
-  create_empty_directory(root)
-  save_file(root <> "/gleam.toml", "name = \"shop\"\n")
+  create_project_folder(root)
+  create_package_toml(root, name: "shop")
   create_directory_if_missing(root <> "/src")
   save_file(root <> "/src/shop.gleam", source)
   root

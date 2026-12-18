@@ -5,8 +5,9 @@ import fixtures/commands.{
   BaselineStandards, CommitChecklistStandards, MissingFilesRule, NoNestedCase,
   Printed, RootedStandards, run_in_vm,
 }
-import fixtures/git_branches.{commit_all, read_commit, run_git, start_repository}
-import fixtures/packages.{create_empty_directory, create_package_with}
+import fixtures/git_branches.{commit_all, read_commit, run_git}
+import fixtures/packages.{create_empty_directory}
+import fixtures/projects.{create_package_with, start_repository}
 import gleam/list.{first, length}
 import gleam/result.{unwrap}
 import gleam/string.{contains, repeat, replace, slice, split, split_once}

@@ -9,7 +9,7 @@ import dream_test/matchers.{be_equal, be_true, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/json_schema.{get_sarif_problems}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/rules.{line_rule, message_rule, span_rule}
 import fixtures/sarif_logs.{
   create_log_at, get_first, get_first_result, get_golden_problems,

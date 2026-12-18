@@ -20,12 +20,14 @@ import fixtures/golden.{
 }
 import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{
-  create_config_package, create_cycle, create_expand_target,
-  create_locked_directory, create_long_name_target, create_notdir,
-  create_package_with, create_pkgmix, create_warn_package, get_current_directory,
-  remove_cycle, remove_double_locked, remove_expand_target, remove_locked_tree,
+  create_cycle, create_expand_target, create_locked_directory,
+  create_long_name_target, create_notdir, get_current_directory, remove_cycle,
+  remove_double_locked, remove_expand_target, remove_locked_tree,
   remove_long_name, remove_notdir, remove_paths, remove_pkgmix,
   set_full_permissions,
+}
+import fixtures/projects.{
+  create_config_package, create_package_with, create_pkgmix, create_warn_package,
 }
 import matchers/exit_code.{exit_code}
 import matchers/output.{output}
@@ -738,7 +740,9 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal("Exceptions: 1 in 1 file\nNo problems.")
+      |> be_equal(
+        "Exceptions: 1 in 1 file\nNo problems. AGENTS.md is up to date. .github/pull_request_template.md is up to date.",
+      )
       |> or_fail_with("Expected the tool's own code to pass")
     }),
     it("gives a parse failure in SARIF when --reporter=sarif comes first", fn() {
@@ -904,7 +908,7 @@ pub fn tests() -> TestSuite {
       // the default config and both rules run. A locked directory and a
       // symlink into it: the directory cannot be read, the symlink's stat
       // follows into it and fails. The files beside them still offend.
-      let dir = packages.create_locked_tree()
+      let dir = projects.create_locked_tree()
 
       // Act
       let ran = [dir] |> should |> run_cli()

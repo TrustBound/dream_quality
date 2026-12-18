@@ -12,7 +12,7 @@ import dream_quality/standards.{add_rule, create_standards, set_root}
 import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/standards_runs.{run_with_terminal}
 import glance.{type Definition, type Function}
 import gleam/int.{to_string}

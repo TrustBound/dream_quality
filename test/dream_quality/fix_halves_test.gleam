@@ -9,8 +9,8 @@ import fixtures/commands.{
   NoNeedlessQualification, OneToTwo, OneToUnknown, RootedStandards,
   UnsafeOneToTwo, run_in_vm, run_in_vm_with,
 }
-import fixtures/fix_packages.{create_fix_package, create_linked_package}
 import fixtures/packages.{get_current_directory}
+import fixtures/projects.{create_fix_package, create_linked_package}
 import gleam/list.{filter, map, reverse}
 import gleam/string.{contains, split}
 import simplifile.{is_file, read}

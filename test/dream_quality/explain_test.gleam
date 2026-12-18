@@ -10,7 +10,7 @@ import fixtures/commands.{
   TestedModule,
 }
 import fixtures/golden_files.{read_golden_sarif}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import matchers/exit_code.{exit_code}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}

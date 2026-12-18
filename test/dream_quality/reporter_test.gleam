@@ -15,7 +15,7 @@ import fixtures/commands.{
   run_print_report_in_vm,
 }
 import fixtures/golden_files.{parse_sarif}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/team_reporters.{format_count}
 import gleam/result.{map} as _
 import simplifile.{read}

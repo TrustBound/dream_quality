@@ -12,9 +12,10 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/expected.{format_nested_problem, nested_source, no_problems}
 import fixtures/packages.{
-  create_locked_directory, create_package, create_package_with, fixture_root,
-  remove_paths, save_file, set_full_permissions,
+  create_locked_directory, fixture_root, remove_paths, save_file,
+  set_full_permissions,
 }
+import fixtures/projects.{create_package, create_package_with}
 import fixtures/rule_sets.{create_standards_with, get_core_rules}
 import fixtures/rules.{always_offending_rule}
 import fixtures/standards_sets.{get_excluding_standards}

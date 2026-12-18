@@ -8,7 +8,7 @@ import dream_quality/standards.{
   type Standards, add_rule, create_standards, set_root,
 }
 import fixtures/definition_sources.{get_discard_function, get_nested_function}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import gleam/list.{append}
 import gleam/string.{join, replace}
 

@@ -6,8 +6,9 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{
-  create_package_with, discard_source, set_full_permissions, set_no_permissions,
+  discard_source, set_full_permissions, set_no_permissions,
 }
+import fixtures/projects.{create_package_with}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
 import matchers/sarif_value.{sarif_value}

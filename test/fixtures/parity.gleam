@@ -8,7 +8,7 @@ import dream_quality/sample.{
   type Sample, type SampleError, add_file, create_sample, get_problems, run_rule,
 }
 import dream_quality/standards.{set_root}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/rule_sets.{create_standards_with}
 import fixtures/standards_runs.{run_with_terminal}
 import gleam/int

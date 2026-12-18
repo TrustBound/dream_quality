@@ -18,14 +18,15 @@ import fixtures/commands.{
   BranchNameStandards, MessageStandards, TitleStandards, run_in_vm,
   run_in_vm_with,
 }
-import fixtures/git_branches.{
-  read_commit, run_git, run_rebase_with_conflict, start_repository,
-}
+import fixtures/git_branches.{read_commit, run_git, run_rebase_with_conflict}
 import fixtures/init_folders.{get_command_arguments, save_nested}
 import fixtures/message_rules.{
   far_line, get_message, get_place, get_rule, no_todo_line, title_form,
 }
-import fixtures/packages.{create_package_with, get_current_directory}
+import fixtures/packages.{get_current_directory}
+import fixtures/projects.{
+  create_package_with, start_empty_repository, start_repository,
+}
 import glance.{Span}
 import gleam/list.{length, map}
 import gleam/option.{None}
@@ -608,7 +609,7 @@ pub fn tests() -> TestSuite {
               "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
             ),
           ])
-        run_git(root, ["init", "--quiet", "--initial-branch=feature/cart"])
+        start_empty_repository(root, branch: "feature/cart")
 
         // Act
         let outcome =
@@ -1355,7 +1356,7 @@ pub fn tests() -> TestSuite {
               "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
             ),
           ])
-        run_git(root, ["init", "--quiet", "--initial-branch=main"])
+        start_empty_repository(root, branch: "main")
         run_git(root, ["add", "--all"])
 
         // Act
@@ -1725,7 +1726,7 @@ pub fn tests() -> TestSuite {
               ),
             ])
           let objects = root <> "-objects"
-          run_git(root, ["init", "--quiet", "--initial-branch=main"])
+          start_empty_repository(root, branch: "main")
           run_git(root, ["add", "--all"])
           run_git(root, ["write-tree"])
           save_nested(

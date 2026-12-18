@@ -9,11 +9,11 @@ import dream_test/unit.{describe, it}
 import fixtures/commands.{
   NoNeedlessQualification, OneToUnknown, RootedStandards, run_in_vm_with,
 }
-import fixtures/fix_packages.{create_fix_package}
 import fixtures/packages.{
   create_directory_if_missing, create_empty_directory, get_current_directory,
   save_file,
 }
+import fixtures/projects.{create_fix_package}
 import gleam/list.{each, filter, sort}
 import gleam/result
 import gleam/string.{starts_with, trim}
