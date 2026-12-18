@@ -7,9 +7,11 @@ import dream_quality.{
   type Rule, OnTexts, PlaceOutsideFile, ReportedBytes, SourceFile, create_rule,
   create_text_span_finding, get_text_files, run_rules_on_sources,
 }
+import dream_quality/sample.{add_file, create_sample, run_rule}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
+import fixtures/sample_checks.{get_mismatch_text}
 import fixtures/text_rules_words.{get_error_cause}
 import glance.{Span}
 import gleam/list.{map}
@@ -100,6 +102,22 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the span of € and the emoji to be a place")
       },
     ),
+    it("names the bytes of a wrong span in the message of the error", fn() {
+      // Act
+      let text =
+        create_sample(path: "src/a.gleam", source: "pub fn a() { 1 }")
+        |> add_file(path: "README.md", source: "é")
+        |> run_rule(span_rule(start: 1, end: 2))
+        |> get_mismatch_text([])
+
+      // Assert
+      text
+      |> should
+      |> be_equal(Error(
+        "The rule did not run: README.md: Test.TextSpan reported the bytes 1 to 2, which is not a place in the file: correct the check of the rule",
+      ))
+      |> or_fail_with("Expected the bytes in the message")
+    }),
     it("checks the other texts when one text has a wrong span", fn() {
       // Arrange
       let files = [
