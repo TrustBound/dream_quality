@@ -290,7 +290,7 @@ pub fn tests() {
         run_git(root, ["rm", "--cached", "--quiet", ".env"])
         // Act
         let #(code, output) =
-          check_with(root, get_secret_paths(), ["--head=" <> head])
+          check_with(root, get_secret_paths(), arguments: ["--head=" <> head])
         // Assert
         #(code, get_tracked_lines(output))
         |> should
@@ -318,7 +318,7 @@ pub fn tests() {
           let paths = create_forbidden_paths(patterns: ["**/.env", "*.key"])
           // Act
           let #(_code, output) =
-            check_with(root, paths, [
+            check_with(root, paths, arguments: [
               "--git-dir=" <> repository <> "/.git",
               "--package-path=packages/shop",
             ])
@@ -343,7 +343,7 @@ pub fn tests() {
             start_secret_package("git-dir-root", [#(".env", "KEY=1\n")])
           // Act
           let #(code, output) =
-            check_with(root, get_secret_paths(), [
+            check_with(root, get_secret_paths(), arguments: [
               "--git-dir=" <> root <> "/.git",
               "--package-path=",
             ])
@@ -907,14 +907,14 @@ fn start_secret_package(
 /// Runs `check` with the two rules of secret files, and gives the exit
 /// code and the output, with the root taken out of the paths.
 fn check(root: String, paths: ForbiddenPaths) -> #(Int, String) {
-  check_with(root, paths, [])
+  check_with(root, paths, arguments: [])
 }
 
 /// Runs `check` with the two rules of secret files and these arguments.
 fn check_with(
   root: String,
   paths: ForbiddenPaths,
-  arguments: List(String),
+  arguments arguments: List(String),
 ) -> #(Int, String) {
   let outcome = run_in_vm(arguments:, standards: SecretStandards(root:, paths:))
   #(outcome.exit_code, replace(outcome.output, root <> "/", ""))
