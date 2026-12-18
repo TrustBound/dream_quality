@@ -13,35 +13,72 @@
 
 import gleam/dict.{type Dict, get, insert, new}
 import gleam/list.{any, filter_map, fold, last}
-import gleam/result.{try, unwrap}
+import gleam/result.{replace_error, try}
 import gleam/string.{replace, split, split_once, starts_with, trim, trim_start}
 
 /// The most processes between the tool and Git: the hook script, a
 /// `gleam` or `erl` that starts the tool, and some shells.
 const most_steps = 8
 
+/// What the tool finds about the cleanup of the commit.
+pub type CleanupFlag {
+  /// The arguments of Git have no word that starts with `--cl`.
+  NoCleanupFlag
+  /// A word of the arguments of Git starts with `--cl`.
+  CleanupFlagGiven
+  /// The tool cannot tell, for the reason.
+  CleanupUnknown(reason: UnknownCleanup)
+}
+
+/// Why the tool cannot tell whether the command of Git changed the
+/// cleanup.
+pub type UnknownCleanup {
+  /// Git got settings from its command line or its environment, which the
+  /// programs of the tool do not see.
+  GitSettingsGiven
+  /// `ps` did not give the table of the processes.
+  ProcessTableUnread
+  /// No Git process is above the tool within `most_steps`.
+  GitNotFound
+  /// `ps` did not give the arguments of the Git process.
+  ArgumentsUnread
+}
+
 /// One process of the table of `ps`.
 type Process {
   Process(parent: String, program: String)
 }
 
-/// Whether the tool finds the Git process above it, reads its arguments,
-/// and no word in them starts with `--cl`. Each failure gives false: no
-/// `ps`, an output that it cannot read, a process that is gone, no Git
-/// within `most_steps`, and settings that Git got from its command line
-/// or its environment.
-pub fn has_no_cleanup_flag() -> Bool {
-  !has_given_git_settings() && read_no_cleanup_flag()
+/// Looks at the Git process above the tool, and at its arguments, unless
+/// Git got settings that the tool cannot see.
+pub fn load_cleanup_flag() -> CleanupFlag {
+  case has_given_git_settings() {
+    True -> CleanupUnknown(GitSettingsGiven)
+    False -> load_flag_of_git()
+  }
 }
 
-fn read_no_cleanup_flag() -> Bool {
-  {
-    use table <- try(read_processes())
-    use git <- try(find_git(table, from: get_own_id(), steps: most_steps))
-    use arguments <- try(read_arguments(git))
-    Ok(!any(split_words(arguments), starts_with(_, "--cl")))
+fn load_flag_of_git() -> CleanupFlag {
+  let flag = {
+    use table <- try(read_processes() |> replace_error(ProcessTableUnread))
+    use git <- try(
+      find_git(table, from: get_own_id(), steps: most_steps)
+      |> replace_error(GitNotFound),
+    )
+    use arguments <- try(read_arguments(git) |> replace_error(ArgumentsUnread))
+    Ok(get_flag(arguments))
   }
-  |> unwrap(False)
+  case flag {
+    Ok(flag) -> flag
+    Error(reason) -> CleanupUnknown(reason)
+  }
+}
+
+fn get_flag(arguments: String) -> CleanupFlag {
+  case any(split_words(arguments), starts_with(_, "--cl")) {
+    True -> CleanupFlagGiven
+    False -> NoCleanupFlag
+  }
 }
 
 /// The id, the parent and the program of each process. The program is the
