@@ -265,10 +265,19 @@ pub fn tests() -> TestSuite {
           run_in_vm(arguments: ["report", file, "--reporter=sarif"], standards:)
 
         // Assert
-        #(get_sarif_problems(saved.output), outcome.output)
+        #(
+          contains(
+            saved.output,
+            "\"fixes\":[{\"description\":{\"text\":\"Put {{0}}\"}",
+          ),
+          get_sarif_problems(saved.output),
+          outcome.output,
+        )
         |> should
-        |> be_equal(#([], saved.output))
-        |> or_fail_with("Expected the same log, with no problem of the schema")
+        |> be_equal(#(True, [], saved.output))
+        |> or_fail_with(
+          "Expected the same log with its fixes, and no problem of the schema",
+        )
       }),
       it("refuses a fix that names a file outside the repository", fn() {
         // Arrange
