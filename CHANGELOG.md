@@ -561,3 +561,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only rules that read files were there.
 - The guide "Commit messages" takes a team from no commit rules to its own
   title form, template and guidance, with the real output of each step.
+- `LetterCase`, with `ExactCase` and `AnyCase`, says whether the case of
+  the letters matters for the types of a title and for footer tokens.

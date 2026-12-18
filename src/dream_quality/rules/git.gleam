@@ -42,11 +42,12 @@ pub type Scope {
   NoScope
 }
 
-/// Whether the case of the type matters.
-pub type TypeCase {
-  /// The type is one of the list exactly: `Feat` is not `feat`.
+/// Whether the case of the letters matters when a text is compared with
+/// a list: a type of a title, a footer token, or a path.
+pub type LetterCase {
+  /// The text is one of the list exactly: `Feat` is not `feat`.
   ExactCase
-  /// The type is one of the list in any case: `FEAT` is `feat`.
+  /// The text is one of the list in any case: `FEAT` is `feat`.
   AnyCase
 }
 
@@ -74,7 +75,7 @@ pub type FirstLetter {
 pub opaque type TitleForm {
   TitleForm(
     types: List(String),
-    type_case: TypeCase,
+    type_case: LetterCase,
     scope: Scope,
     scopes: List(String),
     scope_patterns: List(String),
@@ -106,7 +107,7 @@ pub fn create_title_form(
 /// Sets whether the case of the type matters.
 ///
 /// Returns the form with the case.
-pub fn set_type_case(form: TitleForm, type_case: TypeCase) -> TitleForm {
+pub fn set_type_case(form: TitleForm, type_case: LetterCase) -> TitleForm {
   TitleForm(..form, type_case:)
 }
 
@@ -154,7 +155,7 @@ pub fn get_types(form: TitleForm) -> List(String) {
 }
 
 /// Gets whether the case of the type matters.
-pub fn get_type_case(form: TitleForm) -> TypeCase {
+pub fn get_type_case(form: TitleForm) -> LetterCase {
   form.type_case
 }
 
@@ -229,7 +230,7 @@ pub fn commit_title(form: TitleForm) -> Rule {
   )
   |> set_texts(setting: get_types_setting(), value: form.types)
   |> set_texts(setting: get_type_case_setting(), value: [
-    format_type_case(form.type_case),
+    format_letter_case(form.type_case),
   ])
   |> set_texts(setting: get_scope_setting(), value: [format_scope(form.scope)])
   |> set_texts(setting: get_scopes_setting(), value: form.scopes)
@@ -354,9 +355,9 @@ pub fn required_footers(tokens tokens: List(String)) -> Rule {
 /// Sets whether the case of a token of `required_footers` matters.
 ///
 /// Returns the rule. With `ExactCase`, `refs: 12` is not the footer `Refs`.
-pub fn set_token_case(rule: Rule, token_case: TypeCase) -> Rule {
+pub fn set_token_case(rule: Rule, token_case: LetterCase) -> Rule {
   set_texts(rule, setting: get_token_case_setting(), value: [
-    format_type_case(token_case),
+    format_letter_case(token_case),
   ])
 }
 
@@ -390,7 +391,7 @@ pub opaque type Template {
   Template(
     headings: List(String),
     free_types: List(String),
-    free_type_case: TypeCase,
+    free_type_case: LetterCase,
   )
 }
 
@@ -427,7 +428,7 @@ pub fn get_free_types(template: Template) -> List(String) {
 }
 
 /// Returns whether the case of a free type matters.
-pub fn get_free_type_case(template: Template) -> TypeCase {
+pub fn get_free_type_case(template: Template) -> LetterCase {
   template.free_type_case
 }
 
@@ -527,7 +528,7 @@ fn set_template(rule: Rule, template: Template) -> Rule {
   |> set_parts(setting: get_headings_setting())
   |> set_texts(setting: get_free_types_setting(), value: template.free_types)
   |> set_texts(setting: get_free_type_case_setting(), value: [
-    format_type_case(template.free_type_case),
+    format_letter_case(template.free_type_case),
   ])
 }
 
@@ -1088,7 +1089,7 @@ fn format_scope(scope: Scope) -> String {
   }
 }
 
-fn format_type_case(type_case: TypeCase) -> String {
+fn format_letter_case(type_case: LetterCase) -> String {
   case type_case {
     ExactCase -> "exact"
     AnyCase -> "any"
