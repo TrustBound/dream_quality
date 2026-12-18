@@ -9,7 +9,7 @@ import dream_quality.{
 }
 import dream_quality/rules/git.{
   NeedsScope, OptionalScope, branch_prefixes, commit_sections, commit_title,
-  create_title_form, pull_request_labels,
+  create_template, create_title_form, pull_request_labels,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -607,11 +607,13 @@ pub fn tests() -> TestSuite {
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections([
-              "## Why This Change Was Made",
-              "## What Was Changed",
-              "## Note to Future Engineer",
-            ]),
+            commit_sections(
+              create_template(headings: [
+                "## Why This Change Was Made",
+                "## What Was Changed",
+                "## Note to Future Engineer",
+              ]),
+            ),
           ])
 
         // Assert
@@ -636,10 +638,12 @@ pub fn tests() -> TestSuite {
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections([
-              "## Why This Change Was Made",
-              "## What Was Changed",
-            ]),
+            commit_sections(
+              create_template(headings: [
+                "## Why This Change Was Made",
+                "## What Was Changed",
+              ]),
+            ),
           ])
 
         // Assert
@@ -664,10 +668,12 @@ pub fn tests() -> TestSuite {
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections([
-              "## Why This Change Was Made",
-              "## What Was Changed",
-            ]),
+            commit_sections(
+              create_template(headings: [
+                "## Why This Change Was Made",
+                "## What Was Changed",
+              ]),
+            ),
           ])
 
         // Assert
@@ -692,10 +698,12 @@ pub fn tests() -> TestSuite {
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections([
-              "## Why This Change Was Made",
-              "## What Was Changed",
-            ]),
+            commit_sections(
+              create_template(headings: [
+                "## Why This Change Was Made",
+                "## What Was Changed",
+              ]),
+            ),
           ])
 
         // Assert
@@ -720,10 +728,12 @@ pub fn tests() -> TestSuite {
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections([
-              "## Why This Change Was Made",
-              "## What Was Changed",
-            ]),
+            commit_sections(
+              create_template(headings: [
+                "## Why This Change Was Made",
+                "## What Was Changed",
+              ]),
+            ),
           ])
 
         // Assert
@@ -748,10 +758,12 @@ pub fn tests() -> TestSuite {
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections([
-              "## Why This Change Was Made",
-              "## What Was Changed",
-            ]),
+            commit_sections(
+              create_template(headings: [
+                "## Why This Change Was Made",
+                "## What Was Changed",
+              ]),
+            ),
           ])
 
         // Assert
@@ -779,10 +791,12 @@ pub fn tests() -> TestSuite {
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections([
-              "## Why This Change Was Made",
-              "## What Was Changed",
-            ]),
+            commit_sections(
+              create_template(headings: [
+                "## Why This Change Was Made",
+                "## What Was Changed",
+              ]),
+            ),
           ])
 
         // Assert
@@ -809,10 +823,12 @@ pub fn tests() -> TestSuite {
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections([
-              "## Why This Change Was Made",
-              "## What Was Changed",
-            ]),
+            commit_sections(
+              create_template(headings: [
+                "## Why This Change Was Made",
+                "## What Was Changed",
+              ]),
+            ),
           ])
 
         // Assert
@@ -839,10 +855,12 @@ pub fn tests() -> TestSuite {
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections([
-              "## Why This Change Was Made",
-              "## What Was Changed",
-            ]),
+            commit_sections(
+              create_template(headings: [
+                "## Why This Change Was Made",
+                "## What Was Changed",
+              ]),
+            ),
           ])
 
         // Assert
@@ -869,10 +887,12 @@ pub fn tests() -> TestSuite {
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections([
-              "## Why This Change Was Made",
-              "## What Was Changed",
-            ]),
+            commit_sections(
+              create_template(headings: [
+                "## Why This Change Was Made",
+                "## What Was Changed",
+              ]),
+            ),
           ])
 
         // Assert

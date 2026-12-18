@@ -5,7 +5,7 @@
 
 import dream_quality/command.{run_command}
 import dream_quality/rules/git.{
-  NeedsScope, commit_sections, commit_title, create_title_form,
+  NeedsScope, commit_sections, commit_title, create_template, create_title_form,
 }
 import dream_quality/standards.{add_rule, create_standards, set_root}
 
@@ -18,7 +18,7 @@ pub fn main() -> Nil {
       scope: NeedsScope,
     )),
   )
-  |> add_rule(commit_sections(get_wanted_headings()))
+  |> add_rule(commit_sections(create_template(headings: get_wanted_headings())))
   |> set_root(".")
   |> run_command
 }

@@ -74,6 +74,9 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Git.RequiredFooter`](#gitrequiredfooter) | A commit with no footer of a token of the list | `tokens`, the tokens | None |
 | [`Git.BreakingChangeFooter`](#gitbreakingchangefooter) | A breaking-change footer not in capitals, or, when needed, a title with `!` and no such footer | `footer`, needed or optional | None |
 | [`Git.CommitSections`](#gitcommitsections) | A heading line of the list that the text of a commit does not have | `headings`, the lines | None |
+| [`Git.CommitSectionOrder`](#gitcommitsectionorder) | A heading of the template before one that the template puts first | the template | None |
+| [`Git.EmptyCommitSection`](#gitemptycommitsection) | A section of the template with no text | the template | None |
+| [`Git.TextBeforeSections`](#gittextbeforesections) | Text in a commit body before the first heading of the template | the template | None |
 | [`Git.BranchName`](#gitbranchname) | A branch that is no base branch and does not start with a prefix and a name | `prefixes` and `base` | None |
 | [`Git.PullRequestLabel`](#gitpullrequestlabel) | A pull request with no label | None | None |
 | [`Api.NoFunctionResult`](#apinofunctionresult) | A public function that returns a function | None | None |
@@ -2190,8 +2193,8 @@ The rule reads `gleam.toml` and the paths of the modules in `src`. It replaces `
 
 ```gleam
 import dream_quality/rules/git.{
-  NeedsScope, branch_prefixes, commit_sections, commit_title, create_title_form,
-  pull_request_labels,
+  NeedsScope, branch_prefixes, commit_sections, commit_title, create_template,
+  create_title_form, pull_request_labels,
 }
 import dream_quality/standards.{type Standards, add_rule, create_standards}
 
@@ -2201,7 +2204,7 @@ pub fn get_message_standards() -> Standards {
     create_title_form(types: ["feat", "fix", "docs"], scope: NeedsScope)
   create_standards()
   |> add_rule(commit_title(title))
-  |> add_rule(commit_sections(["## Why", "## What"]))
+  |> add_rule(commit_sections(create_template(headings: ["## Why", "## What"])))
   |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
   |> add_rule(pull_request_labels())
 }
@@ -2359,9 +2362,11 @@ Only `BREAKING CHANGE` and `BREAKING-CHANGE` in capitals are the footer of a bre
 
 - **Turn it on when** each commit message of your team has the same sections, as the reason for the change.
 - **Leave it off when** your commit messages have no fixed sections.
-- **Add it:** `commit_sections(["## Why", "## What"])`, from `dream_quality/rules/git`
+- **Add it:** `commit_sections(create_template(headings: ["## Why", "## What"]))`, from `dream_quality/rules/git`
 
-The rule reports each line of the list that is not a line of the text of the commit. It compares whole lines, with the spaces at their end removed, so `### Why` and ` ## Why` are other lines. It reads commits with one parent, and skips a revert that Git wrote. Whether the text under a heading is good is a question for a reader. The rule reads the text as Git keeps it. The example of `Git.CommitTitle` shows the report.
+The rule reports each line of the list that is not a line of the text of the commit. It compares whole lines, with the spaces at their end removed, so `### Why` and ` ## Why` are other lines. It reads commits with one parent, and skips a revert that Git wrote and a commit of a type that `set_free_types` frees. Whether the text under a heading is good is a question for a reader. The rule reads the text as Git keeps it. The example of `Git.CommitTitle` shows the report.
+
+The rule takes a `Template`, which the rules `Git.CommitSectionOrder`, `Git.EmptyCommitSection` and `Git.TextBeforeSections` take too. Make one `let template` and give it to each, so the four rules read the same headings and the same free types. The example of `Git.CommitSectionOrder` shows it.
 
 ### Headings that start with #
 
@@ -2387,6 +2392,75 @@ commit message:1:1: [Git.CommitSections] the message has the line "## Why", but 
 `git config commit.cleanup scissors` is the repair for each sign. `whitespace` is not, because of point 2. `hooks install` and `init` change no setting of Git: that is yours to do.
 
 The hook knows that Git removes the line when the settings of the repository say so, and the `git commit` above the hook has no word that starts with `--cl`, as `--cleanup=verbatim` or a word in the text of `-m`. In each other case, such as `core.commentChar auto` or a system where the tool cannot read the processes, the hook says nothing about the line, and the check of the commit in the log reports the missing heading.
+
+## Git.CommitSectionOrder
+
+- **Turn it on when** the sections of your commits come in a fixed order.
+- **Leave it off when** the order of the sections does not matter to you.
+- **Add it:** `commit_section_order(template)`, from `dream_quality/rules/git`
+
+### One template for the four rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/rules/git.{
+  OptionalScope, commit_section_order, commit_sections, commit_title,
+  create_template, create_title_form, empty_commit_sections, set_free_types,
+  text_before_sections,
+}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The commit template of a shop: one list of headings that each rule of
+/// the template takes, so the four rules can never disagree.
+pub fn get_template_standards() -> Standards {
+  let title =
+    create_title_form(types: ["feat", "fix", "docs"], scope: OptionalScope)
+  let template =
+    create_template(headings: ["## Why", "## What"])
+    |> set_free_types(types: ["docs"], form: title)
+  create_standards()
+  |> add_rule(commit_title(title))
+  |> add_rule(commit_sections(template))
+  |> add_rule(commit_section_order(template))
+  |> add_rule(empty_commit_sections(template))
+  |> add_rule(text_before_sections(template))
+}
+```
+
+`fix(cart): keep` with this body gets a problem of three rules:
+
+```text illustration
+Words.
+## What
+
+## Why
+- a
+```
+
+```text illustration
+4: the heading "## What" comes before "## Why", and the list puts it after: move it
+4: the section "## What" has no text: write it
+3: the body has text before the heading "## What": move it into a section
+```
+
+`docs(readme): fix a link` gets none, because `docs` is free. The rules read the type as `commit_title` reads it with `title`, so with `set_type_case(AnyCase)` on the form, `Docs` is free too. A title that is not of the form has no type, so it needs the template.
+
+A heading that is there two times stands at its first line. A missing heading is the claim of `Git.CommitSections`, so this rule says nothing of it.
+
+## Git.EmptyCommitSection
+
+- **Turn it on when** each section of your template must say something.
+- **Leave it off when** a section can stay empty.
+- **Add it:** `empty_commit_sections(template)`, from `dream_quality/rules/git`
+
+A section runs from its heading to the next heading of the template, so a `###` line inside it is its text. Blank lines are no text, and the footers of the last paragraph are no text, so a last section that only `Refs: 12` follows is empty. The example of `Git.CommitSectionOrder` shows the rule.
+
+## Git.TextBeforeSections
+
+- **Turn it on when** each line of the body belongs in a section of your template.
+- **Leave it off when** a body can start with free text.
+- **Add it:** `text_before_sections(template)`, from `dream_quality/rules/git`
+
+The rule names the first heading of the template that the body has, and reports the first line with text above it. Blank lines are no text. A body with no heading of the template is the claim of `Git.CommitSections`, so this rule says nothing of it. The example of `Git.CommitSectionOrder` shows the rule.
 
 ## Git.BranchName
 

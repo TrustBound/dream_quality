@@ -528,3 +528,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Git.BlankLineAfterTitle`, `Git.BodyLineLength`, `Git.RequiredFooter`
   and `Git.BreakingChangeFooter` check the body and the footers of a
   commit, with footers as Conventional Commits 1.0.0 defines them.
+- `Git.CommitSections` takes a `Template`: `create_template(headings:)`,
+  with `set_free_types(types:, form:)` for the types that need no
+  template, read in the case of the title form. `Git.CommitSectionOrder`,
+  `Git.EmptyCommitSection` and `Git.TextBeforeSections` take the same
+  template, so the four rules read the same headings.

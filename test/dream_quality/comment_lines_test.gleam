@@ -8,7 +8,7 @@ import dream_quality.{
   type Comments, Commit, EmptyLineBelowTitle, Message, SourceMessage,
   create_checked_comments, create_comments, no_comments, run_rules_on_messages,
 }
-import dream_quality/rules/git.{commit_sections}
+import dream_quality/rules/git.{commit_sections, create_template}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -130,7 +130,7 @@ pub fn tests() -> TestSuite {
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections(["## Why"]),
+            commit_sections(create_template(headings: ["## Why"])),
           ])
 
         // Assert
@@ -697,7 +697,7 @@ fn check_sections(body: String, comments: Comments) -> List(String) {
       below_title: EmptyLineBelowTitle,
     )
   run_rules_on_messages([SourceMessage(place: "message", message:)], [
-    commit_sections(["## Why", "## What"]),
+    commit_sections(create_template(headings: ["## Why", "## What"])),
   ])
   |> map(get_message)
 }

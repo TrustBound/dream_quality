@@ -51,6 +51,7 @@ import dream_quality/rules/api_test
 import dream_quality/rules/checklist_test as checklist_rules_test
 import dream_quality/rules/code_test
 import dream_quality/rules/commit_body_test
+import dream_quality/rules/commit_template_test
 import dream_quality/rules/commit_title_test
 import dream_quality/rules/docs_test
 import dream_quality/rules/erlang_test
@@ -140,6 +141,7 @@ pub fn main() {
     init_test.tests(),
     exceptions_test.tests(),
     commit_body_test.tests(),
+    commit_template_test.tests(),
     commit_title_test.tests(),
     git_test.tests(),
     hidden_modules_test.tests(),

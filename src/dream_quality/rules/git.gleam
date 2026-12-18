@@ -5,11 +5,12 @@
 
 import dream_quality.{
   type BodyLine, type IntSetting, type Message, type MessageFinding, type Rule,
-  type Settings, type TextsSetting, BranchName, Commit, EmptyLineBelowTitle,
-  NothingBelowTitle, OnMessages, PullRequest, TextBelowTitle, create_int_setting,
-  create_message_finding, create_pattern_setting, create_rule,
-  create_texts_setting, get_body_lines, get_comment_lines, get_int, get_texts,
-  is_removed_by_git, set_int, set_suggestion, set_texts,
+  type Settings, type TextsSetting, BodyLine, BranchName, Commit,
+  EmptyLineBelowTitle, NothingBelowTitle, OnMessages, PullRequest,
+  TextBelowTitle, create_int_setting, create_message_finding,
+  create_pattern_setting, create_rule, create_texts_setting, get_body_lines,
+  get_comment_lines, get_int, get_texts, is_removed_by_git, set_int,
+  set_suggestion, set_texts,
 }
 import dream_quality/internal/messages/footers.{type Footer, get_footers}
 import dream_quality/internal/messages/text_pattern.{
@@ -19,7 +20,9 @@ import dream_quality/internal/messages/title_header.{
   type Header, type Spacing, Header, Joined, Spaced, format_header, parse_header,
 }
 import gleam/int
-import gleam/list.{any, contains, filter, filter_map, map}
+import gleam/list.{
+  any, contains, drop_while, filter, filter_map, map, reverse, take_while,
+}
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string.{
@@ -200,8 +203,8 @@ const revert_starts = ["Revert \"", "Reapply \""]
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
-///   NeedsScope, branch_prefixes, commit_sections, commit_title, create_title_form,
-///   pull_request_labels,
+///   NeedsScope, branch_prefixes, commit_sections, commit_title, create_template,
+///   create_title_form, pull_request_labels,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
@@ -211,7 +214,7 @@ const revert_starts = ["Revert \"", "Reapply \""]
 ///     create_title_form(types: ["feat", "fix", "docs"], scope: NeedsScope)
 ///   create_standards()
 ///   |> add_rule(commit_title(title))
-///   |> add_rule(commit_sections(["## Why", "## What"]))
+///   |> add_rule(commit_sections(create_template(headings: ["## Why", "## What"])))
 ///   |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
 ///   |> add_rule(pull_request_labels())
 /// }
@@ -364,6 +367,55 @@ pub fn breaking_change_footer(footer footer: BreakingFooter) -> Rule {
   ])
 }
 
+/// The template of the body of a commit: the heading lines, in order, and
+/// the types of commit that need no template. Each rule of the template
+/// takes the same one, so the rules never disagree. Make one with
+/// `create_template`.
+pub opaque type Template {
+  Template(
+    headings: List(String),
+    free_types: List(String),
+    free_type_case: TypeCase,
+  )
+}
+
+/// Makes a template with the heading lines of the list, in their order,
+/// such as `## Why This Change Was Made`.
+///
+/// Returns the template, which each type of commit needs.
+pub fn create_template(headings headings: List(String)) -> Template {
+  Template(headings:, free_types: [], free_type_case: ExactCase)
+}
+
+/// Frees the commits of the types of the list from the template, such as
+/// `docs`. The rules read the type of the title as `commit_title` reads it
+/// with `form`, in the case that the form wants.
+///
+/// Returns the template. A title that is not of the form has no type, so
+/// it needs the template.
+pub fn set_free_types(
+  template: Template,
+  types types: List(String),
+  form form: TitleForm,
+) -> Template {
+  Template(..template, free_types: types, free_type_case: form.type_case)
+}
+
+/// Returns the heading lines of the template, in order.
+pub fn get_headings(template: Template) -> List(String) {
+  template.headings
+}
+
+/// Returns the types of commit that need no template.
+pub fn get_free_types(template: Template) -> List(String) {
+  template.free_types
+}
+
+/// Returns whether the case of a free type matters.
+pub fn get_free_type_case(template: Template) -> TypeCase {
+  template.free_type_case
+}
+
 /// Makes the rule `Git.CommitSections`: the text of a commit has a line
 /// for each heading of the list.
 ///
@@ -381,8 +433,8 @@ pub fn breaking_change_footer(footer footer: BreakingFooter) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
-///   NeedsScope, branch_prefixes, commit_sections, commit_title, create_title_form,
-///   pull_request_labels,
+///   NeedsScope, branch_prefixes, commit_sections, commit_title, create_template,
+///   create_title_form, pull_request_labels,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
@@ -392,18 +444,75 @@ pub fn breaking_change_footer(footer footer: BreakingFooter) -> Rule {
 ///     create_title_form(types: ["feat", "fix", "docs"], scope: NeedsScope)
 ///   create_standards()
 ///   |> add_rule(commit_title(title))
-///   |> add_rule(commit_sections(["## Why", "## What"]))
+///   |> add_rule(commit_sections(create_template(headings: ["## Why", "## What"])))
 ///   |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
 ///   |> add_rule(pull_request_labels())
 /// }
 /// ```
-pub fn commit_sections(headings: List(String)) -> Rule {
+pub fn commit_sections(template: Template) -> Rule {
   create_rule(
     name: "Git.CommitSections",
     description: "The text of a commit has each heading of the list.",
     check: OnMessages([Commit], find_missing_sections),
   )
-  |> set_texts(setting: get_headings_setting(), value: headings)
+  |> set_template(template)
+}
+
+/// Makes the rule `Git.CommitSectionOrder`: the headings of the template
+/// that a commit has come in the order of the template.
+///
+/// Returns the rule with the settings of the template. A heading that is
+/// there two times stands at its first line. A missing heading is the claim
+/// of `Git.CommitSections`, so this rule says nothing of it. A commit of a
+/// free type, and a revert that Git wrote, get no report.
+pub fn commit_section_order(template: Template) -> Rule {
+  create_rule(
+    name: "Git.CommitSectionOrder",
+    description: "The headings of a commit come in the order of the template.",
+    check: OnMessages([Commit], find_section_order_problems),
+  )
+  |> set_template(template)
+}
+
+/// Makes the rule `Git.EmptyCommitSection`: each section of the template
+/// that a commit has holds text.
+///
+/// Returns the rule with the settings of the template. A section runs from
+/// its heading to the next heading of the template, so a `###` line inside
+/// it is its text. Blank lines and the footers are no text. A commit of a
+/// free type, and a revert that Git wrote, get no report.
+pub fn empty_commit_sections(template: Template) -> Rule {
+  create_rule(
+    name: "Git.EmptyCommitSection",
+    description: "Each section of a commit holds text.",
+    check: OnMessages([Commit], find_empty_sections),
+  )
+  |> set_template(template)
+}
+
+/// Makes the rule `Git.TextBeforeSections`: the body of a commit has no
+/// text before the first heading of the template.
+///
+/// Returns the rule with the settings of the template. Blank lines before
+/// the heading are no text. A body with no heading of the template is the
+/// claim of `Git.CommitSections`, so this rule says nothing of it. A commit
+/// of a free type, and a revert that Git wrote, get no report.
+pub fn text_before_sections(template: Template) -> Rule {
+  create_rule(
+    name: "Git.TextBeforeSections",
+    description: "The body of a commit starts with a heading of the template.",
+    check: OnMessages([Commit], find_text_before_sections),
+  )
+  |> set_template(template)
+}
+
+fn set_template(rule: Rule, template: Template) -> Rule {
+  rule
+  |> set_texts(setting: get_headings_setting(), value: template.headings)
+  |> set_texts(setting: get_free_types_setting(), value: template.free_types)
+  |> set_texts(setting: get_free_type_case_setting(), value: [
+    format_type_case(template.free_type_case),
+  ])
 }
 
 /// Makes the rule `Git.BranchName`: the name of a branch starts with a
@@ -417,8 +526,8 @@ pub fn commit_sections(headings: List(String)) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
-///   NeedsScope, branch_prefixes, commit_sections, commit_title, create_title_form,
-///   pull_request_labels,
+///   NeedsScope, branch_prefixes, commit_sections, commit_title, create_template,
+///   create_title_form, pull_request_labels,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
@@ -428,7 +537,7 @@ pub fn commit_sections(headings: List(String)) -> Rule {
 ///     create_title_form(types: ["feat", "fix", "docs"], scope: NeedsScope)
 ///   create_standards()
 ///   |> add_rule(commit_title(title))
-///   |> add_rule(commit_sections(["## Why", "## What"]))
+///   |> add_rule(commit_sections(create_template(headings: ["## Why", "## What"])))
 ///   |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
 ///   |> add_rule(pull_request_labels())
 /// }
@@ -456,8 +565,8 @@ pub fn branch_prefixes(
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
-///   NeedsScope, branch_prefixes, commit_sections, commit_title, create_title_form,
-///   pull_request_labels,
+///   NeedsScope, branch_prefixes, commit_sections, commit_title, create_template,
+///   create_title_form, pull_request_labels,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
@@ -467,7 +576,7 @@ pub fn branch_prefixes(
 ///     create_title_form(types: ["feat", "fix", "docs"], scope: NeedsScope)
 ///   create_standards()
 ///   |> add_rule(commit_title(title))
-///   |> add_rule(commit_sections(["## Why", "## What"]))
+///   |> add_rule(commit_sections(create_template(headings: ["## Why", "## What"])))
 ///   |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
 ///   |> add_rule(pull_request_labels())
 /// }
@@ -591,6 +700,22 @@ fn get_headings_setting() -> TextsSetting {
     name: "headings",
     description: "The heading lines that the text of a commit has.",
     default: [],
+  )
+}
+
+fn get_free_types_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "free_types",
+    description: "The types of commit that need no template.",
+    default: [],
+  )
+}
+
+fn get_free_type_case_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "free_type_case",
+    description: "Whether the case of a free type matters: exact or any.",
+    default: ["exact"],
   )
 }
 
@@ -1126,9 +1251,9 @@ fn find_missing_sections(
   settings: Settings,
 ) -> List(MessageFinding) {
   let lines = map(split(message.body, "\n"), trim_end)
-  case is_revert(message) {
-    True -> []
-    False ->
+  case needs_template(message, settings) {
+    False -> []
+    True ->
       get_texts(settings, get_headings_setting())
       |> filter(is_missing_heading(_, lines))
       |> create_section_findings(message)
@@ -1189,6 +1314,153 @@ fn create_section_finding(heading: String) -> MessageFinding {
       <> heading
       <> "\": add the section with that heading",
   )
+}
+
+/// A revert that Git wrote, and a commit of a free type, need no template.
+fn needs_template(message: Message, settings: Settings) -> Bool {
+  !is_revert(message) && !is_free_type(message.title, settings)
+}
+
+fn is_free_type(title: String, settings: Settings) -> Bool {
+  let free = get_texts(settings, get_free_types_setting())
+  case parse_header(title), get_texts(settings, get_free_type_case_setting()) {
+    Some(header), ["any"] -> any(free, is_same_in_any_case(_, header.type_name))
+    Some(header), _ -> contains(free, header.type_name)
+    None, _ -> False
+  }
+}
+
+/// The lines of the body that are a heading of the template, each with the
+/// heading it is.
+fn get_heading_lines(
+  message: Message,
+  headings: List(String),
+) -> List(BodyLine) {
+  get_body_lines(message)
+  |> filter(fn(line) { contains(headings, trim_end(line.text)) })
+  |> map(fn(line) { BodyLine(..line, text: trim_end(line.text)) })
+}
+
+fn find_section_order_problems(
+  message: Message,
+  settings: Settings,
+) -> List(MessageFinding) {
+  let headings = map(get_texts(settings, get_headings_setting()), trim_end)
+  case needs_template(message, settings) {
+    False -> []
+    True -> {
+      let firsts = get_first_lines(get_heading_lines(message, headings))
+      filter_map(firsts, create_order_finding(_, firsts:, headings:))
+    }
+  }
+}
+
+/// The first line of each heading, in the order of the body.
+fn get_first_lines(lines: List(BodyLine)) -> List(BodyLine) {
+  lines
+  |> list.fold([], add_first_line)
+  |> reverse
+}
+
+fn add_first_line(seen: List(BodyLine), line: BodyLine) -> List(BodyLine) {
+  case any(seen, is_same_text(_, line)) {
+    True -> seen
+    False -> [line, ..seen]
+  }
+}
+
+fn is_same_text(first: BodyLine, second: BodyLine) -> Bool {
+  first.text == second.text
+}
+
+/// A heading that comes before a heading that the template puts first.
+fn create_order_finding(
+  line: BodyLine,
+  firsts firsts: List(BodyLine),
+  headings headings: List(String),
+) -> Result(MessageFinding, Nil) {
+  let earlier = take_while(headings, fn(heading) { heading != line.text })
+  firsts
+  |> drop_while(fn(other) { other.line <= line.line })
+  |> list.find(fn(other) { contains(earlier, other.text) })
+  |> result.map(fn(other) {
+    create_message_finding(
+      line: line.line,
+      message: "the heading \""
+        <> line.text
+        <> "\" comes before \""
+        <> other.text
+        <> "\", and the list puts it after: move it",
+    )
+  })
+}
+
+fn find_empty_sections(
+  message: Message,
+  settings: Settings,
+) -> List(MessageFinding) {
+  let headings = map(get_texts(settings, get_headings_setting()), trim_end)
+  case needs_template(message, settings) {
+    False -> []
+    True -> {
+      let lines = get_body_lines(message)
+      let text_lines = filter(lines, is_section_text(_, get_footers(lines)))
+      get_heading_lines(message, headings)
+      |> filter(is_empty_section(_, text_lines:, headings:))
+      |> map(fn(line) {
+        create_message_finding(
+          line: line.line,
+          message: "the section \"" <> line.text <> "\" has no text: write it",
+        )
+      })
+    }
+  }
+}
+
+/// A line with text that stands above the footers.
+fn is_section_text(line: BodyLine, footers: List(Footer)) -> Bool {
+  trim(line.text) != ""
+  && case footers {
+    [first, ..] -> line.line < first.line
+    [] -> True
+  }
+}
+
+/// A section has no text when the next line with text is a heading of the
+/// template, or there is none.
+fn is_empty_section(
+  heading: BodyLine,
+  text_lines text_lines: List(BodyLine),
+  headings headings: List(String),
+) -> Bool {
+  case drop_while(text_lines, fn(line) { line.line <= heading.line }) {
+    [] -> True
+    [next, ..] -> contains(headings, trim_end(next.text))
+  }
+}
+
+fn find_text_before_sections(
+  message: Message,
+  settings: Settings,
+) -> List(MessageFinding) {
+  let headings = map(get_texts(settings, get_headings_setting()), trim_end)
+  case needs_template(message, settings), get_heading_lines(message, headings) {
+    True, [first, ..] ->
+      get_body_lines(message)
+      |> take_while(fn(line) { line.line < first.line })
+      |> list.find(fn(line) { trim(line.text) != "" })
+      |> result.map(fn(line) {
+        create_message_finding(
+          line: line.line,
+          message: "the body has text before the heading \""
+            <> first.text
+            <> "\": move it into a section",
+        )
+      })
+      |> result.map(list.wrap)
+      |> result.unwrap([])
+    _, _ -> []
+  }
 }
 
 fn find_branch_problems(
