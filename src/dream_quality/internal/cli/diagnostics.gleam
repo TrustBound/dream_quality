@@ -9,9 +9,9 @@ import dream_quality.{
   ExceptionForUnknownRule, ExceptionNotAllowed, ExceptionWithoutReason,
   FileUnreadable, GoodExampleReported, InputNotAllowed, InvalidExceptionPath,
   InvalidLink, InvalidPattern, InvalidRuleName, InvalidTextPath, NestedBraces,
-  NoRuleToSet, PlaceOutsideFile, RepeatedException, ReportedBytes, ReportedLine,
-  SettingBelowMinimum, SourceUnparseable, UnclosedBrace, UnknownName,
-  UnopenedBrace,
+  NoRuleToSet, PartGuidanceTwice, PartGuidanceWithoutParts, PlaceOutsideFile,
+  RepeatedException, ReportedBytes, ReportedLine, SettingBelowMinimum,
+  SourceUnparseable, UnclosedBrace, UnknownName, UnknownPart, UnopenedBrace,
 }
 import dream_quality/internal/cli/files.{create_read_diagnostic}
 import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
@@ -19,7 +19,9 @@ import dream_quality/internal/report/explain.{format_input}
 import dream_quality/result.{type Diagnostic, Diagnostic, Place}
 import glance.{UnexpectedEndOfInput, UnexpectedToken}
 import gleam/int.{to_string}
+import gleam/list
 import gleam/option.{None, Some, map, unwrap}
+import gleam/string.{join}
 import glexer/token
 
 pub fn create_message_diagnostic(message: String) -> Diagnostic {
@@ -97,6 +99,22 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       <> setting
       <> " does not parse: "
       <> format_pattern_fault(fault)
+    UnknownPart(rule:, part:, parts:) ->
+      rule
+      <> ": the guidance of a part names \""
+      <> part
+      <> "\", which is no part of the rule: write one of "
+      <> join(list.map(parts, quote_part), ", ")
+    PartGuidanceTwice(rule:, part:) ->
+      rule
+      <> ": the guidance of the part \""
+      <> part
+      <> "\" is there two times: keep one"
+    PartGuidanceWithoutParts(rule:, part:) ->
+      rule
+      <> ": the guidance of the part \""
+      <> part
+      <> "\" is on a rule that has no parts: give it with set_guidance"
     NoRuleToSet(name:) ->
       "set_rule found no rule named "
       <> name
@@ -204,4 +222,8 @@ fn format_pattern_fault(fault: PatternFault) -> String {
     NestedBraces(column) ->
       "column " <> to_string(column) <> ": braces cannot be inside braces"
   }
+}
+
+fn quote_part(part: String) -> String {
+  "\"" <> part <> "\""
 }

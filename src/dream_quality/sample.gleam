@@ -955,6 +955,7 @@ fn place_expected(
 fn create_whole_file_problem(expected: ExpectedProblem, rule: Rule) -> Problem {
   Problem(
     suggestion: None,
+    part: None,
     path: option.unwrap(expected.path, ""),
     rule: get_name(rule),
     severity: get_severity(rule),
@@ -1065,6 +1066,7 @@ fn create_placed_problem(
   let #(line, column) = byte_to_position(file.source, start)
   Problem(
     suggestion: None,
+    part: None,
     path: file.path,
     rule: get_name(rule),
     severity: get_severity(rule),

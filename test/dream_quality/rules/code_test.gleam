@@ -4345,6 +4345,7 @@ pub fn tests() -> TestSuite {
           Ok([
             Problem(
               suggestion: None,
+              part: None,
               path: "test.gleam",
               rule: "Lint.NoNestedCase",
               severity: severity.Error,

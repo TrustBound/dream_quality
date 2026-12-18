@@ -9,8 +9,8 @@ import dream_quality.{
   EmptyLineBelowTitle, NothingBelowTitle, OnMessages, PullRequest,
   TextBelowTitle, create_int_setting, create_message_finding,
   create_pattern_setting, create_rule, create_texts_setting, get_body_lines,
-  get_comment_lines, get_int, get_texts, is_removed_by_git, set_int,
-  set_suggestion, set_texts,
+  get_comment_lines, get_int, get_texts, is_removed_by_git, set_int, set_part,
+  set_parts, set_suggestion, set_texts,
 }
 import dream_quality/internal/messages/footers.{type Footer, get_footers}
 import dream_quality/internal/messages/text_pattern.{
@@ -509,6 +509,7 @@ pub fn text_before_sections(template: Template) -> Rule {
 fn set_template(rule: Rule, template: Template) -> Rule {
   rule
   |> set_texts(setting: get_headings_setting(), value: template.headings)
+  |> set_parts(setting: get_headings_setting())
   |> set_texts(setting: get_free_types_setting(), value: template.free_types)
   |> set_texts(setting: get_free_type_case_setting(), value: [
     format_type_case(template.free_type_case),
@@ -1305,6 +1306,7 @@ fn create_comment_finding(heading: String) -> MessageFinding {
       <> heading
       <> "\", but with the settings of this repository Git takes it for a comment and removes it: run git config commit.cleanup scissors, or set core.commentChar to a sign that no heading starts with, and commit again",
   )
+  |> set_part(trim_end(heading))
 }
 
 fn create_section_finding(heading: String) -> MessageFinding {
@@ -1314,6 +1316,7 @@ fn create_section_finding(heading: String) -> MessageFinding {
       <> heading
       <> "\": add the section with that heading",
   )
+  |> set_part(trim_end(heading))
 }
 
 /// A revert that Git wrote, and a commit of a free type, need no template.
@@ -1392,6 +1395,7 @@ fn create_order_finding(
         <> other.text
         <> "\", and the list puts it after: move it",
     )
+    |> set_part(line.text)
   })
 }
 
@@ -1412,6 +1416,7 @@ fn find_empty_sections(
           line: line.line,
           message: "the section \"" <> line.text <> "\" has no text: write it",
         )
+        |> set_part(line.text)
       })
     }
   }

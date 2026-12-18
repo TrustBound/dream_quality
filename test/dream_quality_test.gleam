@@ -28,6 +28,7 @@ import dream_quality/fix_halves_test
 import dream_quality/fix_report_test
 import dream_quality/fix_texts_test
 import dream_quality/github_test
+import dream_quality/guidance_test
 import dream_quality/guide_contents_fix_test
 import dream_quality/hook_command_test
 import dream_quality/hooks_test
@@ -107,6 +108,7 @@ pub fn main() {
     hooks_test.tests(),
     messages_test.tests(),
     checklist_test.tests(),
+    guidance_test.tests(),
     cli_test.tests(),
     command_test.tests(),
     rule_examples_test.tests(),

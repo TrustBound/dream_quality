@@ -276,6 +276,7 @@ pub opaque type RunResult {
 ///   let problem =
 ///     Problem(
 ///       suggestion: None,
+///       part: None,
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",
@@ -347,6 +348,7 @@ pub fn create_run_result(
 ///   let problem =
 ///     Problem(
 ///       suggestion: None,
+///       part: None,
 ///       rule: "Shop.NoFloatTotal",
 ///       severity: Error,
 ///       path: "src/cart.gleam",
@@ -400,6 +402,7 @@ pub fn set_fixes(run: RunResult, fixes: List(ProblemFix)) -> RunResult {
 ///   let problem =
 ///     Problem(
 ///       suggestion: None,
+///       part: None,
 ///       rule: "Shop.NoFloatTotal",
 ///       severity: Error,
 ///       path: "src/cart.gleam",
@@ -471,6 +474,7 @@ pub fn get_fixes(run: RunResult) -> List(ProblemFix) {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -577,6 +581,7 @@ pub fn set_exceptions(
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -679,6 +684,7 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -780,6 +786,7 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -881,6 +888,7 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -984,6 +992,7 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1087,6 +1096,7 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1189,6 +1199,7 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1288,6 +1299,7 @@ pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1371,6 +1383,7 @@ pub fn is_warn_failing(run: RunResult) -> Bool {
 ///   let problem =
 ///     Problem(
 ///       suggestion: None,
+///       part: None,
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",
@@ -1432,6 +1445,7 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1534,6 +1548,7 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1635,6 +1650,7 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1738,6 +1754,7 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1841,6 +1858,7 @@ pub fn get_rules_not_run(run: RunResult) -> List(String) {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1972,6 +1990,7 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -2076,6 +2095,7 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -2181,6 +2201,7 @@ pub fn get_exit_code(run: RunResult) -> Int {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -2282,6 +2303,7 @@ pub fn is_quiet(run: RunResult) -> Bool {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -2386,6 +2408,7 @@ pub fn is_timed(run: RunResult) -> Bool {
 ///     Exception(
 ///       problem: Problem(
 ///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",

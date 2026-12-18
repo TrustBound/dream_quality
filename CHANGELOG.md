@@ -533,3 +533,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   template, read in the case of the title form. `Git.CommitSectionOrder`,
   `Git.EmptyCommitSection` and `Git.TextBeforeSections` take the same
   template, so the four rules read the same headings.
+- `set_guidance` and `get_guidance` hold the guidance of a team for a
+  rule: how to do well what the rule asks. `set_part_guidance` and
+  `get_part_guidances` hold the guidance for one part, such as a heading
+  of the template, and `get_parts` names the parts of a rule, which
+  `set_parts` takes from a setting of texts. A guidance that names an
+  unknown part, a part two times, or a part of a rule with no parts stops
+  the run with exit code 2 (`UnknownPart`, `PartGuidanceTwice`,
+  `PartGuidanceWithoutParts`).
+- `Problem` has the field `part`, which a rule of messages sets with
+  `set_part`, so that a reporter can print the guidance of that part
+  below the problem. Read it with `get_part`.

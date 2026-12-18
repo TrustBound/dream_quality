@@ -307,6 +307,7 @@ pub const good_report =
       problems: [
         Problem(
           suggestion: None,
+          part: None,
           path: "fixtures/good.gleam",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
@@ -341,6 +342,7 @@ pub const valid_test_report =
       problems: [
         Problem(
           suggestion: None,
+          part: None,
           path: "test/fixtures/valid.gleam",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
@@ -390,6 +392,7 @@ pub const noext_report =
       problems: [
         Problem(
           suggestion: None,
+          part: None,
           path: "fixtures/noext",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
@@ -457,6 +460,7 @@ pub fn get_nolint_fixture_report() -> Result(LintReport, a) {
         Exception(
           problem: Problem(
             suggestion: None,
+            part: None,
             path: "fixtures/nolint.gleam",
             rule: "Naming.NoModulePrefix",
             severity: severity.Error,

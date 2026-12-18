@@ -341,6 +341,7 @@ fn create_fault_problem(
   use rule <- result.map(find(rules, has_name(_, fault.0)))
   Problem(
     suggestion: None,
+    part: None,
     path: exception.carrier,
     rule: fault.0,
     severity: get_severity(rule),

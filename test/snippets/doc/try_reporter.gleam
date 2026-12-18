@@ -12,6 +12,7 @@ pub fn try_count_reporter() -> #(String, String) {
   let problem =
     Problem(
       suggestion: None,
+      part: None,
       rule: "Lint.NoNestedCase",
       severity: Error,
       path: "src/grade.gleam",

@@ -13,6 +13,7 @@ import gleam/option.{None}
 pub fn create_problem(severity: Severity) -> Problem {
   Problem(
     suggestion: None,
+    part: None,
     path: "src/grade.gleam",
     rule: "Lint.NoNestedCase",
     severity:,

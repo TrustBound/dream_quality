@@ -94,6 +94,7 @@ pub fn create_reporter(
 ///   let problem =
 ///     Problem(
 ///       suggestion: None,
+///       part: None,
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",
@@ -135,6 +136,7 @@ pub fn get_name(reporter: Reporter) -> String {
 ///   let problem =
 ///     Problem(
 ///       suggestion: None,
+///       part: None,
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",

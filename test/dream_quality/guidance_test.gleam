@@ -1,0 +1,298 @@
+//// The guidance of a team for a rule and for each part of it: text that
+//// the tool never checks, and prints where the person or the agent needs
+//// it. A part that the rule does not have, or a part given two times, is
+//// an error of the standards.
+
+import dream_quality.{
+  type RuleProblem, Commit, PartGuidanceTwice, PartGuidanceWithoutParts,
+  SourceMessage, UnknownPart, create_message, create_texts_setting, get_guidance,
+  get_name, get_part, get_part_guidances, get_parts, run_rules_on_messages,
+  set_guidance, set_part_guidance, set_texts, validate_rules,
+}
+import dream_quality/rules/code.{no_panic}
+import dream_quality/rules/git.{
+  commit_section_order, commit_sections, create_template, empty_commit_sections,
+  text_before_sections,
+}
+import dream_quality/standards.{get_rules}
+import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, group, it}
+import gleam/list.{filter, map}
+import gleam/option.{type Option, None, Some}
+import gleam/string.{starts_with}
+import snippets/rules/guided_rules.{get_guided_standards}
+
+pub fn tests() -> TestSuite {
+  describe("the guidance of a team", [
+    group("the guidance of a rule", [
+      it("gives the guidance that the team set", fn() {
+        // Act
+        let guidance =
+          no_panic()
+          |> set_guidance("Return an error that names the cause.")
+          |> get_guidance
+
+        // Assert
+        guidance
+        |> should
+        |> be_equal(Some("Return an error that names the cause."))
+        |> or_fail_with("Expected the guidance")
+      }),
+      it("gives no guidance for a rule with none", fn() {
+        // Act
+        let guidance = get_guidance(no_panic())
+
+        // Assert
+        guidance
+        |> should
+        |> be_equal(None)
+        |> or_fail_with("Expected no guidance")
+      }),
+      it("takes an empty text for no guidance", fn() {
+        // Act
+        let guidance = no_panic() |> set_guidance("  \n") |> get_guidance
+
+        // Assert
+        guidance
+        |> should
+        |> be_equal(None)
+        |> or_fail_with("Expected no guidance for blank text")
+      }),
+      it("keeps the last guidance of two", fn() {
+        // Act
+        let guidance =
+          no_panic()
+          |> set_guidance("First.")
+          |> set_guidance("Second.")
+          |> get_guidance
+
+        // Assert
+        guidance
+        |> should
+        |> be_equal(Some("Second."))
+        |> or_fail_with("Expected the second guidance")
+      }),
+    ]),
+    group("the guidance of a part", [
+      it("gives the guidance of each part in the order of the team", fn() {
+        // Act
+        let guidances =
+          sections()
+          |> set_part_guidance(part: "## What", text: "The change.")
+          |> set_part_guidance(part: "## Why", text: "The reason.")
+          |> get_part_guidances
+
+        // Assert
+        guidances
+        |> should
+        |> be_equal([#("## What", "The change."), #("## Why", "The reason.")])
+        |> or_fail_with("Expected both guidances in order")
+      }),
+      it("matches a part with spaces at its end, as the rule does", fn() {
+        // Act
+        let result =
+          sections()
+          |> set_part_guidance(part: "## Why  ", text: "The reason.")
+          |> validate
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected the part to be known")
+      }),
+      it("refuses a part that the rule does not have", fn() {
+        // Act
+        let result =
+          sections()
+          |> set_part_guidance(part: "## How", text: "The steps.")
+          |> validate
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error([
+            UnknownPart(rule: "Git.CommitSections", part: "## How", parts: [
+              "## Why",
+              "## What",
+            ]),
+          ]),
+        )
+        |> or_fail_with("Expected the unknown part")
+      }),
+      it("refuses a part given two times", fn() {
+        // Act
+        let result =
+          sections()
+          |> set_part_guidance(part: "## Why", text: "One.")
+          |> set_part_guidance(part: "## Why", text: "Two.")
+          |> validate
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error([PartGuidanceTwice(rule: "Git.CommitSections", part: "## Why")]),
+        )
+        |> or_fail_with("Expected the part given two times")
+      }),
+      it("refuses a part on a rule with no parts", fn() {
+        // Act
+        let result =
+          no_panic()
+          |> set_part_guidance(part: "## Why", text: "The reason.")
+          |> validate
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          Error([PartGuidanceWithoutParts(rule: "Lint.NoPanic", part: "## Why")]),
+        )
+        |> or_fail_with("Expected the rule with no parts")
+      }),
+    ]),
+    group("the guidance of the guide", [
+      it("passes the check of the standards", fn() {
+        // Act
+        let result = validate_rules(get_rules(get_guided_standards()))
+
+        // Assert
+        result
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected valid standards")
+      }),
+      it("gives the guidance of the rule and of each part", fn() {
+        // Act
+        let guidances =
+          get_rules(get_guided_standards())
+          |> filter(is_git_rule)
+          |> map(fn(rule) { #(get_guidance(rule), get_part_guidances(rule)) })
+
+        // Assert
+        guidances
+        |> should
+        |> be_equal([
+          #(Some("The scope is the part of the shop: cart, pay or stock."), []),
+          #(None, [
+            #(
+              "## Why",
+              "The reason for the change, which the diff does not show.",
+            ),
+            #("## What", "Each change, one per line."),
+          ]),
+        ])
+        |> or_fail_with("Expected the guidance of the snippet")
+      }),
+    ]),
+    group("the parts of a rule", [
+      it("gives the headings of the template as the parts", fn() {
+        // Act
+        let parts = get_parts(sections())
+
+        // Assert
+        parts
+        |> should
+        |> be_equal(["## Why", "## What"])
+        |> or_fail_with("Expected the headings")
+      }),
+      it("gives no parts for a rule with none", fn() {
+        // Act
+        let parts = get_parts(no_panic())
+
+        // Assert
+        parts
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected no parts")
+      }),
+      it("reads the parts from the settings of the rule as they are now", fn() {
+        // Act
+        let parts =
+          sections()
+          |> set_texts(
+            setting: create_texts_setting(
+              name: "headings",
+              description: "",
+              default: [],
+            ),
+            value: ["## How"],
+          )
+          |> get_parts
+
+        // Assert
+        parts
+        |> should
+        |> be_equal(["## How"])
+        |> or_fail_with("Expected the headings of the settings")
+      }),
+      it("names the part of each problem of a missing heading", fn() {
+        // Act
+        let parts = run_sections("fix(cart): keep", "## Why\n- a", [sections()])
+
+        // Assert
+        parts
+        |> should
+        |> be_equal([Some("## What")])
+        |> or_fail_with("Expected the missing heading as the part")
+      }),
+      it(
+        "names the part of a heading out of order and of an empty section",
+        fn() {
+          // Act
+          let template = create_template(headings: ["## Why", "## What"])
+          let parts =
+            run_sections("fix(cart): keep", "## What\n\n## Why\n- a", [
+              commit_section_order(template),
+              empty_commit_sections(template),
+            ])
+
+          // Assert
+          parts
+          |> should
+          |> be_equal([Some("## What"), Some("## What")])
+          |> or_fail_with("Expected the heading as the part of each problem")
+        },
+      ),
+      it("names no part for text before the sections", fn() {
+        // Act
+        let template = create_template(headings: ["## Why"])
+        let parts =
+          run_sections("fix(cart): keep", "Words.\n## Why\n- a", [
+            text_before_sections(template),
+          ])
+
+        // Assert
+        parts
+        |> should
+        |> be_equal([None])
+        |> or_fail_with("Expected no part")
+      }),
+    ]),
+  ])
+}
+
+fn sections() -> dream_quality.Rule {
+  commit_sections(create_template(headings: ["## Why", "## What"]))
+}
+
+fn validate(rule: dream_quality.Rule) -> Result(Nil, List(RuleProblem)) {
+  validate_rules([rule])
+}
+
+fn run_sections(
+  title title: String,
+  body body: String,
+  rules rules: List(dream_quality.Rule),
+) -> List(Option(String)) {
+  let message = create_message(kind: Commit, text: title <> "\n\n" <> body)
+  run_rules_on_messages([SourceMessage(place: "message", message:)], rules)
+  |> map(get_part)
+}
+
+fn is_git_rule(rule: dream_quality.Rule) -> Bool {
+  starts_with(get_name(rule), "Git.")
+}

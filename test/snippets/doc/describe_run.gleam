@@ -31,6 +31,7 @@ pub fn create_stopped_run() -> RunResult {
     Exception(
       problem: Problem(
         suggestion: None,
+        part: None,
         rule: "Lint.NoNestedCase",
         severity: Error,
         path: "src/legacy.gleam",

@@ -135,6 +135,7 @@ fn create_three_kinds_run() -> result.RunResult {
 fn create_problem(line line: Int, start start: Int) -> Problem {
   Problem(
     suggestion: None,
+    part: None,
     rule: "Shop.Total",
     severity: Error,
     path: "src/cart.gleam",

@@ -40,7 +40,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result.{replace_error, try, unwrap}
 import gleam/string.{
   compare, drop_end, ends_with, join, split, split_once, starts_with,
-  to_graphemes,
+  to_graphemes, trim, trim_end,
 }
 import simplifile.{type FileError, read}
 
@@ -157,6 +157,9 @@ pub opaque type Rule {
     settings: Settings,
     check: Check,
     exceptions_allowed: Bool,
+    guidance: Option(String),
+    part_guidances: List(#(String, String)),
+    parts: Option(TextsSetting),
   )
 }
 
@@ -392,7 +395,12 @@ pub type PatternFault {
 /// One problem that a check of messages finds: a line of the message, and
 /// what is wrong. Make one with `create_message_finding`.
 pub opaque type MessageFinding {
-  MessageFinding(line: Int, message: String, suggestion: Option(String))
+  MessageFinding(
+    line: Int,
+    message: String,
+    suggestion: Option(String),
+    part: Option(String),
+  )
 }
 
 /// Two sources for one path: a source that the rule must report, and a source
@@ -524,6 +532,29 @@ pub type RuleProblem {
     pattern: String,
     /// What is wrong, and its column in the pattern.
     fault: PatternFault,
+  )
+  /// A guidance of a part names a part that the rule does not have.
+  UnknownPart(
+    /// The name of the rule.
+    rule: String,
+    /// The part as the guidance names it.
+    part: String,
+    /// The parts of the rule.
+    parts: List(String),
+  )
+  /// The rule has the guidance of one part two times.
+  PartGuidanceTwice(
+    /// The name of the rule.
+    rule: String,
+    /// The part.
+    part: String,
+  )
+  /// A guidance of a part is on a rule that has no parts.
+  PartGuidanceWithoutParts(
+    /// The name of the rule.
+    rule: String,
+    /// The part as the guidance names it.
+    part: String,
   )
   /// The rule's input is not one that the rule allows.
   InputNotAllowed(
@@ -773,6 +804,10 @@ pub type Problem {
     /// commit with each repair that is certain. It is `None` when no
     /// repair is certain. The tool never changes the text itself.
     suggestion: Option(String),
+    /// The part of the rule that the problem is about, such as a heading of
+    /// `Git.CommitSections`, so that a reporter can print the guidance of
+    /// the team for that part. It is `None` for a problem of no part.
+    part: Option(String),
   )
 }
 
@@ -1234,6 +1269,9 @@ pub fn create_rule(
     settings: Settings([]),
     check: check,
     exceptions_allowed: True,
+    guidance: None,
+    part_guidances: [],
+    parts: None,
   )
 }
 
@@ -1397,6 +1435,44 @@ pub fn set_link(rule: Rule, link: String) -> Rule {
 /// ```
 pub fn set_why(rule: Rule, why: String) -> Rule {
   Rule(..rule, why: Some(why))
+}
+
+/// Sets the guidance of a team for a rule: how to do well what the rule
+/// asks, such as what a scope names. The tool never checks this text. It
+/// prints it where the person or the agent needs it.
+///
+/// Returns the rule with the guidance. A text of only spaces and line
+/// breaks is no guidance. A second guidance replaces the first.
+pub fn set_guidance(rule: Rule, guidance: String) -> Rule {
+  case trim(guidance) {
+    "" -> Rule(..rule, guidance: None)
+    _ -> Rule(..rule, guidance: Some(guidance))
+  }
+}
+
+/// Sets the guidance of a team for one part of a rule, such as a heading
+/// of `Git.CommitSections`.
+///
+/// Returns the rule with the guidance after the guidances it had. The run
+/// checks the parts before it starts: a part that the rule does not have,
+/// a part given two times, and a part on a rule with no parts are errors
+/// of the standards. A part with spaces at its end is the part without
+/// them, as the rules read headings.
+pub fn set_part_guidance(
+  rule: Rule,
+  part part: String,
+  text text: String,
+) -> Rule {
+  Rule(..rule, part_guidances: append(rule.part_guidances, [#(part, text)]))
+}
+
+/// Names the setting of texts whose texts are the parts of a rule, such as
+/// the headings of `Git.CommitSections`.
+///
+/// Returns the rule. A rule with no such setting has no parts, so a team
+/// can give it no guidance for a part.
+pub fn set_parts(rule: Rule, setting setting: TextsSetting) -> Rule {
+  Rule(..rule, parts: Some(setting))
 }
 
 /// Sets the examples of a rule, and replaces the examples that it had.
@@ -1895,6 +1971,30 @@ pub fn get_link(rule: Rule) -> Option(String) {
 /// ```
 pub fn get_why(rule: Rule) -> Option(String) {
   rule.why
+}
+
+/// Gets the guidance of a team for the rule, as `set_guidance` gave it.
+///
+/// Returns `None` for a rule with no guidance.
+pub fn get_guidance(rule: Rule) -> Option(String) {
+  rule.guidance
+}
+
+/// Gets the guidance of a team for each part of the rule, as part and text,
+/// in the order of `set_part_guidance`.
+pub fn get_part_guidances(rule: Rule) -> List(#(String, String)) {
+  rule.part_guidances
+}
+
+/// Gets the parts of the rule, such as the headings of
+/// `Git.CommitSections`, as its settings hold them now.
+///
+/// Returns an empty list for a rule with no parts.
+pub fn get_parts(rule: Rule) -> List(String) {
+  case rule.parts {
+    Some(setting) -> get_texts(rule.settings, setting)
+    None -> []
+  }
 }
 
 /// Gets the examples of the rule.
@@ -3619,7 +3719,7 @@ pub fn create_message_finding(
   line line: Int,
   message message: String,
 ) -> MessageFinding {
-  MessageFinding(line:, message:, suggestion: None)
+  MessageFinding(line:, message:, suggestion: None, part: None)
 }
 
 /// Gives a problem of messages a better text that the person can copy,
@@ -3634,6 +3734,24 @@ pub fn set_suggestion(
   suggestion: String,
 ) -> MessageFinding {
   MessageFinding(..finding, suggestion: Some(suggestion))
+}
+
+/// Names the part of the rule that a problem of messages is about, such as
+/// the heading of a section.
+///
+/// Returns the finding with the part. A reporter prints the guidance of the
+/// team for that part below the problem. Name a part that `get_parts` of
+/// the rule gives.
+pub fn set_part(finding: MessageFinding, part: String) -> MessageFinding {
+  MessageFinding(..finding, part: Some(part))
+}
+
+/// Gets the part of the rule that a problem is about, as `set_part` gave
+/// it.
+///
+/// Returns `None` for a problem of no part.
+pub fn get_part(problem: Problem) -> Option(String) {
+  problem.part
 }
 
 /// Gets the better text of a problem, as `set_suggestion` gave it.
@@ -4596,7 +4714,64 @@ fn get_rule_problems(rules: List(Rule)) -> List(RuleProblem) {
     filter_map(rules, get_link_problem),
     flat_map(rules, get_text_path_problems),
     flat_map(rules, get_example_problems),
+    flat_map(rules, get_part_problems),
   ])
+}
+
+/// The guidances of parts that name no part of the rule, or one part two
+/// times.
+fn get_part_problems(rule: Rule) -> List(RuleProblem) {
+  let named = list.map(rule.part_guidances, get_guided_part)
+  case rule.parts {
+    None -> list.map(named, PartGuidanceWithoutParts(rule.name, _))
+    Some(_) -> {
+      let parts = get_parts(rule)
+      append(
+        named
+          |> filter(is_unknown_part(_, list.map(parts, trim_end)))
+          |> list.map(UnknownPart(rule: rule.name, part: _, parts:)),
+        named
+          |> get_repeated_parts([], [])
+          |> list.map(PartGuidanceTwice(rule.name, _)),
+      )
+    }
+  }
+}
+
+fn get_guided_part(guidance: #(String, String)) -> String {
+  trim_end(guidance.0)
+}
+
+fn is_unknown_part(part: String, parts: List(String)) -> Bool {
+  !list.contains(parts, part)
+}
+
+/// Each part that is there more than one time, one time, in order.
+fn get_repeated_parts(
+  parts: List(String),
+  seen seen: List(String),
+  repeated repeated: List(String),
+) -> List(String) {
+  case parts {
+    [] -> reverse(repeated)
+    [part, ..rest] ->
+      get_repeated_parts(
+        rest,
+        seen: [part, ..seen],
+        repeated: add_repeated(part, seen:, repeated:),
+      )
+  }
+}
+
+fn add_repeated(
+  part: String,
+  seen seen: List(String),
+  repeated repeated: List(String),
+) -> List(String) {
+  case list.contains(seen, part) && !list.contains(repeated, part) {
+    True -> [part, ..repeated]
+    False -> repeated
+  }
 }
 
 fn get_text_path_problems(rule: Rule) -> List(RuleProblem) {
@@ -4928,6 +5103,7 @@ fn place_problem(
     )
   Problem(
     suggestion: None,
+    part: None,
     path: path,
     rule: rule,
     severity: severity,
@@ -5292,6 +5468,7 @@ fn locate_problem(
     AtFile ->
       Problem(
         suggestion: None,
+        part: None,
         path:,
         rule: rule.name,
         severity: rule.severity,
@@ -6337,6 +6514,7 @@ fn place_message_finding(
       message: finding.message,
     ),
     suggestion: finding.suggestion,
+    part: finding.part,
   )
 }
 

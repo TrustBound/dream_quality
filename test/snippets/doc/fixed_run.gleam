@@ -13,6 +13,7 @@ pub fn create_fixed_run() -> RunResult {
   let problem =
     Problem(
       suggestion: None,
+      part: None,
       rule: "Shop.NoFloatTotal",
       severity: Error,
       path: "src/cart.gleam",

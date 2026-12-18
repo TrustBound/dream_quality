@@ -62,6 +62,7 @@ pub fn tests() -> TestSuite {
         |> be_equal([
           Problem(
             suggestion: None,
+            part: None,
             path: "branch cart",
             rule: "Git.BranchName",
             severity: severity.Error,
