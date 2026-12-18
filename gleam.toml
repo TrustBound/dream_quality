@@ -15,7 +15,7 @@ gleam_stdlib = ">= 1.0.0 and < 2.0.0"
 gleam_json = ">= 3.0.0 and < 4.0.0"
 glance = ">= 7.0.1 and < 8.0.0"
 glexer = ">= 2.0.0 and < 3.0.0"
-dream_errors = ">= 1.0.0 and < 2.0.0"
+dream_errors = { git = "https://github.com/TrustBound/dream_errors.git", ref = "1ad5e5f4a35df68d432a5020e0ed667fa84487b5" }
 dream_snippets = ">= 1.0.0 and < 2.0.0"
 simplifile = ">= 2.7.0 and < 3.0.0"
 tom = ">= 2.1.0 and < 3.0.0"
