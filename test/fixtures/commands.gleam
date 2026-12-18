@@ -310,7 +310,7 @@ pub type TestRule {
   PriceOneToTwo
   RateToFactor
   TextFile
-  TouchedOneToTwo
+  TouchedOneToTwo(package: String)
   /// `Fix.TwiceOneUnsafe`.
   TwiceOneUnsafe
   /// `Fix.PeelOne`.
@@ -666,7 +666,7 @@ fn create_test_rule(rule: TestRule) -> Rule {
     PriceOneToTwo -> price_one_to_two()
     RateToFactor -> rate_to_factor()
     TextFile -> text_file()
-    TouchedOneToTwo -> touched_one_to_two()
+    TouchedOneToTwo(package:) -> touched_one_to_two(package:)
     TwiceOneUnsafe -> twice_one_unsafe()
     PeelOne -> peel_one()
     UnsafeOneToTwo -> unsafe_one_to_two()

@@ -502,8 +502,8 @@ pub fn get_warn_fails(standards: Standards) -> Bool {
 ///
 /// Returns the standards with the new reporter. `--reporter=<name>` chooses
 /// it. A name that a reporter of the run already has stops the run with
-/// exit code 2: `terminal`, `agent` and `sarif` are the names of the
-/// reporters of the tool, and each of them has a reporter of its own in
+/// exit code 2: `terminal`, `agent`, `sarif` and `github` are the names of
+/// the reporters of the tool, and each of them has a reporter of its own in
 /// `dream_quality/reporter`.
 ///
 /// ### Add a reporter of the team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/team_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>

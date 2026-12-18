@@ -10,10 +10,11 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
   BothOneToTwo, BothOverlap, EditPathRule, ExceptedStandards, FirstOneToTwo,
-  MissingFile, NoNeedlessQualification, NoNew, NoNote, NoTextError, OldToNew,
-  OneToOne, OneToTwo, OneToUnknown, OneToUnused, OrderInFile, OutsideFile,
-  PeelOne, PriceOneToTwo, RateToFactor, RootedStandards, RulesStandards,
-  TouchedOneToTwo, TwiceOneUnsafe, UnsafeOneToTwo, run_in_vm,
+  LineRule, MissingFile, NoModulePrefixOff, NoNeedlessQualification, NoNew,
+  NoNote, NoTextError, OldToNew, OneToOne, OneToTwo, OneToUnknown, OneToUnused,
+  OrderInFile, OutsideFile, PeelOne, PriceOneToTwo, RateToFactor,
+  RootedStandards, RulesStandards, TouchedOneToTwo, TwiceOneUnsafe,
+  UnsafeOneToTwo, run_in_vm,
 }
 import fixtures/fix_packages.{
   commit_package, create_fix_package, create_git_linked_package,
@@ -442,12 +443,15 @@ pub fn tests() -> TestSuite {
         run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
-      outcome.output
+      #(outcome.exit_code, outcome.output)
       |> should
-      |> contain_string(
+      |> be_equal(#(
+        0,
         "No fix was made.\n\nNot fixed:\n  src/shop.gleam  the file is not formatted, so run gleam format first",
+      ))
+      |> or_fail_with(
+        "Expected the file that is not formatted to be held, and no proof",
       )
-      |> or_fail_with("Expected the file that is not formatted to be held")
     }),
     it("makes the first of two fixes at one place, and drops the other", fn() {
       // Arrange
@@ -873,12 +877,15 @@ pub fn tests() -> TestSuite {
         run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
 
       // Assert
-      outcome.output
+      #(outcome.exit_code, outcome.output)
       |> should
-      |> contain_string(
+      |> be_equal(#(
+        0,
         "No fix was made.\n\nNot fixed:\n  src/shop.gleam  the Erlang build leaves out some of its code, so the tool cannot prove a fix there",
+      ))
+      |> or_fail_with(
+        "Expected the file with JavaScript code to be held, and no proof",
       )
-      |> or_fail_with("Expected the file with JavaScript code to be held")
     }),
     it("holds a file with a constant for the JavaScript target", fn() {
       // Arrange
@@ -1364,7 +1371,8 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "touched", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards = RootedStandards(rules: [TouchedOneToTwo], root:)
+      let standards =
+        RootedStandards(rules: [TouchedOneToTwo(package: "touched")], root:)
 
       // Act
       let outcome =
@@ -1384,10 +1392,14 @@ pub fn tests() -> TestSuite {
     it("keeps a change that was made after the copy", fn() {
       // Arrange
       let root =
-        create_fix_package(name: "touched", files: [
+        create_fix_package(name: "touched-kept", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards = RootedStandards(rules: [TouchedOneToTwo], root:)
+      let standards =
+        RootedStandards(
+          rules: [TouchedOneToTwo(package: "touched-kept")],
+          root:,
+        )
 
       // Act
       let _outcome =
@@ -1605,14 +1617,105 @@ pub fn tests() -> TestSuite {
       #(
         starts_with(
           outcome.output,
-          "fix wrote nothing: the tests fail after the fixes.",
+          "fix wrote nothing: the tests fail with these fixes:\n  src/shop.gleam:2  Fix.UnsafeOneToTwo  ",
+        ),
+        contains(
+          outcome.output,
+          "\n    The tests pass without these fixes and fail with them, and the files of these fixes are as they were.",
+        ),
+        contains(
+          outcome.output,
+          "\n    The output of gleam test with the fixes:\n",
         ),
         contains(outcome.output, "the total grew"),
+        contains(outcome.output, "fault of its rule, not of your code"),
         outcome.exit_code,
       )
       |> should
-      |> be_equal(#(True, True, 2))
-      |> or_fail_with("Expected the failure and the message of the test")
+      |> be_equal(#(True, True, True, True, False, 2))
+      |> or_fail_with(
+        "Expected the fixes, both causes, the output of the test, and no blame",
+      )
+    }),
+    it("stops at the first try when the tests fail without any fix", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "tests-fail-always", files: [
+          #("src/shop/a.gleam", "pub fn get_a() -> Int {\n  1\n}\n"),
+          #("src/shop/b.gleam", "pub fn get_b() -> Int {\n  1\n}\n"),
+          #(
+            "test/shop_test.gleam",
+            "pub fn main() -> Nil {\n  panic as \"the shop is closed\"\n}\n",
+          ),
+        ])
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
+
+      // Assert
+      #(
+        outcome.exit_code,
+        starts_with(
+          outcome.output,
+          "fix wrote nothing: the tests fail with these fixes:\n  src/shop/a.gleam:2  Fix.UnsafeOneToTwo  ",
+        ),
+        contains(outcome.output, "\n  src/shop/b.gleam:2  Fix.UnsafeOneToTwo  "),
+        contains(
+          outcome.output,
+          "\n    The tests fail without the fixes too, so the tool cannot prove a fix with them. Make the tests pass, then run fix again.\n    The output of gleam test without the fixes:\n",
+        ),
+        contains(outcome.output, "the shop is closed"),
+        contains(outcome.output, "sets"),
+        contains(outcome.output, "group"),
+        read(root <> "/src/shop/a.gleam"),
+      )
+      |> should
+      |> be_equal(#(
+        2,
+        True,
+        True,
+        True,
+        True,
+        False,
+        False,
+        Ok("pub fn get_a() -> Int {\n  1\n}\n"),
+      ))
+      |> or_fail_with(
+        "Expected one try, both fixes, the failure without fixes, and no write",
+      )
+    }),
+    it("prints the output of the tests with no terminal codes", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "tests-fail-colors", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #(
+            "test/shop_test.gleam",
+            "import shop.{get_total}\n\npub fn main() -> Nil {\n  case get_total() < 2 {\n    True -> Nil\n    False -> panic as \"\\u{1b}[1;31mred\\u{1b}[0m then\\u{1b}[2K gone\"\n  }\n}\n",
+          ),
+        ])
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
+
+      // Assert
+      #(
+        contains(outcome.output, "red then gone"),
+        contains(outcome.output, "\u{1b}"),
+      )
+      |> should
+      |> be_equal(#(True, False))
+      |> or_fail_with("Expected the message of the test with no escape codes")
     }),
     it("says that it ran no tests when the package has no test module", fn() {
       // Arrange
@@ -1728,6 +1831,147 @@ pub fn tests() -> TestSuite {
       |> be_equal(Ok("pub fn get_price() -> Int {\n  1\n}\n"))
       |> or_fail_with("Expected no fix of the other rule")
     }),
+    it("refuses --rule with a name that no rule has", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "rule-unknown", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+        ])
+      let standards = RootedStandards(rules: [OneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--rule=Fix.Nope", "--allow-uncommitted"],
+          standards:,
+        )
+
+      // Assert
+      #(
+        outcome.exit_code,
+        contains(
+          outcome.output,
+          "fix --rule names an unknown rule: Fix.Nope. The rules of the standards are ",
+        ),
+        contains(outcome.output, "Fix.OneToTwo"),
+        read(root <> "/src/shop.gleam"),
+      )
+      |> should
+      |> be_equal(#(2, True, True, Ok("pub fn get_total() -> Int {\n  1\n}\n")))
+      |> or_fail_with("Expected the unknown name refused, with the rules")
+    }),
+    it("refuses --rule with the name of a rule in other capitals", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "rule-capitals", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+        ])
+      let standards = RootedStandards(rules: [OneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--rule=fix.onetotwo", "--allow-uncommitted"],
+          standards:,
+        )
+
+      // Assert
+      #(
+        outcome.exit_code,
+        contains(
+          outcome.output,
+          "fix --rule names an unknown rule: fix.onetotwo. The standards have Fix.OneToTwo, and a rule name tells capitals apart",
+        ),
+        read(root <> "/src/shop.gleam"),
+      )
+      |> should
+      |> be_equal(#(2, True, Ok("pub fn get_total() -> Int {\n  1\n}\n")))
+      |> or_fail_with("Expected the name in other capitals refused")
+    }),
+    it("refuses --rule with a rule that is off", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "rule-off", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        RootedStandards(
+          rules: [OneToTwo, NoModulePrefixOff(include: [], exclude: [])],
+          root:,
+        )
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: [
+            "fix", "--rule=Naming.NoModulePrefix", "--allow-uncommitted",
+          ],
+          standards:,
+        )
+
+      // Assert
+      #(
+        outcome.exit_code,
+        contains(
+          outcome.output,
+          "fix --rule names Naming.NoModulePrefix, which is off in the standards: turn it on with set_severity to fix its problems",
+        ),
+      )
+      |> should
+      |> be_equal(#(2, True))
+      |> or_fail_with("Expected the rule that is off refused")
+    }),
+    it("stops --rule when no problem of its rule has a fix", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "rule-no-fix", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        RootedStandards(rules: [OneToTwo, LineRule(line: 1)], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--rule=Test.Line", "--allow-uncommitted"],
+          standards:,
+        )
+
+      // Assert
+      #(outcome.exit_code, outcome.output, read(root <> "/src/shop.gleam"))
+      |> should
+      |> be_equal(#(
+        2,
+        "fix wrote nothing: Test.Line found 2 problems, and none has a fix. Fix them by hand",
+        Ok("pub fn get_total() -> Int {\n  1\n}\n"),
+      ))
+      |> or_fail_with("Expected the rule with no fix named, and no write")
+    }),
+    it(
+      "says there is no fix to make when the rule of --rule finds nothing",
+      fn() {
+        // Arrange
+        let root =
+          create_fix_package(name: "rule-nothing", files: [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  3\n}\n"),
+          ])
+        let standards = RootedStandards(rules: [OneToTwo], root:)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["fix", "--rule=Fix.OneToTwo", "--allow-uncommitted"],
+            standards:,
+          )
+
+        // Assert
+        #(outcome.exit_code, outcome.output)
+        |> should
+        |> be_equal(#(0, "No fix to make."))
+        |> or_fail_with("Expected no fix to make, with exit code 0")
+      },
+    ),
     it("writes nothing when a fix keeps its problem", fn() {
       // Arrange
       let root =
