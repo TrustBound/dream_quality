@@ -30,7 +30,7 @@ import gleam/list.{
   fold, map, reverse, take_while, unique, wrap,
 }
 import gleam/option.{type Option, None, Some, then}
-import gleam/result.{lazy_unwrap, unwrap}
+import gleam/result.{unwrap}
 import gleam/string.{
   drop_end, drop_start, ends_with, join, length, lowercase, replace, slice,
   split, split_once, starts_with, trim, trim_end, trim_start, uppercase,
@@ -2125,12 +2125,19 @@ fn find_missing_footer(
 ) -> Result(MessageFinding, Nil) {
   case any(found.footers, has_token(_, token:, exact: found.exact)) {
     True -> Error(Nil)
-    False ->
-      Ok(
-        find(found.last, is_spaceless_footer(_, token, found.exact))
-        |> result.map(create_spaceless_finding(_, token))
-        |> lazy_unwrap(fn() { find_placed_footer(token, found) }),
-      )
+    False -> Ok(create_missing_footer_finding(token, found))
+  }
+}
+
+/// The finding for a missing footer: at a footer that lacks only its
+/// space, or else where the footer belongs.
+fn create_missing_footer_finding(
+  token: String,
+  found: FooterLines,
+) -> MessageFinding {
+  case find(found.last, is_spaceless_footer(_, token, found.exact)) {
+    Ok(line) -> create_spaceless_finding(line, token)
+    Error(Nil) -> find_placed_footer(token, found)
   }
 }
 

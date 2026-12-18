@@ -8,7 +8,7 @@
 
 import dream_quality.{type BodyLine, BodyLine}
 import gleam/list.{all, drop_while, reverse, take_while}
-import gleam/result.{lazy_or, try}
+import gleam/result.{try}
 import gleam/string.{contains, lowercase, split_once, to_graphemes, trim}
 
 /// One footer, at the line of its token.
@@ -37,8 +37,10 @@ pub fn get_last_paragraph(lines: List(BodyLine)) -> List(BodyLine) {
 
 /// A footer with `: `, or else with ` #`, of one line.
 pub fn read_footer(text: String, line: Int) -> Result(Footer, Nil) {
-  read_footer_with(text, ": ", line)
-  |> lazy_or(fn() { read_footer_with(text, " #", line) })
+  case read_footer_with(text, ": ", line) {
+    Ok(footer) -> Ok(footer)
+    Error(Nil) -> read_footer_with(text, " #", line)
+  }
 }
 
 fn start_footers(

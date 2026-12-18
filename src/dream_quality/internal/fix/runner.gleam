@@ -105,6 +105,11 @@ type FixError {
   BuildFailsWithoutFixes(output: String)
 }
 
+/// What a try of some groups of files needs besides the groups.
+type TryContext {
+  TryContext(run: FixRun, baseline: Baseline, outcomes: List(FileOutcome))
+}
+
 /// What `gleam test` does on the package with no fix.
 type TestsWithoutFixes {
   PassWithoutFixes
@@ -377,10 +382,10 @@ fn search_fixes(
   outcomes outcomes: List(FileOutcome),
   candidates candidates: List(ProblemFix),
 ) -> Search(Group, Passed, FixError) {
+  let started = get_microseconds()
   let first =
-    try_and_tell(1, files: length(get_all_fix_paths(candidates)), attempt: fn() {
-      try_fixes(run, baseline:, outcomes:)
-    })
+    try_fixes(run, baseline:, outcomes:)
+    |> run_try_report(1, files: length(get_all_fix_paths(candidates)), started:)
   run_search_after_first(first, run:, baseline:, outcomes:, candidates:)
 }
 
@@ -409,9 +414,8 @@ fn run_search_after_first(
       search_after_failure(
         get_groups(candidates),
         error:,
-        try_groups: fn(groups, number) {
-          try_groups(groups, number, run:, baseline:, outcomes:)
-        },
+        try_groups:,
+        context: TryContext(run:, baseline:, outcomes:),
         stops: is_outside_change,
       )
   }
@@ -420,20 +424,22 @@ fn run_search_after_first(
 /// One try of the search: the files of the package again, then the fixes
 /// of the groups.
 fn try_groups(
+  context: TryContext,
   groups: List(Group),
-  number: Int,
-  run run: FixRun,
-  baseline baseline: Baseline,
-  outcomes outcomes: List(FileOutcome),
+  number number: Int,
 ) -> Result(Passed, FixError) {
+  let TryContext(run:, baseline:, outcomes:) = context
   let paths = flatten(groups)
-  use <- try_and_tell(number, files: length(paths))
-  use Nil <- try(refresh_copy(run))
-  try_fixes(
-    FixRun(..run, allowed: Some(from_list(paths))),
-    baseline:,
-    outcomes:,
-  )
+  let started = get_microseconds()
+  {
+    use Nil <- try(refresh_copy(run))
+    try_fixes(
+      FixRun(..run, allowed: Some(from_list(paths))),
+      baseline:,
+      outcomes:,
+    )
+  }
+  |> run_try_report(number, files: length(paths), started:)
 }
 
 /// An error that no set of fixes can pass: the package with no fix fails
@@ -449,13 +455,12 @@ fn is_outside_change(error: FixError) -> Bool {
 /// Makes one try, then prints to stderr its number, the number of files
 /// that its fixes may change and its time. A run with many tries takes
 /// long, and the line shows that it goes on.
-fn try_and_tell(
+fn run_try_report(
+  result: Result(Passed, FixError),
   number: Int,
   files files: Int,
-  attempt attempt: fn() -> Result(Passed, FixError),
+  started started: Int,
 ) -> Result(Passed, FixError) {
-  let started = get_microseconds()
-  let result = attempt()
   println_error(format_try_line(
     number,
     files:,

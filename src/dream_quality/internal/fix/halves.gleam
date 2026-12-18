@@ -25,12 +25,13 @@ pub type Search(group, passed, error) {
 }
 
 /// Searches the groups after a try of all of them failed with `error`.
-/// `try_groups` tries a list of groups together, as the try with the given
-/// number. An error for which `stops` is true ends the search.
+/// `try_groups` tries a list of groups together, with `context`, as the
+/// try with the given number. An error for which `stops` is true ends the search.
 pub fn search_after_failure(
   groups: List(group),
   error error: error,
-  try_groups try_groups: fn(List(group), Int) -> Result(passed, error),
+  try_groups try_groups: fn(context, List(group), Int) -> Result(passed, error),
+  context context: context,
   stops stops: fn(error) -> Bool,
 ) -> Search(group, passed, error) {
   split_failed(
@@ -44,6 +45,7 @@ pub fn search_after_failure(
       stopped: None,
     ),
     try_groups:,
+    context:,
     stops:,
   )
 }
@@ -54,7 +56,8 @@ fn split_failed(
   groups: List(group),
   error error: error,
   search search: Search(group, passed, error),
-  try_groups try_groups: fn(List(group), Int) -> Result(passed, error),
+  try_groups try_groups: fn(context, List(group), Int) -> Result(passed, error),
+  context context: context,
   stops stops: fn(error) -> Bool,
 ) -> Search(group, passed, error) {
   case length(groups) > 1 {
@@ -65,8 +68,8 @@ fn split_failed(
       )
     True -> {
       let #(first, second) = split(groups, length(groups) / 2)
-      try_part(first, search:, try_groups:, stops:)
-      |> try_part(second, search: _, try_groups:, stops:)
+      try_part(first, search:, try_groups:, context:, stops:)
+      |> try_part(second, search: _, try_groups:, context:, stops:)
     }
   }
 }
@@ -80,7 +83,8 @@ fn pair_error(group: group, error: error) -> #(group, error) {
 fn try_part(
   groups: List(group),
   search search: Search(group, passed, error),
-  try_groups try_groups: fn(List(group), Int) -> Result(passed, error),
+  try_groups try_groups: fn(context, List(group), Int) -> Result(passed, error),
+  context context: context,
   stops stops: fn(error) -> Bool,
 ) -> Search(group, passed, error) {
   case search.stopped {
@@ -90,6 +94,7 @@ fn try_part(
         groups,
         search: Search(..search, tries: search.tries + 1),
         try_groups:,
+        context:,
         stops:,
       )
   }
@@ -98,12 +103,20 @@ fn try_part(
 fn try_with_good(
   groups: List(group),
   search search: Search(group, passed, error),
-  try_groups try_groups: fn(List(group), Int) -> Result(passed, error),
+  try_groups try_groups: fn(context, List(group), Int) -> Result(passed, error),
+  context context: context,
   stops stops: fn(error) -> Bool,
 ) -> Search(group, passed, error) {
   let tried = append(search.good, groups)
-  try_groups(tried, search.tries)
-  |> run_search_after_try(tried:, groups:, search:, try_groups:, stops:)
+  try_groups(context, tried, search.tries)
+  |> run_search_after_try(
+    tried:,
+    groups:,
+    search:,
+    try_groups:,
+    context:,
+    stops:,
+  )
 }
 
 /// The search after a try of the good groups with more groups: they pass,
@@ -113,13 +126,14 @@ fn run_search_after_try(
   tried tried: List(group),
   groups groups: List(group),
   search search: Search(group, passed, error),
-  try_groups try_groups: fn(List(group), Int) -> Result(passed, error),
+  try_groups try_groups: fn(context, List(group), Int) -> Result(passed, error),
+  context context: context,
   stops stops: fn(error) -> Bool,
 ) -> Search(group, passed, error) {
   case result, result.map_error(result, stops) {
     Ok(passed), _ -> Search(..search, good: tried, passed: Ok(passed))
     Error(error), Error(True) -> Search(..search, stopped: Some(error))
     Error(error), _ ->
-      split_failed(groups, error:, search:, try_groups:, stops:)
+      split_failed(groups, error:, search:, try_groups:, context:, stops:)
   }
 }
