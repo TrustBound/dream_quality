@@ -266,6 +266,17 @@ pub type FileCount {
   UnknownFiles
 }
 
+/// Which problems the report of a pull request shows.
+pub type ShownProblems {
+  /// Only the problems that this branch must answer for: the new ones and
+  /// the worse ones. The summary counts the others. This is the default.
+  NewProblems
+  /// Also the problems that the baseline holds, and the old problems that
+  /// have no line in the baseline. They do not fail the branch, and the
+  /// report says so for each one.
+  AllProblems
+}
+
 /// The result of one run.
 pub opaque type RunResult {
   RunResult(
@@ -292,6 +303,7 @@ pub opaque type RunResult {
     numbered: Bool,
     start_numbers: StartNumbers,
     fixes: List(ProblemFix),
+    shown_problems: ShownProblems,
   )
 }
 
@@ -367,6 +379,7 @@ pub fn create_run_result(
     numbered: False,
     start_numbers: NoStartNumbers("this run made none"),
     fixes: [],
+    shown_problems: NewProblems,
   )
 }
 
@@ -1361,6 +1374,71 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 /// ```
 pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
   RunResult(..run, warn_fails: warn_fails)
+}
+
+/// Sets which problems the report of a pull request shows: `NewProblems`,
+/// the default, or `AllProblems`.
+///
+/// Returns the result with the choice.
+///
+/// ### A run that shows each problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/shown_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RunResult, AllProblems, NewProblems, create_run_result,
+///   get_shown_problems, set_shown_problems,
+/// }
+///
+/// /// A run whose report shows each problem: also the problems that do not
+/// /// fail the branch.
+/// pub fn create_full_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_shown_problems(AllProblems)
+/// }
+///
+/// /// "all problems" for `create_full_run()`, and "new problems" for a run
+/// /// that kept the default.
+/// pub fn describe_shown(run: RunResult) -> String {
+///   case get_shown_problems(run) {
+///     AllProblems -> "all problems"
+///     NewProblems -> "new problems"
+///   }
+/// }
+/// ```
+pub fn set_shown_problems(run: RunResult, shown: ShownProblems) -> RunResult {
+  RunResult(..run, shown_problems: shown)
+}
+
+/// Gets which problems the report of a pull request shows.
+///
+/// Returns `NewProblems`, unless `set_shown_problems` changed it.
+///
+/// ### A run that shows each problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/shown_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RunResult, AllProblems, NewProblems, create_run_result,
+///   get_shown_problems, set_shown_problems,
+/// }
+///
+/// /// A run whose report shows each problem: also the problems that do not
+/// /// fail the branch.
+/// pub fn create_full_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_shown_problems(AllProblems)
+/// }
+///
+/// /// "all problems" for `create_full_run()`, and "new problems" for a run
+/// /// that kept the default.
+/// pub fn describe_shown(run: RunResult) -> String {
+///   case get_shown_problems(run) {
+///     AllProblems -> "all problems"
+///     NewProblems -> "new problems"
+///   }
+/// }
+/// ```
+pub fn get_shown_problems(run: RunResult) -> ShownProblems {
+  run.shown_problems
 }
 
 /// Tells whether a warning fails the run, as `warn_fails` asks.

@@ -24,9 +24,38 @@ import fixtures/run_results.{
 import fixtures/text_rules.{missing_doc_rule, missing_file_rule}
 import gleam/list.{filter}
 import gleam/option.{None, Some}
+import snippets/doc/shown_run.{create_full_run, describe_shown}
 
 pub fn tests() -> TestSuite {
   describe("result", [
+    group("the problems that a report shows", [
+      it("shows all problems after set_shown_problems with AllProblems", fn() {
+        // Arrange
+        let run = create_full_run()
+
+        // Act
+        let shown = describe_shown(run)
+
+        // Assert
+        shown
+        |> should
+        |> be_equal("all problems")
+        |> or_fail_with("Expected all problems")
+      }),
+      it("shows the new problems of a run that kept the default", fn() {
+        // Arrange
+        let run = create_run_result(rules: [], problems: [], diagnostics: [])
+
+        // Act
+        let shown = describe_shown(run)
+
+        // Assert
+        shown
+        |> should
+        |> be_equal("new problems")
+        |> or_fail_with("Expected new problems")
+      }),
+    ]),
     group("the exit code", [
       it("is 0 when the run has no problem and no diagnostic", fn() {
         // Arrange

@@ -821,6 +821,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
         "timed": false,
         "exceptionsListed": false,
         "strict": false,
+        "shownProblems": "new",
         "packageFolder": "",
         "numbers": [
           {

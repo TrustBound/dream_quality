@@ -148,6 +148,30 @@ jobs:
 - **The summary of the check run** gives the problems of the branch first, then the count of the old problems that the baseline holds, then the numbers of each rule. The rules with no change are folded.
 - **`report` exits with the exit code of the saved run.** Exit code 1 means that the branch has problems, so the script goes on and sends them.
 
+The check shows only the problems that this branch must answer for. To also see the problems that the baseline holds, and the old problems with no line in the baseline, set `AllProblems`. They come after the others, as notices, and each one says why it does not fail the branch. The conclusion of the check does not change.
+
+### Show each problem in a pull request <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/shown_problems.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/result.{type ShownProblems, AllProblems}
+import dream_quality/standards.{
+  type Standards, create_standards, get_shown_problems, set_shown_problems,
+}
+
+/// The team wants each problem in the report of a pull request: also the
+/// problems that the baseline holds, which do not fail the branch.
+pub fn show_all_problems() -> Standards {
+  create_standards()
+  |> set_shown_problems(AllProblems)
+}
+
+/// What the report of a pull request shows for `show_all_problems()`:
+/// AllProblems.
+pub fn get_shown() -> ShownProblems {
+  get_shown_problems(show_all_problems())
+}
+```
+
 ## Keep the numbers of main
 
 After each merge to `main`, a third workflow measures each new commit with `numbers`, and saves the numbers on the branch `standards-reports`. That branch holds two files, and shares no commit with `main`:

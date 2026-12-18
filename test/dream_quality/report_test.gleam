@@ -6,17 +6,154 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   ExceptedStandards, MessageRule, NoNestedCase, Printed, RootedStandards,
-  ThreeFixes, WarnLineRule, run_in_vm, run_in_vm_at,
+  ShowAllStandards, ThreeFixes, WarnLineRule, run_in_vm, run_in_vm_at,
 }
 import fixtures/json_schema.{get_sarif_problems}
 import fixtures/packages.{create_package_with}
 import fixtures/sarif_logs.{create_log_at}
+import gleam/dynamic/decode.{at, list, string}
+import gleam/json.{parse}
 import gleam/list.{map}
 import gleam/string.{contains, replace}
 import simplifile.{delete, read, write}
 
 pub fn tests() -> TestSuite {
   describe("the word report", [
+    group("the problems that a pull request shows", [
+      it("keeps AllProblems through a saved log", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-shown-all", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let file = root <> "/run.sarif"
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: ShowAllStandards(root:),
+          )
+        let _ =
+          run_in_vm(
+            arguments: ["--save-result=" <> file],
+            standards: ShowAllStandards(root:),
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", file, "--reporter=github"],
+            standards: ShowAllStandards(root:),
+          )
+
+        // Assert
+        parse(
+          outcome.output,
+          list(at(
+            ["output", "annotations"],
+            list(at(["annotation_level"], string)),
+          )),
+        )
+        |> should
+        |> be_equal(Ok([["notice"]]))
+        |> or_fail_with("Expected the notice of the saved log")
+      }),
+      it(
+        "shows only the new problems of a log with no choice of shown problems",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("rp-shown-none", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let file = root <> "/run.sarif"
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: ShowAllStandards(root:),
+            )
+          let _ =
+            run_in_vm(
+              arguments: ["--save-result=" <> file],
+              standards: ShowAllStandards(root:),
+            )
+          let assert Ok(saved) = read(file)
+          let assert Ok(Nil) =
+            write(file, replace(saved, "\"shownProblems\":\"all\",", ""))
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["report", file, "--reporter=github"],
+              standards: ShowAllStandards(root:),
+            )
+
+          // Assert
+          parse(
+            outcome.output,
+            list(at(
+              ["output", "annotations"],
+              list(at(["annotation_level"], string)),
+            )),
+          )
+          |> should
+          |> be_equal(Ok([[]]))
+          |> or_fail_with("Expected no annotation")
+        },
+      ),
+      it("refuses a log with another word for the shown problems", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-shown-bad", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let file = root <> "/run.sarif"
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: ShowAllStandards(root:),
+          )
+        let _ =
+          run_in_vm(
+            arguments: ["--save-result=" <> file],
+            standards: ShowAllStandards(root:),
+          )
+        let assert Ok(saved) = read(file)
+        let assert Ok(Nil) =
+          write(
+            file,
+            replace(
+              saved,
+              "\"shownProblems\":\"all\"",
+              "\"shownProblems\":\"every\"",
+            ),
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", file, "--reporter=github"],
+            standards: ShowAllStandards(root:),
+          )
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected exit code 2")
+      }),
+    ]),
     group("the same run", [
       it(
         "shows the text of the terminal reporter of the run that saved the log",
