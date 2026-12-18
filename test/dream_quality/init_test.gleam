@@ -19,8 +19,8 @@ import fixtures/init_folders.{
 import fixtures/packages.{
   create_directory_if_missing, create_empty_directory, get_current_directory,
 }
-import gleam/list.{take}
-import gleam/string.{contains, split, split_once, trim_end}
+import gleam/list.{filter, take}
+import gleam/string.{contains, join, replace, split, split_once, trim_end}
 import simplifile.{is_directory, is_file}
 
 pub fn tests() -> TestSuite {
@@ -39,6 +39,34 @@ pub fn tests() -> TestSuite {
       |> be_equal(read_text("test/snippets/init/blank.gleam"))
       |> or_fail_with("Expected the text of test/snippets/init/blank.gleam")
     }),
+    it(
+      "gives the file of the guides with one rule only the lines that the guides add",
+      fn() {
+        // Arrange
+        let added = [
+          "import dream_quality.{set_severity}",
+          "import dream_quality/rules/code.{no_nested_case}",
+          "import dream_quality/severity.{Warn}",
+          "  |> add_rule(no_nested_case(max_depth: 2) |> set_severity(Warn))",
+        ]
+
+        // Act
+        let without_added =
+          read_text("test/snippets/init/one_rule.gleam")
+          |> split("\n")
+          |> filter(fn(line) { !list.contains(added, line) })
+          |> join("\n")
+          |> replace("  add_rule, create_standards,", "  create_standards,")
+
+        // Assert
+        without_added
+        |> should
+        |> be_equal(read_text("test/snippets/init/blank.gleam"))
+        |> or_fail_with(
+          "Expected init/one_rule.gleam to be init/blank.gleam with the rule added",
+        )
+      },
+    ),
     it("runs the file that it writes, which stops until a rule is on", fn() {
       // Arrange
       let folder = create_init_folder("runs-blank")

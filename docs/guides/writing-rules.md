@@ -351,7 +351,7 @@ fn find_wrong_branch(
 
 `run_rules_on_messages(messages, rules)` runs rules of messages in the library. Each `SourceMessage` gives its place and its message.
 
-A full run and `check` read the messages from Git:
+A [full run](getting-started.md#a-full-run) and `check` read the messages from Git:
 
 - **The commits** that the branch adds to the base branch. On the base branch, there are none. `--commits=RANGE` gives another range.
 - **The branch name**, from the branch that Git checked out. `--branch=NAME` gives it when Git checked out no branch, as in many CI jobs. Without it, the run stops with exit code 2.
@@ -523,7 +523,7 @@ The types are only those of the public API. A private function, a hidden module 
 
 ## Add your rules to your standards
 
-Give your rules to your standards with `add_rule`, in a module of your own, and run it with `gleam run -m`. The [configuration guide](configuration.md#write-the-standards-of-your-package) shows the whole module. Your rules get the same severities, include and exclude patterns, `nolint` comments, `explain`, reporters, SARIF and exit codes as the optional rules.
+Give your rules to your standards with `add_rule`, in the file that `init` wrote, `dev/our_standards.gleam`: import the rule, and add one `add_rule` line, as [Choose the rules of your team](choosing-rules.md#try-one-rule) shows for an optional rule. Run it with `gleam run -m our_standards`. Your rules get the same severities, include and exclude patterns, `nolint` comments, `explain`, reporters, SARIF and exit codes as the optional rules.
 
 ## How a rule works
 

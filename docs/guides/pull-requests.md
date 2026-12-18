@@ -2,7 +2,7 @@
 
 Three workflows bring the standards to GitHub. The first checks each pull request, and saves the result. The second shows that result on the pull request. The third saves the numbers of each rule after each merge to `main`, on the branch `standards-reports`.
 
-The workflows of this repository are the examples. Copy them to `.github/workflows` of your project, and put the name of your module of standards in place of `our_standards`. `HEXPM_READ_API_KEY` is a read-only Hex key, so that the lookups of the dependencies do not reach the limit of Hex for requests with no key. Leave out that line when your project has no such key.
+The workflows of this repository are the examples. Copy them to `.github/workflows` of your project, and put the name of your module of standards in place of `our_standards`. Copy these three of `.github/workflows`: `standards.yml`, `standards-report.yml` and `standards-numbers.yml`. The others, `ci.yml` and `publish.yml`, are for this repository only. Each of the three reads a read-only Hex key from the secret `HEX_READ_API_KEY`, and gives it to Gleam as `HEXPM_READ_API_KEY`, so that the lookups of the dependencies do not reach the limit of Hex for requests with no key. Leave out that line when your project has no such secret.
 
 ## Contents
 
@@ -346,7 +346,7 @@ Commit `c96870d`, 2026-12-16. A job writes this page after each merge.
 - **The first job, with no branch yet, measures only the newest commit,** and makes the branch. So does a job whose last line is not a commit of `main`, such as after `main` was written again.
 - **Two merges close together:** one job runs at a time. The newer job measures both commits. When an older job pushes last, Git refuses its push, and the job ends well, because the newer job already saved its commit.
 
-`numbers FOLDER` adds the line of the commit that Git checked out to `FOLDER/history.jsonl`, and writes `FOLDER/README.md` again. `--branch=NAME` names the branch in the heading of the page. A line of another version, or a line that it cannot read, stops it with exit code 2, and it writes nothing.
+Make the folder first: `numbers` stops with exit code 2 when it is not there. The workflow makes it, and copies into it the files of the branch `standards-reports` when the branch is there. `numbers FOLDER` adds the line of the commit that Git checked out to `FOLDER/history.jsonl`, and writes `FOLDER/README.md` again. `--branch=NAME` names the branch in the heading of the page. A line of another version, or a line that it cannot read, stops it with exit code 2, and it writes nothing.
 
 ## Common pitfalls
 

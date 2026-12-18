@@ -76,6 +76,8 @@ import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/print_report.{print_report}
 import snippets/doc/reader_rule.{comments_are_true}
 import snippets/doc/team_reporter.{get_counted_standards}
+import snippets/init/one_rule as init_one_rule
+import snippets/init/package as init_package
 import snippets/one_rule
 import snippets/rules/baseline_standards.{get_baseline_standards}
 import snippets/rules/documented_standards.{get_documented_standards}
@@ -421,6 +423,37 @@ pub fn run_main_in_vm(arguments main_arguments: List(String)) -> Printed {
   |> arguments(main_arguments)
   |> run(main: run_dream_quality, input: Nil)
   |> create_printed
+}
+
+/// A file of the guides that a user runs as it is, with its own `main`.
+pub type SnippetMain {
+  /// test/snippets/init/one_rule.gleam: the file that init writes, with
+  /// one rule as a warning.
+  OneRuleMain
+  /// test/snippets/init/package.gleam: the file that init writes for the
+  /// rule package `shop_standards`.
+  PackageMain
+}
+
+/// Runs the `main` of a file of the guides in a new BEAM in `folder`, as
+/// `gleam run -m our_standards` runs it there, and gives what it printed.
+pub fn run_snippet_in_vm(
+  snippet: SnippetMain,
+  folder folder: String,
+) -> Printed {
+  new()
+  |> directory(folder)
+  |> timeout_ms(180_000)
+  |> run(main: run_snippet_main, input: snippet)
+  |> create_printed
+}
+
+/// The main of the new BEAM for `run_snippet_in_vm`.
+pub fn run_snippet_main(snippet: SnippetMain) -> Nil {
+  case snippet {
+    OneRuleMain -> init_one_rule.main()
+    PackageMain -> init_package.main()
+  }
 }
 
 /// Runs `gleam run -m dream_quality -- init` in a new BEAM in `folder`,

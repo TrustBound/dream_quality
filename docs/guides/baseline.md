@@ -18,7 +18,8 @@ A team that turns on a rule in old code gets many problems at once. The baseline
 
 The baseline is on from the start: the file that `init` writes has `set_baseline("standards_baseline")`, the folder of the baseline from the root of the package. The run then fails only for a problem that the baseline does not have.
 
-- **The folder comes with the first full run that finds no new problem.** Until then the run says that `standards_baseline` was not written. Commit the folder with your code.
+- **The folder comes with the first [full run](getting-started.md#a-full-run) that finds no new problem.** Until then the run says that `standards_baseline` was not written. Commit the folder with your code.
+- **A warning is a new problem for the baseline.** The baseline records warnings too, so a warning that it does not have keeps the folder from being written, though the run passes. The last line of the run names `baseline record` with the rule of each warning.
 - **The baseline accepts no problem by itself.** It starts empty, so each problem fails the run until you repair it or record its rule with `baseline record`.
 - **A team that wants no baseline removes the line `set_baseline`.** Then each problem fails each run.
 
@@ -121,7 +122,7 @@ Only the amounts are certain. When one problem goes away and another comes in th
 A full run writes the baseline when each problem is recorded. It removes the line of a problem that is gone, and the small file of a source file with no problem. It writes the code of each line again, and `rules.jsonl`.
 
 - **A problem that is not recorded stops the write.** The run says that the baseline was not written. So the lines of a function with a new name stay until `baseline rename` carries them.
-- **These runs write nothing:** a run with `--only`, a run with paths, `fix`, and a run that stopped with a diagnostic.
+- **These runs write nothing:** a run with `--only`, a run with paths, `fix`, and a run that stopped with a [diagnostic](configuration.md#a-wrong-argument-).
 - **A small file with a conflict from Git** is read with the lines of both sides. The next full run writes the correct lines. `check` fails for a small file that still has the conflict signs, and says that a full run writes it. In a branch, signs that the file had where the branch began are told, and do not fail: the branch answers only for what it did. On the base branch they fail.
 - **A full run in a branch judges as `check` does.** It compares with the commit where the branch began. A problem from before the branch, with no line, is told and does not fail, and the run writes no line for it. A problem that the branch added fails, and so does a problem whose line the branch removed. Then the baseline stays as it is, so `baseline rename` still finds the old lines. On the base branch, each problem with no line fails.
 - **A full run that cannot compare does not stop.** With no Git, or no commit where the branch began, each problem with no line fails, as on the base branch, and the run says in one line why it could not compare.

@@ -13,7 +13,7 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 - [Run the standards in a program](#run-the-standards-in-a-program)
 - [The files of the standards](#the-files-of-the-standards)
 - [The command line](#the-command-line)
-- [Check the files that changed](#check-the-files-that-changed)
+- [Check the files that changed](#check-the-files-that-changed-)
 - [Fix problems](#fix-problems)
 - [The terminal reporter](#the-terminal-reporter)
 - [The agent reporter](#the-agent-reporter)
@@ -336,6 +336,22 @@ Follow these rules in each change to the package `doc-agents`. `gleam run -m our
 - **These runs write nothing:** a run with `--only`, `fix`, a run that stopped with a diagnostic, and `run_standards`.
 
 ## The command line
+
+These are the words that can come first after `--`. With no word, the run is a [full run](getting-started.md#a-full-run).
+
+| Word | What it does |
+| --- | --- |
+| `check` | Checks the files that changed on the branch, as [Check a branch in CI](baseline.md#check-a-branch-in-ci) shows. |
+| `changed` | Checks the files that changed and are not committed yet, as [Check the files that changed](#check-the-files-that-changed-) shows. |
+| `fix` | Makes the safe fixes of the rules, as [Fix problems](#fix-problems) shows. |
+| `explain RULE` | Gives what a rule checks, why, and its settings. |
+| `baseline record RULE` | Adds the problems of a rule to the baseline, as [the baseline guide](baseline.md#accept-the-problems-of-a-rule) shows. `baseline rename OLD NEW` gives the problems of a rule its new name. |
+| `message FILE` | Checks one commit message, as [Commit messages](commit-messages.md#run-the-rules-on-one-message) shows. |
+| `hook` | Installs and runs the Git hooks, as [Git hooks](git-hooks.md) shows. |
+| `report FILE` | Shows a saved SARIF log again. |
+| `numbers FOLDER` | Adds the numbers of the commit to a folder of history. |
+
+`init` is a word of `gleam run -m dream_quality`, not of your module: it writes your module, as [Getting started](getting-started.md) shows.
 
 The command runs with your own module, with paths after `--`, such as `gleam run -m our_standards -- src`. Each path is a file or a folder, and every path must be in the same package. Paths on the command line replace the paths of the standards.
 

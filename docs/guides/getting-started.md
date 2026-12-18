@@ -26,6 +26,8 @@ Add Dream Quality as a development dependency:
 gleam add --dev dream_quality
 ```
 
+Until Dream Quality 0.1.0 is on Hex, `gleam add` cannot find it: add it from GitHub, as [Before the release](../../README.md#before-the-release) shows.
+
 The first build prints `Deprecated value used` warnings from glexer and glance, the two packages that Dream Quality uses to read Gleam code. They come from calls of `string.byte_size`, a function that gleam_stdlib deprecates. They are not from your code or from Dream Quality, and the build goes on.
 
 ## A blank start
@@ -52,6 +54,10 @@ No rule is on yet. Next:
 3. Run the checks: gleam run -m our_standards
 Until you add a rule, the run says that no rule is on, and stops with exit code 2.
 ```
+
+### A full run
+
+A **full run** is `gleam run -m our_standards` with no word such as `check`, `changed` or `fix`, no path and no `--only`. It checks the whole package, and it is the only run that writes the files of the standards: `STANDARDS.md`, `AGENTS.md` and the baseline. The other runs check, and write nothing.
 
 ### The file that init writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/init/blank.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -96,6 +102,8 @@ A rule package is a Gleam package that gives a list of rules. A team writes one 
 gleam add --dev dream_quality shop_standards
 gleam run -m dream_quality -- init --package=shop_standards
 ```
+
+Until Dream Quality 0.1.0 is on Hex, `gleam add` cannot find it: add it from GitHub, as [Before the release](../../README.md#before-the-release) shows.
 
 `init` reads the source of the package to find its function that gives the rule package. It finds the source through `manifest.toml`, so add the package first.
 
@@ -145,7 +153,7 @@ gleam run -m our_standards
 ### The run of a new package <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/package_run.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-No problems.
+No problems. STANDARDS.md was updated. AGENTS.md was updated. standards_baseline was written.
 ```
 
 ## Change a rule of the package
