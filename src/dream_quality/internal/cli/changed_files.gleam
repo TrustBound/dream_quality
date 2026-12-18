@@ -6,10 +6,11 @@
 
 import dream_quality/internal/baseline/branch.{
   type BranchStart, type Repository, OnBaseBranch, StartedAt, find_branch_start,
-  find_repository, no_git_flags, run_in_repository,
+  find_repository, no_git_flags, run_git_query, run_in_repository,
 }
 import gleam/list.{append, filter, map, sort, unique}
-import gleam/result.{is_ok, map_error, try}
+import gleam/option.{type Option, None, Some}
+import gleam/result.{map_error, try}
 import gleam/string.{compare, drop_start, length, split, starts_with}
 
 /// The paths of the changed files of the package in `root`, from its root,
@@ -51,10 +52,11 @@ fn find_tracked(
   repository: Repository,
   start: BranchStart,
 ) -> Result(List(String), String) {
-  case start, has_commit(repository) {
+  use head <- try(load_head_commit(repository))
+  case start, head {
     StartedAt(commit:, ..), _ -> find_different(repository, commit)
-    OnBaseBranch, True -> find_different(repository, repository.head)
-    OnBaseBranch, False ->
+    OnBaseBranch, Some(_commit) -> find_different(repository, repository.head)
+    OnBaseBranch, None ->
       run_git_paths(repository, [
         "ls-files",
         "-z",
@@ -84,14 +86,14 @@ fn find_different(
   ])
 }
 
-fn has_commit(repository: Repository) -> Bool {
-  run_in_repository(repository, [
+/// The commit of the head, or `None` before the first commit.
+fn load_head_commit(repository: Repository) -> Result(Option(String), String) {
+  run_git_query(repository, [
     "rev-parse",
     "--verify",
     "--quiet",
     repository.head <> "^{commit}",
   ])
-  |> is_ok
 }
 
 /// The folder of the package in the repository, or the whole repository.
