@@ -13,6 +13,7 @@ import fixtures/init_folders.{
 import fixtures/projects.{
   create_package_with, create_project_folder, start_repository,
 }
+import gleam/string.{contains}
 import simplifile.{
   create_directory_all, delete, is_directory, is_file, read,
   set_permissions_octal,
@@ -1050,10 +1051,56 @@ Deleted .git/dream_quality-hooks/%2F/pre-push",
         let assert Ok(Nil) = set_permissions_octal(root <> "/.git/hooks", 0o755)
 
         // Assert
-        outcome.output
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "hook remove cannot delete .git/hooks/pre-commit: ",
+          ),
+        )
         |> should
-        |> contain_string("hook remove cannot delete .git/hooks/pre-commit: ")
-        |> or_fail_with("Expected the hook that it cannot delete")
+        |> be_equal(#(2, True))
+        |> or_fail_with(
+          "Expected the hook that it cannot delete, and the exit code 2",
+        )
+      }),
+      it("names the cause when it cannot read a hook", fn() {
+        // Arrange
+        let root =
+          create_package_with("hk-remove-unreadable", [
+            #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+            #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+          ])
+        start_repository(root)
+        let _ =
+          run_in_vm(
+            arguments: ["hook", "install"],
+            standards: BaselineStandards(root:),
+          )
+        let hook = root <> "/.git/hooks/pre-commit"
+        let assert Ok(Nil) = set_permissions_octal(hook, 0o000)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+          )
+        let assert Ok(Nil) = set_permissions_octal(hook, 0o755)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "hook remove cannot read .git/hooks/pre-commit: Permission denied",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with(
+          "Expected the hook that it cannot read, not a hook that is not there",
+        )
       }),
     ]),
     group("--hook-lines", [
