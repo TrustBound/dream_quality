@@ -988,6 +988,53 @@ pub fn tests() -> TestSuite {
         |> contain_string("branch wip:1:1: [Git.BranchName]")
         |> or_fail_with("Expected: branch wip: [Git.BranchName]")
       }),
+      it(
+        "says that no branch is checked out during a rebase of a detached commit",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-rebase-branch-detached", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["checkout", "--quiet", "-b", "wip"])
+          save_nested(root <> "/README.md", "# Cart\n")
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--all",
+            "--message",
+            "fix: the cart",
+          ])
+          run_git(root, ["checkout", "--quiet", "main"])
+          save_nested(root <> "/README.md", "# Shop of things\n")
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--all",
+            "--message",
+            "fix: the shop",
+          ])
+          run_git(root, ["checkout", "--quiet", "--detach", "wip"])
+          run_rebase_with_conflict(root, "main")
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string(
+            "Git checked out no branch, so the rules of the branch name did not run.",
+          )
+          |> or_fail_with("Expected the note that no branch is checked out")
+        },
+      ),
       it("checks the first commit of a repository with no commit yet", fn() {
         // Arrange
         let root =
@@ -1265,6 +1312,183 @@ pub fn tests() -> TestSuite {
           "Expected: [Exceptions.UnknownRule] this exception names the commit 0000000, which is not a commit of this run",
         )
       }),
+      it(
+        "reports a Nolint line for an earlier commit that names no rule of the run",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-nolint-rule", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "update",
+          ])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "fix: the price\n\nNolint: Git.NoSuchRule 0000000 -- it was pushed",
+          ])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string(
+            "[Exceptions.UnknownRule] this exception names Git.NoSuchRule, which is not a rule of the run: correct the name, or remove the exception",
+          )
+          |> or_fail_with(
+            "Expected: [Exceptions.UnknownRule] this exception names Git.NoSuchRule, which is not a rule of the run: correct the name, or remove the exception",
+          )
+        },
+      ),
+      it(
+        "reads a Nolint line with a word that is not the name of a commit as an exception of its own commit",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-nolint-word", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "update",
+          ])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "fix: the price\n\nNolint: Git.TitleForm main -- it was pushed",
+          ])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string(
+            "[Exceptions.UnknownRule] this exception names Git.TitleForm main, which is not a rule of the run",
+          )
+          |> or_fail_with(
+            "Expected the line to be read as an exception of its own commit",
+          )
+        },
+      ),
+      it(
+        "reports a Nolint line with a short name that fits two commits of the run",
+        fn() {
+          // Arrange
+          // The commits have fixed dates, so their names are fixed: the
+          // second and the third both start with 37d3.
+          let root =
+            create_package_with("ms-nolint-many", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          let objects = root <> "-objects"
+          run_git(root, ["init", "--quiet", "--initial-branch=main"])
+          run_git(root, ["add", "--all"])
+          run_git(root, ["write-tree"])
+          save_nested(
+            objects <> "/c0",
+            "tree 76cc3df73661876c9e7632547f743cf4be9469ca\nauthor Test <test@example.com> 1700000000 +0000\ncommitter Test <test@example.com> 1700000000 +0000\n\nfix: the start\n",
+          )
+          save_nested(
+            objects <> "/c1",
+            "tree 76cc3df73661876c9e7632547f743cf4be9469ca\nparent 2e5ff36da28bde0fbbe1fea5ef992047671b9b0c\nauthor Test <test@example.com> 1700000000 +0000\ncommitter Test <test@example.com> 1700000000 +0000\n\nfix: the cart\n",
+          )
+          save_nested(
+            objects <> "/c2",
+            "tree 76cc3df73661876c9e7632547f743cf4be9469ca\nparent 37d3f3f2135934790c76ecb0071e57510c180efa\nauthor Test <test@example.com> 1700000000 +0000\ncommitter Test <test@example.com> 1700000000 +0000\n\nfix: the cart 202773\n",
+          )
+          save_nested(
+            objects <> "/c3",
+            "tree 76cc3df73661876c9e7632547f743cf4be9469ca\nparent 37d391eb80065f273c110a1601dadd23f14b556a\nauthor Test <test@example.com> 1700000000 +0000\ncommitter Test <test@example.com> 1700000000 +0000\n\nfix: the price\n\nNolint: Git.TitleForm 37d3 -- it was pushed\n",
+          )
+          run_git(root, [
+            "hash-object",
+            "-w",
+            "-t",
+            "commit",
+            "../test-cli-ms-nolint-many-objects/c0",
+          ])
+          run_git(root, [
+            "hash-object",
+            "-w",
+            "-t",
+            "commit",
+            "../test-cli-ms-nolint-many-objects/c1",
+          ])
+          run_git(root, [
+            "hash-object",
+            "-w",
+            "-t",
+            "commit",
+            "../test-cli-ms-nolint-many-objects/c2",
+          ])
+          run_git(root, [
+            "hash-object",
+            "-w",
+            "-t",
+            "commit",
+            "../test-cli-ms-nolint-many-objects/c3",
+          ])
+          run_git(root, [
+            "update-ref",
+            "refs/heads/main",
+            "2e5ff36da28bde0fbbe1fea5ef992047671b9b0c",
+          ])
+          run_git(root, [
+            "update-ref",
+            "refs/heads/feature/cart",
+            "98afe626a18613a9caf8baf0f0eac421dbfbc6ad",
+          ])
+          run_git(root, ["checkout", "--quiet", "feature/cart"])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string(
+            "this exception names the commit 37d3, which fits more than one commit of this run: write more of its name",
+          )
+          |> or_fail_with(
+            "Expected: the commit 37d3 fits more than one commit of this run",
+          )
+        },
+      ),
       it(
         "reports a Nolint line for a commit that has no problem of the rule",
         fn() {

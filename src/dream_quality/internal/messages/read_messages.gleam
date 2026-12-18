@@ -166,8 +166,8 @@ fn read_kinds(
         ]),
         reasons: create_no_git_notes(kinds, reason),
       )
-    Ok(_repository), _ ->
-      read_git_kinds(kinds, repository:, base_branch:, flags:)
+    Ok(found), _ ->
+      read_git_kinds(kinds, repository: found, base_branch:, flags:)
   }
 }
 
@@ -192,14 +192,14 @@ fn is_git_kind(kind: MessageKind) -> Bool {
 
 fn read_git_kinds(
   kinds: List(MessageKind),
-  repository repository: Result(Repository, String),
+  repository repository: Repository,
   base_branch base_branch: String,
   flags flags: MessageFlags,
 ) -> MessagesRead {
   let #(branch, branch_notes) =
     read_branch_kind(kinds, repository:, base_branch:, check: flags.check)
   let #(commits, commit_notes) =
-    read_commit_kinds(kinds, repository:, base_branch:, flags:)
+    read_commit_kinds(kinds, repository: Ok(repository), base_branch:, flags:)
   MessagesRead(
     ..combine_reads([
       result.map(commits, map(_, create_commit_source)),
@@ -449,29 +449,28 @@ fn drop_first_line(text: String) -> String {
 /// out no branch.
 fn read_branch_kind(
   kinds: List(MessageKind),
-  repository repository: Result(Repository, String),
+  repository repository: Repository,
   base_branch base_branch: String,
   check check: Bool,
 ) -> #(Result(List(SourceMessage), String), List(String)) {
   case contains(kinds, BranchName) {
     True ->
       repository
-      |> try(read_branch_name)
+      |> read_branch_name
       |> place_branch(base_branch:, check:)
     False -> #(Ok([]), [])
   }
 }
 
 fn place_branch(
-  name: Result(Option(String), String),
+  name: Option(String),
   base_branch base_branch: String,
   check check: Bool,
 ) -> #(Result(List(SourceMessage), String), List(String)) {
   case name, check {
-    Ok(Some(name)), _ -> #(Ok(create_branch_messages(name, base_branch)), [])
-    Ok(None), True -> #(Error(no_branch_reason), [])
-    Ok(None), False -> #(Ok([]), [no_branch_note])
-    Error(reason), _ -> #(Error(reason), [])
+    Some(name), _ -> #(Ok(create_branch_messages(name, base_branch)), [])
+    None, True -> #(Error(no_branch_reason), [])
+    None, False -> #(Ok([]), [no_branch_note])
   }
 }
 
@@ -483,10 +482,10 @@ const no_branch_note =
 
 /// The name of `--branch`, else the branch that Git checked out, else the
 /// branch of a rebase that stopped. `None` when there is none.
-fn read_branch_name(repository: Repository) -> Result(Option(String), String) {
+fn read_branch_name(repository: Repository) -> Option(String) {
   case repository.branch {
-    Some(name) -> Ok(Some(name))
-    None -> Ok(read_checked_out_branch(repository))
+    Some(name) -> Some(name)
+    None -> read_checked_out_branch(repository)
   }
 }
 

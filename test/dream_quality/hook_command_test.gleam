@@ -5,7 +5,7 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{BaselineStandards, run_in_vm}
-import fixtures/git_branches.{run_git, start_repository}
+import fixtures/git_branches.{add_worktree, run_git, start_repository}
 import fixtures/init_folders.{
   get_command_arguments, read_output, read_text, save_nested,
 }
@@ -18,6 +18,139 @@ import simplifile.{
 pub fn tests() -> TestSuite {
   describe("the hook command", [
     group("hook", [
+      it("deletes the private build of the package", fn() {
+        // Arrange
+        let root =
+          create_package_with("hk-room", [
+            #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+            #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+          ])
+        start_repository(root)
+        let _ =
+          run_in_vm(
+            arguments: ["hook", "install"],
+            standards: BaselineStandards(root:),
+          )
+        let assert Ok(Nil) =
+          create_directory_all(root <> "/.git/dream_quality/%2F/tree/build")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("\nDeleted .git/dream_quality/%2F")
+        |> or_fail_with("Expected the private build to be deleted")
+      }),
+      it(
+        "deletes the folder of the private builds when no other package has one",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("hk-room-empty", [
+              #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+              #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+            ])
+          start_repository(root)
+          let _ =
+            run_in_vm(
+              arguments: ["hook", "install"],
+              standards: BaselineStandards(root:),
+            )
+          let assert Ok(Nil) =
+            create_directory_all(root <> "/.git/dream_quality/%2F/tree/build")
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["hook", "remove"],
+              standards: BaselineStandards(root:),
+            )
+
+          // Assert
+          let _outcome = outcome
+          is_directory(root <> "/.git/dream_quality")
+          |> should
+          |> be_equal(Ok(False))
+          |> or_fail_with("Expected no folder of private builds")
+        },
+      ),
+      it("keeps the private build of another package", fn() {
+        // Arrange
+        let root =
+          create_package_with("hk-room-other", [
+            #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+            #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+          ])
+        start_repository(root)
+        let _ =
+          run_in_vm(
+            arguments: ["hook", "install"],
+            standards: BaselineStandards(root:),
+          )
+        let assert Ok(Nil) =
+          create_directory_all(root <> "/.git/dream_quality/%2F/tree/build")
+        let assert Ok(Nil) =
+          create_directory_all(root <> "/.git/dream_quality/%2Fother/tree")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        let _outcome = outcome
+        is_directory(root <> "/.git/dream_quality/%2Fother/tree")
+        |> should
+        |> be_equal(Ok(True))
+        |> or_fail_with("Expected the build of the other package to stay")
+      }),
+      it("deletes the private build of the package in a linked worktree", fn() {
+        // Arrange
+        let root =
+          create_package_with("hk-room-tree", [
+            #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+            #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+          ])
+        start_repository(root)
+        let _ =
+          run_in_vm(
+            arguments: ["hook", "install"],
+            standards: BaselineStandards(root:),
+          )
+        let assert Ok(Nil) =
+          create_directory_all(root <> "/.git/dream_quality/%2F/tree/build")
+        add_worktree(root, folder: root <> "-linked", branch: "linked")
+        let assert Ok(Nil) =
+          create_directory_all(
+            root
+            <> "/.git/worktrees/test-cli-hk-room-tree-linked/dream_quality/%2F/tree",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(
+          "Deleted .git/worktrees/test-cli-hk-room-tree-linked/dream_quality/%2F",
+        )
+        |> or_fail_with(
+          "Expected the build of the linked worktree to be deleted",
+        )
+      }),
       it("writes the four hooks and names the module", fn() {
         {
           // Arrange
