@@ -386,6 +386,83 @@ pub fn tests() -> TestSuite {
         ))
         |> or_fail_with("Expected the problem to fail on main after the merge")
       }),
+      it("tells on main a line that a merged branch made old, and passes", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-made-old-main", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n",
+        )
+        commit_all(root)
+        run_git(root, ["checkout", "--quiet", "main"])
+        run_git(root, ["merge", "--quiet", "--no-ff", "--no-edit", "feature"])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nsrc/shop.gleam: the baseline has 1 line of Lint.NoNestedCase in fn get_price with no problem. The next full run removes it.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected main to tell the old line and pass")
+      }),
+      it("tells on main a line that was old before, and passes", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-old-before-main", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n",
+        )
+        start_repository(root)
+        save_nested(root <> "/README.md", "# Shop\n\nThe prices.\n")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Off: Lint.NoPanic\nsrc/shop.gleam: the baseline has 1 line of Lint.NoNestedCase in fn get_price with no problem. The next full run removes it.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected main to tell the old line and pass")
+      }),
       it(
         "fails when a later commit brings back a problem that the branch repaired and recorded",
         fn() {

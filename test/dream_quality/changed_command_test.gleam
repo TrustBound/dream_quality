@@ -8,9 +8,10 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
-  type Printed, type TestRule, ExcludedLineRule, InitStandards, LineOneTextRule,
-  LineRule, NoTextError, Printed, RootedStandards, ScopedStandards, run_in_vm,
-  run_in_vm_at,
+  type Printed, type TestRule, BaselineStandards, ExcludedLineRule,
+  InitStandards, LineOneTextRule, LineRule, NoTextError,
+  PlainDocumentedStandards, Printed, RootedStandards, ScopedStandards,
+  TestedModule, run_in_vm, run_in_vm_at,
 }
 import fixtures/git_branches.{
   commit_all, run_git, start_branch, start_repository,
@@ -19,7 +20,7 @@ import fixtures/init_folders.{get_command_arguments, save_nested}
 import fixtures/packages.{create_empty_directory, create_package_with}
 import gleam/list.{filter, map}
 import gleam/string.{contains, split, trim}
-import simplifile.{delete, write}
+import simplifile.{delete, is_directory, is_file, write}
 
 const cart_source = "pub fn get_count() -> Int {\n  1\n}\n"
 
@@ -614,6 +615,107 @@ pub fn tests() -> TestSuite {
       |> be_equal(#(2, True))
       |> or_fail_with("Expected exit code 2 and what Git said")
     }),
+    it(
+      "gives a rule of all files each file, and reports only in a changed file",
+      fn() {
+        // Arrange
+        let root = create_files("ch-all-files")
+        save_nested(root <> "/test/shop/cart_test.gleam", cart_source)
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(root <> "/src/shop/cart.gleam", price_source)
+        save_nested(root <> "/src/shop/fee.gleam", tax_source)
+
+        // Act
+        let outcome = run_changed_with(root, [TestedModule])
+
+        // Assert
+        get_rule_files(outcome.output, rule: "Team.TestedModule", root:)
+        |> should
+        |> be_equal(["src/shop/fee.gleam"])
+        |> or_fail_with(
+          "Expected the unchanged test of cart to count, and only the changed module with no test to be reported",
+        )
+      },
+    ),
+    it("runs only the rule of --only", fn() {
+      // Arrange
+      let root = create_branch_package("ch-only")
+      save_nested(root <> "/src/shop/cart.gleam", price_source)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["changed", "--only=Test.Line"],
+          standards: RootedStandards(
+            rules: [LineRule(line: 1), TestedModule],
+            root:,
+          ),
+        )
+
+      // Assert
+      #(
+        get_rule_files(outcome.output, rule: "Test.Line", root:),
+        get_rule_files(outcome.output, rule: "Team.TestedModule", root:),
+        contains(outcome.output, "Not run: Team.TestedModule."),
+      )
+      |> should
+      |> be_equal(#(["src/shop/cart.gleam"], [], True))
+      |> or_fail_with(
+        "Expected only Test.Line, in the changed file, and Team.TestedModule named as not run",
+      )
+    }),
+    it("writes no STANDARDS.md and no AGENTS.md, which a full run writes", fn() {
+      // Arrange
+      let root = create_branch_package("ch-no-documents")
+      save_nested(root <> "/src/shop/cart.gleam", price_source)
+
+      // Act
+      let _outcome =
+        run_in_vm(
+          arguments: ["changed"],
+          standards: PlainDocumentedStandards(root:),
+        )
+
+      // Assert
+      #(is_file(root <> "/STANDARDS.md"), is_file(root <> "/AGENTS.md"))
+      |> should
+      |> be_equal(#(Ok(False), Ok(False)))
+      |> or_fail_with("Expected changed to write no file of the standards")
+    }),
+    it("writes no baseline, which a full run writes", fn() {
+      // Arrange: each module has its doc, so the standards find no problem,
+      // and a full run would write standards_baseline/rules.jsonl
+      let root = create_files("ch-no-baseline")
+      save_nested(
+        root <> "/src/shop/cart.gleam",
+        "//// The count.\n\n" <> cart_source,
+      )
+      save_nested(
+        root <> "/src/shop/price.gleam",
+        "//// The price.\n\n" <> price_source,
+      )
+      save_nested(
+        root <> "/src/shop/tax.gleam",
+        "//// The tax.\n\n" <> tax_source,
+      )
+      start_repository(root)
+      start_branch(root, "feature")
+      save_nested(
+        root <> "/src/shop/cart.gleam",
+        "//// The count.\n\n" <> price_source,
+      )
+
+      // Act
+      let _outcome =
+        run_in_vm(arguments: ["changed"], standards: BaselineStandards(root:))
+
+      // Assert
+      is_directory(root <> "/standards_baseline")
+      |> should
+      |> be_equal(Ok(False))
+      |> or_fail_with("Expected changed to write no baseline")
+    }),
     it("refuses a path, and says what to run in its place", fn() {
       // Arrange
       let root = create_branch_package("ch-path")
@@ -718,6 +820,22 @@ fn get_checked_files(output: String, root: String) -> List(String) {
   split(output, "\n")
   |> filter(contains(_, ":1:"))
   |> map(get_path(_, root))
+  |> list.unique
+}
+
+/// The paths of the places of one rule in the output, each once, from the
+/// root of the package.
+fn get_rule_files(
+  output: String,
+  rule rule: String,
+  root root: String,
+) -> List(String) {
+  split(output, "\n")
+  |> filter(contains(_, "[" <> rule <> "]"))
+  |> map(fn(line) {
+    let assert [path, ..] = split(trim(line), ":")
+    string.replace(path, root <> "/", "")
+  })
   |> list.unique
 }
 

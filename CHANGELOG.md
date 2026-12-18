@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- The run flag `--config`: the terminal and agent reporters show the final
+  settings of each rule that ran (severity, include, exclude and each
+  setting), the package of a rule that the team changed with the value in
+  the package of each changed part, and the rules that are off.
+  `report FILE --config` shows them for a saved result.
+  `result.set_settings_listed` and `result.is_settings_listed` carry the
+  flag to a reporter of the team.
 - Rules that read types: the check `OnTypes(find)` gets the types of the
   public API from `gleam export package-interface`, in the module
   `dream_quality/types`. The run asks the compiler only when such a rule
@@ -26,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `gleam/option` that drops an error of a known type, and
   `string.inspect` of such an error, after a direct call to a public
   function of the package.
+- The SARIF log lists the fixes of each result, with their safety and
+  their edits, and `report` shows them again. The version of the property
+  bags is now 3.
 - `--save-result=<file>` writes the SARIF log of a full run, `check` or
   `message`. `report <file>` shows that log again with any reporter, and
   runs no rule and reads no source file. So a later CI job, which must not

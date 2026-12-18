@@ -733,6 +733,110 @@ git add -A",
           |> or_fail_with("Expected: exit 1")
         },
       ),
+      it(
+        "lets a commit pass when the staged standards have a wrong setting",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s35")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+sed 's/max_depth: 1/max_depth: -1/' dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam
+git add -A",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm loose 2>&1; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 0")
+          |> or_fail_with("Expected: exit 0")
+        },
+      ),
+      it(
+        "says that a commit with a wrong setting in the staged standards is not checked",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s36")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+sed 's/max_depth: 1/max_depth: -1/' dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam
+git add -A",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm loose 2>&1; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string(
+            "the tool could not check the staged files, so this commit is not checked. The tool says: Lint.NoNestedCase: max_depth is -1, the least it can be is 1",
+          )
+          |> or_fail_with(
+            "Expected: the tool could not check the staged files, so this commit is not checked. The tool says: Lint.NoNestedCase: max_depth is -1, the least it can be is 1",
+          )
+        },
+      ),
+      it(
+        "lets a commit pass when the staged standards name a path that is missing",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s37")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+sed 's/set_paths(\\[/set_paths([\"notes\", /' dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam
+git add -A",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm loose 2>&1; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 0")
+          |> or_fail_with("Expected: exit 0")
+        },
+      ),
+      it(
+        "says that a commit whose staged standards name a missing path is not checked",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s38")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+sed 's/set_paths(\\[/set_paths([\"notes\", /' dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam
+git add -A",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm loose 2>&1; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string(
+            "the tool could not check the staged files, so this commit is not checked. The tool says: notes: no such file or folder",
+          )
+          |> or_fail_with(
+            "Expected: the tool could not check the staged files, so this commit is not checked. The tool says: notes: no such file or folder",
+          )
+        },
+      ),
       it("says in one line that the command gleam is missing", fn() {
         // Arrange
         let root = create_hooked_repository("s23b")
@@ -1181,6 +1285,70 @@ git commit -q --no-edit > /dev/null 2>&1",
       ),
     ]),
     group("a push", [
+      it(
+        "passes a merge that brings a rule which code of the branch breaks",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("p56")
+          let _arranged =
+            run_steps(
+              root,
+              "git init -q --bare ../test-hook-p56-remote
+git checkout -qb feature
+printf 'pub fn stop() {\\n  panic\\n}\\n' >> src/shop/page.gleam
+git commit -qam 'fix: the stop' > /dev/null 2>&1
+git checkout -q main
+sed -e 's/rules\\/code.{no_nested_case}/rules\\/code.{no_nested_case, no_panic}/' -e 's/  |> add_rule(no_nested_case(max_depth: 1))/  |> add_rule(no_nested_case(max_depth: 1)) |> add_rule(no_panic())/' dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam
+gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+git add -A && git commit --no-verify -qm 'fix: the rule of panics' > /dev/null
+git checkout -q feature",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "git merge -q --no-edit main > /dev/null 2>&1; echo \"exit $?\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 0")
+          |> or_fail_with("Expected: exit 0")
+        },
+      ),
+      it(
+        "says that CI will fail for a push after a merge that brings a rule which code of the branch breaks",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("p56b")
+          let _arranged =
+            run_steps(
+              root,
+              "git init -q --bare ../test-hook-p56b-remote
+git checkout -qb feature
+printf 'pub fn stop() {\\n  panic\\n}\\n' >> src/shop/page.gleam
+git commit -qam 'fix: the stop' > /dev/null 2>&1
+git checkout -q main
+sed -e 's/rules\\/code.{no_nested_case}/rules\\/code.{no_nested_case, no_panic}/' -e 's/  |> add_rule(no_nested_case(max_depth: 1))/  |> add_rule(no_nested_case(max_depth: 1)) |> add_rule(no_panic())/' dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam
+gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+git add -A && git commit --no-verify -qm 'fix: the rule of panics' > /dev/null
+git checkout -q feature
+git merge -q --no-edit main > /dev/null 2>&1",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git push -q ../test-hook-p56b-remote feature 2>&1")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("CI will fail for feature")
+          |> or_fail_with("Expected: CI will fail for feature")
+        },
+      ),
       it("says that CI will fail for a push with a problem", fn() {
         // Arrange
         let root = create_hooked_repository("p51")

@@ -41,7 +41,7 @@ import fixtures/fix_rules.{
   both_one_to_two, both_overlap, edit_path, first_one_to_two, missing_file,
   no_new, no_note, old_to_new, one_to_one, one_to_two, one_to_two_or_three,
   one_to_unknown, one_to_unused, outside_file, peel_one, price_one_to_two,
-  rate_to_factor, text_file, touched_one_to_two, twice_one_unsafe,
+  rate_to_factor, text_file, three_fixes, touched_one_to_two, twice_one_unsafe,
   unsafe_one_to_two, unsafe_rate_to_factor,
 }
 import fixtures/message_rules.{every_kind, title_form}
@@ -64,7 +64,9 @@ import gleam/list.{fold, map}
 import gleam/option.{type Option, None, Some}
 import gleam/string.{drop_end, ends_with}
 import our_standards.{get_standards}
-import shop_standards.{create_shop_standards}
+import shop_standards.{
+  create_shop_standards, no_error_discard as shop_no_error_discard,
+}
 import snippets/all_files_rule.{tested_module}
 import snippets/doc/branch_name_rule.{branch_name}
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
@@ -129,6 +131,10 @@ pub type TestStandards {
   /// else. It has no root, so the run checks the folder that it runs in:
   /// run it with `run_in_vm_at`. With no rule, it is the file as written.
   InitStandards(rules: List(TestRule))
+  /// The standards of `ShopPackageStandards` at `root`, where the team
+  /// raises the limit of `Functions.FewParameters` to 3, turns off
+  /// `Lint.NoErrorDiscard`, and adds `Lint.NoPanic` of its own for `src/**`.
+  ConfiguredPackageStandards(root: String)
   /// The standards of `create_lined_standards`.
   LinedStandards(root: String)
   /// The standards of the warning package, with `warn_fails`.
@@ -324,6 +330,8 @@ pub type TestRule {
   TwiceOneUnsafe
   /// `Fix.PeelOne`.
   PeelOne
+  /// `Fix.ThreeFixes`.
+  ThreeFixes
   UnsafeOneToTwo
   UnsafeRateToFactor
   /// `Fix.TextOneToTwo` on these texts, with fixes of this safety.
@@ -506,6 +514,18 @@ fn create_test_standards(standards: TestStandards) -> Standards {
         |> set_why("Our reason."),
       )
       |> set_root(root)
+    ConfiguredPackageStandards(root:) ->
+      create_standards()
+      |> add_package(create_shop_standards())
+      |> set_rule(
+        few_parameters(max_unlabelled: 3)
+        |> set_exclude(["test/**"])
+        |> set_why("A label says which value goes where.")
+        |> set_link("https://example.com/shop-standards#labels"),
+      )
+      |> set_rule(shop_no_error_discard() |> set_severity(Off))
+      |> add_rule(no_panic() |> set_include(["src/**"]))
+      |> set_root(root)
     LinedStandards(root:) -> create_lined_standards(root)
     WarningStandards(warn_fails:) -> get_warning_standards(warn_fails)
     KitchenSinkStandards -> get_kitchen_sink_standards()
@@ -686,6 +706,7 @@ fn create_test_rule(rule: TestRule) -> Rule {
     TouchedOneToTwo(package:) -> touched_one_to_two(package:)
     TwiceOneUnsafe -> twice_one_unsafe()
     PeelOne -> peel_one()
+    ThreeFixes -> three_fixes()
     UnsafeOneToTwo -> unsafe_one_to_two()
   }
 }
