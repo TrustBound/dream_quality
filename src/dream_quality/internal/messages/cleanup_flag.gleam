@@ -89,12 +89,12 @@ fn find_git(
 ) -> Result(String, Nil) {
   use process <- try(get(table, id))
   use parent <- try(get(table, process.parent))
-  find_git_above(table, process:, parent:, steps:)
+  get_git_above(table, process:, parent:, steps:)
 }
 
 /// The parent when it is Git, or else Git further up, at most `steps`
 /// steps.
-fn find_git_above(
+fn get_git_above(
   table: Dict(String, Process),
   process process: Process,
   parent parent: Process,

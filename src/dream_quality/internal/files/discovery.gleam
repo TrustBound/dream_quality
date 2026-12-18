@@ -1,10 +1,11 @@
 //// Finds the package of a run: the nearest folder with a gleam.toml, at or
 //// above each path. One run lints one package.
 
+import dream_quality/internal/files/skipped_folders.{load_gleam_toml_presence}
 import gleam/list.{append, drop, length, take}
 import gleam/result.{try}
 import gleam/string.{join, split, starts_with}
-import simplifile.{type FileError, describe_error, exists, is_directory}
+import simplifile.{type FileError, describe_error, is_directory}
 
 /// What can stop the run from finding its package.
 pub type DiscoveryError {
@@ -90,10 +91,6 @@ fn get_root_or_next(
     Ok(False) -> get_first_root(rest, original)
     Error(cause) -> Error(Unreadable(path: directory <> "/gleam.toml", cause:))
   }
-}
-
-fn load_gleam_toml_presence(directory: String) -> Result(Bool, FileError) {
-  exists(filepath: directory <> "/gleam.toml", follow_links: False)
 }
 
 fn get_ancestor_directories(path: String) -> List(String) {

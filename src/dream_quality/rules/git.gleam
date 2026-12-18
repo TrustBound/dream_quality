@@ -2429,11 +2429,11 @@ fn add_suggestion(
 
 fn suggest_title(title: String, form: TitleForm) -> Option(String) {
   parse_header(title)
-  |> option.map(repair_title(_, form))
+  |> option.map(create_repaired_title(_, form))
   |> then(keep_passing_title(_, title:, form:))
 }
 
-fn repair_title(header: Header, form: TitleForm) -> String {
+fn create_repaired_title(header: Header, form: TitleForm) -> String {
   format_header(repair_header(header, form))
 }
 
@@ -2468,7 +2468,7 @@ fn repair_header(header: Header, form: TitleForm) -> Header {
   let marks = min(header.marks_before + header.marks_after, 1)
   Header(
     type_name: pick_listed_case(header.type_name, form.types),
-    scope: option.map(header.scope, repair_scope(_, form.scopes)),
+    scope: option.map(header.scope, create_repaired_scope(_, form.scopes)),
     marks_before: 0,
     marks_after: marks,
     spaced: Joined,
@@ -2476,7 +2476,7 @@ fn repair_header(header: Header, form: TitleForm) -> Header {
   )
 }
 
-fn repair_scope(scope: String, scopes: List(String)) -> String {
+fn create_repaired_scope(scope: String, scopes: List(String)) -> String {
   pick_listed_case(trim(scope), scopes)
 }
 
@@ -2497,7 +2497,7 @@ fn repair_first_letter(text: String, letter: FirstLetter) -> String {
   let words = trim_start(text)
   let first = slice(words, 0, 1)
   let rest = drop_start(words, 1)
-  let changed = change_letter(first, letter)
+  let changed = set_letter_case(first, letter)
   case is_repairable(get_first_word(rest), changed:) {
     True -> slice(text, 0, start) <> changed <> rest
     False -> text
@@ -2512,7 +2512,7 @@ fn get_first_word(text: String) -> String {
   }
 }
 
-fn change_letter(letter: String, to: FirstLetter) -> String {
+fn set_letter_case(letter: String, to: FirstLetter) -> String {
   case to {
     LowerLetter -> lowercase(letter)
     UpperLetter -> uppercase(letter)
@@ -2675,12 +2675,12 @@ fn find_first_letter_problem(
   text: String,
   letter: FirstLetter,
 ) -> List(String) {
-  find_letter_problem(string.first(text) |> unwrap(""), letter)
+  format_letter_problems(string.first(text) |> unwrap(""), letter)
 }
 
 /// The problem of the first letter of the text, when it is not in the
 /// case of the standards.
-fn find_letter_problem(first: String, letter: FirstLetter) -> List(String) {
+fn format_letter_problems(first: String, letter: FirstLetter) -> List(String) {
   case letter, first == lowercase(first), first == uppercase(first) {
     LowerLetter, False, _ -> [
       "the text after the colon starts with \""
@@ -2810,14 +2810,14 @@ fn get_heading_lines(
 ) -> List(BodyLine) {
   get_body_lines(message)
   |> filter(is_heading_line(_, headings))
-  |> map(trim_line_end)
+  |> map(create_trimmed_line)
 }
 
 fn is_heading_line(line: BodyLine, headings: List(String)) -> Bool {
   contains(headings, trim_end(line.text))
 }
 
-fn trim_line_end(line: BodyLine) -> BodyLine {
+fn create_trimmed_line(line: BodyLine) -> BodyLine {
   BodyLine(..line, text: trim_end(line.text))
 }
 

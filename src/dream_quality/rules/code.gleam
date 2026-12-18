@@ -2390,12 +2390,12 @@ fn check_bool_return(
   prefixes prefixes: List(String),
   names names: BoolNames,
 ) -> Result(Finding, Nil) {
-  check_function_return(file, definition.definition, prefixes:, names:)
+  create_return_finding(file, definition.definition, prefixes:, names:)
 }
 
 /// The problem of a function whose name has a prefix of a Bool, when it
 /// writes no return type or not `Bool`.
-fn check_function_return(
+fn create_return_finding(
   file: File,
   function: Function,
   prefixes prefixes: List(String),

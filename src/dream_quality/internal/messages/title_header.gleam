@@ -162,7 +162,7 @@ fn close_scope(
 
 /// Counts the marks among spaces at the start, and notes the spaces.
 /// The marks after one mark `!`, with that mark counted.
-fn count_mark(
+fn add_mark(
   marked: #(Int, List(String), Spacing),
 ) -> #(Int, List(String), Spacing) {
   let #(count, rest, spaced) = marked
@@ -174,7 +174,7 @@ fn read_marks(
   spaced: Spacing,
 ) -> #(Int, List(String), Spacing) {
   case characters {
-    ["!", ..rest] -> count_mark(read_marks(rest, spaced))
+    ["!", ..rest] -> add_mark(read_marks(rest, spaced))
     [" ", ..rest] | ["\t", ..rest] -> read_marks(rest, Spaced)
     _ -> #(0, characters, spaced)
   }

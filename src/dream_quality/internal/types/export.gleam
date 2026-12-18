@@ -68,12 +68,12 @@ fn export_public_types(root: String) -> Result(PublicTypes, TypesError) {
       arguments: ["export", "package-interface", "--out", name],
       folder: root,
     )
-  read_export(exit_code, output:, root:, name:)
+  load_exported_types(exit_code, output:, root:, name:)
 }
 
 /// The public types of the interface that the export wrote, or why the
 /// export failed.
-fn read_export(
+fn load_exported_types(
   exit_code: Int,
   output output: String,
   root root: String,

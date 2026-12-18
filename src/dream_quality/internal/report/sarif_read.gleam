@@ -353,11 +353,11 @@ fn reader_decoder() -> Decoder(RuleInput) {
 }
 
 fn kind_decoder() -> Decoder(MessageKind) {
-  then(string, decode_kind)
+  then(string, create_kind_decoder)
 }
 
 /// The kind of message of its name.
-fn decode_kind(name: String) -> Decoder(MessageKind) {
+fn create_kind_decoder(name: String) -> Decoder(MessageKind) {
   case name {
     "commit" -> success(Commit)
     "merge_commit" -> success(MergeCommit)
@@ -497,20 +497,20 @@ fn is_region(offset: Int, length: Int) -> Bool {
 }
 
 fn safety_decoder() -> Decoder(Safety) {
-  field("safety", string, decode_safety)
+  field("safety", string, create_safety_decoder)
 }
 
 /// The safety of its name. An unsafe fix has the reason in `because`.
-fn decode_safety(safety: String) -> Decoder(Safety) {
+fn create_safety_decoder(safety: String) -> Decoder(Safety) {
   case safety {
     "safe" -> success(Safe)
     "suggestion" -> success(Suggestion)
-    "unsafe" -> unsafe_decoder()
+    "unsafe" -> create_unsafe_decoder()
     _ -> failure(Safe, "a safety")
   }
 }
 
-fn unsafe_decoder() -> Decoder(Safety) {
+fn create_unsafe_decoder() -> Decoder(Safety) {
   use because <- field("because", string)
   success(Unsafe(because:))
 }
@@ -661,11 +661,11 @@ fn problem_decoder() -> Decoder(Problem) {
 }
 
 fn severity_decoder() -> Decoder(Severity) {
-  then(string, decode_severity)
+  then(string, create_severity_decoder)
 }
 
 /// The severity of its name.
-fn decode_severity(name: String) -> Decoder(Severity) {
+fn create_severity_decoder(name: String) -> Decoder(Severity) {
   case name {
     "error" -> success(severity.Error)
     "warn" -> success(Warn)
@@ -682,11 +682,14 @@ fn exception_decoder() -> Decoder(Exception) {
 fn document_decoder() -> Decoder(DocumentState) {
   use state <- field("state", string)
   use path <- field("path", string)
-  decode_document(state, path:)
+  create_document_decoder(state, path:)
 }
 
 /// The state of the file of its name, with the field that the state has.
-fn decode_document(state: String, path path: String) -> Decoder(DocumentState) {
+fn create_document_decoder(
+  state: String,
+  path path: String,
+) -> Decoder(DocumentState) {
   case state {
     "written" -> success(DocumentWritten(path:))
     "created" -> success(DocumentCreated(path:))

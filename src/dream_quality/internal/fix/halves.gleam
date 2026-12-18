@@ -103,12 +103,12 @@ fn try_with_good(
 ) -> Search(group, passed, error) {
   let tried = append(search.good, groups)
   try_groups(tried, search.tries)
-  |> continue_with_good(tried:, groups:, search:, try_groups:, stops:)
+  |> run_search_after_try(tried:, groups:, search:, try_groups:, stops:)
 }
 
 /// The search after a try of the good groups with more groups: they pass,
 /// the error stops the search, or the groups are split.
-fn continue_with_good(
+fn run_search_after_try(
   result: Result(passed, error),
   tried tried: List(group),
   groups groups: List(group),

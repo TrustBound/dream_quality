@@ -16,13 +16,13 @@ import fixtures/commands.{GitRulesStandards, run_in_vm_with}
 import fixtures/comment_hooks.{
   Direct, LoggedPs, OtherPs, ThroughShells, commit_and_show, run_steps,
 }
+import fixtures/doc_outputs.{load_expected}
 import fixtures/git_branches.{run_git}
 import fixtures/init_folders.{save_nested}
 import fixtures/message_rules.{get_message}
 import fixtures/projects.{
   create_comment_repository, create_package_with, start_repository,
 }
-import fixtures/rule_examples.{load_shown_report}
 import fixtures/stand_in_ps.{
   GitAbove, GitArgumentsFail, GitWithCleanup, GitWithNoArguments, JunkTable,
   TableFails, save_ps_stand_in,
@@ -373,7 +373,7 @@ pub fn tests() -> TestSuite {
         #(outcome.0, trim_end(outcome.1))
         |> Ok
         |> should
-        |> be_equal(load_shown_report("commit_sections_comment", 1))
+        |> be_equal(load_expected("commit_sections_comment", 1))
         |> or_fail_with("Expected commit_sections_comment.txt with exit code 1")
       }),
       it("refuses a heading that the cleanup strip removes from -m", fn() {

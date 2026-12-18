@@ -102,14 +102,14 @@ fn parse_braces(
   case characters {
     [] -> Error(UnclosedBrace(column))
     ["{", ..] -> Error(NestedBraces(column + 1 + length(inside)))
-    ["}", ..rest] -> close_braces(rest, column:, parts:, inside:)
+    ["}", ..rest] -> parse_after_braces(rest, column:, parts:, inside:)
     [character, ..rest] ->
       parse_braces(rest, column:, parts:, inside: [character, ..inside])
   }
 }
 
 /// The part of the text in the braces, then the parts after them.
-fn close_braces(
+fn parse_after_braces(
   rest: List(String),
   column column: Int,
   parts parts: List(Part),

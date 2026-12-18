@@ -76,12 +76,12 @@ fn is_gleam_toml(file: TextFile) -> Bool {
 fn parse_config(file: TextFile) -> Result(HiddenModules, Nil) {
   use toml <- try(parse(get_text(file)) |> replace_error(Nil))
   use package <- try(get_string(toml, ["name"]) |> replace_error(Nil))
-  read_internal_modules(toml, package)
+  get_internal_modules(toml, package)
 }
 
 /// The hidden modules of the list `internal_modules`, or the default of
 /// Gleam when the package has no list.
-fn read_internal_modules(
+fn get_internal_modules(
   toml: Dict(String, Toml),
   package: String,
 ) -> Result(HiddenModules, Nil) {

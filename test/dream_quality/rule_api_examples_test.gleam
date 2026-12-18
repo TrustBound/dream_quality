@@ -197,7 +197,7 @@ pub fn tests() -> TestSuite {
     group("the case of a footer token", [
       it("passes the footer in lower case", fn() {
         // Act
-        let result = check_refs("fix: a\n\nrefs: 12")
+        let result = run_footer_rule("fix: a\n\nrefs: 12")
 
         // Assert
         result
@@ -207,7 +207,7 @@ pub fn tests() -> TestSuite {
       }),
       it("passes the footer as written", fn() {
         // Act
-        let result = check_refs("fix: a\n\nRefs: 12")
+        let result = run_footer_rule("fix: a\n\nRefs: 12")
 
         // Assert
         result
@@ -217,7 +217,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reports a message with no footer", fn() {
         // Act
-        let result = check_refs("fix: a\n\nThe text.")
+        let result = run_footer_rule("fix: a\n\nThe text.")
 
         // Assert
         result
@@ -253,7 +253,7 @@ pub fn tests() -> TestSuite {
   ])
 }
 
-fn check_refs(text: String) -> Int {
+fn run_footer_rule(text: String) -> Int {
   run_rules_on_messages(
     [
       SourceMessage(

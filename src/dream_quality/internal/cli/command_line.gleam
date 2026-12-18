@@ -1228,11 +1228,11 @@ fn run_discovered(
     get_package_root(get_discovery_paths(paths, folder))
     |> map_error(diagnostics.format_discovery_error)
   }
-  prepare_found(found, request:, standards:, rules:, paths:)
+  create_prepared_run(found, request:, standards:, rules:, paths:)
 }
 
 /// The run of the package that discovery found, or the stop of the run.
-fn prepare_found(
+fn create_prepared_run(
   found: Result(String, Diagnostic),
   request request: Request,
   standards standards: Standards,
@@ -1380,7 +1380,7 @@ fn run_fix(
   let targets = list.map(targets, get_absolute_path)
   let old_files = get_old_files(run, CompareOnly)
   let outcome =
-    run_fixes(root:, flags:, check: check_open_fixes(
+    run_fixes(root:, flags:, check: run_open_fix_check(
       _,
       run:,
       targets:,
@@ -1395,7 +1395,7 @@ fn run_fix(
 /// own problems, and a team fixes the old ones as a change of its own.
 /// The outcomes of the files in the copy at `root`, with only the fixes
 /// that stay open.
-fn check_open_fixes(
+fn run_open_fix_check(
   root: String,
   run run: PackageRun,
   targets targets: List(String),
@@ -2555,10 +2555,10 @@ fn get_walked_files(run: PackageRun) -> Expansion {
 /// Whether the run must walk the package: a rule has patterns, reads all
 /// files, or reads types and must say when it covers no public module.
 fn needs_walk(run: PackageRun) -> Bool {
-  has_patterns(run) || needs_file_walk(run.rules)
+  has_patterns(run) || is_file_walk_needed(run.rules)
 }
 
-fn needs_file_walk(rules: List(Rule)) -> Bool {
+fn is_file_walk_needed(rules: List(Rule)) -> Bool {
   any(rules, is_all_files_rule_on) || has_typed_rule(rules)
 }
 

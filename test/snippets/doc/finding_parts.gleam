@@ -15,24 +15,24 @@ pub fn create_ending_rule() -> Rule {
   create_rule(
     name: "Team.TitleEnding",
     description: "A title does not end with a full stop.",
-    check: OnMessages([Commit], find_endings),
+    check: OnMessages([Commit], get_ending_findings),
   )
   |> set_parts(setting: get_endings_setting())
 }
 
 /// The part of each problem of the title.
 pub fn get_ending_parts(title: String) -> List(Option(String)) {
-  check_title(title)
+  run_ending_rule(title)
   |> map(get_part)
 }
 
 /// The better title of each problem of the title.
 pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
-  check_title(title)
+  run_ending_rule(title)
   |> map(get_suggestion)
 }
 
-fn check_title(title: String) -> List(Problem) {
+fn run_ending_rule(title: String) -> List(Problem) {
   let message = create_message(kind: Commit, text: title)
   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
     create_ending_rule(),
@@ -47,7 +47,10 @@ fn get_endings_setting() -> TextsSetting {
   )
 }
 
-fn find_endings(message: Message, settings: Settings) -> List(MessageFinding) {
+fn get_ending_findings(
+  message: Message,
+  settings: Settings,
+) -> List(MessageFinding) {
   get_texts(settings, get_endings_setting())
   |> filter(ends_with(message.title, _))
   |> map(create_ending_finding(_, message.title))

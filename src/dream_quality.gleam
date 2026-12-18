@@ -1614,7 +1614,7 @@ pub fn set_why(rule: Rule, why: String) -> Rule {
 ///   create_rule(
 ///     name: "Team.FirstWord",
 ///     description: "A title starts with a word of the list.",
-///     check: OnMessages([Commit], find_nothing),
+///     check: OnMessages([Commit], get_no_findings),
 ///   )
 ///   |> set_texts(setting: get_words_setting(), value: ["Add", "Fix", "Remove"])
 ///   |> set_parts(setting: get_words_setting())
@@ -1641,7 +1641,7 @@ pub fn set_why(rule: Rule, why: String) -> Rule {
 ///   )
 /// }
 ///
-/// fn find_nothing(
+/// fn get_no_findings(
 ///   _message: Message,
 ///   _settings: Settings,
 /// ) -> List(MessageFinding) {
@@ -1681,7 +1681,7 @@ pub fn set_guidance(rule: Rule, guidance: String) -> Rule {
 ///   create_rule(
 ///     name: "Team.FirstWord",
 ///     description: "A title starts with a word of the list.",
-///     check: OnMessages([Commit], find_nothing),
+///     check: OnMessages([Commit], get_no_findings),
 ///   )
 ///   |> set_texts(setting: get_words_setting(), value: ["Add", "Fix", "Remove"])
 ///   |> set_parts(setting: get_words_setting())
@@ -1708,7 +1708,7 @@ pub fn set_guidance(rule: Rule, guidance: String) -> Rule {
 ///   )
 /// }
 ///
-/// fn find_nothing(
+/// fn get_no_findings(
 ///   _message: Message,
 ///   _settings: Settings,
 /// ) -> List(MessageFinding) {
@@ -1746,7 +1746,7 @@ pub fn set_part_guidance(
 ///   create_rule(
 ///     name: "Team.FirstWord",
 ///     description: "A title starts with a word of the list.",
-///     check: OnMessages([Commit], find_nothing),
+///     check: OnMessages([Commit], get_no_findings),
 ///   )
 ///   |> set_texts(setting: get_words_setting(), value: ["Add", "Fix", "Remove"])
 ///   |> set_parts(setting: get_words_setting())
@@ -1773,7 +1773,7 @@ pub fn set_part_guidance(
 ///   )
 /// }
 ///
-/// fn find_nothing(
+/// fn get_no_findings(
 ///   _message: Message,
 ///   _settings: Settings,
 /// ) -> List(MessageFinding) {
@@ -2303,7 +2303,7 @@ pub fn get_why(rule: Rule) -> Option(String) {
 ///   create_rule(
 ///     name: "Team.FirstWord",
 ///     description: "A title starts with a word of the list.",
-///     check: OnMessages([Commit], find_nothing),
+///     check: OnMessages([Commit], get_no_findings),
 ///   )
 ///   |> set_texts(setting: get_words_setting(), value: ["Add", "Fix", "Remove"])
 ///   |> set_parts(setting: get_words_setting())
@@ -2330,7 +2330,7 @@ pub fn get_why(rule: Rule) -> Option(String) {
 ///   )
 /// }
 ///
-/// fn find_nothing(
+/// fn get_no_findings(
 ///   _message: Message,
 ///   _settings: Settings,
 /// ) -> List(MessageFinding) {
@@ -2361,7 +2361,7 @@ pub fn get_guidance(rule: Rule) -> Option(String) {
 ///   create_rule(
 ///     name: "Team.FirstWord",
 ///     description: "A title starts with a word of the list.",
-///     check: OnMessages([Commit], find_nothing),
+///     check: OnMessages([Commit], get_no_findings),
 ///   )
 ///   |> set_texts(setting: get_words_setting(), value: ["Add", "Fix", "Remove"])
 ///   |> set_parts(setting: get_words_setting())
@@ -2388,7 +2388,7 @@ pub fn get_guidance(rule: Rule) -> Option(String) {
 ///   )
 /// }
 ///
-/// fn find_nothing(
+/// fn get_no_findings(
 ///   _message: Message,
 ///   _settings: Settings,
 /// ) -> List(MessageFinding) {
@@ -2421,7 +2421,7 @@ pub fn get_part_guidances(rule: Rule) -> List(#(String, String)) {
 ///   create_rule(
 ///     name: "Team.FirstWord",
 ///     description: "A title starts with a word of the list.",
-///     check: OnMessages([Commit], find_nothing),
+///     check: OnMessages([Commit], get_no_findings),
 ///   )
 ///   |> set_texts(setting: get_words_setting(), value: ["Add", "Fix", "Remove"])
 ///   |> set_parts(setting: get_words_setting())
@@ -2448,7 +2448,7 @@ pub fn get_part_guidances(rule: Rule) -> List(#(String, String)) {
 ///   )
 /// }
 ///
-/// fn find_nothing(
+/// fn get_no_findings(
 ///   _message: Message,
 ///   _settings: Settings,
 /// ) -> List(MessageFinding) {
@@ -2801,24 +2801,24 @@ pub fn create_texts_setting(
 ///   create_rule(
 ///     name: "Team.TitleEnding",
 ///     description: "A title does not end with a full stop.",
-///     check: OnMessages([Commit], find_endings),
+///     check: OnMessages([Commit], get_ending_findings),
 ///   )
 ///   |> set_parts(setting: get_endings_setting())
 /// }
 ///
 /// /// The part of each problem of the title.
 /// pub fn get_ending_parts(title: String) -> List(Option(String)) {
-///   check_title(title)
+///   run_ending_rule(title)
 ///   |> map(get_part)
 /// }
 ///
 /// /// The better title of each problem of the title.
 /// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
-///   check_title(title)
+///   run_ending_rule(title)
 ///   |> map(get_suggestion)
 /// }
 ///
-/// fn check_title(title: String) -> List(Problem) {
+/// fn run_ending_rule(title: String) -> List(Problem) {
 ///   let message = create_message(kind: Commit, text: title)
 ///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
 ///     create_ending_rule(),
@@ -2833,7 +2833,10 @@ pub fn create_texts_setting(
 ///   )
 /// }
 ///
-/// fn find_endings(message: Message, settings: Settings) -> List(MessageFinding) {
+/// fn get_ending_findings(
+///   message: Message,
+///   settings: Settings,
+/// ) -> List(MessageFinding) {
 ///   get_texts(settings, get_endings_setting())
 ///   |> filter(ends_with(message.title, _))
 ///   |> map(create_ending_finding(_, message.title))
@@ -4302,24 +4305,24 @@ pub fn create_message_finding(
 ///   create_rule(
 ///     name: "Team.TitleEnding",
 ///     description: "A title does not end with a full stop.",
-///     check: OnMessages([Commit], find_endings),
+///     check: OnMessages([Commit], get_ending_findings),
 ///   )
 ///   |> set_parts(setting: get_endings_setting())
 /// }
 ///
 /// /// The part of each problem of the title.
 /// pub fn get_ending_parts(title: String) -> List(Option(String)) {
-///   check_title(title)
+///   run_ending_rule(title)
 ///   |> map(get_part)
 /// }
 ///
 /// /// The better title of each problem of the title.
 /// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
-///   check_title(title)
+///   run_ending_rule(title)
 ///   |> map(get_suggestion)
 /// }
 ///
-/// fn check_title(title: String) -> List(Problem) {
+/// fn run_ending_rule(title: String) -> List(Problem) {
 ///   let message = create_message(kind: Commit, text: title)
 ///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
 ///     create_ending_rule(),
@@ -4334,7 +4337,10 @@ pub fn create_message_finding(
 ///   )
 /// }
 ///
-/// fn find_endings(message: Message, settings: Settings) -> List(MessageFinding) {
+/// fn get_ending_findings(
+///   message: Message,
+///   settings: Settings,
+/// ) -> List(MessageFinding) {
 ///   get_texts(settings, get_endings_setting())
 ///   |> filter(ends_with(message.title, _))
 ///   |> map(create_ending_finding(_, message.title))
@@ -4380,24 +4386,24 @@ pub fn set_suggestion(
 ///   create_rule(
 ///     name: "Team.TitleEnding",
 ///     description: "A title does not end with a full stop.",
-///     check: OnMessages([Commit], find_endings),
+///     check: OnMessages([Commit], get_ending_findings),
 ///   )
 ///   |> set_parts(setting: get_endings_setting())
 /// }
 ///
 /// /// The part of each problem of the title.
 /// pub fn get_ending_parts(title: String) -> List(Option(String)) {
-///   check_title(title)
+///   run_ending_rule(title)
 ///   |> map(get_part)
 /// }
 ///
 /// /// The better title of each problem of the title.
 /// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
-///   check_title(title)
+///   run_ending_rule(title)
 ///   |> map(get_suggestion)
 /// }
 ///
-/// fn check_title(title: String) -> List(Problem) {
+/// fn run_ending_rule(title: String) -> List(Problem) {
 ///   let message = create_message(kind: Commit, text: title)
 ///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
 ///     create_ending_rule(),
@@ -4412,7 +4418,10 @@ pub fn set_suggestion(
 ///   )
 /// }
 ///
-/// fn find_endings(message: Message, settings: Settings) -> List(MessageFinding) {
+/// fn get_ending_findings(
+///   message: Message,
+///   settings: Settings,
+/// ) -> List(MessageFinding) {
 ///   get_texts(settings, get_endings_setting())
 ///   |> filter(ends_with(message.title, _))
 ///   |> map(create_ending_finding(_, message.title))
@@ -4453,24 +4462,24 @@ pub fn set_part(finding: MessageFinding, part: String) -> MessageFinding {
 ///   create_rule(
 ///     name: "Team.TitleEnding",
 ///     description: "A title does not end with a full stop.",
-///     check: OnMessages([Commit], find_endings),
+///     check: OnMessages([Commit], get_ending_findings),
 ///   )
 ///   |> set_parts(setting: get_endings_setting())
 /// }
 ///
 /// /// The part of each problem of the title.
 /// pub fn get_ending_parts(title: String) -> List(Option(String)) {
-///   check_title(title)
+///   run_ending_rule(title)
 ///   |> map(get_part)
 /// }
 ///
 /// /// The better title of each problem of the title.
 /// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
-///   check_title(title)
+///   run_ending_rule(title)
 ///   |> map(get_suggestion)
 /// }
 ///
-/// fn check_title(title: String) -> List(Problem) {
+/// fn run_ending_rule(title: String) -> List(Problem) {
 ///   let message = create_message(kind: Commit, text: title)
 ///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
 ///     create_ending_rule(),
@@ -4485,7 +4494,10 @@ pub fn set_part(finding: MessageFinding, part: String) -> MessageFinding {
 ///   )
 /// }
 ///
-/// fn find_endings(message: Message, settings: Settings) -> List(MessageFinding) {
+/// fn get_ending_findings(
+///   message: Message,
+///   settings: Settings,
+/// ) -> List(MessageFinding) {
 ///   get_texts(settings, get_endings_setting())
 ///   |> filter(ends_with(message.title, _))
 ///   |> map(create_ending_finding(_, message.title))
@@ -4525,24 +4537,24 @@ pub fn get_part(problem: Problem) -> Option(String) {
 ///   create_rule(
 ///     name: "Team.TitleEnding",
 ///     description: "A title does not end with a full stop.",
-///     check: OnMessages([Commit], find_endings),
+///     check: OnMessages([Commit], get_ending_findings),
 ///   )
 ///   |> set_parts(setting: get_endings_setting())
 /// }
 ///
 /// /// The part of each problem of the title.
 /// pub fn get_ending_parts(title: String) -> List(Option(String)) {
-///   check_title(title)
+///   run_ending_rule(title)
 ///   |> map(get_part)
 /// }
 ///
 /// /// The better title of each problem of the title.
 /// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
-///   check_title(title)
+///   run_ending_rule(title)
 ///   |> map(get_suggestion)
 /// }
 ///
-/// fn check_title(title: String) -> List(Problem) {
+/// fn run_ending_rule(title: String) -> List(Problem) {
 ///   let message = create_message(kind: Commit, text: title)
 ///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
 ///     create_ending_rule(),
@@ -4557,7 +4569,10 @@ pub fn get_part(problem: Problem) -> Option(String) {
 ///   )
 /// }
 ///
-/// fn find_endings(message: Message, settings: Settings) -> List(MessageFinding) {
+/// fn get_ending_findings(
+///   message: Message,
+///   settings: Settings,
+/// ) -> List(MessageFinding) {
 ///   get_texts(settings, get_endings_setting())
 ///   |> filter(ends_with(message.title, _))
 ///   |> map(create_ending_finding(_, message.title))
@@ -4594,7 +4609,7 @@ pub fn get_suggestion(problem: Problem) -> Option(String) {
 /// }
 /// ```
 pub fn create_message(kind kind: MessageKind, text text: String) -> Message {
-  let #(title, body, below_title) = split_message(text)
+  let #(title, body, below_title) = parse_message_parts(text)
   Message(
     kind:,
     title:,
@@ -4631,7 +4646,8 @@ pub fn get_body_lines(message: Message) -> List(BodyLine) {
     _, NothingBelowTitle | "", _ -> []
     body, _ ->
       split(body, "\n")
-      |> index_map(fn(text, index) { create_body_line(text, index, first:) })
+      |> index_map(create_indexed_line)
+      |> list.map(create_placed_line(_, first:))
   }
 }
 
@@ -6170,13 +6186,20 @@ fn get_first_body_line(below_title: LineBelowTitle) -> Int {
   }
 }
 
-fn create_body_line(text: String, index: Int, first first: Int) -> BodyLine {
-  BodyLine(line: first + index, text:)
+/// A line of the body, with its place in the body, counted from 0.
+fn create_indexed_line(text: String, index: Int) -> BodyLine {
+  BodyLine(line: index, text:)
+}
+
+/// The line with its line in the message: `first` is the line of the
+/// first line of the body.
+fn create_placed_line(line: BodyLine, first first: Int) -> BodyLine {
+  BodyLine(..line, line: first + line.line)
 }
 
 /// The title, the body and the line below the title of the text of a
 /// message.
-fn split_message(text: String) -> #(String, String, LineBelowTitle) {
+fn parse_message_parts(text: String) -> #(String, String, LineBelowTitle) {
   case split_once(text, "\n") {
     Error(Nil) -> #(text, "", NothingBelowTitle)
     Ok(#(title, "")) -> #(title, "", NothingBelowTitle)

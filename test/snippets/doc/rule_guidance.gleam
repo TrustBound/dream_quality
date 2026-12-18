@@ -12,7 +12,7 @@ pub fn create_first_word_rule() -> Rule {
   create_rule(
     name: "Team.FirstWord",
     description: "A title starts with a word of the list.",
-    check: OnMessages([Commit], find_nothing),
+    check: OnMessages([Commit], get_no_findings),
   )
   |> set_texts(setting: get_words_setting(), value: ["Add", "Fix", "Remove"])
   |> set_parts(setting: get_words_setting())
@@ -39,7 +39,7 @@ fn get_words_setting() -> TextsSetting {
   )
 }
 
-fn find_nothing(
+fn get_no_findings(
   _message: Message,
   _settings: Settings,
 ) -> List(MessageFinding) {

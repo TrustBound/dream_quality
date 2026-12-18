@@ -381,11 +381,11 @@ fn search_fixes(
     try_and_tell(1, files: length(get_all_fix_paths(candidates)), attempt: fn() {
       try_fixes(run, baseline:, outcomes:)
     })
-  continue_search(first, run:, baseline:, outcomes:, candidates:)
+  run_search_after_first(first, run:, baseline:, outcomes:, candidates:)
 }
 
 /// The search after the first try with all fixes.
-fn continue_search(
+fn run_search_after_first(
   first: Result(Passed, FixError),
   run run: FixRun,
   baseline baseline: Baseline,
