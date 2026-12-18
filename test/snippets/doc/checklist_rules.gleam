@@ -1,5 +1,6 @@
 import dream_quality.{
-  type Problem, Message, PullRequest, SourceMessage, run_rules_on_messages,
+  type Problem, Message, PullRequest, SourceMessage, no_comments,
+  run_rules_on_messages,
 }
 import dream_quality/rules/checklist.{missing_box, open_box}
 import gleam/option.{None}
@@ -18,6 +19,7 @@ pub fn check_boxes(body: String) -> List(Problem) {
           body:,
           author: "",
           labels: None,
+          comments: no_comments,
         ),
       ),
     ],

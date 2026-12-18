@@ -231,8 +231,9 @@ pub type Message {
     kind: MessageKind,
     /// The first line.
     title: String,
-    /// The text after the empty line below the title. It is empty when the
-    /// message has only a title.
+    /// The text after the title, without the empty line below it. When
+    /// the line below the title is not empty, Git keeps it, and the body
+    /// starts with it. It is empty when the message has only a title.
     body: String,
     /// The author as Git gives it, such as `Ada <ada@example.com>`. It is
     /// empty for a branch and a pull request. Anybody can write any name,
@@ -242,8 +243,35 @@ pub type Message {
     /// for a commit and a branch, and for a pull request whose file has no
     /// `labels`.
     labels: Option(List(String)),
+    /// The lines that Git takes for comments and removes from a commit
+    /// message that is not committed yet, as the person typed them. A
+    /// commit of the log, a branch and a pull request have `no_comments`.
+    comments: Comments,
   )
 }
+
+/// The lines of a commit message that Git takes for comments, and whether
+/// the tool knows that Git removes them. The `commit-msg` hook sees the
+/// text before Git cleans it, so a heading such as `## Why` that the
+/// person typed can be a comment that the commit never gets.
+///
+/// Read it with `get_comment_lines` and `is_removed_by_git`. Make one with
+/// `create_comments` or `create_checked_comments`.
+pub opaque type Comments {
+  Comments(lines: List(String), removal: Removal)
+}
+
+/// Whether Git removes the comment lines.
+type Removal {
+  /// The tool knows the answer.
+  Known(removed: Bool)
+  /// The tool finds out with the function when a rule asks, because that
+  /// can start programs.
+  Checked(check: fn() -> Bool)
+}
+
+/// The comments of a message that has none, as a commit of the log.
+pub const no_comments = Comments(lines: [], removal: Known(removed: True))
 
 /// A message that a run checks, with the place that its problems name.
 pub type SourceMessage {
@@ -255,6 +283,49 @@ pub type SourceMessage {
     /// The message.
     message: Message,
   )
+}
+
+/// Makes the comments of a message: the lines that Git takes for
+/// comments, and whether Git removes them. With `removed: False`, Git can
+/// keep them, so a rule must not report a line as gone.
+///
+/// Returns the comments, for a `Message` in a test of a rule of messages.
+pub fn create_comments(lines: List(String), removed removed: Bool) -> Comments {
+  Comments(lines:, removal: Known(removed:))
+}
+
+/// Makes the comments of a message whose removal the tool finds out only
+/// when a rule asks, because that can start programs. `check` answers
+/// whether Git removes the lines.
+///
+/// Returns the comments. `is_removed_by_git` calls `check` each time that
+/// a rule asks, and never when no rule asks.
+pub fn create_checked_comments(
+  lines: List(String),
+  check check: fn() -> Bool,
+) -> Comments {
+  Comments(lines:, removal: Checked(check:))
+}
+
+/// Gets the lines that Git takes for comments, as the person typed them.
+///
+/// Returns the lines, in the order of the message. They are not in the
+/// title or the body of the message.
+pub fn get_comment_lines(comments: Comments) -> List(String) {
+  comments.lines
+}
+
+/// Whether Git removes the comment lines from the commit. It is false when
+/// the tool cannot know it: `core.commentChar` is `auto`, or the command
+/// of the commit can have changed the cleanup, as `--cleanup=verbatim`.
+///
+/// Returns true only when the tool knows that the commit does not get the
+/// lines. It can start programs: ask it only for a line that matters.
+pub fn is_removed_by_git(comments: Comments) -> Bool {
+  case comments.removal {
+    Known(removed:) -> removed
+    Checked(check:) -> check()
+  }
 }
 
 /// One problem that a check of messages finds: a line of the message, and
@@ -3219,7 +3290,8 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 /// import dream_quality.{
 ///   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
 ///   type Settings, BranchName, Message, OnMessages, SourceMessage,
-///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
+///   create_message_finding, create_rule, get_message_kinds, no_comments,
+///   run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
 /// import gleam/option.{None}
@@ -3242,7 +3314,14 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 /// /// The problems of the rule for the name of a branch.
 /// pub fn check_branch(name: String) -> List(Problem) {
 ///   let message =
-///     Message(kind: BranchName, title: name, body: "", author: "", labels: None)
+///     Message(
+///       kind: BranchName,
+///       title: name,
+///       body: "",
+///       author: "",
+///       labels: None,
+///       comments: no_comments,
+///     )
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
 ///   ])
@@ -3603,7 +3682,8 @@ pub fn get_reader_fix(rule: Rule) -> String {
 /// import dream_quality.{
 ///   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
 ///   type Settings, BranchName, Message, OnMessages, SourceMessage,
-///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
+///   create_message_finding, create_rule, get_message_kinds, no_comments,
+///   run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
 /// import gleam/option.{None}
@@ -3626,7 +3706,14 @@ pub fn get_reader_fix(rule: Rule) -> String {
 /// /// The problems of the rule for the name of a branch.
 /// pub fn check_branch(name: String) -> List(Problem) {
 ///   let message =
-///     Message(kind: BranchName, title: name, body: "", author: "", labels: None)
+///     Message(
+///       kind: BranchName,
+///       title: name,
+///       body: "",
+///       author: "",
+///       labels: None,
+///       comments: no_comments,
+///     )
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
 ///   ])
@@ -3671,7 +3758,8 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 /// import dream_quality.{
 ///   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
 ///   type Settings, BranchName, Message, OnMessages, SourceMessage,
-///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
+///   create_message_finding, create_rule, get_message_kinds, no_comments,
+///   run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
 /// import gleam/option.{None}
@@ -3694,7 +3782,14 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 /// /// The problems of the rule for the name of a branch.
 /// pub fn check_branch(name: String) -> List(Problem) {
 ///   let message =
-///     Message(kind: BranchName, title: name, body: "", author: "", labels: None)
+///     Message(
+///       kind: BranchName,
+///       title: name,
+///       body: "",
+///       author: "",
+///       labels: None,
+///       comments: no_comments,
+///     )
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
 ///   ])
@@ -5793,13 +5888,17 @@ fn parse_example_message(source: String, kinds: List(MessageKind)) -> Message {
     body: drop_first_line(rest),
     author: "",
     labels: None,
+    comments: no_comments,
   )
 }
 
+/// The text after the title without the empty line below it. Git keeps a
+/// line below the title that is not empty, so the body starts with it.
 fn drop_first_line(text: String) -> String {
   case split_once(text, "\n") {
-    Ok(#(_empty, body)) -> body
-    Error(Nil) -> ""
+    Ok(#("", body)) -> body
+    Ok(#(_line, _body)) -> text
+    Error(Nil) -> text
   }
 }
 

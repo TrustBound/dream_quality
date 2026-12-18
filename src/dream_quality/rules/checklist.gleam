@@ -23,7 +23,8 @@ import gleam/list.{any, filter, filter_map, map}
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Problem, Message, PullRequest, SourceMessage, run_rules_on_messages,
+///   type Problem, Message, PullRequest, SourceMessage, no_comments,
+///   run_rules_on_messages,
 /// }
 /// import dream_quality/rules/checklist.{missing_box, open_box}
 /// import gleam/option.{None}
@@ -42,6 +43,7 @@ import gleam/list.{any, filter, filter_map, map}
 ///           body:,
 ///           author: "",
 ///           labels: None,
+///           comments: no_comments,
 ///         ),
 ///       ),
 ///     ],
@@ -71,7 +73,8 @@ pub fn missing_box(items items: List(String)) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Problem, Message, PullRequest, SourceMessage, run_rules_on_messages,
+///   type Problem, Message, PullRequest, SourceMessage, no_comments,
+///   run_rules_on_messages,
 /// }
 /// import dream_quality/rules/checklist.{missing_box, open_box}
 /// import gleam/option.{None}
@@ -90,6 +93,7 @@ pub fn missing_box(items items: List(String)) -> Rule {
 ///           body:,
 ///           author: "",
 ///           labels: None,
+///           comments: no_comments,
 ///         ),
 ///       ),
 ///     ],

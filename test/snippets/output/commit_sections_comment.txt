@@ -1,0 +1,4 @@
+Git.CommitSections, 1 error
+commit message:1:1: [Git.CommitSections] the message has the line "## Why", but with the settings of this repository Git takes it for a comment and removes it: run git config commit.cleanup scissors, or set core.commentChar to a sign that no heading starts with, and commit again
+
+1 problem.

@@ -1,7 +1,8 @@
 import dream_quality.{
   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
   type Settings, BranchName, Message, OnMessages, SourceMessage,
-  create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
+  create_message_finding, create_rule, get_message_kinds, no_comments,
+  run_rules_on_messages,
 }
 import gleam/list.{any}
 import gleam/option.{None}
@@ -24,7 +25,14 @@ pub fn get_branch_kinds() -> List(MessageKind) {
 /// The problems of the rule for the name of a branch.
 pub fn check_branch(name: String) -> List(Problem) {
   let message =
-    Message(kind: BranchName, title: name, body: "", author: "", labels: None)
+    Message(
+      kind: BranchName,
+      title: name,
+      body: "",
+      author: "",
+      labels: None,
+      comments: no_comments,
+    )
   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
     branch_name(),
   ])

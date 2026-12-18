@@ -2199,7 +2199,32 @@ The title is `type(scope): text`. With `OptionalScope`, `type: text` is correct 
 - **Leave it off when** your commit messages have no fixed sections.
 - **Add it:** `commit_sections(["## Why", "## What"])`, from `dream_quality/rules/git`
 
-The rule reports each line of the list that is not a line of the text of the commit. It compares whole lines, with the spaces at their end removed, so `### Why` and ` ## Why` are other lines. It reads commits with one parent, and skips a revert that Git wrote. Whether the text under a heading is good is a question for a reader. The rule reads the text as Git keeps it. When Git cleans a message with `strip`, which is the default when an editor opens, it removes each line that starts with `#`, so a heading such as `## Why` is gone from the commit and gets a report. To keep Markdown headings, set `git config commit.cleanup whitespace`, or commit with `-m` or `-F`. The example of `Git.CommitTitle` shows the report.
+The rule reports each line of the list that is not a line of the text of the commit. It compares whole lines, with the spaces at their end removed, so `### Why` and ` ## Why` are other lines. It reads commits with one parent, and skips a revert that Git wrote. Whether the text under a heading is good is a question for a reader. The rule reads the text as Git keeps it. The example of `Git.CommitTitle` shows the report.
+
+### Headings that start with #
+
+The `commit-msg` hook sees the message before Git cleans it. What Git does then:
+
+1. With `strip`, it removes each line that starts with the sign of comments: `#`, unless `core.commentChar` sets another. `strip` is the default when an editor opens, and `git config commit.cleanup strip` uses it also with `-m` and `-F`. So a heading such as `## Why` that you typed in the editor is not in the commit.
+2. With `whitespace`, it keeps the headings, but it also puts its whole block of comments in the commit.
+3. With `scissors`, it keeps the headings, and cuts its own comments at the scissors line. The lines of a `commit.template` above the scissors line stay in the commit, so give a template no comment lines.
+4. With `git config core.commentChar ';'`, it keeps the lines that start with `#`, and removes those that start with `;`.
+5. With `core.commentChar auto`, it picks the first sign of `#;@!$%^&|:` that starts no line of the message before the editor opens: `#` for a new commit, and another sign for an amend of a message with `#` headings.
+
+When a heading of the list is a line that Git removes, the rule says so.
+
+#### The report for a removed heading <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/commit_sections_comment.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Git.CommitSections, 1 error
+commit message:1:1: [Git.CommitSections] the message has the line "## Why", but with the settings of this repository Git takes it for a comment and removes it: run git config commit.cleanup scissors, or set core.commentChar to a sign that no heading starts with, and commit again
+
+1 problem.
+```
+
+`git config commit.cleanup scissors` is the repair for each sign. `whitespace` is not, because of point 2. `hooks install` and `init` change no setting of Git: that is yours to do.
+
+The hook knows that Git removes the line when the settings of the repository say so, and the `git commit` above the hook has no word that starts with `--cl`, as `--cleanup=verbatim` or a word in the text of `-m`. In each other case, such as `core.commentChar auto` or a system where the tool cannot read the processes, the hook says nothing about the line, and the check of the commit in the log reports the missing heading.
 
 ## Git.BranchName
 

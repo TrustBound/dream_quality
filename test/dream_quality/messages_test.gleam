@@ -4,8 +4,8 @@
 
 import dream_quality.{
   BadExampleNotReported, BranchName, Commit, Message, Problem, SourceMessage,
-  create_example, get_message_kinds, run_rules_on_messages, set_examples,
-  set_exceptions_allowed, set_severity, validate_rules,
+  create_example, get_message_kinds, no_comments, run_rules_on_messages,
+  set_examples, set_exceptions_allowed, set_severity, validate_rules,
 }
 import dream_quality/rules/code.{no_panic}
 import dream_quality/rules/exceptions.{repeated}
@@ -109,6 +109,7 @@ pub fn tests() -> TestSuite {
               body: "",
               author: "",
               labels: None,
+              comments: no_comments,
             ),
           )
 
@@ -132,6 +133,7 @@ pub fn tests() -> TestSuite {
               body: "",
               author: "",
               labels: None,
+              comments: no_comments,
             ),
           )
 
@@ -156,6 +158,7 @@ pub fn tests() -> TestSuite {
               body: "Why\nTODO later",
               author: "",
               labels: None,
+              comments: no_comments,
             ),
           )
 
@@ -180,6 +183,7 @@ pub fn tests() -> TestSuite {
               body: "",
               author: "",
               labels: None,
+              comments: no_comments,
             ),
           )
 
@@ -204,6 +208,7 @@ pub fn tests() -> TestSuite {
               body: "Nolint: Git.TitleForm -- copied",
               author: "",
               labels: None,
+              comments: no_comments,
             ),
           )
 
@@ -234,6 +239,7 @@ pub fn tests() -> TestSuite {
               body: "Nolint: Git.TitleForm -- copied\nNolint: Git.TitleForm -- again",
               author: "",
               labels: None,
+              comments: no_comments,
             ),
           )
 
@@ -259,6 +265,7 @@ pub fn tests() -> TestSuite {
               body: "See Nolint: Git.TitleForm -- copied",
               author: "",
               labels: None,
+              comments: no_comments,
             ),
           )
 

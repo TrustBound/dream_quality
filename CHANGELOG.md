@@ -409,3 +409,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   package with no Erlang file passes the Erlang rules. A path with no `*`
   that names no file still stops it. `--times` shows such a rule with
   0 files.
+- `Message` has the field `comments`, of the opaque type `Comments`: the
+  lines that Git takes for comments and removes, with `no_comments`,
+  `create_comments`, `create_checked_comments`, `get_comment_lines` and
+  `is_removed_by_git`. `Git.CommitSections` says when a heading is a line
+  that Git removes, and names the repair `commit.cleanup scissors`. It says
+  so only when the tool knows it: `core.commentChar auto`, a word that
+  starts with `--cl` in the `git commit` above the hook, and settings of
+  `git -c` leave it to the check of the log. With `auto`, an amend whose
+  headings Git keeps no longer gets a report.
+- The body of a commit message keeps the line below the title when that
+  line is not empty, as Git does. A heading on that line was reported as
+  missing.

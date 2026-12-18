@@ -4,15 +4,17 @@
 //// change, so a run never reads them.
 
 import dream_quality.{
-  type Message, type MessageKind, type SourceMessage, BranchName, Commit,
-  FixupCommit, MergeCommit, Message, PullRequest, SourceMessage,
+  type Comments, type Message, type MessageKind, type SourceMessage, BranchName,
+  Commit, FixupCommit, MergeCommit, Message, PullRequest, SourceMessage,
+  create_checked_comments, create_comments, no_comments,
 }
 import dream_quality/internal/baseline/branch.{
   type BranchStart, type GitFlags, type Repository, OnBaseBranch, StartedAt,
   find_branch_start, find_repository, run_in_repository,
 }
+import dream_quality/internal/messages/cleanup_flag.{has_no_cleanup_flag}
 import dream_quality/internal/messages/message_text.{
-  type Cleanup, Default, clean_message, get_cleanup,
+  type Cleanup, Default, clean_message, get_cleanup, get_comment_lines,
 }
 import gleam/dynamic/decode.{
   type Decoder, field, optional, optional_field, success,
@@ -74,6 +76,9 @@ type MessageSettings {
     cleanup: Cleanup,
     edited: Bool,
     comment: String,
+    /// `core.commentChar` is `auto`: Git picks the sign from the text
+    /// before the editor opened, which the hook does not see.
+    picked_comment: Bool,
     parents: Int,
     author: String,
   )
@@ -132,8 +137,27 @@ pub fn read_message_file(
     edited: settings.edited,
     comment: settings.comment,
   )
-  |> create_written_messages(settings)
+  |> create_written_messages(settings, comments: read_comments(text, settings))
   |> Ok
+}
+
+/// The lines that the cleanup removes as comments. With `auto`, Git can
+/// have picked another sign, so it can keep them. Else Git removes them,
+/// unless the command of the commit changed the cleanup, which the tool
+/// finds out only when a rule asks.
+fn read_comments(text: String, settings: MessageSettings) -> Comments {
+  let lines =
+    get_comment_lines(
+      text,
+      cleanup: settings.cleanup,
+      edited: settings.edited,
+      comment: settings.comment,
+    )
+  case lines, settings.picked_comment {
+    [], _ -> no_comments
+    _, True -> create_comments(lines, removed: False)
+    _, False -> create_checked_comments(lines, check: has_no_cleanup_flag)
+  }
 }
 
 /// The message of a commit from the text of `git log --format=%B`: the
@@ -150,6 +174,7 @@ pub fn create_commit_message(
     body: rest |> drop_first_line |> trim_end,
     author:,
     labels: None,
+    comments: no_comments,
   )
 }
 
@@ -185,6 +210,7 @@ const default_settings =
     cleanup: Default,
     edited: True,
     comment: "#",
+    picked_comment: False,
     parents: 1,
     author: "",
   )
@@ -381,10 +407,13 @@ fn is_fixup(title: String) -> Bool {
   any(["fixup!", "squash!", "amend!"], starts_with(title, _))
 }
 
+/// The text after the title without the empty line below it. Git keeps a
+/// line below the title that is not empty, so the body starts with it.
 fn drop_first_line(text: String) -> String {
   case split_once(text, "\n") {
-    Ok(#(_first, rest)) -> rest
-    Error(Nil) -> ""
+    Ok(#("", body)) -> body
+    Ok(#(_line, _body)) -> text
+    Error(Nil) -> text
   }
 }
 
@@ -484,6 +513,7 @@ fn create_branch_messages(
           body: "",
           author: "",
           labels: None,
+          comments: no_comments,
         ),
       ),
     ]
@@ -525,6 +555,7 @@ fn read_pull_request(file: String) -> Result(List(SourceMessage), String) {
           |> trim_end,
         author: "",
         labels: pull_request.labels,
+        comments: no_comments,
       ),
     ),
   ])
@@ -561,10 +592,12 @@ fn create_file_reason(error: FileError, path: String) -> String {
 
 /// Git sets `GIT_EDITOR` to `:` when it opens no editor.
 fn read_message_settings(repository: Repository) -> MessageSettings {
+  let comment_setting = read_setting(repository, "core.commentChar")
   MessageSettings(
     cleanup: get_cleanup(read_setting(repository, "commit.cleanup")),
     edited: run_in_repository(repository, ["var", "GIT_EDITOR"]) != Ok(":"),
-    comment: get_comment_sign(read_setting(repository, "core.commentChar")),
+    comment: get_comment_sign(comment_setting),
+    picked_comment: comment_setting == "auto",
     parents: count_parents(repository),
     author: run_in_repository(repository, ["var", "GIT_AUTHOR_IDENT"])
       |> result.map(drop_time)
@@ -576,8 +609,9 @@ fn read_setting(repository: Repository, name: String) -> String {
   run_in_repository(repository, ["config", "--get", name]) |> unwrap("")
 }
 
-/// With `auto`, Git picks a sign that no line of the message starts with.
-/// The tool keeps `#` then.
+/// With `auto`, Git picks a sign that no line of the message starts with,
+/// before the editor opens. The tool cleans with `#` then, and does not
+/// take the lines for removed.
 fn get_comment_sign(setting: String) -> String {
   case setting {
     "" | "auto" -> "#"
@@ -607,16 +641,20 @@ fn drop_time(ident: String) -> String {
 fn create_written_messages(
   text: String,
   settings: MessageSettings,
+  comments comments: Comments,
 ) -> List(SourceMessage) {
   case text {
     "" -> []
     _ -> [
       SourceMessage(
         place: "commit message",
-        message: create_commit_message(
-          text,
-          parents: settings.parents,
-          author: settings.author,
+        message: Message(
+          ..create_commit_message(
+            text,
+            parents: settings.parents,
+            author: settings.author,
+          ),
+          comments:,
         ),
       ),
     ]

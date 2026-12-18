@@ -6,9 +6,10 @@
 import dream_quality.{
   type Message, type MessageFinding, type Rule, type Settings, type TextsSetting,
   BranchName, Commit, OnMessages, PullRequest, create_message_finding,
-  create_rule, create_texts_setting, get_texts, set_texts,
+  create_rule, create_texts_setting, get_comment_lines, get_texts,
+  is_removed_by_git, set_texts,
 }
-import gleam/list.{any, contains, filter, map}
+import gleam/list.{any, contains, filter, filter_map, map}
 import gleam/option.{Some}
 import gleam/string.{
   drop_start, is_empty, join, length, split, split_once, starts_with, trim,
@@ -72,6 +73,11 @@ pub fn commit_title(types types: List(String), scope scope: Scope) -> Rule {
 /// as `## Why This Change Was Made`. The rule compares each line with the
 /// spaces at its end removed. It reads commits with one parent, and skips
 /// a revert that Git wrote. It does not judge the text under a heading.
+/// When the person typed a heading that Git takes for a comment and
+/// removes, as `## Why` in the editor with the default cleanup, the
+/// problem says so, and names the repair. When the tool cannot know that
+/// Git removes it, the hook does not report it, and the check of the
+/// commit in the log does.
 ///
 /// ### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -312,12 +318,55 @@ fn find_missing_sections(
     False ->
       get_texts(settings, get_headings_setting())
       |> filter(is_missing_heading(_, lines))
-      |> map(create_section_finding)
+      |> create_section_findings(message)
   }
+}
+
+/// A missing heading that Git removed as a comment gets the message of
+/// the comment, but only when the tool knows that Git removes it. The
+/// tool asks at most one time, and only when such a heading is there,
+/// because the answer can start programs.
+fn create_section_findings(
+  missing: List(String),
+  message: Message,
+) -> List(MessageFinding) {
+  let comments = map(get_comment_lines(message.comments), trim_end)
+  let removed =
+    any(missing, is_comment_line(_, comments))
+    && is_removed_by_git(message.comments)
+  filter_map(missing, create_heading_finding(_, comments:, removed:))
+}
+
+/// A heading that the person typed as a comment line is gone only when
+/// Git removes the comments. Else Git can keep it, and the hook says
+/// nothing.
+fn create_heading_finding(
+  heading: String,
+  comments comments: List(String),
+  removed removed: Bool,
+) -> Result(MessageFinding, Nil) {
+  case is_comment_line(heading, comments), removed {
+    False, _ -> Ok(create_section_finding(heading))
+    True, True -> Ok(create_comment_finding(heading))
+    True, False -> Error(Nil)
+  }
+}
+
+fn is_comment_line(heading: String, comments: List(String)) -> Bool {
+  contains(comments, trim_end(heading))
 }
 
 fn is_missing_heading(heading: String, lines: List(String)) -> Bool {
   !contains(lines, trim_end(heading))
+}
+
+fn create_comment_finding(heading: String) -> MessageFinding {
+  create_message_finding(
+    line: 1,
+    message: "the message has the line \""
+      <> heading
+      <> "\", but with the settings of this repository Git takes it for a comment and removes it: run git config commit.cleanup scissors, or set core.commentChar to a sign that no heading starts with, and commit again",
+  )
 }
 
 fn create_section_finding(heading: String) -> MessageFinding {
