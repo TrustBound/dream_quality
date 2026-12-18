@@ -21,7 +21,7 @@ import gleam/bit_array.{from_string, slice, to_string}
 import gleam/bool.{guard}
 import gleam/list.{any, append, drop, filter_map, find, flat_map, map, reverse}
 import gleam/option.{type Option, None, Some}
-import gleam/result.{try, unwrap}
+import gleam/result.{try}
 import gleam/string.{contains}
 
 /// What the fix of each `echo` needs from the rest of the module.
@@ -88,17 +88,21 @@ pub fn get_echo_fix(
   ))
 }
 
-/// A comment in the bytes that go would go with them.
+/// A comment in the bytes that go would go with them. Bytes that are not
+/// whole characters cannot be judged, so they count as a comment, and the
+/// fix is left out.
 fn has_comment(span: Span, source: String) -> Bool {
-  contains(get_bytes_text(source, span), "//")
+  case slice(from_string(source), span.start, span.end - span.start) {
+    Ok(bytes) -> has_comment_bytes(bytes)
+    Error(Nil) -> True
+  }
 }
 
-/// The text of the bytes. Bytes that are not whole characters give `//`,
-/// so the fix is left out.
-fn get_bytes_text(source: String, span: Span) -> String {
-  slice(from_string(source), span.start, span.end - span.start)
-  |> try(to_string)
-  |> unwrap("//")
+fn has_comment_bytes(bytes: BitArray) -> Bool {
+  case to_string(bytes) {
+    Ok(text) -> contains(text, "//")
+    Error(Nil) -> True
+  }
 }
 
 fn create_edit(span: Span, path: String) -> Edit {
