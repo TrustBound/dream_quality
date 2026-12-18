@@ -1500,10 +1500,13 @@ fn format_short_error(error: FixError) -> String {
 
 /// The first line of the compiler that starts with `error`.
 fn format_first_error(output: String) -> String {
-  case find(map(split(output, "\n"), trim), starts_with(_, "error")) {
-    Ok(line) -> ". The compiler says: " <> line
-    Error(Nil) -> ""
-  }
+  find(map(split(output, "\n"), trim), starts_with(_, "error"))
+  |> result.map(add_compiler_words)
+  |> result.unwrap("")
+}
+
+fn add_compiler_words(line: String) -> String {
+  ". The compiler says: " <> line
 }
 
 /// Each suggestion that a person can pick, with the flag that picks it.

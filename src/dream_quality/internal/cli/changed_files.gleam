@@ -8,7 +8,7 @@ import dream_quality/internal/baseline/branch.{
   type BranchStart, type Repository, OnBaseBranch, StartedAt, find_branch_start,
   find_repository, no_git_flags, run_in_repository,
 }
-import gleam/list.{append, filter, filter_map, sort, unique}
+import gleam/list.{append, filter, map, sort, unique}
 import gleam/result.{is_ok, try}
 import gleam/string.{split, starts_with}
 
@@ -35,7 +35,8 @@ pub fn find_changed_files(
     ]),
   )
   append(tracked, untracked)
-  |> filter_map(drop_prefix(_, repository.prefix))
+  |> filter(starts_with(_, repository.prefix))
+  |> map(drop_prefix(_, repository.prefix))
   |> unique
   |> sort(string.compare)
   |> Ok
@@ -122,10 +123,7 @@ fn create_git_message(output: String) -> String {
   who <> " cannot read the changed files from Git: " <> output
 }
 
-/// The path from the root of the package, when the path is inside it.
-fn drop_prefix(path: String, prefix: String) -> Result(String, Nil) {
-  case starts_with(path, prefix) {
-    True -> Ok(string.drop_start(path, string.length(prefix)))
-    False -> Error(Nil)
-  }
+/// The path from the root of the package, for a path inside it.
+fn drop_prefix(path: String, prefix: String) -> String {
+  string.drop_start(path, string.length(prefix))
 }

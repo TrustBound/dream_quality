@@ -2300,12 +2300,11 @@ fn set_problem_path(problem: Problem, path: String) -> Problem {
 }
 
 /// A fix with the path that the run reports for its problem. Each edit
-/// gets the same folder in front of its path from the root.
+/// gets the same folder in front of its path from the root. The problem
+/// has the report path of its file, which is the end of the read path:
+/// get_repo_relative_path cuts it from there.
 fn set_fix_path(fixed: ProblemFix, path: String) -> ProblemFix {
-  let folder = case ends_with(path, fixed.problem.path) {
-    True -> drop_end(path, length(fixed.problem.path))
-    False -> ""
-  }
+  let folder = drop_end(path, length(fixed.problem.path))
   ProblemFix(
     problem: set_problem_path(fixed.problem, path),
     fix: Fix(

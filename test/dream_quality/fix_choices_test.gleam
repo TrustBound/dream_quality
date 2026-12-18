@@ -6,8 +6,8 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
-  OneToTwo, OneToTwoOrThree, RecordedStandards, RootedStandards, UnsafeOneToTwo,
-  UnsafeRateToFactor, run_in_vm,
+  OneToTwo, OneToTwoOrThree, RecordedExceptedStandards, RecordedStandards,
+  RootedStandards, UnsafeOneToTwo, UnsafeRateToFactor, run_in_vm,
 }
 import fixtures/fix_packages.{create_fix_package}
 import fixtures/init_folders.{save_nested}
@@ -329,6 +329,26 @@ pub fn tests() -> TestSuite {
       |> contain_string("--choose needs the place of a suggestion after =")
       |> or_fail_with("Expected a place with no number to be refused")
     }),
+    it("refuses --choose with no place and a place with no line", fn() {
+      // Arrange
+      let standards = RootedStandards(rules: [OneToTwoOrThree], root: ".")
+
+      // Act
+      let bare = run_in_vm(arguments: ["fix", "--choose"], standards:)
+      let path_only =
+        run_in_vm(arguments: ["fix", "--choose=src/shop.gleam"], standards:)
+
+      // Assert
+      #(
+        bare.exit_code,
+        contains(bare.output, "--choose needs the place"),
+        path_only.exit_code,
+        contains(path_only.output, "--choose needs the place"),
+      )
+      |> should
+      |> be_equal(#(2, True, 2, True))
+      |> or_fail_with("Expected both places to be refused with the same text")
+    }),
     it("refuses a place with line 0 or no path", fn() {
       // Arrange
       let standards = RootedStandards(rules: [OneToTwoOrThree], root: ".")
@@ -377,6 +397,62 @@ pub fn tests() -> TestSuite {
       |> be_equal(#(Ok(one_source), Ok("pub fn get_price() -> Int {\n  2\n}\n")))
       |> or_fail_with("Expected only the problem with no line to be fixed")
     }),
+    it(
+      "leaves a file that an exception covers when a baseline records problems",
+      fn() {
+        // Arrange
+        let root = create_recorded_package("recorded-excepted")
+        save_nested(
+          root <> "/src/shop/tax.gleam",
+          "pub fn get_tax() -> Int {\n  1\n}\n",
+        )
+        let standards =
+          RecordedExceptedStandards(rules: [UnsafeOneToTwo], root:, exceptions: [
+            #("Fix.UnsafeOneToTwo", "src/shop/tax.gleam"),
+          ])
+
+        // Act
+        let _ =
+          run_in_vm(
+            arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+            standards:,
+          )
+
+        // Assert
+        #(
+          read(root <> "/src/shop/tax.gleam"),
+          read(root <> "/src/shop/price.gleam"),
+        )
+        |> should
+        |> be_equal(#(
+          Ok("pub fn get_tax() -> Int {\n  1\n}\n"),
+          Ok("pub fn get_price() -> Int {\n  2\n}\n"),
+        ))
+        |> or_fail_with("Expected only the file with no exception to be fixed")
+      },
+    ),
+    it(
+      "names a file that does not parse when a baseline records problems",
+      fn() {
+        // Arrange
+        let root = create_recorded_package("recorded-broken")
+        save_nested(root <> "/src/shop/broken.gleam", "pub fn (\n")
+        let standards = RecordedStandards(rules: [UnsafeOneToTwo], root:)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+            standards:,
+          )
+
+        // Assert
+        #(outcome.exit_code, contains(outcome.output, "src/shop/broken.gleam"))
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the file that does not parse to stop the fix")
+      },
+    ),
     it("fixes the problems that the baseline records with --recorded", fn() {
       // Arrange
       let root = create_recorded_package("recorded-fixed")

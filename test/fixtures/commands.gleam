@@ -144,6 +144,13 @@ pub type TestStandards {
   RootedStandards(rules: List(TestRule), root: String)
   /// The rules at the root, with a baseline in `standards_baseline`.
   RecordedStandards(rules: List(TestRule), root: String)
+  /// The rules at the root, with a baseline and an exception for each
+  /// pair of a rule and a file.
+  RecordedExceptedStandards(
+    rules: List(TestRule),
+    root: String,
+    exceptions: List(#(String, String)),
+  )
   /// The rules at the root, with these paths and this exclude of the run.
   ScopedStandards(
     rules: List(TestRule),
@@ -440,6 +447,11 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     ExceptedStandards(rules:, root:, exceptions:) ->
       create_standards_with(map(rules, create_test_rule))
       |> set_root(root)
+      |> fold(exceptions, _, add_test_exception)
+    RecordedExceptedStandards(rules:, root:, exceptions:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+      |> set_baseline("standards_baseline")
       |> fold(exceptions, _, add_test_exception)
   }
 }

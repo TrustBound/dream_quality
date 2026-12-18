@@ -8,6 +8,7 @@ import dream_quality/markdown.{
   type Block, Comment, Fence, OtherBlock, parse_markdown,
 }
 import gleam/list.{drop, filter_map, last, sort, take}
+import gleam/result.{unwrap}
 import gleam/string.{compare, ends_with, join, split}
 
 /// Why a safe fix of a text file is refused.
@@ -60,10 +61,7 @@ pub fn format_text_refusal(path: String, refusal: TextRefusal) -> String {
 }
 
 fn is_build_file(path: String) -> Bool {
-  let name = case last(split(path, "/")) {
-    Ok(name) -> name
-    Error(Nil) -> path
-  }
+  let name = last(split(path, "/")) |> unwrap(path)
   name == "gleam.toml" || name == "manifest.toml"
 }
 
