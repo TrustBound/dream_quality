@@ -159,6 +159,32 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the call through the alias to be reported")
         },
       ),
+      it(
+        "names an error of a tuple type, and says nothing about a call of a call or a return of any type",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "src/shop.gleam",
+              source: "import gleam/result.{unwrap}\n\npub fn get_all(text: String) -> List(Int) {\n  [\n    unwrap(read_pair(text), 0),\n    unwrap(make_reader()(text), 0),\n    unwrap(pass_on(read_price(text)), 0),\n  ]\n}\n\npub fn read_pair(text: String) -> Result(Int, #(String, Int)) {\n  case text {\n    \"\" -> Error(#(text, 0))\n    _ -> Ok(1)\n  }\n}\n\npub fn make_reader() -> fn(String) -> Result(Int, PriceError) {\n  read_price\n}\n\npub fn pass_on(value: a) -> a {\n  value\n}\n\n"
+                <> price_source,
+            )
+
+          // Act
+          let problems = run_rule(sample, no_dropped_error())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "unwrap(read_pair(text), 0)",
+              message: "read_pair returns a Result with the error of a tuple or function type, and unwrap drops it: handle the reason or pass it up",
+            ),
+          ])
+          |> or_fail_with("Expected only the unwrap of the tuple error")
+        },
+      ),
       it("says nothing about a local function with the name unwrap", fn() {
         // Arrange
         let sample =
@@ -344,6 +370,27 @@ pub fn tests() -> TestSuite {
             ),
           ])
           |> or_fail_with("Expected the renamed inspect to be reported")
+        },
+      ),
+      it(
+        "says nothing when a use binds the name again, or the clause names a constructor",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "src/shop.gleam",
+              source: "import gleam/string.{inspect}\n\npub fn describe(text: String) -> String {\n  case read_price(text) {\n    Ok(_) -> \"set\"\n    Error(reason) -> {\n      use reason <- apply_text(text)\n      inspect(reason)\n    }\n  }\n}\n\npub fn describe_known(text: String) -> String {\n  case read_price(text) {\n    Ok(_) -> \"set\"\n    Error(EmptyPrice) -> \"empty\"\n  }\n}\n\nfn apply_text(text: String, next: fn(String) -> String) -> String {\n  next(text)\n}\n\n"
+                <> price_source,
+            )
+
+          // Act
+          let problems = run_rule(sample, no_inspected_error())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([])
+          |> or_fail_with("Expected no problem for a name that the use binds")
         },
       ),
       it("says nothing when the clause binds the name again", fn() {

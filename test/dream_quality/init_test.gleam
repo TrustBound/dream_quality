@@ -848,7 +848,17 @@ pub fn tests() -> TestSuite {
       "puts a name of the import on a new line when it passes 80 characters",
       fn() {
         // Arrange
-        let folder = create_package_folder("fill", source: shop_source())
+        let root = create_package_folder("fill", source: shop_source())
+        let folder = root <> "/app"
+        save_nested(folder <> "/gleam.toml", "name = \"app\"\n")
+        save_nested(
+          folder <> "/manifest.toml",
+          create_manifest(
+            "shop_standards",
+            source: "local",
+            path: "../../test-init-fill-source",
+          ),
+        )
 
         // Act
         let _ =
