@@ -7,10 +7,10 @@ import dream_quality/internal/report/fix_lines.{format_fix_count}
 import dream_quality/internal/report/lines.{
   type Group, format_count, format_diagnostic, format_documents,
   format_exceptions, format_gone_places, format_group_header, format_notes,
-  format_old_problems, format_problem, format_recorded, format_rule_changes,
-  format_rules_not_run, format_stale_lines, format_strict, format_times,
-  format_types_note, get_groups, get_part_guidance, get_shown_guidance,
-  get_shown_why, is_stopped_unchecked, join_lines,
+  format_old_problems, format_problem, format_recorded_problems,
+  format_rule_changes, format_rules_not_run, format_stale_lines, format_strict,
+  format_times, format_types_note, get_groups, get_part_guidance,
+  get_shown_guidance, get_shown_why, is_stopped_unchecked, join_lines,
 }
 import dream_quality/internal/report/numbers.{format_numbers_block}
 import dream_quality/result.{
@@ -85,7 +85,7 @@ fn format_footer(run: RunResult) -> List(String) {
     format_rule_changes(run),
     format_off_rules(run),
     format_exceptions(run),
-    format_recorded(run),
+    format_recorded_problems(run),
     format_strict(run),
     format_old_problems(run),
     format_types_note(run),

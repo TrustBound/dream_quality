@@ -84,15 +84,15 @@ import dream_quality/reporter.{
 }
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type RuleNumbers, type RuleResult,
-  type RunResult, type StartNumbers, AllModules, Diagnostic,
-  DocumentTypesNotCompared, EachModule, Messages, NoStartNumbers, NumbersAtStart,
-  Reader, RuleResult, TextFiles as TextFileFacts, create_run_result,
-  get_exit_code, get_fact_input, get_fact_name, get_rule_facts, get_rule_numbers,
-  set_document_states, set_exceptions, set_exceptions_listed, set_fixes,
-  set_gone_places, set_notes, set_numbered, set_off_rules, set_old_problems,
-  set_package_folder, set_quiet, set_recorded_problems, set_rule_changes,
-  set_rules_not_run, set_shown_problems, set_stale_lines, set_start_numbers,
-  set_strict, set_timed, set_warn_fails,
+  type RunResult, type ShownProblems, type StartNumbers, AllModules, AllProblems,
+  Diagnostic, DocumentTypesNotCompared, EachModule, Messages, NoStartNumbers,
+  NumbersAtStart, Reader, RuleResult, TextFiles as TextFileFacts,
+  create_run_result, get_exit_code, get_fact_input, get_fact_name,
+  get_rule_facts, get_rule_numbers, set_document_states, set_exceptions,
+  set_exceptions_listed, set_fixes, set_gone_places, set_notes, set_numbered,
+  set_off_rules, set_old_problems, set_package_folder, set_quiet,
+  set_recorded_problems, set_rule_changes, set_rules_not_run, set_shown_problems,
+  set_stale_lines, set_start_numbers, set_strict, set_timed, set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -131,6 +131,9 @@ type Request {
     reporter: Reporter,
     quiet: Bool,
     timed: Bool,
+    /// `--all`: the reporters also show the problems that the baseline
+    /// records.
+    all_shown: Bool,
     /// `--numbers`: the reporters show the numbers of each rule.
     numbered: Bool,
     exceptions: Bool,
@@ -353,6 +356,7 @@ fn create_plain_request(chosen: Reporter) -> Request {
     reporter: chosen,
     quiet: False,
     timed: False,
+    all_shown: False,
     numbered: False,
     exceptions: False,
     only: [],
@@ -692,6 +696,7 @@ fn prepare_run(
       reporter: chosen,
       quiet: parsed.quiet,
       timed: parsed.times,
+      all_shown: parsed.all,
       numbered: parsed.numbers,
       exceptions: parsed.exceptions,
       only: parsed.only,
@@ -1096,10 +1101,19 @@ fn create_result(
   |> set_off_rules(get_off_names(all))
   |> set_rules_not_run(get_names_not_run(all, request.only))
   |> set_warn_fails(standards.get_warn_fails(standards))
-  |> set_shown_problems(standards.get_shown_problems(standards))
+  |> set_shown_problems(get_shown(standards, all_shown: request.all_shown))
   |> set_quiet(request.quiet)
   |> set_timed(request.timed)
   |> set_numbered(request.numbered)
+}
+
+/// `--all` shows all problems. Without it, the standards decide, so the
+/// flag never takes back the `AllProblems` of the standards.
+fn get_shown(standards: Standards, all_shown all_shown: Bool) -> ShownProblems {
+  case all_shown {
+    True -> AllProblems
+    False -> standards.get_shown_problems(standards)
+  }
 }
 
 fn get_off_names(rules: List(Rule)) -> List(String) {

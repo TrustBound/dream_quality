@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- The run flag `--all`: a full run, `check` and `changed` also list each
+  problem that the baseline records, below the line `Baseline:`. It sets
+  the shown problems of the result to `AllProblems`, the value of
+  `set_shown_problems`, which the terminal and the agent output now read
+  too. It changes no exit code and writes nothing; `fix`, `explain`,
+  `baseline` and `message` refuse it.
 - Rules that read types: the check `OnTypes(find)` gets the types of the
   public API from `gleam export package-interface`, in the module
   `dream_quality/types`. The run asks the compiler only when such a rule

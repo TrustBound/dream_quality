@@ -1,0 +1,4 @@
+Off: Lint.NoPanic
+Baseline: 1 problem in 1 file
+  src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper
+No problems. standards_baseline is up to date.

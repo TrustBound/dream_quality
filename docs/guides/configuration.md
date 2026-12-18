@@ -341,6 +341,7 @@ The command runs with your own module, with paths after `--`, such as `gleam run
 
 - `--only=RULE` runs one rule of the standards, with the four rules of the exceptions that are on, so the `nolint` comments for the rule are still checked. The rule must be on. A name tells capitals apart. `--only` with a rule of the exceptions runs that rule alone, except `Exceptions.Unused`: it needs the rule of each comment to run, so the run stops and says so.
 - `--quiet` leaves out the why of each rule.
+- `--all` also lists each problem that the baseline records, below the line `Baseline:`. See [the baseline guide](baseline.md#list-the-problems-of-the-baseline).
 - `--times` shows the time of each rule, and the number of files that it looked at. For a rule that reads text files, such as `gleam.toml`, it also names them.
 - `--numbers` shows, for each rule, its problems, the files that have none, and their percentage. `check` on a branch, and a full run of a package with a baseline, also give the numbers of the commit where the branch began, such as `27 -> 24 problems`. When the run cannot know them, it says why in one line, and gives only the numbers of today. A rule that a reader checks has no numbers.
 - `--save-result=FILE` also writes the result of a full run, `check` or `message` to FILE, as a SARIF log. `report FILE` shows that log again with any reporter, such as `report build/standards.sarif --reporter=github`. It runs no rule and reads no source file.

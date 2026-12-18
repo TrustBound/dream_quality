@@ -8,20 +8,23 @@ import dream_quality.{
 }
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
-  type RuleFacts, type RuleResult, type RunResult, type StaleLines,
+  type RuleFacts, type RuleResult, type RunResult, type StaleLines, AllProblems,
   DocumentConflicted, DocumentCreated, DocumentKept, DocumentNotCompared,
   DocumentOutOfDate, DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate,
-  DocumentWritten, GoneFile, GoneItem, Place, TextFiles, get_diagnostics,
-  get_document_states, get_exceptions, get_fact_guidance, get_fact_input,
-  get_fact_name, get_fact_part_guidances, get_fact_why, get_gone_places,
-  get_notes, get_old_problems, get_problems, get_recorded_problems,
-  get_rule_changes, get_rules, get_rules_not_run, get_stale_lines, is_checked,
-  is_exceptions_listed, is_quiet, is_strict, is_timed,
+  DocumentWritten, GoneFile, GoneItem, NewProblems, Place, TextFiles,
+  get_diagnostics, get_document_states, get_exceptions, get_fact_guidance,
+  get_fact_input, get_fact_name, get_fact_part_guidances, get_fact_why,
+  get_gone_places, get_notes, get_old_problems, get_problems,
+  get_recorded_problems, get_rule_changes, get_rules, get_rules_not_run,
+  get_shown_problems, get_stale_lines, is_checked, is_exceptions_listed,
+  is_quiet, is_strict, is_timed,
 }
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
 import gleam/int.{to_string}
-import gleam/list.{any, filter, find, first, length, map, reverse, sort, unique}
+import gleam/list.{
+  any, append, filter, find, first, length, map, reverse, sort, unique,
+}
 import gleam/option.{type Option, None, Some, from_result, then, unwrap}
 import gleam/order.{type Order}
 import gleam/string.{compare, join, replace, split, trim_end}
@@ -228,6 +231,24 @@ pub fn format_recorded(run: RunResult) -> List(String) {
       ),
     ]
   }
+}
+
+/// The line with the number of problems that the baseline has, and when
+/// the run shows all problems, as with `--all`, one line for each of them
+/// below it.
+pub fn format_recorded_problems(run: RunResult) -> List(String) {
+  case get_shown_problems(run) {
+    NewProblems -> format_recorded(run)
+    AllProblems ->
+      append(
+        format_recorded(run),
+        map(get_recorded_problems(run), format_recorded_problem),
+      )
+  }
+}
+
+fn format_recorded_problem(problem: Problem) -> String {
+  join_lines("  " <> format_problem(problem))
 }
 
 /// A strict check says why each problem and each line must match.

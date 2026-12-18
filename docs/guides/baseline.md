@@ -64,6 +64,25 @@ No problems. standards_baseline is up to date.
 
 The run does not show the problems of the baseline. The line `Baseline:` counts them.
 
+### List the problems of the baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/all.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```sh
+gleam run -m our_standards -- --all
+```
+
+### What --all shows <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/all_recorded.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Off: Lint.NoPanic
+Baseline: 1 problem in 1 file
+  src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper
+No problems. standards_baseline is up to date.
+```
+
+- **`--all` lists each problem of the baseline** below the line `Baseline:`, one line each. It goes with a full run, `check` and `changed`. A problem of the baseline still does not fail the run, so the exit code stays the same, and `--all` writes nothing.
+- **To show them in each run,** add `set_shown_problems(AllProblems)` to the standards. The report of a pull request then shows them too. `--all` never hides them when the standards show them.
+- **`fix`, `explain`, `baseline` and `message` refuse `--all`,** because they list no problems of a run.
+
 ## What the baseline holds
 
 The folder has `rules.jsonl`, with each rule that is on, and one small file for each source file with a problem or an exception. The small file of `src/shop.gleam` is `standards_baseline/src/shop.gleam.jsonl`.
