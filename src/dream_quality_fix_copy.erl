@@ -6,29 +6,26 @@
 %%% longer runs.
 
 -module(dream_quality_fix_copy).
--behaviour(gen_event).
 -include_lib("kernel/include/file.hrl").
 -export([with_copy/2, remove_stale_copies/0]).
--export([init/1, handle_event/2, handle_call/2, handle_info/2, terminate/2,
-         code_change/3]).
+%% The handler of the signals of the system. It never gets a call, so it has
+%% only the two functions that gen_event uses for a handler that gets none.
+-export([init/1, handle_event/2]).
 
 %% Runs Run, then removes the folder. While Run runs, a handler of the
-%% signals of the system removes the folder on TERM and stops the program
-%% with 143, the exit code of a program that TERM stopped.
+%% signals of the system removes the folder on each signal that reaches it.
+%% Each such signal ends the program: TERM here with 143, the exit code of a
+%% program that TERM stopped, and QUIT or USR1 in the next handler, the one
+%% of Erlang.
 with_copy(Folder, Run) ->
     Handler = {?MODULE, make_ref()},
-    Added = gen_event:add_handler(erl_signal_server, Handler, Folder),
+    _ = gen_event:add_handler(erl_signal_server, Handler, Folder),
     try
         Run()
     after
         remove(Folder),
-        remove_handler(Added, Handler)
+        gen_event:delete_handler(erl_signal_server, Handler, [])
     end.
-
-remove_handler(ok, Handler) ->
-    gen_event:delete_handler(erl_signal_server, Handler, []);
-remove_handler(_, _) ->
-    ok.
 
 %% Removes each folder of the temporary folder that has the name of a copy,
 %% dream_quality_fix_<process>_<number>, when no program runs with that
@@ -56,11 +53,10 @@ remove_if_stale(Base, Name) ->
             ok
     end.
 
+%% The process of this run runs, so its own copies always stay.
 get_copy_process(Name) ->
-    Own = os:getpid(),
     case re:run(Name, "^dream_quality_fix_([0-9]+)_[0-9]+$",
                 [{capture, all_but_first, list}]) of
-        {match, [Own]} -> error;
         {match, [Process]} -> {ok, Process};
         nomatch -> error
     end.
@@ -83,20 +79,12 @@ remove(Folder) ->
 init(Folder) ->
     {ok, Folder}.
 
-handle_event(sigterm, Folder) ->
+handle_event(Signal, Folder) ->
     remove(Folder),
+    stop_on(Signal),
+    {ok, Folder}.
+
+stop_on(sigterm) ->
     erlang:halt(143);
-handle_event(_, Folder) ->
-    {ok, Folder}.
-
-handle_call(_, Folder) ->
-    {ok, ok, Folder}.
-
-handle_info(_, Folder) ->
-    {ok, Folder}.
-
-terminate(_, _) ->
+stop_on(_) ->
     ok.
-
-code_change(_, Folder, _) ->
-    {ok, Folder}.

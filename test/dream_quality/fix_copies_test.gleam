@@ -150,7 +150,7 @@ pub fn tests() -> TestSuite {
           #("test/shop_test.gleam", create_waiting_test(marker)),
         ])
       let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
-      stop_when_marked(temp:, marker:)
+      stop_when_marked(temp:, marker:, signal: "TERM")
 
       // Act
       let outcome =
@@ -170,6 +170,75 @@ pub fn tests() -> TestSuite {
       |> be_equal(#(143, Ok([]), Ok(qualified_source)))
       |> or_fail_with("Expected exit 143, no copy left, and no write")
     }),
+    it("removes its copy when QUIT stops it", fn() {
+      // Arrange
+      let temp = create_temp_folder("copies-quit")
+      let marker = temp <> "-marker"
+      let _ = simplifile.delete(marker)
+      let root =
+        create_fix_package(name: "copies-quit", files: [
+          #("src/shop/price.gleam", price_source),
+          #("src/shop/a.gleam", qualified_source),
+          #("test/shop_test.gleam", create_waiting_test(marker)),
+        ])
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+      stop_when_marked(temp:, marker:, signal: "QUIT")
+
+      // Act
+      let outcome =
+        run_in_vm_with(
+          arguments: ["fix", "--allow-uncommitted"],
+          standards:,
+          environment: [#("TMPDIR", temp)],
+        )
+
+      // Assert
+      #(
+        string.contains(outcome.output, "Fixed"),
+        read_directory(temp) |> result.map(filter(_, is_copy_name)),
+        read(root <> "/src/shop/a.gleam"),
+      )
+      |> should
+      |> be_equal(#(False, Ok([]), Ok(qualified_source)))
+      |> or_fail_with("Expected no copy left, and no write")
+    }),
+    it(
+      "fixes, and leaves no copy, when the folder for temporary files is missing",
+      fn() {
+        // Arrange
+        let temp = create_temp_folder("copies-missing") <> "/missing"
+        let root =
+          create_fix_package(name: "copies-missing", files: [
+            #("src/shop/price.gleam", price_source),
+            #("src/shop/a.gleam", qualified_source),
+          ])
+        let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["fix", "--allow-uncommitted"],
+            standards:,
+            environment: [#("TMPDIR", temp)],
+          )
+
+        // Assert
+        #(
+          outcome.exit_code,
+          read(root <> "/src/shop/a.gleam"),
+          read_directory(temp) |> result.map(filter(_, is_copy_name)),
+        )
+        |> should
+        |> be_equal(#(
+          0,
+          Ok(
+            "import shop/price.{get_price}\n\npub fn get_a() -> Int {\n  get_price()\n}\n",
+          ),
+          Ok([]),
+        ))
+        |> or_fail_with("Expected the fix, and no copy left")
+      },
+    ),
   ])
 }
 
@@ -218,12 +287,16 @@ fn create_waiting_test(marker: String) -> String {
 }
 
 /// Starts a shell in the background that waits for `marker`, then sends
-/// TERM to the process that named the copy in `temp`.
-fn stop_when_marked(temp temp: String, marker marker: String) -> Nil {
+/// `signal` to the process that named the copy in `temp`.
+fn stop_when_marked(
+  temp temp: String,
+  marker marker: String,
+  signal signal: String,
+) -> Nil {
   let script =
-    "( i=0; while [ $i -lt 1200 ]; do if [ -f \"$2\" ]; then for d in \"$1\"/dream_quality_fix_*_*; do p=${d##*/dream_quality_fix_}; kill -TERM \"${p%%_*}\"; done; exit 0; fi; sleep 0.1; i=$((i+1)); done ) >/dev/null 2>&1 &"
+    "( i=0; while [ $i -lt 1200 ]; do if [ -f \"$2\" ]; then for d in \"$1\"/dream_quality_fix_*_*; do p=${d##*/dream_quality_fix_}; kill -\"$3\" \"${p%%_*}\"; done; exit 0; fi; sleep 0.1; i=$((i+1)); done ) >/dev/null 2>&1 &"
   let assert #(0, _) =
-    run_program("sh", ["-c", script, "sh", temp, marker], ".")
+    run_program("sh", ["-c", script, "sh", temp, marker, signal], ".")
   Nil
 }
 

@@ -686,6 +686,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the fixes fails and the package with no fix does not build either, as
   when a path dependency changed during the run, `fix` stops, writes
   nothing and says so, in place of refusing each later set of fixes. It
-  removes its copy of the package when the run ends, fails or gets TERM,
-  and at its start removes the copies of earlier runs whose program no
-  longer runs.
+  removes its copy of the package when the run ends, fails or gets TERM
+  or QUIT, and at its start removes the copies of earlier runs whose
+  program no longer runs.

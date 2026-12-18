@@ -143,13 +143,12 @@ pub fn tests() -> TestSuite {
           money_links: "",
           files: [
             #("src/shop/price.gleam", price_source),
-            #("src/shop/h.gleam", "pub fn get_h() -> Int {\n  1\n}\n"),
-            create_qualified_module("a"),
-            create_qualified_module("b"),
+            #("src/shop/a.gleam", "pub fn get_a() -> Int {\n  1\n}\n"),
             #(
               "test/shop_test.gleam",
               create_writing_test("pub fn get_amount( {"),
             ),
+            ..map(["b", "c", "d", "e", "f", "g", "h"], create_qualified_module)
           ],
         )
       let standards =
@@ -182,15 +181,16 @@ pub fn tests() -> TestSuite {
         True,
         True,
         False,
-        ["fix: try 1, 3 files", "fix: try 2, 1 file", "fix: try 3, 3 files"],
-        Ok(
-          "import shop/price\n\npub fn get_a() -> Int {\n  price.get_price()\n}\n",
-        ),
+        [
+          "fix: try 1, 8 files", "fix: try 2, 4 files", "fix: try 3, 2 files",
+          "fix: try 4, 1 file", "fix: try 5, 1 file", "fix: try 6, 3 files",
+        ],
+        Ok("pub fn get_a() -> Int {\n  1\n}\n"),
         Ok(
           "import shop/price\n\npub fn get_b() -> Int {\n  price.get_price()\n}\n",
         ),
       ))
-      |> or_fail_with("Expected a stop at the third try, and no write")
+      |> or_fail_with("Expected a stop at the sixth try, and no write")
     }),
     it("prints one line for each try, with its number and its files", fn() {
       // Arrange
