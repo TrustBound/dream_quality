@@ -325,8 +325,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gives the files, and `get_paths` gives the path of each file of the
   package. A rule with no path gets only the paths. `create_file_finding`
   reports a whole file, also one that is not there, at line 0.
-  `is_text_check` says if a rule reads texts. A missing exact path, a set
-  of patterns that names no file, and a text that is not UTF-8, has a zero
+  `is_text_check` says if a rule reads texts. A missing exact path, and a
+  text that is not UTF-8, has a zero
   byte or has more than 1,000,000 bytes stop the run with exit code 2.
   `get_text_paths` gives the paths of a rule.
 - Rules for Markdown: `Docs.FenceLanguage`, `Docs.ReadmeMissingSection`,
@@ -405,3 +405,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PlaceOutsideFile` has the field `place`, a `ReportedPlace`: the bytes
   or the line that the rule reported. A span that starts or ends inside
   a UTF-8 character is such a place, and no longer stops the run.
+- A pattern of `OnTexts` that names no file no longer stops the run: a
+  package with no Erlang file passes the Erlang rules. A path with no `*`
+  that names no file still stops it. `--times` shows such a rule with
+  0 files.

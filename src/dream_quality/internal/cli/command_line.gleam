@@ -1871,8 +1871,9 @@ fn is_unlisted(
 /// time, and the paths of all files of the package, which those checks
 /// get. The run walks the package only when such a rule is on. A file
 /// outside the paths of the run reports nothing. A path with no `*` that
-/// names no file, patterns that name no file, and a file that no rule can
-/// read are diagnostics.
+/// names no file, and a file that no rule can read, are diagnostics. A
+/// pattern that names no file is none: the package has no such file, and
+/// the rule read each file that it can read.
 fn get_text_files(run: PackageRun, targets: List(String)) -> TextFiles {
   case filter(run.rules, is_on) |> filter(is_text_check) {
     [] -> TextFiles(files: [], diagnostics: [], shown: [], paths: [])
@@ -1905,7 +1906,6 @@ fn find_text_files(
         |> unique
         |> filter(is_missing_path(_, walked.paths))
         |> list.map(create_missing_text_diagnostic(_, run)),
-      filter_map(rules, get_unnamed_diagnostic(_, walked.paths)),
       reverse(unreadable),
     ]),
     shown: filter(named, is_shown_text(_, run:, targets:)),
@@ -1969,26 +1969,6 @@ fn is_exact_path(path: String) -> Bool {
 
 fn is_missing_path(path: String, paths: List(String)) -> Bool {
   !list.contains(paths, path)
-}
-
-/// Patterns of a rule that all have a `*` and together name no file. A
-/// rule with a path with no `*` gets the diagnostic of that path instead.
-fn get_unnamed_diagnostic(
-  rule: Rule,
-  paths: List(String),
-) -> Result(Diagnostic, Nil) {
-  let patterns = get_text_paths(rule)
-  case get_exact_text_paths(rule), get_named_texts(rule, paths) {
-    [], [] if patterns != [] ->
-      Ok(Diagnostic(
-        path: join(patterns, ", "),
-        place: None,
-        message: "the paths of "
-          <> dream_quality.get_name(rule)
-          <> " name no file, so the rule reads nothing: add a file, or change the paths of the rule",
-      ))
-    _, _ -> Error(Nil)
-  }
 }
 
 /// A text that a rule can read: UTF-8, with no zero byte, and at most

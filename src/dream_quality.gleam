@@ -165,8 +165,9 @@ pub type Check {
   /// The run reads each file that `paths` names, relative to the root of
   /// the package, and gives the check all of them in one call, with the
   /// paths of all files of the package. A path with no `*` that names no
-  /// file, or paths that together name no file, stop the run with exit code
-  /// 2. With no path, the check reads no text and gets only the paths, so
+  /// file stops the run with exit code 2. A pattern that names no file is
+  /// no fault: the package has no such file, as a package with no Erlang
+  /// file for `**/*.erl`. With no path, the check reads no text and gets only the paths, so
   /// that it can report a file that does not exist.
   OnTexts(
     /// The paths or the patterns of the files, such as `README.md` or
