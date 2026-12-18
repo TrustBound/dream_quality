@@ -14,9 +14,9 @@ import fixtures/projects.{
   create_package_with, create_project_folder, save_failing_program,
   start_repository,
 }
-import gleam/int
-import gleam/list
-import gleam/string.{contains}
+import gleam/int.{to_string}
+import gleam/list.{length}
+import gleam/string.{contains, split}
 import simplifile.{
   append, create_directory_all, delete, is_directory, is_file, read,
   set_permissions_octal,
@@ -1223,7 +1223,7 @@ Deleted .git/dream_quality-hooks/%2F/pre-push",
         // Arrange
         let root = install_hooks("hk-remove-config")
         let assert Ok(config) = read(root <> "/.git/config")
-        let broken_line = list.length(string.split(config, "\n"))
+        let broken_line = length(split(config, "\n"))
         let assert Ok(Nil) = append(root <> "/.git/config", "[broken\n")
 
         // Act
@@ -1239,7 +1239,7 @@ Deleted .git/dream_quality-hooks/%2F/pre-push",
         |> be_equal(#(
           2,
           "hook remove works in a Git repository. Git says: fatal: bad config line "
-            <> int.to_string(broken_line)
+            <> to_string(broken_line)
             <> " in file .git/config\n",
         ))
         |> or_fail_with("Expected the words of Git")

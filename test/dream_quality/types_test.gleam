@@ -27,7 +27,7 @@ import gleam/io.{print}
 import gleam/list.{map, unique}
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map_error, replace_error}
-import gleam/string.{join, split_once}
+import gleam/string.{join, repeat, split_once}
 import simplifile.{describe_error, set_permissions_octal}
 
 pub fn tests() -> TestSuite {
@@ -410,5 +410,5 @@ fn describe_outcome(outcome: Result(Nil, String)) -> String {
 /// A file name longer than each system takes, so that the write of the
 /// sample fails with the same cause on each system.
 fn get_long_path() -> String {
-  "src/" <> string.repeat("a", times: 300) <> ".gleam"
+  "src/" <> repeat("a", times: 300) <> ".gleam"
 }

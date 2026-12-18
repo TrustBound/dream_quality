@@ -31,7 +31,7 @@ import fixtures/projects.{
 import glance.{Span}
 import gleam/list.{length, map}
 import gleam/option.{None}
-import gleam/string.{contains, slice, split}
+import gleam/string.{contains, ends_with, slice, split, starts_with}
 import simplifile.{create_directory_all, delete, set_permissions_octal}
 import snippets/doc/branch_name_rule.{check_branch, get_branch_kinds}
 
@@ -2816,8 +2816,8 @@ pub fn tests() -> TestSuite {
         // Assert
         #(
           outcome.exit_code,
-          string.starts_with(outcome.output, "git var GIT_AUTHOR_IDENT in /"),
-          string.ends_with(
+          starts_with(outcome.output, "git var GIT_AUTHOR_IDENT in /"),
+          ends_with(
             outcome.output,
             "/build/test-cli-mw-silent-git ended with the exit code 3, and printed nothing",
           ),
