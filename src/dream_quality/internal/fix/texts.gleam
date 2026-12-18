@@ -7,8 +7,8 @@
 import dream_quality/markdown.{
   type Block, Comment, Fence, OtherBlock, parse_markdown,
 }
-import gleam/list.{drop, filter_map, last, take}
-import gleam/string.{ends_with, join, split}
+import gleam/list.{drop, filter_map, last, sort, take}
+import gleam/string.{compare, ends_with, join, split}
 
 /// Why a safe fix of a text file is refused.
 pub type TextRefusal {
@@ -67,8 +67,9 @@ fn is_build_file(path: String) -> Bool {
   name == "gleam.toml" || name == "manifest.toml"
 }
 
-/// The fences, indented code, HTML blocks and comments have the same text
-/// in the same order. Their lines can move.
+/// The fences, indented code, HTML blocks and comments are the same, each
+/// byte for byte. Their order and their lines can change, as when a fix
+/// moves a section with its code.
 fn check_markdown(before: String, after: String) -> Result(Nil, TextRefusal) {
   case get_kept_blocks(before) == get_kept_blocks(after) {
     True -> Ok(Nil)
@@ -79,6 +80,7 @@ fn check_markdown(before: String, after: String) -> Result(Nil, TextRefusal) {
 fn get_kept_blocks(text: String) -> List(String) {
   let lines = split(text, "\n")
   filter_map(parse_markdown(text), get_block_text(_, lines))
+  |> sort(compare)
 }
 
 fn get_block_text(block: Block, lines: List(String)) -> Result(String, Nil) {

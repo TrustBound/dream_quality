@@ -173,6 +173,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is now a dependency, for those anchors. The list of all rules has the
   column Fix.
 - An unsafe fix of `Lint.NoEcho`: `echo` goes, and its value stays.
+- A safe fix of `Docs.ReadmeSectionOrder`. The proof of a Markdown fix
+  lets a fence, code, HTML or a comment move, and each stays byte for byte.
 - `get_fixes` and `get_fixed_source` in the test kit, and the sample errors
   `NoSuchFile` and `EditsOverlap`.
 - A link, a why and examples on a rule: `set_link`, `set_why` and

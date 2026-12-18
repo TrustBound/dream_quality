@@ -7,7 +7,8 @@ import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
-  GuideContentsRule, RootedStandards, TextFile, TextOneToTwo, run_in_vm,
+  GuideContentsRule, RootedStandards, SectionOrderRule, TextFile, TextOneToTwo,
+  run_in_vm,
 }
 import fixtures/fix_packages.{create_fix_package}
 import simplifile.{read}
@@ -66,6 +67,36 @@ pub fn tests() -> TestSuite {
         ),
       ))
       |> or_fail_with("Expected the list, and the fence as it was")
+    }),
+    it("moves a section of the README with its code after its proofs", fn() {
+      // Arrange
+      let readme =
+        "# Shop\n\n## Install\n\n```sh\ngleam add shop\n```\n\n## Features\n\nFast.\n"
+      let root =
+        create_fix_package(name: "text-order", files: [
+          #("src/shop.gleam", shop_source),
+          #("README.md", readme),
+        ])
+      let standards =
+        RootedStandards(
+          rules: [SectionOrderRule(["Features", "Install"])],
+          root:,
+        )
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      #(outcome.exit_code, read(root <> "/README.md"))
+      |> should
+      |> be_equal(#(
+        0,
+        Ok(
+          "# Shop\n\n## Features\n\nFast.\n\n## Install\n\n```sh\ngleam add shop\n```\n",
+        ),
+      ))
+      |> or_fail_with("Expected Features first, with the fence as it was")
     }),
     it("refuses a safe fix of the code in a Markdown fence", fn() {
       // Arrange

@@ -15,6 +15,9 @@ import dream_quality.{
   get_text_path, get_texts, set_texts,
 }
 import dream_quality/internal/rule_fixes/guide_contents.{get_contents_fix}
+import dream_quality/internal/rule_fixes/section_order.{
+  type RankedLine, RankedLine, get_order_fix,
+}
 import dream_quality/internal/syntax/calls.{has_internal_attribute}
 import dream_quality/internal/syntax/comments.{
   type Tokens, create_tokens, get_constructor_docs, get_definition_spans,
@@ -368,6 +371,11 @@ pub fn readme_extra_sections(sections: List(String)) -> Rule {
 /// Makes the rule `Docs.ReadmeSectionOrder`: a `##` heading of the README
 /// comes before a heading that the list puts first. It looks only at the
 /// headings that are on the list.
+///
+/// It has a safe fix: `fix` puts the listed sections in the order of the
+/// list, each with every line up to the next `##` section, and one blank
+/// line between two sections. A section that the list does not name stays
+/// in its place.
 ///
 /// Returns the rule with the setting `sections`, as for
 /// `readme_sections`.
@@ -1161,9 +1169,16 @@ fn find_section_order(texts: Texts, settings: Settings) -> List(Finding) {
 /// Each listed heading that a heading after it, with a lower rank, must
 /// come before.
 fn find_order_in_file(file: TextFile, names: List(String)) -> List(Finding) {
-  get_sections(file)
+  let sections = get_sections(file)
+  let fix = get_order_fix(file, map(sections, rank_line(_, names)))
+  sections
   |> filter_map(rank_section(_, names))
   |> find_late_sections(file)
+  |> map(add_fix(_, fix))
+}
+
+fn rank_line(section: #(String, Int), names: List(String)) -> RankedLine {
+  RankedLine(line: section.1, rank: get_section_rank(section.0, names))
 }
 
 fn rank_section(

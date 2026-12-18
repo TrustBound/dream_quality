@@ -55,6 +55,7 @@ import dream_quality/run_promises_test
 import dream_quality/sample_parity_test
 import dream_quality/sample_test
 import dream_quality/sarif_test
+import dream_quality/section_order_fix_test
 import dream_quality/settings_test
 import dream_quality/snippets_test
 import dream_quality/standards_document_test
@@ -102,6 +103,7 @@ pub fn main() {
     fix_texts_test.tests(),
     guide_contents_fix_test.tests(),
     echo_fix_test.tests(),
+    section_order_fix_test.tests(),
     fix_command_test.tests(),
     fix_halves_test.tests(),
     fix_report_test.tests(),

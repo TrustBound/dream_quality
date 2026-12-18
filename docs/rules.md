@@ -47,7 +47,7 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Docs.FenceLanguage`](#docsfencelanguage) | A code fence in a Markdown file that names no language | None | None |
 | [`Docs.ReadmeMissingSection`](#docsreadmemissingsection) | A section of the list `sections` with no `##` heading in `README.md` | `sections`, the names in order | None |
 | [`Docs.ReadmeExtraSection`](#docsreadmeextrasection) | A `##` heading of `README.md` that is not on the list `sections` | `sections`, the names in order | None |
-| [`Docs.ReadmeSectionOrder`](#docsreadmesectionorder) | A `##` heading of `README.md` before one that the list puts first | `sections`, the names in order | None |
+| [`Docs.ReadmeSectionOrder`](#docsreadmesectionorder) | A `##` heading of `README.md` before one that the list puts first | `sections`, the names in order | Safe |
 | [`Docs.ReleaseNoteMissingSection`](#docsreleasenotemissingsection) | A section of the list with no `##` heading in a release note in `releases/` | `sections`, the names | None |
 | [`Docs.LinkText`](#docslinktext) | A link in a Markdown file whose whole text is on the list `texts` | `texts`, such as `click here` | None |
 | [`Docs.LinkTarget`](#docslinktarget) | A relative link or image in a Markdown file to a file that the package does not have | None | None |
@@ -588,6 +588,7 @@ pub fn show_total(total: String) -> Nil {
 Lint.NoEcho, 1 error
 src/no_echo.gleam:5:3: [Lint.NoEcho] echo prints the file and the line into the program: remove it, or use io.println for real output
 
+Fixes: 1 problem with an unsafe fix: run fix --unsafe.
 1 problem.
 ```
 
@@ -1653,6 +1654,7 @@ Files.Necessary, 2 errors
 CHANGELOG.md: [Files.Necessary] CHANGELOG.md is not in the package: add it
 LICENSE: [Files.Necessary] LICENSE is not in the package: add it
 
+Fixes: 1 problem with a safe fix: run fix.
 9 problems.
 ```
 
@@ -1683,6 +1685,8 @@ The rule reports each `##` heading of `README.md` that matches no name of the li
 - **Add it:** `readme_section_order(sections)`, from `dream_quality/rules/docs`
 
 The rule looks only at the `##` headings that are on the list. It reports a heading when a heading after it comes first in the list, once for each heading. A section that is missing, or that is not on the list, is the job of the two rules before. The example of `Docs.FenceLanguage` shows the report.
+
+The rule has a safe fix. `fix` puts the listed sections in the order of the list. A section is its `##` heading and each line up to the next `##` heading at the top of the document, so its code and its `###` groups move with it. One blank line goes between two sections. A section that the list does not name stays in its place, and the listed sections take the places that listed sections had. Two sections that one name matches keep their order.
 
 ## Docs.ReleaseNoteMissingSection
 
@@ -1761,6 +1765,7 @@ pub type Cart {
 Modules.Order, 1 error
 src/order_in_file.gleam:8:1: [Modules.Order] this is a type, and it comes after a public function at line 4: move it up, to the other parts of its kind
 
+Fixes: 1 problem with a safe fix: run fix.
 1 problem.
 ```
 
@@ -1873,6 +1878,7 @@ fn is_big_entry(key: Int, value: Int) -> Bool {
 Imports.NoNeedlessQualification, 1 error
 src/no_needless_qualification.gleam:6:3: [Imports.NoNeedlessQualification] list.map clashes with no other name: add map to the import of gleam/list, and write map
 
+Fixes: 1 problem with a safe fix: run fix.
 1 problem.
 ```
 

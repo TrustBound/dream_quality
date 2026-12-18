@@ -376,7 +376,7 @@ The tool holds the fixes of a file, and says so, under `Not fixed:`, when the fi
 
 A fix can change a file that is not a Gleam module, such as a Markdown guide or `gleam.toml`. The proof of the same compiled code does not see such a file, so a safe fix of it must keep the package the same by its kind:
 
-- In Markdown, a safe fix changes only the text outside the code. Each fence, block of indented code, HTML block and comment keeps its text, in the same order. Code in a fence can be a tested snippet.
+- In Markdown, a safe fix changes only the text outside the code. Each fence, block of indented code, HTML block and comment keeps its text, byte for byte. A fix can move them, as when it moves a section with its code, but it cannot change, add or remove one. Code in a fence can be a tested snippet.
 - A safe fix of `gleam.toml` or `manifest.toml` never runs: they set how the package builds. The rule must make the fix unsafe, and `fix --unsafe` makes it.
 - The tool proves a safe fix of no other kind of file. An unsafe fix of one runs with `--unsafe`.
 
