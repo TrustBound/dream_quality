@@ -5,8 +5,8 @@
 //// the same files with Git and without it.
 
 import dream_quality/internal/files/skipped_folders.{
-  type Place, Skipped, get_place, is_skipped_folder, is_source_folder,
-  load_gleam_toml_presence, needs_root_check,
+  type Place, Skipped, is_skipped_folder, is_source_folder,
+  load_gleam_toml_presence, load_place, needs_root_check,
 }
 import gleam/list.{append, fold, length, map, sort, take}
 import gleam/option.{type Option, None, Some}
@@ -67,7 +67,7 @@ fn load_named_entry(
     Some(Directory) -> segments
     _ -> take(segments, length(segments) - 1)
   }
-  use place <- try(get_place(root:, folders:))
+  use place <- try(load_place(root:, folders:))
   Ok(#(kind, place))
 }
 

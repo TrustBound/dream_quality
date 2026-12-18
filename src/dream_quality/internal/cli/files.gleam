@@ -5,8 +5,8 @@
 //// diagnostic, and the walk goes on.
 
 import dream_quality/internal/files/skipped_folders.{
-  type Place, Read, get_place, is_skipped_folder, is_source_folder,
-  load_gleam_toml_presence, needs_root_check,
+  type Place, Read, is_skipped_folder, is_source_folder,
+  load_gleam_toml_presence, load_place, needs_root_check,
 }
 import dream_quality/result.{type Diagnostic, Diagnostic}
 import gleam/list.{append, filter, sort}
@@ -140,12 +140,14 @@ fn segments_to_path(absolute: Bool, segments: List(String)) -> String {
 
 /// A path that is there is a directory to walk or a file to lint. A link
 /// to a place that it cannot see is a diagnostic carrying the path.
+fn walk_target(target: String, in_source in_source: Bool) -> Expansion {
+  let walk = walk_directory(target, in_source:)
+  Expansion(files: walk.files, diagnostics: walk.diagnostics)
+}
+
 fn load_target_kind(target: String, in_source in_source: Bool) -> Expansion {
   case is_directory(target) {
-    Ok(True) -> {
-      let walk = walk_directory(target, in_source:)
-      Expansion(files: walk.files, diagnostics: walk.diagnostics)
-    }
+    Ok(True) -> walk_target(target, in_source:)
     Ok(False) -> get_file(target)
     Error(cause) -> Expansion([], [create_read_diagnostic(target, cause)])
   }
@@ -265,7 +267,7 @@ fn load_target_in_source(
   case is_outside_root(target, root:) {
     True -> Ok(False)
     False ->
-      get_place(
+      load_place(
         root:,
         folders: split(get_repository_relative_path(root, target), "/"),
       )

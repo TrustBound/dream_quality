@@ -554,7 +554,16 @@ fn get_runner_script(_text: String) -> String {
 /// worktree has no `worktrees` folder.
 fn delete_rooms(place: HookPlace) -> List(Removal) {
   let worktrees = place.common <> "/worktrees"
-  case read_directory(worktrees) {
+  read_directory(worktrees) |> delete_listed_rooms(worktrees:, place:)
+}
+
+/// A repository with no linked worktree has only its own room.
+fn delete_listed_rooms(
+  listed: Result(List(String), FileError),
+  worktrees worktrees: String,
+  place place: HookPlace,
+) -> List(Removal) {
+  case listed {
     Ok(names) ->
       [place.common, ..map(names, prepend_folder(worktrees <> "/", _))]
       |> flat_map(delete_room(_, place))
@@ -574,7 +583,17 @@ fn delete_room(git_folder: String, place: HookPlace) -> List(Removal) {
   let rooms = git_folder <> "/dream_quality"
   let room = rooms <> "/" <> place.room
   let shown = get_shown_path(room, place)
-  case is_directory(room) {
+  is_directory(room) |> delete_found_room(room:, rooms:, shown:, place:)
+}
+
+fn delete_found_room(
+  found: Result(Bool, FileError),
+  room room: String,
+  rooms rooms: String,
+  shown shown: String,
+  place place: HookPlace,
+) -> List(Removal) {
+  case found {
     Ok(True) -> [
       create_deleted(delete(room), shown),
       ..delete_empty_folder(rooms, shown: get_shown_path(rooms, place))

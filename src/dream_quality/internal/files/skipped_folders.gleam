@@ -55,12 +55,12 @@ pub fn load_gleam_toml_presence(folder: String) -> Result(Bool, FileError) {
   exists(filepath: folder <> "/gleam.toml", follow_links: False)
 }
 
-/// Gets the place of the folder at the end of `folders`, the names of the
-/// folders from `root` down to it. A folder whose `gleam.toml` cannot be
-/// checked counts as no package root.
+/// Loads the place of the folder at the end of `folders`, the names of
+/// the folders from `root` down to it: it looks for the `gleam.toml` of
+/// each folder whose name a package root gives a meaning.
 /// Gives the `gleam.toml` that it could not check, with the cause, when
 /// the place depends on it.
-pub fn get_place(
+pub fn load_place(
   root root: String,
   folders folders: List(String),
 ) -> Result(Place, #(String, FileError)) {

@@ -1080,9 +1080,11 @@ fn get_diagnostic_message(diagnostic: Diagnostic, root: String) -> String {
 }
 
 fn is_text_diagnostic(message: String) -> Bool {
-  starts_with(message, "node_modules/")
-  || is_docs_or_locked(message)
-  || is_named_folder(message)
+  starts_with(message, "node_modules/") || is_other_text_diagnostic(message)
+}
+
+fn is_other_text_diagnostic(message: String) -> Bool {
+  is_docs_or_locked(message) || is_named_folder(message)
 }
 
 fn is_named_folder(message: String) -> Bool {

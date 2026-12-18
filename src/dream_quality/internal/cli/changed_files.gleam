@@ -53,6 +53,15 @@ fn find_tracked(
   start: BranchStart,
 ) -> Result(List(String), String) {
   use head <- try(load_head_commit(repository))
+  find_started_files(start, head:, repository:)
+}
+
+/// A base branch with no commit yet has every tracked file as changed.
+fn find_started_files(
+  start: BranchStart,
+  head head: Option(String),
+  repository repository: Repository,
+) -> Result(List(String), String) {
   case start, head {
     StartedAt(commit:, ..), _ -> find_different(repository, commit)
     OnBaseBranch, Some(_commit) -> find_different(repository, repository.head)

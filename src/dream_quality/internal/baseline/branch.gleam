@@ -16,7 +16,7 @@ import gleam/set.{type Set, contains, from_list, to_list, union}
 import gleam/string.{
   drop_start, ends_with, join, length, replace, split, split_once, trim,
 }
-import simplifile.{Enoent, delete, get_files, read}
+import simplifile.{type FileError, Enoent, delete, get_files, read}
 
 /// The Git repository of a package, and how to reach it.
 pub type Repository {
@@ -200,16 +200,7 @@ pub fn compare_rules(
   start start: String,
 ) -> Result(RulesComparison, Failure) {
   use own <- try(load_rule_modules(root))
-  case load_rule_modules(start) {
-    Ok(started) ->
-      [["gleam.toml", "manifest.toml"], to_list(own), to_list(started)]
-      |> flatten
-      |> unique
-      |> find_changed_file(root:, start:)
-      |> map_result(create_comparison)
-    Error(GleamUnparseable(..) as cause) -> Ok(StartRulesUnreadable(cause:))
-    Error(failure) -> Error(failure)
-  }
+  compare_started_rules(load_rule_modules(start), own:, root:, start:)
 }
 
 /// Copies the package at `commit` into the new folder `folder`.
@@ -265,20 +256,8 @@ pub fn run_git_query(
   arguments: List(String),
 ) -> Result(Option(String), String) {
   let arguments = get_git_arguments(repository, arguments)
-  case run_program("git", arguments:, folder: repository.folder) {
-    #(0, output) -> Ok(Some(trim(output)))
-    #(1, _output) -> Ok(None)
-    #(exit_code, output) ->
-      Error(
-        format_failure(RunFailed(
-          program: "git",
-          arguments:,
-          folder: repository.folder,
-          exit_code:,
-          output:,
-        )),
-      )
-  }
+  run_program("git", arguments:, folder: repository.folder)
+  |> create_query_answer(arguments:, folder: repository.folder)
 }
 
 pub fn normalize_line_ends(text: String) -> String {
@@ -422,7 +401,15 @@ fn read_merge_heads(
     ])
     |> map_error(create_message(_, who <> " cannot find the merge in Git: ")),
   )
-  case read(path) {
+  read(path) |> create_merge_heads(path:)
+}
+
+/// No `MERGE_HEAD` means no merge.
+fn create_merge_heads(
+  read: Result(String, FileError),
+  path path: String,
+) -> Result(List(String), String) {
+  case read {
     Ok(text) -> Ok(split_lines(text))
     Error(Enoent) -> Ok([])
     Error(cause) -> Error(format_failure(ReadFailed(path, cause)))
@@ -468,7 +455,16 @@ fn read_compared(
   path: String,
 ) -> Result(Option(String), Failure) {
   let full = join_root(root, path)
-  case read(full) {
+  read(full) |> create_compared(path:, full:)
+}
+
+/// A file that is not there is a stated case: `None`.
+fn create_compared(
+  read: Result(String, FileError),
+  path path: String,
+  full full: String,
+) -> Result(Option(String), Failure) {
+  case read {
     Ok(text) -> Ok(Some(drop_local_paths(normalize_line_ends(text), path)))
     Error(Enoent) -> Ok(None)
     Error(cause) -> Error(ReadFailed(full, cause))
@@ -512,6 +508,15 @@ fn find_base_reference(
     "origin/" <> base_branch,
     who:,
   ))
+  choose_base_reference(local:, remote:, base_branch:, who:)
+}
+
+fn choose_base_reference(
+  local local: Bool,
+  remote remote: Bool,
+  base_branch base_branch: String,
+  who who: String,
+) -> Result(String, String) {
   case local, remote {
     True, _ -> Ok(base_branch)
     False, True -> Ok("origin/" <> base_branch)
@@ -541,7 +546,25 @@ fn load_commit_presence(
       "--quiet",
       reference <> "^{commit}",
     ])
-  case run_program("git", arguments:, folder: repository.folder) {
+  run_program("git", arguments:, folder: repository.folder)
+  |> create_commit_presence(
+    arguments:,
+    reference:,
+    folder: repository.folder,
+    who:,
+  )
+}
+
+/// The exit code 1 of `rev-parse --verify --quiet` is the stated "no such
+/// commit".
+fn create_commit_presence(
+  ran: #(Int, String),
+  arguments arguments: List(String),
+  reference reference: String,
+  folder folder: String,
+  who who: String,
+) -> Result(Bool, String) {
+  case ran {
     #(0, _output) -> Ok(True)
     #(1, _output) -> Ok(False)
     #(exit_code, output) ->
@@ -553,7 +576,7 @@ fn load_commit_presence(
         <> format_failure(RunFailed(
           program: "git",
           arguments:,
-          folder: repository.folder,
+          folder:,
           exit_code:,
           output:,
         )),
@@ -565,15 +588,23 @@ fn load_commit_presence(
 /// root of the package. A package with no `dev/` folder has none.
 fn load_rule_modules(root: String) -> Result(Set(String), Failure) {
   let dev = root <> "/dev"
-  use files <- try(case get_files(dev) {
-    Ok(files) -> Ok(files)
-    Error(Enoent) -> Ok([])
-    Error(cause) -> Error(ReadFailed(dev, cause))
-  })
+  use files <- try(get_files(dev) |> create_dev_files(dev:))
   files
   |> filter(ends_with(_, ".gleam"))
   |> map(drop_start(_, length(root) + 1))
   |> add_imported(set.new(), paths: _, root:)
+}
+
+/// No `dev/` folder means no rule modules.
+fn create_dev_files(
+  listed: Result(List(String), FileError),
+  dev dev: String,
+) -> Result(List(String), Failure) {
+  case listed {
+    Ok(files) -> Ok(files)
+    Error(Enoent) -> Ok([])
+    Error(cause) -> Error(ReadFailed(dev, cause))
+  }
 }
 
 fn add_imported(
@@ -743,5 +774,55 @@ fn read_current_branch(
         _,
         who <> " cannot read the branch from Git: ",
       ))
+  }
+}
+
+/// The rules of the start that do not parse are a named case; the start
+/// that the run cannot read stops it.
+fn compare_started_rules(
+  started: Result(Set(String), Failure),
+  own own: Set(String),
+  root root: String,
+  start start: String,
+) -> Result(RulesComparison, Failure) {
+  case started {
+    Ok(started) -> compare_rule_files(own:, started:, root:, start:)
+    Error(GleamUnparseable(..) as cause) -> Ok(StartRulesUnreadable(cause:))
+    Error(failure) -> Error(failure)
+  }
+}
+
+fn compare_rule_files(
+  own own: Set(String),
+  started started: Set(String),
+  root root: String,
+  start start: String,
+) -> Result(RulesComparison, Failure) {
+  [["gleam.toml", "manifest.toml"], to_list(own), to_list(started)]
+  |> flatten
+  |> unique
+  |> find_changed_file(root:, start:)
+  |> map_result(create_comparison)
+}
+
+/// The exit code 1 is the stated "none" of the question.
+fn create_query_answer(
+  ran: #(Int, String),
+  arguments arguments: List(String),
+  folder folder: String,
+) -> Result(Option(String), String) {
+  case ran {
+    #(0, output) -> Ok(Some(trim(output)))
+    #(1, _output) -> Ok(None)
+    #(exit_code, output) ->
+      Error(
+        format_failure(RunFailed(
+          program: "git",
+          arguments:,
+          folder:,
+          exit_code:,
+          output:,
+        )),
+      )
   }
 }

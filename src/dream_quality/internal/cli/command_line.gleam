@@ -66,7 +66,7 @@ import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/repository_files.{read_repository_files}
 import dream_quality/internal/files/rule_files
-import dream_quality/internal/files/skipped_folders.{Read, Skipped, get_place}
+import dream_quality/internal/files/skipped_folders.{Read, Skipped, load_place}
 import dream_quality/internal/files/text_walk.{
   type Walked, Walked, walk_named, walk_package,
 }
@@ -3079,18 +3079,18 @@ fn create_missing_text_diagnostic(path: String, run: PackageRun) -> Diagnostic {
   Diagnostic(
     path: path,
     place: None,
-    message: get_missing_text_message(path, run:, names: join(names, ", ")),
+    message: load_missing_text_message(path, run:, names: join(names, ", ")),
   )
 }
 
 /// A file in a folder of outputs or dependencies is there, but the tool
 /// never reads it, so the message names the folder.
-fn get_missing_text_message(
+fn load_missing_text_message(
   path: String,
   run run: PackageRun,
   names names: String,
 ) -> String {
-  case get_place(root: run.root, folders: drop_last(split(path, "/"))) {
+  case load_place(root: run.root, folders: drop_last(split(path, "/"))) {
     Error(#(unread, cause)) ->
       "the tool cannot check "
       <> unread

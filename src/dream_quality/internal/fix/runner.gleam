@@ -39,7 +39,7 @@ import gleam/result.{try}
 import gleam/set.{type Set, from_list, size, union}
 import gleam/string.{join, split, starts_with, trim}
 import simplifile.{
-  type FileError, type FileType, Directory, Enoent, File, Symlink,
+  type FileError, type FileInfo, type FileType, Directory, Enoent, File, Symlink,
   copy_directory, copy_file, create_directory_all, delete, delete_all,
   describe_error, file_info_type, is_directory, is_file, link_info, read,
   read_directory, rename, write,
@@ -775,7 +775,18 @@ fn check_path_step(
   root root: String,
 ) -> Result(Nil, FixError) {
   let full = join_root(root, step)
-  case link_info(full) {
+  link_info(full) |> check_step_info(full:, step:, path:, rule:)
+}
+
+/// A step that is not there refuses the path.
+fn check_step_info(
+  looked: Result(FileInfo, FileError),
+  full full: String,
+  step step: String,
+  path path: String,
+  rule rule: String,
+) -> Result(Nil, FixError) {
+  case looked {
     Ok(info) -> judge_path_step(file_info_type(info), step:, path:, rule:)
     Error(Enoent) -> Error(EditPathRefused(rule:, path:))
     Error(cause) -> Error(SystemFailed(ReadFailed(full, cause)))
@@ -1370,7 +1381,17 @@ fn pair_formatted(
 ) -> Result(#(String, Bool), FixError) {
   use <- guard_module(path)
   let arguments = ["format", "--check", path]
-  case run_gleam(run, arguments) {
+  run_gleam(run, arguments) |> pair_format_check(run:, arguments:, path:)
+}
+
+/// `gleam format --check` ends with 1 when a file is not formatted.
+fn pair_format_check(
+  ran: #(Int, String),
+  run run: FixRun,
+  arguments arguments: List(String),
+  path path: String,
+) -> Result(#(String, Bool), FixError) {
+  case ran {
     #(0, _) -> Ok(#(path, True))
     #(1, output) -> judge_check_output(run, arguments:, output:, path:)
     #(exit_code, output) ->
@@ -1703,7 +1724,17 @@ fn pair_changed_after_copy(
 ) -> Result(#(String, Bool), FixError) {
   let #(path, original) = file
   let full = join_root(run.root, path)
-  case read(full) {
+  read(full) |> pair_read_after_copy(path:, original:, full:)
+}
+
+/// A file that is gone changed.
+fn pair_read_after_copy(
+  read: Result(String, FileError),
+  path path: String,
+  original original: String,
+  full full: String,
+) -> Result(#(String, Bool), FixError) {
+  case read {
     Ok(text) -> Ok(#(path, text != original))
     Error(Enoent) -> Ok(#(path, True))
     Error(cause) -> Error(SystemFailed(ReadFailed(full, cause)))

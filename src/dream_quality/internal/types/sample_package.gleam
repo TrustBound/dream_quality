@@ -11,7 +11,7 @@ import dream_quality/types.{
   PackageFileUnreadable, SampleUnwritten,
 }
 import glance.{type Module}
-import gleam/dict.{keys}
+import gleam/dict.{type Dict, keys}
 import gleam/list.{
   contains, drop, filter, filter_map, find, flat_map, map, reverse, try_each,
   try_map, unique,
@@ -23,7 +23,7 @@ import simplifile.{
   Enotdir, create_directory_all, current_directory, delete, is_file, read,
   read_directory, write,
 }
-import tom.{NotFound, WrongType, get_table, parse}
+import tom.{type GetError, type Toml, NotFound, WrongType, get_table, parse}
 
 /// One file of a sample: its path and its text.
 pub type SampleText {
@@ -233,7 +233,15 @@ fn read_needed_packages(
   let path = packages <> "/" <> package <> "/gleam.toml"
   use text <- try(read(path) |> map_error(PackageFileUnreadable(path, _)))
   use toml <- try(parse(text) |> map_error(ConfigUnparseable(path, _)))
-  case get_table(toml, ["dependencies"]) {
+  get_table(toml, ["dependencies"]) |> create_needed_packages(path:)
+}
+
+/// No `[dependencies]` table means no dependencies.
+fn create_needed_packages(
+  found: Result(Dict(String, Toml), GetError),
+  path path: String,
+) -> Result(List(String), TypesError) {
+  case found {
     Ok(table) -> Ok(keys(table))
     Error(NotFound(..)) -> Ok([])
     Error(WrongType(got:, ..)) -> Error(DependenciesNotTable(path:, got:))

@@ -18,7 +18,7 @@ import gleam/list.{any, contains, count, flat_map, fold, map}
 import gleam/option.{None}
 import gleam/result.{map_error, try}
 import gleam/string.{split_once}
-import simplifile.{Enoent, read}
+import simplifile.{type FileError, Enoent, read}
 
 /// What the command carries.
 type Renamed {
@@ -120,25 +120,43 @@ fn check_names(
   rules rules: List(String),
 ) -> Result(Nil, String) {
   case renamed {
-    RenamedItem(old_path:, old_place:, new_path:, new_place:) -> {
-      use old <- try(load_item_presence(root, path: old_path, place: old_place))
-      use new <- try(load_item_presence(root, path: new_path, place: new_place))
-      check_both(old:, new:, names: #(
-        old_path <> ":" <> old_place,
-        new_path <> ":" <> new_place,
-      ))
-    }
+    RenamedItem(old_path:, old_place:, new_path:, new_place:) ->
+      check_item_names(
+        old: #(old_path, old_place),
+        new: #(new_path, new_place),
+        root:,
+      )
     RenamedRule(old:, new:) ->
       check_both(old: contains(rules, old), new: contains(rules, new), names: #(
         old,
         new,
       ))
-    RenamedFile(old:, new:) -> {
-      use old_found <- try(load_file_presence_text(old, root))
-      use new_found <- try(load_file_presence_text(new, root))
-      check_both(old: old_found, new: new_found, names: #(old, new))
-    }
+    RenamedFile(old:, new:) -> check_file_names(old:, new:, root:)
   }
+}
+
+/// Each definition is a path and a place.
+fn check_item_names(
+  old old: #(String, String),
+  new new: #(String, String),
+  root root: String,
+) -> Result(Nil, String) {
+  use old_found <- try(load_item_presence(root, path: old.0, place: old.1))
+  use new_found <- try(load_item_presence(root, path: new.0, place: new.1))
+  check_both(old: old_found, new: new_found, names: #(
+    old.0 <> ":" <> old.1,
+    new.0 <> ":" <> new.1,
+  ))
+}
+
+fn check_file_names(
+  old old: String,
+  new new: String,
+  root root: String,
+) -> Result(Nil, String) {
+  use old_found <- try(load_file_presence_text(old, root))
+  use new_found <- try(load_file_presence_text(new, root))
+  check_both(old: old_found, new: new_found, names: #(old, new))
 }
 
 fn check_both(
@@ -173,7 +191,17 @@ fn load_item_presence(
   place place: String,
 ) -> Result(Bool, String) {
   let full = join_root(root, path)
-  case read(full) {
+  read(full) |> create_item_presence(path:, place:, full:)
+}
+
+/// A file that is not there has no definition.
+fn create_item_presence(
+  read: Result(String, FileError),
+  path path: String,
+  place place: String,
+  full full: String,
+) -> Result(Bool, String) {
+  case read {
     Ok(text) -> Ok(is_item_of(get_items(path, text), place))
     Error(Enoent) -> Ok(False)
     Error(cause) -> Error(format_failure(ReadFailed(full, cause)))

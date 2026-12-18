@@ -24,12 +24,7 @@ pub fn apply_edits(
   edits: List(Edit),
 ) -> Result(String, EditFailure) {
   let sorted = sort(unique(edits), compare_edits)
-  let size = get_utf8_byte_count(text)
-  case has_overlap(sorted), any(sorted, is_outside(_, size)) {
-    True, _ -> Error(OverlappingEdits)
-    False, True -> Error(EditOutsideText)
-    False, False -> Ok(fold(reverse(sorted), text, apply_edit))
-  }
+  apply_checked_edits(text, sorted:, size: get_utf8_byte_count(text))
 }
 
 /// Two of the edits overlap in one file, so `apply_edits` would refuse
@@ -43,7 +38,11 @@ pub fn has_overlapping_edits(edits: List(Edit)) -> Bool {
 /// A span that starts before the text, ends after it, or ends before it
 /// starts.
 fn is_outside(edit: Edit, size: Int) -> Bool {
-  edit.span.start < 0 || edit.span.end < edit.span.start || edit.span.end > size
+  edit.span.start < 0 || is_end_outside(edit, size)
+}
+
+fn is_end_outside(edit: Edit, size: Int) -> Bool {
+  edit.span.end < edit.span.start || edit.span.end > size
 }
 
 fn get_path(edit: Edit) -> String {
@@ -79,4 +78,17 @@ fn apply_edit(text: String, edit: Edit) -> String {
   get_utf8_slice(text, start: 0, length: edit.span.start)
   <> edit.text
   <> get_utf8_slice(text, start: edit.span.end, length: size - edit.span.end)
+}
+
+/// Overlapping edits and an edit outside the text change nothing.
+fn apply_checked_edits(
+  text: String,
+  sorted sorted: List(Edit),
+  size size: Int,
+) -> Result(String, EditFailure) {
+  case has_overlap(sorted), any(sorted, is_outside(_, size)) {
+    True, _ -> Error(OverlappingEdits)
+    False, True -> Error(EditOutsideText)
+    False, False -> Ok(fold(reverse(sorted), text, apply_edit))
+  }
 }

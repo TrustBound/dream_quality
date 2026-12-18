@@ -12,7 +12,7 @@ import dream_quality/types.{
 import gleam/result.{map_error, try}
 import gleam/string.{replace}
 import simplifile.{type FileError, Enoent, delete, is_file, read}
-import tom.{NotFound, WrongType, get_string, parse}
+import tom.{type GetError, NotFound, WrongType, get_string, parse}
 
 /// The exit code of `env` when the `PATH` has no such program.
 const program_missing = 127
@@ -103,10 +103,7 @@ fn load_exported_types(
   name name: String,
 ) -> Result(PublicTypes, TypesError) {
   case exit_code {
-    0 -> {
-      use target <- try(read_target(root))
-      read_interface(root <> "/" <> name, target:)
-    }
+    0 -> read_exported_interface(root:, name:)
     code if code == program_missing -> Error(GleamMissing)
     code -> Error(ExportFailed(exit_code: code, output:))
   }
@@ -126,11 +123,27 @@ fn read_interface(
 
 /// The target that `gleam.toml` names. A file that names none has the
 /// target of Gleam when it names none: Erlang.
+fn read_exported_interface(
+  root root: String,
+  name name: String,
+) -> Result(PublicTypes, TypesError) {
+  use target <- try(read_target(root))
+  read_interface(root <> "/" <> name, target:)
+}
+
 fn read_target(root: String) -> Result(String, TypesError) {
   let path = root <> "/gleam.toml"
   use text <- try(read(path) |> map_error(PackageFileUnreadable(path, _)))
   use document <- try(parse(text) |> map_error(ConfigUnparseable(path, _)))
-  case get_string(document, ["target"]) {
+  get_string(document, ["target"]) |> create_target(path:)
+}
+
+/// No target means Erlang, the target that Gleam uses when none is named.
+fn create_target(
+  found: Result(String, GetError),
+  path path: String,
+) -> Result(String, TypesError) {
+  case found {
     Ok(target) -> Ok(target)
     Error(NotFound(..)) -> Ok("erlang")
     Error(WrongType(got:, ..)) -> Error(TargetNotText(path:, got:))
