@@ -1397,6 +1397,76 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the cause of both runs on the start")
         },
       ),
+      it(
+        "names the token where a module of dev at the start stops parsing",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-dev-token", [
+              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+              #("dev/rules.gleam", "pub fn 1() {}\n"),
+            ])
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/dev/rules.gleam",
+            "//// The rules.\n\npub const rules = 1\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(
+              outcome.output,
+              "/dev/rules.gleam: unexpected token \"pub\" at byte 0\n",
+            ),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with("Expected the words of the parser")
+        },
+      ),
+      it(
+        "names the end of a module of dev at the start that stops too soon",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-dev-end", [
+              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+              #("dev/rules.gleam", "pub fn main("),
+            ])
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/dev/rules.gleam",
+            "//// The rules.\n\npub const rules = 1\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(
+              outcome.output,
+              "/dev/rules.gleam: unexpected end of file\n",
+            ),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with("Expected the words of the parser")
+        },
+      ),
       it("names the cause when dev is a file and not a folder", fn() {
         // Arrange
         let root =
