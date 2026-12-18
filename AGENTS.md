@@ -2,7 +2,7 @@
 
 This file is for an agent that changes this repository. Read `CONTRIBUTING.md` first: it says how to run the tests, add a rule, write the code and write the docs. The section between the markers below is written by the run of the Dream rule set, `sh scripts/check-dream-standards.sh ../dream_standards`, where the argument is the path of a `dream_standards` checkout. It holds the rules of the package `dream_standards` and the item `Tests.FixtureProjects` of `dev/our_standards.gleam`. Do not change it by hand: change the rules, and run the script.
 
-The section says that `gleam run -m our_standards` checks the first list, because the tool always names that command. In this repository, the script is the command that checks the whole list. `gleam run -m our_standards` checks only the short list of `dev/our_standards.gleam`, four rules, and writes no document. CI runs only that short list, because CI cannot read the private `dream_standards` repository: GitHub does not check the other rules, the boxes of the checklist, or whether this section is up to date. Run the script before each push.
+The section says that `gleam run -m our_standards` checks the first list, because the tool always names that command. In this repository, the script is the command that checks the whole list. `gleam run -m our_standards` checks only the short list of `dev/our_standards.gleam`, four rules, and writes no document. On each pull request, the workflow Standards runs the script with `check`: every rule, the boxes of the checklist, and whether this section and the template are up to date. Run the script before you push, and commit what it writes.
 
 ## Fixture projects of the tests
 
@@ -176,6 +176,7 @@ Follow these rules in each change to the package `dream_quality`. `gleam run -m 
     - `dream_snippets: dream_quality, dream_standards`
     - `dream_quality: dream_standards`
     - `dream_quality_matchers: dream_standards`
+- `Functions.FewParameters`: A function has at most `max_unlabelled` parameters without a label: the others have labels, or are in a record. `max_unlabelled` is `2`.
 
 No tool checks these rules. Do each check before you commit.
 - `Functions.LookForExisting`: A new function does a job that no function of the package does yet.

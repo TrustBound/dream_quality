@@ -20,7 +20,7 @@
 # so a missing package stops the script with an "Error:" and a "Fix:" line.
 # The run uses the paths and the excludes of dev/our_standards.gleam, and
 # also excludes fixtures/, whose files do not compile on purpose. It adds
-# the item Tests.FixtureProjects of dev/our_standards.gleam, and it alone
+# the rules of get_added_rules of dev/our_standards.gleam, and it alone
 # writes the section of AGENTS.md and the checklist of the template of a
 # pull request. The
 # temporary folder is removed when the script ends, also after INT or TERM.
@@ -126,8 +126,8 @@ commit = \"$commit\"
 done
 printf '%s\n' "$git_lines" >>"$packages/packages.toml"
 
-# The run: the Dream rule set on this checkout, with the item of the
-# checklist of this repository, Tests.FixtureProjects, from a copy of
+# The run: the Dream rule set on this checkout, with the rules that this
+# repository adds, Functions.FewParameters and Tests.FixtureProjects, from a copy of
 # dev/our_standards.gleam (copied as dream_quality_own_standards, beside the
 # dev modules of dream_standards), and with its paths and excludes, and fixtures/.
 # This run alone writes the section of AGENTS.md and the checklist of the
@@ -141,12 +141,13 @@ import dream_quality/standards.{
   set_paths, set_root,
 }
 import dream_standards.{create_dream_standards}
-import dream_quality_own_standards.{fixture_projects}
+import dream_quality_own_standards.{get_added_rules}
+import gleam/list.{fold}
 
 pub fn main() -> Nil {
   create_standards()
   |> add_package(create_dream_standards())
-  |> add_rule(fixture_projects())
+  |> fold(over: get_added_rules(), from: _, with: add_rule)
   |> set_root("$quality")
   |> set_paths(["src", "test"])
   |> set_exclude([

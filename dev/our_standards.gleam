@@ -4,12 +4,13 @@
 //// the run: one fixture for the engine tests, and the rule examples of the
 //// docs, which show code that each rule reports.
 ////
-//// This is the short list that CI runs, because CI cannot read the private
-//// package dream_standards. It writes no document. The full check is the
+//// This is the short list, for the runs that have no checkout of the rule
+//// package dream_standards: `make check`, the tests, and the jobs of CI
+//// that build and test. It writes no document. The full check is the
 //// Dream rule set, with `sh scripts/check-dream-standards.sh`: that run
-//// adds the item `fixture_projects` of this module to the checklist, and
-//// writes the section of `AGENTS.md` and the checklist of the template of
-//// a pull request.
+//// adds `get_added_rules` of this module, and writes the section of
+//// `AGENTS.md` and the checklist of the template of a pull request. The
+//// workflow Standards runs it on each pull request.
 ////
 //// Run it with `gleam run -m our_standards`. Paths on the command line
 //// replace the paths here, so `gleam run -m our_standards -- src` checks
@@ -35,16 +36,27 @@ pub fn create_dream_quality_standards() -> Standards {
   |> add_rule(no_nested_case(max_depth: 1))
   |> add_rule(no_error_discard())
   |> add_rule(no_module_prefix())
-  |> add_rule(few_parameters(max_unlabelled: 2))
+  |> add_rule(create_parameters_rule())
   |> set_paths(["src", "test"])
   |> set_exclude(["test/fixtures/valid.gleam", "test/snippets/rules/**"])
+}
+
+/// The rules of this repository that the Dream rule set does not have: at
+/// most two parameters without a label, and the item of the checklist for
+/// the scratch projects of the tests. The run of the Dream rule set adds
+/// them too.
+pub fn get_added_rules() -> List(Rule) {
+  [create_parameters_rule(), fixture_projects()]
+}
+
+fn create_parameters_rule() -> Rule {
+  few_parameters(max_unlabelled: 2)
 }
 
 /// An item of the checklist: each scratch package or repository of a test
 /// comes from `test/fixtures/projects.gleam`. No check by a tool can prove
 /// it, because a test can make a folder or start a shell in many ways.
-/// The run of the Dream rule set adds it; this module does not.
-pub fn fixture_projects() -> Rule {
+fn fixture_projects() -> Rule {
   create_rule(
     name: "Tests.FixtureProjects",
     description: "A test gets each scratch project from test/fixtures/projects.gleam.",

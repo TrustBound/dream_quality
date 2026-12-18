@@ -91,12 +91,12 @@ Every code block in the README, the guides, the doc comments and the release not
 
 ## Check the standards
 
-This repository follows the Dream rule set: the rules of the package `dream_standards`, and the item of the checklist of this repository, `Tests.FixtureProjects` of `dev/our_standards.gleam`. Two runs check it.
+This repository follows the Dream rule set: the rules of the package `dream_standards`, and the two rules that this repository adds, `Functions.FewParameters` and the item of the checklist `Tests.FixtureProjects`, from `get_added_rules` of `dev/our_standards.gleam`. Two runs check it.
 
 - `sh scripts/check-dream-standards.sh ../dream_standards` runs the whole rule set on this checkout. The argument is the path of a `dream_standards` checkout, with its packages downloaded. This run alone writes the section of `AGENTS.md` and the checklist of `.github/pull_request_template.md`, so both hold every rule and every item. Add `fix` to repair the problems that have a safe fix.
-- `gleam run -m our_standards` runs only the short list of `dev/our_standards.gleam`: four rules of the tool. It writes no document.
+- `gleam run -m our_standards` runs only the short list of `dev/our_standards.gleam`: four rules of the tool. It writes no document. It is for the runs that have no checkout of `dream_standards`: `make check`, the tests, and the build and test jobs of CI.
 
-CI runs only the short list, because the `dream_standards` repository is private and CI cannot read it. GitHub does not check the other rules of the Dream rule set, the boxes of the checklist, or whether `AGENTS.md` and the template are up to date. Run the script before each push, and commit the documents that it writes.
+On each pull request, the workflow Standards checks out `dream_standards` and runs the script with `check`: every rule of the Dream rule set, the boxes of the checklist, and whether `AGENTS.md` and the template are up to date. Run the script before you push, so that the pull request has no surprise, and commit the documents that it writes.
 
 ## Before a commit
 
