@@ -34,6 +34,7 @@ import dream_quality/reporter_test
 import dream_quality/reporters_test
 import dream_quality/result_test
 import dream_quality/root_test
+import dream_quality/round_trip_test
 import dream_quality/rule_api_test
 import dream_quality/rule_examples_test
 import dream_quality/rule_fixes_test
@@ -77,6 +78,7 @@ pub fn main() {
     check_test.tests(),
     hook_command_test.tests(),
     report_test.tests(),
+    round_trip_test.tests(),
     github_test.tests(),
     numbers_test.tests(),
     hooks_test.tests(),

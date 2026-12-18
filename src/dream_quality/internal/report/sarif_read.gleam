@@ -26,19 +26,19 @@ import dream_quality/result.{
   set_recorded_problems, set_rule_changes, set_rules_not_run, set_stale_lines,
   set_start_numbers, set_strict, set_timed, set_warn_fails,
 }
-import dream_quality/severity.{type Severity, Off, Warn}
+import dream_quality/severity.{type Severity, Warn}
 import glance.{Span}
-import gleam/bit_array.{from_string, to_string as bits_to_string}
 import gleam/dynamic/decode.{
   type Decoder, at, bool, field, int, list, optional_field, string, subfield,
   success,
 }
-import gleam/int.{base_parse}
+import gleam/int
 import gleam/json.{type DecodeError, parse}
 import gleam/list.{contains, filter_map, fold}
 import gleam/option.{type Option, None, Some, to_result}
 import gleam/result.{map as map_ok, map_error, try} as _
 import gleam/string.{drop_start, length, replace, split, starts_with}
+import gleam/uri.{percent_decode}
 
 /// The parts of the log that are not in the result of the run: the name
 /// of the tool and the version of its bags, checked before the rest.
@@ -284,8 +284,7 @@ fn get_input(input: String) -> dream_quality.Input {
 /// runs no rule.
 fn check_decoder(input: String) -> Decoder(Check) {
   case input {
-    "text_files" ->
-      decode.map(at(["textPaths"], list(string)), create_text_check)
+    "text_files" -> text_check_decoder()
     "messages" ->
       decode.map(
         at(["messageKinds"], list(kind_decoder())),
@@ -298,6 +297,13 @@ fn check_decoder(input: String) -> Decoder(Check) {
 
 fn create_text_check(paths: List(String)) -> Check {
   OnTexts(paths:, find: find_no_texts)
+}
+
+/// The writer leaves out `textPaths` when the rule reads every text file,
+/// so a missing list is the empty list.
+fn text_check_decoder() -> Decoder(Check) {
+  use paths <- optional_field("textPaths", [], list(string))
+  success(create_text_check(paths))
 }
 
 fn create_message_check(kinds: List(MessageKind)) -> Check {
@@ -542,7 +548,6 @@ fn severity_decoder() -> Decoder(Severity) {
   case name {
     "error" -> success(severity.Error)
     "warn" -> success(Warn)
-    "off" -> success(Off)
     _ -> decode.failure(severity.Error, "a severity")
   }
 }
@@ -625,7 +630,7 @@ fn uri_to_path(uri: String, folder folder: String) -> Result(String, Nil) {
   case uri {
     "file:" <> _ -> Error(Nil)
     _ ->
-      decode_percent(from_string(uri), <<>>)
+      percent_decode(uri)
       |> try(keep_inside)
       |> map_ok(remove_prefix(_, folder))
   }
@@ -650,30 +655,6 @@ fn remove_prefix(path: String, folder: String) -> String {
     True -> drop_start(path, length(folder))
     False -> path
   }
-}
-
-fn decode_percent(bytes: BitArray, decoded: BitArray) -> Result(String, Nil) {
-  case bytes {
-    <<>> -> bits_to_string(decoded)
-    <<"%":utf8, high, low, rest:bytes>> ->
-      decode_escaped(<<high, low>>, rest:, decoded:)
-    <<byte, rest:bytes>> -> decode_percent(rest, <<decoded:bits, byte>>)
-    _ -> Error(Nil)
-  }
-}
-
-fn decode_escaped(
-  digits: BitArray,
-  rest rest: BitArray,
-  decoded decoded: BitArray,
-) -> Result(String, Nil) {
-  use byte <- try(parse_hex(digits))
-  decode_percent(rest, <<decoded:bits, byte>>)
-}
-
-fn parse_hex(digits: BitArray) -> Result(Int, Nil) {
-  use text <- try(bits_to_string(digits))
-  base_parse(text, 16)
 }
 
 fn start_decoder() -> Decoder(StartNumbers) {
