@@ -5,13 +5,28 @@ import dream_quality/rules/docs.{guide_contents}
 import dream_quality/sample.{
   type SampleError, create_sample, get_fixed_source, get_fixes, run_rule,
 }
+import dream_snippets/check.{heading_slug}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import gleam/list.{length}
-import gleam/result.{map, try}
+import gleam/bool.{guard}
+import gleam/int.{to_string}
+import gleam/list.{count, filter_map, length, map, map_fold}
+import gleam/result.{map as map_ok, try}
+import gleam/string.{drop_end, join, split, split_once, starts_with}
 
 const path = "docs/guides/shop.md"
+
+/// Headings whose anchors are easy to get wrong: letters outside ASCII,
+/// punctuation, emoji, code spans, emphasis, tags, links, a `<` at the
+/// end, a link with no `)`, many spaces and headings that come again.
+const hard_headings = [
+  "Café crème", "Straße & Ärger", "What's new? (v2.0)!", "🚀 Launch 🎉 now",
+  "The `set_paths(_)` call", "`a_b` and _emphasis_ and __init__",
+  "<em>Tags</em> & a < b", "[Docs](https://example.com/a) page", "日本語の見出し",
+  "Ünïcödé — dash – en", "Many   spaces  here", "x__y_z", "Usage", "Usage",
+  "usage", "Ñ-ñ 123_456", "Less than <", "[Broken](link with no end",
+]
 
 pub fn tests() -> TestSuite {
   describe("the fix of Docs.GuideContents", [
@@ -30,6 +45,19 @@ pub fn tests() -> TestSuite {
         "# Shop\n\nA guide.\n\n## Contents\n\n- [Install](#install)\n- [Use it](#use-it)\n\n## Install\n\nText.\n\n## Use it\n\nText.\n",
       ))
       |> or_fail_with("Expected a list of the two sections")
+    }),
+    it("gives the anchor of dream_snippets for each hard heading", fn() {
+      // Arrange
+      let guide = "# Shop\n\n" <> join(map(hard_headings, format_section), "")
+
+      // Act
+      let anchors = map_ok(fix(guide), get_anchors)
+
+      // Assert
+      anchors
+      |> should
+      |> be_equal(Ok(number_slugs(map(hard_headings, heading_slug))))
+      |> or_fail_with("Expected the anchors that dream_snippets gives")
     }),
     it("numbers the anchors of two sections with the same text", fn() {
       // Arrange
@@ -207,6 +235,42 @@ fn fix(guide: String) -> Result(String, SampleError) {
 
 fn count_fixes(guide: String) -> Result(Int, SampleError) {
   run_rule(create_sample(path:, source: guide), guide_contents([path]))
-  |> map(get_fixes)
-  |> map(length)
+  |> map_ok(get_fixes)
+  |> map_ok(length)
+}
+
+fn format_section(heading: String) -> String {
+  "## " <> heading <> "\n\nText.\n\n"
+}
+
+/// The anchors of the list of contents, in their order.
+fn get_anchors(fixed: String) -> List(String) {
+  fixed
+  |> split("\n")
+  |> filter_map(get_anchor)
+}
+
+fn get_anchor(line: String) -> Result(String, Nil) {
+  use <- guard(!starts_with(line, "- ["), Error(Nil))
+  use #(_, anchor) <- try(split_once(line, "](#"))
+  Ok(drop_end(anchor, 1))
+}
+
+/// The slugs, with `-1`, `-2` on a slug that came before, as GitHub gives
+/// them.
+fn number_slugs(slugs: List(String)) -> List(String) {
+  let #(_, numbered) = map_fold(slugs, [], number_slug)
+  numbered
+}
+
+fn number_slug(seen: List(String), slug: String) -> #(List(String), String) {
+  let numbered = case count(seen, is_same(_, slug)) {
+    0 -> slug
+    earlier -> slug <> "-" <> to_string(earlier)
+  }
+  #([slug, ..seen], numbered)
+}
+
+fn is_same(earlier: String, slug: String) -> Bool {
+  earlier == slug
 }
