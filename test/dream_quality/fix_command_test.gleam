@@ -2578,11 +2578,11 @@ pub fn tests() -> TestSuite {
         // Assert
         mask_copy_folder(outcome.output)
         |> should
-        |> be_equal(
+        |> be_equal(mask_copy_folder(
           "fix wrote nothing: could not read "
           <> full
           <> "/src/shop.gleam: Permission denied",
-        )
+        ))
         |> or_fail_with("Expected the cause, not a file that did not change")
       },
     ),
