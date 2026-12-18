@@ -5,7 +5,9 @@
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/commands.{NoNestedCase, RootedStandards, run_in_vm}
+import fixtures/commands.{
+  NoNestedCase, RootedStandards, ScopedStandards, run_in_vm,
+}
 import fixtures/packages.{get_current_directory}
 import fixtures/root_packages.{
   create_root_package, create_rooted_standards, get_nested_line,
@@ -79,6 +81,38 @@ pub fn tests() -> TestSuite {
       ))
       |> or_fail_with("Expected the gleam.toml that it cannot look for")
     }),
+    it(
+      "names the folder above a path of the rule file that it cannot look in",
+      fn() {
+        // Arrange
+        let root = create_root_package("root-locked-paths")
+        let locked = root <> "/locked"
+        let assert Ok(Nil) = simplifile.create_directory_all(locked <> "/src")
+        let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o000)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: [],
+            standards: ScopedStandards(
+              rules: [NoNestedCase(max_depth: 1)],
+              root:,
+              paths: ["locked/src"],
+              exclude: [],
+            ),
+          )
+        let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
+
+        // Assert
+        #(outcome.exit_code, outcome.output)
+        |> should
+        |> be_equal(#(
+          2,
+          root <> "/locked/gleam.toml: could not read: Permission denied",
+        ))
+        |> or_fail_with("Expected the gleam.toml that it cannot look for")
+      },
+    ),
     it("names a path that links to a place that it cannot see", fn() {
       // Arrange
       let root = create_root_package("root-locked-link")
