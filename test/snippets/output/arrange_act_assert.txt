@@ -1,0 +1,4 @@
+Tests.ArrangeActAssert, 1 error
+test/arrange_act_assert_test.gleam:7:25: [Tests.ArrangeActAssert] this test has no lines `// Act` and `// Assert`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order; the test has fewer statements than lines, so give the result of the call a name with `let`, then assert on that name
+
+1 problem.

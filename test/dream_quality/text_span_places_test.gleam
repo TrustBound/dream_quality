@@ -20,7 +20,7 @@ import gleam/option.{None, Some}
 pub fn tests() -> TestSuite {
   describe("the bytes of a text that are no place in it", [
     it("refuses a span that starts inside a character", fn() {
-      // Arrange, Act
+      // Act
       let causes = run_span("é€", start: 1, end: 2)
 
       // Assert
@@ -30,7 +30,7 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected the start inside é to be refused")
     }),
     it("refuses a span that ends inside a character", fn() {
-      // Arrange, Act
+      // Act
       let causes = run_span("a€b", start: 0, end: 2)
 
       // Assert
@@ -40,7 +40,7 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected the end inside € to be refused")
     }),
     it("refuses a span that ends inside a character of four bytes", fn() {
-      // Arrange, Act
+      // Act
       let causes = run_span("🛒", start: 0, end: 3)
 
       // Assert
@@ -50,7 +50,7 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected the end inside the emoji to be refused")
     }),
     it("refuses a span past the end", fn() {
-      // Arrange, Act
+      // Act
       let causes = run_span("ab", start: 1, end: 3)
 
       // Assert
@@ -60,7 +60,7 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected the span past the end to be refused")
     }),
     it("refuses an end before the start", fn() {
-      // Arrange, Act
+      // Act
       let causes = run_span("abc", start: 2, end: 1)
 
       // Assert
@@ -70,7 +70,7 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected the end before the start to be refused")
     }),
     it("refuses a span in an empty text", fn() {
-      // Arrange, Act
+      // Act
       let causes = run_span("", start: 0, end: 1)
 
       // Assert
@@ -80,7 +80,7 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected the span in an empty text to be refused")
     }),
     it("accepts an empty span at the end of an empty text", fn() {
-      // Arrange, Act
+      // Act
       let causes = run_span("", start: 0, end: 0)
 
       // Assert
@@ -92,7 +92,7 @@ pub fn tests() -> TestSuite {
     it(
       "accepts a span from one character to the next after letters outside ASCII",
       fn() {
-        // Arrange, Act
+        // Act
         let causes = run_span("é€🛒x", start: 2, end: 9)
 
         // Assert

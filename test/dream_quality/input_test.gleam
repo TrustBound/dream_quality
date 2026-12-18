@@ -808,7 +808,6 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected one file seen and the other file unread")
       }),
       it("explains a rule of the run", fn() {
-        // Arrange
         // Act
         let result =
           ["explain", "Team.TestedModule"]

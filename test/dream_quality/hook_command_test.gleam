@@ -152,30 +152,28 @@ pub fn tests() -> TestSuite {
         )
       }),
       it("writes the four hooks and names the module", fn() {
-        {
-          // Arrange
-          let root =
-            create_package_with("hk-install", [
-              #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
-              #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
-            ])
-          start_repository(root)
+        // Arrange
+        let root =
+          create_package_with("hk-install", [
+            #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+            #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+          ])
+        start_repository(root)
 
-          // Act
-          let outcome =
-            run_in_vm(
-              arguments: get_command_arguments("hook_install"),
-              standards: BaselineStandards(root:),
-            )
-
-          // Assert
-          outcome.output
-          |> should
-          |> be_equal(read_output("hook_install"))
-          |> or_fail_with(
-            "Expected the text of test/snippets/output/hook_install.txt",
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: get_command_arguments("hook_install"),
+            standards: BaselineStandards(root:),
           )
-        }
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(read_output("hook_install"))
+        |> or_fail_with(
+          "Expected the text of test/snippets/output/hook_install.txt",
+        )
       }),
       it("writes the script of the pre-commit hook with the module", fn() {
         // Arrange
@@ -264,31 +262,29 @@ echo mine
         )
       }),
       it("shows the line to add to a hook that is there already", fn() {
-        {
-          // Arrange
-          let root =
-            create_package_with("hk-other-line", [
-              #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
-              #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
-            ])
-          start_repository(root)
-          save_nested(root <> "/.git/hooks/pre-push", "#!/bin/sh\necho mine\n")
+        // Arrange
+        let root =
+          create_package_with("hk-other-line", [
+            #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+            #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+          ])
+        start_repository(root)
+        save_nested(root <> "/.git/hooks/pre-push", "#!/bin/sh\necho mine\n")
 
-          // Act
-          let outcome =
-            run_in_vm(
-              arguments: get_command_arguments("hook_install"),
-              standards: BaselineStandards(root:),
-            )
-
-          // Assert
-          outcome.output
-          |> should
-          |> be_equal(read_output("hook_install_kept"))
-          |> or_fail_with(
-            "Expected the text of test/snippets/output/hook_install_kept.txt",
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: get_command_arguments("hook_install"),
+            standards: BaselineStandards(root:),
           )
-        }
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(read_output("hook_install_kept"))
+        |> or_fail_with(
+          "Expected the text of test/snippets/output/hook_install_kept.txt",
+        )
       }),
       it("says that a hook runs the script already on a second install", fn() {
         // Arrange
@@ -327,31 +323,29 @@ The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.",
         )
       }),
       it("writes nothing in the folder of core.hooksPath", fn() {
-        {
-          // Arrange
-          let root =
-            create_package_with("hk-shared", [
-              #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
-              #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
-            ])
-          start_repository(root)
-          run_git(root, ["config", "core.hooksPath", "shared"])
+        // Arrange
+        let root =
+          create_package_with("hk-shared", [
+            #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+            #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+          ])
+        start_repository(root)
+        run_git(root, ["config", "core.hooksPath", "shared"])
 
-          // Act
-          let outcome =
-            run_in_vm(
-              arguments: get_command_arguments("hook_install"),
-              standards: BaselineStandards(root:),
-            )
-
-          // Assert
-          outcome.output
-          |> should
-          |> be_equal(read_output("hook_install_shared"))
-          |> or_fail_with(
-            "Expected the text of test/snippets/output/hook_install_shared.txt",
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: get_command_arguments("hook_install"),
+            standards: BaselineStandards(root:),
           )
-        }
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(read_output("hook_install_shared"))
+        |> or_fail_with(
+          "Expected the text of test/snippets/output/hook_install_shared.txt",
+        )
       }),
       it("takes a module in a folder", fn() {
         // Arrange
@@ -719,35 +713,33 @@ The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.",
         },
       ),
       it("deletes the hooks that hook install wrote", fn() {
-        {
-          // Arrange
-          let root =
-            create_package_with("hk-remove", [
-              #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
-              #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
-            ])
-          start_repository(root)
-          let _ =
-            run_in_vm(
-              arguments: ["hook", "install"],
-              standards: BaselineStandards(root:),
-            )
-
-          // Act
-          let outcome =
-            run_in_vm(
-              arguments: get_command_arguments("hook_remove"),
-              standards: BaselineStandards(root:),
-            )
-
-          // Assert
-          outcome.output
-          |> should
-          |> be_equal(read_output("hook_remove"))
-          |> or_fail_with(
-            "Expected the text of test/snippets/output/hook_remove.txt",
+        // Arrange
+        let root =
+          create_package_with("hk-remove", [
+            #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+            #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+          ])
+        start_repository(root)
+        let _ =
+          run_in_vm(
+            arguments: ["hook", "install"],
+            standards: BaselineStandards(root:),
           )
-        }
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: get_command_arguments("hook_remove"),
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(read_output("hook_remove"))
+        |> or_fail_with(
+          "Expected the text of test/snippets/output/hook_remove.txt",
+        )
       }),
       it("deletes the folder of the scripts", fn() {
         // Arrange

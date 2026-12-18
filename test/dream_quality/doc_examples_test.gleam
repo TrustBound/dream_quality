@@ -427,7 +427,7 @@ pub fn tests() -> TestSuite {
     ]),
     group("checking rules and standards", [
       it("reports two rules with one name", fn() {
-        // Arrange and act
+        // Act
         let result = check_twin_rules()
 
         // Assert
@@ -438,7 +438,7 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the duplicate name")
       }),
       it("reports a set_rule with no rule to replace", fn() {
-        // Arrange and act
+        // Act
         let result = check_missing_rule()
 
         // Assert
@@ -487,7 +487,7 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected max_depth 2 and max_unlabelled 2")
       }),
       it("gives the shared error message for a missing file", fn() {
-        // Arrange and act
+        // Act
         let result = describe_missing_file()
 
         // Assert

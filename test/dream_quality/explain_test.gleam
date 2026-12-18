@@ -184,7 +184,6 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected the rule outside the run to be unknown")
     }),
     it("refuses a rule that does not exist", fn() {
-      // Arrange
       // Act
       let result =
         ["explain", "Lint.Nope"]
@@ -200,7 +199,6 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected the unknown rule as a diagnostic")
     }),
     it("exits 2 for a rule that does not exist", fn() {
-      // Arrange
       // Act
       let result =
         ["explain", "Lint.Nope"]
