@@ -19,7 +19,7 @@ import gleam/list.{
   any, count, drop, filter, filter_map, find, first, flatten, map, map_fold,
   partition,
 }
-import gleam/result.{try}
+import gleam/result.{try, unwrap}
 import gleam/string.{contains, join, lowercase, replace, split, trim}
 
 /// A heading of the guide with the anchor that GitHub gives it.
@@ -251,8 +251,5 @@ fn add_line_start(start: Int, line: String) -> #(Int, Int) {
 }
 
 fn get_line_start(starts: List(Int), line: Int) -> Int {
-  case first(drop(starts, line - 1)) {
-    Ok(start) -> start
-    Error(Nil) -> 0
-  }
+  first(drop(starts, line - 1)) |> unwrap(0)
 }
