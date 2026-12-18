@@ -9,9 +9,10 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_all, before_all, describe, group, it}
 import fixtures/hook_repositories.{
   create_hook_template, create_hooked_repository, delete_hook_repositories,
-  run_steps,
+  run_steps, with_build_time,
 }
 import fixtures/init_folders.{read_output}
+import gleam/list.{map}
 
 pub fn tests() -> TestSuite {
   describe("the Git hooks", [
@@ -1168,485 +1169,508 @@ git commit -qam 'fix: the page' > /dev/null 2>&1",
         |> contain_string("CI will fail for WIP-page.")
         |> or_fail_with("Expected: CI will fail for WIP-page.")
       }),
-      it("builds again and tells when a push has a broken private build", fn() {
-        // Arrange
-        let root = create_hooked_repository("p47")
-        let _arranged =
-          run_steps(
-            root,
-            "git init -q --bare ../test-hook-p47-remote
+      with_build_time(
+        it(
+          "builds again and tells when a push has a broken private build",
+          fn() {
+            // Arrange
+            let root = create_hooked_repository("p47")
+            let _arranged =
+              run_steps(
+                root,
+                "git init -q --bare ../test-hook-p47-remote
 git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 printf broken > $room/tree/build/dev/erlang/gleam_stdlib/ebin/gleam@list.beam
 bad extra >> src/shop/page.gleam
 git commit -qam bad --no-verify",
-          )
+              )
 
-        // Act
-        let #(_exit_code, output) =
-          run_steps(root, "git push -q ../test-hook-p47-remote feature 2>&1")
+            // Act
+            let #(_exit_code, output) =
+              run_steps(
+                root,
+                "git push -q ../test-hook-p47-remote feature 2>&1",
+              )
 
-        // Assert
-        output
-        |> should
-        |> contain_string("CI will fail for feature")
-        |> or_fail_with("Expected: CI will fail for feature")
-      }),
+            // Assert
+            output
+            |> should
+            |> contain_string("CI will fail for feature")
+            |> or_fail_with("Expected: CI will fail for feature")
+          },
+        ),
+      ),
     ]),
-    group("a private folder", [
-      it("checks a commit with an empty private folder", fn() {
-        // Arrange
-        let root = create_hooked_repository("t29e")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+    group(
+      "a private folder",
+      map(
+        [
+          it("checks a commit with an empty private folder", fn() {
+            // Arrange
+            let root = create_hooked_repository("t29e")
+            let _arranged =
+              run_steps(
+                root,
+                "git checkout -qb feature
 rm -rf $room",
-          )
+              )
 
-        // Act
-        let #(_exit_code, output) = run_steps(root, "try_both")
+            // Act
+            let #(_exit_code, output) = run_steps(root, "try_both")
 
-        // Assert
-        output
-        |> should
-        |> contain_string("bad 1 good 0")
-        |> or_fail_with("Expected: bad 1 good 0")
-      }),
-      it("builds the private folder again when it is empty", fn() {
-        // Arrange
-        let root = create_hooked_repository("t29f")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+            // Assert
+            output
+            |> should
+            |> contain_string("bad 1 good 0")
+            |> or_fail_with("Expected: bad 1 good 0")
+          }),
+          it("builds the private folder again when it is empty", fn() {
+            // Arrange
+            let root = create_hooked_repository("t29f")
+            let _arranged =
+              run_steps(
+                root,
+                "git checkout -qb feature
 rm -rf $room
 good w >> src/shop/page.gleam
 git commit -qam w > /dev/null 2>&1",
-          )
+              )
 
-        // Act
-        let #(_exit_code, output) =
-          run_steps(root, "grep -c 'Downloaded' $room/build.txt")
+            // Act
+            let #(_exit_code, output) =
+              run_steps(root, "grep -c 'Downloaded' $room/build.txt")
 
-        // Assert
-        output
-        |> should
-        |> contain_string("1")
-        |> or_fail_with("Expected: 1")
-      }),
-      it("checks a commit after a warm build", fn() {
-        // Arrange
-        let root = create_hooked_repository("t29")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+            // Assert
+            output
+            |> should
+            |> contain_string("1")
+            |> or_fail_with("Expected: 1")
+          }),
+          it("checks a commit after a warm build", fn() {
+            // Arrange
+            let root = create_hooked_repository("t29")
+            let _arranged =
+              run_steps(
+                root,
+                "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1",
-          )
+              )
 
-        // Act
-        let #(_exit_code, output) = run_steps(root, "try_both")
+            // Act
+            let #(_exit_code, output) = run_steps(root, "try_both")
 
-        // Assert
-        output
-        |> should
-        |> contain_string("bad 1 good 0")
-        |> or_fail_with("Expected: bad 1 good 0")
-      }),
-      it("checks a commit after the repository moved", fn() {
-        // Arrange
-        let root = create_hooked_repository("t30")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+            // Assert
+            output
+            |> should
+            |> contain_string("bad 1 good 0")
+            |> or_fail_with("Expected: bad 1 good 0")
+          }),
+          it("checks a commit after the repository moved", fn() {
+            // Arrange
+            let root = create_hooked_repository("t30")
+            let _arranged =
+              run_steps(
+                root,
+                "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 cd ..
 mv test-hook-t30 test-hook-t30-away
 mkdir test-hook-t30
 mv test-hook-t30-away test-hook-t30/moved",
-          )
+              )
 
-        // Act
-        let #(_exit_code, output) =
-          run_steps(
-            root,
-            "cd moved
+            // Act
+            let #(_exit_code, output) =
+              run_steps(
+                root,
+                "cd moved
 try_both",
-          )
+              )
 
-        // Assert
-        output
-        |> should
-        |> contain_string("bad 1 good 0")
-        |> or_fail_with("Expected: bad 1 good 0")
-      }),
-      it("checks a commit in a copy of the repository", fn() {
-        // Arrange
-        let root = create_hooked_repository("t31")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+            // Assert
+            output
+            |> should
+            |> contain_string("bad 1 good 0")
+            |> or_fail_with("Expected: bad 1 good 0")
+          }),
+          it("checks a commit in a copy of the repository", fn() {
+            // Arrange
+            let root = create_hooked_repository("t31")
+            let _arranged =
+              run_steps(
+                root,
+                "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 rm -rf ../test-hook-t31-copy
 cp -R . ../test-hook-t31-copy",
-          )
+              )
 
-        // Act
-        let #(_exit_code, output) =
-          run_steps(
-            root,
-            "cd ../test-hook-t31-copy
+            // Act
+            let #(_exit_code, output) =
+              run_steps(
+                root,
+                "cd ../test-hook-t31-copy
 try_both",
-          )
+              )
 
-        // Assert
-        output
-        |> should
-        |> contain_string("bad 1 good 0")
-        |> or_fail_with("Expected: bad 1 good 0")
-      }),
-      it("checks a commit in a copy with other code than the first", fn() {
-        // Arrange
-        let root = create_hooked_repository("t32")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+            // Assert
+            output
+            |> should
+            |> contain_string("bad 1 good 0")
+            |> or_fail_with("Expected: bad 1 good 0")
+          }),
+          it("checks a commit in a copy with other code than the first", fn() {
+            // Arrange
+            let root = create_hooked_repository("t32")
+            let _arranged =
+              run_steps(
+                root,
+                "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 rm -rf ../test-hook-t32-copy
 cp -R . ../test-hook-t32-copy
 good only_in_first >> src/shop/cart.gleam
 git commit -qam first2 > /dev/null 2>&1",
-          )
+              )
 
-        // Act
-        let #(_exit_code, output) =
-          run_steps(
-            root,
-            "cd ../test-hook-t32-copy
+            // Act
+            let #(_exit_code, output) =
+              run_steps(
+                root,
+                "cd ../test-hook-t32-copy
 try_both",
-          )
+              )
 
-        // Assert
-        output
-        |> should
-        |> contain_string("bad 1 good 0")
-        |> or_fail_with("Expected: bad 1 good 0")
-      }),
-      it("checks a commit when a compiled file of a dependency is broken", fn() {
-        // Arrange
-        let root = create_hooked_repository("t33")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+            // Assert
+            output
+            |> should
+            |> contain_string("bad 1 good 0")
+            |> or_fail_with("Expected: bad 1 good 0")
+          }),
+          it(
+            "checks a commit when a compiled file of a dependency is broken",
+            fn() {
+              // Arrange
+              let root = create_hooked_repository("t33")
+              let _arranged =
+                run_steps(
+                  root,
+                  "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 printf broken > $room/tree/build/dev/erlang/gleam_stdlib/ebin/gleam@list.beam",
-          )
+                )
 
-        // Act
-        let #(_exit_code, output) = run_steps(root, "try_both")
+              // Act
+              let #(_exit_code, output) = run_steps(root, "try_both")
 
-        // Assert
-        output
-        |> should
-        |> contain_string("bad 1 good 0")
-        |> or_fail_with("Expected: bad 1 good 0")
-      }),
-      it("checks a commit when a compiled file of the package is broken", fn() {
-        // Arrange
-        let root = create_hooked_repository("t34")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+              // Assert
+              output
+              |> should
+              |> contain_string("bad 1 good 0")
+              |> or_fail_with("Expected: bad 1 good 0")
+            },
+          ),
+          it(
+            "checks a commit when a compiled file of the package is broken",
+            fn() {
+              // Arrange
+              let root = create_hooked_repository("t34")
+              let _arranged =
+                run_steps(
+                  root,
+                  "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 printf broken > $room/tree/build/dev/erlang/shop/ebin/shop@cart.beam",
-          )
+                )
 
-        // Act
-        let #(_exit_code, output) = run_steps(root, "try_both")
+              // Act
+              let #(_exit_code, output) = run_steps(root, "try_both")
 
-        // Assert
-        output
-        |> should
-        |> contain_string("bad 1 good 0")
-        |> or_fail_with("Expected: bad 1 good 0")
-      }),
-      it("checks a commit when a cache file of a dependency is broken", fn() {
-        // Arrange
-        let root = create_hooked_repository("t35")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+              // Assert
+              output
+              |> should
+              |> contain_string("bad 1 good 0")
+              |> or_fail_with("Expected: bad 1 good 0")
+            },
+          ),
+          it(
+            "checks a commit when a cache file of a dependency is broken",
+            fn() {
+              // Arrange
+              let root = create_hooked_repository("t35")
+              let _arranged =
+                run_steps(
+                  root,
+                  "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 for file in $room/tree/build/dev/erlang/gleam_stdlib/_gleam_artefacts/gleam@list.cache*; do printf broken > \"$file\"; done",
-          )
+                )
 
-        // Act
-        let #(_exit_code, output) = run_steps(root, "try_both")
+              // Act
+              let #(_exit_code, output) = run_steps(root, "try_both")
 
-        // Assert
-        output
-        |> should
-        |> contain_string("bad 1 good 0")
-        |> or_fail_with("Expected: bad 1 good 0")
-      }),
-      it("checks a commit when a cache file of the package is broken", fn() {
-        // Arrange
-        let root = create_hooked_repository("t36")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+              // Assert
+              output
+              |> should
+              |> contain_string("bad 1 good 0")
+              |> or_fail_with("Expected: bad 1 good 0")
+            },
+          ),
+          it("checks a commit when a cache file of the package is broken", fn() {
+            // Arrange
+            let root = create_hooked_repository("t36")
+            let _arranged =
+              run_steps(
+                root,
+                "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 for file in $room/tree/build/dev/erlang/shop/_gleam_artefacts/shop@cart.cache*; do printf broken > \"$file\"; done",
-          )
+              )
 
-        // Act
-        let #(_exit_code, output) = run_steps(root, "try_both")
+            // Act
+            let #(_exit_code, output) = run_steps(root, "try_both")
 
-        // Assert
-        output
-        |> should
-        |> contain_string("bad 1 good 0")
-        |> or_fail_with("Expected: bad 1 good 0")
-      }),
-      it("checks a commit when a package is half downloaded", fn() {
-        // Arrange
-        let root = create_hooked_repository("t37")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+            // Assert
+            output
+            |> should
+            |> contain_string("bad 1 good 0")
+            |> or_fail_with("Expected: bad 1 good 0")
+          }),
+          it("checks a commit when a package is half downloaded", fn() {
+            // Arrange
+            let root = create_hooked_repository("t37")
+            let _arranged =
+              run_steps(
+                root,
+                "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 rm -rf $room/tree/build/packages/gleam_stdlib/src/gleam",
-          )
+              )
 
-        // Act
-        let #(_exit_code, output) = run_steps(root, "try_both")
+            // Act
+            let #(_exit_code, output) = run_steps(root, "try_both")
 
-        // Assert
-        output
-        |> should
-        |> contain_string("bad 1 good 0")
-        |> or_fail_with("Expected: bad 1 good 0")
-      }),
-      it("checks a commit when a folder of the build is missing", fn() {
-        // Arrange
-        let root = create_hooked_repository("t38")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+            // Assert
+            output
+            |> should
+            |> contain_string("bad 1 good 0")
+            |> or_fail_with("Expected: bad 1 good 0")
+          }),
+          it("checks a commit when a folder of the build is missing", fn() {
+            // Arrange
+            let root = create_hooked_repository("t38")
+            let _arranged =
+              run_steps(
+                root,
+                "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 rm -rf $room/tree/build/dev/erlang/glance/ebin",
-          )
+              )
 
-        // Act
-        let #(_exit_code, output) = run_steps(root, "try_both")
+            // Act
+            let #(_exit_code, output) = run_steps(root, "try_both")
 
-        // Assert
-        output
-        |> should
-        |> contain_string("bad 1 good 0")
-        |> or_fail_with("Expected: bad 1 good 0")
-      }),
-      it(
-        "checks a commit when the build is from another version of Gleam",
-        fn() {
-          // Arrange
-          let root = create_hooked_repository("t39")
-          let _arranged =
-            run_steps(
-              root,
-              "git checkout -qb feature
+            // Assert
+            output
+            |> should
+            |> contain_string("bad 1 good 0")
+            |> or_fail_with("Expected: bad 1 good 0")
+          }),
+          it(
+            "checks a commit when the build is from another version of Gleam",
+            fn() {
+              // Arrange
+              let root = create_hooked_repository("t39")
+              let _arranged =
+                run_steps(
+                  root,
+                  "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 for file in $room/tree/build/dev/erlang/*/_gleam_artefacts/*.cache_meta; do printf broken > \"$file\"; done",
-            )
+                )
 
-          // Act
-          let #(_exit_code, output) = run_steps(root, "try_both")
+              // Act
+              let #(_exit_code, output) = run_steps(root, "try_both")
 
-          // Assert
-          output
-          |> should
-          |> contain_string("bad 1 good 0")
-          |> or_fail_with("Expected: bad 1 good 0")
-        },
-      ),
-      it("checks a commit after a module was deleted", fn() {
-        // Arrange
-        let root = create_hooked_repository("t40")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+              // Assert
+              output
+              |> should
+              |> contain_string("bad 1 good 0")
+              |> or_fail_with("Expected: bad 1 good 0")
+            },
+          ),
+          it("checks a commit after a module was deleted", fn() {
+            // Arrange
+            let root = create_hooked_repository("t40")
+            let _arranged =
+              run_steps(
+                root,
+                "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 git rm -q src/shop/cart.gleam
 git commit -qm gone > /dev/null 2>&1",
-          )
+              )
 
-        // Act
-        let #(_exit_code, output) = run_steps(root, "try_both")
+            // Act
+            let #(_exit_code, output) = run_steps(root, "try_both")
 
-        // Assert
-        output
-        |> should
-        |> contain_string("bad 1 good 0")
-        |> or_fail_with("Expected: bad 1 good 0")
-      }),
-      it(
-        "checks a commit when a dependency is compiled for a newer Erlang",
-        fn() {
-          // Arrange
-          let root = create_hooked_repository("t41")
-          let _arranged =
-            run_steps(
-              root,
-              "git checkout -qb feature
+            // Assert
+            output
+            |> should
+            |> contain_string("bad 1 good 0")
+            |> or_fail_with("Expected: bad 1 good 0")
+          }),
+          it(
+            "checks a commit when a dependency is compiled for a newer Erlang",
+            fn() {
+              // Arrange
+              let root = create_hooked_repository("t41")
+              let _arranged =
+                run_steps(
+                  root,
+                  "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 file=$room/tree/build/dev/erlang/gleam_stdlib/ebin/gleam@string.beam
 erl -noshell -eval '[F] = init:get_plain_arguments(), {ok, _, Chunks} = beam_lib:all_chunks(F), New = [case C of {\"Code\", <<H:32, Set:32, _Max:32, R/binary>>} -> {\"Code\", <<H:32, Set:32, 999:32, R/binary>>}; _ -> C end || C <- Chunks], {ok, B} = beam_lib:build_module(New), ok = file:write_file(F, B), halt().' -extra \"$file\"",
-            )
+                )
 
-          // Act
-          let #(_exit_code, output) = run_steps(root, "try_both")
+              // Act
+              let #(_exit_code, output) = run_steps(root, "try_both")
 
-          // Assert
-          output
-          |> should
-          |> contain_string("bad 1 good 0")
-          |> or_fail_with("Expected: bad 1 good 0")
-        },
-      ),
-      it("checks a commit when a stopped run left a lock of Git", fn() {
-        // Arrange
-        let root = create_hooked_repository("t42")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+              // Assert
+              output
+              |> should
+              |> contain_string("bad 1 good 0")
+              |> or_fail_with("Expected: bad 1 good 0")
+            },
+          ),
+          it("checks a commit when a stopped run left a lock of Git", fn() {
+            // Arrange
+            let root = create_hooked_repository("t42")
+            let _arranged =
+              run_steps(
+                root,
+                "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 touch $room/index.lock",
-          )
+              )
 
-        // Act
-        let #(_exit_code, output) = run_steps(root, "try_both")
+            // Act
+            let #(_exit_code, output) = run_steps(root, "try_both")
 
-        // Assert
-        output
-        |> should
-        |> contain_string("bad 1 good 0")
-        |> or_fail_with("Expected: bad 1 good 0")
-      }),
-      it(
-        "finds a problem when a source file is missing in the private folder",
-        fn() {
-          // Arrange
-          let root = create_hooked_repository("t43")
-          let _arranged =
-            run_steps(
-              root,
-              "git checkout -qb feature
+            // Assert
+            output
+            |> should
+            |> contain_string("bad 1 good 0")
+            |> or_fail_with("Expected: bad 1 good 0")
+          }),
+          it(
+            "finds a problem when a source file is missing in the private folder",
+            fn() {
+              // Arrange
+              let root = create_hooked_repository("t43")
+              let _arranged =
+                run_steps(
+                  root,
+                  "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 bad hidden >> src/shop/cart.gleam
 git commit -qam hidden --no-verify
 rm $room/tree/src/shop/cart.gleam
 good z >> src/shop/page.gleam
 git add -A",
-            )
+                )
 
-          // Act
-          let #(_exit_code, output) =
-            run_steps(root, "git commit -qm z; echo \"exit $?\"")
+              // Act
+              let #(_exit_code, output) =
+                run_steps(root, "git commit -qm z; echo \"exit $?\"")
 
-          // Assert
-          output
-          |> should
-          |> contain_string("exit 1")
-          |> or_fail_with("Expected: exit 1")
-        },
-      ),
-      it(
-        "finds a problem when a source file has other text in the private folder",
-        fn() {
-          // Arrange
-          let root = create_hooked_repository("t44")
-          let _arranged =
-            run_steps(
-              root,
-              "git checkout -qb feature
+              // Assert
+              output
+              |> should
+              |> contain_string("exit 1")
+              |> or_fail_with("Expected: exit 1")
+            },
+          ),
+          it(
+            "finds a problem when a source file has other text in the private folder",
+            fn() {
+              // Arrange
+              let root = create_hooked_repository("t44")
+              let _arranged =
+                run_steps(
+                  root,
+                  "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 good other > $room/tree/src/shop/page.gleam
 bad hidden >> src/shop/page.gleam
 git add -A",
-            )
+                )
 
-          // Act
-          let #(_exit_code, output) =
-            run_steps(root, "git commit -qm z; echo \"exit $?\"")
+              // Act
+              let #(_exit_code, output) =
+                run_steps(root, "git commit -qm z; echo \"exit $?\"")
 
-          // Assert
-          output
-          |> should
-          |> contain_string("exit 1")
-          |> or_fail_with("Expected: exit 1")
-        },
-      ),
-      it(
-        "checks a commit with no network when a package is half downloaded",
-        fn() {
-          // Arrange
-          let root = create_hooked_repository("t45")
-          let _arranged =
-            run_steps(
-              root,
-              "git checkout -qb feature
+              // Assert
+              output
+              |> should
+              |> contain_string("exit 1")
+              |> or_fail_with("Expected: exit 1")
+            },
+          ),
+          it(
+            "checks a commit with no network when a package is half downloaded",
+            fn() {
+              // Arrange
+              let root = create_hooked_repository("t45")
+              let _arranged =
+                run_steps(
+                  root,
+                  "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 rm -rf $room/tree/build/packages/gleam_stdlib/src/gleam
 export HTTPS_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9",
-            )
+                )
 
-          // Act
-          let #(_exit_code, output) = run_steps(root, "try_both")
+              // Act
+              let #(_exit_code, output) = run_steps(root, "try_both")
 
-          // Assert
-          output
-          |> should
-          |> contain_string("bad 1 good 0")
-          |> or_fail_with("Expected: bad 1 good 0")
-        },
-      ),
-      it("lets code pass that does not compile", fn() {
-        // Arrange
-        let root = create_hooked_repository("t46")
-        let _arranged =
-          run_steps(
-            root,
-            "git checkout -qb feature
+              // Assert
+              output
+              |> should
+              |> contain_string("bad 1 good 0")
+              |> or_fail_with("Expected: bad 1 good 0")
+            },
+          ),
+          it("lets code pass that does not compile", fn() {
+            // Arrange
+            let root = create_hooked_repository("t46")
+            let _arranged =
+              run_steps(
+                root,
+                "git checkout -qb feature
 good warm >> src/shop/page.gleam; git commit -qam warm > /dev/null 2>&1
 echo 'pub fn x( {' >> src/shop/page.gleam",
-          )
+              )
 
-        // Act
-        let #(_exit_code, output) =
-          run_steps(
-            root,
-            "git commit -qam broken > /dev/null 2>&1; echo \"exit $?\"",
-          )
+            // Act
+            let #(_exit_code, output) =
+              run_steps(
+                root,
+                "git commit -qam broken > /dev/null 2>&1; echo \"exit $?\"",
+              )
 
-        // Assert
-        output
-        |> should
-        |> contain_string("exit 0")
-        |> or_fail_with("Expected: exit 0")
-      }),
-    ]),
+            // Assert
+            output
+            |> should
+            |> contain_string("exit 0")
+            |> or_fail_with("Expected: exit 0")
+          }),
+        ],
+        with_build_time,
+      ),
+    ),
     group("the commit-msg hook", [
       it("stops a commit whose message breaks a rule", fn() {
         // Arrange

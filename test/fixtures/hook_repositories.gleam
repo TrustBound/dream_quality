@@ -17,7 +17,9 @@
 //// folder, and with a path dependency Gleam resolves the versions again
 //// with Hex for each new copy.
 
+import dream_test/types.{type Node, Test}
 import fixtures/packages.{get_current_directory, save_file}
+import gleam/option.{Some}
 import gleam/string.{join}
 import simplifile.{copy_directory, create_directory_all, delete}
 
@@ -53,6 +55,20 @@ pub fn delete_hook_repositories() -> Result(Nil, String) {
     #(_, output) -> Error("the repositories of the hook tests: " <> output)
   }
 }
+
+/// Gives a test that builds the whole tool in a private folder a limit
+/// with room for a slow runner. On the runner of GitHub such a test took up
+/// to 60 seconds, the default limit, so a correct build could fail for
+/// time alone. The limit is no claim of the test.
+pub fn with_build_time(test_node: Node(Nil)) -> Node(Nil) {
+  case test_node {
+    Test(..) -> Test(..test_node, timeout_ms: Some(build_limit_ms))
+    _ -> test_node
+  }
+}
+
+/// Five times the slowest build of a private folder on the runner.
+const build_limit_ms = 300_000
 
 /// Copies the template repository to `build/hooks.noindex/test-hook-<name>`, and gives
 /// its folder. It first deletes that folder and each folder of the test
