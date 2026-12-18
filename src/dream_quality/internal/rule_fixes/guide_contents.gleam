@@ -1,16 +1,16 @@
 //// The safe fix of `Docs.GuideContents`: a list of contents with a link
 //// to each `##` section of the guide. The anchors are the anchors that
-//// GitHub makes, from `dream_snippets`, so the links of the list are the
-//// links that the tested docs of Dream use.
+//// GitHub makes, the same as `dream_snippets` gives them, so the links of
+//// the list are the links that the tested docs of Dream use.
 
 import dream_quality.{
   type Edit, type Fix, type TextFile, Edit, Fix, Safe, get_text, get_text_path,
 }
+import dream_quality/internal/rule_fixes/heading_slug.{get_heading_slug}
 import dream_quality/markdown.{
   type Block, Comment, Definition, Fence, Heading, OtherBlock, get_plain_text,
   parse_markdown,
 }
-import dream_snippets/check.{heading_slug}
 import glance.{Span}
 import gleam/bit_array.{byte_size, from_string}
 import gleam/bool.{guard}
@@ -161,7 +161,7 @@ fn add_anchor(
   seen: List(String),
   heading: Anchored,
 ) -> #(List(String), Anchored) {
-  let slug = heading_slug(heading.text)
+  let slug = get_heading_slug(heading.text)
   let anchor = case count(seen, is_same(_, slug)) {
     0 -> slug
     earlier -> slug <> "-" <> to_string(earlier)
