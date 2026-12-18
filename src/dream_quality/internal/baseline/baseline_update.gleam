@@ -16,7 +16,7 @@ import dream_quality/internal/baseline/comparison.{
 }
 import dream_quality/internal/baseline/moves.{type OldFiles, follow_moves}
 import dream_quality/internal/baseline/places.{type Item, get_items, get_place}
-import dream_quality/internal/cli/files.{get_repo_relative_path}
+import dream_quality/internal/cli/files.{get_repository_relative_path}
 import dream_quality/internal/files/line_ends.{is_same_text}
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/result.{
@@ -383,7 +383,7 @@ fn write_in_branch(
 /// temporary folder, so the note names the path in the package.
 fn create_start_note(unread: Diagnostic, root root: String) -> String {
   "The run cannot read the baseline of the commit where the branch began, at "
-  <> get_repo_relative_path(root, unread.path)
+  <> get_repository_relative_path(root, unread.path)
 }
 
 fn write_compared(
@@ -619,7 +619,7 @@ fn find_place(
 
 /// The path of the file of a problem, from the root of the package.
 fn get_problem_path(problem: Problem, root: String) -> String {
-  get_repo_relative_path(root, problem.path)
+  get_repository_relative_path(root, problem.path)
 }
 
 fn get_exception_path(exception: Exception, root: String) -> String {

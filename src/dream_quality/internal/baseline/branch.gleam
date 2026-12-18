@@ -20,7 +20,7 @@ pub type Repository {
   Repository(
     /// The Git folder that `--git-dir` gave, or `None` when Git finds the
     /// repository from the folder of the package.
-    git_dir: Option(String),
+    git_folder: Option(String),
     /// The folder where each Git command runs.
     folder: String,
     /// The folder of the package in the repository, such as
@@ -77,8 +77,8 @@ pub fn find_repository(
 ) -> Result(Repository, String) {
   case given.place {
     None -> find_work_tree(root, who)
-    Some(#(git_dir, package_path)) ->
-      find_git_dir(root, git_dir:, package_path:)
+    Some(#(git_folder, package_path)) ->
+      load_git_folder(root, git_folder:, package_path:)
   }
   |> map_result(set_head(_, given))
 }
@@ -161,7 +161,7 @@ pub fn copy_commit(
         "sh",
         folder,
         commit,
-        option.unwrap(repository.git_dir, ""),
+        option.unwrap(repository.git_folder, ""),
       ],
       folder: repository.folder,
     )
@@ -209,23 +209,26 @@ fn find_work_tree(root: String, who: String) -> Result(Repository, String) {
     run_git(["rev-parse", "--show-prefix"], root)
     |> map_error(create_message(_, who <> " cannot read the branch from Git: ")),
   )
-  Ok(Repository(git_dir: None, folder:, prefix:, head: "HEAD", branch: None))
+  Ok(Repository(git_folder: None, folder:, prefix:, head: "HEAD", branch: None))
 }
 
-fn find_git_dir(
+fn load_git_folder(
   root: String,
-  git_dir git_dir: String,
+  git_folder git_folder: String,
   package_path package_path: String,
 ) -> Result(Repository, String) {
   use absolute <- try(
-    run_git(["--git-dir=" <> git_dir, "rev-parse", "--absolute-git-dir"], ".")
+    run_git(
+      ["--git-dir=" <> git_folder, "rev-parse", "--absolute-git-dir"],
+      ".",
+    )
     |> map_error(create_message(
       _,
-      "--git-dir=" <> git_dir <> " does not name a Git folder: ",
+      "--git-dir=" <> git_folder <> " does not name a Git folder: ",
     )),
   )
   Ok(Repository(
-    git_dir: Some(absolute),
+    git_folder: Some(absolute),
     folder: root,
     prefix: create_prefix(package_path),
     head: "HEAD",
@@ -446,8 +449,8 @@ fn get_git_arguments(
   repository: Repository,
   arguments: List(String),
 ) -> List(String) {
-  case repository.git_dir {
-    Some(git_dir) -> ["--git-dir=" <> git_dir, ..arguments]
+  case repository.git_folder {
+    Some(git_folder) -> ["--git-dir=" <> git_folder, ..arguments]
     None -> arguments
   }
 }

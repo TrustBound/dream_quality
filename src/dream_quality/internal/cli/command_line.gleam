@@ -44,7 +44,7 @@ import dream_quality/internal/cli/arguments.{
 import dream_quality/internal/cli/changed_files.{find_changed_files}
 import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
 import dream_quality/internal/cli/files.{
-  type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
+  type Expansion, Expansion, get_canonical_path, get_repository_relative_path,
 }
 import dream_quality/internal/cli/hooks.{run_hook_command}
 import dream_quality/internal/cli/numbers_command.{run_numbers_command}
@@ -880,18 +880,18 @@ fn choose_run(
 /// the commit and the branch that the run judges.
 fn get_git_flags(parsed: Parsed) -> GitFlags {
   GitFlags(
-    place: get_git_place(parsed.git_dirs, parsed.package_paths),
+    place: get_git_place(parsed.git_folders, parsed.package_paths),
     head: first(parsed.heads) |> from_result,
     branch: first(parsed.branches) |> from_result,
   )
 }
 
 fn get_git_place(
-  git_dirs: List(String),
+  git_folders: List(String),
   package_paths: List(String),
 ) -> Option(#(String, String)) {
-  case git_dirs, package_paths {
-    [git_dir], [package_path] -> Some(#(git_dir, package_path))
+  case git_folders, package_paths {
+    [git_folder], [package_path] -> Some(#(git_folder, package_path))
     _, _ -> None
   }
 }
@@ -1486,9 +1486,9 @@ fn is_open_fix(
 
 fn get_absolute_path(path: String) -> String {
   case path {
-    "." -> get_cwd()
+    "." -> get_current_folder()
     "/" <> _ -> path
-    _ -> get_canonical_path(get_cwd() <> "/" <> path)
+    _ -> get_canonical_path(get_current_folder() <> "/" <> path)
   }
 }
 
@@ -1520,7 +1520,7 @@ fn is_unread_target(
 ) -> Bool {
   case ends_with(target, ".gleam"), is_file(target) {
     False, Ok(True) ->
-      !list.contains(shown, get_repo_relative_path(run.root, target))
+      !list.contains(shown, get_repository_relative_path(run.root, target))
     _, _ -> False
   }
 }
@@ -1549,7 +1549,7 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
   let package_files =
     walked.files
     |> unique
-    |> list.map(get_repo_relative_path(run.root, _))
+    |> list.map(get_repository_relative_path(run.root, _))
   let checked =
     unique(expansion.files)
     |> filter(is_in_package(_, run))
@@ -2130,7 +2130,7 @@ fn copy_start(
   repository repository: Repository,
   who who: String,
 ) -> StartCopy {
-  let folder = get_temp_folder()
+  let folder = get_temporary_folder()
   StartCopy(
     root: copy_commit(commit, repository:, folder:, who:)
       |> result.map(get_canonical_path),
@@ -2395,7 +2395,7 @@ fn move_to_root(outcome: FileOutcome, root: String) -> FileOutcome {
 fn create_missing_file(outcome: FileOutcome, root: String) -> PackageFile {
   CheckedText(
     read_path: outcome.read_path,
-    report_path: get_repo_relative_path(root, outcome.read_path),
+    report_path: get_repository_relative_path(root, outcome.read_path),
     skipped_rules: [],
   )
 }
@@ -2746,7 +2746,7 @@ fn create_uncovered_diagnostic(rule: Rule) -> Diagnostic {
 
 /// A file belongs to the package unless the run's `exclude` covers it.
 fn is_in_package(path: String, run: PackageRun) -> Bool {
-  let relative = get_repo_relative_path(run.root, path)
+  let relative = get_repository_relative_path(run.root, path)
   !any(standards.get_exclude(run.standards), is_match(_, relative))
 }
 
@@ -2762,7 +2762,7 @@ fn get_unchecked_files(
     False -> []
     True -> {
       let checked_relative =
-        list.map(checked, get_repo_relative_path(run.root, _))
+        list.map(checked, get_repository_relative_path(run.root, _))
       walked.files
       |> unique
       |> filter(is_in_package(_, run))
@@ -2776,7 +2776,7 @@ fn is_unlisted(
   root root: String,
   listed listed: List(String),
 ) -> Bool {
-  !list.contains(listed, get_repo_relative_path(root, path))
+  !list.contains(listed, get_repository_relative_path(root, path))
 }
 
 /// The package files in the order of their paths in the package, so a
@@ -2842,7 +2842,7 @@ fn walk_package_and_targets(run: PackageRun, targets: List(String)) -> Walked {
   let named =
     targets
     |> filter(is_under(_, run.root))
-    |> list.map(get_repo_relative_path(run.root, _))
+    |> list.map(get_repository_relative_path(run.root, _))
     |> filter(is_named_path)
     |> list.map(walk_named(run.root, _))
   Walked(
@@ -3052,7 +3052,7 @@ fn get_package_file_order(a: PackageFile, b: PackageFile) -> Order {
 
 /// A file the targets name, skipping the rules that do not cover it.
 fn create_checked_file(path: String, run: PackageRun) -> PackageFile {
-  let relative = get_repo_relative_path(run.root, path)
+  let relative = get_repository_relative_path(run.root, path)
   CheckedFile(
     read_path: path,
     report_path: relative,
@@ -3063,7 +3063,7 @@ fn create_checked_file(path: String, run: PackageRun) -> PackageFile {
 fn create_unchecked_file(path: String, root: String) -> PackageFile {
   UncheckedFile(
     read_path: path,
-    report_path: get_repo_relative_path(root, path),
+    report_path: get_repository_relative_path(root, path),
   )
 }
 
@@ -3108,7 +3108,7 @@ fn set_problem_path(problem: Problem, path: String) -> Problem {
 /// A fix with the path that the run reports for its problem. Each edit
 /// gets the same folder in front of its path from the root. The problem
 /// has the report path of its file, which is the end of the read path:
-/// get_repo_relative_path cuts it from there.
+/// get_repository_relative_path cuts it from there.
 fn set_fix_path(fixed: ProblemFix, path: String) -> ProblemFix {
   let folder = drop_end(path, length(fixed.problem.path))
   ProblemFix(
@@ -3129,8 +3129,8 @@ fn set_exception_path(exception: Exception, path: String) -> Exception {
   Exception(..exception, problem: set_problem_path(exception.problem, path))
 }
 
-@external(erlang, "dream_quality_main", "get_cwd")
-fn get_cwd() -> String
+@external(erlang, "dream_quality_main", "get_current_folder")
+fn get_current_folder() -> String
 
-@external(erlang, "dream_quality_fix", "get_temp_folder")
-fn get_temp_folder() -> String
+@external(erlang, "dream_quality_fix", "get_temporary_folder")
+fn get_temporary_folder() -> String

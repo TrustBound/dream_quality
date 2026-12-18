@@ -56,7 +56,7 @@ fn remove_root(error: TypesError, root: String) -> TypesError {
 fn get_full_path(root: String) -> String {
   case root {
     "/" <> _ -> root
-    _ -> get_canonical_path(get_cwd() <> "/" <> root)
+    _ -> get_canonical_path(get_current_folder() <> "/" <> root)
   }
 }
 
@@ -125,5 +125,5 @@ fn run_program(
 @external(erlang, "dream_quality_types", "get_unique_name")
 fn get_unique_name() -> String
 
-@external(erlang, "dream_quality_main", "get_cwd")
-fn get_cwd() -> String
+@external(erlang, "dream_quality_main", "get_current_folder")
+fn get_current_folder() -> String

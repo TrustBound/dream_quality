@@ -378,14 +378,14 @@ fn get_project_exclude(folder: String, root: Option(String)) -> Option(String) {
   }
 }
 
-@external(erlang, "dream_quality_main", "get_cwd")
-fn get_cwd() -> String
+@external(erlang, "dream_quality_main", "get_current_folder")
+fn get_current_folder() -> String
 
 /// The path from the root of the file system, with no `.` or `..` part.
 fn get_absolute_path(path: String) -> String {
   let full = case starts_with(path, "/") {
     True -> path
-    False -> get_cwd() <> "/" <> path
+    False -> get_current_folder() <> "/" <> path
   }
   "/"
   <> {

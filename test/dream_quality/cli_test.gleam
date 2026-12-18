@@ -15,8 +15,9 @@ import fixtures/golden.{
   cli_walk, create_config_package_walk, create_locked_manifest, cycle_skipped,
   diagnostics_sorted, expand_target_follow, format_warn_only_off, help_sarif,
   help_warn_fails, missing_path, non_gleam_file, not_a_directory, parent_walk,
-  parse_and_continue, pkgmix_stat_failure, pool_human, repo_walk, root_target,
-  same_line_pair, single_dash_option, twin_unused, unknown_option, usage_line,
+  parse_and_continue, pkgmix_stat_failure, pool_human, repository_walk,
+  root_target, same_line_pair, single_dash_option, twin_unused, unknown_option,
+  usage_line,
 }
 import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{
@@ -554,10 +555,11 @@ pub fn tests() -> TestSuite {
       // The locked directory is walked from its parent and targeted itself.
       // Both routes meet the same path with the same cause, and the run
       // shows each diagnostic one time.
-      let dir = packages.create_double_locked()
+      let scratch_folder = packages.create_double_locked()
 
       // Act
-      let ran = [dir, dir <> "/sub"] |> should |> run_cli()
+      let ran =
+        [scratch_folder, scratch_folder <> "/sub"] |> should |> run_cli()
       remove_double_locked()
 
       // Assert
@@ -721,7 +723,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(repo_walk)
+      |> be_equal(repository_walk)
       |> or_fail_with("Expected the repo walk under the repo's config")
     }),
     it("passes its own code with the rules of its own standards", fn() {
@@ -907,10 +909,10 @@ pub fn tests() -> TestSuite {
       // the default config and both rules run. A locked directory and a
       // symlink into it: the directory cannot be read, the symlink's stat
       // follows into it and fails. The files beside them still offend.
-      let dir = projects.create_locked_tree()
+      let scratch_folder = projects.create_locked_tree()
 
       // Act
-      let ran = [dir] |> should |> run_cli()
+      let ran = [scratch_folder] |> should |> run_cli()
       remove_locked_tree()
 
       // Assert
@@ -944,10 +946,10 @@ pub fn tests() -> TestSuite {
       // anything inside it fails. Its src/ entry asks whether the directory
       // is a package root; that check fails and is reported, and the entry
       // is walked as a folder, which then fails its own stat.
-      let dir = create_pkgmix()
+      let scratch_folder = create_pkgmix()
 
       // Act
-      let ran = [dir] |> should |> run_cli()
+      let ran = [scratch_folder] |> should |> run_cli()
       remove_pkgmix()
 
       // Assert
@@ -960,10 +962,10 @@ pub fn tests() -> TestSuite {
       // Arrange
       // A directory whose symlink points back at itself. The walk never
       // follows a link to a directory, so the circle gives nothing.
-      let dir = create_cycle()
+      let scratch_folder = create_cycle()
 
       // Act
-      let ran = [dir] |> should |> run_cli()
+      let ran = [scratch_folder] |> should |> run_cli()
       remove_cycle()
 
       // Assert

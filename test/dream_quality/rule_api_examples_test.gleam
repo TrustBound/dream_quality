@@ -13,7 +13,7 @@ import dream_test/unit.{describe, group, it}
 import gleam/list.{length}
 import gleam/option.{Some}
 import snippets/doc/finding_parts.{get_ending_parts, get_ending_suggestions}
-import snippets/doc/footer_token_case.{create_refs_rule}
+import snippets/doc/footer_token_case.{create_references_rule}
 import snippets/doc/forbidden_paths_parts.{get_key_path_parts}
 import snippets/doc/message_comments.{get_removed_comments, is_removal_checked}
 import snippets/doc/message_text.{get_commit_body}
@@ -261,7 +261,7 @@ fn run_footer_rule(text: String) -> Int {
         message: create_message(kind: Commit, text:),
       ),
     ],
-    [create_refs_rule()],
+    [create_references_rule()],
   )
   |> length
 }

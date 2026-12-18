@@ -119,7 +119,7 @@ pub fn create_config_package_walk(name: String) -> String {
 /// The repo-root walk under the repo's own standards: the root fixtures
 /// offend, and the two places in test with deliberate problems are left
 /// out.
-pub const repo_walk =
+pub const repository_walk =
   "fixtures/bad.gleam:1:1: could not parse: unexpected token \"let\"\n"
   <> "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
   <> "\n"

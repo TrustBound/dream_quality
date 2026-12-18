@@ -103,7 +103,7 @@ pub fn create_read_diagnostic(target: String, cause: FileError) -> Diagnostic {
 /// starts with the root: discovery finds the root at the target or among its
 /// ancestors, and every file is the target joined with walked entries, so
 /// the strip always lands on the root's boundary.
-pub fn get_repo_relative_path(root: String, path: String) -> String {
+pub fn get_repository_relative_path(root: String, path: String) -> String {
   case root {
     "." -> path
     _ -> drop_start(path, length(root) + 1)
@@ -259,7 +259,7 @@ fn is_target_in_source(target: String, root root: String) -> Bool {
     False ->
       get_place(
         root:,
-        folders: split(get_repo_relative_path(root, target), "/"),
+        folders: split(get_repository_relative_path(root, target), "/"),
       )
       == Read(in_source: True)
   }

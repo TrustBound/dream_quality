@@ -116,7 +116,7 @@ import team/long_function_name_test
 /// GitHub such a build took up to 60 seconds, the default limit, so a
 /// correct run could fail for time alone. The limit is no claim of a test:
 /// it is five times the slowest build there.
-const hook_limit_ms = 300_000
+const hook_limit_milliseconds = 300_000
 
 pub fn main() {
   keep_git_inside_build()
@@ -216,7 +216,7 @@ pub fn main() {
   |> add_suites_with_config(
     config: ParallelConfig(
       max_concurrency: 8,
-      default_timeout_ms: hook_limit_ms,
+      default_timeout_ms: hook_limit_milliseconds,
     ),
     suites: [hooks_test.tests()],
   )

@@ -34,7 +34,7 @@ pub type SampleText {
 pub fn load_sample_types(
   files: List(SampleText),
 ) -> Result(PublicTypes, TypesError) {
-  let folder = get_temp_folder()
+  let folder = get_temporary_folder()
   let packages = load_packages_folder()
   let _written = write_package(files, folder:, packages:)
   let types = load_public_types(folder)
@@ -207,5 +207,5 @@ fn load_packages_folder() -> String {
   current_directory() |> unwrap(".") |> string.append("/build/packages")
 }
 
-@external(erlang, "dream_quality_fix", "get_temp_folder")
-fn get_temp_folder() -> String
+@external(erlang, "dream_quality_fix", "get_temporary_folder")
+fn get_temporary_folder() -> String

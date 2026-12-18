@@ -316,7 +316,7 @@ fn run_in_copy(
   outcomes outcomes: List(FileOutcome),
 ) -> FixOutcome {
   remove_stale_copies()
-  let copy = get_temp_folder()
+  let copy = get_temporary_folder()
   let candidates = get_candidates(outcomes, flags)
   use <- with_copy(copy)
   let result = {
@@ -2101,8 +2101,8 @@ fn run_program(
   folder folder: String,
 ) -> #(Int, String)
 
-@external(erlang, "dream_quality_fix", "get_temp_folder")
-fn get_temp_folder() -> String
+@external(erlang, "dream_quality_fix", "get_temporary_folder")
+fn get_temporary_folder() -> String
 
 /// Runs `run`, then removes the copy: also when the run crashes, and when
 /// the system stops the program with TERM.

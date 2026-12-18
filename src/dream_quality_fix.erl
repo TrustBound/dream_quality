@@ -4,7 +4,7 @@
 %%% the definitions.
 
 -module(dream_quality_fix).
--export([run_program/3, get_temp_folder/0, get_compiled_code/1,
+-export([run_program/3, get_temporary_folder/0, get_compiled_code/1,
          keep_slug_characters/1, drop_terminal_codes/1]).
 
 %% Runs a program found on the PATH in the folder, and gives its exit code
@@ -65,7 +65,7 @@ collect(Port, Parts) ->
     end.
 
 %% A path in the folder for temporary files that no other run uses.
-get_temp_folder() ->
+get_temporary_folder() ->
     Base = os:getenv("TMPDIR", "/tmp"),
     Name = io_lib:format("dream_quality_fix_~s_~b",
                          [os:getpid(), erlang:unique_integer([positive])]),

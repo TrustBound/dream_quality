@@ -64,7 +64,7 @@ pub type Parsed {
     /// where the branch began, which writes nothing.
     changed: Bool,
     /// The values of `--git-dir`: the Git folder, as a Git hook gives it.
-    git_dirs: List(String),
+    git_folders: List(String),
     /// The values of `--package-path`: the folder of the package in the
     /// repository, or an empty text for the root.
     package_paths: List(String),
@@ -158,7 +158,7 @@ pub const empty_parsed =
     baseline: NoBaselineCommand,
     check: False,
     changed: False,
-    git_dirs: [],
+    git_folders: [],
     package_paths: [],
     hook_lines_files: [],
     save_results: [],
@@ -298,7 +298,10 @@ fn parse_flags(
     ["--reporter=" <> name, ..rest] ->
       parse_flags(rest, Parsed(..parsed, reporters: [name, ..parsed.reporters]))
     ["--git-dir=" <> path, ..rest] ->
-      parse_flags(rest, Parsed(..parsed, git_dirs: [path, ..parsed.git_dirs]))
+      parse_flags(
+        rest,
+        Parsed(..parsed, git_folders: [path, ..parsed.git_folders]),
+      )
     ["--package-path=" <> path, ..rest] ->
       parse_flags(
         rest,
@@ -443,7 +446,7 @@ fn check_changed(parsed: Parsed) -> Result(Nil, String) {
 /// `--git-dir` and `--package-path` go together, once each, and only with
 /// a full run or `check` of the whole package, as the Git hooks run it.
 fn check_git_flags(parsed: Parsed) -> Result(Nil, String) {
-  case parsed.git_dirs, parsed.package_paths {
+  case parsed.git_folders, parsed.package_paths {
     [], [] -> Ok(Nil)
     [""], [_] -> Error(git_flags_need_values)
     [_], [_] -> check_git_run(parsed)
@@ -491,7 +494,7 @@ fn check_save_result(parsed: Parsed) -> Result(Nil, String) {
 /// take.
 fn has_run_flag(parsed: Parsed) -> Bool {
   flatten([
-    parsed.git_dirs,
+    parsed.git_folders,
     parsed.package_paths,
     parsed.save_results,
     parsed.commits,

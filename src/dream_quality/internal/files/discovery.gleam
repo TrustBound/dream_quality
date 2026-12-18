@@ -22,9 +22,9 @@ pub type DiscoveryError {
 /// merge.
 pub fn get_package_root(paths: List(String)) -> Result(String, DiscoveryError) {
   case paths {
-    [] -> get_repo_root(".")
+    [] -> get_repository_root(".")
     [first, ..rest] -> {
-      use root <- try(get_repo_root(first))
+      use root <- try(get_repository_root(first))
       use _ <- try(validate_same_package(root, rest))
       Ok(root)
     }
@@ -53,7 +53,7 @@ pub fn format_error(error: DiscoveryError) -> #(String, String) {
 /// ancestors, the nearest with a gleam.toml wins. A directory target that is
 /// itself a package finds its own manifest; a file target starts at its
 /// directory.
-fn get_repo_root(path: String) -> Result(String, DiscoveryError) {
+fn get_repository_root(path: String) -> Result(String, DiscoveryError) {
   get_first_root(load_root_candidates(path), path)
 }
 
@@ -156,7 +156,7 @@ fn validate_same_package(
   case paths {
     [] -> Ok(Nil)
     [first, ..rest] -> {
-      use other <- try(get_repo_root(first))
+      use other <- try(get_repository_root(first))
       validate_same_root(root, first, other, rest)
     }
   }

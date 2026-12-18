@@ -455,7 +455,7 @@ pub fn create_fix_package(
 /// Writes the package `shop` in a new folder for temporary files, outside
 /// any Git repository, and returns its root.
 pub fn create_outside_package(files files: List(#(String, String))) -> String {
-  let root = get_temp_folder()
+  let root = get_temporary_folder()
   create_directory_if_missing(root)
   save_file(root <> "/gleam.toml", "name = \"shop\"\nversion = \"1.0.0\"\n")
   each(files, save_package_file(_, root))
@@ -572,12 +572,12 @@ pub fn commit_package(root: String) -> Nil {
 /// resolves to the default config and both rules run. locked/ is unreadable,
 /// deeplink.gleam symlinks into it, and the files beside them still offend.
 pub fn create_locked_tree() -> String {
-  let dir = "build/locked-tree/inner-tree"
+  let scratch_folder = "build/locked-tree/inner-tree"
   create_new_directory("build/locked-tree")
   create_package_toml("build/locked-tree", name: "locked_tree")
-  create_directory_if_missing(dir)
+  create_directory_if_missing(scratch_folder)
   save_file(
-    dir <> "/a.gleam",
+    scratch_folder <> "/a.gleam",
     "pub fn sub_a(x: Int) -> Int {\n"
       <> "  case x {\n"
       <> "    1 -> case x {\n"
@@ -588,7 +588,7 @@ pub fn create_locked_tree() -> String {
       <> "}\n",
   )
   save_file(
-    dir <> "/b.gleam",
+    scratch_folder <> "/b.gleam",
     "pub fn sub_b(result: Result(Int, String)) -> Int {\n"
       <> "  case load(result) {\n"
       <> "    Error(_) -> 0\n"
@@ -596,12 +596,18 @@ pub fn create_locked_tree() -> String {
       <> "  }\n"
       <> "}\n",
   )
-  create_directory_if_missing(dir <> "/locked")
-  save_file(dir <> "/locked/inner.gleam", "pub fn inner() -> Int {\n  1\n}\n")
+  create_directory_if_missing(scratch_folder <> "/locked")
+  save_file(
+    scratch_folder <> "/locked/inner.gleam",
+    "pub fn inner() -> Int {\n  1\n}\n",
+  )
   let assert Ok(Nil) =
-    create_symlink(to: "locked/inner.gleam", from: dir <> "/deeplink.gleam")
-  set_no_permissions(dir <> "/locked")
-  dir
+    create_symlink(
+      to: "locked/inner.gleam",
+      from: scratch_folder <> "/deeplink.gleam",
+    )
+  set_no_permissions(scratch_folder <> "/locked")
+  scratch_folder
 }
 
 /// The package with a readable but not traversable directory: its src/
@@ -609,13 +615,13 @@ pub fn create_locked_tree() -> String {
 /// and the entry is walked as a folder like any other, which then fails
 /// its own stat.
 pub fn create_pkgmix() -> String {
-  let dir = "build/pkgmix"
-  create_new_directory(dir)
-  create_package_toml(dir, name: "pkgmix")
-  create_directory_if_missing(dir <> "/locked444")
-  create_directory_if_missing(dir <> "/locked444/src")
+  let scratch_folder = "build/pkgmix"
+  create_new_directory(scratch_folder)
+  create_package_toml(scratch_folder, name: "pkgmix")
+  create_directory_if_missing(scratch_folder <> "/locked444")
+  create_directory_if_missing(scratch_folder <> "/locked444/src")
   save_file(
-    dir <> "/locked444/src/y.gleam",
+    scratch_folder <> "/locked444/src/y.gleam",
     "pub fn y(x: Int) -> Int {\n"
       <> "  case x {\n"
       <> "    1 -> case x {\n"
@@ -625,8 +631,9 @@ pub fn create_pkgmix() -> String {
       <> "  }\n"
       <> "}\n",
   )
-  let assert Ok(Nil) = set_permissions_octal(dir <> "/locked444", 0o444)
-  dir
+  let assert Ok(Nil) =
+    set_permissions_octal(scratch_folder <> "/locked444", 0o444)
+  scratch_folder
 }
 
 /// The folder of all repositories of the hook tests. Spotlight on macOS
@@ -771,8 +778,8 @@ fn save_package_file(file: #(String, String), root: String) -> Nil {
   save_file(path, file.1)
 }
 
-@external(erlang, "dream_quality_fix", "get_temp_folder")
-fn get_temp_folder() -> String
+@external(erlang, "dream_quality_fix", "get_temporary_folder")
+fn get_temporary_folder() -> String
 
 /// The editor puts the text of msg.txt before the comments of Git.
 const editor =

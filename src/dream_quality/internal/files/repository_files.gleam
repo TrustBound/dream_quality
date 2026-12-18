@@ -200,14 +200,14 @@ fn is_unquoted(number: Int) -> Bool {
 /// Git reads a path from the folder where it runs: the root of the
 /// repository, or the package itself when the run names the Git folder.
 fn give_path(path: String, repository: Repository) -> String {
-  case repository.git_dir {
+  case repository.git_folder {
     Some(_) -> path
     None -> repository.prefix <> path
   }
 }
 
 fn take_path(path: String, repository: Repository) -> String {
-  case repository.git_dir {
+  case repository.git_folder {
     Some(_) -> path
     None -> drop_start(path, string.length(repository.prefix))
   }
@@ -249,9 +249,9 @@ fn get_git_arguments(
   repository: Repository,
   arguments: List(String),
 ) -> List(String) {
-  case repository.git_dir {
-    Some(git_dir) -> [
-      "--git-dir=" <> git_dir,
+  case repository.git_folder {
+    Some(git_folder) -> [
+      "--git-dir=" <> git_folder,
       "--work-tree=./" <> get_climb(repository.prefix),
       ..arguments
     ]
