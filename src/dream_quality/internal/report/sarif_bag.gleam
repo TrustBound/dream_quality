@@ -99,12 +99,13 @@ pub fn create_problem_json(problem: Problem) -> Json {
   ])
 }
 
-/// The name of a severity in the bags.
+/// The name of the severity of a problem in the bags. A rule that is off
+/// finds no problem, so a problem is an error or a warning, as `level` of
+/// SARIF also gives it.
 pub fn get_severity_name(severity: Severity) -> String {
   case severity {
-    Error -> "error"
     Warn -> "warn"
-    Off -> "off"
+    Error | Off -> "error"
   }
 }
 
