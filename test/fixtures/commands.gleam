@@ -128,6 +128,11 @@ pub type TestStandards {
   /// The standards of `ShopPackageStandards` at `root`, where the team
   /// changes the severity and the reason of `Lint.NoNestedCase`.
   ChangedPackageStandards(root: String)
+  /// The file that `init` writes, test/snippets/init/blank.gleam, with
+  /// these rules added by `add_rule`, as the guide adds them, and nothing
+  /// else. It has no root, so the run checks the folder that it runs in:
+  /// run it with `run_in_vm_at`. With no rule, it is the file as written.
+  InitStandards(rules: List(TestRule))
   /// The standards of `ShopPackageStandards` at `root`, where the team
   /// raises the limit of `Functions.FewParameters` to 3, turns off
   /// `Lint.NoErrorDiscard`, and adds `Lint.NoPanic` of its own for `src/**`.
@@ -580,6 +585,11 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> add_rule(forbidden_files_ignored(paths))
       |> set_root(root)
     SecretDocStandards(root:) -> get_secret_standards() |> set_root(root)
+    InitStandards(rules:) ->
+      fold(rules, create_standards(), add_test_rule)
+      |> set_document("STANDARDS.md")
+      |> set_baseline("standards_baseline")
+      |> set_agent_document("AGENTS.md")
     PlainDocumentedStandards(root:) ->
       create_standards()
       |> add_rule(allowed_dependencies([]))
@@ -643,6 +653,10 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> set_baseline("standards_baseline")
       |> fold(exceptions, _, add_test_exception)
   }
+}
+
+fn add_test_rule(standards: Standards, rule: TestRule) -> Standards {
+  add_rule(standards, create_test_rule(rule))
 }
 
 fn create_test_rule(rule: TestRule) -> Rule {

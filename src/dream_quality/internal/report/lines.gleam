@@ -546,7 +546,7 @@ fn format_document(state: DocumentState) -> String {
     DocumentUpToDate(path:) -> path <> " is up to date."
     DocumentKept(path:) ->
       path
-      <> " was not changed, because the run found a problem that it does not have."
+      <> " was not written, because the run found a problem that it does not have."
     DocumentOutOfDate(path:) -> path <> " is out of date. A full run writes it."
     DocumentConflicted(path:, caused: True) ->
       path

@@ -132,7 +132,7 @@ pub fn tests() -> TestSuite {
         exit_code: 1,
         output: "Lint.NoNestedCase, 1 error\n"
           <> root
-          <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline was not changed, because the run found a problem that it does not have.",
+          <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline was not written, because the run found a problem that it does not have.",
         errors: "",
       ))
       |> or_fail_with("Expected the problem of the branch to fail")
@@ -199,7 +199,7 @@ pub fn tests() -> TestSuite {
         exit_code: 1,
         output: "Lint.NoNestedCase, 1 error\n"
           <> root
-          <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper (the baseline at the start of this branch has a line for fn get_price, and this branch removed it)\n\nOff: Lint.NoPanic\n1 problem. standards_baseline was not changed, because the run found a problem that it does not have.",
+          <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper (the baseline at the start of this branch has a line for fn get_price, and this branch removed it)\n\nOff: Lint.NoPanic\n1 problem. standards_baseline was not written, because the run found a problem that it does not have.",
         errors: "",
       ))
       |> or_fail_with("Expected the problem that came back to fail")
@@ -232,7 +232,7 @@ pub fn tests() -> TestSuite {
         exit_code: 1,
         output: "Lint.NoNestedCase, 1 error\n"
           <> root
-          <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline was not changed, because the run found a problem that it does not have.",
+          <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline was not written, because the run found a problem that it does not have.",
         errors: "",
       ))
       |> or_fail_with("Expected the problem to fail on main")
@@ -535,7 +535,7 @@ pub fn tests() -> TestSuite {
           exit_code: 1,
           output: "Lint.NoNestedCase, 1 error\n"
             <> root
-            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\n1 problem. standards_baseline was not changed, because the run found a problem that it does not have. The run cannot read the baseline of the commit where the branch began, at standards_baseline/src/shop.gleam.jsonl:1. So each problem with no line fails, as on the base branch.",
+            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run cannot read the baseline of the commit where the branch began, at standards_baseline/src/shop.gleam.jsonl:1. So each problem with no line fails, as on the base branch.",
           errors: "",
         ))
         |> or_fail_with("Expected the note about the baseline of the start")
