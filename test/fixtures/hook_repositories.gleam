@@ -139,8 +139,16 @@ add_package() {
   copy build \"$1/build\" || return 1
   git add -A \"$1\" && git commit --no-verify -qm \"fix: the package $1\" || return 1
   (cd \"$1\" && gleam run --no-print-progress -m our_standards -- hook install > /dev/null 2>&1) || return 1
-  seat=\"$(git rev-parse --absolute-git-dir)/dream_quality/%2F$1\"
-  mkdir -p \"$seat/tree/$1\" && copy \"$room/tree/build\" \"$seat/tree/$1/build\" && printf '%s\\n' \"$seat\" > \"$seat/place\"
+  seed_seat \"$(git rev-parse --absolute-git-dir)\" \"%2F$1\" \"$1/\"
+}
+# Gives a new private folder the build of the root package, as the hook
+# would after its first build, so no test builds the same package from
+# nothing when it only moves it: $1 is the Git folder, $2 the name of the
+# private folder, $3 the folder of the package in the tree, with a / at its
+# end or empty, and $4 the build to copy, by default the one of the root.
+seed_seat() {
+  seat=\"$1/dream_quality/$2\"
+  mkdir -p \"$seat/tree/$3\" && copy \"${4:-$room/tree/build}\" \"$seat/tree/$3build\" && printf '%s\\n' \"$seat\" > \"$seat/place\"
 }
 # Adds the rule Git.BranchWip, which reports a branch whose name starts with WIP, and commits it.
 ask_branch_rule() {
