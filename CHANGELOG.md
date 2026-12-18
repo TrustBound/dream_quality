@@ -218,8 +218,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The fixes of `Modules.Order` and `Imports.NoNeedlessQualification`.
 - `fix` keeps each fix that passes when another fails: it tries the groups
   of files in halves, writes the groups that pass, and lists each group
-  that fails with its reason, its rules, places and titles, and says that
-  a failed fix is a fault of its rule. Then it exits with code 1.
+  that fails with its reason, its rules, places and titles. When a fix
+  fails a proof of the compiler, it says that the fault is in its rule.
+  When the tests fail with a group of fixes, it runs them again with no
+  fix, says which of the two it found, and prints the output of
+  `gleam test` with no terminal codes. When the tests fail with no fix
+  too, it stops after the first try. Then it exits with code 1.
+- `fix --rule=RULE` refuses, with exit code 2, a name that no rule of the
+  standards has, a rule that is off, and a rule whose problems have no
+  fix. A run that makes no fix says nothing about the proofs.
 - `Suggestion`, a fix that a person picks: `fix` lists the suggestions,
   and `fix --choose=PATH:LINE:NUMBER` makes one. `fix --recorded` also
   fixes the problems that the baseline records.
@@ -510,3 +517,78 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   package with no Erlang file passes the Erlang rules. A path with no `*`
   that names no file still stops it. `--times` shows such a rule with
   0 files.
+- `Message` has the field `comments`, of the opaque type `Comments`: the
+  lines that Git takes for comments and removes, with `no_comments`,
+  `create_comments`, `create_checked_comments`, `get_comment_lines` and
+  `is_removed_by_git`. `Git.CommitSections` says when a heading is a line
+  that Git removes, and names the repair `commit.cleanup scissors`. It says
+  so only when the tool knows it: `core.commentChar auto`, a word that
+  starts with `--cl` in the `git commit` above the hook, and settings of
+  `git -c` leave it to the check of the log. With `auto`, an amend whose
+  headings Git keeps no longer gets a report.
+- The body of a commit message keeps the line below the title when that
+  line is not empty, as Git does. A heading on that line was reported as
+  missing.
+- `Message` has the field `below_title`, of the type `LineBelowTitle`:
+  an empty line, the first line of the body, or nothing. `get_body_lines`
+  gives each line of the body with its line in the message, and
+  `create_message` makes a message from its text as Git keeps it.
+- `Problem` has the field `suggestion`, and a rule of messages gives one
+  with `set_suggestion`: a better text that the person can copy. Read it
+  with `get_suggestion`. The tool never changes the message.
+- `Git.CommitTitle` takes a `TitleForm`: `create_title_form(types:,
+  scope:)`, with the steps `set_type_case`, `set_scopes`,
+  `set_scope_patterns`, `set_breaking_mark` and `set_first_letter`, and a
+  reader that starts with `get_` for each. `NoScope` forbids a scope. Each
+  problem names the one part of the title that is wrong, and the first
+  one carries the better title when each repair is certain.
+- `feat!(cart): text` no longer passes `Git.CommitTitle`. Conventional
+  Commits 1.0.0 puts the mark `!` right before the colon, as
+  `feat(cart)!: text`; the earlier rule allowed it before the scope, which
+  was wrong.
+- `create_pattern_setting` makes a setting of patterns, which a run checks
+  before it starts. A pattern that does not parse is the error of the
+  standards `InvalidPattern`, with a `PatternFault` and its column.
+- `Git.TitleLength` reports a commit title of more characters than
+  `max`, counted as a reader sees them. `Git.TitleEnd` reports a title
+  that ends with a text of `endings`, and gives the title without it.
+  `Git.TitlePattern` reports a title that matches no pattern of
+  `patterns`, for a team whose titles are not Conventional Commits.
+- `Git.BlankLineAfterTitle`, `Git.BodyLineLength`, `Git.RequiredFooter`
+  and `Git.BreakingChangeFooter` check the body and the footers of a
+  commit, with footers as Conventional Commits 1.0.0 defines them.
+- `Git.CommitSections` takes a `Template`: `create_template(headings:)`,
+  with `set_free_types(types:, form:)` for the types that need no
+  template, read in the case of the title form. `Git.CommitSectionOrder`,
+  `Git.EmptyCommitSection` and `Git.TextBeforeSections` take the same
+  template, so the four rules read the same headings.
+- `set_guidance` and `get_guidance` hold the guidance of a team for a
+  rule: how to do well what the rule asks. `set_part_guidance` and
+  `get_part_guidances` hold the guidance for one part, such as a heading
+  of the template, and `get_parts` names the parts of a rule, which
+  `set_parts` takes from a setting of texts. A guidance that names an
+  unknown part, a part two times, or a part of a rule with no parts stops
+  the run with exit code 2 (`UnknownPart`, `PartGuidanceTwice`,
+  `PartGuidanceWithoutParts`).
+- `Problem` has the field `part`, which a rule of messages sets with
+  `set_part`, so that a reporter can print the guidance of that part
+  below the problem. Read it with `get_part`.
+- The terminal and agent reporters print the guidance of a rule one time
+  for its group, which `--quiet` hides, and the guidance of a part below
+  the problem of that part.
+- `Git.RequiredFooter` reads tokens in any case, as Conventional Commits
+  1.0.0 says; `set_token_case(ExactCase)` makes the case matter. It says
+  when a footer line has no space after the colon, is above the last
+  paragraph, or is in a last paragraph that starts with prose.
+  `Git.BreakingChangeFooter` gives one problem for a footer in lower case.
+- The better title of `Git.CommitTitle` also gives the scope in the case
+  of the list, one mark `!` in place of more, and the first letter in the
+  case of `set_first_letter` when the rest of the first word is in lower
+  case.
+- The `message` command and `check` give each rule of messages that is on
+  to the reports, so they print its why and the guidance of the team. Before,
+  only rules that read files were there.
+- The guide "Commit messages" takes a team from no commit rules to its own
+  title form, template and guidance, with the real output of each step.
+- `LetterCase`, with `ExactCase` and `AnyCase`, says whether the case of
+  the letters matters for the types of a title and for footer tokens.

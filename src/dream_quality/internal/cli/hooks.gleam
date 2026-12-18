@@ -667,20 +667,41 @@ ask() {
   printf '%s\\n' \"$room\" > \"$room/place\" || return 1
   GIT_INDEX_FILE=\"$room/index\" git --git-dir=\"$git_dir\" --work-tree=\"$room/tree\" \\
     read-tree --reset -u \"$tree\" > \"$room/report.txt\" 2>&1 || return 1
-  # Gleam writes the path of a local dependency from the folder of the
-  # package, so the copy gets the full path from the folder on disk.
-  manifest=\"$room/tree/${package}manifest.toml\"
-  if [ -f \"$manifest\" ] && grep -q 'path = \"[^/]' \"$manifest\"; then
-    awk -v real=\"$top${package:+/${package%/}}\" '{
-      key = \"path = \\\"\"
-      at = index($0, key)
-      if (at > 0) {
-        start = at + length(key)
-        if (substr($0, start, 1) != \"/\") $0 = substr($0, 1, start - 1) real \"/\" substr($0, start)
+  # Gleam reads the path of a local dependency from the folder of the
+  # package, and the copy is in another folder. So in the copy, each
+  # relative path of a local dependency gets the full path of the folder
+  # on disk: in a table of dependencies of gleam.toml, and in
+  # manifest.toml, which Gleam writes with the same paths. A path of a Git
+  # dependency is a folder of that repository, and stays as it is.
+  for config in gleam.toml manifest.toml; do
+    file=\"$room/tree/${package}$config\"
+    [ -f \"$file\" ] || continue
+    awk -v real=\"$top${package:+/${package%/}}\" -v kind=\"$config\" '
+      function trim(text) { gsub(/^[ \\t]+|[ \\t]+$/, \"\", text); return text }
+      function local_line(line,   base, dot) {
+        if (kind == \"manifest.toml\") return 1
+        base = section; dot = index(section, \".\")
+        if (dot > 0) base = substr(section, 1, dot - 1)
+        if (base != \"dependencies\" && base != \"dev-dependencies\" && base != \"dev_dependencies\") return 0
+        if (dot == 0) return line !~ /[{,][ \\t]*git[ \\t]*=/
+        return !(section in git)
       }
-      print
-    }' \"$manifest\" > \"$manifest.new\" && mv -- \"$manifest.new\" \"$manifest\" || return 1
-  fi
+      function resolve(line, pattern,   start) {
+        if (!match(line, pattern)) return line
+        start = RSTART + RLENGTH
+        if (substr(line, start, 1) == \"/\") return line
+        return substr(line, 1, start - 1) real \"/\" substr(line, start)
+      }
+      FNR == 1 { pass++; section = \"\" }
+      { text = trim($0); if (text ~ /^\\[.*\\]$/) section = trim(substr(text, 2, length(text) - 2)) }
+      pass == 1 { if (index(section, \".\") > 0 && $0 ~ /^[ \\t]*git[ \\t]*=/) git[section] = 1; next }
+      local_line($0) {
+        if (kind == \"gleam.toml\" && index(section, \".\") > 0) $0 = resolve($0, \"^[ \\t]*path[ \\t]*=[ \\t]*[\\\"\\047]\")
+        else $0 = resolve($0, \"[{,][ \\t]*path[ \\t]*=[ \\t]*[\\\"\\047]\")
+      }
+      { print }
+    ' \"$file\" \"$file\" > \"$file.new\" && mv -- \"$file.new\" \"$file\" || return 1
+  done
   (
     # A program of this hook must not find the repository through the variables of Git.
     unset $(git rev-parse --local-env-vars)
@@ -692,7 +713,7 @@ ask() {
   ) > \"$room/report.txt\" 2>&1
   code=$?
   why=\"the tool saved no result\"
-  [ $code = 3 ] && why=\"the staged code does not build: $(sed -n '/^error/{p;q;}' \"$room/build.txt\")\"
+  [ $code = 3 ] && why=\"the private copy of the staged files does not build, so the code or the copy is wrong. Gleam says: $(sed -n '/^error/{p;q;}' \"$room/build.txt\")\"
   [ $code != 3 ] && { [ $files = no ] || [ -f \"$room/result\" ]; }
 }
 

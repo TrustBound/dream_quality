@@ -21,6 +21,8 @@ Your team has standards that the optional rules do not check. A public function 
 
 The first rule reports a public function whose name is longer than `max_length` characters. Each team picks the number, so it is a setting.
 
+A rule reads the syntax tree that the package glance gives, so add it to your package first: `gleam add --dev glance`. Without it, each build warns that glance is not a direct dependency.
+
 1. Put this module in your package, for example as `dev/team/long_function_name.gleam`.
 
 ### A rule of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/team/long_function_name.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -285,8 +287,9 @@ A rule of messages reads the text that Git and the pull request give, not the fi
 ```gleam
 import dream_quality.{
   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
-  type Settings, BranchName, Message, OnMessages, SourceMessage,
-  create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
+  type Settings, BranchName, Message, NothingBelowTitle, OnMessages,
+  SourceMessage, create_message_finding, create_rule, get_message_kinds,
+  no_comments, run_rules_on_messages,
 }
 import gleam/list.{any}
 import gleam/option.{None}
@@ -309,7 +312,15 @@ pub fn get_branch_kinds() -> List(MessageKind) {
 /// The problems of the rule for the name of a branch.
 pub fn check_branch(name: String) -> List(Problem) {
   let message =
-    Message(kind: BranchName, title: name, body: "", author: "", labels: None)
+    Message(
+      kind: BranchName,
+      title: name,
+      body: "",
+      author: "",
+      labels: None,
+      comments: no_comments,
+      below_title: NothingBelowTitle,
+    )
   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
     branch_name(),
   ])

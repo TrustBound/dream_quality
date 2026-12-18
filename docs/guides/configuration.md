@@ -7,6 +7,7 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 - [Write the standards of your package](#write-the-standards-of-your-package)
 - [The rules](#the-rules)
 - [Run one rule more than once](#run-one-rule-more-than-once-)
+- [The guidance of your team](#the-guidance-of-your-team-)
 - [The run](#the-run)
 - [What the run checks first](#what-the-run-checks-first)
 - [Run the standards in a program](#run-the-standards-in-a-program)
@@ -116,6 +117,40 @@ pub fn get_standards_with_copies() -> Standards {
 ```
 
 A package can run the same rule more than once. Each copy has a name of its own, and its own settings, severity, input and files. Add each copy with `add_rule`. A copy that you forget to name has the name of the first rule, and the run stops with exit code 2, so neither copy hides the other. When two copies cover the same file, both run and both report. A `nolint` comment names one copy and leaves the other reporting. A rule with no name of its own keeps the name that its author gave it.
+
+### The guidance of your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/guided_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{set_guidance, set_part_guidance}
+import dream_quality/rules/git.{
+  NeedsScope, commit_sections, commit_title, create_template, create_title_form,
+}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The commit rules of a shop, with the guidance of the team for the scope
+/// and for each heading of the template.
+pub fn get_guided_standards() -> Standards {
+  let title = create_title_form(types: ["feat", "fix"], scope: NeedsScope)
+  let template = create_template(headings: ["## Why", "## What"])
+  create_standards()
+  |> add_rule(
+    commit_title(title)
+    |> set_guidance("The scope is the part of the shop: cart, pay or stock."),
+  )
+  |> add_rule(
+    commit_sections(template)
+    |> set_part_guidance(
+      part: "## Why",
+      text: "The reason for the change, which the diff does not show.",
+    )
+    |> set_part_guidance(part: "## What", text: "Each change, one per line."),
+  )
+}
+```
+
+The why of a rule says why it exists. The guidance says how to do well what it asks, in the words of your team, such as what a scope names. The tool never checks the guidance. The terminal reporter prints it as a line `  How: ...` below the header of the group of the rule, and the agent reporter adds `. How: ...` to that header, so each prints it one time for the rule; `--quiet` hides it. The section for agents holds it too. A text of only spaces is no guidance, and a second `set_guidance` replaces the first.
+
+Some rules have parts, and `get_parts` names them: the headings of the template for `Git.CommitSections`, `Git.CommitSectionOrder`, `Git.EmptyCommitSection` and `Git.TextBeforeSections`. Give the guidance of one part with `set_part_guidance`. A problem about a part names it, and the reporters print the guidance of that part below that problem only: `  How: ...` in the terminal and `  how: ...` for agents. A reporter of your team reads the part with `get_part`. A part with spaces at its end is the part without them. The run stops with exit code 2 before it checks a file when a guidance names a part that the rule does not have, names one part two times, or is on a rule with no parts, so a typo never hides the guidance.
 
 ### The rules of the exceptions
 
@@ -292,7 +327,7 @@ Follow these rules in each change to the package `doc-agents`. `gleam run -m our
 
 - **The run writes only between two lines:** `<!-- dream_quality:start -->` and `<!-- dream_quality:end -->` in `STANDARDS.md`, and `<!-- dream_quality:agents:start NAME -->` and `<!-- dream_quality:agents:end NAME -->` in `AGENTS.md`, with the name of the package from its `gleam.toml`. Your own text before and after them stays, byte for byte. `init` writes a `STANDARDS.md` and an `AGENTS.md` with their lines. When `AGENTS.md` is there already, `init` does not change it, and prints the two lines to add.
 - **The section for agents** starts with what to do and the command that checks the rules. Then it has one line for each rule that the tool checks, with its settings and its files. A setting longer than 120 characters goes below its rule as a list, one item for each text, numbered when the rule marks the setting with `set_ordered`. Then it has each rule that no tool checks, with its steps, what is good and what to do if not. A rule that is off is not in it. When the checklist is in the pull request, one line says to tick each box, in place of the two rules of the boxes.
-- **Packages can share one file for agents.** `AGENTS.md` is often at the top of a repository, so the path can leave the package, such as `../AGENTS.md`. Each package keeps a section of its own, between markers with its name, and a run changes only that section. The command in the section starts with `cd` to the package when the file is in another folder.
+- **Packages can share one file for agents.** `AGENTS.md` is often at the top of a repository, so the path can leave the package, such as `../AGENTS.md`. Each package keeps a section of its own, between markers with its name, and a run changes only that section. The command in the section starts with `cd` to the package when the file is in another folder. The first package makes the file. Before the first run of each further package, add the two lines with its name to the file: a file without them stops the run, as the next items say, and the message gives the two lines.
 - **A file that is not there** is made with the two lines and the rules.
 - **A file with no markers stops the run** with exit code 2, also when `check` compares it, and the file stays as it is. The message names the two lines to add. Two start markers, or an end marker before the start marker, stop the run in the same way.
 - **The full file** has a `##` heading for each group of rules, such as `Lint`, in the order in which the standards first name it. Each rule has a `###` heading, its description, its why, its examples, how it runs and its link. An example with a code fence in it gets a longer fence. The rules that are off are a list at the end. [The full file of the example](https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/standards.md) shows all of these.
@@ -374,7 +409,7 @@ The proofs build the package for Erlang. So the package must have the Erlang tar
 
 When each proof passes, the tool writes the changed files. Before it writes, it compares each file of the package with the text that it copied. When one has changed, as when you saved it while `fix` worked, it writes nothing, and says so. A run without the word `fix` never writes a file.
 
-One wrong fix does not stop the others. When a proof fails, the tool puts the files of the fixes in groups: two fixes that change one file are in the same group. It tries half of the groups, then the other half, and splits each half that fails again, until each group that fails is alone. Then it writes the fixes of the groups that pass, and lists each group that fails under `Not fixed:`, with the reason, and the rule, the place and the title of each of its fixes. The output says how many sets of fixes the tool tried. Each try builds the copy and runs the tests again. With 1,000 groups and one wrong group, the tool needs 19 to 21 tries in all, the first try of all the fixes included. A safe fix that fails its proof is a fault of its rule, and the output says so: tell the author of the rule. When each group fails, the tool writes nothing.
+One wrong fix does not stop the others. When a proof fails, the tool puts the files of the fixes in groups: two fixes that change one file are in the same group. It tries half of the groups, then the other half, and splits each half that fails again, until each group that fails is alone. Then it writes the fixes of the groups that pass, and lists each group that fails under `Not fixed:`, with the reason, and the rule, the place and the title of each of its fixes. The output says how many sets of fixes the tool tried, the first set with all the fixes. Each try builds the copy and runs the tests again. With 1,000 groups and one wrong group, the tool needs 19 to 21 tries in all, the first try of all the fixes included. A fix that fails a proof of the compiler, so that the package does not build, has a new warning, or has other compiled code or another public interface, is a fault of its rule, and the output says so: tell the author of the rule. When each group fails, the tool writes nothing.
 
 In this package, `src/shop.gleam` writes `price.get_price()` on line 4, and no other name of the file is `get_price`. The fix adds `get_price` to `import shop/price`, and writes `get_price()`:
 
@@ -389,7 +424,7 @@ The compiled code and the public interface are the same.
 ```
 
 - `--show` makes the fixes in the copy and proves them, lists them, and writes nothing.
-- `--rule=RULE` makes only the fixes of one rule. `fix` takes it in place of `--only`.
+- `--rule=RULE` makes only the fixes of one rule. `fix` takes it in place of `--only`. A name that no rule of the standards has, a rule that is off, and a rule that finds problems and gives a fix to none of them stop the run with exit code 2 and write nothing. A rule that finds no problem gives `No fix to make.`
 - `--unsafe` also makes the unsafe fixes. A rule makes a fix unsafe when the fix can change what the code does. Then the tool does not prove that the compiled code and the public interface are the same. The other proofs still run.
 - `--choose=PATH:LINE:NUMBER` makes one suggestion. A rule gives suggestions when a person must decide, such as two names to pick from. `fix` does not make them, and lists each one with its place after the fixes. The number counts the suggestions of that line. After a choice, the next run numbers the suggestions that are left again, so run `fix` to see the places before each choice. A place that has no suggestion writes nothing, and the output gives the places of that file, at most 10. `--choose` goes alone: not with `--unsafe` or `--rule`, and one time only.
 - `--recorded` also fixes the problems that the [baseline](baseline.md) records. Without it, `fix` leaves them, because the team decided to keep them for now.
@@ -404,7 +439,12 @@ A fix can change a file that is not a Gleam module, such as a Markdown guide or 
 - A safe fix of `gleam.toml` or `manifest.toml` never runs: they set how the package builds. The rule must make the fix unsafe, and `fix --unsafe` makes it.
 - The tool proves a safe fix of no other kind of file. An unsafe fix of one runs with `--unsafe`.
 
-When the tests fail after the fixes, `fix` writes nothing and prints the output of `gleam test`. Run the tests without the fixes first. When they pass there, a fix changed something that a test reads, such as a fixture whose line numbers a test checks, or a file whose imports a test compares. Leave that file out of the rule with `set_exclude`, and run `fix` again.
+When the tests fail with a set of fixes, the tool runs them again on the package with no fix, so the output says only what is certain. It lists the fixes of that set, and the output of `gleam test` with no terminal codes, and the files of these fixes stay as they were:
+
+- When the tests pass with no fix, a fix changed what a test sees. A fix that changes what the code does is a fault of its rule. A test that reads the source of a file fails for any change of that file, such as a fixture whose line numbers a test checks: leave that file out of the rule with `set_exclude`, and run `fix` again.
+- When the tests fail with no fix too, the tool cannot prove a fix with them, and stops after the first try. Make the tests pass, then run `fix` again. The output is the output of `gleam test` with no fix.
+
+When the tool makes no fix, as when it holds each file, the output lists the held files and says nothing about the proofs.
 
 ### The terminal reporter
 
@@ -496,7 +536,7 @@ fn format_count(run: RunResult) -> String {
 }
 ```
 
-A name holds only letters, digits, `_` and `-`. The names `terminal`, `agent` and `sarif` belong to the tool. Two reporters with one name stop the run with exit code 2.
+A name holds only letters, digits, `_` and `-`. The names `terminal`, `agent`, `sarif` and `github` belong to the tool. Two reporters with one name stop the run with exit code 2.
 
 ### Exit codes
 
@@ -842,9 +882,8 @@ What the log holds:
 - `invocations`: `executionSuccessful` is `false` when a diagnostic stopped the run. A run that stopped before it checked a file has no `results` and no rules, as the schema allows for a log that is not of a scan, so no reader takes it for a clean run. Each diagnostic is a `toolExecutionNotifications` entry, with its place when it has one. `ruleConfigurationOverrides` turns off each rule that `--only` left out.
 - `columnKind` is `utf16CodeUnits`: a column counts UTF-16 code units, as SARIF tools expect. The terminal counts graphemes, so the two columns differ on a line with an emoji before the problem.
 - A path is a URI: a space is `%20`, and a letter outside ASCII is its UTF-8 bytes, such as `%C3%A9`. An absolute path starts with `file://`.
-- What SARIF has no field for is in `properties`: the input, the patterns, the files and the time of each rule (`textPaths` names the files of a rule that reads text files), the line of code of each problem, and the version of the format (`schemaVersion`).
-
-The log does not have the exceptions yet. A later release adds a saved log file and the GitHub reporter.
+- What SARIF has no field for is in `properties`: the input, the patterns, the settings, the files and the time of each rule (`textPaths` names the files of a rule that reads text files), the line of code of each problem, and the version of the format (`schemaVersion`). The properties of the run hold the rest of the run: the exceptions with their reasons, the notes, the numbers, the baseline and the files of the standards.
+- `--save-result=FILE` writes this log during a run, and `report FILE` shows it again with any reporter, as [CI and pull requests](pull-requests.md) does with the `github` reporter.
 
 ## Common pitfalls
 

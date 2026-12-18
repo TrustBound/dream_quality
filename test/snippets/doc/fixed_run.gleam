@@ -5,12 +5,15 @@ import dream_quality/result.{
 import dream_quality/severity.{Error}
 import glance.{Span}
 import gleam/list.{map}
+import gleam/option.{None}
 
 /// A run with one problem and a safe fix of it, as a test of a reporter
 /// makes it.
 pub fn create_fixed_run() -> RunResult {
   let problem =
     Problem(
+      suggestion: None,
+      part: None,
       rule: "Shop.NoFloatTotal",
       severity: Error,
       path: "src/cart.gleam",
