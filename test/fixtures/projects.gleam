@@ -1158,7 +1158,7 @@ pub fn create_downloaded_packages(
   name: String,
   files files: List(#(String, String)),
 ) -> String {
-  let root = "build/test-downloaded/" <> name
+  let root = "build/test-types-downloaded-" <> name
   create_project_folder(root)
   each(files, save_downloaded_file(_, root))
   get_current_directory() <> "/" <> root
