@@ -680,6 +680,80 @@ pub fn tests() -> TestSuite {
         |> be_equal(0)
         |> or_fail_with("Expected exit code 0")
       }),
+      it("does not give a squash! commit to a rule of commits", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-squash", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "fix: the price",
+        ])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "squash! fix: the price",
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(0)
+        |> or_fail_with("Expected exit code 0")
+      }),
+      it("does not give an amend! commit to a rule of commits", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-amend", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "fix: the price",
+        ])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "amend! fix: the price",
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(0)
+        |> or_fail_with("Expected exit code 0")
+      }),
       it("names the branch of a name in the wrong form", fn() {
         // Arrange
         let root =
