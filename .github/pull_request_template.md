@@ -103,10 +103,33 @@ The ticks are true for everything in this pull request until it is merged. If a 
 
   1. For each function that the change adds, say in one sentence what it does.
   2. Find its first word in the table of 4.1, and compare the job of that verb with your sentence.
+  3. For each function whose name starts with no verb of the table, check the four conditions of "A function named as the value that it gives" in 4.1.
 
-  **Good:** The job of each first word is what the function does.
+  **Good:** The job of each first word is what the function does, and each function with no verb meets the four conditions.
 
   **If not:** Rename the function to the verb whose job it does, everywhere in one change.
+
+  </details>
+- [ ] **The noun of a function is plural when it gives more than one item.**
+  <details><summary>How to check</summary>
+
+  1. For each function that the change adds, read its return type, and say if it gives more than one item.
+  2. For each one that gives more than one item, read the last word of its name, and say if that word has a plural.
+
+  **Good:** Each function that gives more than one item ends with a plural noun, where the word has a plural: `find_imports` and `load_orders` give a list, `find_import` and `load_order` give one.
+
+  **If not:** Rename the function to the plural noun, everywhere in one change.
+
+  </details>
+- [ ] **A function named as the value that it gives only makes the value.**
+  <details><summary>How to check</summary>
+
+  1. List each function that the change adds whose name starts with no verb of the table of 4.1.
+  2. Read the body of each one, and list each thing that it does besides make the value: a read of storage, a process that it starts, a change to a state.
+
+  **Good:** Each function named as its value only makes the value. Its parameters set the value up. It reads nothing from storage, starts nothing and changes nothing.
+
+  **If not:** Give the function the verb of the table of 4.1 whose job it does, everywhere in one change.
 
   </details>
 - [ ] **Each new prefix has a pull request to Dream.**
