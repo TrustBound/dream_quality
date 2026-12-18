@@ -54,15 +54,18 @@ jobs:
           gleam-version: ${{ env.GLEAM_VERSION }}
           rebar3-version: ${{ env.REBAR3_VERSION }}
 
-      # The name of the branch comes from the person who opened the pull
-      # request, so it goes in a variable and never into the script.
+      # The names of the branch and of its base come from the person who
+      # opened the pull request, so they go in variables and never into the
+      # script. --base compares with the branch that the pull request goes
+      # into, such as main or release/1.0.0.
       - name: Check the standards
         env:
           HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           mkdir -p build
           jq '.pull_request | {title, body}' "$GITHUB_EVENT_PATH" > build/pull_request.json
-          gleam run -m our_standards -- check --pull-request=build/pull_request.json --branch="$HEAD_REF" --save-result=build/standards.sarif
+          gleam run -m our_standards -- check --pull-request=build/pull_request.json --branch="$HEAD_REF" --base="$BASE_REF" --save-result=build/standards.sarif
 
       - name: Keep the result for the report
         if: always()
@@ -74,8 +77,20 @@ jobs:
 ```
 
 - **`fetch-depth: 0`** gives the whole history. `check` needs it to find the commit where the branch began, and the rules of messages need it to read the commits of the branch.
-- **The name of the branch** comes from the person who opened the pull request. So it goes into a variable, and never into the text of the script.
+- **The last commit of the branch**, `github.event.pull_request.head.sha`, and not the merge commit that GitHub makes. The rules of commits then read the commits of the branch, and the lines of each problem are the lines of the branch.
+- **The names of the branch and of its base** come from the person who opened the pull request. So they go into variables, and never into the text of the script. Git checked out a commit and no branch, so `--branch` gives the name.
+- **`--base`** gives the branch that the pull request goes into, such as `main`, `develop` or `release/1.0.0`. It wins over `set_base_branch` for this run. Without it, each pull request compares with the one base branch of the standards, and a pull request into another branch stops with exit code 2, or compares with the wrong branch.
 - **The result is saved even when the check fails.** The next workflow needs it most then.
+
+A full run reads Git like `check`: the commits of the branch, and the name of the branch. In a CI job, Git checked out a commit and no branch, so give both, with the names from variables as above. On a pull request, the branch is `github.head_ref` and the base is `github.base_ref`.
+
+### A full run of a pull request into release/1.0 <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/run_in_ci.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```sh
+gleam run -m our_standards -- --branch=feature/cart --base=release/1.0
+```
+
+On a push, there is no pull request: `github.head_ref` and `github.base_ref` are empty. The name of the branch is `github.ref_name`. Give the pushed branch as the base too, such as `--branch="$REF_NAME" --base="$REF_NAME"`. Then the run reads no commit: the job of its pull request read them.
 
 ## Show the result on the pull request
 
@@ -353,5 +368,6 @@ Make the folder first: `numbers` stops with exit code 2 when it is not there. Th
 - **The right to write is for the whole repository, not for one branch.** Protect `main` from direct pushes, so that only the job of the numbers writes with it.
 - **A rule that protects `standards-reports` stops the job.** The job tries its push three times, and then says so. Let the job push to that branch.
 - **A pull request that upgrades dream_quality to new bags shows no result.** The check runs the version of the pull request, and the report job runs the version of `main`. When the two versions write different bags, `report` stops with exit code 2 and says both versions, and the report job fails. Merge the upgrade on the result of the check job. The next pull request shows its result again.
+- **A pull request into a branch that is not the base branch of the standards** stops `check` with exit code 2 when that branch does not exist in the job, or compares with the wrong commit when it does. Give the base of the pull request with `--base`, as the workflow above does.
 - **Do not ask that a pull request has the newest `main`.** `check` compares with the commit where the branch began, so the work of others does not change the result.
 - **Link to the page with its full address** in the README of the project, such as `https://github.com/OWNER/REPOSITORY/blob/standards-reports/README.md`. HexDocs does not know a relative link.

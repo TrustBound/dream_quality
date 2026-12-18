@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `fn(x) { g(x) |> f }`, and a pipe of two steps. Its message says to
   move the body into a named function that takes each value that it
   needs as a parameter.
+- The run flag `--base=BRANCH`: a full run, `check` and `changed` compare
+  with this base branch, in place of the base branch of the standards,
+  such as the base of a pull request. It wins over `set_base_branch` for
+  that run. An empty value, a second `--base`, or `--base` with `fix`,
+  `explain`, `baseline` or `message` stops the run with exit code 2. A
+  base that is not a branch and not a branch of `origin` stops `check`
+  with exit code 2, and the message names `--base`. The workflow
+  `standards.yml` gives the base of the pull request with it.
 - `set_message_kinds` sets the kinds of message that a rule of messages
   reads, such as a title rule of a team that squashes, which reads the
   title of the pull request too. An empty list stops the run with exit

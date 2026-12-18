@@ -364,6 +364,7 @@ The command runs with your own module, with paths after `--`, such as `gleam run
 - `numbers FOLDER` adds the numbers of the commit that Git checked out to `FOLDER/history.jsonl`, and writes the page `FOLDER/README.md` again. A workflow runs it after each merge, as [CI and pull requests](pull-requests.md#keep-the-numbers-of-main) shows.
 - `--exceptions` lists each problem that a `nolint` comment covers, with its reason. Without it, the run gives only their count.
 - `--config` shows the final settings of each rule that ran: its severity, its include and exclude patterns, and each setting. A rule that the team changed from its rule package names the package, and each changed value says what the package has. A change with no short value, such as the why, is named. The last line names the rules that are off. The terminal and `agent` reporters show it. The SARIF log holds every setting already, so it is the same with or without the flag. `report FILE --config` shows the settings of a saved result, and a run saved with `--config` saves nothing more.
+- `--base=BRANCH` compares a full run, `check` or `changed` with this base branch, in place of the base branch of the standards, such as the base of a pull request: `--base=release/1.0`. See [the baseline guide](baseline.md#check-a-branch-in-ci).
 - `--reporter=NAME` chooses the reporter: `terminal`, the default, `agent`, `sarif`, `github`, or a reporter of your team. `github` gives the requests of a check run of the Checks API, with at most 50 annotations in each.
 - `--help` or `-h` prints the usage.
 
