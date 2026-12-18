@@ -92,17 +92,10 @@ pub fn get_echo_fix(
 /// whole characters cannot be judged, so they count as a comment, and the
 /// fix is left out.
 fn has_comment(span: Span, source: String) -> Bool {
-  case slice(from_string(source), span.start, span.end - span.start) {
-    Ok(bytes) -> has_comment_bytes(bytes)
-    Error(Nil) -> True
-  }
-}
-
-fn has_comment_bytes(bytes: BitArray) -> Bool {
-  case to_string(bytes) {
-    Ok(text) -> contains(text, "//")
-    Error(Nil) -> True
-  }
+  slice(from_string(source), span.start, span.end - span.start)
+  |> result.try(to_string)
+  |> result.map(contains(_, "//"))
+  |> result.unwrap(True)
 }
 
 fn create_edit(span: Span, path: String) -> Edit {
