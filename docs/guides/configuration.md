@@ -368,7 +368,7 @@ The compiled code and the public interface are the same.
 - `--rule=RULE` makes only the fixes of one rule. `fix` takes it in place of `--only`.
 - `--unsafe` also makes the unsafe fixes. A rule makes a fix unsafe when the fix can change what the code does. Then the tool does not prove that the compiled code and the public interface are the same. The other proofs still run.
 - `--choose=PATH:LINE:NUMBER` makes one suggestion. A rule gives suggestions when a person must decide, such as two names to pick from. `fix` does not make them, and lists each one with its place after the fixes. The number counts the suggestions of that line. After a choice, the next run numbers the suggestions that are left again, so run `fix` to see the places before each choice. A place that has no suggestion writes nothing, and the output gives the places of that file, at most 10. `--choose` goes alone: not with `--unsafe` or `--rule`, and one time only.
-- `--recorded` also fixes the problems that the baseline records. Without it, `fix` leaves them, because the team decided to keep them for now.
+- `--recorded` also fixes the problems that the [baseline](baseline.md) records. Without it, `fix` leaves them, because the team decided to keep them for now.
 - `--allow-uncommitted` also writes to a file that Git has not committed. Without it, the tool writes nothing when a file to change has changes that Git has not committed, or when Git ignores it, or when the package is not in a Git repository. So you can always see the changes of a fix with `git diff`, and undo them. The tool asks Git about the files of the fixes before it copies the package, and about the changed files again before it writes.
 - Paths after `fix` choose the files that get fixes, as for a run.
 
@@ -481,7 +481,7 @@ A name holds only letters, digits, `_` and `-`. The names `terminal`, `agent` an
 | 1 | A problem at error severity, or a warning with `warn_fails` on |
 | 2 | Something did not run: no rule that checks the code, a problem of the rules, a reporter or a pattern, no file to check, a rule that covers no file, a read or parse failure, a place outside a file, or a bad argument |
 
-`fix` exits with 0 when it wrote each fix that it could make, or had none to make. It exits with 1 when it wrote some fixes and a fix failed its proof, so a script sees that a part is not made. It exits with 2 when it wrote nothing. It does not report the problems that are left: run the rules again to see them.
+`fix` exits with 0 when it wrote each fix that it could make, or had none to make. It exits with 1 when it wrote some fixes and a fix failed its proof, so a script sees that a part is not made. It exits with 2 when it wrote nothing because of a failure: each fix failed its proof, or a check before the fixes stopped it. With `--show`, it writes nothing, and the codes say the same about the fixes that it would write. It does not report the problems that are left: run the rules again to see them.
 
 With `--only`, the rules of the run are the one rule and the rules of the exceptions. Exit code 0 tells you that this rule found nothing. It does not tell you that the standards pass, and the `Not run:` line says so.
 

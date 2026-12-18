@@ -219,26 +219,29 @@ pub fn tests() -> TestSuite {
       ))
       |> or_fail_with("Expected the parts in order, each with its comments")
     }),
-    it("writes nothing with --show", fn() {
-      // Arrange
-      let source =
-        "import shop/price\n\npub fn get_total() -> Int {\n  price.get_price()\n}\n"
-      let root =
-        create_fix_package(name: "show", files: [
-          #("src/shop.gleam", source),
-          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
-        ])
-      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+    it(
+      "writes nothing with --show, and exits with 0 when each fix passes",
+      fn() {
+        // Arrange
+        let source =
+          "import shop/price\n\npub fn get_total() -> Int {\n  price.get_price()\n}\n"
+        let root =
+          create_fix_package(name: "show", files: [
+            #("src/shop.gleam", source),
+            #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+          ])
+        let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
-      // Act
-      let _ = run_in_vm(arguments: ["fix", "--show"], standards:)
+        // Act
+        let outcome = run_in_vm(arguments: ["fix", "--show"], standards:)
 
-      // Assert
-      read(root <> "/src/shop.gleam")
-      |> should
-      |> be_equal(Ok(source))
-      |> or_fail_with("Expected the file as it was")
-    }),
+        // Assert
+        #(outcome.exit_code, read(root <> "/src/shop.gleam"))
+        |> should
+        |> be_equal(#(0, Ok(source)))
+        |> or_fail_with("Expected exit code 0, and the file as it was")
+      },
+    ),
     it("says what --show would fix", fn() {
       // Arrange
       let root =
