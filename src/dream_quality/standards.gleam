@@ -664,7 +664,8 @@ pub fn get_packages(standards: Standards) -> List(RulePackage) {
 /// ```gleam
 /// import dream_quality/command.{run_command}
 /// import dream_quality/standards.{
-///   create_standards, set_agent_document, set_document, set_exclude, set_root,
+///   create_standards, set_agent_document, set_baseline, set_document, set_exclude,
+///   set_root,
 /// }
 ///
 /// pub fn main() -> Nil {
@@ -672,6 +673,7 @@ pub fn get_packages(standards: Standards) -> List(RulePackage) {
 ///   |> set_root("..")
 ///   |> set_exclude(["standards/**"])
 ///   |> set_document("STANDARDS.md")
+///   |> set_baseline("standards_baseline")
 ///   |> set_agent_document("AGENTS.md")
 ///   |> run_command
 /// }

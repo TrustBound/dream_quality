@@ -5,8 +5,8 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
-  BaselineStandards, BranchStandards, DocumentedStandards, Printed, run_in_vm,
-  run_in_vm_with,
+  BaselineStandards, BranchStandards, DocumentedStandards, InitStandards,
+  LineRule, Printed, run_in_vm, run_in_vm_at, run_in_vm_with,
 }
 import fixtures/git_branches.{
   add_saving_hook, add_worktree, commit_all, read_saved_variables, run_git,
@@ -37,6 +37,40 @@ pub fn tests() -> TestSuite {
         "0 old problems, 1 place with old lines of this branch, strict",
       )
       |> or_fail_with("Expected the text of the snippet check_states")
+    }),
+    it("fails a problem of the branch with the file that init writes", fn() {
+      // Arrange
+      let root =
+        create_package_with("ck-init", [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+        ])
+      start_repository(root)
+      start_branch(root, "feature")
+      save_nested(
+        root <> "/src/shop/fee.gleam",
+        "pub fn get_fee() -> Int {\n  2\n}\n",
+      )
+      commit_all(root)
+
+      // Act
+      let outcome =
+        run_in_vm_at(
+          folder: root,
+          arguments: get_command_arguments("check"),
+          standards: InitStandards(rules: [LineRule(line: 1)]),
+        )
+
+      // Assert
+      #(
+        outcome.exit_code,
+        contains(outcome.output, "src/shop/fee.gleam:1:1: [Test.Line]"),
+        is_file(root <> "/STANDARDS.md"),
+      )
+      |> should
+      |> be_equal(#(1, True, Ok(False)))
+      |> or_fail_with(
+        "Expected the problem of the branch, and no file written by check",
+      )
     }),
     group("on the base branch", [
       it("passes when the baseline has each problem", fn() {
@@ -2254,7 +2288,7 @@ pub fn tests() -> TestSuite {
           exit_code: 1,
           output: "Lint.NoNestedCase, 1 error\n"
             <> root
-            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not changed, because the run found a problem that it does not have.",
+            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have.",
           errors: "",
         ))
         |> or_fail_with("Expected the new name to fail")
@@ -2292,7 +2326,7 @@ pub fn tests() -> TestSuite {
           exit_code: 1,
           output: "Lint.NoNestedCase, 1 error\n"
             <> root
-            <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline was not changed, because the run found a problem that it does not have.",
+            <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline was not written, because the run found a problem that it does not have.",
           errors: "",
         ))
         |> or_fail_with("Expected the copy to fail")
@@ -2332,7 +2366,7 @@ pub fn tests() -> TestSuite {
             <> root
             <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
             <> root
-            <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n2 problems. standards_baseline was not changed, because the run found a problem that it does not have.",
+            <> "/src/shop.gleam:17:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n2 problems. standards_baseline was not written, because the run found a problem that it does not have.",
           errors: "",
         ))
         |> or_fail_with("Expected both definitions to fail")
@@ -2518,7 +2552,7 @@ pub fn tests() -> TestSuite {
           exit_code: 1,
           output: "Lint.NoNestedCase, 1 error\n"
             <> root
-            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not changed, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
+            <> "/src/shop.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nfn get_price in src/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam:fn get_price\" \"src/shop.gleam:fn <new name>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have. The run compares with the base branch in Git, and "
             <> root
             <> " is not in a Git repository: fatal: not a git repository (or any of the parent directories): .git. So each problem with no line fails, as on the base branch.",
           errors: "",

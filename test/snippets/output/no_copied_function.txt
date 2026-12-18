@@ -1,4 +1,7 @@
-Lint.NoCopiedFunction, 1 error
-src/no_copied_function.gleam:6:1: [Lint.NoCopiedFunction] get_cart_total has the same parameter types, result type and body as get_order_total at line 1: keep one of them
+Lint.NoCopiedFunction, 4 errors
+src/no_copied_function.gleam:44:1: [Lint.NoCopiedFunction] get_order_total has the same parameter types and result type as get_cart_total at line 39, and the same body of 17 nodes when the parameters have the same names
+src/no_copied_function.gleam:57:1: [Lint.NoCopiedFunction] check_shop_name has the same parameter types and result type as check_user_name at line 50, and the same body of 22 nodes when the parameters have the same names
+src/no_copied_function.gleam:70:1: [Lint.NoCopiedFunction] create_store_receipt has the same parameter types and result type as create_receipt at line 65, and the same body of 14 nodes when the parameters have the same names
+src/no_copied_function.gleam:109:1: [Lint.NoCopiedFunction] get_invoice_heading has the same parameter types and result type as get_shipping_label at line 105, and the same body of 13 nodes when the parameters have the same names
 
-1 problem.
+4 problems.
