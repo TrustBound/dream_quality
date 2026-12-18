@@ -12,7 +12,7 @@ import fixtures/git_branches.{commit_all, start_branch, start_repository}
 import fixtures/init_folders.{save_nested}
 import fixtures/packages.{create_package_with}
 import gleam/string.{contains}
-import simplifile.{delete, read}
+import simplifile.{delete, read, write}
 
 /// A module with no problem of the rules that read types.
 const good_source = "pub fn charge() -> Int {\n  1\n}\n"
@@ -436,6 +436,52 @@ pub fn tests() -> TestSuite {
           errors: "",
         ))
         |> or_fail_with("Expected the repair to pass, with the note")
+      },
+    ),
+    it(
+      "gives back the SARIF log of a run that did not compare its types with the start",
+      fn() {
+        // Arrange
+        let root =
+          create_shop("typed_back_sarif", [
+            #("src/shop.gleam", text_error_source),
+          ])
+        record_rule(root, "Api.NoTextError")
+        start_feature(root, [
+          #("src/shop.gleam", good_source),
+          #("src/total.gleam", mismatch_source),
+        ])
+        commit_files(root, [
+          #("src/total.gleam", good_source),
+          #("src/shop.gleam", text_error_source),
+        ])
+        let saved =
+          run_in_vm(
+            arguments: ["check", "--reporter=sarif"],
+            standards: TypedBaselineStandards(root:),
+          )
+        let file = root <> "-run.sarif"
+        let _ = write(file, saved.output)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", file, "--reporter=sarif"],
+            standards: TypedBaselineStandards(root:),
+          )
+        let _ = delete(root)
+        let _ = delete(file)
+
+        // Assert
+        #(
+          contains(saved.output, "\"state\":\"types_not_compared\""),
+          outcome.output == saved.output,
+        )
+        |> should
+        |> be_equal(#(True, True))
+        |> or_fail_with(
+          "Expected the state of types that were not compared, and the same log from report",
+        )
       },
     ),
     it(
