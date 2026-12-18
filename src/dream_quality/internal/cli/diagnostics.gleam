@@ -2,7 +2,7 @@
 //// cannot be read or parsed, and a path outside a package. The console is
 //// the edge of the system, so typed errors become text here.
 
-import dream_errors.{type Error as DreamError, cause, message}
+import dream_errors.{type Error as DreamError, get_cause}
 import dream_quality.{
   type QualityError, type ReportedPlace, type RuleProblem, BadExampleNotReported,
   DuplicateRule, ExampleUnparseable, ExceptionForUnknownRule,
@@ -18,7 +18,7 @@ import dream_quality/internal/report/explain.{format_input}
 import dream_quality/result.{type Diagnostic, Diagnostic, Place}
 import glance.{UnexpectedEndOfInput, UnexpectedToken}
 import gleam/int.{to_string}
-import gleam/option.{None, Some, map, unwrap}
+import gleam/option.{None, Some}
 import glexer/token
 
 pub fn create_message_diagnostic(message: String) -> Diagnostic {
@@ -40,15 +40,12 @@ pub fn format_rule_problem(problem: RuleProblem) -> Diagnostic {
 
 /// A diagnostic from the engine's error. The typed cause says what went
 /// wrong; the path is the one the target named, so the diagnostic matches
-/// the problems of the same file. Every error the engine returns carries
-/// its cause, and the shared error's own message is the fallback.
+/// the problems of the same file.
 pub fn format_lint_error(
   error: DreamError(QualityError),
   path: String,
 ) -> Diagnostic {
-  cause(error)
-  |> map(format_standards_error(_, path))
-  |> unwrap(Diagnostic(path: path, place: None, message: message(error)))
+  format_standards_error(get_cause(error), path)
 }
 
 /// A diagnostic from an error in finding the package, with the path that
