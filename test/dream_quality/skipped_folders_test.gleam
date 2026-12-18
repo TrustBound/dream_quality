@@ -877,6 +877,35 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the diagnostic of the root check")
         },
       ),
+      it(
+        "names the folder that it cannot look in for a text that a rule names",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("skip-named-parent", [
+              #("src/app.gleam", "pub fn f() -> Int {\n  1\n}\n"),
+              #("docs/b.md", "# B\n"),
+            ])
+          let docs = root <> "/docs"
+          let assert Ok(Nil) = simplifile.set_permissions_octal(docs, 0o000)
+
+          // Act
+          let messages =
+            create_standards_with([whole_text_rule(["docs/src/a.md"])])
+            |> get_diagnostic_messages(root)
+          let assert Ok(Nil) = simplifile.set_permissions_octal(docs, 0o755)
+
+          // Assert
+          messages
+          |> should
+          |> be_equal([
+            "docs/src/a.md: the tool cannot check "
+            <> root
+            <> "/docs/gleam.toml to tell whether it reads this file: Permission denied",
+          ])
+          |> or_fail_with("Expected the folder and the cause")
+        },
+      ),
       it("says that a missing text that a rule names is missing", fn() {
         // Arrange
         let root =

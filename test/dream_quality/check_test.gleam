@@ -6,7 +6,8 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   BaselineStandards, BranchStandards, DocumentedStandards, InitStandards,
-  LineRule, Printed, run_in_vm, run_in_vm_at, run_in_vm_with,
+  LineRule, Printed, TypedBaselineStandards, run_in_vm, run_in_vm_at,
+  run_in_vm_with,
 }
 import fixtures/git_branches.{
   add_saving_hook, add_worktree, commit_all, read_commit, read_saved_variables,
@@ -1325,6 +1326,77 @@ pub fn tests() -> TestSuite {
         |> be_equal(#(2, True))
         |> or_fail_with("Expected the cause")
       }),
+      it("stops a full run in a branch when dev is a file", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-file-run", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("dev", "a file\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "could not read " <> root <> "/dev: Not a directory\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause, not a baseline that is up to date")
+      }),
+      it(
+        "names both causes when no run on the start of the branch can read it",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck_start_loop_typed", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: TypedBaselineStandards(root:),
+            )
+          let _ =
+            run_in_vm(arguments: [], standards: TypedBaselineStandards(root:))
+          let assert Ok(Nil) =
+            simplifile.create_symlink("loop.gleam", root <> "/src/loop.gleam")
+          start_repository(root)
+          start_branch(root, "feature")
+          run_git(root, ["rm", "--quiet", "src/loop.gleam"])
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check"],
+              standards: TypedBaselineStandards(root:),
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 2,
+            output: "the same rules stop on the commit where the branch began: could not read: Too many levels of symbolic links. The other rules did not run on that commit either: could not read: Too many levels of symbolic links\n\nBaseline: 1 problem in 1 file\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the cause of both runs on the start")
+        },
+      ),
       it("names the cause when dev is a file and not a folder", fn() {
         // Arrange
         let root =

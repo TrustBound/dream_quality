@@ -85,7 +85,7 @@ import dream_quality/internal/report/rule_changes.{
   add_rule_package, get_rule_changes,
 }
 import dream_quality/internal/report/usage.{format_usage}
-import dream_quality/internal/system/failure.{format_failure}
+import dream_quality/internal/system/failure.{type Failure, format_failure}
 import dream_quality/reporter.{
   type Reporter, create_agent_reporter, create_github_reporter,
   create_sarif_reporter, create_terminal_reporter, format_result,
@@ -2234,8 +2234,7 @@ fn choose_write_mode(
   judging judging: Judging,
 ) -> BaselineSetup {
   case is_rules_change(run.root, start: root) {
-    Error(failure) ->
-      create_write_mode(Error(format_failure(failure)), root:, folder:)
+    Error(failure) -> create_unread_package_setup(failure, folder:)
     Ok(True) ->
       BaselineSetup(
         WriteStrict,
@@ -2340,6 +2339,23 @@ fn create_check_stop(message: String) -> BaselineSetup {
     CompareOnly,
     [create_check_diagnostic(message)],
     None,
+    None,
+    NoStartNumbers(message),
+  )
+}
+
+/// A file of the package that the comparison with the start of the
+/// branch cannot read stops the run, as in `check`: the run cannot tell
+/// whether the branch changed the rules.
+fn create_unread_package_setup(
+  failure: Failure,
+  folder folder: String,
+) -> BaselineSetup {
+  let message = format_failure(failure)
+  BaselineSetup(
+    CompareOnly,
+    [create_check_diagnostic(message)],
+    Some(folder),
     None,
     NoStartNumbers(message),
   )
