@@ -6,12 +6,14 @@ import dream_quality.{
   type Exception, type Problem, type SettingChange, type SettingValue,
   OtherChange, ValueChange, format_setting_value, get_part, get_setting_name,
 }
+import dream_quality/internal/report/sarif_bag.{get_kind_name}
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
-  type RuleFacts, type RuleResult, type RunResult, type StaleLines, AllProblems,
-  DocumentConflicted, DocumentCreated, DocumentKept, DocumentNotCompared,
-  DocumentOutOfDate, DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate,
-  DocumentWritten, GoneFile, GoneItem, NewProblems, Place, TextFiles,
+  type RuleFacts, type RuleInput, type RuleResult, type RunResult,
+  type StaleLines, AllModules, AllProblems, DocumentConflicted, DocumentCreated,
+  DocumentKept, DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
+  DocumentUnread, DocumentUpToDate, DocumentWritten, EachModule, GoneFile,
+  GoneItem, Messages, NewProblems, Place, Reader, Repository, TextFiles,
   get_diagnostics, get_document_states, get_exceptions, get_fact_exclude,
   get_fact_guidance, get_fact_include, get_fact_input, get_fact_name,
   get_fact_part_guidances, get_fact_settings, get_fact_severity, get_fact_why,
@@ -368,8 +370,17 @@ fn get_setting_parts(facts: RuleFacts) -> List(#(String, String)) {
     [#("severity", format_severity(get_fact_severity(facts)))],
     get_pattern_part("include", get_fact_include(facts)),
     get_pattern_part("exclude", get_fact_exclude(facts)),
+    get_kinds_part(get_fact_input(facts)),
     map(get_fact_settings(facts), get_value_part),
   ])
+}
+
+/// The kinds of message that a rule of messages reads.
+fn get_kinds_part(input: RuleInput) -> List(#(String, String)) {
+  case input {
+    Messages(kinds:) -> [#("kinds", join(map(kinds, get_kind_name), " "))]
+    AllModules | EachModule | TextFiles(..) | Reader(..) | Repository(..) -> []
+  }
 }
 
 fn get_pattern_part(

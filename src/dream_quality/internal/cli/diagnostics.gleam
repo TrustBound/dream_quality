@@ -9,9 +9,10 @@ import dream_quality.{
   ExceptionForUnknownRule, ExceptionNotAllowed, ExceptionWithoutReason,
   FileUnreadable, GoodExampleReported, InputNotAllowed, InvalidExceptionPath,
   InvalidLink, InvalidPattern, InvalidRuleName, InvalidTextPath, NestedBraces,
-  NoRuleToSet, PartGuidanceTwice, PartGuidanceWithoutParts, PlaceOutsideFile,
-  RepeatedException, ReportedBytes, ReportedLine, SettingBelowMinimum,
-  SourceUnparseable, UnclosedBrace, UnknownName, UnknownPart, UnopenedBrace,
+  NoMessageKinds, NoRuleToSet, PartGuidanceTwice, PartGuidanceWithoutParts,
+  PlaceOutsideFile, RepeatedException, ReportedBytes, ReportedLine,
+  SettingBelowMinimum, SourceUnparseable, UnclosedBrace, UnknownName,
+  UnknownPart, UnopenedBrace,
 }
 import dream_quality/internal/cli/files.{create_read_diagnostic}
 import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
@@ -107,6 +108,9 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       <> ": the guidance of the part \""
       <> part
       <> "\" is there two times: keep one"
+    NoMessageKinds(rule:) ->
+      rule
+      <> " reads no kind of message, so it checks nothing: give set_message_kinds a kind, such as [Commit]"
     PartGuidanceWithoutParts(rule:, part:) ->
       rule
       <> ": the guidance of the part \""

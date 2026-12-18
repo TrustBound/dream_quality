@@ -99,6 +99,10 @@ pub fn run_docs_output() -> Result(#(Int, String), FileError) {
         "docs/guides/checkout.md",
         "# Checkout\n\n```gleam\nlet total = shop.total()\n```\n",
       ),
+      #(
+        "docs/guides/returns.md",
+        "# Returns\n\n- [Ask for a refund](#ask-for-a-refund)\n\n## Ask for a refund\n\nWrite to the shop.\n",
+      ),
       #("src/shop.gleam", "pub fn total() -> Int {\n  0\n}\n"),
     ],
     standards: get_docs_standards(),

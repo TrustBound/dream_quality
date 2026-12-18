@@ -592,6 +592,11 @@ pub type RuleProblem {
     /// The part.
     part: String,
   )
+  /// A rule of messages reads no kind of message, so it reads nothing.
+  NoMessageKinds(
+    /// The name of the rule.
+    rule: String,
+  )
   /// A guidance of a part is on a rule that has no parts.
   PartGuidanceWithoutParts(
     /// The name of the rule.
@@ -2787,6 +2792,11 @@ pub fn get_setting_changes(
       format_input(rule.input),
     ),
     get_value_change(
+      "kinds",
+      format_kinds(get_message_kinds(first)),
+      format_kinds(get_message_kinds(rule)),
+    ),
+    get_value_change(
       "include",
       format_patterns(first.include),
       format_patterns(rule.include),
@@ -2805,7 +2815,10 @@ pub fn get_setting_changes(
       "allowed inputs",
       first.allowed_inputs == rule.allowed_inputs,
     ),
-    get_other_change("check", first.check == rule.check),
+    get_other_change(
+      "check",
+      first.check == replace_kinds(rule.check, get_message_kinds(first)),
+    ),
   ])
 }
 
@@ -4280,6 +4293,71 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
   }
 }
 
+/// Sets the kinds of message that a rule of messages reads. A team that
+/// squashes gives a title rule `[Commit, PullRequest]`, because the title
+/// of the pull request becomes the commit on the main branch, and one rule
+/// with one set of settings reads both.
+///
+/// Returns the rule with the kinds. A rule that reads no message, such as
+/// a rule of modules, comes back as it is. An empty list is a mistake of
+/// the standards: the run stops with exit code 2 and names the rule. A
+/// change of the kinds of a rule of a package shows in the report as
+/// `kinds: commit -> commit pull_request`.
+///
+/// ### The title rule of a team that squashes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/squash_kinds.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type MessageKind, type Rule, Commit, PullRequest, get_message_kinds,
+///   set_message_kinds,
+/// }
+/// import dream_quality/rules/git.{NeedsScope, commit_title, create_title_form}
+///
+/// /// The title rule of a team that squashes: it reads the title of each
+/// /// commit, and the title of the pull request, which becomes the commit on
+/// /// the main branch.
+/// pub fn squashed_title() -> Rule {
+///   commit_title(create_title_form(types: ["feat", "fix"], scope: NeedsScope))
+///   |> set_message_kinds([Commit, PullRequest])
+/// }
+///
+/// /// The kinds of message that the rule reads: [Commit, PullRequest].
+/// pub fn get_squashed_kinds() -> List(MessageKind) {
+///   get_message_kinds(squashed_title())
+/// }
+/// ```
+pub fn set_message_kinds(rule: Rule, kinds: List(MessageKind)) -> Rule {
+  Rule(..rule, check: replace_kinds(rule.check, kinds))
+}
+
+fn replace_kinds(check: Check, kinds: List(MessageKind)) -> Check {
+  case check {
+    OnMessages(find:, ..) -> OnMessages(kinds:, find:)
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | ByReader(..)
+    | OnRepository(..) -> check
+  }
+}
+
+fn format_kinds(kinds: List(MessageKind)) -> String {
+  case kinds {
+    [] -> "none"
+    _ -> join(list.map(kinds, format_kind), " ")
+  }
+}
+
+fn format_kind(kind: MessageKind) -> String {
+  case kind {
+    Commit -> "commit"
+    MergeCommit -> "merge_commit"
+    FixupCommit -> "fixup_commit"
+    BranchName -> "branch_name"
+    PullRequest -> "pull_request"
+  }
+}
+
 /// Makes the files of Git for a check of the repository, such as for a
 /// test of a rule. `tracked` holds the files that Git tracks, `added` the
 /// files that the commits of the branch added, and `ignored` the paths
@@ -5504,7 +5582,21 @@ fn get_rule_problems(rules: List(Rule)) -> List(RuleProblem) {
     flat_map(rules, get_text_path_problems),
     flat_map(rules, get_example_problems),
     flat_map(rules, get_part_problems),
+    flat_map(rules, get_kinds_problems),
   ])
+}
+
+/// A rule of messages that reads no kind of message reads nothing.
+fn get_kinds_problems(rule: Rule) -> List(RuleProblem) {
+  case rule.check {
+    OnMessages(kinds: [], ..) -> [NoMessageKinds(rule: rule.name)]
+    OnMessages(..)
+    | OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | ByReader(..)
+    | OnRepository(..) -> []
+  }
 }
 
 /// The guidances of parts that name no part of the rule, or one part two

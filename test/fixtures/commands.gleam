@@ -4,10 +4,10 @@
 //// with a `TestStandards` value, and the new BEAM makes them.
 
 import dream_quality.{
-  type Files, type Finding, type Rule, type Safety, type Settings, AllFiles,
-  ByReader, OnModules, create_rule, main, set_exclude, set_guidance, set_include,
-  set_input, set_int, set_link, set_name, set_part_guidance, set_severity,
-  set_why,
+  type Files, type Finding, type MessageKind, type Rule, type Safety,
+  type Settings, AllFiles, ByReader, OnModules, create_package, create_rule,
+  main, set_exclude, set_guidance, set_include, set_input, set_int, set_link,
+  set_message_kinds, set_name, set_part_guidance, set_severity, set_why,
 }
 import dream_quality/command.{run_command, run_standards}
 import dream_quality/reporter.{type Reporter, create_reporter}
@@ -18,8 +18,10 @@ import dream_quality/rules/code.{
 }
 import dream_quality/rules/docs.{guide_contents, readme_section_order}
 import dream_quality/rules/git.{
-  type ForbiddenPaths, commit_sections, create_template, forbidden_files,
-  forbidden_files_ignored, pull_request_labels,
+  type ForbiddenPaths, FooterNeeded, NeedsScope, blank_line_after_title,
+  breaking_change_footer, commit_section_order, commit_sections, commit_title,
+  create_template, create_title_form, empty_commit_sections, forbidden_files,
+  forbidden_files_ignored, pull_request_labels, text_before_sections,
 }
 import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
 import dream_quality/rules/modules.{
@@ -75,17 +77,20 @@ import snippets/doc/branch_name_rule.{branch_name}
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/print_report.{print_report}
 import snippets/doc/reader_rule.{comments_are_true}
+import snippets/doc/squash_kinds.{squashed_title}
 import snippets/doc/team_reporter.{get_counted_standards}
 import snippets/init/one_rule as init_one_rule
 import snippets/init/package as init_package
 import snippets/one_rule
 import snippets/rules/baseline_standards.{get_baseline_standards}
+import snippets/rules/body_rules.{get_body_standards}
 import snippets/rules/documented_standards.{get_documented_standards}
 import snippets/rules/git_rules.{get_message_standards}
 import snippets/rules/secret_files.{get_secret_standards}
 import snippets/rules/shop_commit_guidance.{get_shop_guidance_standards}
 import snippets/rules/shop_commit_template.{get_shop_template_standards}
 import snippets/rules/shop_commit_title.{get_shop_title_standards}
+import snippets/rules/title_rules.{get_title_standards}
 
 /// What the command printed, and its exit code. `output` is stdout without
 /// the line break that the command adds after the report, and `errors` is
@@ -212,6 +217,21 @@ pub type TestStandards {
   /// The commit rules of the shop in the guide of commit messages, at one
   /// of its steps.
   ShopCommitStandards(step: ShopCommitStep, root: String)
+  /// The title rules of the docs, `get_title_standards`, at `root`.
+  TitleRulesStandards(root: String)
+  /// The body rules of the docs, `get_body_standards`, at `root`.
+  BodyRulesStandards(root: String)
+  /// Each commit rule whose value the standard gives, with the values of
+  /// 12.1 (the nine types, a scope, the three headings), at `root`.
+  StandardCommitStandards(root: String)
+  /// The title rule of a team that squashes in the docs, at `root`.
+  SquashStandards(root: String)
+  /// A title rule for feat and fix with a scope, that reads these kinds of
+  /// message, at `root`.
+  KindsStandards(root: String, kinds: List(MessageKind))
+  /// A package `shop_commits` with the title rule for commits, where the
+  /// team makes the rule read these kinds of message, at `root`.
+  KindsPackageStandards(root: String, kinds: List(MessageKind))
   /// The standards of `ChecklistStandards`, with the template of the pull
   /// request in `docs/github/pr.md`.
   ChecklistElsewhereStandards(root: String)
@@ -598,6 +618,24 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       get_baseline_standards(root) |> add_rule(branch_name())
     ChecklistStandards(root:) -> get_checklist_standards(root)
     GitRulesStandards(root:) -> get_message_standards() |> set_root(root)
+    TitleRulesStandards(root:) -> get_title_standards() |> set_root(root)
+    BodyRulesStandards(root:) -> get_body_standards() |> set_root(root)
+    StandardCommitStandards(root:) -> get_standard_commit_standards(root)
+    SquashStandards(root:) ->
+      create_standards() |> add_rule(squashed_title()) |> set_root(root)
+    KindsStandards(root:, kinds:) ->
+      create_standards()
+      |> add_rule(feature_title() |> set_message_kinds(kinds))
+      |> set_root(root)
+    KindsPackageStandards(root:, kinds:) ->
+      create_standards()
+      |> add_package(
+        create_package(name: "shop_commits", rules: [
+          feature_title(),
+        ]),
+      )
+      |> set_rule(feature_title() |> set_message_kinds(kinds))
+      |> set_root(root)
     ShopCommitStandards(step: TitleStep, root:) ->
       get_shop_title_standards() |> set_root(root)
     ShopCommitStandards(step: TemplateStep, root:) ->
@@ -840,4 +878,36 @@ fn create_guided_rule(
 
 fn add_part_guidance(rule: Rule, part: #(String, String)) -> Rule {
   set_part_guidance(rule, part: part.0, text: part.1)
+}
+
+/// The commit rules whose values standard 12.1 gives.
+fn get_standard_commit_standards(root: String) -> Standards {
+  let template =
+    create_template(headings: [
+      "## Why This Change Was Made",
+      "## What Was Changed",
+      "## Note to Future Engineer",
+    ])
+  create_standards()
+  |> add_rule(
+    commit_title(create_title_form(
+      types: [
+        "feat", "fix", "docs", "refactor", "test", "perf", "build", "ci",
+        "chore",
+      ],
+      scope: NeedsScope,
+    )),
+  )
+  |> add_rule(commit_sections(template))
+  |> add_rule(commit_section_order(template))
+  |> add_rule(empty_commit_sections(template))
+  |> add_rule(text_before_sections(template))
+  |> add_rule(blank_line_after_title())
+  |> add_rule(breaking_change_footer(footer: FooterNeeded))
+  |> set_root(root)
+}
+
+/// A title rule for feat and fix, with a scope.
+fn feature_title() -> Rule {
+  commit_title(create_title_form(types: ["feat", "fix"], scope: NeedsScope))
 }

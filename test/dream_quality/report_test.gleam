@@ -245,6 +245,45 @@ pub fn tests() -> TestSuite {
           "Expected the guidance of the part in the rule properties",
         )
       }),
+      it("prints the better title of a saved run again", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-v4-better", [
+            #("README.md", "# Shop\n"),
+            #(
+              "msg.txt",
+              "Fix(Cart): Keep the total\n\nThe total was off.\n\n## What\n- round the total one time\n\n## Why\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["config", "commit.cleanup", "scissors"])
+        let standards = ShopCommitStandards(step: GuidanceStep, root:)
+        let message = root <> "/msg.txt"
+        let first =
+          run_in_vm(
+            arguments: ["message", message, "--reporter=agent"],
+            standards:,
+          )
+        let assert True =
+          contains(first.output, "  better: fix(cart): keep the total\n")
+        let saved =
+          run_in_vm(
+            arguments: ["message", message, "--reporter=sarif"],
+            standards:,
+          )
+        let file = root <> "-better.sarif"
+        let assert Ok(Nil) = write(file, saved.output)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["report", file, "--reporter=agent"], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(first.output)
+        |> or_fail_with("Expected the agent output of the run that saved it")
+      }),
       it(
         "gives the same SARIF log again with the suggestion and the part",
         fn() {

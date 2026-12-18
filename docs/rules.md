@@ -1901,6 +1901,9 @@ Run `gleam add shop` in your project.
 Docs.GuideContents, 1 error
 docs/guides/checkout.md: [Docs.GuideContents] this guide has no link to one of its own headings: add a list of contents with links to its sections
 
+Docs.GuideExample, 1 error
+docs/guides/returns.md: [Docs.GuideExample] this guide has no gleam code fence: show the code of the task in a gleam block
+
 Docs.LinkTarget, 1 error
 README.md:5:1: [Docs.LinkTarget] docs/guides/cart.md is not a file of the package: correct the link, or add the file
 
@@ -1924,10 +1927,10 @@ CHANGELOG.md: [Files.Necessary] CHANGELOG.md is not in the package: add it
 LICENSE: [Files.Necessary] LICENSE is not in the package: add it
 
 Fixes: 1 problem with a safe fix: run fix.
-9 problems.
+10 problems.
 ```
 
-The package of the example also has `releases/release-1.0.0.md` with the sections Key Highlights and What's New, a guide `docs/guides/checkout.md` with one `gleam` block and no list of contents, and no `LICENSE` or `CHANGELOG.md`.
+The package of the example also has `releases/release-1.0.0.md` with the sections Key Highlights and What's New, a guide `docs/guides/checkout.md` with one `gleam` block and no list of contents, a guide `docs/guides/returns.md` with a list of contents and no `gleam` block, and no `LICENSE` or `CHANGELOG.md`.
 
 The README of the example has no code fence, so this rule gives it no report. In a fence that starts with three backticks and nothing after them, the rule reports the line of the fence. The rule reads each Markdown file of the package, with the paths `**/*.md`. A fence inside a longer fence is code of the outer fence, so it needs no language. The rule also reads a fence inside a list item or a quote, as CommonMark does. Leave out a file with `set_exclude`.
 
@@ -2492,12 +2495,22 @@ pub fn get_title_standards() -> Standards {
 }
 ```
 
-The title `cart: fix the total of the cart when a coupon is gone again.` gets a problem of each of the three rules:
+The title `cart: fix the total of the cart when a coupon is gone again.` gets a problem of each of the three rules, here from the hook of a commit:
 
-```text illustration
-the title does not match [{word}] {Add,Fix,Remove} *: write it in that form
-the title has 60 characters, and the most is 50: make it shorter
-the title ends with ., which your standards do not allow: remove it
+### The report of a title <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/title_rules.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Git.TitleEnd, 1 error
+commit message:1:1: [Git.TitleEnd] the title ends with ., which your standards do not allow: remove it
+  Better: cart: fix the total of the cart when a coupon is gone again
+
+Git.TitleLength, 1 error
+commit message:1:1: [Git.TitleLength] the title has 60 characters, and the most is 50: make it shorter
+
+Git.TitlePattern, 1 error
+commit message:1:1: [Git.TitlePattern] the title does not match [{word}] {Add,Fix,Remove} *: write it in that form
+
+3 problems.
 ```
 
 The rule counts characters as a reader sees them, so a letter with an accent, or an emoji of more code points, is one. It reads each form of title. A merge, a fixup and a title that Git writes for a revert get no report.
@@ -2551,11 +2564,22 @@ feat(api)!: drop the v1 routes
 The v1 routes are gone, and each client of them must move to the v2 routes now.
 ```
 
-```text illustration
-2: the line below the title is not empty: leave it empty
-2: the line has 79 characters, and the most is 72: break it
-1: the message has no footer Refs: write Refs: and its value in the last paragraph
-1: the title has the mark ! and the message has no footer BREAKING CHANGE: write BREAKING CHANGE: and what breaks
+### The report of a body <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/body_rules.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Git.BlankLineAfterTitle, 1 error
+commit message:2:1: [Git.BlankLineAfterTitle] the line below the title is not empty: leave it empty
+
+Git.BodyLineLength, 1 error
+commit message:2:1: [Git.BodyLineLength] the line has 79 characters, and the most is 72: break it
+
+Git.BreakingChangeFooter, 1 error
+commit message:1:1: [Git.BreakingChangeFooter] the title has the mark ! and the message has no footer BREAKING CHANGE: write BREAKING CHANGE: and what breaks
+
+Git.RequiredFooter, 1 error
+commit message:1:1: [Git.RequiredFooter] the message has no footer Refs: write Refs: and its value in the last paragraph
+
+4 problems.
 ```
 
 A message with only a title passes. The problem is on line 2, the first line of the body.

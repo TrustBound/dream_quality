@@ -27,6 +27,17 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **Rule packages**: one package gives the same rules to each package of a team. The team can change each rule or turn it off, and each run shows what it changed
 - **`init`**: `gleam run -m dream_quality -- init` writes the first standards of a package, blank or from a rule package. It never changes a file
 - **Rules for other files**: a rule with `OnTexts` reads files such as `gleam.toml`. Two optional rules check the levels and the development dependencies of the packages of a team
+- **The baseline**: `standards.set_baseline` keeps the problems that a team accepts, so a package with old problems can start today. A run fails only for a problem that is not recorded. `baseline record` and `baseline rename` change it. See the guide "The baseline"
+- **`check` and `changed` for CI**: `check` writes nothing, and fails only for what the branch added. A problem from before the branch is told, and does not fail. `changed` checks only the files that differ from the commit where the branch began
+- **`--all` and `--config`**: `--all` also lists each problem that the baseline records. `--config` shows the final settings of each rule that ran, what a rule package changed, and the rules that are off
+- **Git hooks**: `hook install` writes hooks that check each commit with the staged files, and the commit message. Each package of a repository keeps its own hooks. A hook that cannot finish its run, or cannot build its copy, says why and lets the commit go on. See the guide "The Git hooks"
+- **Rules of messages**: `OnMessages` checks commit messages, the name of the branch and the pull request. `message FILE` checks one commit message. See the guide "Commit messages"
+- **Rules that read types**: `OnTypes` gets the types of the public API from the compiler. The rules of `dream_quality/rules/api` and `dream_quality/rules/errors` use it
+- **Checks of the repository**: `OnRepository` gets the files that Git tracks. `Git.ForbiddenFiles` and `Git.ForbiddenFilesIgnored` find a secret file in Git, also one that the branch added and deleted, and a pattern of secret files that Git does not ignore
+- **A checklist for what no tool checks**: `ByReader` makes a rule that a person or an agent checks, in the pull request or at each commit
+- **`STANDARDS.md` and `AGENTS.md`**: each full run writes the rules of the package into these files. `init` writes both, and turns the baseline on
+- **A saved result for CI**: `--save-result=FILE` writes the SARIF log, and `report FILE` shows it again with any reporter, with no rule run. The reporter `github` gives the check run of a pull request, with an annotation on each line. See the guide "CI and pull requests"
+- **The numbers of each rule**: `--numbers` gives the problems and the percentage of clean files of each rule, and `check` compares them with the commit where the branch began. `numbers FOLDER` keeps them for each merge
 
 ## What's New
 
@@ -84,18 +95,25 @@ fn get_rule(problem: Problem) -> String {
 - `dream_quality/standards`: `add_package`, `get_packages`, `set_root` and `get_root`
 - `dream_quality/result`: `RuleChange`, `set_rule_changes` and `get_rule_changes`
 - `dream_quality/rules/imports`: `dependency_levels` and `forbidden_development_dependencies`
+- `dream_quality`: `OnTypes`, `OnMessages`, `OnRepository` and `ByReader`, `run_rules_on_messages` and `run_rules_on_repository`
+- `dream_quality/types`: the types of the public API of a package, for a rule with `OnTypes`
+- `dream_quality/rules/api`, `dream_quality/rules/errors`, `dream_quality/rules/git`, `dream_quality/rules/checklist`, `dream_quality/rules/erlang` and `dream_quality/rules/hidden_modules`: more optional rules. docs/rules.md lists each rule, with its settings
+- `dream_quality/rules/code`: `bool_prefix` and `written_return_type`, and `set_client_place` with `FirstOrLast`, `FirstOnly` and `LastOnly` for `Functions.ClientPlace`
+- `dream_quality/rules/code`: `no_copied_function(min_body_nodes:)`
+- `dream_quality/result`: `set_shown_problems` with `AllProblems`, `set_settings_listed`, `set_fact_package` and `get_fact_package`, and the baseline, the numbers and the states of the files of the standards
+- `dream_quality/markdown`: `parse_markdown`, for rules that read Markdown
 - Each failure is a `dream_errors.Error(QualityError)`, with `FileUnreadable`, `SourceUnparseable` or `PlaceOutsideFile` as its cause
 
 ## Known Limits
 
 - Dream Quality runs on Erlang only.
-- The SARIF log does not hold the exceptions yet. A later release adds a saved log file, the `report` command and the GitHub reporter.
+- The version of the property bags of the SARIF log is 4. `report FILE` reads only a log of this version.
 - `Lint.NoErrorDiscard` does not report a dropped reason in a `case` on a name, because the name can keep the reason.
 - `Naming.NoModulePrefix` does not report a name with `_to_`, because it cannot see whether the first argument has the type of the module.
 
 ## Testing
 
-- 1158 tests, 0 failed, 100% line coverage of `src` (3860 of 3860 lines). Mode: one `gleam test` with line coverage on. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
+- 3119 tests, 0 failed, 100% line coverage of `src` (10241 of 10241 lines). Mode: one `make check` in a fresh clone of release/0.1.0 at e828527: the format check, the build with warnings as errors, `gleam test` with line coverage on, Dream Quality on its own code, the check of the docs code blocks, and the docs build. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
 - Dream Quality runs on its own code with the rules of its own standards, and finds no problem
 - The tests compare the output in the docs with the real output
@@ -125,6 +143,11 @@ gleam add --dev dream_quality
 - [Make a rule package](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/rule-packages.md)
 - [Configuration and the command line](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/configuration.md)
 - [Exceptions](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/exceptions.md)
+- [The baseline](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/baseline.md)
+- [The Git hooks](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/git-hooks.md)
+- [Commit messages](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/commit-messages.md)
+- [CI and pull requests](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/pull-requests.md)
+- [Editors](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/editors.md)
 - [Changelog](https://github.com/TrustBound/dream_quality/blob/main/CHANGELOG.md)
 
 ## Community
