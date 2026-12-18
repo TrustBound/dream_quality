@@ -89,8 +89,17 @@ Every code block in the README, the guides, the doc comments and the release not
 3. In the README, add the guide badge after the tested snippet badge. It links to the section of the guide that shows the same code.
 4. Give each fence a language.
 
+## Check the standards
+
+This repository follows the Dream rule set: the rules of the package `dream_standards`, and the item of the checklist of this repository, `Tests.FixtureProjects` of `dev/our_standards.gleam`. Two runs check it.
+
+- `sh scripts/check-dream-standards.sh ../dream_standards` runs the whole rule set on this checkout. The argument is the path of a `dream_standards` checkout, with its packages downloaded. This run alone writes the section of `AGENTS.md` and the checklist of `.github/pull_request_template.md`, so both hold every rule and every item. Add `fix` to repair the problems that have a safe fix.
+- `gleam run -m our_standards` runs only the short list of `dev/our_standards.gleam`: four rules of the tool. It writes no document.
+
+CI runs only the short list, because the `dream_standards` repository is private and CI cannot read it. GitHub does not check the other rules of the Dream rule set, the boxes of the checklist, or whether `AGENTS.md` and the template are up to date. Run the script before each push, and commit the documents that it writes.
+
 ## Before a commit
 
-Run `make check`: the format check, the build with warnings as errors, the tests, the tool on its own code, the snippet check and the docs build.
+Run `make check`: the format check, the build with warnings as errors, the tests, the short list of the standards, the snippet check and the docs build. Then run `sh scripts/check-dream-standards.sh ../dream_standards`: it must report no problem in the code.
 
 A commit message has the form `feat: <name>`, `fix: <name>` or `docs: <name>`, a blank line, and then the sections `Why This Change Was Made`, `What Was Changed` and `Note to Future Engineer`.

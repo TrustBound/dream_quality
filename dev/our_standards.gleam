@@ -4,11 +4,12 @@
 //// the run: one fixture for the engine tests, and the rule examples of the
 //// docs, which show code that each rule reports.
 ////
-//// The file for agents, `AGENTS.md`, gets the section of these rules
-//// between its markers. One rule has no check by a tool: a reader checks
-//// that each scratch project of a test comes from
-//// `test/fixtures/projects.gleam`, as an item of the checklist of a pull
-//// request.
+//// This is the short list that CI runs, because CI cannot read the private
+//// package dream_standards. It writes no document. The full check is the
+//// Dream rule set, with `sh scripts/check-dream-standards.sh`: that run
+//// adds the item `fixture_projects` of this module to the checklist, and
+//// writes the section of `AGENTS.md` and the checklist of the template of
+//// a pull request.
 ////
 //// Run it with `gleam run -m our_standards`. Paths on the command line
 //// replace the paths here, so `gleam run -m our_standards -- src` checks
@@ -21,8 +22,7 @@ import dream_quality/rules/code.{
 }
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/standards.{
-  type Standards, add_rule, create_standards, set_agent_document, set_exclude,
-  set_paths,
+  type Standards, add_rule, create_standards, set_exclude, set_paths,
 }
 
 pub fn main() -> Nil {
@@ -36,16 +36,15 @@ pub fn create_dream_quality_standards() -> Standards {
   |> add_rule(no_error_discard())
   |> add_rule(no_module_prefix())
   |> add_rule(few_parameters(max_unlabelled: 2))
-  |> add_rule(fixture_projects())
   |> set_paths(["src", "test"])
   |> set_exclude(["test/fixtures/valid.gleam", "test/snippets/rules/**"])
-  |> set_agent_document("AGENTS.md")
 }
 
 /// An item of the checklist: each scratch package or repository of a test
 /// comes from `test/fixtures/projects.gleam`. No check by a tool can prove
 /// it, because a test can make a folder or start a shell in many ways.
-fn fixture_projects() -> Rule {
+/// The run of the Dream rule set adds it; this module does not.
+pub fn fixture_projects() -> Rule {
   create_rule(
     name: "Tests.FixtureProjects",
     description: "A test gets each scratch project from test/fixtures/projects.gleam.",

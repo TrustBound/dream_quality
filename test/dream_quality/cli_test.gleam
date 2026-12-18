@@ -728,7 +728,8 @@ pub fn tests() -> TestSuite {
       // Arrange: the no-argument run discovers this package from the current
       // directory. The repo's own standards lint src and test, add the
       // parameter rule, turn no rule off, and leave out only the two places
-      // that offend on purpose.
+      // that offend on purpose. They write no document: the run of the
+      // Dream rule set writes AGENTS.md and the template.
       let arguments = []
 
       // Act
@@ -740,9 +741,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> output()
-      |> be_equal(
-        "Exceptions: 1 in 1 file\nNo problems. AGENTS.md is up to date. .github/pull_request_template.md is up to date.",
-      )
+      |> be_equal("Exceptions: 1 in 1 file\nNo problems.")
       |> or_fail_with("Expected the tool's own code to pass")
     }),
     it("gives a parse failure in SARIF when --reporter=sarif comes first", fn() {
