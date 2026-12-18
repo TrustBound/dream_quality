@@ -15,7 +15,7 @@ import glexer/token
 import simplifile.{type FileError, describe_error, is_directory, is_file, read}
 import tom.{
   type GetError, type ParseError, type Toml, NotFound, WrongType, get_array,
-  get_string, parse,
+  get_string, get_table, parse,
 }
 
 /// Why the tool could not read a file, run a program, or parse a text.
@@ -127,6 +127,19 @@ pub fn get_toml_array(
 ) -> Result(Option(List(Toml)), Failure) {
   case get_array(document, key) {
     Ok(items) -> Ok(Some(items))
+    Error(reason) -> handle_get_error(reason, path)
+  }
+}
+
+/// The table at `key` in a TOML document read from `path`, or `None` when
+/// the document has no value there.
+pub fn get_toml_table(
+  document: Dict(String, Toml),
+  key key: List(String),
+  path path: String,
+) -> Result(Option(Dict(String, Toml)), Failure) {
+  case get_table(document, key) {
+    Ok(table) -> Ok(Some(table))
     Error(reason) -> handle_get_error(reason, path)
   }
 }

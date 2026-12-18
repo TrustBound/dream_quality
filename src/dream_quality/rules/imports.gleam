@@ -6,24 +6,28 @@
 import dream_quality.{
   type Finding, type Rule, type Settings, type TextFile, type Texts,
   type TextsSetting, OnTexts, create_rule, create_text_finding,
-  create_texts_setting, get_text, get_text_files, get_texts, set_ordered,
-  set_texts,
+  create_texts_setting, get_text, get_text_files, get_text_path, get_texts,
+  set_ordered, set_texts,
 }
 import dream_quality/internal/syntax/toml_strings.{
   format_parse_error, get_string_lines,
 }
+import dream_quality/internal/system/failure.{
+  type Failure, format_failure, get_toml_table, require_toml_text,
+}
 import gleam/dict.{type Dict, keys}
 import gleam/int.{to_string}
 import gleam/list.{
-  any, append, contains, filter, filter_map, find, flat_map, index_map, map_fold,
-  sort,
+  any, append, contains, filter, filter_map, find, flat_map, flatten, index_map,
+  map_fold, sort, try_map,
 }
-import gleam/result.{is_ok, or, unwrap}
+import gleam/option.{type Option, None, Some}
+import gleam/result.{is_ok, or, try, unwrap}
 import gleam/string.{
   compare, drop_end, drop_start, ends_with, join, split, split_once, starts_with,
   trim,
 }
-import tom.{type Toml, get, get_string, get_table, parse}
+import tom.{type Toml, get, parse}
 
 /// What the rules read in `gleam.toml`: the name of the package, the
 /// names of its dependencies, and the names of its development
@@ -284,10 +288,10 @@ fn find_git_problems(texts: Texts, _settings: Settings) -> List(Finding) {
 
 /// The dependencies of the file whose value has the key, such as `path`.
 fn find_source_problems(file: TextFile, key key: String) -> List(Finding) {
-  case parse_toml(file) {
+  case read_dependencies(file) {
     Error(finding) -> [finding]
-    Ok(toml) ->
-      get_all_dependencies(toml)
+    Ok(#(toml, dependencies)) ->
+      dependencies
       |> filter(has_source_key(_, toml:, key:))
       |> list.map(create_source_finding(file:, key:, dependency: _))
   }
@@ -335,10 +339,10 @@ fn find_unallowed_in_file(
   file: TextFile,
   allowed: List(String),
 ) -> List(Finding) {
-  case parse_toml(file) {
+  case read_dependencies(file) {
     Error(finding) -> [finding]
-    Ok(toml) ->
-      get_all_dependencies(toml)
+    Ok(#(_toml, dependencies)) ->
+      dependencies
       |> filter(is_unallowed(_, allowed))
       |> list.map(create_unallowed_finding(file:, dependency: _))
   }
@@ -362,18 +366,45 @@ fn create_unallowed_finding(
   )
 }
 
-/// Each dependency of the file, from `[dependencies]`, then from the two
-/// tables of development dependencies.
-fn get_all_dependencies(toml: Dict(String, Toml)) -> List(Dependency) {
-  flat_map(dependency_tables, get_table_dependencies(toml, _))
+/// The parsed file and each of its dependencies, or a finding at line 1
+/// that says why the rule cannot read them.
+fn read_dependencies(
+  file: TextFile,
+) -> Result(#(Dict(String, Toml), List(Dependency)), Finding) {
+  use toml <- try(parse_toml(file))
+  read_all_dependencies(toml, path: get_text_path(file))
+  |> result.map(pair_dependencies(toml, _))
+  |> result.map_error(create_failure_finding(file, _))
 }
 
-fn get_table_dependencies(
+fn pair_dependencies(
   toml: Dict(String, Toml),
-  table: String,
-) -> List(Dependency) {
-  get_table_keys(toml, table)
-  |> list.map(Dependency(table:, name: _))
+  dependencies: List(Dependency),
+) -> #(Dict(String, Toml), List(Dependency)) {
+  #(toml, dependencies)
+}
+
+/// Each dependency of the file, from `[dependencies]`, then from the two
+/// tables of development dependencies.
+fn read_all_dependencies(
+  toml: Dict(String, Toml),
+  path path: String,
+) -> Result(List(Dependency), Failure) {
+  try_map(dependency_tables, read_table_dependencies(toml, table: _, path:))
+  |> result.map(flatten)
+}
+
+fn read_table_dependencies(
+  toml: Dict(String, Toml),
+  table table: String,
+  path path: String,
+) -> Result(List(Dependency), Failure) {
+  read_table_keys(toml, table:, path:)
+  |> result.map(create_dependencies(_, table))
+}
+
+fn create_dependencies(names: List(String), table: String) -> List(Dependency) {
+  list.map(names, Dependency(table:, name: _))
 }
 
 fn get_dependency_line(file: TextFile, dependency: Dependency) -> Int {
@@ -549,8 +580,18 @@ fn create_forbidden_finding(
 /// The config of the file, or a finding at line 1 that says why the rule
 /// cannot read it.
 fn parse_config(file: TextFile) -> Result(Config, Finding) {
-  parse_toml(file)
-  |> result.map(create_config)
+  use toml <- try(parse_toml(file))
+  read_config(toml, path: get_text_path(file))
+  |> result.map_error(create_failure_finding(file, _))
+}
+
+fn create_failure_finding(file: TextFile, failure: Failure) -> Finding {
+  create_text_finding(
+    file,
+    line: 1,
+    message: "the rule cannot read gleam.toml, so it cannot check it: "
+      <> format_failure(failure),
+  )
 }
 
 /// The parsed file, or a finding at line 1 that says why the rule cannot
@@ -568,22 +609,34 @@ fn parse_toml(file: TextFile) -> Result(Dict(String, Toml), Finding) {
   }
 }
 
-fn create_config(toml: Dict(String, Toml)) -> Config {
-  Config(
-    name: get_string(toml, ["name"]) |> unwrap(""),
-    dependencies: get_table_keys(toml, "dependencies"),
-    development: append(
-      get_table_keys(toml, "dev-dependencies"),
-      get_table_keys(toml, "dev_dependencies"),
-    ),
-  )
+/// The name and the dependencies of gleam.toml. A file with no table of
+/// dependencies has none. A missing name, or a value of another type, is
+/// a failure that names the key.
+fn read_config(
+  toml: Dict(String, Toml),
+  path path: String,
+) -> Result(Config, Failure) {
+  use name <- try(require_toml_text(toml, key: ["name"], path:))
+  use dependencies <- try(read_table_keys(toml, table: "dependencies", path:))
+  use dashed <- try(read_table_keys(toml, table: "dev-dependencies", path:))
+  use joined <- try(read_table_keys(toml, table: "dev_dependencies", path:))
+  Ok(Config(name:, dependencies:, development: append(dashed, joined)))
 }
 
-fn get_table_keys(toml: Dict(String, Toml), table: String) -> List(String) {
-  get_table(toml, [table])
-  |> result.map(keys)
-  |> unwrap([])
-  |> sort(compare)
+fn read_table_keys(
+  toml: Dict(String, Toml),
+  table table: String,
+  path path: String,
+) -> Result(List(String), Failure) {
+  get_toml_table(toml, key: [table], path:)
+  |> result.map(get_sorted_keys)
+}
+
+fn get_sorted_keys(table: Option(Dict(String, Toml))) -> List(String) {
+  case table {
+    Some(table) -> sort(keys(table), compare)
+    None -> []
+  }
 }
 
 fn split_names(text: String) -> List(String) {

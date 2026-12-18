@@ -364,6 +364,86 @@ pub fn tests() -> TestSuite {
       ])
       |> or_fail_with("Expected the reason on line 1")
     }),
+    it("reports dependencies that are not a table", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\ndependencies = \"gleam_stdlib\"\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_git_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "name",
+          message: "the rule cannot read gleam.toml, so it cannot check it: the value of dependencies in gleam.toml is String where Table must be",
+        ),
+      ])
+      |> or_fail_with(
+        "Expected the value of another type, not a package with no dependencies",
+      )
+    }),
+    it(
+      "reports development dependencies that are not a table to the list rule",
+      fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "gleam.toml",
+            source: "name = \"shop_web\"\ndev-dependencies = 1\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, allowed_dependencies([]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "name",
+            message: "the rule cannot read gleam.toml, so it cannot check it: the value of dev-dependencies in gleam.toml is Int where Table must be",
+          ),
+        ])
+        |> or_fail_with(
+          "Expected the value of another type, not a package with no dependencies",
+        )
+      },
+    ),
+    it(
+      "reports a gleam.toml with no name to the rule of forbidden development dependencies",
+      fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "gleam.toml",
+            source: "[dev_dependencies]\nshop_checks = \"1.0.0\"\n",
+          )
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            forbidden_development_dependencies(for_packages: get_forbidden()),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "[dev_dependencies]",
+            message: "the rule cannot read gleam.toml, so it cannot check it: gleam.toml has no value at name",
+          ),
+        ])
+        |> or_fail_with("Expected the missing name, not a package with no name")
+      },
+    ),
     it("reports a dependency that is not on the list", fn() {
       // Arrange
       let sample =
@@ -779,7 +859,7 @@ pub fn tests() -> TestSuite {
       ])
       |> or_fail_with("Expected the place of the parse error")
     }),
-    it("passes a file with no name", fn() {
+    it("reports a file with no name to the rule of levels", fn() {
       // Arrange
       let sample =
         create_sample(
@@ -794,8 +874,13 @@ pub fn tests() -> TestSuite {
       // Assert
       problems
       |> should
-      |> have_problems([])
-      |> or_fail_with("Expected a file with no name to be on no level")
+      |> have_problems([
+        create_expected_problem(
+          at: "[dependencies]",
+          message: "the rule cannot read gleam.toml, so it cannot check it: gleam.toml has no value at name",
+        ),
+      ])
+      |> or_fail_with("Expected the missing name, not a package on no level")
     }),
     it("passes a package that is not on the list", fn() {
       // Arrange
