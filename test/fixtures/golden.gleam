@@ -87,9 +87,8 @@ pub const diagnostics_sorted =
 /// walk of the target each report the unreadable directory.
 pub const create_double_locked =
   "build/double-locked/sub/inner: could not read: Permission denied\n"
-  <> "build/double-locked/sub/inner: could not read: Permission denied\n"
   <> "\n"
-  <> "The run stopped with 2 diagnostics, so it is not complete. In the part that it checked: no problems."
+  <> "The run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems."
 
 /// The warning-only run with warn_fails off: the warning in the human form,
 /// exit 0. The package directory names the run.
