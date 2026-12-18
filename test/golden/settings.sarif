@@ -196,6 +196,7 @@
         "timed": false,
         "exceptionsListed": false,
         "strict": false,
+        "shownProblems": "new",
         "packageFolder": "",
         "numbers": [
           {

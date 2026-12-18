@@ -18,16 +18,18 @@ import dream_quality.{
 
 import dream_quality/result.{
   type DocumentState, type GonePlace, type RuleFacts, type RuleInput,
-  type RuleNumbers, type RunResult, type StaleLines, type StartNumbers,
-  AllModules, DocumentConflicted, DocumentCreated, DocumentKept,
-  DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
-  DocumentUnread, DocumentUpToDate, DocumentWritten, EachModule, FileCount,
-  GoneFile, GoneItem, Messages, NoStartNumbers, NumbersAtStart, Reader,
-  TextFiles, UnknownFiles, get_document_states, get_exceptions, get_fact_input,
-  get_fact_settings, get_gone_places, get_notes, get_off_rules, get_old_problems,
+  type RuleNumbers, type RunResult, type ShownProblems, type StaleLines,
+  type StartNumbers, AllModules, AllProblems, DocumentConflicted,
+  DocumentCreated, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
+  DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate, DocumentWritten,
+  EachModule, FileCount, GoneFile, GoneItem, Messages, NewProblems,
+  NoStartNumbers, NumbersAtStart, Reader, TextFiles, UnknownFiles,
+  get_document_states, get_exceptions, get_fact_input, get_fact_settings,
+  get_gone_places, get_notes, get_off_rules, get_old_problems,
   get_package_folder, get_percent, get_recorded_problems, get_rule_numbers,
-  get_rules_not_run, get_stale_lines, get_start_numbers, is_exceptions_listed,
-  is_numbered, is_quiet, is_strict, is_timed, is_warn_failing,
+  get_rules_not_run, get_shown_problems, get_stale_lines, get_start_numbers,
+  is_exceptions_listed, is_numbered, is_quiet, is_strict, is_timed,
+  is_warn_failing,
 }
 import dream_quality/severity.{type Severity, Error, Off, Warn}
 import gleam/json.{type Json, array, bool, int, object, string}
@@ -41,6 +43,7 @@ pub fn create_run_fields(run: RunResult) -> List(#(String, Json)) {
     #("timed", bool(is_timed(run))),
     #("exceptionsListed", bool(is_exceptions_listed(run))),
     #("strict", bool(is_strict(run))),
+    #("shownProblems", string(get_shown_word(get_shown_problems(run)))),
     #("packageFolder", string(get_package_folder(run))),
     #("numbers", array(get_rule_numbers(run), create_numbers_json)),
     #("numbered", bool(is_numbered(run))),
@@ -55,6 +58,14 @@ pub fn create_run_fields(run: RunResult) -> List(#(String, Json)) {
     #("gonePlaces", array(get_gone_places(run), create_gone_json)),
     #("staleLines", array(get_stale_lines(run), create_stale_json)),
   ]
+}
+
+/// The word of the choice of `set_shown_problems`: "new" or "all".
+fn get_shown_word(shown: ShownProblems) -> String {
+  case shown {
+    NewProblems -> "new"
+    AllProblems -> "all"
+  }
 }
 
 /// The fields of the bag of a result: the line of code, and the column

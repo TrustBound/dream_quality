@@ -91,8 +91,8 @@ import dream_quality/result.{
   set_document_states, set_exceptions, set_exceptions_listed, set_fixes,
   set_gone_places, set_notes, set_numbered, set_off_rules, set_old_problems,
   set_package_folder, set_quiet, set_recorded_problems, set_rule_changes,
-  set_rules_not_run, set_stale_lines, set_start_numbers, set_strict, set_timed,
-  set_warn_fails,
+  set_rules_not_run, set_shown_problems, set_stale_lines, set_start_numbers,
+  set_strict, set_timed, set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -1096,6 +1096,7 @@ fn create_result(
   |> set_off_rules(get_off_names(all))
   |> set_rules_not_run(get_names_not_run(all, request.only))
   |> set_warn_fails(standards.get_warn_fails(standards))
+  |> set_shown_problems(standards.get_shown_problems(standards))
   |> set_quiet(request.quiet)
   |> set_timed(request.timed)
   |> set_numbered(request.numbered)
