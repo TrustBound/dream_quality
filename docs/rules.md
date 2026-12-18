@@ -63,6 +63,7 @@ The Fix column says whether the word `fix` repairs a problem of the rule by itse
 | [`Modules.InternalFolders`](#modulesinternalfolders) | A module directly in `<package>/internal/` | None | None |
 | [`Imports.NoNeedlessQualification`](#importsnoneedlessqualification) | A name written with its module, as `list.map`, when no other name clashes | None | Safe |
 | [`Imports.Forbidden`](#importsforbidden) | An import of a module that matches a pattern of `modules` | `modules`, patterns of module names | None |
+| [`Tests.ArrangeActAssert`](#testsarrangeactassert) | A test with a section line missing, two times, out of order, or with no statement under it | `functions` and `sections`; `optional_sections` and `joined_sections` by setters | None |
 | [`Tests.NoLostAssertion`](#testsnolostassertion) | An assertion whose result a test throws away | `assertions`, the functions that end an assertion | None |
 | [`Tests.NoComparedBool`](#testsnocomparedbool) | A matcher of `Bool` that gets a comparison, as `a == b` | `matchers` and `steps`, functions | None |
 | [`Tests.OneMatcherPerFile`](#testsonematcherperfile) | A second matcher in a file | `type_name`, the result type of a matcher | None |
@@ -2194,6 +2195,66 @@ test/shop/cart_test.gleam:2:1: [Imports.Forbidden] this file imports shop/intern
 ```
 
 In a pattern, `*` stands for one part of the name and `**` for any number of parts, also none. So `*/internal/**` matches `shop/internal` and `shop/internal/codec/price`. Give the rule an include to say which files it checks. The example is in a text file, because its modules do not exist.
+
+## Tests.ArrangeActAssert
+
+- **Turn it on when** your team writes each test as sections, such as Arrange, Act and Assert, and wants a reader to see at once what a test sets up, what it runs and what it checks.
+- **Leave it off when** your team does not mark the sections of a test.
+- **Add it:** `arrange_act_assert(functions: ["dream_test/unit.it"], sections: ["Arrange", "Act", "Assert"]) |> set_optional_sections(["Arrange"])`, from `dream_quality/rules/tests`
+
+### A test in one pipe and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/arrange_act_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/unit.{it}
+import gleam/list
+
+/// Flagged: the sum and its assertion are one pipe, under no line.
+pub fn adds_in_one_pipe() {
+  it("adds the prices", fn() {
+    list.fold([1, 2], 0, add)
+    |> should
+    |> be_equal(3)
+    |> or_fail_with("Expected 3")
+  })
+}
+
+/// Passes: the sum has a name, and each line has a statement under it.
+pub fn adds_with_a_name() {
+  it("adds the prices", fn() {
+    // Arrange
+    let prices = [1, 2]
+
+    // Act
+    let total = list.fold(prices, 0, add)
+
+    // Assert
+    total
+    |> should
+    |> be_equal(3)
+    |> or_fail_with("Expected 3")
+  })
+}
+
+fn add(total: Int, price: Int) -> Int {
+  total + price
+}
+```
+
+### The report for the test in one pipe <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/arrange_act_assert.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Tests.ArrangeActAssert, 1 error
+test/arrange_act_assert_test.gleam:7:25: [Tests.ArrangeActAssert] this test has no lines `// Act` and `// Assert`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order; the test has fewer statements than lines, so give the result of the call a name with `let`, then assert on that name
+
+1 problem.
+```
+
+`functions` are the functions that make a test. The rule reads the function that a call of one gets as `run:`, or as its second argument: an anonymous function, or a function of the same module by its name. A function of another module is not read. `sections` are the words of the lines, in order. A line is a comment of its own, `// Act`, directly between the statements of the test: a line inside a block, a pipe or a text does not count. Text may follow the word after a space or a colon, as `// Arrange: a full cart`. The words are compared exactly, so `// act` and `// Arrange, Act` do not count.
+
+The rule reports the first of these problems: a line two times, a required line missing, the lines out of order, and a line with no statement under it. `set_optional_sections` makes a word optional, as `Arrange` for a test with nothing to set up.
+
+The call that a test checks and its assertion are not one pipe. The assertion checks a value, so a reader must see where the value came from and what is tested: `let total = list.fold(prices, 0, add)` under `// Act` names the value, and `// Assert` checks that name. When a team wants one pipe, `set_joined_sections(["Act", "Assert"])` lets the neighbouring sections share the line `// Act and Assert`, or `// Arrange, Act and Assert` for three words. A test has either the joined line or the lines apart, never both. The Dream standards leave `joined_sections` empty.
 
 ## Tests.NoLostAssertion
 

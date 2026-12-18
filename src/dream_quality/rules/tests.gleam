@@ -1,20 +1,24 @@
 //// Optional rules about tests: an assertion whose result is lost, a
-//// matcher of `Bool` on a comparison, one matcher in each file, and a test
-//// file for each module. The functions and the types come from the team, so
+//// matcher of `Bool` on a comparison, one matcher in each file, a test
+//// file for each module, and the comment lines of the sections of a test. The functions and the types come from the team, so
 //// the rules hold no names of a test package. No rule is on until a team
 //// adds it to its standards.
 
 import dream_quality.{
-  type File, type Files, type Finding, type Rule, type Settings,
-  type TextsSetting, AllFiles, OnModules, Source, Test, create_finding,
-  create_line_finding, create_rule, create_texts_setting, get_files, get_kind,
-  get_module_name, get_path, get_source, get_syntax, get_texts,
-  set_allowed_inputs, set_input, set_texts,
+  type File, type Files, type Finding, type Rule, type SettingValue,
+  type Settings, type TextsSetting, AllFiles, OnModules, Source, Test,
+  TextsValue, create_finding, create_line_finding, create_rule,
+  create_texts_setting, get_files, get_kind, get_module_name, get_path,
+  get_setting_values, get_source, get_syntax, get_texts, set_allowed_inputs,
+  set_input, set_ordered, set_texts,
 }
-import dream_quality/internal/syntax/byte.{get_line_number}
+import dream_quality/internal/syntax/byte.{
+  get_line_number, get_utf8_byte_count, get_utf8_slice,
+}
 import dream_quality/internal/syntax/calls.{
-  type ImportTable, type Target, create_import_table, get_last_segment,
-  get_target, has_internal_attribute, is_listed,
+  type FullCall, type ImportTable, type Target, create_import_table,
+  get_argument_at, get_full_calls, get_last_segment, get_target,
+  has_internal_attribute, is_listed,
 }
 import dream_quality/internal/syntax/names.{
   get_assignment_text, walk_bound_names,
@@ -23,19 +27,20 @@ import dream_quality/internal/syntax/tree.{walk_module_expressions}
 import glance.{
   type Definition, type Expression, type Function, type FunctionParameter,
   type Import, type Module, type Span, type Statement, type Type,
-  type UnqualifiedImport, And, Assignment, BinaryOperator, Block, Call, Eq,
-  Expression, FieldAccess, Fn, FnCapture, GtEqFloat, GtEqInt, GtFloat, GtInt,
+  type UnqualifiedImport, And, Assert, Assignment, BinaryOperator, Block, Call,
+  Eq, Expression, FieldAccess, Fn, FnCapture, GtEqFloat, GtEqInt, GtFloat, GtInt,
   LtEqFloat, LtEqInt, LtFloat, LtInt, NamedType, NotEq, Or, PatternDiscard, Pipe,
-  Public, Variable,
+  Public, Use, Variable,
 }
 import gleam/int.{compare, to_string}
 import gleam/list.{
-  any, append, contains, filter, filter_map, flat_map, map, sort,
+  all, any, append, chunk, contains, filter, filter_map, find_map, flat_map,
+  length, map, reverse, sort, take_while,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order}
-import gleam/result.{try}
-import gleam/string.{split}
+import gleam/result.{try, unwrap}
+import gleam/string.{join, split, starts_with, trim_start}
 
 /// The functions of the rule `Tests.NoComparedBool`.
 type BoolCheck {
@@ -171,6 +176,185 @@ pub fn test_file_for_module() -> Rule {
   )
   |> set_input(AllFiles)
   |> set_allowed_inputs([AllFiles])
+}
+
+/// Makes the rule `Tests.ArrangeActAssert`: each test has a comment line
+/// for each of its sections, such as `// Act` and `// Assert`, in order.
+///
+/// Returns the rule with two settings. `functions` are the functions that
+/// make a test, as `my_test/unit.it`: the rule reads the function that a
+/// call of one gets as `run:`, or as its second argument. A function of
+/// the same module counts too; a function of another module is not read.
+/// `sections` are the words of the sections, in order, such as
+/// `["Arrange", "Act", "Assert"]`. Each word is required until
+/// `set_optional_sections` makes it optional.
+///
+/// A section line is a comment line of its own, `// Act`, directly in the
+/// body of the test: between its statements, not inside one. Text can
+/// follow the word after a space or a colon, as `// Arrange: a full cart`.
+/// The rule reports a test with a required line missing, a line two times,
+/// the lines out of order, or a line with no statement under it. So the
+/// call that a test checks and its assertion cannot be one pipe, unless
+/// `set_joined_sections` allows one line for both. It has no fix: the tool
+/// cannot know where one section ends.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/arrange_act_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/tests.{arrange_act_assert, set_optional_sections}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Tests.ArrangeActAssert`. A
+/// /// test with nothing to set up leaves out `// Arrange`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(
+///     arrange_act_assert(functions: ["dream_test/unit.it"], sections: [
+///       "Arrange",
+///       "Act",
+///       "Assert",
+///     ])
+///     |> set_optional_sections(["Arrange"]),
+///   )
+/// }
+/// ```
+pub fn arrange_act_assert(
+  functions functions: List(String),
+  sections sections: List(String),
+) -> Rule {
+  create_rule(
+    name: "Tests.ArrangeActAssert",
+    description: "Each test has a comment line for each of its sections, in order.",
+    check: OnModules(find_unsectioned_tests),
+  )
+  |> set_texts(test_functions_setting(), functions)
+  |> set_texts(sections_setting(), sections)
+}
+
+/// Makes some sections of `Tests.ArrangeActAssert` optional, such as
+/// `Arrange` for a test with nothing to set up.
+///
+/// Returns the rule. A test may leave out an optional line. When it has
+/// the line, it has it one time and in its place in the order. A word that
+/// is not one of the `sections` changes nothing.
+///
+/// ### A test with nothing to arrange <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/optional_sections.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/tests.{
+///   arrange_act_assert, get_optional_sections, set_optional_sections,
+/// }
+///
+/// /// The rule `Tests.ArrangeActAssert` with `// Arrange` optional.
+/// pub fn create_optional_rule() -> Rule {
+///   arrange_act_assert(functions: ["dream_test/unit.it"], sections: [
+///     "Arrange", "Act", "Assert",
+///   ])
+///   |> set_optional_sections(["Arrange"])
+/// }
+///
+/// /// `["Arrange"]` for `create_optional_rule()`.
+/// pub fn get_optional(rule: Rule) -> List(String) {
+///   get_optional_sections(rule)
+/// }
+/// ```
+pub fn set_optional_sections(rule: Rule, words: List(String)) -> Rule {
+  set_texts(rule, setting: optional_sections_setting(), value: words)
+}
+
+/// Gets the optional sections of `Tests.ArrangeActAssert`.
+///
+/// Returns the words that `set_optional_sections` set, or `[]`.
+///
+/// ### Read the optional sections <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/optional_sections.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/tests.{
+///   arrange_act_assert, get_optional_sections, set_optional_sections,
+/// }
+///
+/// /// The rule `Tests.ArrangeActAssert` with `// Arrange` optional.
+/// pub fn create_optional_rule() -> Rule {
+///   arrange_act_assert(functions: ["dream_test/unit.it"], sections: [
+///     "Arrange", "Act", "Assert",
+///   ])
+///   |> set_optional_sections(["Arrange"])
+/// }
+///
+/// /// `["Arrange"]` for `create_optional_rule()`.
+/// pub fn get_optional(rule: Rule) -> List(String) {
+///   get_optional_sections(rule)
+/// }
+/// ```
+pub fn get_optional_sections(rule: Rule) -> List(String) {
+  get_rule_texts(rule, optional_sections_setting())
+}
+
+/// Lets neighbouring sections of `Tests.ArrangeActAssert` share one line,
+/// such as `// Act and Assert` above one pipe that acts and asserts.
+///
+/// Returns the rule. Each run of neighbouring `sections` that are all in
+/// `words` may be one line, with the words joined: `// Act and Assert`,
+/// or `// Arrange, Act and Assert` for three. The line stands in place of
+/// the lines of its words, so a test has either the joined line or the
+/// lines apart, never both. A word with no neighbour in `words` joins
+/// nothing. The default is `[]`: no line is shared, so the call that a
+/// test checks and its assertion are statements apart.
+///
+/// ### A team that acts and asserts in one pipe <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/joined_sections.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/tests.{
+///   arrange_act_assert, get_joined_sections, set_joined_sections,
+/// }
+///
+/// /// The rule `Tests.ArrangeActAssert` that allows `// Act and Assert`.
+/// pub fn create_joined_rule() -> Rule {
+///   arrange_act_assert(functions: ["dream_test/unit.it"], sections: [
+///     "Arrange", "Act", "Assert",
+///   ])
+///   |> set_joined_sections(["Act", "Assert"])
+/// }
+///
+/// /// `["Act", "Assert"]` for `create_joined_rule()`.
+/// pub fn get_joined(rule: Rule) -> List(String) {
+///   get_joined_sections(rule)
+/// }
+/// ```
+pub fn set_joined_sections(rule: Rule, words: List(String)) -> Rule {
+  set_texts(rule, setting: joined_sections_setting(), value: words)
+}
+
+/// Gets the sections of `Tests.ArrangeActAssert` that may share one line.
+///
+/// Returns the words that `set_joined_sections` set, or `[]`.
+///
+/// ### Read the joined sections <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/joined_sections.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/tests.{
+///   arrange_act_assert, get_joined_sections, set_joined_sections,
+/// }
+///
+/// /// The rule `Tests.ArrangeActAssert` that allows `// Act and Assert`.
+/// pub fn create_joined_rule() -> Rule {
+///   arrange_act_assert(functions: ["dream_test/unit.it"], sections: [
+///     "Arrange", "Act", "Assert",
+///   ])
+///   |> set_joined_sections(["Act", "Assert"])
+/// }
+///
+/// /// `["Act", "Assert"]` for `create_joined_rule()`.
+/// pub fn get_joined(rule: Rule) -> List(String) {
+///   get_joined_sections(rule)
+/// }
+/// ```
+pub fn get_joined_sections(rule: Rule) -> List(String) {
+  get_rule_texts(rule, joined_sections_setting())
 }
 
 fn assertions_setting() -> TextsSetting {
@@ -620,4 +804,526 @@ fn find_missing_test(file: File, tests: List(String)) -> Result(Finding, Nil) {
           <> ".gleam: add the tests of the module there",
       ))
   }
+}
+
+/// A byte after the end of any source.
+const max_byte = 1_000_000_000_000
+
+/// The settings of `Tests.ArrangeActAssert` and what it reads of one file.
+type SectionCheck {
+  SectionCheck(
+    module: Module,
+    source: String,
+    table: ImportTable,
+    functions: List(String),
+    sections: List(String),
+    optional: List(String),
+    runs: List(List(String)),
+  )
+}
+
+/// The body of one test: where to report it, the span to read its lines
+/// from, and its statements.
+type TestBody {
+  TestBody(at: Span, region: Span, statements: List(Statement))
+}
+
+/// A comment line of a test that names a section: the words that it
+/// stands for, its text and the byte where it starts.
+type SectionLine {
+  SectionLine(words: List(String), text: String, byte: Int)
+}
+
+/// A line of the source with the byte where it starts.
+type SourceLine {
+  SourceLine(text: String, byte: Int)
+}
+
+fn test_functions_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "functions",
+    description: "The functions that make a test, as my_test/unit.it.",
+    default: [],
+  )
+}
+
+fn sections_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "sections",
+    description: "The words of the sections of a test, in order.",
+    default: [],
+  )
+  |> set_ordered
+}
+
+fn optional_sections_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "optional_sections",
+    description: "The sections that a test may leave out.",
+    default: [],
+  )
+}
+
+fn joined_sections_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "joined_sections",
+    description: "The sections whose neighbours may share one line.",
+    default: [],
+  )
+}
+
+fn get_rule_texts(rule: Rule, setting: TextsSetting) -> List(String) {
+  get_setting_values(rule)
+  |> find_map(get_texts_of(_, setting))
+  |> unwrap([])
+}
+
+fn get_texts_of(
+  value: SettingValue,
+  setting: TextsSetting,
+) -> Result(List(String), Nil) {
+  case value {
+    TextsValue(setting: found, value:) if found == setting -> Ok(value)
+    _ -> Error(Nil)
+  }
+}
+
+fn find_unsectioned_tests(files: Files, settings: Settings) -> List(Finding) {
+  flat_map(get_files(files), find_unsectioned_in_file(_, settings))
+}
+
+fn find_unsectioned_in_file(file: File, settings: Settings) -> List(Finding) {
+  let module = get_syntax(file)
+  let sections = get_texts(settings, sections_setting())
+  let check =
+    SectionCheck(
+      module:,
+      source: get_source(file),
+      table: create_import_table(module, walk_bound_names(module)),
+      functions: get_texts(settings, test_functions_setting()),
+      sections:,
+      optional: get_texts(settings, optional_sections_setting()),
+      runs: get_joined_runs(
+        sections,
+        get_texts(settings, joined_sections_setting()),
+      ),
+    )
+  get_full_calls(walk_module_expressions(module))
+  |> filter_map(get_test_body(_, check))
+  |> filter_map(get_section_finding(_, file:, check:))
+}
+
+/// The runs of two or more neighbouring sections that are all joined.
+fn get_joined_runs(
+  sections: List(String),
+  joined: List(String),
+) -> List(List(String)) {
+  sections
+  |> chunk(contains(joined, _))
+  |> filter(is_joined_run(_, joined))
+}
+
+fn is_joined_run(run: List(String), joined: List(String)) -> Bool {
+  length(run) > 1 && all(run, contains(joined, _))
+}
+
+fn get_test_body(call: FullCall, check: SectionCheck) -> Result(TestBody, Nil) {
+  use target <- try(get_target(check.table, call.function))
+  use run <- try(get_listed_run(target, call:, functions: check.functions))
+  get_run_body(run, check.module)
+}
+
+fn get_listed_run(
+  target: Target,
+  call call: FullCall,
+  functions functions: List(String),
+) -> Result(Expression, Nil) {
+  case is_listed(target, functions, separator: ".") {
+    True ->
+      get_argument_at(
+        labels: ["name", "run"],
+        arguments: call.arguments,
+        index: 1,
+      )
+    False -> Error(Nil)
+  }
+}
+
+/// The body of the function that a test runs: an anonymous function, or a
+/// function of the same module.
+fn get_run_body(run: Expression, module: Module) -> Result(TestBody, Nil) {
+  case run {
+    Fn(location:, body:, ..) ->
+      Ok(TestBody(at: location, region: location, statements: body))
+    Variable(name:, location:) ->
+      module.functions
+      |> list.find(has_function_name(_, name))
+      |> result.map(create_named_body(_, location))
+    _ -> Error(Nil)
+  }
+}
+
+fn has_function_name(definition: Definition(Function), name: String) -> Bool {
+  definition.definition.name == name
+}
+
+fn create_named_body(definition: Definition(Function), at: Span) -> TestBody {
+  TestBody(
+    at:,
+    region: definition.definition.location,
+    statements: definition.definition.body,
+  )
+}
+
+fn get_section_finding(
+  body: TestBody,
+  file file: File,
+  check check: SectionCheck,
+) -> Result(Finding, Nil) {
+  let starts = map(body.statements, get_statement_start)
+  let lines =
+    get_body_lines(check.source, body.region)
+    |> filter(is_between_statements(_, body.statements))
+    |> filter_map(get_section_line(_, check))
+  use message <- try(get_section_message(lines, starts:, check:))
+  Ok(create_finding(file, at: body.at, message:))
+}
+
+/// The lines of a body, the first from the start of the function. That
+/// line starts with the function itself, so it is never a comment line.
+fn get_body_lines(source: String, region: Span) -> List(SourceLine) {
+  get_utf8_slice(source, start: region.start, length: region.end - region.start)
+  |> split("\n")
+  |> split_source_lines(byte: region.start)
+}
+
+fn split_source_lines(lines: List(String), byte byte: Int) -> List(SourceLine) {
+  case lines {
+    [] -> []
+    [line, ..rest] -> [
+      SourceLine(text: line, byte:),
+      ..split_source_lines(rest, byte: byte + get_utf8_byte_count(line) + 1)
+    ]
+  }
+}
+
+/// Whether the line starts outside every statement of the body.
+fn is_between_statements(
+  line: SourceLine,
+  statements: List(Statement),
+) -> Bool {
+  !any(statements, holds_byte(_, line.byte))
+}
+
+fn holds_byte(statement: Statement, byte: Int) -> Bool {
+  let span = get_statement_span(statement)
+  span.start <= byte && byte < span.end
+}
+
+fn get_statement_span(statement: Statement) -> Span {
+  case statement {
+    Use(location:, ..) | Assignment(location:, ..) | Assert(location:, ..) ->
+      location
+    Expression(expression) -> expression.location
+  }
+}
+
+fn get_statement_start(statement: Statement) -> Int {
+  get_statement_span(statement).start
+}
+
+/// The section that a comment line names: a joined line first, then one
+/// word, each as the whole comment or followed by a space or a colon.
+fn get_section_line(
+  line: SourceLine,
+  check: SectionCheck,
+) -> Result(SectionLine, Nil) {
+  let trimmed = trim_start(line.text)
+  use comment <- try(get_comment_text(trimmed))
+  let byte =
+    line.byte + get_utf8_byte_count(line.text) - get_utf8_byte_count(trimmed)
+  let candidates = append(check.runs, map(check.sections, wrap_word))
+  candidates
+  |> list.find(is_named_by(comment, _))
+  |> result.map(create_section_line(_, byte))
+}
+
+fn wrap_word(word: String) -> List(String) {
+  [word]
+}
+
+fn get_comment_text(line: String) -> Result(String, Nil) {
+  case line {
+    "///" <> _ -> Error(Nil)
+    "// " <> comment -> Ok(comment)
+    _ -> Error(Nil)
+  }
+}
+
+fn is_named_by(comment: String, words: List(String)) -> Bool {
+  let text = format_section_text(words)
+  comment == text
+  || starts_with(comment, text <> " ")
+  || starts_with(comment, text <> ":")
+}
+
+fn create_section_line(words: List(String), byte: Int) -> SectionLine {
+  SectionLine(words:, text: "// " <> format_section_text(words), byte:)
+}
+
+/// The words of a line as it writes them: `Act`, `Act and Assert`, or
+/// `Arrange, Act and Assert`.
+fn format_section_text(words: List(String)) -> String {
+  format_word_list(words)
+}
+
+/// The first problem of the lines of a test: a word two times, a required
+/// word missing, the lines out of order, or a line with no statement under
+/// it.
+fn get_section_message(
+  lines: List(SectionLine),
+  starts starts: List(Int),
+  check check: SectionCheck,
+) -> Result(String, Nil) {
+  case get_repeat_message(lines, check.sections) {
+    Ok(message) -> Ok(message)
+    Error(Nil) -> get_missing_or_order_message(lines, starts:, check:)
+  }
+}
+
+fn get_missing_or_order_message(
+  lines: List(SectionLine),
+  starts starts: List(Int),
+  check check: SectionCheck,
+) -> Result(String, Nil) {
+  case get_missing_words(lines, check) {
+    [] -> get_order_or_empty_message(lines, starts:, check:)
+    missing -> Ok(format_missing_message(missing, starts:, check:))
+  }
+}
+
+fn get_order_or_empty_message(
+  lines: List(SectionLine),
+  starts starts: List(Int),
+  check check: SectionCheck,
+) -> Result(String, Nil) {
+  case get_order_message(lines, check.sections) {
+    Ok(message) -> Ok(message)
+    Error(Nil) -> get_empty_message(lines, starts)
+  }
+}
+
+fn get_repeat_message(
+  lines: List(SectionLine),
+  sections: List(String),
+) -> Result(String, Nil) {
+  sections
+  |> find_map(get_word_repeat(_, lines))
+}
+
+fn get_word_repeat(
+  word: String,
+  lines: List(SectionLine),
+) -> Result(String, Nil) {
+  case filter(lines, holds_word(_, word)) {
+    [first, second, ..] as holding ->
+      Ok(format_repeat_message(first, second:, times: length(holding)))
+    _ -> Error(Nil)
+  }
+}
+
+fn holds_word(line: SectionLine, word: String) -> Bool {
+  contains(line.words, word)
+}
+
+fn format_repeat_message(
+  first: SectionLine,
+  second second: SectionLine,
+  times times: Int,
+) -> String {
+  case first.text == second.text {
+    True ->
+      "this test has the line `"
+      <> first.text
+      <> "` "
+      <> to_string(times)
+      <> " times: keep one"
+    False ->
+      "this test has the lines `"
+      <> first.text
+      <> "` and `"
+      <> second.text
+      <> "`, which name one section two times: keep one of them"
+  }
+}
+
+fn get_missing_words(
+  lines: List(SectionLine),
+  check: SectionCheck,
+) -> List(String) {
+  let present = flat_map(lines, get_line_words)
+  filter(check.sections, is_missing(_, present:, optional: check.optional))
+}
+
+fn get_line_words(line: SectionLine) -> List(String) {
+  line.words
+}
+
+fn is_missing(
+  word: String,
+  present present: List(String),
+  optional optional: List(String),
+) -> Bool {
+  !contains(present, word) && !contains(optional, word)
+}
+
+fn format_missing_message(
+  missing: List(String),
+  starts starts: List(Int),
+  check check: SectionCheck,
+) -> String {
+  let lines = map(missing, format_line_text)
+  let required =
+    filter(check.sections, is_missing(_, present: [], optional: check.optional))
+  format_missing_start(lines)
+  <> format_word_list(lines)
+  <> ": put "
+  <> format_word_list(map(check.sections, format_guide_word(_, check.optional)))
+  <> " each on a line of its own between the statements of the test, in that order"
+  <> format_runs_hint(check.runs)
+  <> format_split_hint(length(starts) < length(required))
+}
+
+fn format_missing_start(lines: List(String)) -> String {
+  case lines {
+    [_] -> "this test has no line "
+    _ -> "this test has no lines "
+  }
+}
+
+fn format_line_text(word: String) -> String {
+  "`// " <> word <> "`"
+}
+
+fn format_guide_word(word: String, optional: List(String)) -> String {
+  case contains(optional, word) {
+    True -> format_line_text(word) <> " (when the test has it)"
+    False -> format_line_text(word)
+  }
+}
+
+fn format_word_list(items: List(String)) -> String {
+  case reverse(items) {
+    [last, before, ..rest] ->
+      join(reverse([before, ..rest]), ", ") <> " and " <> last
+    _ -> join(items, "")
+  }
+}
+
+fn format_runs_hint(runs: List(List(String))) -> String {
+  case runs {
+    [] -> ""
+    _ -> ", or " <> format_word_list(map(runs, format_run_hint))
+  }
+}
+
+fn format_run_hint(run: List(String)) -> String {
+  "`// "
+  <> format_section_text(run)
+  <> "` in place of "
+  <> format_word_list(map(run, format_line_text))
+}
+
+fn format_split_hint(too_few: Bool) -> String {
+  case too_few {
+    True ->
+      "; the test has fewer statements than lines, so give the result of the call a name with `let`, then assert on that name"
+    False -> ""
+  }
+}
+
+fn get_order_message(
+  lines: List(SectionLine),
+  sections: List(String),
+) -> Result(String, Nil) {
+  case lines {
+    [first, second, ..rest] -> check_pair_order(first, second, rest:, sections:)
+    _ -> Error(Nil)
+  }
+}
+
+fn check_pair_order(
+  first: SectionLine,
+  second: SectionLine,
+  rest rest: List(SectionLine),
+  sections sections: List(String),
+) -> Result(String, Nil) {
+  case
+    get_section_index(first, sections) < get_section_index(second, sections)
+  {
+    True -> get_order_message([second, ..rest], sections)
+    False -> Ok(format_order_message(first, second:, sections:))
+  }
+}
+
+fn get_section_index(line: SectionLine, sections: List(String)) -> Int {
+  sections
+  |> take_while(is_before_line(_, line))
+  |> length
+}
+
+fn is_before_line(word: String, line: SectionLine) -> Bool {
+  !contains(line.words, word)
+}
+
+fn format_order_message(
+  first: SectionLine,
+  second second: SectionLine,
+  sections sections: List(String),
+) -> String {
+  "the line `"
+  <> second.text
+  <> "` comes after the line `"
+  <> first.text
+  <> "`: put the lines in the order "
+  <> join(map(sections, format_line_text), ", ")
+}
+
+fn get_empty_message(
+  lines: List(SectionLine),
+  starts: List(Int),
+) -> Result(String, Nil) {
+  case lines {
+    [] -> Error(Nil)
+    [line, ..rest] -> check_line_has_statement(line, rest:, starts:)
+  }
+}
+
+fn check_line_has_statement(
+  line: SectionLine,
+  rest rest: List(SectionLine),
+  starts starts: List(Int),
+) -> Result(String, Nil) {
+  let end = get_next_line_byte(rest)
+  case any(starts, is_between(_, from: line.byte, to: end)) {
+    True -> get_empty_message(rest, starts)
+    False -> Ok(format_empty_message(line))
+  }
+}
+
+fn get_next_line_byte(lines: List(SectionLine)) -> Int {
+  case lines {
+    [next, ..] -> next.byte
+    [] -> max_byte
+  }
+}
+
+fn is_between(byte: Int, from from: Int, to to: Int) -> Bool {
+  from < byte && byte < to
+}
+
+fn format_empty_message(line: SectionLine) -> String {
+  "the line `"
+  <> line.text
+  <> "` has no statement under it: give each line a statement of its own; when the call and the assertion are one pipe, give the result of the call a name with `let`, then assert on that name"
 }

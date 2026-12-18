@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- `Tests.ArrangeActAssert` reports a test with a section line, such as
+  `// Act`, missing, two times, out of order, or with no statement under
+  it. `set_optional_sections` makes a section optional, and
+  `set_joined_sections` lets neighbouring sections share one line, as
+  `// Act and Assert`. The tests of Dream Quality follow the rule.
 - `Lint.NoAnonymousLogic` passes a body only when it is one call of a
   named function on plain values: names, literals, fields, constructors,
   record updates, lists, tuples and function values. It now reports a

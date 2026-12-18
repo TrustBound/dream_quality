@@ -29,8 +29,8 @@ import dream_quality/rules/names.{
   no_property_without_get,
 }
 import dream_quality/rules/tests.{
-  no_compared_bool, no_lost_assertion, one_matcher_per_file,
-  test_file_for_module,
+  arrange_act_assert, no_compared_bool, no_lost_assertion, one_matcher_per_file,
+  set_optional_sections, test_file_for_module,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -809,6 +809,30 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(get_shown_report("no_lost_assertion", 1))
       |> or_fail_with("Expected no_lost_assertion.txt with exit code 1")
+    }),
+    it("shows the report of the example of Tests.ArrangeActAssert", fn() {
+      // Arrange
+      let rule =
+        arrange_act_assert(functions: ["dream_test/unit.it"], sections: [
+          "Arrange", "Act", "Assert",
+        ])
+        |> set_optional_sections(["Arrange"])
+
+      // Act
+      let report =
+        get_example_report(
+          "arrange_act_assert",
+          files: [
+            #("test/arrange_act_assert_test.gleam", "arrange_act_assert.gleam"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("arrange_act_assert", 1))
+      |> or_fail_with("Expected arrange_act_assert.txt with exit code 1")
     }),
     it("shows the report of the example of Tests.NoComparedBool", fn() {
       // Arrange

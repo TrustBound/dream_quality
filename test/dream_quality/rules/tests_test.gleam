@@ -3,20 +3,1448 @@
 
 import dream_quality.{Test}
 import dream_quality/rules/tests.{
-  no_compared_bool, no_lost_assertion, one_matcher_per_file,
-  test_file_for_module,
+  arrange_act_assert, get_joined_sections, get_optional_sections,
+  no_compared_bool, no_lost_assertion, one_matcher_per_file, set_joined_sections,
+  set_optional_sections, test_file_for_module,
 }
 import dream_quality/sample.{
   add_file, create_expected_problem, create_sample, run_rule, set_path,
 }
-import dream_test/matchers.{or_fail_with, should}
+import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/snapshots.{create_kit_sample_with}
 import matchers/have_problems.{have_problems}
+import snippets/doc/rules/joined_sections.{create_joined_rule, get_joined}
+import snippets/doc/rules/optional_sections.{create_optional_rule, get_optional}
 
 pub fn tests() -> TestSuite {
   describe("dream_quality/rules/tests", [
+    // The rule Tests.ArrangeActAssert: each test has a line for each of its sections.
+    group("Tests.ArrangeActAssert", [
+      it("accepts a test with its three lines in order", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Arrange",
+            "    let cart = [1, 2]",
+            "",
+            "    // Act",
+            "    let total = sum(cart)",
+            "",
+            "    // Assert",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the three lines to pass")
+      }),
+      it("accepts a test with nothing to arrange", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Act",
+            "    let total = sum([1, 2])",
+            "",
+            "    // Assert",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected a test without Arrange to pass")
+      }),
+      it("accepts text after the word", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Arrange: a cart of two",
+            "    let cart = [1, 2]",
+            "",
+            "    // Act the sum",
+            "    let total = sum(cart)",
+            "",
+            "    // Assert",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected text after the word to count")
+      }),
+      it("accepts the words of a team", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Given",
+            "    let cart = [1, 2]",
+            "",
+            "    // When",
+            "    let total = sum(cart)",
+            "",
+            "    // Then",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Given",
+              "When",
+              "Then",
+            ]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the team's words to count")
+      }),
+      it("accepts a use before the lines", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    use cart <- with_cart()",
+            "",
+            "    // Act",
+            "    let total = sum(cart)",
+            "",
+            "    // Assert",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected a use line to keep the lines in the body")
+      }),
+      it("reports a test with no line Act", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Arrange",
+            "    let cart = [1, 2]",
+            "    let total = sum(cart)",
+            "",
+            "    // Assert",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no line `// Act`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order",
+          ),
+        ])
+        |> or_fail_with("Expected the missing Act to be reported")
+      }),
+      it("reports a test that acts and asserts in one pipe", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    sum([1, 2])",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no lines `// Act` and `// Assert`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order; the test has fewer statements than lines, so give the result of the call a name with `let`, then assert on that name",
+          ),
+        ])
+        |> or_fail_with("Expected one pipe to be reported")
+      }),
+      it("reports a line with no statement under it", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Act",
+            "    // Assert",
+            "    sum([1, 2])",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "the line `// Act` has no statement under it: give each line a statement of its own; when the call and the assertion are one pipe, give the result of the call a name with `let`, then assert on that name",
+          ),
+        ])
+        |> or_fail_with("Expected the empty Act to be reported")
+      }),
+      it("reports a last line with no statement under it", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Act",
+            "    let total = sum([1, 2])",
+            "    total |> should |> be_equal(3) |> or_fail_with(\"Expected 3\")",
+            "",
+            "    // Assert",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "the line `// Assert` has no statement under it: give each line a statement of its own; when the call and the assertion are one pipe, give the result of the call a name with `let`, then assert on that name",
+          ),
+        ])
+        |> or_fail_with("Expected the empty Assert at the end to be reported")
+      }),
+      it("reports a line two times", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Act",
+            "    let cart = [1, 2]",
+            "",
+            "    // Act",
+            "    let total = sum(cart)",
+            "",
+            "    // Assert",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has the line `// Act` 2 times: keep one",
+          ),
+        ])
+        |> or_fail_with("Expected the second Act to be reported")
+      }),
+      it("reports Assert before Act", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Assert",
+            "    let total = sum([1, 2])",
+            "",
+            "    // Act",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "the line `// Act` comes after the line `// Assert`: put the lines in the order `// Arrange`, `// Act`, `// Assert`",
+          ),
+        ])
+        |> or_fail_with("Expected the order to be reported")
+      }),
+      it("reports an Arrange after Act", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Act",
+            "    let total = sum([1, 2])",
+            "",
+            "    // Arrange",
+            "    let expected = 3",
+            "",
+            "    // Assert",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "the line `// Arrange` comes after the line `// Act`: put the lines in the order `// Arrange`, `// Act`, `// Assert`",
+          ),
+        ])
+        |> or_fail_with(
+          "Expected the optional Arrange out of place to be reported",
+        )
+      }),
+      it("does not count a word in other case", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // act",
+            "    let total = sum([1, 2])",
+            "",
+            "    // Assert",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no line `// Act`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order",
+          ),
+        ])
+        |> or_fail_with("Expected the word in lower case not to count")
+      }),
+      it("does not count a word that a comma follows", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Arrange, Act",
+            "    let total = sum([1, 2])",
+            "",
+            "    // Assert",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no line `// Act`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order",
+          ),
+        ])
+        |> or_fail_with("Expected the line Arrange, Act not to count")
+      }),
+      it("does not count a line of three slashes", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    /// Act",
+            "    let total = sum([1, 2])",
+            "",
+            "    // Assert",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange", "Act", "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no line `// Act`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order",
+          ),
+        ])
+        |> or_fail_with("Expected the line of three slashes not to count")
+      }),
+      it("does not count a line inside a block", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    let total = {",
+            "      // Act",
+            "      sum([1, 2])",
+            "    }",
+            "",
+            "    // Assert",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no line `// Act`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order",
+          ),
+        ])
+        |> or_fail_with("Expected the line in the block not to count")
+      }),
+      it("does not count a line inside a pipe", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Act",
+            "    let total = sum([1, 2])",
+            "",
+            "    total",
+            "    |> should",
+            "    // Assert",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no line `// Assert`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order",
+          ),
+        ])
+        |> or_fail_with("Expected the line in the pipe not to count")
+      }),
+      it("does not count a line inside a text", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    let text = \"",
+            "    // Act",
+            "    \"",
+            "    let total = sum([1, 2])",
+            "",
+            "    // Assert",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no line `// Act`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order",
+          ),
+        ])
+        |> or_fail_with("Expected the line in the text not to count")
+      }),
+      it("reports a body that is one call", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    check_cart()",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no lines `// Act` and `// Assert`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order; the test has fewer statements than lines, so give the result of the call a name with `let`, then assert on that name",
+          ),
+        ])
+        |> or_fail_with("Expected the body with no lines to be reported")
+      }),
+      it("finds a test through the name of its module", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit as spec",
+            "",
+            "pub fn adds() {",
+            "  spec.it(\"adds\", fn() {",
+            "    let total = sum([1, 2])",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no lines `// Act` and `// Assert`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order",
+          ),
+        ])
+        |> or_fail_with("Expected the test through the alias to be read")
+      }),
+      it("finds a test through a renamed import", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it as check}",
+            "",
+            "pub fn adds() {",
+            "  check(\"adds\", fn() {",
+            "    let total = sum([1, 2])",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no lines `// Act` and `// Assert`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order",
+          ),
+        ])
+        |> or_fail_with("Expected the renamed test function to be read")
+      }),
+      it("reads the argument run by its label", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(run: fn() {",
+            "    let total = sum([1, 2])",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  }, name: \"adds\")",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no lines `// Act` and `// Assert`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order",
+          ),
+        ])
+        |> or_fail_with("Expected the labelled run to be read")
+      }),
+      it("skips a function that is not on the list", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import other/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    let total = sum([1, 2])",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected a function off the list to be skipped")
+      }),
+      it("checks a function of the same module", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", adds_one)",
+            "}",
+            "",
+            "fn adds_one() {",
+            "  sum([1, 2])",
+            "  |> should",
+            "  |> be_equal(3)",
+            "  |> or_fail_with(\"Expected 3\")",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "adds_one)",
+            message: "this test has no lines `// Act` and `// Assert`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order; the test has fewer statements than lines, so give the result of the call a name with `let`, then assert on that name",
+          ),
+        ])
+        |> or_fail_with("Expected the named body to be read")
+      }),
+      it("skips a function of another module", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "import cart_cases",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", cart_cases.adds_one)",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected a body in another module to be skipped")
+      }),
+      it("accepts a joined line when the team allows it", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Arrange",
+            "    let cart = [1, 2]",
+            "",
+            "    // Act and Assert",
+            "    sum(cart)",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"])
+              |> set_joined_sections(["Act", "Assert"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the joined line to pass")
+      }),
+      it("accepts a joined line of three words", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Arrange, Act and Assert",
+            "    sum([1, 2])",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"])
+              |> set_joined_sections(["Arrange", "Act", "Assert"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the joined line of three words to pass")
+      }),
+      it("reports a joined line two times", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Act and Assert",
+            "    let total = sum([1, 2])",
+            "",
+            "    // Act and Assert",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"])
+              |> set_joined_sections(["Act", "Assert"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has the line `// Act and Assert` 2 times: keep one",
+          ),
+        ])
+        |> or_fail_with("Expected the second joined line to be reported")
+      }),
+      it("reports a joined line next to a line of its word", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Act and Assert",
+            "    let total = sum([1, 2])",
+            "",
+            "    // Act",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"])
+              |> set_joined_sections(["Act", "Assert"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has the lines `// Act and Assert` and `// Act`, which name one section two times: keep one of them",
+          ),
+        ])
+        |> or_fail_with(
+          "Expected the joined line and Act together to be reported",
+        )
+      }),
+      it("reports a joined line before Arrange", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Act and Assert",
+            "    let total = sum([1, 2])",
+            "",
+            "    // Arrange",
+            "    total",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"])
+              |> set_joined_sections(["Act", "Assert"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "the line `// Arrange` comes after the line `// Act and Assert`: put the lines in the order `// Arrange`, `// Act`, `// Assert`",
+          ),
+        ])
+        |> or_fail_with("Expected Arrange after the joined line to be reported")
+      }),
+      it("names the joined line in the report of a missing line", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    sum([1, 2])",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"])
+              |> set_joined_sections(["Act", "Assert"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no lines `// Act` and `// Assert`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order, or `// Act and Assert` in place of `// Act` and `// Assert`; the test has fewer statements than lines, so give the result of the call a name with `let`, then assert on that name",
+          ),
+        ])
+        |> or_fail_with("Expected the joined line in the guide")
+      }),
+      it(
+        "counts a joined line as its first word when the team joins nothing",
+        fn() {
+          // Arrange
+          let sample =
+            create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+              "import my_test/unit.{it}",
+              "",
+              "pub fn adds() {",
+              "  it(\"adds\", fn() {",
+              "    // Act and Assert",
+              "    sum([1, 2])",
+              "    |> should",
+              "    |> be_equal(3)",
+              "    |> or_fail_with(\"Expected 3\")",
+              "  })",
+              "}",
+            ])
+
+          // Act
+          let problems =
+            run_rule(
+              sample,
+              arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+                "Arrange",
+                "Act",
+                "Assert",
+              ])
+                |> set_optional_sections(["Arrange"]),
+            )
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "fn() {",
+              message: "this test has no line `// Assert`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order; the test has fewer statements than lines, so give the result of the call a name with `let`, then assert on that name",
+            ),
+          ])
+          |> or_fail_with("Expected the joined line to count only as Act")
+        },
+      ),
+      it("joins no word that has no joined neighbour", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "cart_test", kind: Test, lines: [
+            "import my_test/unit.{it}",
+            "",
+            "pub fn adds() {",
+            "  it(\"adds\", fn() {",
+            "    // Act and Assert",
+            "    sum([1, 2])",
+            "    |> should",
+            "    |> be_equal(3)",
+            "    |> or_fail_with(\"Expected 3\")",
+            "  })",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+              "Arrange",
+              "Act",
+              "Assert",
+            ])
+              |> set_optional_sections(["Arrange"])
+              |> set_joined_sections(["Arrange", "Assert"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn() {",
+            message: "this test has no line `// Assert`: put `// Arrange` (when the test has it), `// Act` and `// Assert` each on a line of its own between the statements of the test, in that order; the test has fewer statements than lines, so give the result of the call a name with `let`, then assert on that name",
+          ),
+        ])
+        |> or_fail_with("Expected Arrange and Assert to join nothing")
+      }),
+    ]),
+    // The settings of Tests.ArrangeActAssert that a team reads back.
+    group("the sections of Tests.ArrangeActAssert", [
+      it("gives the optional sections that set_optional_sections set", fn() {
+        // Arrange
+        let rule = create_optional_rule()
+
+        // Act
+        let words = get_optional(rule)
+
+        // Assert
+        words
+        |> should
+        |> be_equal(["Arrange"])
+        |> or_fail_with("Expected Arrange")
+      }),
+      it("gives no optional section for a rule that set none", fn() {
+        // Arrange
+        let rule =
+          arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+            "Arrange",
+            "Act",
+            "Assert",
+          ])
+
+        // Act
+        let words = get_optional_sections(rule)
+
+        // Assert
+        words
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected no optional section")
+      }),
+      it("gives the joined sections that set_joined_sections set", fn() {
+        // Arrange
+        let rule = create_joined_rule()
+
+        // Act
+        let words = get_joined(rule)
+
+        // Assert
+        words
+        |> should
+        |> be_equal(["Act", "Assert"])
+        |> or_fail_with("Expected Act and Assert")
+      }),
+      it("gives no joined section for a rule that set none", fn() {
+        // Arrange
+        let rule =
+          arrange_act_assert(functions: ["my_test/unit.it"], sections: [
+            "Arrange",
+            "Act",
+            "Assert",
+          ])
+
+        // Act
+        let words = get_joined_sections(rule)
+
+        // Assert
+        words
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected no joined section")
+      }),
+    ]),
     // The rule Tests.NoComparedBool: no matcher of `Bool` gets a comparison.
     group("Tests.NoComparedBool", [
       it("reports a comparison that goes into be_true", fn() {

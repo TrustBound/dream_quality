@@ -185,8 +185,6 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the subject and the clause each at level 2")
       }),
       it("refuses a depth of 0 before it reads a file", fn() {
-        // Arrange
-
         // Act
         let result =
           create_standards_with([no_nested_case(max_depth: 0)])
@@ -314,8 +312,6 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected no problem for no parameters")
       }),
       it("refuses a negative most before it reads a file", fn() {
-        // Arrange
-
         // Act
         let result =
           create_standards_with([few_parameters(max_unlabelled: -1)])
