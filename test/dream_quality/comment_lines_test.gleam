@@ -56,12 +56,7 @@ pub fn tests() -> TestSuite {
             save_ps_stand_in("build/stand-in-ps/cl-ps-git", GitAbove)
 
           // Act
-          let output =
-            run_message(
-              "cl-ps-git",
-              config: [["config", "core.editor", "vi"]],
-              environment:,
-            )
+          let output = run_message("cl-ps-git", config: [], environment:)
 
           // Assert
           output
@@ -885,6 +880,8 @@ fn run_message(
 ) -> String {
   let root = create_package_with(name, [#("README.md", "# Shop\n")])
   start_repository(root)
+  // Git shows comment lines only in a message that an editor opens.
+  run_git(root, ["config", "core.editor", "vi"])
   each(config, run_git(root, _))
   save_nested(
     root <> "/msg.txt",
