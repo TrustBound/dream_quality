@@ -60,6 +60,10 @@ import snippets/doc/package_rule_names.{describe_package}
 import snippets/doc/pick_rules.{get_rules}
 import snippets/doc/positions.{get_positions}
 import snippets/doc/public_api_size.{public_api_size}
+import snippets/doc/repository_files.{
+  get_added_commits, get_log_messages, get_no_logs_ignore_paths,
+  is_no_logs_repository_check,
+}
 import snippets/doc/rule_copy.{get_parameter_rules}
 import snippets/doc/rule_run_settings.{get_rule_run_settings}
 import snippets/doc/sample_assert.{reports_a_name_that_repeats_the_module_test}
@@ -898,6 +902,53 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(expected)
         |> or_fail_with("Expected the fence on line 7")
+      }),
+      it(
+        "reports the log file in Git and the log that Git does not ignore",
+        fn() {
+          // Arrange
+          let expected = [
+            "Git does not ignore x.log: add *.log to .gitignore",
+            "debug.log is in Git: remove it",
+          ]
+
+          // Act
+          let messages = get_log_messages()
+
+          // Assert
+          messages
+          |> should
+          |> be_equal(expected)
+          |> or_fail_with("Expected the two problems of the log rule")
+        },
+      ),
+      it("calls a check of the repository a check of the repository", fn() {
+        // Arrange
+        let expected = #(True, ["x.log"])
+
+        // Act
+        let read = #(is_no_logs_repository_check(), get_no_logs_ignore_paths())
+
+        // Assert
+        read
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with(
+          "Expected a check of the repository that asks about x.log",
+        )
+      }),
+      it("gives the commit that added a file of the repository", fn() {
+        // Arrange
+        let expected = ["1a2b3c4"]
+
+        // Act
+        let commits = get_added_commits()
+
+        // Assert
+        commits
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the commit of debug.log")
       }),
       it("calls a check with no path a check of texts", fn() {
         // Arrange

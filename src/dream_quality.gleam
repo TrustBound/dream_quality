@@ -213,6 +213,24 @@ pub type Check {
     /// finding for each problem, made with `create_message_finding`.
     find: fn(Message, Settings) -> List(MessageFinding),
   )
+  /// The check reads the files that Git holds for the package: the files
+  /// that Git tracks, the files that the branch added, and which of some
+  /// paths Git ignores. The run reads Git only when a rule with this check
+  /// is on, and runs the check once. With no Git repository, the rule does
+  /// not run, and the run tells why. A finding names a file, made with
+  /// `create_file_finding`. A file in Git has no source here, so the
+  /// baseline never holds these problems.
+  OnRepository(
+    /// Gets the settings of the rule, and gives the paths, relative to the
+    /// root of the package, that the run asks Git about:
+    /// `get_ignored_paths` gives the ones that Git ignores. A path need not
+    /// exist. The paths come from the settings, so a rule whose settings
+    /// the standards change asks about the paths of its new settings.
+    ignore_paths: fn(Settings) -> List(String),
+    /// Gets the files of Git and the settings of the rule, and gives one
+    /// finding for each problem.
+    find: fn(RepositoryFiles, Settings) -> List(Finding),
+  )
   /// No tool can check the rule, so a person or an agent does its steps.
   /// The rule is an item of the checklist: in the template of a pull
   /// request, or at each commit, as `standards.set_checklist_moment` sets.
@@ -225,6 +243,31 @@ pub type Check {
     good: String,
     /// What the reader does when the code does not follow the rule.
     fix: String,
+  )
+}
+
+/// The files that Git holds for a package, which a check of the
+/// repository, `OnRepository`, reads. Each path is relative to the root of
+/// the package.
+pub opaque type RepositoryFiles {
+  RepositoryFiles(
+    tracked: List(String),
+    added: List(AddedFile),
+    ignored: List(String),
+  )
+}
+
+/// A file that a commit of the branch added.
+pub type AddedFile {
+  AddedFile(
+    /// The path of the file, relative to the root of the package.
+    path: String,
+    /// The short id of the commit that added the file.
+    commit: String,
+    /// `True` when the file is still in Git at the end of the branch.
+    /// `False` when a later commit of the branch deletes it: the file stays
+    /// in the history.
+    kept: Bool,
   )
 }
 
@@ -3592,7 +3635,11 @@ pub fn is_text_check(rule: Rule) -> Bool {
 pub fn is_types_check(rule: Rule) -> Bool {
   case rule.check {
     OnTypes(..) -> True
-    OnModules(..) | OnTexts(..) | OnMessages(..) | ByReader(..) -> False
+    OnModules(..)
+    | OnTexts(..)
+    | OnMessages(..)
+    | OnRepository(..)
+    | ByReader(..) -> False
   }
 }
 
@@ -3645,7 +3692,11 @@ pub fn is_types_check(rule: Rule) -> Bool {
 pub fn get_text_paths(rule: Rule) -> List(String) {
   case rule.check {
     OnTexts(paths:, ..) -> paths
-    OnModules(..) | OnTypes(..) | OnMessages(..) | ByReader(..) -> []
+    OnModules(..)
+    | OnTypes(..)
+    | OnMessages(..)
+    | OnRepository(..)
+    | ByReader(..) -> []
   }
 }
 
@@ -3892,7 +3943,11 @@ pub fn get_body_lines(message: Message) -> List(BodyLine) {
 pub fn is_reader_check(rule: Rule) -> Bool {
   case rule.check {
     ByReader(..) -> True
-    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) -> False
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnMessages(..)
+    | OnRepository(..) -> False
   }
 }
 
@@ -3972,7 +4027,11 @@ pub fn is_reader_check(rule: Rule) -> Bool {
 pub fn get_reader_steps(rule: Rule) -> List(String) {
   case rule.check {
     ByReader(steps:, ..) -> steps
-    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) -> []
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnMessages(..)
+    | OnRepository(..) -> []
   }
 }
 
@@ -4053,7 +4112,11 @@ pub fn get_reader_steps(rule: Rule) -> List(String) {
 pub fn get_reader_good(rule: Rule) -> String {
   case rule.check {
     ByReader(good:, ..) -> good
-    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) -> ""
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnMessages(..)
+    | OnRepository(..) -> ""
   }
 }
 
@@ -4134,7 +4197,11 @@ pub fn get_reader_good(rule: Rule) -> String {
 pub fn get_reader_fix(rule: Rule) -> String {
   case rule.check {
     ByReader(fix:, ..) -> fix
-    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) -> ""
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnMessages(..)
+    | OnRepository(..) -> ""
   }
 }
 
@@ -4205,8 +4272,730 @@ pub fn get_reader_fix(rule: Rule) -> String {
 pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
   case rule.check {
     OnMessages(kinds:, ..) -> kinds
-    OnModules(..) | OnTypes(..) | OnTexts(..) | ByReader(..) -> []
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnRepository(..)
+    | ByReader(..) -> []
   }
+}
+
+/// Makes the files of Git for a check of the repository, such as for a
+/// test of a rule. `tracked` holds the files that Git tracks, `added` the
+/// files that the commits of the branch added, and `ignored` the paths
+/// that Git ignores. Each path is relative to the root of the package. A
+/// run makes the files from Git itself.
+///
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
+///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
+///   get_ignored_paths, get_tracked_files, is_repository_check,
+///   run_rules_on_repository,
+/// }
+/// import gleam/list.{contains, filter, map}
+/// import gleam/string.{ends_with}
+///
+/// /// Reports each log file in Git, and a package where Git does not ignore
+/// /// `x.log`.
+/// pub fn no_logs() -> Rule {
+///   create_rule(
+///     name: "Git.NoLogs",
+///     description: "No log file is in Git, and Git ignores log files.",
+///     check: OnRepository(ignore_paths: get_log_paths, find: find_logs),
+///   )
+/// }
+///
+/// /// A package that tracks `debug.log`, which the commit 1a2b3c4 added, and
+/// /// where Git does not ignore `x.log`.
+/// pub fn get_shop_files() -> RepositoryFiles {
+///   create_repository_files(
+///     tracked: ["src/shop.gleam", "debug.log"],
+///     added: [AddedFile(path: "debug.log", commit: "1a2b3c4", kept: True)],
+///     ignored: [],
+///   )
+/// }
+///
+/// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
+/// pub fn get_log_messages() -> List(String) {
+///   run_rules_on_repository(get_shop_files(), [no_logs()])
+///   |> map(get_message)
+/// }
+///
+/// /// True: the rule reads the files of Git.
+/// pub fn is_no_logs_repository_check() -> Bool {
+///   is_repository_check(no_logs())
+/// }
+///
+/// /// ["x.log"]: the path that the run asks Git about.
+/// pub fn get_no_logs_ignore_paths() -> List(String) {
+///   get_ignore_paths(no_logs())
+/// }
+///
+/// /// ["1a2b3c4"]: the commit that added `debug.log`.
+/// pub fn get_added_commits() -> List(String) {
+///   get_added_files(get_shop_files()) |> map(get_commit)
+/// }
+///
+/// fn get_log_paths(_settings: Settings) -> List(String) {
+///   ["x.log"]
+/// }
+///
+/// fn find_logs(files: RepositoryFiles, _settings: Settings) -> List(Finding) {
+///   let logs =
+///     get_tracked_files(files)
+///     |> filter(ends_with(_, ".log"))
+///     |> map(create_log_finding)
+///   case contains(get_ignored_paths(files), "x.log") {
+///     True -> logs
+///     False -> [create_ignore_finding(), ..logs]
+///   }
+/// }
+///
+/// fn create_log_finding(path: String) -> Finding {
+///   create_file_finding(path, message: path <> " is in Git: remove it")
+/// }
+///
+/// fn create_ignore_finding() -> Finding {
+///   create_file_finding(
+///     ".gitignore",
+///     message: "Git does not ignore x.log: add *.log to .gitignore",
+///   )
+/// }
+///
+/// fn get_message(problem: Problem) -> String {
+///   problem.message
+/// }
+///
+/// fn get_commit(file: AddedFile) -> String {
+///   file.commit
+/// }
+/// ```
+pub fn create_repository_files(
+  tracked tracked: List(String),
+  added added: List(AddedFile),
+  ignored ignored: List(String),
+) -> RepositoryFiles {
+  RepositoryFiles(tracked:, added:, ignored:)
+}
+
+/// Gets the files that Git tracks in the package, relative to its root:
+/// the staged files at a commit, or the files of the commit that the run
+/// judges. A submodule is not a file, so it is not in the list.
+///
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
+///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
+///   get_ignored_paths, get_tracked_files, is_repository_check,
+///   run_rules_on_repository,
+/// }
+/// import gleam/list.{contains, filter, map}
+/// import gleam/string.{ends_with}
+///
+/// /// Reports each log file in Git, and a package where Git does not ignore
+/// /// `x.log`.
+/// pub fn no_logs() -> Rule {
+///   create_rule(
+///     name: "Git.NoLogs",
+///     description: "No log file is in Git, and Git ignores log files.",
+///     check: OnRepository(ignore_paths: get_log_paths, find: find_logs),
+///   )
+/// }
+///
+/// /// A package that tracks `debug.log`, which the commit 1a2b3c4 added, and
+/// /// where Git does not ignore `x.log`.
+/// pub fn get_shop_files() -> RepositoryFiles {
+///   create_repository_files(
+///     tracked: ["src/shop.gleam", "debug.log"],
+///     added: [AddedFile(path: "debug.log", commit: "1a2b3c4", kept: True)],
+///     ignored: [],
+///   )
+/// }
+///
+/// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
+/// pub fn get_log_messages() -> List(String) {
+///   run_rules_on_repository(get_shop_files(), [no_logs()])
+///   |> map(get_message)
+/// }
+///
+/// /// True: the rule reads the files of Git.
+/// pub fn is_no_logs_repository_check() -> Bool {
+///   is_repository_check(no_logs())
+/// }
+///
+/// /// ["x.log"]: the path that the run asks Git about.
+/// pub fn get_no_logs_ignore_paths() -> List(String) {
+///   get_ignore_paths(no_logs())
+/// }
+///
+/// /// ["1a2b3c4"]: the commit that added `debug.log`.
+/// pub fn get_added_commits() -> List(String) {
+///   get_added_files(get_shop_files()) |> map(get_commit)
+/// }
+///
+/// fn get_log_paths(_settings: Settings) -> List(String) {
+///   ["x.log"]
+/// }
+///
+/// fn find_logs(files: RepositoryFiles, _settings: Settings) -> List(Finding) {
+///   let logs =
+///     get_tracked_files(files)
+///     |> filter(ends_with(_, ".log"))
+///     |> map(create_log_finding)
+///   case contains(get_ignored_paths(files), "x.log") {
+///     True -> logs
+///     False -> [create_ignore_finding(), ..logs]
+///   }
+/// }
+///
+/// fn create_log_finding(path: String) -> Finding {
+///   create_file_finding(path, message: path <> " is in Git: remove it")
+/// }
+///
+/// fn create_ignore_finding() -> Finding {
+///   create_file_finding(
+///     ".gitignore",
+///     message: "Git does not ignore x.log: add *.log to .gitignore",
+///   )
+/// }
+///
+/// fn get_message(problem: Problem) -> String {
+///   problem.message
+/// }
+///
+/// fn get_commit(file: AddedFile) -> String {
+///   file.commit
+/// }
+/// ```
+pub fn get_tracked_files(files: RepositoryFiles) -> List(String) {
+  files.tracked
+}
+
+/// Gets the files that the commits of the branch added, from the commit
+/// where the branch began. A file that a merge brings in counts as added
+/// by the merge, and a file that moved counts as added. The list is empty
+/// on the base branch.
+///
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
+///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
+///   get_ignored_paths, get_tracked_files, is_repository_check,
+///   run_rules_on_repository,
+/// }
+/// import gleam/list.{contains, filter, map}
+/// import gleam/string.{ends_with}
+///
+/// /// Reports each log file in Git, and a package where Git does not ignore
+/// /// `x.log`.
+/// pub fn no_logs() -> Rule {
+///   create_rule(
+///     name: "Git.NoLogs",
+///     description: "No log file is in Git, and Git ignores log files.",
+///     check: OnRepository(ignore_paths: get_log_paths, find: find_logs),
+///   )
+/// }
+///
+/// /// A package that tracks `debug.log`, which the commit 1a2b3c4 added, and
+/// /// where Git does not ignore `x.log`.
+/// pub fn get_shop_files() -> RepositoryFiles {
+///   create_repository_files(
+///     tracked: ["src/shop.gleam", "debug.log"],
+///     added: [AddedFile(path: "debug.log", commit: "1a2b3c4", kept: True)],
+///     ignored: [],
+///   )
+/// }
+///
+/// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
+/// pub fn get_log_messages() -> List(String) {
+///   run_rules_on_repository(get_shop_files(), [no_logs()])
+///   |> map(get_message)
+/// }
+///
+/// /// True: the rule reads the files of Git.
+/// pub fn is_no_logs_repository_check() -> Bool {
+///   is_repository_check(no_logs())
+/// }
+///
+/// /// ["x.log"]: the path that the run asks Git about.
+/// pub fn get_no_logs_ignore_paths() -> List(String) {
+///   get_ignore_paths(no_logs())
+/// }
+///
+/// /// ["1a2b3c4"]: the commit that added `debug.log`.
+/// pub fn get_added_commits() -> List(String) {
+///   get_added_files(get_shop_files()) |> map(get_commit)
+/// }
+///
+/// fn get_log_paths(_settings: Settings) -> List(String) {
+///   ["x.log"]
+/// }
+///
+/// fn find_logs(files: RepositoryFiles, _settings: Settings) -> List(Finding) {
+///   let logs =
+///     get_tracked_files(files)
+///     |> filter(ends_with(_, ".log"))
+///     |> map(create_log_finding)
+///   case contains(get_ignored_paths(files), "x.log") {
+///     True -> logs
+///     False -> [create_ignore_finding(), ..logs]
+///   }
+/// }
+///
+/// fn create_log_finding(path: String) -> Finding {
+///   create_file_finding(path, message: path <> " is in Git: remove it")
+/// }
+///
+/// fn create_ignore_finding() -> Finding {
+///   create_file_finding(
+///     ".gitignore",
+///     message: "Git does not ignore x.log: add *.log to .gitignore",
+///   )
+/// }
+///
+/// fn get_message(problem: Problem) -> String {
+///   problem.message
+/// }
+///
+/// fn get_commit(file: AddedFile) -> String {
+///   file.commit
+/// }
+/// ```
+pub fn get_added_files(files: RepositoryFiles) -> List(AddedFile) {
+  files.added
+}
+
+/// Gets the paths of the rule's `ignore_paths` that Git ignores, as Git
+/// counts it: each `.gitignore`, `.git/info/exclude` and
+/// `core.excludesFile`, with their negations. A tracked file does not
+/// change the answer.
+///
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
+///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
+///   get_ignored_paths, get_tracked_files, is_repository_check,
+///   run_rules_on_repository,
+/// }
+/// import gleam/list.{contains, filter, map}
+/// import gleam/string.{ends_with}
+///
+/// /// Reports each log file in Git, and a package where Git does not ignore
+/// /// `x.log`.
+/// pub fn no_logs() -> Rule {
+///   create_rule(
+///     name: "Git.NoLogs",
+///     description: "No log file is in Git, and Git ignores log files.",
+///     check: OnRepository(ignore_paths: get_log_paths, find: find_logs),
+///   )
+/// }
+///
+/// /// A package that tracks `debug.log`, which the commit 1a2b3c4 added, and
+/// /// where Git does not ignore `x.log`.
+/// pub fn get_shop_files() -> RepositoryFiles {
+///   create_repository_files(
+///     tracked: ["src/shop.gleam", "debug.log"],
+///     added: [AddedFile(path: "debug.log", commit: "1a2b3c4", kept: True)],
+///     ignored: [],
+///   )
+/// }
+///
+/// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
+/// pub fn get_log_messages() -> List(String) {
+///   run_rules_on_repository(get_shop_files(), [no_logs()])
+///   |> map(get_message)
+/// }
+///
+/// /// True: the rule reads the files of Git.
+/// pub fn is_no_logs_repository_check() -> Bool {
+///   is_repository_check(no_logs())
+/// }
+///
+/// /// ["x.log"]: the path that the run asks Git about.
+/// pub fn get_no_logs_ignore_paths() -> List(String) {
+///   get_ignore_paths(no_logs())
+/// }
+///
+/// /// ["1a2b3c4"]: the commit that added `debug.log`.
+/// pub fn get_added_commits() -> List(String) {
+///   get_added_files(get_shop_files()) |> map(get_commit)
+/// }
+///
+/// fn get_log_paths(_settings: Settings) -> List(String) {
+///   ["x.log"]
+/// }
+///
+/// fn find_logs(files: RepositoryFiles, _settings: Settings) -> List(Finding) {
+///   let logs =
+///     get_tracked_files(files)
+///     |> filter(ends_with(_, ".log"))
+///     |> map(create_log_finding)
+///   case contains(get_ignored_paths(files), "x.log") {
+///     True -> logs
+///     False -> [create_ignore_finding(), ..logs]
+///   }
+/// }
+///
+/// fn create_log_finding(path: String) -> Finding {
+///   create_file_finding(path, message: path <> " is in Git: remove it")
+/// }
+///
+/// fn create_ignore_finding() -> Finding {
+///   create_file_finding(
+///     ".gitignore",
+///     message: "Git does not ignore x.log: add *.log to .gitignore",
+///   )
+/// }
+///
+/// fn get_message(problem: Problem) -> String {
+///   problem.message
+/// }
+///
+/// fn get_commit(file: AddedFile) -> String {
+///   file.commit
+/// }
+/// ```
+pub fn get_ignored_paths(files: RepositoryFiles) -> List(String) {
+  files.ignored
+}
+
+/// Checks whether the check of a rule reads the files of Git,
+/// `OnRepository`.
+///
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
+///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
+///   get_ignored_paths, get_tracked_files, is_repository_check,
+///   run_rules_on_repository,
+/// }
+/// import gleam/list.{contains, filter, map}
+/// import gleam/string.{ends_with}
+///
+/// /// Reports each log file in Git, and a package where Git does not ignore
+/// /// `x.log`.
+/// pub fn no_logs() -> Rule {
+///   create_rule(
+///     name: "Git.NoLogs",
+///     description: "No log file is in Git, and Git ignores log files.",
+///     check: OnRepository(ignore_paths: get_log_paths, find: find_logs),
+///   )
+/// }
+///
+/// /// A package that tracks `debug.log`, which the commit 1a2b3c4 added, and
+/// /// where Git does not ignore `x.log`.
+/// pub fn get_shop_files() -> RepositoryFiles {
+///   create_repository_files(
+///     tracked: ["src/shop.gleam", "debug.log"],
+///     added: [AddedFile(path: "debug.log", commit: "1a2b3c4", kept: True)],
+///     ignored: [],
+///   )
+/// }
+///
+/// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
+/// pub fn get_log_messages() -> List(String) {
+///   run_rules_on_repository(get_shop_files(), [no_logs()])
+///   |> map(get_message)
+/// }
+///
+/// /// True: the rule reads the files of Git.
+/// pub fn is_no_logs_repository_check() -> Bool {
+///   is_repository_check(no_logs())
+/// }
+///
+/// /// ["x.log"]: the path that the run asks Git about.
+/// pub fn get_no_logs_ignore_paths() -> List(String) {
+///   get_ignore_paths(no_logs())
+/// }
+///
+/// /// ["1a2b3c4"]: the commit that added `debug.log`.
+/// pub fn get_added_commits() -> List(String) {
+///   get_added_files(get_shop_files()) |> map(get_commit)
+/// }
+///
+/// fn get_log_paths(_settings: Settings) -> List(String) {
+///   ["x.log"]
+/// }
+///
+/// fn find_logs(files: RepositoryFiles, _settings: Settings) -> List(Finding) {
+///   let logs =
+///     get_tracked_files(files)
+///     |> filter(ends_with(_, ".log"))
+///     |> map(create_log_finding)
+///   case contains(get_ignored_paths(files), "x.log") {
+///     True -> logs
+///     False -> [create_ignore_finding(), ..logs]
+///   }
+/// }
+///
+/// fn create_log_finding(path: String) -> Finding {
+///   create_file_finding(path, message: path <> " is in Git: remove it")
+/// }
+///
+/// fn create_ignore_finding() -> Finding {
+///   create_file_finding(
+///     ".gitignore",
+///     message: "Git does not ignore x.log: add *.log to .gitignore",
+///   )
+/// }
+///
+/// fn get_message(problem: Problem) -> String {
+///   problem.message
+/// }
+///
+/// fn get_commit(file: AddedFile) -> String {
+///   file.commit
+/// }
+/// ```
+pub fn is_repository_check(rule: Rule) -> Bool {
+  case rule.check {
+    OnRepository(..) -> True
+    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) | ByReader(..) ->
+      False
+  }
+}
+
+/// Gets the paths that a check of the repository asks Git about, from the
+/// settings of the rule. It is empty for every other check.
+///
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
+///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
+///   get_ignored_paths, get_tracked_files, is_repository_check,
+///   run_rules_on_repository,
+/// }
+/// import gleam/list.{contains, filter, map}
+/// import gleam/string.{ends_with}
+///
+/// /// Reports each log file in Git, and a package where Git does not ignore
+/// /// `x.log`.
+/// pub fn no_logs() -> Rule {
+///   create_rule(
+///     name: "Git.NoLogs",
+///     description: "No log file is in Git, and Git ignores log files.",
+///     check: OnRepository(ignore_paths: get_log_paths, find: find_logs),
+///   )
+/// }
+///
+/// /// A package that tracks `debug.log`, which the commit 1a2b3c4 added, and
+/// /// where Git does not ignore `x.log`.
+/// pub fn get_shop_files() -> RepositoryFiles {
+///   create_repository_files(
+///     tracked: ["src/shop.gleam", "debug.log"],
+///     added: [AddedFile(path: "debug.log", commit: "1a2b3c4", kept: True)],
+///     ignored: [],
+///   )
+/// }
+///
+/// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
+/// pub fn get_log_messages() -> List(String) {
+///   run_rules_on_repository(get_shop_files(), [no_logs()])
+///   |> map(get_message)
+/// }
+///
+/// /// True: the rule reads the files of Git.
+/// pub fn is_no_logs_repository_check() -> Bool {
+///   is_repository_check(no_logs())
+/// }
+///
+/// /// ["x.log"]: the path that the run asks Git about.
+/// pub fn get_no_logs_ignore_paths() -> List(String) {
+///   get_ignore_paths(no_logs())
+/// }
+///
+/// /// ["1a2b3c4"]: the commit that added `debug.log`.
+/// pub fn get_added_commits() -> List(String) {
+///   get_added_files(get_shop_files()) |> map(get_commit)
+/// }
+///
+/// fn get_log_paths(_settings: Settings) -> List(String) {
+///   ["x.log"]
+/// }
+///
+/// fn find_logs(files: RepositoryFiles, _settings: Settings) -> List(Finding) {
+///   let logs =
+///     get_tracked_files(files)
+///     |> filter(ends_with(_, ".log"))
+///     |> map(create_log_finding)
+///   case contains(get_ignored_paths(files), "x.log") {
+///     True -> logs
+///     False -> [create_ignore_finding(), ..logs]
+///   }
+/// }
+///
+/// fn create_log_finding(path: String) -> Finding {
+///   create_file_finding(path, message: path <> " is in Git: remove it")
+/// }
+///
+/// fn create_ignore_finding() -> Finding {
+///   create_file_finding(
+///     ".gitignore",
+///     message: "Git does not ignore x.log: add *.log to .gitignore",
+///   )
+/// }
+///
+/// fn get_message(problem: Problem) -> String {
+///   problem.message
+/// }
+///
+/// fn get_commit(file: AddedFile) -> String {
+///   file.commit
+/// }
+/// ```
+pub fn get_ignore_paths(rule: Rule) -> List(String) {
+  case rule.check {
+    OnRepository(ignore_paths:, ..) -> ignore_paths(rule.settings)
+    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) | ByReader(..) -> []
+  }
+}
+
+/// Runs each rule that is on and reads the files of Git, once, on the
+/// files.
+///
+/// Returns one problem for each finding, in the order of the rules. Each
+/// problem is about a whole file, with the line 0. A rule that is off, or
+/// that reads something else, finds nothing.
+///
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
+///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
+///   get_ignored_paths, get_tracked_files, is_repository_check,
+///   run_rules_on_repository,
+/// }
+/// import gleam/list.{contains, filter, map}
+/// import gleam/string.{ends_with}
+///
+/// /// Reports each log file in Git, and a package where Git does not ignore
+/// /// `x.log`.
+/// pub fn no_logs() -> Rule {
+///   create_rule(
+///     name: "Git.NoLogs",
+///     description: "No log file is in Git, and Git ignores log files.",
+///     check: OnRepository(ignore_paths: get_log_paths, find: find_logs),
+///   )
+/// }
+///
+/// /// A package that tracks `debug.log`, which the commit 1a2b3c4 added, and
+/// /// where Git does not ignore `x.log`.
+/// pub fn get_shop_files() -> RepositoryFiles {
+///   create_repository_files(
+///     tracked: ["src/shop.gleam", "debug.log"],
+///     added: [AddedFile(path: "debug.log", commit: "1a2b3c4", kept: True)],
+///     ignored: [],
+///   )
+/// }
+///
+/// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
+/// pub fn get_log_messages() -> List(String) {
+///   run_rules_on_repository(get_shop_files(), [no_logs()])
+///   |> map(get_message)
+/// }
+///
+/// /// True: the rule reads the files of Git.
+/// pub fn is_no_logs_repository_check() -> Bool {
+///   is_repository_check(no_logs())
+/// }
+///
+/// /// ["x.log"]: the path that the run asks Git about.
+/// pub fn get_no_logs_ignore_paths() -> List(String) {
+///   get_ignore_paths(no_logs())
+/// }
+///
+/// /// ["1a2b3c4"]: the commit that added `debug.log`.
+/// pub fn get_added_commits() -> List(String) {
+///   get_added_files(get_shop_files()) |> map(get_commit)
+/// }
+///
+/// fn get_log_paths(_settings: Settings) -> List(String) {
+///   ["x.log"]
+/// }
+///
+/// fn find_logs(files: RepositoryFiles, _settings: Settings) -> List(Finding) {
+///   let logs =
+///     get_tracked_files(files)
+///     |> filter(ends_with(_, ".log"))
+///     |> map(create_log_finding)
+///   case contains(get_ignored_paths(files), "x.log") {
+///     True -> logs
+///     False -> [create_ignore_finding(), ..logs]
+///   }
+/// }
+///
+/// fn create_log_finding(path: String) -> Finding {
+///   create_file_finding(path, message: path <> " is in Git: remove it")
+/// }
+///
+/// fn create_ignore_finding() -> Finding {
+///   create_file_finding(
+///     ".gitignore",
+///     message: "Git does not ignore x.log: add *.log to .gitignore",
+///   )
+/// }
+///
+/// fn get_message(problem: Problem) -> String {
+///   problem.message
+/// }
+///
+/// fn get_commit(file: AddedFile) -> String {
+///   file.commit
+/// }
+/// ```
+pub fn run_rules_on_repository(
+  files: RepositoryFiles,
+  rules: List(Rule),
+) -> List(Problem) {
+  rules
+  |> filter(is_on)
+  |> flat_map(run_repository_rule(_, files))
+}
+
+fn run_repository_rule(rule: Rule, files: RepositoryFiles) -> List(Problem) {
+  case rule.check {
+    OnRepository(find:, ..) ->
+      find(files, rule.settings) |> list.map(create_repository_problem(rule, _))
+    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) | ByReader(..) -> []
+  }
+}
+
+/// A file in Git has no source here, so each problem is about the whole
+/// file.
+fn create_repository_problem(rule: Rule, finding: Finding) -> Problem {
+  Problem(
+    suggestion: None,
+    part: None,
+    path: finding.path,
+    rule: rule.name,
+    severity: rule.severity,
+    span: Span(start: 0, end: 0),
+    line: 0,
+    column: 0,
+    message: finding.message,
+    code: "",
+  )
 }
 
 /// Runs the rules that read messages on each message, and applies the
@@ -4780,7 +5569,11 @@ fn get_text_path_problems(rule: Rule) -> List(RuleProblem) {
       paths
       |> filter(is_bad_text_path)
       |> list.map(InvalidTextPath(rule.name, _))
-    OnModules(..) | OnTypes(..) | OnMessages(..) | ByReader(..) -> []
+    OnModules(..)
+    | OnTypes(..)
+    | OnMessages(..)
+    | OnRepository(..)
+    | ByReader(..) -> []
   }
 }
 
@@ -4819,7 +5612,7 @@ fn get_unchecked_example_problems(
   path: String,
 ) -> List(RuleProblem) {
   case rule.check {
-    ByReader(..) | OnTypes(..) -> []
+    ByReader(..) | OnTypes(..) | OnRepository(..) -> []
     OnModules(..) | OnTexts(..) | OnMessages(..) -> [
       ExampleUnparseable(rule: rule.name, path:),
     ]
@@ -4883,7 +5676,7 @@ fn run_check_on_example(
         find(parse_example_message(source, kinds), rule.settings)
         |> list.map(create_example_finding(_, path)),
       )
-    OnTypes(..) | ByReader(..) -> Error(Nil)
+    OnTypes(..) | OnRepository(..) | ByReader(..) -> Error(Nil)
   }
 }
 
@@ -5207,7 +6000,11 @@ fn run_find(
         rule:,
         paths: texts.1,
       )
-    OnTypes(..), None | OnMessages(..), _ | ByReader(..), _ -> #(0, [])
+    OnTypes(..), None
+    | OnMessages(..), _
+    | OnRepository(..), _
+    | ByReader(..), _
+    -> #(0, [])
   }
 }
 
@@ -5934,7 +6731,11 @@ fn is_text_rule_for(rule: Rule, skipped_rules: List(Rule)) -> Bool {
 fn is_text_rule(rule: Rule) -> Bool {
   case rule.check {
     OnTexts(..) -> True
-    OnModules(..) | OnTypes(..) | OnMessages(..) | ByReader(..) -> False
+    OnModules(..)
+    | OnTypes(..)
+    | OnMessages(..)
+    | OnRepository(..)
+    | ByReader(..) -> False
   }
 }
 
@@ -6459,7 +7260,11 @@ fn get_message_check(
   case rule.check {
     OnMessages(kinds:, find:) ->
       keep_kind(MessageCheck(rule:, find:), kinds:, kind:)
-    OnModules(..) | OnTypes(..) | OnTexts(..) | ByReader(..) -> Error(Nil)
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnRepository(..)
+    | ByReader(..) -> Error(Nil)
   }
 }
 
