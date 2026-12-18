@@ -12,6 +12,7 @@ import dream_quality.{
 }
 import dream_quality/internal/checklist/checklist_text.{get_items}
 import dream_quality/reporter.{type Reporter}
+import dream_quality/result.{type ShownProblems, NewProblems} as _
 import dream_quality/rules/checklist.{missing_box, open_box}
 import dream_quality/rules/exceptions.{get_exception_rules}
 import gleam/list.{any, append, find, flatten, map}
@@ -37,6 +38,7 @@ pub opaque type Standards {
     base_branch: String,
     checklist_moment: ChecklistMoment,
     checklist_template: String,
+    shown_problems: ShownProblems,
   )
 }
 
@@ -123,6 +125,7 @@ pub fn create_standards() -> Standards {
     base_branch: "main",
     checklist_moment: InPullRequest,
     checklist_template: ".github/pull_request_template.md",
+    shown_problems: NewProblems,
   )
 }
 
@@ -935,6 +938,70 @@ pub fn set_base_branch(standards: Standards, branch: String) -> Standards {
 /// ```
 pub fn get_base_branch(standards: Standards) -> String {
   standards.base_branch
+}
+
+/// Sets which problems the report of a pull request shows: `NewProblems`,
+/// the default, or `AllProblems`. With `AllProblems` the report also lists
+/// the problems that the baseline holds, and says for each one that it
+/// does not fail the branch.
+///
+/// Returns the standards with the choice.
+///
+/// ### Show each problem in a pull request <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/shown_problems.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{type ShownProblems, AllProblems}
+/// import dream_quality/standards.{
+///   type Standards, create_standards, get_shown_problems, set_shown_problems,
+/// }
+///
+/// /// The team wants each problem in the report of a pull request: also the
+/// /// problems that the baseline holds, which do not fail the branch.
+/// pub fn show_all_problems() -> Standards {
+///   create_standards()
+///   |> set_shown_problems(AllProblems)
+/// }
+///
+/// /// What the report of a pull request shows for `show_all_problems()`:
+/// /// AllProblems.
+/// pub fn get_shown() -> ShownProblems {
+///   get_shown_problems(show_all_problems())
+/// }
+/// ```
+pub fn set_shown_problems(
+  standards: Standards,
+  shown: ShownProblems,
+) -> Standards {
+  Standards(..standards, shown_problems: shown)
+}
+
+/// Gets which problems the report of a pull request shows.
+///
+/// Returns `NewProblems`, unless `set_shown_problems` changed it.
+///
+/// ### Show each problem in a pull request <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/shown_problems.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{type ShownProblems, AllProblems}
+/// import dream_quality/standards.{
+///   type Standards, create_standards, get_shown_problems, set_shown_problems,
+/// }
+///
+/// /// The team wants each problem in the report of a pull request: also the
+/// /// problems that the baseline holds, which do not fail the branch.
+/// pub fn show_all_problems() -> Standards {
+///   create_standards()
+///   |> set_shown_problems(AllProblems)
+/// }
+///
+/// /// What the report of a pull request shows for `show_all_problems()`:
+/// /// AllProblems.
+/// pub fn get_shown() -> ShownProblems {
+///   get_shown_problems(show_all_problems())
+/// }
+/// ```
+pub fn get_shown_problems(standards: Standards) -> ShownProblems {
+  standards.shown_problems
 }
 
 /// Sets when the author does the checklist: `InPullRequest`, the default,

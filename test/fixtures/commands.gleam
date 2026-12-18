@@ -11,6 +11,7 @@ import dream_quality.{
 }
 import dream_quality/command.{run_command, run_standards}
 import dream_quality/reporter.{type Reporter, create_reporter}
+import dream_quality/result.{AllProblems} as _
 import dream_quality/rules/api.{no_hidden_type, no_text_error, shared_error}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case, no_panic,
@@ -32,6 +33,7 @@ import dream_quality/standards.{
   add_reporter, add_rule, create_standards, set_agent_document, set_base_branch,
   set_baseline, set_checklist_moment, set_checklist_template, set_document,
   set_exclude as set_run_exclude, set_paths, set_root, set_rule,
+  set_shown_problems,
 }
 import dream_test/vm.{
   type VmError, type VmOutcome, arguments, directory, environment, format_error,
@@ -167,6 +169,9 @@ pub type TestStandards {
   /// The standards of the snippet `baseline_standards`, with the baseline
   /// in `standards_baseline` of the package at `root`.
   BaselineStandards(root: String)
+  /// The standards of `BaselineStandards`, whose report of a pull request
+  /// shows each problem: `set_shown_problems(AllProblems)`.
+  ShowAllStandards(root: String)
   /// The rules `Api.NoTextError` and `Api.NoHiddenType`, with the baseline
   /// in `standards_baseline` of the package at `root`.
   TypedBaselineStandards(root: String)
@@ -506,6 +511,8 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     KitchenSinkStandards -> get_kitchen_sink_standards()
     DocumentedStandards(root:) -> get_documented_standards(root)
     BaselineStandards(root:) -> get_baseline_standards(root)
+    ShowAllStandards(root:) ->
+      get_baseline_standards(root) |> set_shown_problems(AllProblems)
     TypedBaselineStandards(root:) ->
       create_standards()
       |> add_rule(no_text_error())

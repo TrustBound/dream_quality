@@ -15,18 +15,19 @@ import dream_quality/internal/report/sarif.{properties_version}
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type FileCount, type GonePlace,
   type Place, type RuleChange, type RuleFacts, type RuleInput, type RuleNumbers,
-  type RuleResult, type RunResult, type StaleLines, type StartNumbers,
-  AllModules, Diagnostic, DocumentConflicted, DocumentCreated, DocumentKept,
-  DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
-  DocumentUnread, DocumentUpToDate, DocumentWritten, EachModule, FileCount,
-  GoneFile, GoneItem, Messages, NoStartNumbers, NumbersAtStart, Place, Reader,
-  RuleChange, RuleNumbers, RuleResult, StaleLines, TextFiles, UnknownFiles,
-  create_rule_facts, create_run_result, set_document_states, set_exceptions,
-  set_exceptions_listed, set_fact_exclude, set_fact_include, set_fact_link,
-  set_fact_settings, set_fact_severity, set_fact_why, set_gone_places, set_notes,
-  set_numbered, set_off_rules, set_old_problems, set_package_folder, set_quiet,
-  set_recorded_problems, set_rule_changes, set_rules_not_run, set_stale_lines,
-  set_start_numbers, set_strict, set_timed, set_warn_fails,
+  type RuleResult, type RunResult, type ShownProblems, type StaleLines,
+  type StartNumbers, AllModules, AllProblems, Diagnostic, DocumentConflicted,
+  DocumentCreated, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
+  DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate, DocumentWritten,
+  EachModule, FileCount, GoneFile, GoneItem, Messages, NewProblems,
+  NoStartNumbers, NumbersAtStart, Place, Reader, RuleChange, RuleNumbers,
+  RuleResult, StaleLines, TextFiles, UnknownFiles, create_rule_facts,
+  create_run_result, set_document_states, set_exceptions, set_exceptions_listed,
+  set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+  set_fact_severity, set_fact_why, set_gone_places, set_notes, set_numbered,
+  set_off_rules, set_old_problems, set_package_folder, set_quiet,
+  set_recorded_problems, set_rule_changes, set_rules_not_run, set_shown_problems,
+  set_stale_lines, set_start_numbers, set_strict, set_timed, set_warn_fails,
 }
 import dream_quality/severity.{type Severity, Warn}
 import glance.{Span}
@@ -73,6 +74,7 @@ type RunBag {
     gone_places: List(GonePlace),
     stale_lines: List(StaleLines),
     rule_changes: List(RuleChange),
+    shown: ShownProblems,
     numbered: Bool,
     start: StartNumbers,
   )
@@ -207,6 +209,7 @@ fn create_result(
   |> set_old_problems(bag.old_problems)
   |> set_stale_lines(bag.stale_lines)
   |> set_strict(bag.switches.strict)
+  |> set_shown_problems(bag.shown)
   |> set_package_folder(folder)
   |> set_numbered(bag.numbered)
   |> set_start_numbers(bag.start)
@@ -464,6 +467,11 @@ fn bag_decoder() -> Decoder(RunBag) {
   use gone_places <- field("gonePlaces", list(gone_decoder()))
   use stale_lines <- field("staleLines", list(stale_decoder()))
   use rule_changes <- optional_field("ruleChanges", [], list(change_decoder()))
+  use shown <- optional_field(
+    "shownProblems",
+    NewProblems,
+    decode.then(string, decode_shown),
+  )
   use numbered <- field("numbered", bool)
   use start <- field("start", start_decoder())
   success(RunBag(
@@ -478,9 +486,20 @@ fn bag_decoder() -> Decoder(RunBag) {
     gone_places:,
     stale_lines:,
     rule_changes:,
+    shown:,
     numbered:,
     start:,
   ))
+}
+
+/// The choice of `set_shown_problems` from its word. A log with another
+/// word is not one that this version writes.
+fn decode_shown(word: String) -> Decoder(ShownProblems) {
+  case word {
+    "new" -> success(NewProblems)
+    "all" -> success(AllProblems)
+    _ -> decode.failure(NewProblems, "the word new or all")
+  }
 }
 
 fn switches_decoder() -> Decoder(Switches) {

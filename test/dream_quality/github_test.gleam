@@ -7,7 +7,7 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   BaselineStandards, EveryLineRule, MessageRule, MissingFilesRule, NoNestedCase,
-  RootedStandards, WarnLineRule, run_in_vm, run_in_vm_at,
+  RootedStandards, ShowAllStandards, WarnLineRule, run_in_vm, run_in_vm_at,
 }
 import fixtures/git_branches.{start_branch, start_repository}
 import fixtures/init_folders.{save_nested}
@@ -22,6 +22,283 @@ import simplifile.{set_permissions_octal}
 
 pub fn tests() -> TestSuite {
   describe("the github reporter", [
+    group("all problems", [
+      it(
+        "shows a problem that the baseline holds as a notice with AllProblems",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("gh-all-notice", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: ShowAllStandards(root:),
+            )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["--reporter=github"],
+              standards: ShowAllStandards(root:),
+            )
+
+          // Assert
+          parse(
+            outcome.output,
+            list(at(
+              ["output", "annotations"],
+              list(at(["annotation_level"], string)),
+            )),
+          )
+          |> should
+          |> be_equal(Ok([["notice"]]))
+          |> or_fail_with("Expected one notice")
+        },
+      ),
+      it("shows no problem that the baseline holds with the default", fn() {
+        // Arrange
+        let root =
+          create_package_with("gh-all-default", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["--reporter=github"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        parse(
+          outcome.output,
+          list(at(
+            ["output", "annotations"],
+            list(at(["annotation_level"], string)),
+          )),
+        )
+        |> should
+        |> be_equal(Ok([[]]))
+        |> or_fail_with("Expected no annotation")
+      }),
+      it(
+        "says why a problem that the baseline holds does not fail the branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("gh-all-reason", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: ShowAllStandards(root:),
+            )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["--reporter=github"],
+              standards: ShowAllStandards(root:),
+            )
+
+          // Assert
+          parse(
+            outcome.output,
+            list(at(["output", "annotations"], list(at(["message"], string)))),
+          )
+          |> result.map(list.flatten)
+          |> should
+          |> be_equal(
+            Ok([
+              "case nested inside case, factor it into a helper The baseline holds it, so it does not fail this branch.",
+            ]),
+          )
+          |> or_fail_with("Expected the message and the reason")
+        },
+      ),
+      it(
+        "gives success when only the baseline holds problems, with AllProblems",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("gh-all-success", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: ShowAllStandards(root:),
+            )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["--reporter=github"],
+              standards: ShowAllStandards(root:),
+            )
+
+          // Assert
+          parse(outcome.output, list(at(["conclusion"], string)))
+          |> should
+          |> be_equal(Ok(["success"]))
+          |> or_fail_with("Expected success")
+        },
+      ),
+      it(
+        "lists a problem that the baseline holds in the summary with AllProblems",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("gh-all-summary", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: ShowAllStandards(root:),
+            )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["--reporter=github"],
+              standards: ShowAllStandards(root:),
+            )
+
+          // Assert
+          parse(outcome.output, list(at(["output", "summary"], string)))
+          |> result.map(
+            list.any(_, contains(
+              _,
+              "</code> The baseline holds it, so it does not fail this branch.",
+            )),
+          )
+          |> should
+          |> be_equal(Ok(True))
+          |> or_fail_with("Expected the item with the reason")
+        },
+      ),
+      it(
+        "lists the new problem before the problem that the baseline holds",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("gh-all-order", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: ShowAllStandards(root:),
+            )
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["--reporter=github"],
+              standards: ShowAllStandards(root:),
+            )
+
+          // Assert
+          parse(
+            outcome.output,
+            list(at(
+              ["output", "annotations"],
+              list(at(["annotation_level"], string)),
+            )),
+          )
+          |> should
+          |> be_equal(Ok([["failure", "notice"]]))
+          |> or_fail_with("Expected the failure first, then the notice")
+        },
+      ),
+      it(
+        "says why an old problem with no line in the baseline does not fail the branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("gh-all-old", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: ShowAllStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: ShowAllStandards(root:))
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(root <> "/README.md", "# Shop\n\nThe prices.\n")
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check", "--reporter=github"],
+              standards: ShowAllStandards(root:),
+            )
+
+          // Assert
+          parse(
+            outcome.output,
+            list(at(["output", "annotations"], list(at(["message"], string)))),
+          )
+          |> result.map(list.flatten)
+          |> result.map(
+            list.any(_, contains(
+              _,
+              "It was there before this branch, with no line in the baseline, so it does not fail this branch.",
+            )),
+          )
+          |> should
+          |> be_equal(Ok(True))
+          |> or_fail_with("Expected the reason of the old problem")
+        },
+      ),
+    ]),
     group("the requests", [
       it("sends 50 problems in one request", fn() {
         // Arrange
