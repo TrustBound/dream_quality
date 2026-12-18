@@ -390,6 +390,28 @@ pub fn tests() -> TestSuite {
         |> contain_string("\"package\":\"shop_standards\",\"include\":")
         |> or_fail_with("Expected the package in the rule properties")
       }),
+      it("gives the same SARIF log again with the package of a rule", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-v4-package-same", [
+            #("src/shop.gleam", nested_source),
+            #("README.md", "# Shop\n"),
+          ])
+        let standards = ChangedPackageStandards(root:)
+        let saved = run_in_vm(arguments: ["--reporter=sarif"], standards:)
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, saved.output)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["report", file, "--reporter=sarif"], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(saved.output)
+        |> or_fail_with("Expected the log with the package of the rule")
+      }),
       it("writes no package for a rule of the team", fn() {
         // Arrange
         let root =
