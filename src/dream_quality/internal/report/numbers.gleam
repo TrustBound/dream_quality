@@ -24,6 +24,12 @@ pub type NumberLine {
   NumberLine(rule: String, parts: List(String), unchanged: Bool)
 }
 
+/// The numbers of one rule that the tool counts for.
+pub type CountedNumbers {
+  /// The numbers, and what the whole counts: `files` or `messages`.
+  CountedNumbers(numbers: RuleNumbers, unit: String)
+}
+
 /// The line of each rule that the tool counts for, in the order of the
 /// rules of the run.
 pub fn get_number_lines(run: RunResult) -> List(NumberLine) {
@@ -34,6 +40,14 @@ pub fn get_number_lines(run: RunResult) -> List(NumberLine) {
   get_rules(run)
   |> zip(get_rule_numbers(run))
   |> filter_map(create_line(_, start:))
+}
+
+/// The numbers of each rule that the tool counts for, in the order of the
+/// rules of the run. A rule that a person judges has none.
+pub fn get_counted_numbers(run: RunResult) -> List(CountedNumbers) {
+  get_rules(run)
+  |> zip(get_rule_numbers(run))
+  |> filter_map(create_counted)
 }
 
 /// The sentence that says why the lines show no change, or nothing when
@@ -71,6 +85,22 @@ fn create_line(
   start start: List(RuleNumbers),
 ) -> Result(NumberLine, Nil) {
   create_counted_line(pair.1, facts: pair.0.facts, start:)
+}
+
+fn create_counted(
+  pair: #(RuleResult, RuleNumbers),
+) -> Result(CountedNumbers, Nil) {
+  count_rule(pair.1, get_fact_input(pair.0.facts))
+}
+
+fn count_rule(
+  numbers: RuleNumbers,
+  input: RuleInput,
+) -> Result(CountedNumbers, Nil) {
+  case input {
+    Reader(..) -> Error(Nil)
+    _ -> Ok(CountedNumbers(numbers:, unit: get_unit(input)))
+  }
 }
 
 fn create_counted_line(
