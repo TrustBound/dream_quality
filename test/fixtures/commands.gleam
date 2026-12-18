@@ -4,9 +4,9 @@
 //// with a `TestStandards` value, and the new BEAM makes them.
 
 import dream_quality.{
-  type Files, type Finding, type Rule, type Settings, AllFiles, ByReader,
-  OnModules, create_rule, main, set_exclude, set_include, set_input, set_int,
-  set_link, set_name, set_severity, set_why,
+  type Files, type Finding, type Rule, type Safety, type Settings, AllFiles,
+  ByReader, OnModules, create_rule, main, set_exclude, set_include, set_input,
+  set_int, set_link, set_name, set_severity, set_why,
 }
 import dream_quality/command.{run_command, run_standards}
 import dream_quality/reporter.{type Reporter, create_reporter}
@@ -14,6 +14,7 @@ import dream_quality/rules/api.{no_hidden_type, no_text_error, shared_error}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case, no_panic,
 }
+import dream_quality/rules/docs.{guide_contents, readme_section_order}
 import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
 import dream_quality/rules/modules.{
   type FilePart, no_needless_qualification, order_in_file,
@@ -25,7 +26,8 @@ import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
   type ChecklistMoment, type Standards, AtEachCommit, add_exception, add_package,
   add_reporter, add_rule, create_standards, set_agent_document, set_base_branch,
-  set_checklist_moment, set_checklist_template, set_document, set_root,
+  set_baseline, set_checklist_moment, set_checklist_template, set_document,
+  set_exclude as set_run_exclude, set_paths, set_root,
 }
 import dream_test/vm.{
   type VmError, type VmOutcome, arguments, directory, environment, format_error,
@@ -33,9 +35,9 @@ import dream_test/vm.{
 }
 import fixtures/fix_rules.{
   both_one_to_two, both_overlap, first_one_to_two, missing_file, no_new, no_note,
-  old_to_new, one_to_one, one_to_two, one_to_unknown, one_to_unused,
-  outside_file, price_one_to_two, rate_to_factor, text_file, touched_one_to_two,
-  twice_one, unsafe_one_to_two,
+  old_to_new, one_to_one, one_to_two, one_to_two_or_three, one_to_unknown,
+  one_to_unused, outside_file, price_one_to_two, rate_to_factor, text_file,
+  touched_one_to_two, twice_one, unsafe_one_to_two, unsafe_rate_to_factor,
 }
 import fixtures/message_rules.{every_kind, title_form}
 import fixtures/reporters.{create_line_reporter}
@@ -51,6 +53,7 @@ import fixtures/team_reporters.{
   exceptions_standards, exit_reporter, format_count, groups_standards,
   line_five_rule, listed_reporter, reasons_reporter,
 }
+import fixtures/text_fix_rules.{text_one_to_two}
 import fixtures/text_rules.{line_one_text_rule, missing_file_rule}
 import gleam/list.{fold, map}
 import gleam/string.{drop_end, ends_with}
@@ -163,6 +166,22 @@ pub type TestStandards {
   RulesStandards(rules: List(TestRule))
   /// These rules, with the root at `root`.
   RootedStandards(rules: List(TestRule), root: String)
+  /// The rules at the root, with a baseline in `standards_baseline`.
+  RecordedStandards(rules: List(TestRule), root: String)
+  /// The rules at the root, with a baseline and an exception for each
+  /// pair of a rule and a file.
+  RecordedExceptedStandards(
+    rules: List(TestRule),
+    root: String,
+    exceptions: List(#(String, String)),
+  )
+  /// The rules at the root, with these paths and this exclude of the run.
+  ScopedStandards(
+    rules: List(TestRule),
+    root: String,
+    paths: List(String),
+    exclude: List(String),
+  )
   /// These rules, with the root at `root`, and an exception of the
   /// standards for each pair of a rule name and a path.
   ExceptedStandards(
@@ -235,6 +254,12 @@ pub type TestRule {
   /// `Test.LineOne`: a check of texts that reports line 1 of each file of
   /// these paths.
   LineOneTextRule(paths: List(String))
+  /// `Test.Line` on line 1, which does not report in these files.
+  ExcludedLineRule(exclude: List(String))
+  /// `Docs.GuideContents` on these guides.
+  GuideContentsRule(paths: List(String))
+  /// `Docs.ReadmeSectionOrder` with these sections.
+  SectionOrderRule(sections: List(String))
   NoNew
   NoNote
   OldToNew
@@ -249,6 +274,10 @@ pub type TestRule {
   TouchedOneToTwo
   TwiceOne
   UnsafeOneToTwo
+  UnsafeRateToFactor
+  /// `Fix.TextOneToTwo` on these texts, with fixes of this safety.
+  TextOneToTwo(paths: List(String), safety: Safety)
+  OneToTwoOrThree
 }
 
 /// Runs the command in a new BEAM over `arguments`, with `standards`, and
@@ -485,9 +514,23 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     RootedStandards(rules:, root:) ->
       create_standards_with(map(rules, create_test_rule))
       |> set_root(root)
+    ScopedStandards(rules:, root:, paths:, exclude:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+      |> set_paths(paths)
+      |> set_run_exclude(exclude)
+    RecordedStandards(rules:, root:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+      |> set_baseline("standards_baseline")
     ExceptedStandards(rules:, root:, exceptions:) ->
       create_standards_with(map(rules, create_test_rule))
       |> set_root(root)
+      |> fold(exceptions, _, add_test_exception)
+    RecordedExceptedStandards(rules:, root:, exceptions:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+      |> set_baseline("standards_baseline")
       |> fold(exceptions, _, add_test_exception)
   }
 }
@@ -506,6 +549,9 @@ fn create_test_rule(rule: TestRule) -> Rule {
     TestedModule -> tested_module()
     NoErrorDiscard -> no_error_discard()
     LineRule(line:) -> line_rule(line)
+    ExcludedLineRule(exclude:) -> line_rule(1) |> set_exclude(exclude)
+    GuideContentsRule(paths:) -> guide_contents(paths)
+    SectionOrderRule(sections:) -> readme_section_order(sections)
     WarnLineRule(line:) -> line_rule(line) |> set_severity(Warn)
     LineFiveRule -> line_five_rule()
     MessageRule(message:, why:) -> message_rule(message) |> set_why(why)
@@ -531,6 +577,9 @@ fn create_test_rule(rule: TestRule) -> Rule {
     MissingFile -> missing_file()
     MissingFilesRule(wanted:) -> missing_file_rule(wanted)
     LineOneTextRule(paths:) -> line_one_text_rule(paths)
+    UnsafeRateToFactor -> unsafe_rate_to_factor()
+    TextOneToTwo(paths:, safety:) -> text_one_to_two(paths, safety)
+    OneToTwoOrThree -> one_to_two_or_three()
     NoNew -> no_new()
     NoNote -> no_note()
     OldToNew -> old_to_new()

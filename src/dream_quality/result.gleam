@@ -25,8 +25,8 @@
 //// ```
 
 import dream_quality.{
-  type Exception, type Problem, type Rule, type SettingChange, get_name,
-  get_text_paths, is_text_check,
+  type Exception, type Problem, type ProblemFix, type Rule, type SettingChange,
+  get_name, get_text_paths, is_text_check,
 }
 import dream_quality/severity.{Warn}
 import gleam/int.{to_string}
@@ -246,6 +246,7 @@ pub opaque type RunResult {
     package_folder: String,
     numbered: Bool,
     start_numbers: StartNumbers,
+    fixes: List(ProblemFix),
   )
 }
 
@@ -316,7 +317,111 @@ pub fn create_run_result(
     package_folder: "",
     numbered: False,
     start_numbers: NoStartNumbers("this run made none"),
+    fixes: [],
   )
+}
+
+/// Sets the fixes of the problems of the run. A reporter shows the fixes
+/// of the problems that it shows, and leaves out the others, such as the
+/// fixes of problems that the baseline records.
+///
+/// Returns the result with the fixes.
+///
+/// ### A run with a fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/fixed_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type ProblemFix, Edit, Fix, Problem, ProblemFix, Safe}
+/// import dream_quality/result.{
+///   type RunResult, create_run_result, get_fixes, set_fixes,
+/// }
+/// import dream_quality/severity.{Error}
+/// import glance.{Span}
+/// import gleam/list.{map}
+///
+/// /// A run with one problem and a safe fix of it, as a test of a reporter
+/// /// makes it.
+/// pub fn create_fixed_run() -> RunResult {
+///   let problem =
+///     Problem(
+///       rule: "Shop.NoFloatTotal",
+///       severity: Error,
+///       path: "src/cart.gleam",
+///       span: Span(start: 31, end: 36),
+///       line: 2,
+///       column: 10,
+///       message: "this total is a Float",
+///       code: "  total: Float,",
+///     )
+///   let fix =
+///     Fix(title: "Count cents", safety: Safe, edits: [
+///       Edit(path: "src/cart.gleam", span: Span(start: 31, end: 36), text: "Int"),
+///     ])
+///   create_run_result(rules: [], problems: [problem], diagnostics: [])
+///   |> set_fixes([ProblemFix(problem:, fix:)])
+/// }
+///
+/// /// The title of each fix of the run.
+/// pub fn get_fix_titles(run: RunResult) -> List(String) {
+///   map(get_fixes(run), get_title)
+/// }
+///
+/// fn get_title(fixed: ProblemFix) -> String {
+///   fixed.fix.title
+/// }
+/// ```
+pub fn set_fixes(run: RunResult, fixes: List(ProblemFix)) -> RunResult {
+  RunResult(..run, fixes:)
+}
+
+/// Gets the fixes of the problems of the run, each with its problem.
+///
+/// Returns an empty list, unless `set_fixes` changed it. The command line
+/// sets the fixes that the rules found.
+///
+/// ### A run with a fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/fixed_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type ProblemFix, Edit, Fix, Problem, ProblemFix, Safe}
+/// import dream_quality/result.{
+///   type RunResult, create_run_result, get_fixes, set_fixes,
+/// }
+/// import dream_quality/severity.{Error}
+/// import glance.{Span}
+/// import gleam/list.{map}
+///
+/// /// A run with one problem and a safe fix of it, as a test of a reporter
+/// /// makes it.
+/// pub fn create_fixed_run() -> RunResult {
+///   let problem =
+///     Problem(
+///       rule: "Shop.NoFloatTotal",
+///       severity: Error,
+///       path: "src/cart.gleam",
+///       span: Span(start: 31, end: 36),
+///       line: 2,
+///       column: 10,
+///       message: "this total is a Float",
+///       code: "  total: Float,",
+///     )
+///   let fix =
+///     Fix(title: "Count cents", safety: Safe, edits: [
+///       Edit(path: "src/cart.gleam", span: Span(start: 31, end: 36), text: "Int"),
+///     ])
+///   create_run_result(rules: [], problems: [problem], diagnostics: [])
+///   |> set_fixes([ProblemFix(problem:, fix:)])
+/// }
+///
+/// /// The title of each fix of the run.
+/// pub fn get_fix_titles(run: RunResult) -> List(String) {
+///   map(get_fixes(run), get_title)
+/// }
+///
+/// fn get_title(fixed: ProblemFix) -> String {
+///   fixed.fix.title
+/// }
+/// ```
+pub fn get_fixes(run: RunResult) -> List(ProblemFix) {
+  run.fixes
 }
 
 /// Sets the exceptions of the run: the problems that a `nolint` comment

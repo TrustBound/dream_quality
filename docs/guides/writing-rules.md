@@ -270,10 +270,11 @@ pub fn create_float_finding(file: File, type_: Span) -> Finding {
 
 - **`Safe`** says that the fix changes no compiled code and no public interface, as a new place for a definition. `fix` proves this before it writes the fix.
 - **`Unsafe(because:)`** says what the fix can change. `fix` makes it only with `--unsafe`. Then it does not prove that the compiled code and the public interface are the same. The other proofs still run.
+- **`Suggestion`** is one of the choices that a person decides between, such as two names. A finding can carry more than one. `fix` lists them, and makes one only when a person names its place with `fix --choose`. It does not prove that the compiled code is the same.
 
 A fix must remove the problem of its finding. When a run after the fix still finds that problem, `fix` writes nothing. Two fixes of one rule can share an edit, such as the names that they add to one import, and `fix` makes that edit one time.
 
-An edit can change another file than the file of the finding, such as the module that a function moves to. Its path is the path of a Gleam module of the package from the root, as `get_path` gives it, such as `src/shop/price.gleam`. A path to a file that the package does not have, a path with `..`, or a path to a file that is not a module stops `fix`, and the message names the rule. `fix` writes all the edits of one fix, or none.
+An edit can change another file than the file of the finding, such as the module that a function moves to. Its path is the path of a file of the package from the root, as `get_path` gives it, such as `src/shop/price.gleam`. A path to a file that the package does not have, a path with `..`, or a path in the build or the Git folder stops `fix`, and the message names the rule. A safe fix of Markdown can change only its text outside the code, and a fix of `gleam.toml` must be unsafe, as [Fix problems](configuration.md#fix-problems) says. `fix` writes all the edits of one fix, or none.
 
 ## Write a rule of messages
 

@@ -2,6 +2,7 @@
 //// of each rule one time at the top of its group, then what did not run,
 //// and a last line with the count.
 
+import dream_quality/internal/report/fix_lines.{format_fix_count}
 import dream_quality/internal/report/lines.{
   type Group, format_count, format_diagnostic, format_documents,
   format_exceptions, format_gone_places, format_group_header, format_notes,
@@ -76,6 +77,7 @@ fn format_footer(run: RunResult) -> List(String) {
     format_notes(run),
     format_times(run),
     format_numbers(run),
+    format_fix_count(run),
     [join([format_summary(run), ..format_documents(run)], " ")],
   ])
 }

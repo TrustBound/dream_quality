@@ -12,6 +12,7 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 - [Run the standards in a program](#run-the-standards-in-a-program)
 - [The files of the standards](#the-files-of-the-standards)
 - [The command line](#the-command-line)
+- [Check the files that changed](#check-the-files-that-changed)
 - [Fix problems](#fix-problems)
 - [The terminal reporter](#the-terminal-reporter)
 - [The agent reporter](#the-agent-reporter)
@@ -331,9 +332,23 @@ Numbers:
 
 To read a rule as the run has it, use the word `explain`: `gleam run -m our_standards -- explain Lint.NoNestedCase`. It prints the name, severity and input, then the description and the settings. Then come the include and the exclude patterns, the why and the link, each when the rule has it. Each part is one line. `explain` takes one rule name, and no flag or path.
 
+### Check the files that changed
+
+### Check the changed files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/changed.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```bash
+gleam run -m our_standards -- changed
+```
+
+The word `changed` checks only the Gleam files and the text files of the rules that differ from the commit where your branch began on the base branch, `main` unless the standards set another with `set_base_branch`. It takes the files that the branch committed, the staged and the unstaged changes, and the new files that Git does not ignore. A deleted file is not checked. A moved file is checked at its new path. A file that changed on the base branch after the branch began is not checked. On the base branch itself, it checks the changes that are not committed yet. In a package in a subfolder of the repository, it takes the files of that package only.
+
+The output has the same form as a normal run. When no file changed, it says `No problems.`. `changed` takes no path, because Git chooses the files: to check some files, give their paths with no word. It writes no file, and the baseline compares as in a normal run. With no Git repository, it stops with exit code 2 and says so.
+
+The changed files act as paths of the run: they choose which files report problems. An `AllFiles` rule still reads the whole package, as [What an AllFiles rule sees](writing-rules.md#what-an-allfiles-rule-sees) says, so it does not answer from a part of the package. A problem in a file that did not change is not reported.
+
 ### Fix problems
 
-Some rules give a fix with each problem: `Modules.Order` and `Imports.NoNeedlessQualification` of the optional rules, and each rule of your team that calls `add_fix`. The word `fix` makes these fixes.
+Some rules give a fix with each problem: the optional rules with `Safe` or `Unsafe` in the column Fix of [all rules](../rules.md), and each rule of your team that calls `add_fix`. The word `fix` makes these fixes.
 
 ### Make the fixes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/fix.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -354,7 +369,9 @@ Then the tool builds the copy and compares it with the package before the fixes:
 
 The proofs build the package for Erlang. So the package must have the Erlang target, and the tool holds the fixes of a file when the Erlang build leaves out some of its code: a function or a constant with `@target(javascript)`, or the Gleam body of a function with `@external(erlang, ...)`. A fix there can change the JavaScript code while the Erlang code stays the same.
 
-When each proof passes, the tool writes the changed files. Before it writes, it compares each file of the package with the text that it copied. When one has changed, as when you saved it while `fix` worked, it writes nothing, and says so. When one proof fails, it writes nothing and says why, with exit code 2. A run without the word `fix` never writes a file.
+When each proof passes, the tool writes the changed files. Before it writes, it compares each file of the package with the text that it copied. When one has changed, as when you saved it while `fix` worked, it writes nothing, and says so. A run without the word `fix` never writes a file.
+
+One wrong fix does not stop the others. When a proof fails, the tool puts the files of the fixes in groups: two fixes that change one file are in the same group. It tries half of the groups, then the other half, and splits each half that fails again, until each group that fails is alone. Then it writes the fixes of the groups that pass, and lists each group that fails under `Not fixed:`, with the reason, and the rule, the place and the title of each of its fixes. The output says how many sets of fixes the tool tried. Each try builds the copy and runs the tests again. With 1,000 groups and one wrong group, the tool needs 19 to 21 tries in all, the first try of all the fixes included. A safe fix that fails its proof is a fault of its rule, and the output says so: tell the author of the rule. When each group fails, the tool writes nothing.
 
 In this package, `src/shop.gleam` writes `price.get_price()` on line 4, and no other name of the file is `get_price`. The fix adds `get_price` to `import shop/price`, and writes `get_price()`:
 
@@ -371,10 +388,18 @@ The compiled code and the public interface are the same.
 - `--show` makes the fixes in the copy and proves them, lists them, and writes nothing.
 - `--rule=RULE` makes only the fixes of one rule. `fix` takes it in place of `--only`.
 - `--unsafe` also makes the unsafe fixes. A rule makes a fix unsafe when the fix can change what the code does. Then the tool does not prove that the compiled code and the public interface are the same. The other proofs still run.
+- `--choose=PATH:LINE:NUMBER` makes one suggestion. A rule gives suggestions when a person must decide, such as two names to pick from. `fix` does not make them, and lists each one with its place after the fixes. The number counts the suggestions of that line. After a choice, the next run numbers the suggestions that are left again, so run `fix` to see the places before each choice. A place that has no suggestion writes nothing, and the output gives the places of that file, at most 10. `--choose` goes alone: not with `--unsafe` or `--rule`, and one time only.
+- `--recorded` also fixes the problems that the [baseline](baseline.md) records. Without it, `fix` leaves them, because the team decided to keep them for now.
 - `--allow-uncommitted` also writes to a file that Git has not committed. Without it, the tool writes nothing when a file to change has changes that Git has not committed, or when Git ignores it, or when the package is not in a Git repository. So you can always see the changes of a fix with `git diff`, and undo them. The tool asks Git about the files of the fixes before it copies the package, and about the changed files again before it writes.
 - Paths after `fix` choose the files that get fixes, as for a run.
 
 The tool holds the fixes of a file, and says so, under `Not fixed:`, when the file is not formatted, because the formatter would change other lines too. It also holds them when two fixes change the same place, and when the Erlang build leaves out some code of the file. A fix that changes a held file waits too, whichever file its problem is in.
+
+A fix can change a file that is not a Gleam module, such as a Markdown guide or `gleam.toml`. The proof of the same compiled code does not see such a file, so a safe fix of it must keep the package the same by its kind:
+
+- In Markdown, a safe fix changes only the text outside the code. Each fence, block of indented code, HTML block and comment keeps its text, byte for byte. A fix can move them, as when it moves a section with its code, but it cannot change, add or remove one. Code in a fence can be a tested snippet.
+- A safe fix of `gleam.toml` or `manifest.toml` never runs: they set how the package builds. The rule must make the fix unsafe, and `fix --unsafe` makes it.
+- The tool proves a safe fix of no other kind of file. An unsafe fix of one runs with `--unsafe`.
 
 When the tests fail after the fixes, `fix` writes nothing and prints the output of `gleam test`. Run the tests without the fixes first. When they pass there, a fix changed something that a test reads, such as a fixture whose line numbers a test checks, or a file whose imports a test compares. Leave that file out of the rule with `set_exclude`, and run `fix` again.
 
@@ -478,7 +503,7 @@ A name holds only letters, digits, `_` and `-`. The names `terminal`, `agent` an
 | 1 | A problem at error severity, or a warning with `warn_fails` on |
 | 2 | Something did not run: no rule that checks the code, a problem of the rules, a reporter or a pattern, no file to check, a rule that covers no file, a read or parse failure, a place outside a file, or a bad argument |
 
-`fix` exits with 0 when it wrote its fixes, or had none to make, and with 2 when it wrote nothing because a proof failed. It does not give 1, because it does not report the problems: run the rules again to see the problems that are left.
+`fix` exits with 0 when it wrote each fix that it could make, or had none to make. It exits with 1 when it wrote some fixes and a fix failed its proof, so a script sees that a part is not made. It exits with 2 when it wrote nothing because of a failure: each fix failed its proof, or a check before the fixes stopped it. With `--show`, it writes nothing, and the codes say the same about the fixes that it would write. It does not report the problems that are left: run the rules again to see them.
 
 With `--only`, the rules of the run are the one rule and the rules of the exceptions. Exit code 0 tells you that this rule found nothing. It does not tell you that the standards pass, and the `Not run:` line says so.
 

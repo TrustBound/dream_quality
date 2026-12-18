@@ -8,6 +8,7 @@
 
 import dream_quality/baseline_test
 import dream_quality/branch_run_test
+import dream_quality/changed_command_test
 import dream_quality/check_test
 import dream_quality/checklist_test
 import dream_quality/cli_test
@@ -15,12 +16,18 @@ import dream_quality/command_test
 import dream_quality/discovery_test
 import dream_quality/doc_examples_test
 import dream_quality/doc_output_test
+import dream_quality/echo_fix_test
 import dream_quality/engine_test
 import dream_quality/exclude_pattern_test
 import dream_quality/explain_test
 import dream_quality/failure_message_test
+import dream_quality/fix_choices_test
 import dream_quality/fix_command_test
+import dream_quality/fix_halves_test
+import dream_quality/fix_report_test
+import dream_quality/fix_texts_test
 import dream_quality/github_test
+import dream_quality/guide_contents_fix_test
 import dream_quality/hook_command_test
 import dream_quality/hooks_test
 import dream_quality/init_test
@@ -54,6 +61,7 @@ import dream_quality/run_promises_test
 import dream_quality/sample_parity_test
 import dream_quality/sample_test
 import dream_quality/sarif_test
+import dream_quality/section_order_fix_test
 import dream_quality/settings_test
 import dream_quality/snippets_test
 import dream_quality/standards_document_test
@@ -79,6 +87,7 @@ pub fn main() {
   runner.new([
     baseline_test.tests(),
     branch_run_test.tests(),
+    changed_command_test.tests(),
     check_test.tests(),
     hook_command_test.tests(),
     report_test.tests(),
@@ -101,7 +110,14 @@ pub fn main() {
     doc_output_test.tests(),
     engine_test.tests(),
     explain_test.tests(),
+    fix_choices_test.tests(),
+    fix_texts_test.tests(),
+    guide_contents_fix_test.tests(),
+    echo_fix_test.tests(),
+    section_order_fix_test.tests(),
     fix_command_test.tests(),
+    fix_halves_test.tests(),
+    fix_report_test.tests(),
     failure_message_test.tests(),
     exclude_pattern_test.tests(),
     imports_test.tests(),
