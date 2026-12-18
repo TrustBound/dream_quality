@@ -1238,9 +1238,11 @@ fn is_checked_change(
   || list.contains(texts, path)
 }
 
-/// The file is the path of the scope, or under its folder.
+/// The file is the path of the scope, or under its folder. The scope `.`,
+/// the root of a run in the folder of the package, holds each file:
+/// `join_to_root` writes those paths with no `./` before them.
 fn is_in_scope(file: String, scope: String) -> Bool {
-  file == scope || starts_with(file, scope <> "/")
+  scope == "." || file == scope || starts_with(file, scope <> "/")
 }
 
 /// The root of `set_root` must be the folder of a package, with its own

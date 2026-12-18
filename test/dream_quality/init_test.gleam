@@ -7,7 +7,8 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
-  BlankStandards, Printed, run_in_vm, run_init_in_vm, run_main_in_vm,
+  BlankStandards, InitStandards, LineRule, Printed, run_in_vm, run_in_vm_at,
+  run_init_in_vm, run_main_in_vm,
 }
 import fixtures/init_folders.{
   create_init_folder, create_long_standards_project, create_manifest,
@@ -19,7 +20,7 @@ import fixtures/packages.{
   create_directory_if_missing, create_empty_directory, get_current_directory,
 }
 import gleam/list.{take}
-import gleam/string.{split, split_once, trim_end}
+import gleam/string.{contains, split, split_once, trim_end}
 
 pub fn tests() -> TestSuite {
   describe("init", [
@@ -37,6 +38,58 @@ pub fn tests() -> TestSuite {
       |> be_equal(read_text("test/snippets/init/blank.gleam"))
       |> or_fail_with("Expected the text of test/snippets/init/blank.gleam")
     }),
+    it("runs the file that it writes, which stops until a rule is on", fn() {
+      // Arrange
+      let folder = create_init_folder("runs-blank")
+
+      // Act
+      let outcome =
+        run_in_vm_at(
+          folder:,
+          arguments: [],
+          standards: InitStandards(rules: []),
+        )
+
+      // Assert
+      #(outcome.exit_code, outcome.output)
+      |> should
+      |> be_equal(#(2, read_output("no_rule")))
+      |> or_fail_with("Expected the run with no rule of the guide")
+    }),
+    it(
+      "checks the package of its folder with the file that it writes and a rule",
+      fn() {
+        // Arrange
+        let folder = create_init_folder("runs-rule")
+        save_nested(
+          folder <> "/src/shop.gleam",
+          "pub fn get_total() -> Int {\n  1\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm_at(
+            folder:,
+            arguments: [],
+            standards: InitStandards(rules: [LineRule(line: 1)]),
+          )
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(outcome.output, "src/shop.gleam:1:1: [Test.Line]"),
+          contains(
+            outcome.output,
+            "STANDARDS.md was written. AGENTS.md was written.",
+          ),
+        )
+        |> should
+        |> be_equal(#(1, True, True))
+        |> or_fail_with(
+          "Expected the problem of the file and both documents written",
+        )
+      },
+    ),
     it("says what to do after a blank start", fn() {
       // Arrange
       let folder = create_init_folder("blank-text")

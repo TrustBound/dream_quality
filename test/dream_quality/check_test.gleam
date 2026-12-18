@@ -5,8 +5,8 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
-  BaselineStandards, BranchStandards, DocumentedStandards, Printed, run_in_vm,
-  run_in_vm_with,
+  BaselineStandards, BranchStandards, DocumentedStandards, InitStandards,
+  LineRule, Printed, run_in_vm, run_in_vm_at, run_in_vm_with,
 }
 import fixtures/git_branches.{
   add_saving_hook, add_worktree, commit_all, read_saved_variables, run_git,
@@ -37,6 +37,40 @@ pub fn tests() -> TestSuite {
         "0 old problems, 1 place with old lines of this branch, strict",
       )
       |> or_fail_with("Expected the text of the snippet check_states")
+    }),
+    it("fails a problem of the branch with the file that init writes", fn() {
+      // Arrange
+      let root =
+        create_package_with("ck-init", [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+        ])
+      start_repository(root)
+      start_branch(root, "feature")
+      save_nested(
+        root <> "/src/shop/fee.gleam",
+        "pub fn get_fee() -> Int {\n  2\n}\n",
+      )
+      commit_all(root)
+
+      // Act
+      let outcome =
+        run_in_vm_at(
+          folder: root,
+          arguments: get_command_arguments("check"),
+          standards: InitStandards(rules: [LineRule(line: 1)]),
+        )
+
+      // Assert
+      #(
+        outcome.exit_code,
+        contains(outcome.output, "src/shop/fee.gleam:1:1: [Test.Line]"),
+        is_file(root <> "/STANDARDS.md"),
+      )
+      |> should
+      |> be_equal(#(1, True, Ok(False)))
+      |> or_fail_with(
+        "Expected the problem of the branch, and no file written by check",
+      )
     }),
     group("on the base branch", [
       it("passes when the baseline has each problem", fn() {
