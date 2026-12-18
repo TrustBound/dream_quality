@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `gleam/option` that drops an error of a known type, and
   `string.inspect` of such an error, after a direct call to a public
   function of the package.
+- The SARIF log lists the fixes of each result, with their safety and
+  their edits, and `report` shows them again. The version of the property
+  bags is now 3.
 - `--save-result=<file>` writes the SARIF log of a full run, `check` or
   `message`. `report <file>` shows that log again with any reporter, and
   runs no rule and reads no source file. So a later CI job, which must not
