@@ -344,6 +344,7 @@ The command runs with your own module, with paths after `--`, such as `gleam run
 - `--times` shows the time of each rule, and the number of files that it looked at. For a rule that reads text files, such as `gleam.toml`, it also names them.
 - `--numbers` shows, for each rule, its problems, the files that have none, and their percentage. `check` on a branch, and a full run of a package with a baseline, also give the numbers of the commit where the branch began, such as `27 -> 24 problems`. When the run cannot know them, it says why in one line, and gives only the numbers of today. A rule that a reader checks has no numbers.
 - `--save-result=FILE` also writes the result of a full run, `check` or `message` to FILE, as a SARIF log. `report FILE` shows that log again with any reporter, such as `report build/standards.sarif --reporter=github`. It runs no rule and reads no source file.
+- `numbers FOLDER` adds the numbers of the commit that Git checked out to `FOLDER/history.jsonl`, and writes the page `FOLDER/README.md` again. A workflow runs it after each merge, as [CI and pull requests](pull-requests.md#keep-the-numbers-of-main) shows.
 - `--exceptions` lists each problem that a `nolint` comment covers, with its reason. Without it, the run gives only their count.
 - `--reporter=NAME` chooses the reporter: `terminal`, the default, `agent`, `sarif`, `github`, or a reporter of your team. `github` gives the requests of a check run of the Checks API, with at most 50 annotations in each.
 - `--help` or `-h` prints the usage.

@@ -37,6 +37,7 @@ pages = [
   { title = "The baseline", path = "baseline.html", source = "./docs/guides/baseline.md" },
   { title = "The Git hooks", path = "git-hooks.html", source = "./docs/guides/git-hooks.md" },
   { title = "Commit messages", path = "commit-messages.html", source = "./docs/guides/commit-messages.md" },
+  { title = "CI and pull requests", path = "pull-requests.html", source = "./docs/guides/pull-requests.md" },
   { title = "Editors", path = "editors.html", source = "./docs/guides/editors.md" },
 ]
 
