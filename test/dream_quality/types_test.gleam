@@ -35,9 +35,9 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(
         Ok([
-          "has create_shop_sample/cart True, create_shop_sample/carts False, create_shop_sample/internal/secret False",
-          "modules create_shop_sample, create_shop_sample/cart",
-          "package create_shop_sample",
+          "has shop/cart True, shop/carts False, shop/internal/secret False",
+          "modules shop, shop/cart",
+          "package shop",
           "target javascript",
         ]),
       )
@@ -54,12 +54,12 @@ pub fn tests() -> TestSuite {
       |> be_equal(
         Ok([
           "billing functions , types , aliases , constants ",
-          "function total in create_shop_sample/cart True, in create_shop_sample False, Cart False",
-          "public type Line True, Price True, total False, empty False, Line in create_shop_sample False",
-          "create_shop_sample/cart functions own_total total, types Cart Line, aliases Price, constants empty",
+          "function total in shop/cart True, in shop False, Cart False",
+          "public type Line True, Price True, total False, empty False, Line in shop False",
+          "shop/cart functions own_total total, types Cart Line, aliases Price, constants empty",
         ]),
       )
-      |> or_fail_with("Expected each item in create_shop_sample/cart only")
+      |> or_fail_with("Expected each item in shop/cart only")
     }),
 
     it("is a type of the prelude only with its name in module gleam", fn() {
@@ -97,7 +97,7 @@ fn create_findings(
   describe describe: fn(PublicTypes) -> List(String),
 ) -> List(Finding) {
   map(describe(types), create_file_finding(
-    "src/create_shop_sample.gleam",
+    "src/shop.gleam",
     message: _,
   ))
 }
@@ -111,63 +111,63 @@ fn format_package_lines(types: PublicTypes) -> List(String) {
     "package " <> get_package_name(types),
     "target " <> get_target(types),
     "modules " <> join(get_modules(types), ", "),
-    "has create_shop_sample/cart "
-      <> to_string(has_module(types, "create_shop_sample/cart"))
-      <> ", create_shop_sample/carts "
-      <> to_string(has_module(types, "create_shop_sample/carts"))
-      <> ", create_shop_sample/internal/secret "
-      <> to_string(has_module(types, "create_shop_sample/internal/secret")),
+    "has shop/cart "
+      <> to_string(has_module(types, "shop/cart"))
+      <> ", shop/carts "
+      <> to_string(has_module(types, "shop/carts"))
+      <> ", shop/internal/secret "
+      <> to_string(has_module(types, "shop/internal/secret")),
   ]
 }
 
 fn format_item_lines(types: PublicTypes) -> List(String) {
   [
-    "function total in create_shop_sample/cart "
+    "function total in shop/cart "
       <> format_found(get_function(
       types,
-      module: "create_shop_sample/cart",
+      module: "shop/cart",
       name: "total",
     ))
-      <> ", in create_shop_sample "
+      <> ", in shop "
       <> format_found(get_function(
       types,
-      module: "create_shop_sample",
+      module: "shop",
       name: "total",
     ))
       <> ", Cart "
       <> format_found(get_function(
       types,
-      module: "create_shop_sample/cart",
+      module: "shop/cart",
       name: "Cart",
     )),
-    format_module_items(types, "create_shop_sample/cart"),
+    format_module_items(types, "shop/cart"),
     format_module_items(types, "billing"),
     "public type Line "
       <> format_type_presence(
       types,
-      module: "create_shop_sample/cart",
+      module: "shop/cart",
       name: "Line",
     )
       <> ", Price "
       <> format_type_presence(
       types,
-      module: "create_shop_sample/cart",
+      module: "shop/cart",
       name: "Price",
     )
       <> ", total "
       <> format_type_presence(
       types,
-      module: "create_shop_sample/cart",
+      module: "shop/cart",
       name: "total",
     )
       <> ", empty "
       <> format_type_presence(
       types,
-      module: "create_shop_sample/cart",
+      module: "shop/cart",
       name: "empty",
     )
-      <> ", Line in create_shop_sample "
-      <> format_type_presence(types, module: "create_shop_sample", name: "Line"),
+      <> ", Line in shop "
+      <> format_type_presence(types, module: "shop", name: "Line"),
   ]
 }
 
@@ -199,7 +199,7 @@ fn format_prelude_return(
   function function: String,
   name name: String,
 ) -> String {
-  case get_function(types, module: "create_shop_sample/cart", name: function) {
+  case get_function(types, module: "shop/cart", name: function) {
     Some(found) -> to_string(is_prelude_type(found.return, name))
     None -> "missing"
   }
@@ -239,18 +239,18 @@ fn get_constant_name(constant: PublicConstant) -> String {
 fn create_shop_sample() -> Sample {
   create_sample(
     path: "gleam.toml",
-    source: "name = \"create_shop_sample\"\nversion = \"1.0.0\"\ntarget = \"javascript\"\n",
+    source: "name = \"shop\"\nversion = \"1.0.0\"\ntarget = \"javascript\"\n",
   )
   |> add_file(
-    path: "src/create_shop_sample.gleam",
-    source: "pub const name = \"create_shop_sample\"\n",
+    path: "src/shop.gleam",
+    source: "pub const name = \"shop\"\n",
   )
   |> add_file(
-    path: "src/create_shop_sample/cart.gleam",
-    source: "import create_shop_sample/internal/secret\n\npub type Cart {\n  Cart(lines: List(Line))\n}\n\npub type Line {\n  Line(price: Price)\n}\n\npub type Price =\n  Float\n\npub const empty = Cart([])\n\npub fn total(_cart: Cart) -> Float {\n  0.0\n}\n\npub fn own_total(_cart: Cart) -> secret.Float {\n  secret.Float\n}\n",
+    path: "src/shop/cart.gleam",
+    source: "import shop/internal/secret\n\npub type Cart {\n  Cart(lines: List(Line))\n}\n\npub type Line {\n  Line(price: Price)\n}\n\npub type Price =\n  Float\n\npub const empty = Cart([])\n\npub fn total(_cart: Cart) -> Float {\n  0.0\n}\n\npub fn own_total(_cart: Cart) -> secret.Float {\n  secret.Float\n}\n",
   )
   |> add_file(
-    path: "src/create_shop_sample/internal/secret.gleam",
+    path: "src/shop/internal/secret.gleam",
     source: "pub type Float {\n  Float\n}\n",
   )
 }
