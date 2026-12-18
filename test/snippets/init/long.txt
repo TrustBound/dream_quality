@@ -3,13 +3,14 @@ import a_package_with_a_name_long_enough_to_break_the_line_of_its_import.{
 }
 import dream_quality/command.{run_command}
 import dream_quality/standards.{
-  add_package, create_standards, set_agent_document, set_document,
+  add_package, create_standards, set_agent_document, set_baseline, set_document,
 }
 
 pub fn main() -> Nil {
   create_standards()
   |> add_package(create_the_standards_of_a_team_with_a_very_long_name_indeed())
   |> set_document("STANDARDS.md")
+  |> set_baseline("standards_baseline")
   |> set_agent_document("AGENTS.md")
   |> run_command
 }

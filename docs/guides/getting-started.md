@@ -42,6 +42,9 @@ gleam run -m dream_quality -- init
 Wrote dev/our_standards.gleam, STANDARDS.md and AGENTS.md.
 Each full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.
 Each full run writes the rules for agents into AGENTS.md, between its two markers. Your own text around them stays.
+A full run with no problem outside the baseline writes it into standards_baseline. Commit that folder with your code.
+To accept the problems that a rule finds now, run: gleam run -m our_standards -- baseline record RULE
+For no baseline, remove the line set_baseline.
 
 No rule is on yet. Next:
 1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html
@@ -55,16 +58,19 @@ Until you add a rule, the run says that no rule is on, and stops with exit code 
 ```gleam
 import dream_quality/command.{run_command}
 import dream_quality/standards.{
-  create_standards, set_agent_document, set_document,
+  create_standards, set_agent_document, set_baseline, set_document,
 }
 
 pub fn main() -> Nil {
   create_standards()
   |> set_document("STANDARDS.md")
+  |> set_baseline("standards_baseline")
   |> set_agent_document("AGENTS.md")
   |> run_command
 }
 ```
+
+`set_baseline` turns the baseline on. Each problem fails the run until you repair it or accept the problems of its rule with `baseline record`, and the first full run with no new problem writes the folder `standards_baseline`. To start, read [Baseline](baseline.md#start-a-baseline).
 
 ### Run it <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/run.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -99,6 +105,9 @@ gleam run -m dream_quality -- init --package=shop_standards
 Wrote dev/our_standards.gleam, STANDARDS.md and AGENTS.md.
 Each full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.
 Each full run writes the rules for agents into AGENTS.md, between its two markers. Your own text around them stays.
+A full run with no problem outside the baseline writes it into standards_baseline. Commit that folder with your code.
+To accept the problems that a rule finds now, run: gleam run -m our_standards -- baseline record RULE
+For no baseline, remove the line set_baseline.
 
 All rules of shop_standards are on. Next:
 1. Run the checks: gleam run -m our_standards
@@ -113,7 +122,7 @@ Each run shows what you changed.
 ```gleam
 import dream_quality/command.{run_command}
 import dream_quality/standards.{
-  add_package, create_standards, set_agent_document, set_document,
+  add_package, create_standards, set_agent_document, set_baseline, set_document,
 }
 import shop_standards.{create_shop_standards}
 
@@ -121,6 +130,7 @@ pub fn main() -> Nil {
   create_standards()
   |> add_package(create_shop_standards())
   |> set_document("STANDARDS.md")
+  |> set_baseline("standards_baseline")
   |> set_agent_document("AGENTS.md")
   |> run_command
 }
@@ -197,6 +207,9 @@ gleam run -m dream_quality -- init --root=..
 Wrote dev/our_standards.gleam, STANDARDS.md and AGENTS.md.
 Each full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.
 Each full run writes the rules for agents into AGENTS.md, between its two markers. Your own text around them stays.
+A full run with no problem outside the baseline writes it into standards_baseline. Commit that folder with your code.
+To accept the problems that a rule finds now, run: gleam run -m our_standards -- baseline record RULE
+For no baseline, remove the line set_baseline.
 It checks the package in the folder "..". Run it from this folder. It leaves out standards/**, the files of this project.
 
 No rule is on yet. Next:
@@ -211,7 +224,8 @@ Until you add a rule, the run says that no rule is on, and stops with exit code 
 ```gleam
 import dream_quality/command.{run_command}
 import dream_quality/standards.{
-  create_standards, set_agent_document, set_document, set_exclude, set_root,
+  create_standards, set_agent_document, set_baseline, set_document, set_exclude,
+  set_root,
 }
 
 pub fn main() -> Nil {
@@ -219,6 +233,7 @@ pub fn main() -> Nil {
   |> set_root("..")
   |> set_exclude(["standards/**"])
   |> set_document("STANDARDS.md")
+  |> set_baseline("standards_baseline")
   |> set_agent_document("AGENTS.md")
   |> run_command
 }

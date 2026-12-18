@@ -502,8 +502,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `gleam run -m dream_quality -- init` writes the first
   `dev/our_standards.gleam` of a package: blank, with all rules of a rule
   package (`--package=NAME`), or for the package in another folder
-  (`--root=FOLDER`). It never changes a file, and the file that it writes
-  is formatted and runs at once.
+  (`--root=FOLDER`). The file turns the baseline on with
+  `set_baseline("standards_baseline")`, and init says when a run writes
+  that folder, how to record the problems of a rule, and how to have no
+  baseline. It never changes a file, and the file that it writes is
+  formatted and runs at once.
 - `Erlang.NoAnonymousFun` reports an anonymous function in an Erlang
   file, outside comments, strings, characters and attributes.
 - `Modules.HiddenOutsideInternal` reports a module in `src` that a

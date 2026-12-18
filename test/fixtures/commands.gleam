@@ -575,6 +575,7 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     InitStandards(rules:) ->
       fold(rules, create_standards(), add_test_rule)
       |> set_document("STANDARDS.md")
+      |> set_baseline("standards_baseline")
       |> set_agent_document("AGENTS.md")
     PlainDocumentedStandards(root:) ->
       create_standards()
