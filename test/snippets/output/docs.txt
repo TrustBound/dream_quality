@@ -1,6 +1,9 @@
 Docs.GuideContents, 1 error
 docs/guides/checkout.md: [Docs.GuideContents] this guide has no link to one of its own headings: add a list of contents with links to its sections
 
+Docs.GuideExample, 1 error
+docs/guides/returns.md: [Docs.GuideExample] this guide has no gleam code fence: show the code of the task in a gleam block
+
 Docs.LinkTarget, 1 error
 README.md:5:1: [Docs.LinkTarget] docs/guides/cart.md is not a file of the package: correct the link, or add the file
 
@@ -24,4 +27,4 @@ CHANGELOG.md: [Files.Necessary] CHANGELOG.md is not in the package: add it
 LICENSE: [Files.Necessary] LICENSE is not in the package: add it
 
 Fixes: 1 problem with a safe fix: run fix.
-9 problems.
+10 problems.

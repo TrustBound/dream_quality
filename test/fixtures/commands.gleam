@@ -17,7 +17,10 @@ import dream_quality/rules/code.{
 }
 import dream_quality/rules/docs.{guide_contents, readme_section_order}
 import dream_quality/rules/git.{
-  commit_sections, create_template, pull_request_labels,
+  FooterNeeded, NeedsScope, blank_line_after_title, breaking_change_footer,
+  commit_section_order, commit_sections, commit_title, create_template,
+  create_title_form, empty_commit_sections, pull_request_labels,
+  text_before_sections,
 }
 import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
 import dream_quality/rules/modules.{
@@ -73,11 +76,13 @@ import snippets/doc/reader_rule.{comments_are_true}
 import snippets/doc/team_reporter.{get_counted_standards}
 import snippets/one_rule
 import snippets/rules/baseline_standards.{get_baseline_standards}
+import snippets/rules/body_rules.{get_body_standards}
 import snippets/rules/documented_standards.{get_documented_standards}
 import snippets/rules/git_rules.{get_message_standards}
 import snippets/rules/shop_commit_guidance.{get_shop_guidance_standards}
 import snippets/rules/shop_commit_template.{get_shop_template_standards}
 import snippets/rules/shop_commit_title.{get_shop_title_standards}
+import snippets/rules/title_rules.{get_title_standards}
 
 /// What the command printed, and its exit code. `output` is stdout without
 /// the line break that the command adds after the report, and `errors` is
@@ -192,6 +197,13 @@ pub type TestStandards {
   /// The commit rules of the shop in the guide of commit messages, at one
   /// of its steps.
   ShopCommitStandards(step: ShopCommitStep, root: String)
+  /// The title rules of the docs, `get_title_standards`, at `root`.
+  TitleRulesStandards(root: String)
+  /// The body rules of the docs, `get_body_standards`, at `root`.
+  BodyRulesStandards(root: String)
+  /// Each commit rule whose value the standard gives, with the values of
+  /// 12.1 (the nine types, a scope, the three headings), at `root`.
+  StandardCommitStandards(root: String)
   /// The standards of `ChecklistStandards`, with the template of the pull
   /// request in `docs/github/pr.md`.
   ChecklistElsewhereStandards(root: String)
@@ -526,6 +538,9 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       get_baseline_standards(root) |> add_rule(branch_name())
     ChecklistStandards(root:) -> get_checklist_standards(root)
     GitRulesStandards(root:) -> get_message_standards() |> set_root(root)
+    TitleRulesStandards(root:) -> get_title_standards() |> set_root(root)
+    BodyRulesStandards(root:) -> get_body_standards() |> set_root(root)
+    StandardCommitStandards(root:) -> get_standard_commit_standards(root)
     ShopCommitStandards(step: TitleStep, root:) ->
       get_shop_title_standards() |> set_root(root)
     ShopCommitStandards(step: TemplateStep, root:) ->
@@ -752,4 +767,31 @@ fn create_guided_rule(
 
 fn add_part_guidance(rule: Rule, part: #(String, String)) -> Rule {
   set_part_guidance(rule, part: part.0, text: part.1)
+}
+
+/// The commit rules whose values standard 12.1 gives.
+fn get_standard_commit_standards(root: String) -> Standards {
+  let template =
+    create_template(headings: [
+      "## Why This Change Was Made",
+      "## What Was Changed",
+      "## Note to Future Engineer",
+    ])
+  create_standards()
+  |> add_rule(
+    commit_title(create_title_form(
+      types: [
+        "feat", "fix", "docs", "refactor", "test", "perf", "build", "ci",
+        "chore",
+      ],
+      scope: NeedsScope,
+    )),
+  )
+  |> add_rule(commit_sections(template))
+  |> add_rule(commit_section_order(template))
+  |> add_rule(empty_commit_sections(template))
+  |> add_rule(text_before_sections(template))
+  |> add_rule(blank_line_after_title())
+  |> add_rule(breaking_change_footer(footer: FooterNeeded))
+  |> set_root(root)
 }

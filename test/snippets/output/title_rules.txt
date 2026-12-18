@@ -1,0 +1,10 @@
+Git.TitleEnd, 1 error
+commit message:1:1: [Git.TitleEnd] the title ends with ., which your standards do not allow: remove it
+
+Git.TitleLength, 1 error
+commit message:1:1: [Git.TitleLength] the title has 60 characters, and the most is 50: make it shorter
+
+Git.TitlePattern, 1 error
+commit message:1:1: [Git.TitlePattern] the title does not match [{word}] {Add,Fix,Remove} *: write it in that form
+
+3 problems.
