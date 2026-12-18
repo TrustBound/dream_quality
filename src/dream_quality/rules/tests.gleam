@@ -1,17 +1,19 @@
 //// Optional rules about tests: an assertion whose result is lost, a
 //// matcher of `Bool` on a comparison, one matcher in each file, a test
-//// file for each module, and the comment lines of the sections of a test. The functions and the types come from the team, so
+//// file for each module, no use of hidden code, and the comment lines of the
+//// sections of a test. The functions and the types come from the team, so
 //// the rules hold no names of a test package. No rule is on until a team
 //// adds it to its standards.
 
 import dream_quality.{
   type File, type Files, type Finding, type Rule, type SettingValue,
-  type Settings, type TextsSetting, AllFiles, OnModules, Source, Test,
-  TextsValue, create_finding, create_line_finding, create_rule,
-  create_texts_setting, get_files, get_kind, get_module_name, get_path,
-  get_setting_values, get_source, get_syntax, get_texts, set_allowed_inputs,
-  set_input, set_ordered, set_texts,
+  type Settings, type Texts, type TextsSetting, AllFiles, OnModules,
+  OnModulesAndTexts, Source, Test, TextsValue, create_finding,
+  create_line_finding, create_rule, create_texts_setting, get_files, get_kind,
+  get_module_name, get_path, get_setting_values, get_source, get_syntax,
+  get_texts, set_allowed_inputs, set_include, set_input, set_ordered, set_texts,
 }
+import dream_quality/internal/hidden/test_uses.{find_hidden_uses}
 import dream_quality/internal/syntax/byte.{
   get_line_number, get_utf8_byte_count, get_utf8_slice,
 }
@@ -176,6 +178,55 @@ pub fn test_file_for_module() -> Rule {
   )
   |> set_input(AllFiles)
   |> set_allowed_inputs([AllFiles])
+}
+
+/// Makes the rule `Tests.NoHiddenCode`: a test uses only the public API. It
+/// reports a test that uses an item of `src` with `@internal`, and a test
+/// that calls, with `@external`, an Erlang module that Gleam hides.
+///
+/// Returns the rule. It has no setting, and its include is `test/**`. It
+/// reads all modules together, `gleam.toml` and the paths of the package,
+/// so its input is always all files. It reports:
+///
+/// - an import of a function, a constant or a constructor with `@internal`,
+///   or of a type with `@internal`, by its name alone;
+/// - `cart.to_hidden`, a use of such an item by the alias of its module,
+///   and `cart.Hidden`, a constructor of a type with `@internal`, in an
+///   expression, a record update or a pattern;
+/// - `@external(erlang, "shop@internal@codec", ..)`, a module of `src` that
+///   Gleam hides, and an Erlang file of `src` in a place that Gleam hides.
+///
+/// The modules that Gleam hides come from the line `internal_modules` of
+/// `gleam.toml`, or `<package>/internal` and the modules under it when the
+/// line is not there. When the line has a pattern that the rule does not
+/// read, such as one with `?` or `[`, or `gleam.toml` does not parse, an
+/// Erlang module gets no report. A field of a value that has the name of an
+/// alias, such as `cart.items` after `let cart = ..`, gets no report,
+/// because the name may not be the module. A test file that must use hidden
+/// code goes in the exclude of the rule.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_hidden_code.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/tests.{no_hidden_code}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team whose tests use only the public API.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_hidden_code())
+/// }
+/// ```
+pub fn no_hidden_code() -> Rule {
+  create_rule(
+    name: "Tests.NoHiddenCode",
+    description: "A test uses only the public API.",
+    check: OnModulesAndTexts(
+      paths: ["gleam.toml", "src/**/*.erl"],
+      find: find_hidden_code,
+    ),
+  )
+  |> set_include(["test/**"])
 }
 
 /// Makes the rule `Tests.ArrangeActAssert`: each test has a comment line
@@ -1326,4 +1377,12 @@ fn format_empty_message(line: SectionLine) -> String {
   "the line `"
   <> line.text
   <> "` has no statement under it: give each line a statement of its own; when the call and the assertion are one pipe, give the result of the call a name with `let`, then assert on that name"
+}
+
+fn find_hidden_code(
+  files: Files,
+  texts: Texts,
+  settings _settings: Settings,
+) -> List(Finding) {
+  find_hidden_uses(files, texts)
 }

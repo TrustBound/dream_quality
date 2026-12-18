@@ -20,17 +20,18 @@ import dream_quality/rules/erlang.{no_anonymous_fun}
 import dream_quality/rules/errors.{no_dropped_error, no_inspected_error}
 import dream_quality/rules/hidden_modules.{no_hidden_outside_internal}
 import dream_quality/rules/modules.{
-  Imports, PrivateFunctions, PublicFunctions, Types, forbidden_imports,
-  internal_folders, no_module_and_folder, no_needless_qualification,
-  order_in_file,
+  Imports, OpaqueTypeAccess, OwnPackageOnly, PrivateFunctions, PublicFunctions,
+  Types, forbidden_imports, internal_folders, no_internal_attribute,
+  no_module_and_folder, no_needless_qualification, order_in_file,
+  set_internal_callers,
 }
 import dream_quality/rules/names.{
   banned_first_words, banned_words, name_words, no_get_from_storage,
   no_property_without_get,
 }
 import dream_quality/rules/tests.{
-  arrange_act_assert, no_compared_bool, no_lost_assertion, one_matcher_per_file,
-  set_optional_sections, test_file_for_module,
+  arrange_act_assert, no_compared_bool, no_hidden_code, no_lost_assertion,
+  one_matcher_per_file, set_optional_sections, test_file_for_module,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -898,6 +899,59 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(get_shown_report("test_file_for_module", 1))
       |> or_fail_with("Expected test_file_for_module.txt with exit code 1")
+    }),
+    it("shows the report of the example of Tests.NoHiddenCode", fn() {
+      // Arrange
+      let rule = no_hidden_code()
+
+      // Act
+      let report =
+        get_example_report(
+          "no_hidden_code",
+          files: [
+            #("gleam.toml", "shop_name.toml"),
+            #("src/shop/cart.gleam", "no_hidden_code_cart.gleam"),
+            #("test/shop/cart_test.gleam", "no_hidden_code.gleam.txt"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_hidden_code", 1))
+      |> or_fail_with("Expected no_hidden_code.txt with exit code 1")
+    }),
+    it("shows the report of the example of Api.NoInternalAttribute", fn() {
+      // Arrange
+      let rule =
+        no_internal_attribute(allow: OpaqueTypeAccess)
+        |> set_internal_callers(OwnPackageOnly)
+
+      // Act
+      let report =
+        get_example_report(
+          "no_internal_attribute",
+          files: [
+            #("gleam.toml", "shop_name.toml"),
+            #("src/shop/cart.gleam", "no_internal_attribute.gleam"),
+            #(
+              "src/shop/receipt.gleam",
+              "no_internal_attribute_receipt.gleam.txt",
+            ),
+            #(
+              "src/shop/internal/codec.gleam",
+              "no_internal_attribute_codec.gleam",
+            ),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_internal_attribute", 1))
+      |> or_fail_with("Expected no_internal_attribute.txt with exit code 1")
     }),
     it("shows the report of the example of Api.NoFunctionResult", fn() {
       // Arrange

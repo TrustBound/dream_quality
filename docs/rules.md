@@ -68,6 +68,7 @@ The Fix column says whether the word `fix` repairs a problem of the rule by itse
 | [`Tests.NoComparedBool`](#testsnocomparedbool) | A matcher of `Bool` that gets a comparison, as `a == b` | `matchers` and `steps`, functions | None |
 | [`Tests.OneMatcherPerFile`](#testsonematcherperfile) | A second matcher in a file | `type_name`, the result type of a matcher | None |
 | [`Tests.TestFileForModule`](#teststestfileformodule) | A public module with a public function and no test file of the same name | None | None |
+| [`Tests.NoHiddenCode`](#testsnohiddencode) | A test that uses an item with `@internal`, or calls an Erlang module that Gleam hides | None | None |
 | [`Erlang.NoAnonymousFun`](#erlangnoanonymousfun) | An anonymous function in an Erlang file | None | None |
 | [`Modules.HiddenOutsideInternal`](#moduleshiddenoutsideinternal) | A module in `src` that `internal_modules` in `gleam.toml` hides outside `<package>/internal/` | None | None |
 | [`Git.CommitTitle`](#gitcommittitle) | A part of a commit title that is not the form of Conventional Commits, or not the choice of the team | `types`, `scope`, `type_case`, `scopes`, `scope_patterns`, `breaking_mark`, `first_letter` | None |
@@ -91,6 +92,7 @@ The Fix column says whether the word `fix` repairs a problem of the rule by itse
 | [`Api.NoNilError`](#apinonilerror) | A public function that returns a `Result` with a `Nil` error | None | None |
 | [`Api.NoHiddenType`](#apinohiddentype) | A public function, constant, type alias or field that names a type of a hidden module | None | None |
 | [`Api.SharedError`](#apisharederror) | An error type of the package that no public function maps to the shared error type | `shared_type` and `packages` | None |
+| [`Api.NoInternalAttribute`](#apinointernalattribute) | An item with `@internal` in a hidden module, or one that no opaque type needs | `allow`; `callers` by a setter | None |
 | [`Lint.NoDroppedError`](#lintnodroppederror) | A function of `gleam/result` or `gleam/option` that drops an error of a known type, which a call to a public function of the package gives | None | None |
 | [`Lint.NoInspectedError`](#lintnoinspectederror) | `string.inspect` of an error of a known type, which a call to a public function of the package gives | None | None |
 
@@ -2410,6 +2412,52 @@ src/shop/cart.gleam:1:1: [Tests.TestFileForModule] this module has a public func
 
 The rule reads all files at one time, so its input is always all files, and the paths of the run must hold the tests. A module under `<package>/internal/` is hidden, and a module with only types or constants has nothing to call, so they need no test file. A Gleam file in no `src` folder, as a file kept out of the build on purpose, is no module, so it needs no test file. A function with `@internal` is not in the docs, so it does not count as a public function.
 
+## Tests.NoHiddenCode
+
+- **Turn it on when** your tests use only the public API, the way that a user does, so that a test does not break when the inside of the code changes.
+- **Leave it off when** your tests reach into the code on purpose.
+- **Add it:** `no_hidden_code()`, from `dream_quality/rules/tests`
+
+### A module with a hidden step: `src/shop/cart.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_hidden_code_cart.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// The total of the prices, for the page of the cart.
+pub fn get_total(prices: List(Int)) -> Int {
+  to_hidden(prices)
+}
+
+/// Each step of the total, hidden from the docs.
+@internal
+pub fn to_hidden(prices: List(Int)) -> Int {
+  case prices {
+    [] -> 0
+    [price, ..rest] -> price + to_hidden(rest)
+  }
+}
+```
+
+### A test of the hidden step: `test/shop/cart_test.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_hidden_code.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import shop/cart
+
+/// Flagged: to_hidden has @internal. Test get_total.
+pub fn hidden_total_test() {
+  cart.to_hidden([1, 2])
+}
+```
+
+### The report for the test <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_hidden_code.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Tests.NoHiddenCode, 1 error
+test/shop/cart_test.gleam:5:3: [Tests.NoHiddenCode] this test uses shop/cart.to_hidden, which has @internal: test it through the public API
+
+1 problem.
+```
+
+The rule reads all modules at one time, `gleam.toml`, and the paths of the Erlang files of `src`, so its input is always all files. Its include is `test/**`. It reports an import of an item with `@internal` by its name, a use by the alias of its module, such as `cart.to_hidden`, and a constructor of a type with `@internal`, such as `cart.Hidden`, in an expression, a record update or a pattern. It also reports `@external(erlang, ..)` into a module of `src` that Gleam hides, and into an Erlang file of `src` in a place that Gleam hides. The modules that Gleam hides come from the line `internal_modules` of `gleam.toml`, or `<package>/internal` and the modules under it without the line. A pattern that the rule does not read, such as one with `?` or `[`, leaves an Erlang module with no report. A field of a value that has the name of an alias, such as `cart.items` after `let cart = ..`, gets no report. A test file that must use hidden code goes in the exclude of the rule.
+
 ## Erlang.NoAnonymousFun
 
 - **Turn it on when** your team passes named functions in Erlang code too, as `fun name/1`, or uses a list comprehension.
@@ -3065,6 +3113,81 @@ src/shop.gleam:8:1: [Api.SharedError] pay returns the error type shop.PayError, 
 ```
 
 The fix is a public function whose return type has the shared type, such as `pub fn to_problem(error: PayError) -> errors.Problem`. A return type has the shared type when it has it anywhere, as in `fn(PayError) -> Problem` or `Result(Int, Problem)`. Whether each case maps to the right constructor is for a reader. `packages` names the packages that must share the type. When it is not empty, the rule finds nothing in another package, so an app can keep its own errors. The example is run with `shared_error(module: "errors", name: "Problem", packages: [])`, and it is in a text file because it imports the module `errors`.
+
+## Api.NoInternalAttribute
+
+- **Turn it on when** your team hides code in hidden modules, and keeps `@internal` for a function that must stay in the module of an opaque type, because only that module can build or read the type.
+- **Leave it off when** your team uses `@internal` to keep items out of the docs for other reasons.
+- **Add it:** `no_internal_attribute(allow: OpaqueTypeAccess)`, from `dream_quality/rules/modules`
+
+### The rule for a team whose packages do not call the hidden code of another package <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_internal_attribute.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/rules/modules.{
+  OpaqueTypeAccess, OwnPackageOnly, no_internal_attribute, set_internal_callers,
+}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The standards of a team that keeps @internal for opaque types, and
+/// whose packages never call the @internal code of another package.
+pub fn get_standards() -> Standards {
+  create_standards()
+  |> add_rule(
+    no_internal_attribute(allow: OpaqueTypeAccess)
+    |> set_internal_callers(OwnPackageOnly),
+  )
+}
+```
+
+### An item that can move: `src/shop/cart.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_internal_attribute.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/int
+
+/// Flagged: it builds and reads no opaque type of shop/cart, and no other
+/// code of shop/cart uses it.
+@internal
+pub fn format_price(cents: Int) -> String {
+  int.to_string(cents)
+}
+```
+
+### A module that uses it: `src/shop/receipt.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_internal_attribute_receipt.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import shop/cart
+
+/// The line of a receipt.
+pub fn get_line(cents: Int) -> String {
+  "Total: " <> cart.format_price(cents)
+}
+```
+
+### A hidden module: `src/shop/internal/codec.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_internal_attribute_codec.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: the module is hidden, so @internal does nothing.
+@internal
+pub fn decode(text: String) -> String {
+  text
+}
+```
+
+### The report for the items <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_internal_attribute.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Api.NoInternalAttribute, 2 errors
+src/shop/cart.gleam:6:1: [Api.NoInternalAttribute] format_price has @internal, but it builds and reads no opaque type of shop/cart, and no other code of shop/cart uses it: move it to a module under shop/internal/
+src/shop/internal/codec.gleam:3:1: [Api.NoInternalAttribute] shop/internal/codec is hidden, so @internal does nothing: remove it
+
+2 problems.
+```
+
+The rule reads all modules at one time, `gleam.toml`, and the Erlang and JavaScript files of `src`, so its input is always all files. With any setting, it reports `@internal` in a module that Gleam hides, where it does nothing. With `set_internal_allowance(NoInternal)`, it reports each other `@internal` in a module that Gleam surely does not hide.
+
+With `OpaqueTypeAccess` and `set_internal_callers(OwnPackageOnly)`, it reports an item that can move to a hidden module: no part of it builds or reads an opaque type of its module, and no other code of its module uses it. The part of it is the item and each private function, constant and type that it names, again and again. Then the hidden module imports the old module when it needs to, and the old module never imports the hidden one, so no import cycle comes. When other code of the module uses the item, a move can make a cycle, which Gleam forbids, so there is no report. It also reports a function or a constant with `@internal` that no other module of `src` or `dev`, and no Erlang or JavaScript file of `src`, names: only a test uses it. The default, `AnyPackage`, leaves these two reports out, because another package can call an `@internal` item, and a move or a private item breaks it.
+
+The modules that Gleam hides come from the line `internal_modules` of `gleam.toml`, or `<package>/internal` and the modules under it without the line. A module in doubt, because a pattern has `?` or `[` or `gleam.toml` does not parse, gets only the report of an item that only a test uses. The rule reads the names in the text of each definition, so a name in a string or a comment counts as a use. That can hide a report, never make a wrong one.
 
 ## Lint.NoDroppedError
 

@@ -8,6 +8,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- `Tests.NoHiddenCode`, from `no_hidden_code()`: a test uses only the
+  public API. It reports a test that imports or uses an item with
+  `@internal`, by name or by the alias of its module, a constructor of a
+  type with `@internal` in an expression, a record update or a pattern,
+  and `@external(erlang, ..)` into a module or an Erlang file of `src`
+  that Gleam hides.
+- `Api.NoInternalAttribute`, from `no_internal_attribute(allow:)`:
+  `@internal` is only for an item that must stay in the module of an
+  opaque type. It reports `@internal` in a hidden module, where it does
+  nothing, and with `NoInternal` each other `@internal`. With
+  `set_internal_callers(OwnPackageOnly)`, it also reports an item that can
+  move to a hidden module with no import cycle, and a function or a
+  constant that only tests use.
+- Both rules take the hidden modules from the line `internal_modules` of
+  `gleam.toml`, or `<package>/internal` and the modules under it without
+  the line. A pattern that they cannot read leaves a module in doubt, and
+  a doubt is no report.
+- The check `OnModulesAndTexts(paths:, find:)`: a rule reads all modules
+  with their syntax and the texts that `paths` names, such as
+  `gleam.toml`, in one call. Its findings are about modules, and its input
+  is always all files.
 - `Tests.ArrangeActAssert` reports a test with a section line, such as
   `// Act`, missing, two times, out of order, or with no statement under
   it. `set_optional_sections` makes a section optional, and
