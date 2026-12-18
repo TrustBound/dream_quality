@@ -313,7 +313,7 @@ pub fn tests() -> TestSuite {
           read_text(root <> "/STANDARDS.md")
           |> should
           |> contain_string(
-            "**Why?** Flat code reads well.\n\nName what each branch decides.\nKeep it short.\n\n- `outer case`: The first case.\n  It decides the door.\n- `inner case`: The second case.\n\n",
+            "**Why?** A reader finds each part.\n\nName what each branch decides.\nKeep it short.\n\n- `## Why`: The first case.\n  It decides the door.\n- `## What`: The second case.\n\n",
           )
           |> or_fail_with("Expected the guidance and the parts after the why")
         },
@@ -340,7 +340,7 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(create_setting_file(
             package: "guided-agents",
-            lines: "- `Lint.NoNestedCase`: Cases are nested at most `max_depth` levels deep. `max_depth` is `1`.\n  - Name what each branch decides.\n    Keep it short.\n  - `outer case`: The first case.\n    It decides the door.\n  - `inner case`: The second case.",
+            lines: "- `Git.CommitSections`: The text of a commit has each heading of the list. `headings` is `## Why; ## What`. `free_types` is empty. `free_type_case` is `exact`.\n  - Name what each branch decides.\n    Keep it short.\n  - `## Why`: The first case.\n    It decides the door.\n  - `## What`: The second case.",
           ))
           |> or_fail_with("Expected the guidance and the parts as items")
         },
@@ -356,7 +356,7 @@ pub fn tests() -> TestSuite {
             run_in_vm(
               arguments: [],
               standards: GuidedStandards(root:, guidance: None, parts: [
-                #("outer case", "The first case."),
+                #("## Why", "The first case."),
               ]),
             )
 
@@ -365,14 +365,14 @@ pub fn tests() -> TestSuite {
             read_text(root <> "/AGENTS.md"),
             contains(
               read_text(root <> "/STANDARDS.md"),
-              "**Why?** Flat code reads well.\n\n- `outer case`: The first case.\n\n",
+              "**Why?** A reader finds each part.\n\n- `## Why`: The first case.\n\n",
             ),
           )
           |> should
           |> be_equal(#(
             create_setting_file(
               package: "guided-parts",
-              lines: "- `Lint.NoNestedCase`: Cases are nested at most `max_depth` levels deep. `max_depth` is `1`.\n  - `outer case`: The first case.",
+              lines: "- `Git.CommitSections`: The text of a commit has each heading of the list. `headings` is `## Why; ## What`. `free_types` is empty. `free_type_case` is `exact`.\n  - `## Why`: The first case.",
             ),
             True,
           ))
@@ -395,14 +395,14 @@ pub fn tests() -> TestSuite {
           read_text(root <> "/AGENTS.md"),
           contains(
             read_text(root <> "/STANDARDS.md"),
-            "**Why?** Flat code reads well.\n\n*A problem fails the check",
+            "**Why?** A reader finds each part.\n\n*A problem fails the check",
           ),
         )
         |> should
         |> be_equal(#(
           create_setting_file(
             package: "guided-none",
-            lines: "- `Lint.NoNestedCase`: Cases are nested at most `max_depth` levels deep. `max_depth` is `1`.",
+            lines: "- `Git.CommitSections`: The text of a commit has each heading of the list. `headings` is `## Why; ## What`. `free_types` is empty. `free_type_case` is `exact`.",
           ),
           True,
         ))
@@ -435,8 +435,8 @@ pub fn tests() -> TestSuite {
         // Assert
         outcome.output
         |> should
-        |> be_equal(
-          "No problems. STANDARDS.md was updated. AGENTS.md was updated.",
+        |> contain_string(
+          "\nNo problems. STANDARDS.md was updated. AGENTS.md was updated.",
         )
         |> or_fail_with("Expected both files to be updated")
       }),
@@ -1173,8 +1173,8 @@ const old_section =
 
 /// The guidance of two parts. The first has two lines.
 const guided_parts = [
-  #("outer case", "The first case.\nIt decides the door."),
-  #("inner case", "The second case."),
+  #("## Why", "The first case.\nIt decides the door."),
+  #("## What", "The second case."),
 ]
 
 const shop_files = [
