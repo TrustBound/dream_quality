@@ -2000,9 +2000,15 @@ fn run_old_side_without_types(
     True, [] ->
       run_on_copy(untyped, root:)
       |> result.map(add_lined(_, judging:, message:))
-      |> replace_error(message)
+      |> map_error(add_copy_failure(message, _))
     _, _ -> Error(message)
   }
+}
+
+/// The reason that the rules that read types did not run, and the reason
+/// that the other rules did not run either.
+fn add_copy_failure(message: String, failure: String) -> String {
+  message <> ". The other rules did not run on that commit either: " <> failure
 }
 
 fn add_start_words(message: String) -> String {

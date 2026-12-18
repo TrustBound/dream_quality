@@ -20,6 +20,43 @@ import simplifile.{
 pub fn tests() -> TestSuite {
   describe("the word numbers", [
     group("the history of a branch", [
+      it("names the cause when it cannot read history.jsonl", fn() {
+        // Arrange
+        let root =
+          create_package_with("nh-history-folder", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/fee.gleam",
+              "//// The fee.\n\npub fn get_fee() -> Int {\n  1\n}\n",
+            ),
+          ])
+        let folder = root <> "-numbers"
+        create_empty_directory(folder)
+        let assert Ok(Nil) = create_directory_all(folder <> "/history.jsonl")
+        start_repository(root)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["numbers", folder],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "numbers cannot read " <> folder <> "/history.jsonl: Is a directory",
+          ),
+          contains(outcome.output, "numbers cannot write"),
+        )
+        |> should
+        |> be_equal(#(2, True, False))
+        |> or_fail_with(
+          "Expected the cause of the read, not an empty history that is written over",
+        )
+      }),
       it("adds the line of the commit to history.jsonl", fn() {
         // Arrange
         let root =
