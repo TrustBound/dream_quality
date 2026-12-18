@@ -36,10 +36,10 @@ import gleam/dynamic/decode.{
 }
 import gleam/int.{base_parse}
 import gleam/json.{type DecodeError, parse}
-import gleam/list.{filter_map, fold}
+import gleam/list.{contains, filter_map, fold}
 import gleam/option.{type Option, None, Some, to_result}
 import gleam/result.{map as map_ok, map_error, try} as _
-import gleam/string.{drop_start, length, replace, starts_with}
+import gleam/string.{drop_start, length, replace, split, starts_with}
 
 /// The parts of the log that are not in the result of the run: the name
 /// of the tool and the version of its bags, checked before the rest.
@@ -152,8 +152,17 @@ fn run_decoder() -> Decoder(RunResult) {
   success(run)
 }
 
+/// The folder of the package in its repository, which must stay in it.
+fn folder_decoder() -> Decoder(String) {
+  use folder <- decode.then(string)
+  case is_inside(folder) {
+    True -> success(folder)
+    False -> decode.failure("", "a folder in the repository")
+  }
+}
+
 fn raw_run_decoder() -> Decoder(RunResult) {
-  use folder <- subfield(["properties", "packageFolder"], string)
+  use folder <- subfield(["properties", "packageFolder"], folder_decoder())
   use rules <- subfield(["tool", "driver", "rules"], list(descriptor_decoder()))
   use problems <- optional_field("results", [], list(result_decoder(folder)))
   use diagnostics <- subfield(
@@ -616,13 +625,31 @@ fn unescape_braces(text: String) -> String {
 /// an absolute path, and each `%` and two hex digits is one byte. A
 /// relative path starts with the folder of the package, which the run
 /// does not have in its paths.
+/// A path from the root of the repository. An absolute path, and a path
+/// that leaves the repository, such as `../../etc/passwd`, are refused: a
+/// log from another machine must not name a file outside the code.
 fn uri_to_path(uri: String, folder folder: String) -> Result(String, Nil) {
   case uri {
-    "file://" <> path -> decode_percent(from_string(path), <<>>)
+    "file:" <> _ -> Error(Nil)
     _ ->
       decode_percent(from_string(uri), <<>>)
+      |> try(keep_inside)
       |> map_ok(remove_prefix(_, folder))
   }
+}
+
+/// The path when it stays in the repository: it is not absolute, and no
+/// part of it is `..`.
+fn keep_inside(path: String) -> Result(String, Nil) {
+  case is_inside(path) {
+    True -> Ok(path)
+    False -> Error(Nil)
+  }
+}
+
+fn is_inside(path: String) -> Bool {
+  let parts = split(replace(path, "\\", "/"), "/")
+  !starts_with(path, "/") && !starts_with(path, "\\") && !contains(parts, "..")
 }
 
 fn remove_prefix(path: String, folder: String) -> String {

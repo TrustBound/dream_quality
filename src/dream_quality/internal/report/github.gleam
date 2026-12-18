@@ -15,13 +15,13 @@
 //// element or a mention of a person.
 
 import dream_quality.{type Problem}
-import dream_quality/internal/report/lines.{format_count}
+import dream_quality/internal/report/lines.{format_count, format_recorded}
 import dream_quality/internal/report/numbers.{
   type NumberLine, get_no_comparison, get_number_lines,
 }
 import dream_quality/result.{
   type Diagnostic, type RunResult, get_diagnostics, get_exit_code,
-  get_old_problems, get_package_folder, get_problems, get_recorded_problems,
+  get_old_problems, get_package_folder, get_problems,
 }
 import dream_quality/severity.{Warn}
 import gleam/bit_array
@@ -241,16 +241,21 @@ fn get_title(run: RunResult) -> String {
   }
 }
 
-/// The counts, then the diagnostics and the problems as a list.
+/// The counts, then the diagnostics and the problems as a list, then the
+/// numbers of the rules. The problems come before the numbers, so that a
+/// reviewer reads them first.
 fn create_summary(run: RunResult) -> String {
   let head =
     list.flatten([
       ["**" <> get_title(run) <> "**"],
       get_old_lines(run),
       get_recorded_lines(run),
-      get_numbers_lines(run),
     ])
     |> join("\n\n")
+  let numbers = case get_numbers_lines(run) {
+    [] -> ""
+    lines -> "\n\n" <> join(lines, "\n\n")
+  }
   let items =
     list.append(
       map(get_diagnostics(run), format_diagnostic_item(
@@ -263,8 +268,12 @@ fn create_summary(run: RunResult) -> String {
       )),
     )
   case items {
-    [] -> head
-    _ -> head <> "\n\n" <> fit_items(items, used: get_size(head) + 2)
+    [] -> head <> numbers
+    _ ->
+      head
+      <> "\n\n"
+      <> fit_items(items, used: get_size(head) + 2 + get_size(numbers))
+      <> numbers
   }
 }
 
@@ -279,14 +288,14 @@ fn get_old_lines(run: RunResult) -> List(String) {
   }
 }
 
+/// The old problems that the baseline still holds, as the terminal counts
+/// them.
 fn get_recorded_lines(run: RunResult) -> List(String) {
-  case length(get_recorded_problems(run)) {
-    0 -> []
-    count -> [
-      "Baseline: "
-      <> format_count(count, singular: "problem", plural: "problems"),
-    ]
-  }
+  map(format_recorded(run), add_recorded_reason)
+}
+
+fn add_recorded_reason(line: String) -> String {
+  line <> ". The baseline holds them, so they do not fail this branch."
 }
 
 /// The items that fit in the summary, and a line for the rest.
@@ -415,8 +424,38 @@ fn get_numbers_lines(run: RunResult) -> List(String) {
   }
   case get_number_lines(run) {
     [] -> []
-    lines -> [join(map(lines, format_number_item), "\n"), ..reason]
+    lines -> list.append(format_number_groups(lines), reason)
   }
+}
+
+/// The rules that changed, or that the run did not compare, as a list. The
+/// rules with no change are inside a `<details>` element, so that a long
+/// list does not push the problems out of sight.
+fn format_number_groups(lines: List(NumberLine)) -> List(String) {
+  let #(unchanged, shown) = list.partition(lines, is_unchanged_line)
+  let first = case shown {
+    [] -> []
+    _ -> [join(map(shown, format_number_item), "\n")]
+  }
+  case unchanged {
+    [] -> first
+    _ ->
+      list.append(first, [
+        "<details><summary>"
+        <> format_count(
+          length(unchanged),
+          singular: "rule with no change",
+          plural: "rules with no change",
+        )
+        <> "</summary>\n\n"
+        <> join(map(unchanged, format_number_item), "\n")
+        <> "\n\n</details>",
+      ])
+  }
+}
+
+fn is_unchanged_line(line: NumberLine) -> Bool {
+  line.unchanged
 }
 
 fn format_number_item(line: NumberLine) -> String {
