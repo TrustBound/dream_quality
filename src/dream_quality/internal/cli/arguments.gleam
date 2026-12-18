@@ -34,6 +34,8 @@ pub type Parsed {
     quiet: Bool,
     exceptions: Bool,
     times: Bool,
+    /// `--config`: the reporters show the final settings of each rule.
+    config: Bool,
     numbers: Bool,
     only: List(String),
     reporters: List(String),
@@ -133,6 +135,7 @@ pub const empty_parsed =
     quiet: False,
     exceptions: False,
     times: False,
+    config: False,
     numbers: False,
     only: [],
     reporters: [],
@@ -265,6 +268,7 @@ fn parse_flags(
       parse_flags(rest, Parsed(..parsed, exceptions: True))
     ["--quiet", ..rest] -> parse_flags(rest, Parsed(..parsed, quiet: True))
     ["--times", ..rest] -> parse_flags(rest, Parsed(..parsed, times: True))
+    ["--config", ..rest] -> parse_flags(rest, Parsed(..parsed, config: True))
     ["--numbers", ..rest] -> parse_flags(rest, Parsed(..parsed, numbers: True))
     ["--unsafe", ..rest] -> parse_flags(rest, Parsed(..parsed, unsafe: True))
     ["--recorded", ..rest] ->
@@ -593,6 +597,7 @@ fn check_explain(parsed: Parsed) -> Result(Nil, String) {
         parsed.quiet,
         parsed.exceptions,
         parsed.times,
+        parsed.config,
         parsed.numbers,
         parsed.only != [],
         parsed.reporters != [],

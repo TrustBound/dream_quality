@@ -343,9 +343,10 @@ The command runs with your own module, with paths after `--`, such as `gleam run
 - `--quiet` leaves out the why of each rule.
 - `--times` shows the time of each rule, and the number of files that it looked at. For a rule that reads text files, such as `gleam.toml`, it also names them.
 - `--numbers` shows, for each rule, its problems, the files that have none, and their percentage. `check` on a branch, and a full run of a package with a baseline, also give the numbers of the commit where the branch began, such as `27 -> 24 problems`. When the run cannot know them, it says why in one line, and gives only the numbers of today. A rule that a reader checks has no numbers.
-- `--save-result=FILE` also writes the result of a full run, `check` or `message` to FILE, as a SARIF log. `report FILE` shows that log again with any reporter, such as `report build/standards.sarif --reporter=github`. It runs no rule and reads no source file.
+- `--save-result=FILE` also writes the result of a full run, `check` or `message` to FILE, as a SARIF log. `report FILE` shows that log again with any reporter, such as `report build/standards.sarif --reporter=github`, and takes `--config`. It runs no rule and reads no source file.
 - `numbers FOLDER` adds the numbers of the commit that Git checked out to `FOLDER/history.jsonl`, and writes the page `FOLDER/README.md` again. A workflow runs it after each merge, as [CI and pull requests](pull-requests.md#keep-the-numbers-of-main) shows.
 - `--exceptions` lists each problem that a `nolint` comment covers, with its reason. Without it, the run gives only their count.
+- `--config` shows the final settings of each rule that ran: its severity, its include and exclude patterns, and each setting. A rule that the team changed from its rule package names the package, and each changed value says what the package has. A change with no short value, such as the why, is named. The last line names the rules that are off. The terminal and `agent` reporters show it. The SARIF log holds every setting already, so it is the same with or without the flag. `report FILE --config` shows the settings of a saved result, and a run saved with `--config` saves nothing more.
 - `--reporter=NAME` chooses the reporter: `terminal`, the default, `agent`, `sarif`, `github`, or a reporter of your team. `github` gives the requests of a check run of the Checks API, with at most 50 annotations in each.
 - `--help` or `-h` prints the usage.
 
@@ -366,6 +367,23 @@ Numbers:
   Docs.FenceLanguage        no change: 0 problems, 100%
   Docs.LinkText             no change: 0 problems, 100%
   Functions.FewParameters   no change: 0 problems, 100%
+```
+
+With `--config`, a team that adds the rule package `shop_standards`, raises the limit of `Functions.FewParameters` to 3, turns off `Lint.NoErrorDiscard` and adds a `Lint.NoPanic` of its own for `src/**` sees these lines above the count:
+
+### The final settings of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/config.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Settings:
+  Exceptions.NoReason: severity error
+  Exceptions.UnknownRule: severity error
+  Exceptions.Repeated: severity error
+  Exceptions.Unused: severity error
+  Lint.NoNestedCase: severity error, max_depth 1
+  Functions.FewParameters from shop_standards: severity error, exclude test/**, max_unlabelled 3 (the package has 2)
+  Imports.DependencyLevels: severity error, levels shop_money; shop_cart, shop_tax; shop_web
+  Lint.NoPanic: severity error, include src/**
+  Off: Lint.NoErrorDiscard
 ```
 
 To read a rule as the run has it, use the word `explain`: `gleam run -m our_standards -- explain Lint.NoNestedCase`. It prints the name, severity and input, then the description and the settings. Then come the include and the exclude patterns, the why and the link, each when the rule has it. Each part is one line. `explain` takes one rule name, and no flag or path.
@@ -476,6 +494,7 @@ The lines under the groups tell you what did not run:
 - `Off:` names the rules that are off in the standards.
 - `Not run:` names the rules that `--only` left out. A run with `--only` is not a full run, and this line says so.
 - `Times:` shows the time and the files of each rule, with `--times`.
+- `Settings:` shows the final settings of each rule, and the rules that are off, with `--config`. The `Off:` line is then left out, because this block names them.
 - `Numbers:` shows the problems, the files with none and their percentage of each rule, with `--numbers`.
 - `Exceptions:` counts the problems that a `nolint` comment covers, and the files that they are in. `--exceptions` lists each one with its reason. See [Exceptions](exceptions.md#each-run-counts-its-exceptions).
 - `The run stopped with N diagnostics, so it is not complete. In the part that it checked:` comes before the count when a diagnostic stopped the run after it checked a part of the code. The count is only for that part.

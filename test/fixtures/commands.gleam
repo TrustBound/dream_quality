@@ -64,7 +64,9 @@ import gleam/list.{fold, map}
 import gleam/option.{type Option, None, Some}
 import gleam/string.{drop_end, ends_with}
 import our_standards.{get_standards}
-import shop_standards.{create_shop_standards}
+import shop_standards.{
+  create_shop_standards, no_error_discard as shop_no_error_discard,
+}
 import snippets/all_files_rule.{tested_module}
 import snippets/doc/branch_name_rule.{branch_name}
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
@@ -129,6 +131,10 @@ pub type TestStandards {
   /// else. It has no root, so the run checks the folder that it runs in:
   /// run it with `run_in_vm_at`. With no rule, it is the file as written.
   InitStandards(rules: List(TestRule))
+  /// The standards of `ShopPackageStandards` at `root`, where the team
+  /// raises the limit of `Functions.FewParameters` to 3, turns off
+  /// `Lint.NoErrorDiscard`, and adds `Lint.NoPanic` of its own for `src/**`.
+  ConfiguredPackageStandards(root: String)
   /// The standards of `create_lined_standards`.
   LinedStandards(root: String)
   /// The standards of the warning package, with `warn_fails`.
@@ -507,6 +513,18 @@ fn create_test_standards(standards: TestStandards) -> Standards {
         |> set_severity(Warn)
         |> set_why("Our reason."),
       )
+      |> set_root(root)
+    ConfiguredPackageStandards(root:) ->
+      create_standards()
+      |> add_package(create_shop_standards())
+      |> set_rule(
+        few_parameters(max_unlabelled: 3)
+        |> set_exclude(["test/**"])
+        |> set_why("A label says which value goes where.")
+        |> set_link("https://example.com/shop-standards#labels"),
+      )
+      |> set_rule(shop_no_error_discard() |> set_severity(Off))
+      |> add_rule(no_panic() |> set_include(["src/**"]))
       |> set_root(root)
     LinedStandards(root:) -> create_lined_standards(root)
     WarningStandards(warn_fails:) -> get_warning_standards(warn_fails)
