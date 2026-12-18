@@ -2283,6 +2283,7 @@ The title `cart: fix the total of the cart when a coupon is gone again.` gets a 
 ```text
 Git.TitleEnd, 1 error
 commit message:1:1: [Git.TitleEnd] the title ends with ., which your standards do not allow: remove it
+  Better: cart: fix the total of the cart when a coupon is gone again
 
 Git.TitleLength, 1 error
 commit message:1:1: [Git.TitleLength] the title has 60 characters, and the most is 50: make it shorter

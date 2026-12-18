@@ -4,10 +4,10 @@
 //// with a `TestStandards` value, and the new BEAM makes them.
 
 import dream_quality.{
-  type Files, type Finding, type Rule, type Safety, type Settings, AllFiles,
-  ByReader, OnModules, create_rule, main, set_exclude, set_guidance, set_include,
-  set_input, set_int, set_link, set_name, set_part_guidance, set_severity,
-  set_why,
+  type Files, type Finding, type MessageKind, type Rule, type Safety,
+  type Settings, AllFiles, ByReader, OnModules, create_package, create_rule,
+  main, set_exclude, set_guidance, set_include, set_input, set_int, set_link,
+  set_message_kinds, set_name, set_part_guidance, set_severity, set_why,
 }
 import dream_quality/command.{run_command, run_standards}
 import dream_quality/reporter.{type Reporter, create_reporter}
@@ -73,6 +73,7 @@ import snippets/doc/branch_name_rule.{branch_name}
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/print_report.{print_report}
 import snippets/doc/reader_rule.{comments_are_true}
+import snippets/doc/squash_kinds.{squashed_title}
 import snippets/doc/team_reporter.{get_counted_standards}
 import snippets/one_rule
 import snippets/rules/baseline_standards.{get_baseline_standards}
@@ -204,6 +205,14 @@ pub type TestStandards {
   /// Each commit rule whose value the standard gives, with the values of
   /// 12.1 (the nine types, a scope, the three headings), at `root`.
   StandardCommitStandards(root: String)
+  /// The title rule of a team that squashes in the docs, at `root`.
+  SquashStandards(root: String)
+  /// A title rule for feat and fix with a scope, that reads these kinds of
+  /// message, at `root`.
+  KindsStandards(root: String, kinds: List(MessageKind))
+  /// A package `shop_commits` with the title rule for commits, where the
+  /// team makes the rule read these kinds of message, at `root`.
+  KindsPackageStandards(root: String, kinds: List(MessageKind))
   /// The standards of `ChecklistStandards`, with the template of the pull
   /// request in `docs/github/pr.md`.
   ChecklistElsewhereStandards(root: String)
@@ -541,6 +550,21 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     TitleRulesStandards(root:) -> get_title_standards() |> set_root(root)
     BodyRulesStandards(root:) -> get_body_standards() |> set_root(root)
     StandardCommitStandards(root:) -> get_standard_commit_standards(root)
+    SquashStandards(root:) ->
+      create_standards() |> add_rule(squashed_title()) |> set_root(root)
+    KindsStandards(root:, kinds:) ->
+      create_standards()
+      |> add_rule(feature_title() |> set_message_kinds(kinds))
+      |> set_root(root)
+    KindsPackageStandards(root:, kinds:) ->
+      create_standards()
+      |> add_package(
+        create_package(name: "shop_commits", rules: [
+          feature_title(),
+        ]),
+      )
+      |> set_rule(feature_title() |> set_message_kinds(kinds))
+      |> set_root(root)
     ShopCommitStandards(step: TitleStep, root:) ->
       get_shop_title_standards() |> set_root(root)
     ShopCommitStandards(step: TemplateStep, root:) ->
@@ -794,4 +818,9 @@ fn get_standard_commit_standards(root: String) -> Standards {
   |> add_rule(blank_line_after_title())
   |> add_rule(breaking_change_footer(footer: FooterNeeded))
   |> set_root(root)
+}
+
+/// A title rule for feat and fix, with a scope.
+fn feature_title() -> Rule {
+  commit_title(create_title_form(types: ["feat", "fix"], scope: NeedsScope))
 }

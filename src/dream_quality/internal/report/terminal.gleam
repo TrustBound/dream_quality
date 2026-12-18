@@ -2,7 +2,7 @@
 //// of each rule one time at the top of its group, then what did not run,
 //// and a last line with the count.
 
-import dream_quality.{type Problem}
+import dream_quality.{type Problem, get_suggestion}
 import dream_quality/internal/report/fix_lines.{format_fix_count}
 import dream_quality/internal/report/lines.{
   type Group, format_count, format_diagnostic, format_documents,
@@ -66,8 +66,17 @@ fn format_group(group: Group, run: RunResult) -> List(String) {
 fn format_guided_problem(problem: Problem, run: RunResult) -> List(String) {
   [
     format_problem(problem),
-    ..values([option.map(get_part_guidance(run, problem), format_guidance)])
+    ..values([
+      option.map(get_suggestion(problem), format_better),
+      option.map(get_part_guidance(run, problem), format_guidance),
+    ])
   ]
+}
+
+/// The better text of a problem of messages, such as a title with each
+/// repair that is certain, for the person to copy.
+fn format_better(better: String) -> String {
+  "  Better: " <> join_lines(better)
 }
 
 fn format_guidance(guidance: String) -> String {

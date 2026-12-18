@@ -11,6 +11,7 @@ The commit rules are rules of messages. The `commit-msg` hook runs them on each 
 - [Step 2: the template of the body](#step-2-the-template-of-the-body)
 - [Step 3: the words of your team](#step-3-the-words-of-your-team)
 - [A message that passes](#a-message-that-passes)
+- [A team that squashes](#a-team-that-squashes)
 - [Common pitfalls](#common-pitfalls)
 
 ## Run the rules on one message
@@ -71,14 +72,16 @@ Git.CommitTitle, 3 errors
 commit message:1:1: [Git.CommitTitle] the scope Cart is not one of cart, pay, stock
 commit message:1:1: [Git.CommitTitle] the text after the colon starts with "K", and your standards want a lower case letter
 commit message:1:1: [Git.CommitTitle] the type Fix is not one of feat, fix, docs
+  Better: fix(cart): keep the total.
 
 Git.TitleEnd, 1 error
 commit message:1:1: [Git.TitleEnd] the title ends with ., which your standards do not allow: remove it
+  Better: Fix(Cart): Keep the total
 
 4 problems.
 ```
 
-Each problem names one part of the title that is wrong, so you can repair them one at a time. When each repair is certain, the first problem of a rule also carries the better title, for you to copy: `Git.CommitTitle` gives `fix(cart): keep the total.`, and `Git.TitleEnd` gives the title without the period. [The section of the rule](../rules.md#gitcommittitle) lists each repair.
+Each problem names one part of the title that is wrong, so you can repair them one at a time. When each repair is certain, the first problem of a rule also carries the better title, for you to copy: `Git.CommitTitle` gives `fix(cart): keep the total.`, and `Git.TitleEnd` gives the title without the period. Each rule repairs only its own part, so make both repairs: `fix(cart): keep the total`. [The section of the rule](../rules.md#gitcommittitle) lists each repair.
 
 ## Step 2: the template of the body
 
@@ -273,6 +276,47 @@ No problems.
 ```
 
 Add the rules to the standards of your package, and install the hooks with `hook install`. Each commit now gets the same check, and CI checks the commits of each branch.
+
+## A team that squashes
+
+When your team squashes each pull request into one commit, the title of the pull request becomes the title of that commit on the main branch. Give the title rule both kinds of message with `set_message_kinds`, so one rule with one set of settings reads the title of each commit and the title of the pull request:
+
+### The title rule of a team that squashes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/squash_kinds.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{
+  type MessageKind, type Rule, Commit, PullRequest, get_message_kinds,
+  set_message_kinds,
+}
+import dream_quality/rules/git.{NeedsScope, commit_title, create_title_form}
+
+/// The title rule of a team that squashes: it reads the title of each
+/// commit, and the title of the pull request, which becomes the commit on
+/// the main branch.
+pub fn squashed_title() -> Rule {
+  commit_title(create_title_form(types: ["feat", "fix"], scope: NeedsScope))
+  |> set_message_kinds([Commit, PullRequest])
+}
+
+/// The kinds of message that the rule reads: [Commit, PullRequest].
+pub fn get_squashed_kinds() -> List(MessageKind) {
+  get_message_kinds(squashed_title())
+}
+```
+
+In CI, the run reads the pull request from a file, as [CI and pull requests](pull-requests.md) shows: `gleam run -m our_standards -- --pull-request=pull_request.json --branch=feature/cart`. A pull request with the title `Feat(cart): add the coupon` gets the problem and a better title to copy. The tool never changes the title:
+
+### What a pull request title reports <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/squash_title.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Git.CommitTitle, 1 error
+pull request:1:1: [Git.CommitTitle] the type Feat is not one of feat, fix
+  Better: feat(cart): add the coupon
+
+1 problem.
+```
+
+A rule that reads `[PullRequest]` only says nothing about a commit, so the hook lets each step of the work pass. An empty list of kinds stops the run with exit code 2, because such a rule checks nothing. When the rule comes from a rule package, the report names the new kinds as a change, such as `kinds: commit -> commit, pull_request`.
 
 ## Common pitfalls
 

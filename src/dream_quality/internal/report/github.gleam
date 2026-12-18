@@ -14,7 +14,7 @@
 //// Markdown character escaped, so a message cannot add a link, an
 //// element or a mention of a person.
 
-import dream_quality.{type Problem}
+import dream_quality.{type Problem, get_suggestion}
 import dream_quality/internal/report/lines.{format_count, format_recorded}
 import dream_quality/internal/report/numbers.{
   type NumberLine, get_no_comparison, get_number_lines,
@@ -363,6 +363,15 @@ fn format_problem_item(problem: Problem, folder folder: String) -> String {
   <> code(problem.rule)
   <> " "
   <> code(problem.message)
+  <> format_better_item(get_suggestion(problem))
+}
+
+/// The better text of a problem of messages, after its message.
+fn format_better_item(better: Option(String)) -> String {
+  case better {
+    Some(text) -> " Better: " <> code(text)
+    None -> ""
+  }
 }
 
 /// Text in `<code>`: each HTML character as an entity, each other ASCII

@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- `set_message_kinds` sets the kinds of message that a rule of messages
+  reads, such as a title rule of a team that squashes, which reads the
+  title of the pull request too. An empty list stops the run with exit
+  code 2 (`NoMessageKinds`). A change of the kinds of a rule of a package
+  shows as `kinds: a -> b`.
+- The reporters print the better text of a problem of messages, such as
+  a title with each certain repair, on a line `Better:` below the problem.
 - Rules that read types: the check `OnTypes(find)` gets the types of the
   public API from `gleam export package-interface`, in the module
   `dream_quality/types`. The run asks the compiler only when such a rule
