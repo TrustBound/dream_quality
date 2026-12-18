@@ -63,17 +63,6 @@ pub fn get_echo_context(module: Module, source source: String) -> EchoContext {
   )
 }
 
-/// The lexer reads every text, so each comment has its place, and a `//`
-/// in a string is not one.
-fn get_comment_start(token: #(Token, Position)) -> Result(Int, Nil) {
-  case token {
-    #(CommentNormal(_), Position(start))
-    | #(CommentDoc(_), Position(start))
-    | #(CommentModule(_), Position(start)) -> Ok(start)
-    _ -> Error(Nil)
-  }
-}
-
 /// The parts of an `echo`, for the walk of the expressions of a module.
 pub fn get_echo_parts(expression: Expression) -> Result(EchoParts, Nil) {
   case expression {
@@ -97,6 +86,17 @@ pub fn get_echo_fix(
     safety: Unsafe(because: "the compiled code changes"),
     edits: map(removed, create_edit(_, path)),
   ))
+}
+
+/// The lexer reads every text, so each comment has its place, and a `//`
+/// in a string is not one.
+fn get_comment_start(token: #(Token, Position)) -> Result(Int, Nil) {
+  case token {
+    #(CommentNormal(_), Position(start))
+    | #(CommentDoc(_), Position(start))
+    | #(CommentModule(_), Position(start)) -> Ok(start)
+    _ -> Error(Nil)
+  }
 }
 
 /// A comment that starts in the bytes that go would go with them, so the

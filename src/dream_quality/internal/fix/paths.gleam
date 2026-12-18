@@ -18,7 +18,7 @@ import dream_quality/internal/system/failure.{
 }
 import gleam/dict.{type Dict}
 import gleam/list.{any, append, fold, reverse}
-import gleam/option
+import gleam/option.{unwrap}
 import gleam/result.{is_ok, map, try}
 import gleam/string.{
   drop_end, drop_start, ends_with, join, last, replace, split, split_once,
@@ -101,7 +101,7 @@ fn load_packages(
     PackageConfig -> Ok([])
     Manifest ->
       get_toml_array(document, key: ["packages"], path:)
-      |> map(option.unwrap(_, []))
+      |> map(unwrap(_, []))
   }
 }
 
