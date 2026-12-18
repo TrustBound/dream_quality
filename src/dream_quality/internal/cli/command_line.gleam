@@ -29,10 +29,10 @@ import dream_quality/internal/baseline/baseline_update.{
   WriteWhenRecorded, apply_baseline,
 }
 import dream_quality/internal/baseline/branch.{
-  type BranchStart, type GitFlags, type Repository, GitFlags, GitNotStarted,
-  NoRepository, OnBaseBranch, StartedAt, copy_commit, delete_copy,
-  find_branch_start, find_repository, is_rules_change, load_repository,
-  no_git_flags,
+  type BranchStart, type GitFlags, type Repository, ChangedRules, GitFlags,
+  GitNotStarted, NoRepository, OnBaseBranch, SameRules, StartRulesUnreadable,
+  StartedAt, compare_rules, copy_commit, delete_copy, find_branch_start,
+  find_repository, load_repository, no_git_flags,
 }
 import dream_quality/internal/baseline/moves.{
   type OldFiles, CopiedCommit, LastCommit, NoOldFiles,
@@ -198,6 +198,8 @@ type BaselineSetup {
     /// The numbers of each rule where the branch began, or why the run
     /// has none.
     start: StartNumbers,
+    /// What the run says about the start of the branch, one line each.
+    notes: List(String),
   )
 }
 
@@ -1652,7 +1654,7 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   |> set_stale_lines(baseline.stale)
   |> set_strict(baseline.strict)
   |> set_start_numbers(get_compared_start(setup.start, strict: baseline.strict))
-  |> set_notes(append(messages.notes, repository.notes))
+  |> set_notes(flatten([messages.notes, repository.notes, setup.notes]))
 }
 
 /// The problems of the rules that read the files of Git. A run outside Git
@@ -1893,6 +1895,7 @@ fn choose_baseline_setup(
         copy: None,
         note: None,
         start: no_compare,
+        notes: [],
       )
   }
 }
@@ -2066,6 +2069,7 @@ fn get_check_setup(run: PackageRun, judging judging: Judging) -> BaselineSetup {
         None,
         None,
         NoStartNumbers(on_base_branch),
+        [],
       )
     Ok(StartedAt(commit:, repository:)) ->
       copy_start(commit, repository:, who: "check")
@@ -2119,6 +2123,7 @@ fn get_branch_write_setup(
         None,
         None,
         NoStartNumbers(on_base_branch),
+        [],
       )
     Ok(StartedAt(commit:, repository:)) ->
       copy_start(commit, repository:, who: "The run")
@@ -2134,6 +2139,7 @@ fn create_noted_setup(message: String, copy: Option(String)) -> BaselineSetup {
     copy,
     None,
     NoStartNumbers(message),
+    [],
   )
 }
 
@@ -2163,6 +2169,7 @@ fn create_check_branch_setup(
         Some(copy.folder),
         None,
         NoStartNumbers(message),
+        [],
       )
     Ok(root) -> choose_check_mode(run, root:, folder: copy.folder, judging:)
   }
@@ -2174,18 +2181,21 @@ fn choose_check_mode(
   folder folder: String,
   judging judging: Judging,
 ) -> BaselineSetup {
-  case is_rules_change(run.root, start: root) {
+  case compare_rules(run.root, start: root) {
     Error(failure) ->
       create_check_mode(Error(format_failure(failure)), root:, folder:)
-    Ok(True) ->
+    Ok(ChangedRules) ->
       BaselineSetup(
         CheckStrict,
         [],
         Some(folder),
         None,
         NoStartNumbers(rules_change),
+        [],
       )
-    Ok(False) ->
+    Ok(StartRulesUnreadable(cause:)) ->
+      create_unreadable_start_setup(CheckStrict, cause:, folder:)
+    Ok(SameRules) ->
       run_old_side(run, root:, judging:)
       |> create_check_mode(root:, folder:)
   }
@@ -2204,6 +2214,7 @@ fn create_check_mode(
         Some(folder),
         note,
         start,
+        [],
       )
     Error(message) ->
       BaselineSetup(
@@ -2212,6 +2223,7 @@ fn create_check_mode(
         Some(folder),
         None,
         NoStartNumbers(message),
+        [],
       )
   }
 }
@@ -2233,17 +2245,20 @@ fn choose_write_mode(
   folder folder: String,
   judging judging: Judging,
 ) -> BaselineSetup {
-  case is_rules_change(run.root, start: root) {
+  case compare_rules(run.root, start: root) {
     Error(failure) -> create_unread_package_setup(failure, folder:)
-    Ok(True) ->
+    Ok(ChangedRules) ->
       BaselineSetup(
         WriteStrict,
         [],
         Some(folder),
         None,
         NoStartNumbers(rules_change),
+        [],
       )
-    Ok(False) ->
+    Ok(StartRulesUnreadable(cause:)) ->
+      create_unreadable_start_setup(WriteStrict, cause:, folder:)
+    Ok(SameRules) ->
       run_old_side(run, root:, judging:)
       |> create_write_mode(root:, folder:)
   }
@@ -2262,6 +2277,7 @@ fn create_write_mode(
         Some(folder),
         note,
         start,
+        [],
       )
     Error(message) -> create_noted_setup(message, Some(folder))
   }
@@ -2331,6 +2347,19 @@ const on_base_branch = "the run is on the base branch"
 
 const rules_change = "the branch changes the rules"
 
+/// A start whose rules do not parse counts as a change of the rules, and
+/// the run says so with the words of the parser.
+fn create_unreadable_start_setup(
+  mode: BaselineMode,
+  cause cause: Failure,
+  folder folder: String,
+) -> BaselineSetup {
+  BaselineSetup(mode, [], Some(folder), None, NoStartNumbers(rules_change), [
+    "The rules at the commit where the branch began do not parse, so the run counts the rules of the branch as changed: "
+    <> format_failure(cause),
+  ])
+}
+
 const nothing_to_judge =
   "the run has no problem to judge, so it did not run the commit where the branch began"
 
@@ -2341,6 +2370,7 @@ fn create_check_stop(message: String) -> BaselineSetup {
     None,
     None,
     NoStartNumbers(message),
+    [],
   )
 }
 
@@ -2358,6 +2388,7 @@ fn create_unread_package_setup(
     Some(folder),
     None,
     NoStartNumbers(message),
+    [],
   )
 }
 

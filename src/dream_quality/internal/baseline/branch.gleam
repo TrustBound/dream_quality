@@ -4,8 +4,8 @@
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/internal/syntax/tree.{get_import_module}
 import dream_quality/internal/system/failure.{
-  type Failure, ReadFailed, RunFailed, format_failure, load_file_presence,
-  load_text, parse_gleam, run_command,
+  type Failure, GleamUnparseable, ReadFailed, RunFailed, format_failure,
+  load_file_presence, load_text, parse_gleam, run_command,
 }
 import glance.{type Module}
 import gleam/int
@@ -185,21 +185,49 @@ pub fn delete_copy(folder: String) -> Nil {
   Nil
 }
 
-/// Whether the branch changed the rules: the `gleam.toml` or the
-/// `manifest.toml` of the package, a module in `dev/`, or a module that a
-/// module in `dev/` imports, directly or through other modules. It
-/// compares the files of the package in `root` with the files of the
-/// package at the commit where the branch began, in `start`.
-pub fn is_rules_change(
+/// What the comparison of the rules of a branch with its start found.
+pub type RulesComparison {
+  /// The branch has the rules of its start.
+  SameRules
+  /// The branch changed the rules.
+  ChangedRules
+  /// A module of the rules at the start of the branch does not parse. A
+  /// start with no readable rules has no rules that the branch could be
+  /// equal to, so the branch changed the rules.
+  StartRulesUnreadable(cause: Failure)
+}
+
+/// Compares the rules of the branch with the rules where it began: the
+/// `gleam.toml` or the `manifest.toml` of the package, a module in `dev/`,
+/// or a module that a module in `dev/` imports, directly or through other
+/// modules. It compares the files of the package in `root` with the files
+/// of the package at the commit where the branch began, in `start`.
+///
+/// A module of the branch that does not parse is an error: it is the code
+/// under check. A module of the start that does not parse is a named case,
+/// so the run never stops the repair of a start that does not compile.
+pub fn compare_rules(
   root: String,
   start start: String,
-) -> Result(Bool, Failure) {
+) -> Result(RulesComparison, Failure) {
   use own <- try(load_rule_modules(root))
-  use started <- try(load_rule_modules(start))
-  [["gleam.toml", "manifest.toml"], to_list(own), to_list(started)]
-  |> flatten
-  |> unique
-  |> find_changed_file(root:, start:)
+  case load_rule_modules(start) {
+    Ok(started) ->
+      [["gleam.toml", "manifest.toml"], to_list(own), to_list(started)]
+      |> flatten
+      |> unique
+      |> find_changed_file(root:, start:)
+      |> map_result(create_comparison)
+    Error(GleamUnparseable(..) as cause) -> Ok(StartRulesUnreadable(cause:))
+    Error(failure) -> Error(failure)
+  }
+}
+
+fn create_comparison(changed: Bool) -> RulesComparison {
+  case changed {
+    True -> ChangedRules
+    False -> SameRules
+  }
 }
 
 /// Copies the package at `commit` into the new folder `folder`.

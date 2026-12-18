@@ -1397,43 +1397,81 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the cause of both runs on the start")
         },
       ),
-      it(
-        "names the token where a module of dev at the start stops parsing",
-        fn() {
-          // Arrange
-          let root =
-            create_package_with("ck-dev-token", [
-              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
-              #("README.md", "# Shop\n"),
-              #("dev/rules.gleam", "pub fn 1() {}\n"),
-            ])
-          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
-          start_repository(root)
-          start_branch(root, "feature")
-          save_nested(
-            root <> "/dev/rules.gleam",
-            "//// The rules.\n\npub const rules = 1\n",
-          )
+      it("goes on and says why when the rules at the start do not parse", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-token", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("dev/rules.gleam", "pub fn 1() {}\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/dev/rules.gleam",
+          "//// The rules.\n\npub const rules = 1\n",
+        )
 
-          // Act
-          let outcome =
-            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
 
-          // Assert
-          #(
-            outcome.exit_code,
-            contains(
-              outcome.output,
-              "/dev/rules.gleam: unexpected token \"pub\" at byte 0\n",
-            ),
-          )
-          |> should
-          |> be_equal(#(2, True))
-          |> or_fail_with("Expected the words of the parser")
-        },
-      ),
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "\nThe rules at the commit where the branch began do not parse, so the run counts the rules of the branch as changed: could not parse ",
+          ),
+          contains(
+            outcome.output,
+            "/dev/rules.gleam: unexpected token \"pub\" at byte 0\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(1, True, True))
+        |> or_fail_with(
+          "Expected the run to go on and name the words of the parser",
+        )
+      }),
+      it("goes on when the rules at the start end too soon", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-short", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("dev/rules.gleam", "pub fn main("),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/dev/rules.gleam",
+          "//// The rules.\n\npub const rules = 1\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "\nThe rules at the commit where the branch began do not parse, so the run counts the rules of the branch as changed: could not parse ",
+          ),
+          contains(outcome.output, "/dev/rules.gleam: unexpected end of file\n"),
+        )
+        |> should
+        |> be_equal(#(1, True, True))
+        |> or_fail_with(
+          "Expected the run to go on and name the words of the parser",
+        )
+      }),
       it(
-        "names the end of a module of dev at the start that stops too soon",
+        "stops when the rules of the branch and of its start do not parse",
         fn() {
           // Arrange
           let root =
@@ -1445,10 +1483,7 @@ pub fn tests() -> TestSuite {
           let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
           start_repository(root)
           start_branch(root, "feature")
-          save_nested(
-            root <> "/dev/rules.gleam",
-            "//// The rules.\n\npub const rules = 1\n",
-          )
+          save_nested(root <> "/dev/rules.gleam", "pub fn main(")
 
           // Act
           let outcome =
@@ -1459,14 +1494,45 @@ pub fn tests() -> TestSuite {
             outcome.exit_code,
             contains(
               outcome.output,
-              "/dev/rules.gleam: unexpected end of file\n",
+              root
+                <> "/dev/rules.gleam:1:13: could not parse: unexpected end of file\n",
             ),
           )
           |> should
           |> be_equal(#(2, True))
-          |> or_fail_with("Expected the words of the parser")
+          |> or_fail_with("Expected the words of the parser for the branch")
         },
       ),
+      it("stops when the rules of the branch do not parse", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-branch", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("dev/rules.gleam", "//// The rules.\n\npub const rules = 1\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(root <> "/dev/rules.gleam", "pub fn 1() {}\n")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            root
+              <> "/dev/rules.gleam:1:1: could not parse: unexpected token \"pub\"\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the words of the parser for the branch")
+      }),
       it("names the cause when dev is a file and not a folder", fn() {
         // Arrange
         let root =

@@ -29,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A full run in a branch that cannot read a file of the package to tell
   whether the branch changed the rules stops with the cause and exit
   code 2, as `check` does.
+- A run in a branch whose start has a module of the rules that does not
+  parse goes on: it counts the rules of the branch as changed and prints
+  one line with the words of the parser. A module of the rules of the
+  branch that does not parse still stops the run with exit code 2.
+- `fix` looks at each step of the path of a fix once. An edit under a
+  folder that it cannot read stops the run with the cause.
 - `hook remove` ends with the exit code 2 when it could not read or
   delete a file.
 
