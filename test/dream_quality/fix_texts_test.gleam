@@ -6,7 +6,9 @@ import dream_quality.{Safe, Unsafe}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/commands.{RootedStandards, TextFile, TextOneToTwo, run_in_vm}
+import fixtures/commands.{
+  GuideContentsRule, RootedStandards, TextFile, TextOneToTwo, run_in_vm,
+}
 import fixtures/fix_packages.{create_fix_package}
 import simplifile.{read}
 
@@ -38,6 +40,32 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(Ok("# Guide\n\nStep 2.\n\n```gleam\nlet x = 0\n```\n"))
       |> or_fail_with("Expected the 1 of the text to become 2")
+    }),
+    it("writes the list of contents of a guide after its proofs", fn() {
+      // Arrange
+      let guide = "# Guide\n\n```gleam\nlet x = 1\n```\n\n## Install\n"
+      let root =
+        create_fix_package(name: "text-contents", files: [
+          #("src/shop.gleam", shop_source),
+          #("docs/guide.md", guide),
+        ])
+      let standards =
+        RootedStandards(rules: [GuideContentsRule(["docs/*.md"])], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      #(outcome.exit_code, read(root <> "/docs/guide.md"))
+      |> should
+      |> be_equal(#(
+        0,
+        Ok(
+          "# Guide\n\n```gleam\nlet x = 1\n```\n\n## Contents\n\n- [Install](#install)\n\n## Install\n",
+        ),
+      ))
+      |> or_fail_with("Expected the list, and the fence as it was")
     }),
     it("refuses a safe fix of the code in a Markdown fence", fn() {
       // Arrange

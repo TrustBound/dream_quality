@@ -327,7 +327,7 @@ The changed files act as paths of the run: they choose which files report proble
 
 ### Fix problems
 
-Some rules give a fix with each problem: `Modules.Order` and `Imports.NoNeedlessQualification` of the optional rules, and each rule of your team that calls `add_fix`. The word `fix` makes these fixes.
+Some rules give a fix with each problem: the optional rules with `Safe` or `Unsafe` in the column Fix of [all rules](../rules.md), and each rule of your team that calls `add_fix`. The word `fix` makes these fixes.
 
 ### Make the fixes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/fix.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 

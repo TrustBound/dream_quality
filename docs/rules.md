@@ -4,81 +4,83 @@ This page lists every rule that comes with Dream Quality. Four of them check the
 
 A rule on this page is not advice. Teams can disagree about each of them, so each rule says when a team wants it and when a team does not. To try a rule on your code before you decide, read [Choose the rules of your team](guides/choosing-rules.md).
 
-| Rule | What it reports | Settings |
-| --- | --- | --- |
-| [`Lint.NoNestedCase`](#lintnonestedcase) | A `case` more than `max_depth` levels deep | `max_depth`, 1 or more |
-| [`Lint.NoErrorDiscard`](#lintnoerrordiscard) | A `case` directly on a call that drops the reason of an `Error` | None |
-| [`Functions.FewParameters`](#functionsfewparameters) | A function with more than `max_unlabelled` parameters without a label | `max_unlabelled`, 0 or more |
-| [`Naming.NoModulePrefix`](#namingnomoduleprefix) | A public function whose name starts with the name of its module | None |
-| [`Imports.DependencyLevels`](#importsdependencylevels) | A dependency in `gleam.toml` at the same level or higher | `levels`, the packages of each level |
-| [`Imports.ForbiddenDevelopmentDependencies`](#importsforbiddendevelopmentdependencies) | A development dependency in `gleam.toml` that a package must not have | `forbidden`, the packages and their lists |
-| [`Imports.NoPathDependency`](#importsnopathdependency) | A dependency in `gleam.toml` with a `path` | None |
-| [`Imports.NoGitDependency`](#importsnogitdependency) | A dependency in `gleam.toml` with a `git` address | None |
-| [`Imports.AllowedDependencies`](#importsalloweddependencies) | A dependency in `gleam.toml` that is not on the list `allowed` | `allowed`, the package names |
-| [`Lint.NoPanic`](#lintnopanic) | A `panic` | None |
-| [`Lint.NoTodo`](#lintnotodo) | A `todo` | None |
-| [`Lint.NoEcho`](#lintnoecho) | An `echo` | None |
-| [`Lint.NoLetAssert`](#lintnoletassert) | A `let assert` | None |
-| [`Lint.NoAssert`](#lintnoassert) | An `assert` | None |
-| [`Lint.NoAnonymousLogic`](#lintnoanonymouslogic) | An anonymous function whose body is not one call | None |
-| [`Lint.NoKeptCapture`](#lintnokeptcapture) | A capture that a function returns or a `let` keeps | None |
-| [`Lint.NoHiddenUnusedParameter`](#lintnohiddenunusedparameter) | A `_` parameter of a private function that the module only calls | None |
-| [`Functions.FewPaths`](#functionsfewpaths) | A function with more than `max_paths` paths that does more than route | `max_paths`, 1 or more |
-| [`Functions.MaxLines`](#functionsmaxlines) | A function with more than `max_lines` lines | `max_lines`, 1 or more |
-| [`Files.MaxLines`](#filesmaxlines) | A file with more than `max_lines` lines | `max_lines`, 1 or more |
-| [`Lint.BannedCalls`](#lintbannedcalls) | A call of a function on the list `calls` | `calls`, the functions and the modules |
-| [`Lint.NoCopiedFunction`](#lintnocopiedfunction) | A function with the same types and body as an earlier function | None |
-| [`Types.MaxBoolFields`](#typesmaxboolfields) | A constructor with more than `max_fields` fields of the type `Bool` | `max_fields`, 0 or more |
-| [`Types.NoPairedOptions`](#typesnopairedoptions) | Two `Option` fields that each place sets together | None |
-| [`Functions.NoFixedOption`](#functionsnofixedoption) | An `Option` parameter of a private function that each call gives `None`, or each call gives `Some` | None |
-| [`Functions.NoFixedText`](#functionsnofixedtext) | A parameter of a private function that each call gives as a fixed text, and that only picks a branch of a `case` | None |
-| [`Functions.ClientPlace`](#functionsclientplace) | A parameter of a listed type that is neither first nor the last without a label | `types`, the type names |
-| [`Naming.NoPropertyWithoutGet`](#namingnopropertywithoutget) | A public function named `{type}_{field}` that only reads that field | None |
-| [`Naming.BannedWords`](#namingbannedwords) | A name with a word on the list `words` | `words`, the words in lower case |
-| [`Naming.BannedFirstWords`](#namingbannedfirstwords) | A function name that starts with a word on the list `words` | `words`, the words in lower case |
-| [`Naming.NoGetFromStorage`](#namingnogetfromstorage) | A `get_` function that calls a function on the list `storage` | `storage`, the functions and the modules |
-| [`Naming.MaxWords`](#namingmaxwords) | A name with more than `max_words` words | `max_words`, 1 or more |
-| [`Docs.ModuleDoc`](#docsmoduledoc) | A module in `src` with no `////` comment | None |
-| [`Docs.FunctionDoc`](#docsfunctiondoc) | A public function in `src` with no doc comment | None |
-| [`Docs.TypeDoc`](#docstypedoc) | A public type or type alias in `src` with no doc comment | None |
-| [`Docs.ConstructorDoc`](#docsconstructordoc) | A constructor of a public type in `src` with no doc comment | None |
-| [`Docs.ConstantDoc`](#docsconstantdoc) | A public constant in `src` with no doc comment | None |
-| [`Docs.FunctionExample`](#docsfunctionexample) | A public function in `src` whose doc comment has no Gleam block | None |
-| [`Docs.FenceLanguage`](#docsfencelanguage) | A code fence in a Markdown file that names no language | None |
-| [`Docs.ReadmeMissingSection`](#docsreadmemissingsection) | A section of the list `sections` with no `##` heading in `README.md` | `sections`, the names in order |
-| [`Docs.ReadmeExtraSection`](#docsreadmeextrasection) | A `##` heading of `README.md` that is not on the list `sections` | `sections`, the names in order |
-| [`Docs.ReadmeSectionOrder`](#docsreadmesectionorder) | A `##` heading of `README.md` before one that the list puts first | `sections`, the names in order |
-| [`Docs.ReleaseNoteMissingSection`](#docsreleasenotemissingsection) | A section of the list with no `##` heading in a release note in `releases/` | `sections`, the names |
-| [`Docs.LinkText`](#docslinktext) | A link in a Markdown file whose whole text is on the list `texts` | `texts`, such as `click here` |
-| [`Docs.LinkTarget`](#docslinktarget) | A relative link or image in a Markdown file to a file that the package does not have | None |
-| [`Docs.GuideExample`](#docsguideexample) | A guide with no `gleam` code fence | The paths of the guides |
-| [`Docs.GuideContents`](#docsguidecontents) | A guide with no link to one of its own headings | The paths of the guides |
-| [`Files.Necessary`](#filesnecessary) | A path of the list `paths` that the package does not have | `paths`, files, folders and patterns |
-| [`Modules.Order`](#modulesorder) | A part of a file that comes after a part that the list `order` puts later | `order`, the parts of a file |
-| [`Modules.NoModuleAndFolder`](#modulesnomoduleandfolder) | A name that is a public module and also a folder of public modules | None |
-| [`Modules.InternalFolders`](#modulesinternalfolders) | A module directly in `<package>/internal/` | None |
-| [`Imports.NoNeedlessQualification`](#importsnoneedlessqualification) | A name written with its module, as `list.map`, when no other name clashes | None |
-| [`Imports.Forbidden`](#importsforbidden) | An import of a module that matches a pattern of `modules` | `modules`, patterns of module names |
-| [`Tests.NoLostAssertion`](#testsnolostassertion) | An assertion whose result a test throws away | `assertions`, the functions that end an assertion |
-| [`Tests.NoComparedBool`](#testsnocomparedbool) | A matcher of `Bool` that gets a comparison, as `a == b` | `matchers` and `steps`, functions |
-| [`Tests.OneMatcherPerFile`](#testsonematcherperfile) | A second matcher in a file | `type_name`, the result type of a matcher |
-| [`Tests.TestFileForModule`](#teststestfileformodule) | A public module with a public function and no test file of the same name | None |
+| Rule | What it reports | Settings | Fix |
+| --- | --- | --- | --- |
+| [`Lint.NoNestedCase`](#lintnonestedcase) | A `case` more than `max_depth` levels deep | `max_depth`, 1 or more | None |
+| [`Lint.NoErrorDiscard`](#lintnoerrordiscard) | A `case` directly on a call that drops the reason of an `Error` | None | None |
+| [`Functions.FewParameters`](#functionsfewparameters) | A function with more than `max_unlabelled` parameters without a label | `max_unlabelled`, 0 or more | None |
+| [`Naming.NoModulePrefix`](#namingnomoduleprefix) | A public function whose name starts with the name of its module | None | None |
+| [`Imports.DependencyLevels`](#importsdependencylevels) | A dependency in `gleam.toml` at the same level or higher | `levels`, the packages of each level | None |
+| [`Imports.ForbiddenDevelopmentDependencies`](#importsforbiddendevelopmentdependencies) | A development dependency in `gleam.toml` that a package must not have | `forbidden`, the packages and their lists | None |
+| [`Imports.NoPathDependency`](#importsnopathdependency) | A dependency in `gleam.toml` with a `path` | None | None |
+| [`Imports.NoGitDependency`](#importsnogitdependency) | A dependency in `gleam.toml` with a `git` address | None | None |
+| [`Imports.AllowedDependencies`](#importsalloweddependencies) | A dependency in `gleam.toml` that is not on the list `allowed` | `allowed`, the package names | None |
+| [`Lint.NoPanic`](#lintnopanic) | A `panic` | None | None |
+| [`Lint.NoTodo`](#lintnotodo) | A `todo` | None | None |
+| [`Lint.NoEcho`](#lintnoecho) | An `echo` | None | None |
+| [`Lint.NoLetAssert`](#lintnoletassert) | A `let assert` | None | None |
+| [`Lint.NoAssert`](#lintnoassert) | An `assert` | None | None |
+| [`Lint.NoAnonymousLogic`](#lintnoanonymouslogic) | An anonymous function whose body is not one call | None | None |
+| [`Lint.NoKeptCapture`](#lintnokeptcapture) | A capture that a function returns or a `let` keeps | None | None |
+| [`Lint.NoHiddenUnusedParameter`](#lintnohiddenunusedparameter) | A `_` parameter of a private function that the module only calls | None | None |
+| [`Functions.FewPaths`](#functionsfewpaths) | A function with more than `max_paths` paths that does more than route | `max_paths`, 1 or more | None |
+| [`Functions.MaxLines`](#functionsmaxlines) | A function with more than `max_lines` lines | `max_lines`, 1 or more | None |
+| [`Files.MaxLines`](#filesmaxlines) | A file with more than `max_lines` lines | `max_lines`, 1 or more | None |
+| [`Lint.BannedCalls`](#lintbannedcalls) | A call of a function on the list `calls` | `calls`, the functions and the modules | None |
+| [`Lint.NoCopiedFunction`](#lintnocopiedfunction) | A function with the same types and body as an earlier function | None | None |
+| [`Types.MaxBoolFields`](#typesmaxboolfields) | A constructor with more than `max_fields` fields of the type `Bool` | `max_fields`, 0 or more | None |
+| [`Types.NoPairedOptions`](#typesnopairedoptions) | Two `Option` fields that each place sets together | None | None |
+| [`Functions.NoFixedOption`](#functionsnofixedoption) | An `Option` parameter of a private function that each call gives `None`, or each call gives `Some` | None | None |
+| [`Functions.NoFixedText`](#functionsnofixedtext) | A parameter of a private function that each call gives as a fixed text, and that only picks a branch of a `case` | None | None |
+| [`Functions.ClientPlace`](#functionsclientplace) | A parameter of a listed type that is neither first nor the last without a label | `types`, the type names | None |
+| [`Naming.NoPropertyWithoutGet`](#namingnopropertywithoutget) | A public function named `{type}_{field}` that only reads that field | None | None |
+| [`Naming.BannedWords`](#namingbannedwords) | A name with a word on the list `words` | `words`, the words in lower case | None |
+| [`Naming.BannedFirstWords`](#namingbannedfirstwords) | A function name that starts with a word on the list `words` | `words`, the words in lower case | None |
+| [`Naming.NoGetFromStorage`](#namingnogetfromstorage) | A `get_` function that calls a function on the list `storage` | `storage`, the functions and the modules | None |
+| [`Naming.MaxWords`](#namingmaxwords) | A name with more than `max_words` words | `max_words`, 1 or more | None |
+| [`Docs.ModuleDoc`](#docsmoduledoc) | A module in `src` with no `////` comment | None | None |
+| [`Docs.FunctionDoc`](#docsfunctiondoc) | A public function in `src` with no doc comment | None | None |
+| [`Docs.TypeDoc`](#docstypedoc) | A public type or type alias in `src` with no doc comment | None | None |
+| [`Docs.ConstructorDoc`](#docsconstructordoc) | A constructor of a public type in `src` with no doc comment | None | None |
+| [`Docs.ConstantDoc`](#docsconstantdoc) | A public constant in `src` with no doc comment | None | None |
+| [`Docs.FunctionExample`](#docsfunctionexample) | A public function in `src` whose doc comment has no Gleam block | None | None |
+| [`Docs.FenceLanguage`](#docsfencelanguage) | A code fence in a Markdown file that names no language | None | None |
+| [`Docs.ReadmeMissingSection`](#docsreadmemissingsection) | A section of the list `sections` with no `##` heading in `README.md` | `sections`, the names in order | None |
+| [`Docs.ReadmeExtraSection`](#docsreadmeextrasection) | A `##` heading of `README.md` that is not on the list `sections` | `sections`, the names in order | None |
+| [`Docs.ReadmeSectionOrder`](#docsreadmesectionorder) | A `##` heading of `README.md` before one that the list puts first | `sections`, the names in order | None |
+| [`Docs.ReleaseNoteMissingSection`](#docsreleasenotemissingsection) | A section of the list with no `##` heading in a release note in `releases/` | `sections`, the names | None |
+| [`Docs.LinkText`](#docslinktext) | A link in a Markdown file whose whole text is on the list `texts` | `texts`, such as `click here` | None |
+| [`Docs.LinkTarget`](#docslinktarget) | A relative link or image in a Markdown file to a file that the package does not have | None | None |
+| [`Docs.GuideExample`](#docsguideexample) | A guide with no `gleam` code fence | The paths of the guides | None |
+| [`Docs.GuideContents`](#docsguidecontents) | A guide with no link to one of its own headings | The paths of the guides | Safe |
+| [`Files.Necessary`](#filesnecessary) | A path of the list `paths` that the package does not have | `paths`, files, folders and patterns | None |
+| [`Modules.Order`](#modulesorder) | A part of a file that comes after a part that the list `order` puts later | `order`, the parts of a file | Safe |
+| [`Modules.NoModuleAndFolder`](#modulesnomoduleandfolder) | A name that is a public module and also a folder of public modules | None | None |
+| [`Modules.InternalFolders`](#modulesinternalfolders) | A module directly in `<package>/internal/` | None | None |
+| [`Imports.NoNeedlessQualification`](#importsnoneedlessqualification) | A name written with its module, as `list.map`, when no other name clashes | None | Safe |
+| [`Imports.Forbidden`](#importsforbidden) | An import of a module that matches a pattern of `modules` | `modules`, patterns of module names | None |
+| [`Tests.NoLostAssertion`](#testsnolostassertion) | An assertion whose result a test throws away | `assertions`, the functions that end an assertion | None |
+| [`Tests.NoComparedBool`](#testsnocomparedbool) | A matcher of `Bool` that gets a comparison, as `a == b` | `matchers` and `steps`, functions | None |
+| [`Tests.OneMatcherPerFile`](#testsonematcherperfile) | A second matcher in a file | `type_name`, the result type of a matcher | None |
+| [`Tests.TestFileForModule`](#teststestfileformodule) | A public module with a public function and no test file of the same name | None | None |
 
 These four rules are on from the start. Each one reports a `nolint` comment that a reviewer cannot trust:
 
-| Rule | What it reports | Settings |
-| --- | --- | --- |
-| [`Exceptions.NoReason`](#exceptionsnoreason) | An exception with no reason after `--` | None |
-| [`Exceptions.UnknownRule`](#exceptionsunknownrule) | An exception for a rule that is not in the run | None |
-| [`Exceptions.Repeated`](#exceptionsrepeated) | A second exception for the same rule that covers a line of the first | None |
-| [`Exceptions.Unused`](#exceptionsunused) | An exception whose rule ran and found nothing on its lines | None |
+| Rule | What it reports | Settings | Fix |
+| --- | --- | --- | --- |
+| [`Exceptions.NoReason`](#exceptionsnoreason) | An exception with no reason after `--` | None | None |
+| [`Exceptions.UnknownRule`](#exceptionsunknownrule) | An exception for a rule that is not in the run | None | None |
+| [`Exceptions.Repeated`](#exceptionsrepeated) | A second exception for the same rule that covers a line of the first | None | None |
+| [`Exceptions.Unused`](#exceptionsunused) | An exception whose rule ran and found nothing on its lines | None | None |
 
 These two rules come with the checklist. The standards have them when a rule is checked by a reader, and the checklist is in the pull request:
 
-| Rule | What it reports | Settings |
-| --- | --- | --- |
-| [`Checklist.MissingBox`](#checklistmissingbox) | An item of the checklist with no box in the text of the pull request | `items`, the titles of the items |
-| [`Checklist.OpenBox`](#checklistopenbox) | A box of an item with no tick in the text of the pull request | `items`, the titles of the items |
+| Rule | What it reports | Settings | Fix |
+| --- | --- | --- | --- |
+| [`Checklist.MissingBox`](#checklistmissingbox) | An item of the checklist with no box in the text of the pull request | `items`, the titles of the items | None |
+| [`Checklist.OpenBox`](#checklistopenbox) | A box of an item with no tick in the text of the pull request | `items`, the titles of the items | None |
+
+The column Fix says what `fix` does with a problem of the rule: `Safe`, it makes the fix after it proves that the package is the same; `Unsafe`, it makes the fix only with `fix --unsafe`; `None`, a person fixes it. See [Fix problems](guides/configuration.md#fix-problems).
 
 Each rule reports only what it can know for certain. When correct code could get a report, the rule claims less, and its section says what it skips.
 
@@ -590,6 +592,7 @@ src/no_echo.gleam:5:3: [Lint.NoEcho] echo prints the file and the line into the 
 ```
 
 The rule reports `echo` alone and as a step of a pipe. Gleam gives a warning for it too, so the example is in a text file.
+
 
 ## Lint.NoLetAssert
 
@@ -1719,6 +1722,8 @@ Give the paths of the guides, such as `docs/guides/*.md`. The rule reports a gui
 - **Add it:** `guide_contents(paths)`, from `dream_quality/rules/docs`
 
 Give the paths of the guides. The rule reports a guide with no link that starts with `#`. A reference link, a link over two lines and an HTML link such as `<a href="#install">` count. It does not check that the link names a heading that exists, because the rules that make the name of a heading differ between hosts. A link to a heading of another file does not count. The example of `Docs.FenceLanguage` shows the report.
+
+The rule has a safe fix. `fix` writes `## Contents` before the first `##` section, with a link to each `##` section. The links use the anchors that GitHub makes, so on a host that makes other anchors, such as HexDocs for `What's New`, a link can miss its heading. When the guide has a `## Contents` heading with no link under it, the list takes the place of the text under it. There is no fix when the guide has no `##` section, or when the text under its `## Contents` heading holds code, HTML, a comment or a link definition.
 
 ## Files.Necessary
 

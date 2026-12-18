@@ -13,6 +13,7 @@ import dream_quality/reporter.{type Reporter, create_reporter}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }
+import dream_quality/rules/docs.{guide_contents}
 import dream_quality/rules/imports.{allowed_dependencies}
 import dream_quality/rules/modules.{
   type FilePart, no_needless_qualification, order_in_file,
@@ -218,6 +219,8 @@ pub type TestRule {
   LineOneTextRule(paths: List(String))
   /// `Test.Line` on line 1, which does not report in these files.
   ExcludedLineRule(exclude: List(String))
+  /// `Docs.GuideContents` on these guides.
+  GuideContentsRule(paths: List(String))
   NoNew
   NoNote
   OldToNew
@@ -451,6 +454,7 @@ fn create_test_rule(rule: TestRule) -> Rule {
     NoErrorDiscard -> no_error_discard()
     LineRule(line:) -> line_rule(line)
     ExcludedLineRule(exclude:) -> line_rule(1) |> set_exclude(exclude)
+    GuideContentsRule(paths:) -> guide_contents(paths)
     WarnLineRule(line:) -> line_rule(line) |> set_severity(Warn)
     LineFiveRule -> line_five_rule()
     MessageRule(message:, why:) -> message_rule(message) |> set_why(why)

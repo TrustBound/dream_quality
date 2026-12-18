@@ -16,12 +16,12 @@ gleam_json = ">= 3.0.0 and < 4.0.0"
 glance = ">= 7.0.1 and < 8.0.0"
 glexer = ">= 2.0.0 and < 3.0.0"
 dream_errors = ">= 1.0.0 and < 2.0.0"
+dream_snippets = ">= 1.0.0 and < 2.0.0"
 simplifile = ">= 2.7.0 and < 3.0.0"
 tom = ">= 2.1.0 and < 3.0.0"
 
 [dev-dependencies]
 dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "b528c64e5d31a8e42974ed6f297059e8258b51cd" }
-dream_snippets = ">= 1.0.0 and < 2.0.0"
 gleam_regexp = ">= 1.1.0 and < 2.0.0"
 
 [documentation]

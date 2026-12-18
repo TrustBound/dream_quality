@@ -168,6 +168,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The word `changed` checks only the files that differ from the commit
   where the branch began, inside the paths of the standards.
 - The guide "Editors", for the quickfix list of Neovim.
+- A safe fix of `Docs.GuideContents`: a list of contents with a link to
+  each `##` section, with the anchors that GitHub makes. `dream_snippets`
+  is now a dependency, for those anchors. The list of all rules has the
+  column Fix.
 - `get_fixes` and `get_fixed_source` in the test kit, and the sample errors
   `NoSuchFile` and `EditsOverlap`.
 - A link, a why and examples on a rule: `set_link`, `set_why` and

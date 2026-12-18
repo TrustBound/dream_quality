@@ -8,12 +8,13 @@
 
 import dream_quality.{
   type File, type Files, type Finding, type Rule, type Settings, type TextFile,
-  type Texts, type TextsSetting, OnModules, OnTexts, Source, create_file_finding,
-  create_finding, create_line_finding, create_rule, create_text_finding,
-  create_texts_setting, get_files, get_kind, get_module_name, get_paths,
-  get_source, get_syntax, get_text, get_text_files, get_text_path, get_texts,
-  set_texts,
+  type Texts, type TextsSetting, OnModules, OnTexts, Source, add_fix,
+  create_file_finding, create_finding, create_line_finding, create_rule,
+  create_text_finding, create_texts_setting, get_files, get_kind,
+  get_module_name, get_paths, get_source, get_syntax, get_text, get_text_files,
+  get_text_path, get_texts, set_texts,
 }
+import dream_quality/internal/rule_fixes/guide_contents.{get_contents_fix}
 import dream_quality/internal/syntax/calls.{has_internal_attribute}
 import dream_quality/internal/syntax/comments.{
   type Tokens, create_tokens, get_constructor_docs, get_definition_spans,
@@ -607,6 +608,13 @@ pub fn guide_example(paths: List(String)) -> Rule {
 /// Makes the rule `Docs.GuideContents`: a guide has no link to a heading
 /// of its own, such as a list of contents. Any link that starts with `#`
 /// counts, so the rule does not check where the link goes.
+///
+/// It has a safe fix: `fix` writes `## Contents` before the first `##`
+/// section, with a link to each `##` section. The links use the anchors
+/// that GitHub makes. When the guide has a `## Contents` heading with no
+/// link under it, the list takes the place of the text under it. There is
+/// no fix when the guide has no `##` section, or when the text under its
+/// `## Contents` heading holds code, HTML, a comment or a link definition.
 ///
 /// Returns the rule. Give the paths of the guides, such as
 /// `docs/guides/*.md`.
@@ -1491,8 +1499,13 @@ fn is_heading_link(link: #(Link, Int)) -> Bool {
 }
 
 fn create_no_contents_finding(file: TextFile) -> Finding {
-  create_file_finding(
-    get_text_path(file),
-    message: "this guide has no link to one of its own headings: add a list of contents with links to its sections",
-  )
+  let finding =
+    create_file_finding(
+      get_text_path(file),
+      message: "this guide has no link to one of its own headings: add a list of contents with links to its sections",
+    )
+  case get_contents_fix(file) {
+    Ok(fix) -> add_fix(finding, fix)
+    Error(Nil) -> finding
+  }
 }
