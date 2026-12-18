@@ -9,7 +9,7 @@ import dream_quality.{
   create_file_finding, create_finding, create_line_finding, create_rule,
   create_texts_setting, get_files, get_kind, get_module_name, get_path,
   get_paths as get_package_paths, get_source, get_syntax, get_texts,
-  set_allowed_inputs, set_input, set_texts,
+  set_allowed_inputs, set_input, set_ordered, set_texts,
 }
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/fix/file_order.{
@@ -291,6 +291,7 @@ fn order_setting() -> TextsSetting {
     description: "The parts of a file, in their order.",
     default: [],
   )
+  |> set_ordered
 }
 
 fn format_part_key(part: FilePart) -> String {

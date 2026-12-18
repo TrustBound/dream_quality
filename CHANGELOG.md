@@ -119,7 +119,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks, one line for each rule that the tool checks, and each rule that
   no tool checks with its steps. A setting longer than 120 characters goes
   below its rule as a list; `set_ordered` marks a setting of texts whose
-  order is its meaning, and its list is numbered. Packages can share one file, such as
+  order is its meaning, and its list is numbered: the levels of
+  `Imports.DependencyLevels`, the parts of `Modules.Order` and the sections
+  of the rules of the README and of the notes of a release. Packages can share one file, such as
   `../AGENTS.md`, and a run changes only the section of its package. The
   text of the team around the markers stays. A file with no markers stops
   the run with exit code 2. `check` tells when a file is out of date, and

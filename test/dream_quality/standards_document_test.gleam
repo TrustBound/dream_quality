@@ -312,7 +312,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(#(
           2,
-          "STANDARDS.md: this file does not have both markers, so the run did not change it: add the line <!-- dream_quality:start --> and, after it, the line <!-- dream_quality:end --> where the text of the rules goes\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
+          "STANDARDS.md: this file does not have both markers, so the run did not change it: add the line <!-- dream_quality:start --> and, after it, the line <!-- dream_quality:end --> where the text of the rules goes\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was written.",
         ))
         |> or_fail_with("Expected the two lines to add")
       }),
@@ -363,7 +363,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "STANDARDS.md: this file has more than one start marker or end marker, so the run did not change it: keep one <!-- dream_quality:start --> and one <!-- dream_quality:end -->\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
+          "STANDARDS.md: this file has more than one start marker or end marker, so the run did not change it: keep one <!-- dream_quality:start --> and one <!-- dream_quality:end -->\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was written.",
         )
         |> or_fail_with("Expected the markers to be named")
       }),
@@ -391,7 +391,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "STANDARDS.md: this file has <!-- dream_quality:end --> before <!-- dream_quality:start -->, so the run did not change it: put the start marker first\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
+          "STANDARDS.md: this file has <!-- dream_quality:end --> before <!-- dream_quality:start -->, so the run did not change it: put the start marker first\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was written.",
         )
         |> or_fail_with("Expected the order to be named")
       }),
@@ -420,7 +420,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "STANDARDS.md: the run cannot write this file: Permission denied\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
+          "STANDARDS.md: the run cannot write this file: Permission denied\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was written.",
         )
         |> or_fail_with("Expected the error of the file")
       }),
@@ -444,7 +444,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "STANDARDS.md: this file does not have both markers, so the run did not change it: add the line <!-- dream_quality:start --> and, after it, the line <!-- dream_quality:end --> where the text of the rules goes\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
+          "STANDARDS.md: this file does not have both markers, so the run did not change it: add the line <!-- dream_quality:start --> and, after it, the line <!-- dream_quality:end --> where the text of the rules goes\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was written.",
         )
         |> or_fail_with("Expected the two lines to add")
       }),
@@ -471,7 +471,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "STANDARDS.md: this file has more than one start marker or end marker, so the run did not change it: keep one <!-- dream_quality:start --> and one <!-- dream_quality:end -->\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
+          "STANDARDS.md: this file has more than one start marker or end marker, so the run did not change it: keep one <!-- dream_quality:start --> and one <!-- dream_quality:end -->\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was written.",
         )
         |> or_fail_with("Expected the markers to be named")
       }),
@@ -495,7 +495,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "STANDARDS.md: the run cannot write this file: Is a directory\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was updated.",
+          "STANDARDS.md: the run cannot write this file: Is a directory\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems. AGENTS.md was written.",
         )
         |> or_fail_with("Expected the error of the file")
       }),

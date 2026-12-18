@@ -9,6 +9,8 @@ import dream_quality.{
 }
 import dream_quality/reporter
 import dream_quality/rules/code.{no_error_discard, no_nested_case}
+import dream_quality/rules/docs.{readme_section_order}
+import dream_quality/rules/modules.{Imports, Types, order_in_file}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{get_problems, run_rule, validate_problems}
 import dream_quality/severity.{Warn}
@@ -707,6 +709,22 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected only the levels to be in order")
         },
       ),
+      it("names the order of the parts of a file and of the sections", fn() {
+        // Arrange
+        let rules = [
+          order_in_file(order: [Imports, Types]),
+          readme_section_order(["Install", "Use"]),
+        ]
+
+        // Act
+        let names = flat_map(rules, get_setting_values) |> map(describe_setting)
+
+        // Assert
+        names
+        |> should
+        |> be_equal(["order, in order", "sections, in order"])
+        |> or_fail_with("Expected both settings to be in order")
+      }),
       it("says that a rule reads types", fn() {
         // Act
         let is_types = is_float_total_types_check()
