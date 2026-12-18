@@ -158,6 +158,14 @@ ask_branch_rule() {
   gleam run --no-print-progress -m our_standards > /dev/null 2>&1
   git add -A && git commit --no-verify -qm 'fix: the rule of branches' > /dev/null
 }
+# Adds the rules Git.ForbiddenFiles and Git.ForbiddenFilesIgnored for .env files, and commits them.
+ask_secret_rules() {
+  sed -e 's|^import dream_quality/rules/code.{no_nested_case}|import dream_quality/rules/code.{no_nested_case} import dream_quality/rules/git.{create_forbidden_paths, forbidden_files, forbidden_files_ignored}|' \\
+    -e \"s/  |> set_baseline(\\\"standards_baseline\\\")/  |> add_rule(forbidden_files(create_forbidden_paths(patterns: [\\\"**\\/.env\\\"]))) |> add_rule(forbidden_files_ignored(create_forbidden_paths(patterns: [\\\"**\\/.env\\\"]))) |> set_baseline(\\\"standards_baseline\\\")/\" \\
+    dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam || return 1
+  gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+  git add -A && git commit --no-verify -qm 'fix: the rules of secret files' > /dev/null
+}
 # Adds the item Docs.Read for src to the standards, with the checklist at the moment $1, and commits it.
 ask_checklist() {
   sed -e 's/  type Message, type MessageFinding, type Settings, Commit, OnMessages,/  type Message, type MessageFinding, type Settings, ByReader, Commit, OnMessages, set_include,/' \\

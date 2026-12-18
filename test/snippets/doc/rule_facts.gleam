@@ -1,11 +1,11 @@
 import dream_quality/result.{
   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-  TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-  get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-  get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-  get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-  set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-  set_fact_severity, set_fact_why,
+  Repository, TextFiles, create_rule_facts, get_fact_description,
+  get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+  get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+  get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+  set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+  set_fact_settings, set_fact_severity, set_fact_why,
 }
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -61,6 +61,7 @@ fn describe_input(input: RuleInput) -> String {
     TextFiles(paths:) -> "texts " <> join(paths, " ")
     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+    Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
   }
 }
 

@@ -22,11 +22,11 @@ import dream_quality/result.{
   DocumentCreated, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
   DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate, DocumentWritten,
   EachModule, FileCount, GoneFile, GoneItem, Messages, NewProblems,
-  NoStartNumbers, NumbersAtStart, Place, Reader, RuleChange, RuleNumbers,
-  RuleResult, StaleLines, TextFiles, UnknownFiles, create_rule_facts,
-  create_run_result, set_document_states, set_exceptions, set_exceptions_listed,
-  set_fact_exclude, set_fact_guidance, set_fact_include, set_fact_link,
-  set_fact_package, set_fact_part_guidances, set_fact_settings,
+  NoStartNumbers, NumbersAtStart, Place, Reader, Repository, RuleChange,
+  RuleNumbers, RuleResult, StaleLines, TextFiles, UnknownFiles,
+  create_rule_facts, create_run_result, set_document_states, set_exceptions,
+  set_exceptions_listed, set_fact_exclude, set_fact_guidance, set_fact_include,
+  set_fact_link, set_fact_package, set_fact_part_guidances, set_fact_settings,
   set_fact_severity, set_fact_why, set_fixes, set_gone_places, set_notes,
   set_numbered, set_off_rules, set_old_problems, set_package_folder, set_quiet,
   set_recorded_problems, set_rule_changes, set_rules_not_run, set_shown_problems,
@@ -322,6 +322,7 @@ fn input_decoder(input: String) -> Decoder(RuleInput) {
     "messages" ->
       decode.map(at(["messageKinds"], list(kind_decoder())), create_messages)
     "reader" -> reader_decoder()
+    "repository" -> repository_input_decoder()
     _ -> decode.failure(EachModule, "an input")
   }
 }
@@ -331,6 +332,13 @@ fn input_decoder(input: String) -> Decoder(RuleInput) {
 fn text_input_decoder() -> Decoder(RuleInput) {
   use paths <- optional_field("textPaths", [], list(string))
   success(TextFiles(paths:))
+}
+
+/// The writer leaves out `repositoryPaths` when the rule asks Git about no
+/// path, so a missing list is the empty list.
+fn repository_input_decoder() -> Decoder(RuleInput) {
+  use paths <- optional_field("repositoryPaths", [], list(string))
+  success(Repository(paths:))
 }
 
 fn create_messages(kinds: List(MessageKind)) -> RuleInput {

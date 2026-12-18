@@ -8,6 +8,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- Checks of the repository: the check `OnRepository(ignore_paths, find)`
+  gets the files that Git tracks in the package, the files that the
+  commits of the branch added, and which of some paths Git ignores, in
+  `RepositoryFiles`. The run reads Git only when such a rule is on, and
+  outside Git it runs none of them and says why. `create_repository_files`
+  makes the files for a test, and `run_rules_on_repository` runs the rules
+  on them.
+- The rules `Git.ForbiddenFiles` and `Git.ForbiddenFilesIgnored`, in
+  `dream_quality/rules/git`: a secret file in Git, such as `.env` or a key,
+  a secret file that the branch added and deleted, since it stays in the
+  history, and a pattern of secret files that Git does not ignore. Both
+  take the same `ForbiddenPaths`, from `create_forbidden_paths`, with
+  allowed patterns and a choice of case.
+- The run flag `--config`: the terminal and agent reporters show the final
+  settings of each rule that ran (severity, include, exclude and each
+  setting), the package of a rule that the team changed with the value in
+  the package of each changed part, and the rules that are off.
+  `report FILE --config` shows them for a saved result.
+  `result.set_settings_listed` and `result.is_settings_listed` carry the
+  flag to a reporter of the team.
 - Rules that read types: the check `OnTypes(find)` gets the types of the
   public API from `gleam export package-interface`, in the module
   `dream_quality/types`. The run asks the compiler only when such a rule
