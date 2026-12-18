@@ -1,5 +1,5 @@
 //// The command of a package. A module in `dev/` builds the standards of the
-//// team and gives them to `run_command`, and the team runs it with
+//// team and gives them to `run_command_line`, and the team runs it with
 //// `gleam run -m <module>`. `run_standards` runs the same check in a
 //// program, and gives the result in place of the report.
 
@@ -21,7 +21,7 @@ import dream_quality/standards.{type Standards}
 ///
 /// ```gleam
 /// import dream_quality.{set_severity}
-/// import dream_quality/command.{run_command}
+/// import dream_quality/command.{run_command_line}
 /// import dream_quality/rules/code.{few_parameters}
 /// import dream_quality/rules/names.{no_module_prefix}
 /// import dream_quality/severity.{Warn}
@@ -34,7 +34,7 @@ import dream_quality/standards.{type Standards}
 /// /// standards of the team, prints the report, and exits with the code of
 /// /// the run.
 /// pub fn main() -> Nil {
-///   run_command(get_team_standards())
+///   run_command_line(get_team_standards())
 /// }
 ///
 /// /// What this team picked: a rule of its own, and two optional rules, one
@@ -47,7 +47,7 @@ import dream_quality/standards.{type Standards}
 ///   |> set_exclude(["test/fixtures/**"])
 /// }
 /// ```
-pub fn run_command(standards: Standards) -> Nil {
+pub fn run_command_line(standards: Standards) -> Nil {
   run_program(standards)
 }
 

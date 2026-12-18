@@ -31,7 +31,7 @@ import dream_quality/internal/exceptions/exception_rules
 /// /// The four rules of the exceptions are on in each new standards. This
 /// /// team makes an exception that covers nothing a warning, and turns off
 /// /// the rule that asks for a reason.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> set_rule(unused() |> set_severity(Warn))
 ///   |> set_rule(no_reason() |> set_severity(Off))
@@ -64,7 +64,7 @@ pub fn no_reason() -> Rule {
 /// /// The four rules of the exceptions are on in each new standards. This
 /// /// team makes an exception that covers nothing a warning, and turns off
 /// /// the rule that asks for a reason.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> set_rule(unused() |> set_severity(Warn))
 ///   |> set_rule(no_reason() |> set_severity(Off))
@@ -97,7 +97,7 @@ pub fn unknown_rule() -> Rule {
 /// /// The four rules of the exceptions are on in each new standards. This
 /// /// team makes an exception that covers nothing a warning, and turns off
 /// /// the rule that asks for a reason.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> set_rule(unused() |> set_severity(Warn))
 ///   |> set_rule(no_reason() |> set_severity(Off))
@@ -131,7 +131,7 @@ pub fn repeated() -> Rule {
 /// /// The four rules of the exceptions are on in each new standards. This
 /// /// team makes an exception that covers nothing a warning, and turns off
 /// /// the rule that asks for a reason.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> set_rule(unused() |> set_severity(Warn))
 ///   |> set_rule(no_reason() |> set_severity(Off))
@@ -164,7 +164,7 @@ pub fn unused() -> Rule {
 /// /// The four rules of the exceptions are on in each new standards. This
 /// /// team makes an exception that covers nothing a warning, and turns off
 /// /// the rule that asks for a reason.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> set_rule(unused() |> set_severity(Warn))
 ///   |> set_rule(no_reason() |> set_severity(Off))

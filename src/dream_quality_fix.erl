@@ -25,10 +25,30 @@ run_program(Program, Arguments, Folder) ->
     collect(Port, []).
 
 %% The variables that `git rev-parse --local-env-vars` lists, each one
-%% set to be removed. With no Git, the list is empty.
+%% set to be removed. Git is asked one time for each run: the list
+%% depends only on the version of Git, and the run keeps it. Programs of
+%% a run can start at the same time, so the first question holds a lock,
+%% and the others wait for its answer. With no Git, the list is empty, and
+%% the run asks again at the next program, because Git can be on the PATH
+%% by then.
 without_git_variables() ->
+    global:trans({{?MODULE, git_variables}, self()}, fun get_git_variables/0, [node()]).
+
+get_git_variables() ->
+    case persistent_term:get({?MODULE, git_variables}, []) of
+        [] -> keep_git_variables(read_git_variables());
+        Variables -> Variables
+    end.
+
+read_git_variables() ->
     Output = os:cmd("git rev-parse --local-env-vars 2>/dev/null"),
     [{Name, false} || Name <- string:lexemes(Output, "\n"), is_git_variable(Name)].
+
+keep_git_variables([]) ->
+    [];
+keep_git_variables(Variables) ->
+    persistent_term:put({?MODULE, git_variables}, Variables),
+    Variables.
 
 is_git_variable(Name) ->
     lists:prefix("GIT_", Name) andalso lists:all(fun is_variable_character/1, Name).

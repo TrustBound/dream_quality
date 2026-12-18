@@ -30,12 +30,12 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 ### Start your standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/blank_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_quality/command.{run_command}
+import dream_quality/command.{run_command_line}
 import dream_quality/standards.{create_standards}
 
 pub fn main() -> Nil {
   create_standards()
-  |> run_command
+  |> run_command_line
 }
 ```
 
@@ -45,7 +45,7 @@ pub fn main() -> Nil {
 
 ```gleam
 import dream_quality.{set_severity}
-import dream_quality/command.{run_command}
+import dream_quality/command.{run_command_line}
 import dream_quality/rules/code.{few_parameters}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/severity.{Warn}
@@ -58,7 +58,7 @@ import snippets/no_float_total.{no_float_total}
 /// standards of the team, prints the report, and exits with the code of
 /// the run.
 pub fn main() -> Nil {
-  run_command(get_team_standards())
+  run_command_line(get_team_standards())
 }
 
 /// What this team picked: a rule of its own, and two optional rules, one
@@ -76,7 +76,7 @@ pub fn get_team_standards() -> Standards {
 4. Fix each problem, or turn off one rule on one line with an [exception](exceptions.md).
 5. Add the same command to CI. The command exits with code 1 for a problem at error severity, and with code 2 for a diagnostic, so CI fails on both.
 
-All settings are Gleam code, so the compiler checks them. `run_command(standards)` is the whole command: it reads the arguments, prints the report and exits with the code of the run.
+All settings are Gleam code, so the compiler checks them. `run_command_line(standards)` is the whole command: it reads the arguments, prints the report and exits with the code of the run.
 
 ### The rules
 
@@ -169,7 +169,7 @@ import dream_quality/standards.{type Standards, create_standards, set_rule}
 /// The four rules of the exceptions are on in each new standards. This
 /// team makes an exception that covers nothing a warning, and turns off
 /// the rule that asks for a reason.
-pub fn get_standards() -> Standards {
+pub fn create_shop_standards() -> Standards {
   create_standards()
   |> set_rule(unused() |> set_severity(Warn))
   |> set_rule(no_reason() |> set_severity(Off))
@@ -215,7 +215,7 @@ A run on a part of the package, such as `-- src/pool.gleam`, is different. A rul
 
 ### Run the standards in a program
 
-`run_command` ends the program. To use the result in a program, call `run_standards(standards)` from `dream_quality/command`. It runs the same check as the command with no argument, and gives the `RunResult`. It prints nothing, writes no file, and does not end the program. Read the result with the functions of `dream_quality/result`, such as `get_problems`, `get_diagnostics` and `get_exit_code`, or turn it into text with `format_result` from `dream_quality/reporter`. Give it `create_terminal_reporter()`, `create_agent_reporter()`, `create_sarif_reporter()` or a reporter of your team, and it gives the text that the command prints with `--reporter` set to that reporter.
+`run_command_line` ends the program. To use the result in a program, call `run_standards(standards)` from `dream_quality/command`. It runs the same check as the command with no argument, and gives the `RunResult`. It prints nothing, writes no file, and does not end the program. Read the result with the functions of `dream_quality/result`, such as `get_problems`, `get_diagnostics` and `get_exit_code`, or turn it into text with `format_result` from `dream_quality/reporter`. Give it `create_terminal_reporter()`, `create_agent_reporter()`, `create_sarif_reporter()` or a reporter of your team, and it gives the text that the command prints with `--reporter` set to that reporter.
 
 Use it to send the problems to another system, or to check which files your `set_paths` and `set_exclude`, and the include and exclude of each rule, cover. A problem of the standards, such as a wrong rule name, a pattern that matches no file, or no rule that checks the code, is a diagnostic in the result, and `get_exit_code` gives 2, as the command does.
 

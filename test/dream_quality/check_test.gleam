@@ -20,12 +20,63 @@ import fixtures/packages.{get_current_directory}
 import fixtures/projects.{
   create_package_with, start_empty_repository, start_repository,
 }
+import fixtures/stand_in_git.{get_git_questions, get_logged_git_environment}
 import gleam/string.{contains}
 import simplifile.{delete, is_file}
 import snippets/doc/check_states.{create_checked_run, describe_check}
 
 pub fn tests() -> TestSuite {
   describe("check", [
+    group("the question to Git about its variables", [
+      it("asks Git for its variables one time in a run", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-git-asked", [
+            #("src/shop.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+          ])
+        start_repository(root)
+        let folder = "build/stand-in-git/ck-asked"
+        let variables = get_logged_git_environment(folder, empty_first: False)
+
+        // Act
+        let _ =
+          run_in_vm_with(
+            arguments: ["check"],
+            standards: BaselineStandards(root:),
+            environment: variables,
+          )
+
+        // Assert
+        get_git_questions(folder)
+        |> should
+        |> be_equal("questions: 1, other calls: more than one")
+        |> or_fail_with("Expected one question in a run with more Git calls")
+      }),
+      it("asks Git again when its first answer was empty", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-git-empty", [
+            #("src/shop.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+          ])
+        start_repository(root)
+        let folder = "build/stand-in-git/ck-empty"
+        let variables = get_logged_git_environment(folder, empty_first: True)
+
+        // Act
+        let _ =
+          run_in_vm_with(
+            arguments: ["check"],
+            standards: BaselineStandards(root:),
+            environment: variables,
+          )
+
+        // Assert
+        get_git_questions(folder)
+        |> should
+        |> be_equal("questions: 2, other calls: more than one")
+        |> or_fail_with("Expected a second question after an empty answer")
+      }),
+    ]),
     it("describes a check with the functions of the result", fn() {
       // Arrange
       let run = create_checked_run([])

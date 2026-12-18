@@ -347,7 +347,7 @@ pub fn tests() -> TestSuite {
       }),
       it("shows the report of a team that changed a rule package", fn() {
         // Arrange
-        let standards = package_changed.get_standards()
+        let standards = package_changed.create_shop_standards()
 
         // Act
         let output = run_new_package_output("package-changed", standards)

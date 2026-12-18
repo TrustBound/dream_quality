@@ -5478,12 +5478,12 @@ fn run_source_files(
 /// ### Start your standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/blank_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality/command.{run_command}
+/// import dream_quality/command.{run_command_line}
 /// import dream_quality/standards.{create_standards}
 ///
 /// pub fn main() -> Nil {
 ///   create_standards()
-///   |> run_command
+///   |> run_command_line
 /// }
 /// ```
 @external(erlang, "dream_quality@internal@cli@program", "run_main")
