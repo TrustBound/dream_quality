@@ -96,6 +96,7 @@ pub opaque type RuleFacts {
     settings: List(SettingValue),
     guidance: Option(String),
     part_guidances: List(#(String, String)),
+    package: Option(String),
   )
 }
 
@@ -3866,6 +3867,7 @@ pub fn create_rule_facts(
     settings: [],
     guidance: None,
     part_guidances: [],
+    package: None,
   )
 }
 
@@ -3961,6 +3963,7 @@ pub fn get_rule_facts(rule: Rule) -> RuleFacts {
     settings: get_setting_values(rule),
     guidance: get_guidance(rule),
     part_guidances: get_part_guidances(rule),
+    package: None,
   )
 }
 
@@ -5548,6 +5551,74 @@ pub fn get_fact_guidance(facts: RuleFacts) -> Option(String) {
 /// ```
 pub fn get_fact_part_guidances(facts: RuleFacts) -> List(#(String, String)) {
   facts.part_guidances
+}
+
+/// Sets the name of the rule package that gave the rule. A run sets it for
+/// each rule of a package, also one that the team changed.
+///
+/// Returns the facts with the package.
+///
+/// ### The package of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, EachModule, create_rule_facts, get_fact_package,
+///   set_fact_package,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The facts of a rule that the rule package shop_standards gave.
+/// pub fn create_package_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Shop.NoFloatTotal",
+///     description: "A total is never a Float.",
+///     input: EachModule,
+///   )
+///   |> set_fact_package("shop_standards")
+/// }
+///
+/// /// Some("shop_standards") for `create_package_facts()`, and None for the
+/// /// facts of a rule that the team wrote.
+/// pub fn get_package(facts: RuleFacts) -> Option(String) {
+///   get_fact_package(facts)
+/// }
+/// ```
+pub fn set_fact_package(facts: RuleFacts, package: String) -> RuleFacts {
+  RuleFacts(..facts, package: Some(package))
+}
+
+/// Gets the name of the rule package that gave the rule.
+///
+/// Returns `None` for a rule that the team wrote, unless
+/// `set_fact_package` changed it.
+///
+/// ### The package of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, EachModule, create_rule_facts, get_fact_package,
+///   set_fact_package,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The facts of a rule that the rule package shop_standards gave.
+/// pub fn create_package_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Shop.NoFloatTotal",
+///     description: "A total is never a Float.",
+///     input: EachModule,
+///   )
+///   |> set_fact_package("shop_standards")
+/// }
+///
+/// /// Some("shop_standards") for `create_package_facts()`, and None for the
+/// /// facts of a rule that the team wrote.
+/// pub fn get_package(facts: RuleFacts) -> Option(String) {
+///   get_fact_package(facts)
+/// }
+/// ```
+pub fn get_fact_package(facts: RuleFacts) -> Option(String) {
+  facts.package
 }
 
 fn get_rule_input(rule: Rule) -> RuleInput {

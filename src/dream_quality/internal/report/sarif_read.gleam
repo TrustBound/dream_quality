@@ -25,7 +25,8 @@ import dream_quality/result.{
   NoStartNumbers, NumbersAtStart, Place, Reader, RuleChange, RuleNumbers,
   RuleResult, StaleLines, TextFiles, UnknownFiles, create_rule_facts,
   create_run_result, set_document_states, set_exceptions, set_exceptions_listed,
-  set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+  set_fact_exclude, set_fact_guidance, set_fact_include, set_fact_link,
+  set_fact_package, set_fact_part_guidances, set_fact_settings,
   set_fact_severity, set_fact_why, set_fixes, set_gone_places, set_notes,
   set_numbered, set_off_rules, set_old_problems, set_package_folder, set_quiet,
   set_recorded_problems, set_rule_changes, set_rules_not_run, set_shown_problems,
@@ -254,8 +255,26 @@ fn ran_decoder(input: String) -> Decoder(RuleResult) {
   use settings <- subfield(["properties", "settings"], list(setting_decoder()))
   use files <- subfield(["properties", "files"], int)
   use microseconds <- subfield(["properties", "microseconds"], int)
+  use guidance <- decode.then(decode.optionally_at(
+    ["properties", "guidance"],
+    None,
+    decode.map(string, Some),
+  ))
+  use part_guidances <- decode.then(decode.optionally_at(
+    ["properties", "partGuidances"],
+    [],
+    list(part_guidance_decoder()),
+  ))
+  use package <- decode.then(decode.optionally_at(
+    ["properties", "package"],
+    None,
+    decode.map(string, Some),
+  ))
   let facts =
     create_rule_facts(name:, description:, input: read)
+    |> set_fact_part_guidances(part_guidances)
+    |> set_optional(value: guidance, set: set_fact_guidance)
+    |> set_optional(value: package, set: set_fact_package)
     |> set_fact_severity(get_level_severity(level))
     |> set_fact_include(include)
     |> set_fact_exclude(exclude)
@@ -263,6 +282,13 @@ fn ran_decoder(input: String) -> Decoder(RuleResult) {
     |> set_optional(value: why, set: set_fact_why)
     |> set_optional(value: link, set: set_fact_link)
   success(RuleResult(facts:, files:, microseconds:))
+}
+
+/// The guidance of one part of a rule: the part, then its text.
+fn part_guidance_decoder() -> Decoder(#(String, String)) {
+  use part <- field("part", string)
+  use guidance <- field("guidance", string)
+  success(#(part, guidance))
 }
 
 fn text_decoder() -> Decoder(Option(String)) {
@@ -390,11 +416,21 @@ fn result_decoder(folder: String) -> Decoder(#(Problem, List(ProblemFix))) {
   use code <- subfield(["properties", "code"], string)
   use column <- subfield(["properties", "column"], int)
   use span <- subfield(["properties", "span"], span_decoder())
+  use suggestion <- decode.then(decode.optionally_at(
+    ["properties", "suggestion"],
+    None,
+    decode.map(string, Some),
+  ))
+  use part <- decode.then(decode.optionally_at(
+    ["properties", "part"],
+    None,
+    decode.map(string, Some),
+  ))
   use fixes <- optional_field("fixes", [], list(fix_decoder(folder)))
   let problem =
     Problem(
-      suggestion: None,
-      part: None,
+      suggestion:,
+      part:,
       path: location.0,
       rule:,
       severity: get_level_severity(level),
@@ -589,9 +625,11 @@ fn problem_decoder() -> Decoder(Problem) {
   use column <- field("column", int)
   use message <- field("message", string)
   use code <- field("code", string)
+  use suggestion <- optional_field("suggestion", None, decode.map(string, Some))
+  use part <- optional_field("part", None, decode.map(string, Some))
   success(Problem(
-    suggestion: None,
-    part: None,
+    suggestion:,
+    part:,
     path:,
     rule:,
     severity:,

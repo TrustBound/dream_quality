@@ -76,7 +76,9 @@ import dream_quality/internal/messages/read_messages.{
   read_messages,
 }
 import dream_quality/internal/report/explain.{format_rule, format_unknown_rule}
-import dream_quality/internal/report/rule_changes.{get_rule_changes}
+import dream_quality/internal/report/rule_changes.{
+  add_rule_package, get_rule_changes,
+}
 import dream_quality/internal/report/usage.{format_usage}
 import dream_quality/reporter.{
   type Reporter, create_agent_reporter, create_github_reporter,
@@ -1085,7 +1087,7 @@ fn create_result(
 ) -> RunResult {
   let all = standards.get_rules(standards)
   create_run_result(
-    rules: rules,
+    rules: list.map(rules, add_rule_package(_, standards)),
     problems: lint.problems,
     diagnostics: lint.diagnostics,
   )
