@@ -10,7 +10,7 @@ import fixtures/commands.{
 import fixtures/init_folders.{
   get_command_arguments, read_output, read_text, save_nested, set_read_only,
 }
-import fixtures/projects.{create_package_with}
+import fixtures/projects.{create_package_with, start_repository}
 import gleam/option.{Some}
 import gleam/string.{contains}
 import simplifile.{delete, is_directory, is_file}
@@ -154,6 +154,32 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(Ok(False))
         |> or_fail_with("Expected no folder")
+      }),
+      it("names the cause when check cannot read rules.jsonl", fn() {
+        // Arrange
+        let root =
+          create_package_with("bl-rules-folder", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("standards_baseline/rules.jsonl/inner", ""),
+          ])
+        start_repository(root)
+
+        // Act
+        let printed =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        printed
+        |> should
+        |> be_equal(Printed(
+          exit_code: 2,
+          output: "build/test-cli-bl-rules-folder/standards_baseline/rules.jsonl: the run cannot read or write the baseline here: Is a directory\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+          errors: "",
+        ))
+        |> or_fail_with(
+          "Expected the cause, not a rules.jsonl that counts as out of date",
+        )
       }),
       it("writes only rules.jsonl when the package has no problem", fn() {
         // Arrange

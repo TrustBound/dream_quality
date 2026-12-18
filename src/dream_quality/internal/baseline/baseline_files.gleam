@@ -10,19 +10,19 @@ import gleam/dict.{type Dict, from_list, has_key, keys, to_list}
 import gleam/dynamic/decode.{type Decoder, at, field, one_of}
 import gleam/int.{to_string}
 import gleam/json.{object, parse}
-import gleam/list.{any, append, filter, index_map, map, sort, try_map}
+import gleam/list.{
+  any, append, filter, filter_map, index_map, map, sort, try_map,
+}
 import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order, break_tie}
 import gleam/pair
-import gleam/result.{
-  map as map_result, map_error, replace, replace_error, try, unwrap,
-}
+import gleam/result.{map as map_result, map_error, replace, replace_error, try}
 import gleam/string.{
   compare, drop_end, drop_start, ends_with, join, length, split, starts_with,
 }
 import simplifile.{
   type FileError, Enoent, create_directory_all, delete, describe_error,
-  get_files, read, write,
+  get_files, is_directory, read, write,
 }
 
 /// One line of a small file: a problem that the team accepted, or an
@@ -56,13 +56,39 @@ pub fn read_baseline(
 /// The source path of each small file in `folder` with a conflict sign of
 /// Git at the start of a line, such as `<<<<<<<`. A full run reads both
 /// sides of the conflict, and writes the file again without the signs.
-pub fn find_conflicted_files(folder: String) -> List(String) {
-  get_files(folder)
-  |> unwrap([])
-  |> filter(is_line_file(_, folder))
-  |> filter(has_conflict_signs)
+/// A folder that is not there has none.
+pub fn find_conflicted_files(
+  folder: String,
+) -> Result(List(String), Diagnostic) {
+  use files <- try(case get_files(folder) {
+    Ok(files) -> Ok(files)
+    Error(Enoent) -> Ok([])
+    Error(error) -> Error(create_file_diagnostic(folder, error))
+  })
+  use signed <- try(
+    files
+    |> filter(is_line_file(_, folder))
+    |> try_map(pair_conflict_signs),
+  )
+  signed
+  |> filter_map(get_signed_file)
   |> map(get_source_path(_, folder))
   |> sort(compare)
+  |> Ok
+}
+
+/// The text of a file, or `None` when it is not there.
+pub fn load_text_if_there(path: String) -> Result(Option(String), Diagnostic) {
+  case read(path) {
+    Ok(text) -> Ok(Some(text))
+    Error(Enoent) -> Ok(None)
+    Error(error) -> Error(create_file_diagnostic(path, error))
+  }
+}
+
+/// Whether a folder is at `path`.
+pub fn load_folder_presence(path: String) -> Result(Bool, Diagnostic) {
+  is_directory(path) |> map_error(create_file_diagnostic(path, _))
 }
 
 /// Writes the small file of each path of `lines`, deletes the small file
@@ -104,11 +130,22 @@ pub fn format_lines(lines: List(BaselineLine)) -> String {
   |> join("")
 }
 
-fn has_conflict_signs(file: String) -> Bool {
+fn pair_conflict_signs(file: String) -> Result(#(String, Bool), Diagnostic) {
   read(file)
-  |> map_result(split(_, "\n"))
-  |> unwrap([])
-  |> any(is_conflict_line)
+  |> map_error(create_file_diagnostic(file, _))
+  |> map_result(has_conflict_signs)
+  |> map_result(pair.new(file, _))
+}
+
+fn has_conflict_signs(text: String) -> Bool {
+  any(split(text, "\n"), is_conflict_line)
+}
+
+fn get_signed_file(signed: #(String, Bool)) -> Result(String, Nil) {
+  case signed.1 {
+    True -> Ok(signed.0)
+    False -> Error(Nil)
+  }
 }
 
 fn is_conflict_line(line: String) -> Bool {
@@ -226,9 +263,19 @@ fn delete_file(path: String, folder: String) -> Result(Nil, Diagnostic) {
 /// Writes the text when the file has another text, and gives whether it
 /// wrote.
 fn write_if_changed(file_text: #(String, String)) -> Result(Bool, Diagnostic) {
-  case
-    read(file_text.0) |> map_result(is_same_text(_, file_text.1)) == Ok(True)
-  {
+  use found <- try(load_text_if_there(file_text.0))
+  case found {
+    Some(text) ->
+      save_if_changed(file_text, same: is_same_text(text, file_text.1))
+    None -> save_file(file_text.0, file_text.1)
+  }
+}
+
+fn save_if_changed(
+  file_text: #(String, String),
+  same same: Bool,
+) -> Result(Bool, Diagnostic) {
+  case same {
     True -> Ok(False)
     False -> save_file(file_text.0, file_text.1)
   }
