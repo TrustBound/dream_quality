@@ -290,7 +290,7 @@ A rule that forgets `set_input(AllFiles)` fails its test, because each call then
 
 ## Test a fix
 
-`get_fixed_source` makes the fixes of a run on a file of the sample, as the command `fix` makes them in one round, and gives the new source. It does not format the source, and it does not build it: the command `fix` does that. `get_fixes` gives each fix with its problem.
+`get_fixed_source` makes the fixes of a run on a file of the sample, as the command `fix` makes them in one round, and gives the new source. It does not format the source, and it does not build it: the command `fix` does that. When two fixes change the same place, it gives the error `EditsOverlap`, because one round can make only one of them: the command `fix` makes the first, and the other in the next round. `get_fixes` gives each fix with its problem.
 
 ### Test the fix of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_fixes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 

@@ -9,11 +9,11 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
-  BothOneToTwo, BothOverlap, ExceptedStandards, FirstOneToTwo, MissingFile,
-  NoNeedlessQualification, NoNew, NoNote, OldToNew, OneToOne, OneToTwo,
-  OneToUnknown, OneToUnused, OrderInFile, OutsideFile, PriceOneToTwo,
-  RateToFactor, RootedStandards, RulesStandards, TouchedOneToTwo, TwiceOne,
-  UnsafeOneToTwo, run_in_vm,
+  BothOneToTwo, BothOverlap, EditPathRule, ExceptedStandards, FirstOneToTwo,
+  MissingFile, NoNeedlessQualification, NoNew, NoNote, OldToNew, OneToOne,
+  OneToTwo, OneToUnknown, OneToUnused, OrderInFile, OutsideFile, PeelOne,
+  PriceOneToTwo, RateToFactor, RootedStandards, RulesStandards, TouchedOneToTwo,
+  TwiceOneUnsafe, UnsafeOneToTwo, run_in_vm,
 }
 import fixtures/fix_packages.{
   commit_package, create_fix_package, create_git_linked_package,
@@ -22,6 +22,7 @@ import fixtures/fix_packages.{
 import fixtures/packages.{
   get_current_directory, save_file, set_full_permissions, set_no_permissions,
 }
+import gleam/list.{map}
 import gleam/string.{contains, starts_with}
 import simplifile.{read, set_permissions_octal}
 
@@ -448,25 +449,53 @@ pub fn tests() -> TestSuite {
       )
       |> or_fail_with("Expected the file that is not formatted to be held")
     }),
-    it("holds a file where two fixes change the same place", fn() {
+    it("makes the first of two fixes at one place, and drops the other", fn() {
       // Arrange
       let root =
         create_fix_package(name: "overlap", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards = RootedStandards(rules: [TwiceOne], root:)
+      let standards = RootedStandards(rules: [TwiceOneUnsafe], root:)
 
       // Act
       let outcome =
-        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
 
       // Assert
-      outcome.output
+      #(outcome.exit_code, read(root <> "/src/shop.gleam"))
       |> should
-      |> contain_string(
-        "  src/shop.gleam  two fixes change the same place, so fix it by hand",
+      |> be_equal(#(0, Ok("pub fn get_total() -> Int {\n  2\n}\n")))
+      |> or_fail_with("Expected the first fix, and no hold")
+    }),
+    it("holds a file where the same two fixes meet again", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "overlap-again", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1111\n}\n"),
+        ])
+      let standards = RootedStandards(rules: [PeelOne], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
+
+      // Assert
+      #(
+        contains(
+          outcome.output,
+          "  src/shop.gleam  two fixes change the same place, so fix it by hand",
+        ),
+        read(root <> "/src/shop.gleam"),
       )
-      |> or_fail_with("Expected the file with overlapping fixes to be held")
+      |> should
+      |> be_equal(#(True, Ok("pub fn get_total() -> Int {\n  111\n}\n")))
+      |> or_fail_with("Expected one round of fixes, then the hold")
     }),
     it("fixes a package with a relative path dependency", fn() {
       // Arrange
@@ -1167,6 +1196,29 @@ pub fn tests() -> TestSuite {
       )
       |> or_fail_with("Expected the path of the edit to stop the run")
     }),
+    it(
+      "writes nothing when an edit names an absolute path, the build or the Git folder",
+      fn() {
+        // Arrange
+        let root =
+          create_fix_package(name: "refused-paths", files: [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+            #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+            #("README.md", "1\n"),
+          ])
+        let absolute = get_current_directory() <> "/" <> root <> "/README.md"
+        let paths = [absolute, "build/README.md", ".git/HEAD", "./README.md"]
+
+        // Act
+        let outputs = map(paths, run_edit_path(root, _))
+
+        // Assert
+        #(outputs, read(root <> "/README.md"))
+        |> should
+        |> be_equal(#(map(paths, format_refused_path), Ok("1\n")))
+        |> or_fail_with("Expected each path to stop the run, and no write")
+      },
+    ),
     it("holds a fix when a file that it edits is not formatted", fn() {
       // Arrange
       let root =
@@ -1708,7 +1760,7 @@ pub fn tests() -> TestSuite {
       )
       |> or_fail_with("Expected the lost comment to stop the write")
     }),
-    it("stops after 20 rounds that each find a fix", fn() {
+    it("stops after 20 rounds that each find a fix, and names the rule", fn() {
       // Arrange
       let root =
         create_fix_package(name: "rounds", files: [
@@ -1726,8 +1778,12 @@ pub fn tests() -> TestSuite {
       // Assert
       outcome.output
       |> should
-      |> be_equal("fix wrote nothing: after 20 rounds, a run still finds a fix")
-      |> or_fail_with("Expected the rounds to stop")
+      |> be_equal(
+        "fix wrote nothing: after 20 rounds, a run still finds a fix. The last two rounds made fixes of Fix.FirstOneToTwo",
+      )
+      |> or_fail_with(
+        "Expected the rounds to stop, with the rule of the last rounds",
+      )
     }),
     it("writes nothing when it cannot copy the package", fn() {
       // Arrange
@@ -1839,4 +1895,17 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected --only to be refused with fix")
     }),
   ])
+}
+
+fn run_edit_path(root: String, path: String) -> String {
+  run_in_vm(
+    arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+    standards: RootedStandards(rules: [EditPathRule(path)], root:),
+  ).output
+}
+
+fn format_refused_path(path: String) -> String {
+  "fix wrote nothing: a fix of Fix.EditPath names "
+  <> path
+  <> ", which is not a file of the package"
 }
