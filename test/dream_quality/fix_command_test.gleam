@@ -1364,7 +1364,8 @@ pub fn tests() -> TestSuite {
         create_fix_package(name: "touched", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards = RootedStandards(rules: [TouchedOneToTwo], root:)
+      let standards =
+        RootedStandards(rules: [TouchedOneToTwo(package: "touched")], root:)
 
       // Act
       let outcome =
@@ -1384,10 +1385,14 @@ pub fn tests() -> TestSuite {
     it("keeps a change that was made after the copy", fn() {
       // Arrange
       let root =
-        create_fix_package(name: "touched", files: [
+        create_fix_package(name: "touched-kept", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
         ])
-      let standards = RootedStandards(rules: [TouchedOneToTwo], root:)
+      let standards =
+        RootedStandards(
+          rules: [TouchedOneToTwo(package: "touched-kept")],
+          root:,
+        )
 
       // Act
       let _outcome =
