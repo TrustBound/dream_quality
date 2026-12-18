@@ -11,14 +11,14 @@ import fixtures/commands.{
   type Printed, type TestRule, BaselineStandards, ExcludedLineRule,
   InitStandards, LineOneTextRule, LineRule, NoTextError,
   PlainDocumentedStandards, Printed, RootedStandards, ScopedStandards,
-  TestedModule, run_in_vm, run_in_vm_at,
+  TestedModule, run_in_vm, run_in_vm_at, run_in_vm_with,
 }
 import fixtures/git_branches.{commit_all, run_git, start_branch}
 import fixtures/init_folders.{get_command_arguments, save_nested}
 
 import fixtures/projects.{
-  create_package_toml, create_package_with, create_project_folder,
-  start_empty_repository, start_repository,
+  create_package_toml, create_package_with, create_program_folder,
+  create_project_folder, start_empty_repository, start_repository,
 }
 import gleam/list.{append, filter, map, unique}
 import gleam/string.{contains, replace, split, trim}
@@ -608,6 +608,28 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(#(2, True))
       |> or_fail_with("Expected exit code 2 and the words of Git")
+    }),
+    it("says that git is not on the PATH", fn() {
+      // Arrange
+      let root = create_files("ch-no-git-program")
+      let programs = create_program_folder(root)
+
+      // Act
+      let outcome =
+        run_in_vm_with(
+          arguments: get_command_arguments("changed"),
+          standards: RootedStandards(rules: [LineRule(line: 1)], root:),
+          environment: [#("PATH", programs)],
+        )
+
+      // Assert
+      #(
+        outcome.exit_code,
+        contains(outcome.output, "needs Git, and git is not on the PATH: "),
+      )
+      |> should
+      |> be_equal(#(2, True))
+      |> or_fail_with("Expected exit code 2 and the missing program")
     }),
     it("stops with exit code 2 when there is no base branch", fn() {
       // Arrange

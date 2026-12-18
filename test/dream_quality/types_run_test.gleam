@@ -10,14 +10,12 @@ import fixtures/commands.{
   type Printed, type TestRule, BlankStandards, BuiltStandards, NoNestedCase,
   NoTextError, NoTextErrorIn, run_in_vm_at, run_in_vm_at_with,
 }
-import fixtures/packages.{
-  create_directory_if_missing, create_empty_directory, get_current_directory,
-  save_file,
+import fixtures/packages.{create_directory_if_missing, save_file}
+import fixtures/projects.{
+  create_package_toml, create_program_folder, create_project_folder,
 }
-import fixtures/projects.{create_package_toml, create_project_folder}
-import gleam/list.{find}
 import gleam/string.{contains, ends_with, split, starts_with}
-import simplifile.{create_symlink, is_file, set_permissions_octal}
+import simplifile.{is_file, set_permissions_octal}
 
 pub fn tests() -> TestSuite {
   describe("a run with a rule that reads types", [
@@ -349,28 +347,6 @@ fn run_with_gleam(root: String, script: String) -> Printed {
   save_file(folder <> "/gleam", "#!/bin/sh\nmkdir -p build\n" <> script <> "\n")
   let assert Ok(Nil) = set_permissions_octal(folder <> "/gleam", 0o755)
   run_with_path(root, folder)
-}
-
-/// A folder for the PATH of the run with links to only the programs that
-/// it needs: `dirname` for the script `erl`, and `mkdir` for a stand-in
-/// `gleam`. So no `gleam` of the machine is on it, wherever it is.
-fn create_program_folder(root: String) -> String {
-  let folder = get_current_directory() <> "/" <> root <> "-bin"
-  create_empty_directory(folder)
-  link_program(folder, "dirname")
-  link_program(folder, "mkdir")
-  folder
-}
-
-fn link_program(folder: String, name: String) -> Nil {
-  let assert Ok(target) =
-    find(["/bin/" <> name, "/usr/bin/" <> name], is_program)
-  let assert Ok(Nil) = create_symlink(target, folder <> "/" <> name)
-  Nil
-}
-
-fn is_program(path: String) -> Bool {
-  is_file(path) == Ok(True)
 }
 
 fn run_with_path(root: String, path: String) -> Printed {

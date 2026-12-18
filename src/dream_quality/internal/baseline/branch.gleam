@@ -284,19 +284,30 @@ pub fn load_package_file_presence(
 }
 
 fn find_work_tree(root: String) -> Result(Repository, RepositoryError) {
-  use folder <- try(ask_repository(["rev-parse", "--show-toplevel"], root))
-  use prefix <- try(ask_repository(["rev-parse", "--show-prefix"], root))
+  use folder <- try(ask_repository(
+    ["rev-parse", "--show-toplevel"],
+    folder: root,
+    shown: root,
+  ))
+  use prefix <- try(ask_repository(
+    ["rev-parse", "--show-prefix"],
+    folder: root,
+    shown: root,
+  ))
   Ok(Repository(git_folder: None, folder:, prefix:, head: "HEAD", branch: None))
 }
 
+/// Runs Git in `folder` for the repository that `shown` names.
 fn ask_repository(
   arguments: List(String),
-  folder: String,
+  folder folder: String,
+  shown shown: String,
 ) -> Result(String, RepositoryError) {
   case run_program("git", arguments:, folder:) {
     #(0, output) -> Ok(trim(output))
     #(127, output) -> Error(GitNotStarted(output:))
-    #(exit_code, output) -> Error(NoRepository(folder:, exit_code:, output:))
+    #(exit_code, output) ->
+      Error(NoRepository(folder: shown, exit_code:, output:))
   }
 }
 
@@ -307,7 +318,8 @@ fn load_git_folder(
 ) -> Result(Repository, RepositoryError) {
   use absolute <- try(ask_repository(
     ["--git-dir=" <> git_folder, "rev-parse", "--absolute-git-dir"],
-    ".",
+    folder: ".",
+    shown: git_folder,
   ))
   Ok(Repository(
     git_folder: Some(absolute),

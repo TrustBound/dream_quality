@@ -55,14 +55,14 @@ import fixtures/comment_hooks.{
 import fixtures/git_branches.{commit_all, run_git}
 import fixtures/init_folders.{create_manifest, save_nested}
 import fixtures/packages.{
-  create_directory_if_missing, fixture_root, get_current_directory, save_file,
-  set_no_permissions,
+  create_directory_if_missing, create_empty_directory, fixture_root,
+  get_current_directory, save_file, set_no_permissions,
 }
 import gleam/dict.{type Dict, from_list, get}
 import gleam/int.{to_string}
 import gleam/list.{
-  any, append, drop, each, filter, filter_map, flat_map, length, map, reverse,
-  take,
+  any, append, drop, each, filter, filter_map, find, flat_map, length, map,
+  reverse, take,
 }
 import gleam/regexp
 import gleam/result.{replace_error, try, unwrap}
@@ -70,7 +70,7 @@ import gleam/set.{type Set, contains, insert, new}
 import gleam/string.{join, split, starts_with, trim}
 import simplifile.{
   copy_directory, create_directory_all, create_symlink, describe_error,
-  is_directory, read, set_permissions_octal, write,
+  is_directory, is_file, read, set_permissions_octal, write,
 }
 import tom.{type Toml, InlineTable, get_array, get_string, get_table, parse}
 
@@ -1127,3 +1127,26 @@ fn run_program(
 
 @external(erlang, "stand_in_ps_ffi", "get_path")
 fn get_test_path() -> String
+
+/// A folder for the PATH of the run with links to only the programs that
+/// it needs: `dirname` for the script `erl`, and `mkdir` for a stand-in
+/// `gleam`. So no `gleam` and no `git` of the machine is on it, wherever
+/// they are.
+pub fn create_program_folder(root: String) -> String {
+  let folder = get_current_directory() <> "/" <> root <> "-bin"
+  create_empty_directory(folder)
+  link_program(folder, "dirname")
+  link_program(folder, "mkdir")
+  folder
+}
+
+fn link_program(folder: String, name: String) -> Nil {
+  let assert Ok(target) =
+    find(["/bin/" <> name, "/usr/bin/" <> name], is_program)
+  let assert Ok(Nil) = create_symlink(target, folder <> "/" <> name)
+  Nil
+}
+
+fn is_program(path: String) -> Bool {
+  is_file(path) == Ok(True)
+}
