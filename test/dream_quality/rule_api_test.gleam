@@ -4,7 +4,7 @@
 import dream_errors.{Failed}
 import dream_quality.{
   BadExampleNotReported, DuplicateRule, ExampleUnparseable, GoodExampleReported,
-  InvalidRuleName, PlaceOutsideFile, create_example,
+  InvalidRuleName, PlaceOutsideFile, ReportedBytes, ReportedLine, create_example,
   quality_error_to_dream_error, run_rules_on_file, set_examples, set_name,
   set_severity, validate_rules,
 }
@@ -289,6 +289,7 @@ pub fn tests() -> TestSuite {
             quality_error_to_dream_error(PlaceOutsideFile(
               path: path,
               rule: "Test.Span",
+              place: ReportedBytes(start: 20, end: 26),
             )),
           ),
         )
@@ -309,6 +310,7 @@ pub fn tests() -> TestSuite {
             quality_error_to_dream_error(PlaceOutsideFile(
               path: path,
               rule: "Test.Span",
+              place: ReportedBytes(start: 26, end: 27),
             )),
           ),
         )
@@ -329,6 +331,7 @@ pub fn tests() -> TestSuite {
             quality_error_to_dream_error(PlaceOutsideFile(
               path: path,
               rule: "Test.Span",
+              place: ReportedBytes(start: -1, end: 2),
             )),
           ),
         )
@@ -349,6 +352,7 @@ pub fn tests() -> TestSuite {
             quality_error_to_dream_error(PlaceOutsideFile(
               path: path,
               rule: "Test.Span",
+              place: ReportedBytes(start: 5, end: 4),
             )),
           ),
         )
@@ -436,6 +440,7 @@ pub fn tests() -> TestSuite {
             quality_error_to_dream_error(PlaceOutsideFile(
               path: path,
               rule: "Test.Line",
+              place: ReportedLine(0),
             )),
           ),
         )
@@ -456,6 +461,7 @@ pub fn tests() -> TestSuite {
             quality_error_to_dream_error(PlaceOutsideFile(
               path: path,
               rule: "Test.Line",
+              place: ReportedLine(4),
             )),
           ),
         )
@@ -476,6 +482,7 @@ pub fn tests() -> TestSuite {
             quality_error_to_dream_error(PlaceOutsideFile(
               path: path,
               rule: "Test.Line",
+              place: ReportedLine(-2),
             )),
           ),
         )
@@ -483,7 +490,12 @@ pub fn tests() -> TestSuite {
       }),
       it("maps a place outside the file to a failure that names the rule", fn() {
         // Arrange
-        let error = PlaceOutsideFile(path: "src/a.gleam", rule: "Test.Span")
+        let error =
+          PlaceOutsideFile(
+            path: "src/a.gleam",
+            rule: "Test.Span",
+            place: ReportedBytes(start: 3, end: 5),
+          )
 
         // Act
         let result = quality_error_to_dream_error(error)
@@ -492,7 +504,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(Failed(
-          "Test.Span reported a place outside src/a.gleam",
+          "Test.Span reported the bytes 3 to 5 of src/a.gleam, which is not a place in the file",
           error,
         ))
         |> or_fail_with("Expected Failed with the tool error as the cause")
@@ -673,7 +685,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(
           root
-          <> "/src/a.gleam: Test.Line reported a place that is not in the file: correct the check of the rule\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+          <> "/src/a.gleam: Test.Line reported the line 9, which is not a place in the file: correct the check of the rule\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         )
         |> or_fail_with(
           "Expected the diagnostic for the place outside the file",

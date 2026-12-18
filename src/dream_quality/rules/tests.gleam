@@ -8,8 +8,8 @@ import dream_quality.{
   type File, type Files, type Finding, type Rule, type Settings,
   type TextsSetting, AllFiles, OnModules, Source, Test, create_finding,
   create_line_finding, create_rule, create_texts_setting, get_files, get_kind,
-  get_module_name, get_source, get_syntax, get_texts, set_allowed_inputs,
-  set_input, set_texts,
+  get_module_name, get_path, get_source, get_syntax, get_texts,
+  set_allowed_inputs, set_input, set_texts,
 }
 import dream_quality/internal/syntax/byte.{get_line_number}
 import dream_quality/internal/syntax/calls.{
@@ -147,6 +147,7 @@ pub fn one_matcher_per_file(type_name type_name: String) -> Rule {
 /// its input is always all files, and the paths of the run must hold the
 /// tests. A module under `<package>/internal/` is hidden, and a module with
 /// only types or constants has nothing to call, so they need no test file.
+/// A Gleam file in no `src` folder is no module, so it needs no test file.
 /// A function with `@internal` is not in the docs, so it does not count as
 /// a public function.
 ///
@@ -574,7 +575,21 @@ fn needs_test(file: File) -> Bool {
 }
 
 fn is_public_source_module(file: File) -> Bool {
-  get_kind(file) == Source && !is_internal(get_module_name(file))
+  get_kind(file) == Source
+  && is_under_src(split(get_path(file), "/"))
+  && !is_internal(get_module_name(file))
+}
+
+/// Whether the first `src`, `test` or `dev` folder of the path is `src`.
+/// A Gleam file in none of them, as a file that is kept out of the build
+/// on purpose, is no module, so it needs no test file.
+fn is_under_src(segments: List(String)) -> Bool {
+  case segments {
+    [] | [_] -> False
+    ["src", ..] -> True
+    ["test", ..] | ["dev", ..] -> False
+    [_, ..rest] -> is_under_src(rest)
+  }
 }
 
 fn is_internal(name: String) -> Bool {

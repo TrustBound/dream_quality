@@ -289,6 +289,7 @@ import dream_quality.{
   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
 }
 import gleam/list.{any}
+import gleam/option.{None}
 import gleam/string.{starts_with}
 
 /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -307,7 +308,8 @@ pub fn get_branch_kinds() -> List(MessageKind) {
 
 /// The problems of the rule for the name of a branch.
 pub fn check_branch(name: String) -> List(Problem) {
-  let message = Message(kind: BranchName, title: name, body: "", author: "")
+  let message =
+    Message(kind: BranchName, title: name, body: "", author: "", labels: None)
   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
     branch_name(),
   ])
@@ -536,7 +538,7 @@ A check always reads a list of files, so it never expects exactly one file. The 
 - **`EachFile`**: one call for each file, with that one file. The optional rules use it.
 - **`AllFiles`**: one call, with every file of the package. Use it for a check that needs them all, such as public code that nothing uses, or a module with no test.
 
-Each `Finding` names the `File` that it belongs to. So the line, the column, the severity, the excludes and the `nolint` comments work the same for both inputs. Only a run makes `Files` or a `File`, so a finding can only name a file that the check got. A finding at a place that is not in its file is an error, `PlaceOutsideFile`, and the command reports it with exit code 2. So a rule with a wrong place cannot hide a problem.
+Each `Finding` names the `File` that it belongs to. So the line, the column, the severity, the excludes and the `nolint` comments work the same for both inputs. Only a run makes `Files` or a `File`, so a finding can only name a file that the check got. A finding at a place that is not in its file is an error, `PlaceOutsideFile`, and the command reports it with exit code 2: a line that the file does not have, or bytes past the end, an end before the start, or a start or an end inside a UTF-8 character. The error names the rule, the file and the place, and the run checks the other files. So a rule with a wrong place cannot hide a problem.
 
 ## What an AllFiles rule sees
 

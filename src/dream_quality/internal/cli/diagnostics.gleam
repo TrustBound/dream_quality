@@ -4,11 +4,12 @@
 
 import dream_errors.{type Error as DreamError, cause, message}
 import dream_quality.{
-  type QualityError, type RuleProblem, BadExampleNotReported, DuplicateRule,
-  ExampleUnparseable, ExceptionForUnknownRule, ExceptionNotAllowed,
-  ExceptionWithoutReason, FileUnreadable, GoodExampleReported, InputNotAllowed,
-  InvalidExceptionPath, InvalidLink, InvalidRuleName, InvalidTextPath,
-  NoRuleToSet, PlaceOutsideFile, RepeatedException, SettingBelowMinimum,
+  type QualityError, type ReportedPlace, type RuleProblem, BadExampleNotReported,
+  DuplicateRule, ExampleUnparseable, ExceptionForUnknownRule,
+  ExceptionNotAllowed, ExceptionWithoutReason, FileUnreadable,
+  GoodExampleReported, InputNotAllowed, InvalidExceptionPath, InvalidLink,
+  InvalidRuleName, InvalidTextPath, NoRuleToSet, PlaceOutsideFile,
+  RepeatedException, ReportedBytes, ReportedLine, SettingBelowMinimum,
   SourceUnparseable,
 }
 import dream_quality/internal/cli/files.{create_read_diagnostic}
@@ -145,12 +146,14 @@ fn format_standards_error(error: QualityError, path: String) -> Diagnostic {
         place: Some(Place(line:, column:)),
         message: "could not parse: " <> format_parse_error(cause),
       )
-    PlaceOutsideFile(rule:, ..) ->
+    PlaceOutsideFile(rule:, place: reported, ..) ->
       Diagnostic(
         path: path,
         place: None,
         message: rule
-          <> " reported a place that is not in the file: correct the check of the rule",
+          <> " reported "
+          <> describe_reported_place(reported)
+          <> ", which is not a place in the file: correct the check of the rule",
       )
   }
 }
@@ -160,5 +163,13 @@ fn format_parse_error(error: glance.Error) -> String {
     UnexpectedToken(token:, ..) ->
       "unexpected token \"" <> token.to_source(token) <> "\""
     UnexpectedEndOfInput -> "unexpected end of file"
+  }
+}
+
+fn describe_reported_place(place: ReportedPlace) -> String {
+  case place {
+    ReportedBytes(start:, end:) ->
+      "the bytes " <> to_string(start) <> " to " <> to_string(end)
+    ReportedLine(line:) -> "the line " <> to_string(line)
   }
 }

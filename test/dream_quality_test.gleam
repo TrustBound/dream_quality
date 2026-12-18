@@ -50,9 +50,13 @@ import dream_quality/rules/api_test
 import dream_quality/rules/checklist_test as checklist_rules_test
 import dream_quality/rules/code_test
 import dream_quality/rules/docs_test
+import dream_quality/rules/erlang_test
 import dream_quality/rules/errors_test
 import dream_quality/rules/exceptions_test
+import dream_quality/rules/git_test
+import dream_quality/rules/hidden_modules_test
 import dream_quality/rules/imports_test
+import dream_quality/rules/local_time_test
 import dream_quality/rules/markdown_rules_test
 import dream_quality/rules/modules_test
 import dream_quality/rules/names_test
@@ -63,11 +67,14 @@ import dream_quality/sample_test
 import dream_quality/sarif_test
 import dream_quality/section_order_fix_test
 import dream_quality/settings_test
+import dream_quality/skipped_folders_test
 import dream_quality/snippets_test
 import dream_quality/standards_document_test
 import dream_quality/standards_test
 import dream_quality/text_exceptions_test
 import dream_quality/text_rule_test
+import dream_quality/text_span_finding_test
+import dream_quality/text_span_places_test
 import dream_quality/types_check_test
 import dream_quality/types_run_test
 import dream_test/coverage.{
@@ -103,6 +110,7 @@ pub fn main() {
     tests_test.tests(),
     modules_test.tests(),
     docs_test.tests(),
+    erlang_test.tests(),
     names_test.tests(),
     code_test.tests(),
     discovery_test.tests(),
@@ -121,8 +129,14 @@ pub fn main() {
     failure_message_test.tests(),
     exclude_pattern_test.tests(),
     imports_test.tests(),
+    local_time_test.tests(),
+    skipped_folders_test.tests(),
+    text_span_finding_test.tests(),
+    text_span_places_test.tests(),
     init_test.tests(),
     exceptions_test.tests(),
+    git_test.tests(),
+    hidden_modules_test.tests(),
     checklist_rules_test.tests(),
     input_test.tests(),
     position_test.tests(),

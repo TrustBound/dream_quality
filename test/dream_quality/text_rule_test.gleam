@@ -4,13 +4,14 @@
 
 import dream_quality.{
   AllFiles, BadExampleNotReported, GoodExampleReported, InvalidTextPath,
-  PlaceOutsideFile, SourceFile, create_example, create_int_setting,
+  PlaceOutsideFile, ReportedLine, SourceFile, create_example, create_int_setting,
   get_setting_description, get_setting_values, get_text_paths,
   run_rules_on_sources, set_examples, set_exclude, set_input, set_int,
   set_severity, set_texts, validate_rules,
 }
 import dream_quality/reporter.{create_agent_reporter, create_sarif_reporter}
 import dream_quality/rules/code.{no_nested_case}
+import dream_quality/rules/erlang.{no_anonymous_fun}
 import dream_quality/sample.{
   NoFileCovered, add_file, create_expected_problem, create_sample, run_rule,
 }
@@ -141,7 +142,11 @@ pub fn tests() -> TestSuite {
         |> map(get_error_cause)
         |> should
         |> be_equal([
-          Some(PlaceOutsideFile(path: "gleam.toml", rule: "Test.Outside")),
+          Some(PlaceOutsideFile(
+            path: "gleam.toml",
+            rule: "Test.Outside",
+            place: ReportedLine(99),
+          )),
         ])
         |> or_fail_with("Expected the place to be outside the text")
       }),
@@ -614,7 +619,7 @@ pub fn tests() -> TestSuite {
         )
         |> or_fail_with("Expected the files that the rule reads")
       }),
-      it("stops a run whose patterns name no file", fn() {
+      it("passes a run whose patterns name no file", fn() {
         // Arrange
         let root =
           create_package_with("pat-none", [
@@ -631,12 +636,55 @@ pub fn tests() -> TestSuite {
 
         // Assert
         text
-        |> be_equal(
-          "docs/*.md: the paths of Test.Whole name no file, so the rule reads nothing: add a file, or change the paths of the rule\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
-        )
+        |> be_equal("No problems.")
         |> or_fail_with(
-          "Expected the patterns that name nothing to stop the run",
+          "Expected patterns that name nothing to be no diagnostic",
         )
+      }),
+      it(
+        "stops a run whose path with no star names no file, also next to a pattern",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("pat-and-exact", [
+              #("src/a.gleam", "pub fn a() { 1 }\n"),
+            ])
+
+          // Act
+          let text =
+            create_standards_with([whole_text_rule(["docs/*.md", "NOTES.md"])])
+            |> set_root(root)
+            |> should
+            |> run_terminal()
+            |> output()
+
+          // Assert
+          text
+          |> be_equal(
+            "NOTES.md: no such file, and Test.Whole reads it: add the file, or change the paths of the rule\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+          )
+          |> or_fail_with("Expected only the path with no star to stop the run")
+        },
+      ),
+      it("passes the Erlang rule in a package with no Erlang file", fn() {
+        // Arrange
+        let root =
+          create_package_with("pat-no-erlang", [
+            #("src/a.gleam", "pub fn a() { 1 }\n"),
+          ])
+
+        // Act
+        let text =
+          create_standards_with([no_anonymous_fun()])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+          |> output()
+
+        // Assert
+        text
+        |> be_equal("No problems.")
+        |> or_fail_with("Expected a package with no Erlang file to pass")
       }),
       it("reads the texts of one pattern when another names nothing", fn() {
         // Arrange

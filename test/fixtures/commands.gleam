@@ -15,6 +15,7 @@ import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case, no_panic,
 }
 import dream_quality/rules/docs.{guide_contents, readme_section_order}
+import dream_quality/rules/git.{pull_request_labels}
 import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
 import dream_quality/rules/modules.{
   type FilePart, no_needless_qualification, order_in_file,
@@ -68,6 +69,7 @@ import snippets/doc/team_reporter.{get_counted_standards}
 import snippets/one_rule
 import snippets/rules/baseline_standards.{get_baseline_standards}
 import snippets/rules/documented_standards.{get_documented_standards}
+import snippets/rules/git_rules.{get_message_standards}
 
 /// What the command printed, and its exit code. `output` is stdout without
 /// the line break that the command adds after the report, and `errors` is
@@ -154,6 +156,9 @@ pub type TestStandards {
   /// `Docs.CommentsAreTrue` for `src`, in the pull request, and
   /// `STANDARDS.md`.
   ChecklistStandards(root: String)
+  /// The standards of the messages of a shop in the docs, with the root at
+  /// `root`.
+  GitRulesStandards(root: String)
   /// The standards of `ChecklistStandards`, with the template of the pull
   /// request in `docs/github/pr.md`.
   ChecklistElsewhereStandards(root: String)
@@ -278,6 +283,8 @@ pub type TestRule {
   /// `Fix.TextOneToTwo` on these texts, with fixes of this safety.
   TextOneToTwo(paths: List(String), safety: Safety)
   OneToTwoOrThree
+  /// `Git.PullRequestLabel`.
+  PullRequestLabels
 }
 
 /// Runs the command in a new BEAM over `arguments`, with `standards`, and
@@ -468,6 +475,7 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     BranchNameStandards(root:) ->
       get_baseline_standards(root) |> add_rule(branch_name())
     ChecklistStandards(root:) -> get_checklist_standards(root)
+    GitRulesStandards(root:) -> get_message_standards() |> set_root(root)
     ChecklistElsewhereStandards(root:) ->
       get_checklist_standards(root)
       |> set_checklist_template("docs/github/pr.md")
@@ -570,6 +578,7 @@ fn create_test_rule(rule: TestRule) -> Rule {
     NamedFewParameters(max_unlabelled:, name:) ->
       few_parameters(max_unlabelled:) |> set_name(name)
     NoNeedlessQualification -> no_needless_qualification()
+    PullRequestLabels -> pull_request_labels()
     OrderInFile(order:) -> order_in_file(order:)
     BothOneToTwo -> both_one_to_two()
     BothOverlap -> both_overlap()

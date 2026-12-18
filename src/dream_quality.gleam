@@ -28,8 +28,9 @@ import glance.{
   type Module, type Span, type TypeAlias, Span, UnexpectedEndOfInput,
   UnexpectedToken,
 }
+import gleam/bit_array
 import gleam/dict.{type Dict, get}
-import gleam/int.{add, max, to_string}
+import gleam/int.{add, bitwise_and, max, to_string}
 import gleam/list.{
   any, append, drop, filter, filter_map, flat_map, flatten, fold, group,
   partition, reverse, sort, take, try_map, unique,
@@ -182,8 +183,9 @@ pub type Check {
   /// The run reads each file that `paths` names, relative to the root of
   /// the package, and gives the check all of them in one call, with the
   /// paths of all files of the package. A path with no `*` that names no
-  /// file, or paths that together name no file, stop the run with exit code
-  /// 2. With no path, the check reads no text and gets only the paths, so
+  /// file stops the run with exit code 2. A pattern that names no file is
+  /// no fault: the package has no such file, as a package with no Erlang
+  /// file for `**/*.erl`. With no path, the check reads no text and gets only the paths, so
   /// that it can report a file that does not exist.
   OnTexts(
     /// The paths or the patterns of the files, such as `README.md` or
@@ -254,6 +256,10 @@ pub type Message {
     /// empty for a branch and a pull request. Anybody can write any name,
     /// so a rule that trusts it says so in its settings.
     author: String,
+    /// The labels of a pull request, as GitHub gives them. It is `None`
+    /// for a commit and a branch, and for a pull request whose file has no
+    /// `labels`.
+    labels: Option(List(String)),
   )
 }
 
@@ -659,6 +665,25 @@ pub type QualityError {
     path: String,
     /// The name of the rule.
     rule: String,
+    /// The place that the rule reported.
+    place: ReportedPlace,
+  )
+}
+
+/// The place of a finding that is not in its file.
+pub type ReportedPlace {
+  /// Bytes past the end of the file, an end before the start, or a start
+  /// or an end inside a UTF-8 character.
+  ReportedBytes(
+    /// The first byte.
+    start: Int,
+    /// The byte after the last.
+    end: Int,
+  )
+  /// A line that the file does not have.
+  ReportedLine(
+    /// The line, counted from 1.
+    line: Int,
   )
 }
 
@@ -2966,6 +2991,71 @@ pub fn create_text_finding(
   Finding(path: file.path, place: AtLine(line), message:, fixes: [])
 }
 
+/// Makes a finding at bytes of a text file, such as one word of a line.
+///
+/// Returns the finding. The span counts the bytes from the start of the
+/// text, and the report shows the line and the column of its first byte.
+/// Use `create_text_finding` for a whole line.
+///
+/// ### Report each TODO at its column <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/todo_text_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Finding, type Rule, type Settings, type TextFile, type Texts, OnTexts,
+///   create_rule, create_text_span_finding, get_text, get_text_files,
+/// }
+/// import glance.{Span}
+/// import gleam/bit_array.{byte_size, from_string}
+/// import gleam/list.{flat_map, map}
+/// import gleam/string.{split}
+///
+/// /// Reports each TODO of README.md at its line and column.
+/// pub fn no_todo_in_readme() -> Rule {
+///   create_rule(
+///     name: "Docs.NoTodo",
+///     description: "README.md has no TODO.",
+///     check: OnTexts(paths: ["README.md"], find: find_todos),
+///   )
+/// }
+///
+/// fn find_todos(texts: Texts, _settings: Settings) -> List(Finding) {
+///   flat_map(get_text_files(texts), find_file_todos)
+/// }
+///
+/// fn find_file_todos(file: TextFile) -> List(Finding) {
+///   get_text(file)
+///   |> split("TODO")
+///   |> get_todo_starts(offset: 0)
+///   |> map(create_todo_finding(file, _))
+/// }
+///
+/// /// The byte of each TODO: the end of each part of the text before it.
+/// fn get_todo_starts(parts: List(String), offset offset: Int) -> List(Int) {
+///   case parts {
+///     [] | [_] -> []
+///     [part, ..rest] -> {
+///       let start = offset + byte_size(from_string(part))
+///       [start, ..get_todo_starts(rest, offset: start + 4)]
+///     }
+///   }
+/// }
+///
+/// fn create_todo_finding(file: TextFile, start: Int) -> Finding {
+///   create_text_span_finding(
+///     file,
+///     at: Span(start:, end: start + 4),
+///     message: "this is a TODO: make it an issue, and remove it",
+///   )
+/// }
+/// ```
+pub fn create_text_span_finding(
+  file: TextFile,
+  at span: Span,
+  message message: String,
+) -> Finding {
+  Finding(path: file.path, place: AtSpan(span), message:, fixes: [])
+}
+
 /// Gets the text files that the paths of the rule name, in the order of
 /// their paths.
 ///
@@ -3021,7 +3111,8 @@ pub fn get_text_files(texts: Texts) -> List(TextFile) {
 /// of files that the check does not read, such as images.
 ///
 /// Returns each path one time, in order. The run never looks in `build`,
-/// `ebin`, `gen`, `_build`, `deps`, `node_modules` or `.git`.
+/// `ebin`, `gen`, `_build`, `deps`, `node_modules` or `.git`, except
+/// under the folders `src`, `test` and `dev` beside a `gleam.toml`.
 ///
 /// ### Report a file that does not exist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/necessary_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -3313,6 +3404,7 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 ///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
+/// import gleam/option.{None}
 /// import gleam/string.{starts_with}
 ///
 /// /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -3331,7 +3423,8 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 ///
 /// /// The problems of the rule for the name of a branch.
 /// pub fn check_branch(name: String) -> List(Problem) {
-///   let message = Message(kind: BranchName, title: name, body: "", author: "")
+///   let message =
+///     Message(kind: BranchName, title: name, body: "", author: "", labels: None)
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
 ///   ])
@@ -3695,6 +3788,7 @@ pub fn get_reader_fix(rule: Rule) -> String {
 ///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
+/// import gleam/option.{None}
 /// import gleam/string.{starts_with}
 ///
 /// /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -3713,7 +3807,8 @@ pub fn get_reader_fix(rule: Rule) -> String {
 ///
 /// /// The problems of the rule for the name of a branch.
 /// pub fn check_branch(name: String) -> List(Problem) {
-///   let message = Message(kind: BranchName, title: name, body: "", author: "")
+///   let message =
+///     Message(kind: BranchName, title: name, body: "", author: "", labels: None)
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
 ///   ])
@@ -3761,6 +3856,7 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 ///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
+/// import gleam/option.{None}
 /// import gleam/string.{starts_with}
 ///
 /// /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -3779,7 +3875,8 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 ///
 /// /// The problems of the rule for the name of a branch.
 /// pub fn check_branch(name: String) -> List(Problem) {
-///   let message = Message(kind: BranchName, title: name, body: "", author: "")
+///   let message =
+///     Message(kind: BranchName, title: name, body: "", author: "", labels: None)
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
 ///   ])
@@ -3835,8 +3932,16 @@ pub fn quality_error_to_dream_error(
   case error {
     FileUnreadable(path:, ..) -> Unavailable("could not read " <> path, error)
     SourceUnparseable(path:, ..) -> Failed("could not parse " <> path, error)
-    PlaceOutsideFile(path:, rule:) ->
-      Failed(rule <> " reported a place outside " <> path, error)
+    PlaceOutsideFile(path:, rule:, place:) ->
+      Failed(
+        rule
+          <> " reported "
+          <> describe_reported_place(place)
+          <> " of "
+          <> path
+          <> ", which is not a place in the file",
+        error,
+      )
   }
 }
 
@@ -4857,9 +4962,13 @@ fn create_problem(
   let #(path, source) = file
   case get_place_span(finding.place, source) {
     Ok(span) -> Ok(locate_problem(found, path:, span:, lines:))
-    Error(Nil) ->
+    Error(place) ->
       Error(
-        quality_error_to_dream_error(PlaceOutsideFile(path:, rule: rule.name)),
+        quality_error_to_dream_error(PlaceOutsideFile(
+          path:,
+          rule: rule.name,
+          place:,
+        )),
       )
   }
 }
@@ -4899,24 +5008,49 @@ fn locate_problem(
 
 /// The bytes of a place, when the place is in the source. The whole file
 /// starts at its first byte.
-fn get_place_span(place: Place, source: String) -> Result(Span, Nil) {
+fn get_place_span(place: Place, source: String) -> Result(Span, ReportedPlace) {
   case place {
     AtFile -> Ok(Span(start: 0, end: 0))
-    AtSpan(span) -> check_span(span, byte.get_utf8_byte_count(source))
+    AtSpan(span) -> check_span(span, source)
     AtLine(line) ->
       get_line_span(lines: split(source, "\n"), line: line, start: 0)
+      |> replace_error(ReportedLine(line))
   }
 }
 
-fn check_span(span: Span, size: Int) -> Result(Span, Nil) {
-  case is_in_source(span, size) {
+/// A span is a place in the source when it is in order, ends inside the
+/// source, and starts and ends at the first byte of a UTF-8 character.
+fn check_span(span: Span, source: String) -> Result(Span, ReportedPlace) {
+  let bits = bit_array.from_string(source)
+  case is_in_source(span, bits) {
     True -> Ok(span)
-    False -> Error(Nil)
+    False -> Error(ReportedBytes(start: span.start, end: span.end))
   }
 }
 
-fn is_in_source(span: Span, size: Int) -> Bool {
-  is_ordered_span(span) && span.end <= size
+fn is_in_source(span: Span, bits: BitArray) -> Bool {
+  is_ordered_span(span)
+  && span.end <= bit_array.byte_size(bits)
+  && is_character_start(bits, span.start)
+  && is_character_start(bits, span.end)
+}
+
+/// Whether the byte `at` starts a UTF-8 character, or is the end of the
+/// source. A byte of the form 10xxxxxx continues a character.
+fn is_character_start(bits: BitArray, at: Int) -> Bool {
+  case bits {
+    <<_:bytes-size(at), first:int, _:bits>> ->
+      bitwise_and(first, 0b1100_0000) != 0b1000_0000
+    _ -> at == bit_array.byte_size(bits)
+  }
+}
+
+fn describe_reported_place(place: ReportedPlace) -> String {
+  case place {
+    ReportedBytes(start:, end:) ->
+      "the bytes " <> to_string(start) <> " to " <> to_string(end)
+    ReportedLine(line:) -> "the line " <> to_string(line)
+  }
 }
 
 fn is_ordered_span(span: Span) -> Bool {
@@ -5954,6 +6088,7 @@ fn parse_example_message(source: String, kinds: List(MessageKind)) -> Message {
     title:,
     body: drop_first_line(rest),
     author: "",
+    labels: None,
   )
 }
 

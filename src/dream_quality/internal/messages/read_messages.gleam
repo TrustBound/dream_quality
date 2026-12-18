@@ -14,7 +14,9 @@ import dream_quality/internal/baseline/branch.{
 import dream_quality/internal/messages/message_text.{
   type Cleanup, Default, clean_message, get_cleanup,
 }
-import gleam/dynamic/decode.{type Decoder, field, optional, success}
+import gleam/dynamic/decode.{
+  type Decoder, field, optional, optional_field, success,
+}
 import gleam/json.{parse}
 import gleam/list.{
   any, append, contains, drop, filter_map, find, first, flatten, length, map,
@@ -56,10 +58,15 @@ pub type MessagesRead {
   )
 }
 
-/// The title and the body of a pull request in its file. GitHub gives
-/// `null` for a pull request with no body.
+/// The title, the body and the labels of a pull request in its file.
+/// GitHub gives `null` for a pull request with no body. A file with no
+/// `labels` gives `None`.
 type PullRequestText {
-  PullRequestText(title: String, body: Option(String))
+  PullRequestText(
+    title: String,
+    body: Option(String),
+    labels: Option(List(String)),
+  )
 }
 
 /// What Git says about a message that it has not committed yet.
@@ -140,6 +147,7 @@ pub fn create_commit_message(
     title:,
     body: rest |> drop_first_line |> trim_end,
     author:,
+    labels: None,
   )
 }
 
@@ -535,7 +543,13 @@ fn create_branch_messages(
     False -> [
       SourceMessage(
         place: "branch " <> name,
-        message: Message(kind: BranchName, title: name, body: "", author: ""),
+        message: Message(
+          kind: BranchName,
+          title: name,
+          body: "",
+          author: "",
+          labels: None,
+        ),
       ),
     ]
   }
@@ -575,6 +589,7 @@ fn read_pull_request(file: String) -> Result(List(SourceMessage), String) {
           |> join_line_ends
           |> trim_end,
         author: "",
+        labels: pull_request.labels,
       ),
     ),
   ])
@@ -592,7 +607,17 @@ fn join_line_ends(text: String) -> String {
 fn pull_request_decoder() -> Decoder(PullRequestText) {
   use title <- field("title", decode.string)
   use body <- field("body", optional(decode.string))
-  success(PullRequestText(title:, body:))
+  use labels <- optional_field(
+    "labels",
+    None,
+    optional(decode.list(label_decoder())),
+  )
+  success(PullRequestText(title:, body:, labels:))
+}
+
+fn label_decoder() -> Decoder(String) {
+  use name <- field("name", decode.string)
+  success(name)
 }
 
 fn create_file_reason(error: FileError, path: String) -> String {

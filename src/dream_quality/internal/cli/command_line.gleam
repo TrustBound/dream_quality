@@ -60,7 +60,10 @@ import dream_quality/internal/exceptions/file_exceptions.{
 import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files
-import dream_quality/internal/files/text_walk.{walk_package}
+import dream_quality/internal/files/skipped_folders.{Read, Skipped, get_place}
+import dream_quality/internal/files/text_walk.{
+  type Walked, Walked, walk_named, walk_package,
+}
 import dream_quality/internal/fix/runner.{
   type FixFlags, FixFlags, parse_choice, run_fixes,
 }
@@ -1394,7 +1397,7 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
     get_target_paths(run, targets)
     |> list.map(get_canonical_path)
     |> unique
-  let expansion = files.get_target_files(resolved)
+  let expansion = files.get_target_files(resolved, root: run.root)
   let walked = get_walked_files(run)
   let package_files =
     walked.files
@@ -1582,7 +1585,10 @@ fn find_problems(run: PackageRun, targets: List(String)) -> Found {
         package_files:,
       ),
       lint.diagnostics,
-    ]),
+    ])
+      // The walk of the Gleam files and the walk of the texts can each
+      // meet the same path that they cannot read.
+      |> unique,
     rules: filter_map(outcome.rules, create_rule_result(_, run.rules)),
   )
 }
@@ -2170,7 +2176,7 @@ fn join_to_root(root: String, path: String) -> String {
 /// Otherwise the run reads only the files that it reports on.
 fn get_walked_files(run: PackageRun) -> Expansion {
   case needs_walk(run) {
-    True -> files.get_files(run.root)
+    True -> files.get_files(run.root, root: run.root)
     False -> Expansion(files: [], diagnostics: [])
   }
 }
@@ -2407,8 +2413,9 @@ fn is_unlisted(
 /// time, and the paths of all files of the package, which those checks
 /// get. The run walks the package only when such a rule is on. A file
 /// outside the paths of the run reports nothing. A path with no `*` that
-/// names no file, patterns that name no file, and a file that no rule can
-/// read are diagnostics.
+/// names no file, and a file that no rule can read, are diagnostics. A
+/// pattern that names no file is none: the package has no such file, and
+/// the rule read each file that it can read.
 fn get_text_files(run: PackageRun, targets: List(String)) -> TextFiles {
   case filter(run.rules, is_on) |> filter(is_text_check) {
     [] -> TextFiles(files: [], diagnostics: [], shown: [], paths: [])
@@ -2421,7 +2428,7 @@ fn find_text_files(
   targets targets: List(String),
   rules rules: List(Rule),
 ) -> TextFiles {
-  let walked = walk_package(run.root)
+  let walked = walk_package_and_targets(run, targets)
   let named =
     rules
     |> flat_map(get_named_texts(_, walked.paths))
@@ -2441,12 +2448,42 @@ fn find_text_files(
         |> unique
         |> filter(is_missing_path(_, walked.paths))
         |> list.map(create_missing_text_diagnostic(_, run)),
-      filter_map(rules, get_unnamed_diagnostic(_, walked.paths)),
       reverse(unreadable),
     ]),
     shown: filter(named, is_shown_text(_, run:, targets:)),
     paths: walked.paths,
   )
+}
+
+/// The walk of the package, with the files of each target in a folder
+/// that the walk skips, so that a named target means the same for a rule
+/// of texts as for a rule of modules.
+fn walk_package_and_targets(run: PackageRun, targets: List(String)) -> Walked {
+  let package = walk_package(run.root)
+  let named =
+    targets
+    |> filter(is_under(_, run.root))
+    |> list.map(get_repo_relative_path(run.root, _))
+    |> filter(is_named_path)
+    |> list.map(walk_named(run.root, _))
+  Walked(
+    paths: list.fold(named, package.paths, add_named_paths)
+      |> unique
+      |> sort(string.compare),
+    unread: append(package.unread, flat_map(named, get_unread)),
+  )
+}
+
+fn is_named_path(path: String) -> Bool {
+  path != "" && path != "."
+}
+
+fn add_named_paths(paths: List(String), walked: Walked) -> List(String) {
+  append(paths, walked.paths)
+}
+
+fn get_unread(walked: Walked) -> List(#(String, FileError)) {
+  walked.unread
 }
 
 fn create_unread_diagnostic(unread: #(String, FileError)) -> Diagnostic {
@@ -2474,26 +2511,6 @@ fn is_exact_path(path: String) -> Bool {
 
 fn is_missing_path(path: String, paths: List(String)) -> Bool {
   !list.contains(paths, path)
-}
-
-/// Patterns of a rule that all have a `*` and together name no file. A
-/// rule with a path with no `*` gets the diagnostic of that path instead.
-fn get_unnamed_diagnostic(
-  rule: Rule,
-  paths: List(String),
-) -> Result(Diagnostic, Nil) {
-  let patterns = get_text_paths(rule)
-  case get_exact_text_paths(rule), get_named_texts(rule, paths) {
-    [], [] if patterns != [] ->
-      Ok(Diagnostic(
-        path: join(patterns, ", "),
-        place: None,
-        message: "the paths of "
-          <> dream_quality.get_name(rule)
-          <> " name no file, so the rule reads nothing: add a file, or change the paths of the rule",
-      ))
-    _, _ -> Error(Nil)
-  }
 }
 
 /// A text that a rule can read: UTF-8, with no zero byte, and at most
@@ -2617,10 +2634,33 @@ fn create_missing_text_diagnostic(path: String, run: PackageRun) -> Diagnostic {
   Diagnostic(
     path: path,
     place: None,
-    message: "no such file, and "
-      <> join(names, ", ")
-      <> " reads it: add the file, or change the paths of the rule",
+    message: get_missing_text_message(path, run:, names: join(names, ", ")),
   )
+}
+
+/// A file in a folder of outputs or dependencies is there, but the tool
+/// never reads it, so the message names the folder.
+fn get_missing_text_message(
+  path: String,
+  run run: PackageRun,
+  names names: String,
+) -> String {
+  case get_place(root: run.root, folders: drop_last(string.split(path, "/"))) {
+    Skipped(folder) ->
+      "the tool never reads the folders of outputs and dependencies, such as "
+      <> folder
+      <> ", and "
+      <> names
+      <> " reads this file: move the file, or change the paths of the rule"
+    Read(_) ->
+      "no such file, and "
+      <> names
+      <> " reads it: add the file, or change the paths of the rule"
+  }
+}
+
+fn drop_last(segments: List(String)) -> List(String) {
+  list.take(segments, list.length(segments) - 1)
 }
 
 fn names_text(rule: Rule, path: String) -> Bool {
