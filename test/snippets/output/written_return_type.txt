@@ -1,0 +1,4 @@
+Functions.WrittenReturnType, 1 error
+src/written_return_type.gleam:2:1: [Functions.WrittenReturnType] the public function get_total writes no return type: write -> and the type after its parameters
+
+1 problem.

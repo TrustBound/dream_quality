@@ -5,10 +5,11 @@
 //// call gives. No rule is on until a team adds it to its standards.
 
 import dream_quality.{
-  type File, type Files, type Finding, type IntSetting, type Rule, type Settings,
-  type TextsSetting, OnModules, add_fix, create_finding, create_int_setting,
-  create_line_finding, create_rule, create_texts_setting, get_files, get_int,
-  get_path, get_source, get_syntax, get_texts, set_int, set_texts,
+  type File, type Files, type Finding, type IntSetting, type Rule,
+  type SettingValue, type Settings, type TextsSetting, OnModules, TextsValue,
+  add_fix, create_finding, create_int_setting, create_line_finding, create_rule,
+  create_texts_setting, get_files, get_int, get_path, get_setting_values,
+  get_source, get_syntax, get_texts, set_int, set_texts,
 }
 import dream_quality/internal/rule_fixes/echo_removal.{
   type EchoContext, type EchoParts, get_echo_context, get_echo_fix,
@@ -39,12 +40,13 @@ import dream_quality/internal/syntax/walker.{
 }
 import glance.{
   type Clause, type CustomType, type Definition, type Expression, type Field,
-  type Function, type FunctionParameter, type Module, type Pattern,
-  type RecordUpdateField, type Span, type Statement, type Variant,
-  type VariantField, Assert, Assignment, BinaryOperator, Block, Call, Case,
-  Discarded, Expression, FieldAccess, Fn, FnCapture, LabelledVariantField,
-  LetAssert, Named, NamedType, Panic, PatternDiscard, PatternString, Pipe,
-  Private, RecordUpdate, ShorthandField, Todo, UnlabelledVariantField, Variable,
+  type Function, type FunctionParameter, type Import, type Module, type Pattern,
+  type RecordUpdateField, type Span, type Statement, type Type, type TypeAlias,
+  type UnqualifiedImport, type Variant, type VariantField, Assert, Assignment,
+  BinaryOperator, Block, Call, Case, Discarded, Expression, FieldAccess, Fn,
+  FnCapture, LabelledVariantField, LetAssert, Named, NamedType, Panic,
+  PatternDiscard, PatternString, Pipe, Private, Public, RecordUpdate,
+  ShorthandField, Todo, UnlabelledVariantField, Variable,
 }
 import gleam/int.{add, compare, to_string}
 import gleam/list.{
@@ -705,6 +707,135 @@ pub fn client_place(types types: List(String)) -> Rule {
     check: OnModules(find_client_places),
   )
   |> set_texts(types_setting(), types)
+}
+
+/// Makes the rule `Functions.BoolPrefix`: a function whose name starts with
+/// one of `prefixes`, such as `is_`, writes its return type, and that type
+/// is `Bool`.
+///
+/// Returns the rule with the setting `prefixes`. It checks each function,
+/// public and private. It reads the type that is written, so a function
+/// with no return type gets a problem, and so does an alias of `Bool`,
+/// such as `Flag`: give that function an exception with a reason. It
+/// takes `Bool`, `gleam.Bool` and a name from `import gleam.{type Bool as
+/// Flag}` as `Bool`. A module that makes or imports another type named
+/// `Bool` gets a problem for it.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/bool_prefix.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{bool_prefix}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Functions.BoolPrefix`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(bool_prefix(prefixes: ["is_", "has_"]))
+/// }
+/// ```
+pub fn bool_prefix(prefixes prefixes: List(String)) -> Rule {
+  create_rule(
+    name: "Functions.BoolPrefix",
+    description: "A function whose name starts with a listed prefix returns a written Bool.",
+    check: OnModules(find_bool_prefixes),
+  )
+  |> set_texts(get_prefixes_setting(), prefixes)
+}
+
+/// Makes the rule `Functions.WrittenReturnType`: each public function
+/// writes its return type.
+///
+/// Returns the rule. It has no setting. A private function, and a
+/// function in a test, can leave the type out.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/written_return_type.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{written_return_type}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Functions.WrittenReturnType`.
+/// pub fn get_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(written_return_type())
+/// }
+/// ```
+pub fn written_return_type() -> Rule {
+  create_rule(
+    name: "Functions.WrittenReturnType",
+    description: "Each public function writes its return type.",
+    check: OnModules(find_unwritten_returns),
+  )
+}
+
+/// The places where `Functions.ClientPlace` lets the client be.
+pub type ClientPlace {
+  /// The first parameter, as the subject, or the last parameter without
+  /// a label. This is the default.
+  FirstOrLast
+  /// Only the first parameter.
+  FirstOnly
+  /// Only the last parameter without a label.
+  LastOnly
+}
+
+/// Sets the places where `Functions.ClientPlace` lets the client be.
+///
+/// Returns the rule. With `LastOnly`, `close(connection: Connection, timeout:
+/// Int)` gets a problem, because the connection is first and not last.
+///
+/// ### Need the client last <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/client_place_last.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/code.{
+///   type ClientPlace, LastOnly, client_place, get_client_place, set_client_place,
+/// }
+///
+/// /// The rule `Functions.ClientPlace` that needs the connection last.
+/// pub fn create_last_rule() -> Rule {
+///   client_place(types: ["Connection"])
+///   |> set_client_place(LastOnly)
+/// }
+///
+/// /// LastOnly for `create_last_rule()`, and FirstOrLast for a rule that
+/// /// kept the default.
+/// pub fn get_place(rule: Rule) -> ClientPlace {
+///   get_client_place(rule)
+/// }
+/// ```
+pub fn set_client_place(rule: Rule, place: ClientPlace) -> Rule {
+  set_texts(rule, setting: get_places_setting(), value: format_place(place))
+}
+
+/// Gets the places where `Functions.ClientPlace` lets the client be.
+///
+/// Returns `FirstOrLast` for a rule that `set_client_place` never changed.
+///
+/// ### Need the client last <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/client_place_last.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/code.{
+///   type ClientPlace, LastOnly, client_place, get_client_place, set_client_place,
+/// }
+///
+/// /// The rule `Functions.ClientPlace` that needs the connection last.
+/// pub fn create_last_rule() -> Rule {
+///   client_place(types: ["Connection"])
+///   |> set_client_place(LastOnly)
+/// }
+///
+/// /// LastOnly for `create_last_rule()`, and FirstOrLast for a rule that
+/// /// kept the default.
+/// pub fn get_place(rule: Rule) -> ClientPlace {
+///   get_client_place(rule)
+/// }
+/// ```
+pub fn get_client_place(rule: Rule) -> ClientPlace {
+  get_setting_values(rule)
+  |> list.find_map(get_place_value)
+  |> result.unwrap(FirstOrLast)
 }
 
 fn max_depth_setting() -> IntSetting {
@@ -2011,48 +2142,118 @@ fn types_setting() -> TextsSetting {
 
 fn find_client_places(files: Files, settings: Settings) -> List(Finding) {
   let types = get_texts(settings, types_setting())
-  flat_map(get_files(files), find_client_places_in_file(_, types))
+  let place = parse_place(get_texts(settings, get_places_setting()))
+  flat_map(get_files(files), find_client_places_in_file(_, types:, place:))
 }
 
 fn find_client_places_in_file(
   file: File,
-  types: List(String),
+  types types: List(String),
+  place place: ClientPlace,
 ) -> List(Finding) {
   get_syntax(file).functions
-  |> filter_map(find_client_place(file, _, types))
+  |> filter_map(find_client_place(file, _, types:, place:))
 }
 
 fn find_client_place(
   file: File,
   definition: Definition(Function),
   types types: List(String),
+  place place: ClientPlace,
 ) -> Result(Finding, Nil) {
   let function = definition.definition
   let indexed = index_map(function.parameters, pair_parameter_index)
-  let unlabelled = filter(indexed, is_unlabelled_pair)
-  case filter(indexed, has_listed_type(_, types)), list.last(unlabelled) {
-    [#(parameter, index)], last if index != 0 ->
-      check_last_place(file, function, parameter, index, last)
-    _, _ -> Error(Nil)
+  let last_index =
+    filter(indexed, is_unlabelled_pair)
+    |> list.last
+    |> result.map(get_pair_index)
+  case filter(indexed, has_listed_type(_, types)) {
+    [#(parameter, index)] ->
+      check_place(file, function, parameter:, place:, at: #(
+        index == 0,
+        last_index == Ok(index),
+      ))
+    _ -> Error(Nil)
   }
 }
 
-fn check_last_place(
+/// A problem when the client is in no place that `place` allows. `at`
+/// says whether it is first, then whether it is the last parameter
+/// without a label.
+fn check_place(
   file: File,
   function: Function,
   parameter parameter: FunctionParameter,
-  index index: Int,
-  last last: Result(#(FunctionParameter, Int), Nil),
+  place place: ClientPlace,
+  at at: #(Bool, Bool),
 ) -> Result(Finding, Nil) {
-  case last {
-    Ok(#(_, last_index)) if last_index == index -> Error(Nil)
-    _ ->
+  case place, at {
+    FirstOrLast, #(True, _) | FirstOrLast, #(_, True) -> Error(Nil)
+    FirstOnly, #(True, _) | LastOnly, #(_, True) -> Error(Nil)
+    _, _ ->
       Ok(create_finding(
         file,
         at: function.location,
         message: get_assignment_text(parameter.name)
-          <> " is neither the first parameter nor the last one without a label: put it after the other parameters without a label",
+          <> format_place_message(place),
       ))
+  }
+}
+
+fn format_place_message(place: ClientPlace) -> String {
+  case place {
+    FirstOrLast ->
+      " is neither the first parameter nor the last one without a label: put it after the other parameters without a label"
+    FirstOnly -> " is not the first parameter: put it first"
+    LastOnly ->
+      " is not the last parameter without a label: put it after the other parameters without a label"
+  }
+}
+
+fn get_pair_index(pair: #(FunctionParameter, Int)) -> Int {
+  pair.1
+}
+
+fn get_places_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "places",
+    description: "Where the client can be: first, last, or both.",
+    default: ["first", "last"],
+  )
+}
+
+fn format_place(place: ClientPlace) -> List(String) {
+  case place {
+    FirstOrLast -> ["first", "last"]
+    FirstOnly -> ["first"]
+    LastOnly -> ["last"]
+  }
+}
+
+/// The place of the texts that `format_place` wrote. Only
+/// `set_client_place` can set the setting, so other texts do not come.
+fn parse_place(texts: List(String)) -> ClientPlace {
+  case texts {
+    ["first"] -> FirstOnly
+    ["last"] -> LastOnly
+    _ -> FirstOrLast
+  }
+}
+
+fn get_place_value(value: SettingValue) -> Result(ClientPlace, Nil) {
+  case value {
+    TextsValue(setting:, value:) -> match_place_setting(setting, value)
+    _ -> Error(Nil)
+  }
+}
+
+fn match_place_setting(
+  setting: TextsSetting,
+  texts: List(String),
+) -> Result(ClientPlace, Nil) {
+  case setting == get_places_setting() {
+    True -> Ok(parse_place(texts))
+    False -> Error(Nil)
   }
 }
 
@@ -2074,5 +2275,191 @@ fn has_listed_type(
   case { pair.0 }.type_ {
     Some(NamedType(name:, ..)) -> contains(types, name)
     _ -> False
+  }
+}
+
+fn get_prefixes_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "prefixes",
+    description: "The starts of the names of functions that return a Bool.",
+    default: [],
+  )
+}
+
+/// The written names that mean the `Bool` of Gleam in one module: the
+/// plain names, and the names of the module `gleam` for `gleam.Bool`.
+type BoolNames {
+  BoolNames(plain: List(String), modules: List(String))
+}
+
+fn find_bool_prefixes(files: Files, settings: Settings) -> List(Finding) {
+  let prefixes = get_texts(settings, get_prefixes_setting())
+  flat_map(get_files(files), find_bool_prefixes_in_file(_, prefixes))
+}
+
+fn find_bool_prefixes_in_file(
+  file: File,
+  prefixes: List(String),
+) -> List(Finding) {
+  let module = get_syntax(file)
+  let names = get_bool_names(module)
+  module.functions
+  |> sort(compare_locations)
+  |> filter_map(check_bool_return(file, _, prefixes:, names:))
+}
+
+fn check_bool_return(
+  file: File,
+  definition: Definition(Function),
+  prefixes prefixes: List(String),
+  names names: BoolNames,
+) -> Result(Finding, Nil) {
+  let function = definition.definition
+  case
+    list.any(prefixes, string.starts_with(function.name, _)),
+    function.return
+  {
+    False, _ -> Error(Nil)
+    True, None ->
+      Ok(create_finding(
+        file,
+        at: function.location,
+        message: function.name
+          <> " writes no return type: write -> Bool after its parameters",
+      ))
+    True, Some(written) -> check_bool_type(file, function, written:, names:)
+  }
+}
+
+fn check_bool_type(
+  file: File,
+  function: Function,
+  written written: Type,
+  names names: BoolNames,
+) -> Result(Finding, Nil) {
+  case is_bool_type(written, names) {
+    True -> Error(Nil)
+    False ->
+      Ok(create_finding(
+        file,
+        at: function.location,
+        message: function.name
+          <> " returns "
+          <> get_utf8_slice(
+          get_source(file),
+          start: written.location.start,
+          length: written.location.end - written.location.start,
+        )
+          <> ", not Bool: return a Bool, or give it a name without the prefix",
+      ))
+  }
+}
+
+fn is_bool_type(written: Type, names: BoolNames) -> Bool {
+  case written {
+    NamedType(name:, module: None, parameters: [], ..) ->
+      contains(names.plain, name)
+    NamedType(name: "Bool", module: Some(module), parameters: [], ..) ->
+      contains(names.modules, module)
+    _ -> False
+  }
+}
+
+/// `Bool` is the `Bool` of Gleam unless the module makes a type of that
+/// name or imports one from another module. An import of `gleam` adds
+/// its names.
+fn get_bool_names(module: Module) -> BoolNames {
+  let imports = map(module.imports, get_import)
+  let plain = case is_bool_shadowed(module, imports) {
+    True -> []
+    False -> ["Bool"]
+  }
+  BoolNames(
+    plain: append(plain, flat_map(imports, get_bool_aliases)),
+    modules: filter_map(imports, get_gleam_module_name),
+  )
+}
+
+fn get_import(definition: Definition(Import)) -> Import {
+  definition.definition
+}
+
+fn is_bool_shadowed(module: Module, imports: List(Import)) -> Bool {
+  list.any(module.custom_types, has_custom_type_name(_, "Bool"))
+  || list.any(module.type_aliases, has_alias_name(_, "Bool"))
+  || list.any(imports, imports_other_bool)
+}
+
+fn has_custom_type_name(
+  definition: Definition(CustomType),
+  name: String,
+) -> Bool {
+  definition.definition.name == name
+}
+
+fn has_alias_name(definition: Definition(TypeAlias), name: String) -> Bool {
+  definition.definition.name == name
+}
+
+/// An import from a module other than `gleam` that names a type `Bool`.
+fn imports_other_bool(import_: Import) -> Bool {
+  import_.module != "gleam"
+  && list.any(import_.unqualified_types, has_local_name(_, "Bool"))
+}
+
+fn has_local_name(imported: UnqualifiedImport, name: String) -> Bool {
+  unwrap(imported.alias, imported.name) == name
+}
+
+/// The names that `import gleam.{type Bool as Flag}` gives to `Bool`.
+fn get_bool_aliases(import_: Import) -> List(String) {
+  case import_.module {
+    "gleam" -> filter_map(import_.unqualified_types, get_bool_alias)
+    _ -> []
+  }
+}
+
+fn get_bool_alias(imported: UnqualifiedImport) -> Result(String, Nil) {
+  case imported.name, imported.alias {
+    "Bool", Some(alias) -> Ok(alias)
+    _, _ -> Error(Nil)
+  }
+}
+
+/// The name of the module `gleam` in the module that imports it, which a
+/// written `gleam.Bool` uses.
+fn get_gleam_module_name(import_: Import) -> Result(String, Nil) {
+  case import_.module, import_.alias {
+    "gleam", None -> Ok("gleam")
+    "gleam", Some(Named(alias)) -> Ok(alias)
+    _, _ -> Error(Nil)
+  }
+}
+
+fn find_unwritten_returns(files: Files, _settings: Settings) -> List(Finding) {
+  flat_map(get_files(files), find_unwritten_returns_in_file)
+}
+
+fn find_unwritten_returns_in_file(file: File) -> List(Finding) {
+  get_syntax(file).functions
+  |> sort(compare_locations)
+  |> filter_map(check_written_return(file, _))
+}
+
+fn check_written_return(
+  file: File,
+  definition: Definition(Function),
+) -> Result(Finding, Nil) {
+  let function = definition.definition
+  case function.publicity, function.return {
+    Public, None ->
+      Ok(create_finding(
+        file,
+        at: function.location,
+        message: "the public function "
+          <> function.name
+          <> " writes no return type: write -> and the type after its parameters",
+      ))
+    _, _ -> Error(Nil)
   }
 }

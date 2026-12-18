@@ -3,10 +3,12 @@
 
 import dream_quality.{Problem, Source, Test}
 import dream_quality/rules/code.{
-  banned_calls, bool_fields, client_place, few_paths, file_lines, function_lines,
-  no_anonymous_logic, no_assert, no_copied_function, no_echo, no_error_discard,
-  no_fixed_option, no_fixed_text, no_hidden_unused_parameter, no_kept_capture,
-  no_let_assert, no_nested_case, no_paired_options, no_panic, no_todo,
+  FirstOnly, FirstOrLast, LastOnly, banned_calls, bool_fields, bool_prefix,
+  client_place, few_paths, file_lines, function_lines, no_anonymous_logic,
+  no_assert, no_copied_function, no_echo, no_error_discard, no_fixed_option,
+  no_fixed_text, no_hidden_unused_parameter, no_kept_capture, no_let_assert,
+  no_nested_case, no_paired_options, no_panic, no_todo, set_client_place,
+  written_return_type,
 }
 import dream_quality/sample.{create_expected_problem, get_problems, run_rule}
 import dream_quality/severity
@@ -21,6 +23,7 @@ import gleam/option.{None}
 import gleam/result.{map}
 import matchers/have_problems.{have_problems}
 import matchers/problem_spans.{problem_spans}
+import snippets/doc/rules/client_place_last.{create_last_rule, get_place}
 
 pub fn tests() -> TestSuite {
   describe("dream_quality/rules/code", [
@@ -541,6 +544,487 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected only fields of the type Bool to count")
       }),
     ]),
+    // The rule Functions.BoolPrefix: a function with a listed prefix returns a written Bool.
+    group("Functions.BoolPrefix", [
+      it("reports an is_ function that returns a String", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn is_open(cart: Int) -> String {",
+            "  \"yes\"",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn is_open",
+            message: "is_open returns String, not Bool: return a Bool, or give it a name without the prefix",
+          ),
+        ])
+        |> or_fail_with("Expected the String to be reported")
+      }),
+      it("reports an is_ function that writes no return type", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn is_open(cart: Int) {",
+            "  cart > 0",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn is_open",
+            message: "is_open writes no return type: write -> Bool after its parameters",
+          ),
+        ])
+        |> or_fail_with("Expected the missing type to be reported")
+      }),
+      it("reports a private is_ function that returns an Int", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "fn is_open(cart: Int) -> Int {",
+            "  cart",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn is_open",
+            message: "is_open returns Int, not Bool: return a Bool, or give it a name without the prefix",
+          ),
+        ])
+        |> or_fail_with("Expected the private function to be reported")
+      }),
+      it("reports an alias of Bool by its written name", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub type Flag =",
+            "  Bool",
+            "",
+            "pub fn is_open(cart: Int) -> Flag {",
+            "  cart > 0",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn is_open",
+            message: "is_open returns Flag, not Bool: return a Bool, or give it a name without the prefix",
+          ),
+        ])
+        |> or_fail_with("Expected the alias to be reported, as the docs say")
+      }),
+      it("reports a generic type that holds a Bool", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn is_open(cart: Int) -> Result(Bool, Nil) {",
+            "  Ok(cart > 0)",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn is_open",
+            message: "is_open returns Result(Bool, Nil), not Bool: return a Bool, or give it a name without the prefix",
+          ),
+        ])
+        |> or_fail_with("Expected Result(Bool, Nil) to be reported")
+      }),
+      it("reports Bool when the module makes its own type Bool", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub type Bool {",
+            "  Yes",
+            "  No",
+            "}",
+            "",
+            "pub fn is_open(cart: Int) -> Bool {",
+            "  Yes",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn is_open",
+            message: "is_open returns Bool, not Bool: return a Bool, or give it a name without the prefix",
+          ),
+        ])
+        |> or_fail_with("Expected the local type Bool to be reported")
+      }),
+      it(
+        "reports Bool when the module imports a type Bool from another module",
+        fn() {
+          // Arrange
+          let sample =
+            create_kit_sample_with(name: "shop", kind: Source, lines: [
+              "import shop/flags.{type Bool}",
+              "",
+              "pub fn is_open(cart: Int) -> Bool {",
+              "  flags.yes()",
+              "}",
+            ])
+
+          // Act
+          let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "pub fn is_open",
+              message: "is_open returns Bool, not Bool: return a Bool, or give it a name without the prefix",
+            ),
+          ])
+          |> or_fail_with("Expected the imported Bool to be reported")
+        },
+      ),
+      it("reports gleam.Bool when gleam names another module", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "import shop/gleam",
+            "",
+            "pub fn is_open(cart: Int) -> gleam.Bool {",
+            "  gleam.yes()",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn is_open",
+            message: "is_open returns gleam.Bool, not Bool: return a Bool, or give it a name without the prefix",
+          ),
+        ])
+        |> or_fail_with(
+          "Expected the Bool of another module named gleam to be reported",
+        )
+      }),
+      it("accepts a written Bool", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn is_open(cart: Int) -> Bool {",
+            "  cart > 0",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected Bool to pass")
+      }),
+      it("accepts gleam.Bool with the module gleam imported", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "import gleam",
+            "",
+            "pub fn is_open(cart: Int) -> gleam.Bool {",
+            "  cart > 0",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected gleam.Bool to pass")
+      }),
+      it("accepts the Bool of gleam under another module name", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "import gleam as prelude",
+            "",
+            "pub fn is_open(cart: Int) -> prelude.Bool {",
+            "  cart > 0",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected prelude.Bool to pass")
+      }),
+      it("accepts an import of Bool from gleam under another name", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "import gleam.{type Bool as Flag}",
+            "",
+            "pub fn is_open(cart: Int) -> Flag {",
+            "  cart > 0",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the imported name of Bool to pass")
+      }),
+      it("accepts Bool imported from gleam with no new name", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "import gleam.{type Bool}",
+            "",
+            "pub fn is_open(cart: Int) -> Bool {",
+            "  cart > 0",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the imported Bool of gleam to pass")
+      }),
+      it("accepts a name that only contains the prefix", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn this_is_it(cart: Int) -> Int {",
+            "  cart",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected a prefix in the middle of a name to pass")
+      }),
+      it("reports a function for each prefix of the list", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn has_items(cart: Int) -> Int {",
+            "  cart",
+            "}",
+            "",
+            "pub fn is_open(cart: Int) -> Bool {",
+            "  cart > 0",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_", "has_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn has_items",
+            message: "has_items returns Int, not Bool: return a Bool, or give it a name without the prefix",
+          ),
+        ])
+        |> or_fail_with("Expected has_items to be reported")
+      }),
+      it("reports a test function with the prefix", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Test, lines: [
+            "pub fn is_open_test() {",
+            "  Nil",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, bool_prefix(prefixes: ["is_"]))
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn is_open_test",
+            message: "is_open_test writes no return type: write -> Bool after its parameters",
+          ),
+        ])
+        |> or_fail_with("Expected a test function to be checked too")
+      }),
+    ]),
+    // The rule Functions.WrittenReturnType: each public function writes its return type.
+    group("Functions.WrittenReturnType", [
+      it("reports a public function that writes no return type", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn get_total(cart: Int) {",
+            "  cart",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, written_return_type())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_total",
+            message: "the public function get_total writes no return type: write -> and the type after its parameters",
+          ),
+        ])
+        |> or_fail_with("Expected the public function to be reported")
+      }),
+      it("reports each public function in the order of the file", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn get_total(cart: Int) {",
+            "  cart",
+            "}",
+            "",
+            "pub fn get_count(cart: Int) {",
+            "  cart",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, written_return_type())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_total",
+            message: "the public function get_total writes no return type: write -> and the type after its parameters",
+          ),
+          create_expected_problem(
+            at: "pub fn get_count",
+            message: "the public function get_count writes no return type: write -> and the type after its parameters",
+          ),
+        ])
+        |> or_fail_with("Expected both public functions in order")
+      }),
+      it("accepts a private function that writes no return type", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "fn get_total(cart: Int) {",
+            "  cart",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, written_return_type())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the private function to pass")
+      }),
+      it("accepts a public function that writes its return type", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn get_total(cart: Int) -> Int {",
+            "  cart",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, written_return_type())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected the written type to pass")
+      }),
+      it("accepts a public function that returns Nil and writes it", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn main() -> Nil {",
+            "  Nil",
+            "}",
+          ])
+
+        // Act
+        let problems = run_rule(sample, written_return_type())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected a written Nil to pass")
+      }),
+    ]),
     // The rule Functions.ClientPlace: a client is the first parameter, or the last one without a label.
     group("Functions.ClientPlace", [
       it("reports a connection between two plain parameters", fn() {
@@ -663,6 +1147,241 @@ pub fn tests() -> TestSuite {
         |> should
         |> have_problems([])
         |> or_fail_with("Expected a parameter with no type to pass")
+      }),
+      it("reports a first connection when only the last place is allowed", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn close(connection: Connection, timeout: Int) -> Nil {",
+            "  Nil",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            client_place(types: ["Connection"]) |> set_client_place(LastOnly),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn close",
+            message: "connection is not the last parameter without a label: put it after the other parameters without a label",
+          ),
+        ])
+        |> or_fail_with(
+          "Expected the first connection to be reported with LastOnly",
+        )
+      }),
+      it(
+        "accepts the last plain connection when only the last place is allowed",
+        fn() {
+          // Arrange
+          let sample =
+            create_kit_sample_with(name: "shop", kind: Source, lines: [
+              "pub fn save_order(order: Order, connection: Connection, by person: User) -> Nil {",
+              "  Nil",
+              "}",
+            ])
+
+          // Act
+          let problems =
+            run_rule(
+              sample,
+              client_place(types: ["Connection"]) |> set_client_place(LastOnly),
+            )
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([])
+          |> or_fail_with(
+            "Expected the last plain connection to pass with LastOnly",
+          )
+        },
+      ),
+      it(
+        "accepts a connection that is the only plain parameter when only the last place is allowed",
+        fn() {
+          // Arrange
+          let sample =
+            create_kit_sample_with(name: "shop", kind: Source, lines: [
+              "pub fn close(connection: Connection, after timeout: Int) -> Nil {",
+              "  Nil",
+              "}",
+            ])
+
+          // Act
+          let problems =
+            run_rule(
+              sample,
+              client_place(types: ["Connection"]) |> set_client_place(LastOnly),
+            )
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([])
+          |> or_fail_with(
+            "Expected a connection that is first and last to pass with LastOnly",
+          )
+        },
+      ),
+      it(
+        "reports a labelled connection when only the last place is allowed",
+        fn() {
+          // Arrange
+          let sample =
+            create_kit_sample_with(name: "shop", kind: Source, lines: [
+              "pub fn save_order(order: Order, on connection: Connection) -> Nil {",
+              "  Nil",
+              "}",
+            ])
+
+          // Act
+          let problems =
+            run_rule(
+              sample,
+              client_place(types: ["Connection"]) |> set_client_place(LastOnly),
+            )
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "pub fn save_order",
+              message: "connection is not the last parameter without a label: put it after the other parameters without a label",
+            ),
+          ])
+          |> or_fail_with(
+            "Expected a labelled connection to be reported with LastOnly",
+          )
+        },
+      ),
+      it("reports a last connection when only the first place is allowed", fn() {
+        // Arrange
+        let sample =
+          create_kit_sample_with(name: "shop", kind: Source, lines: [
+            "pub fn save_order(order: Order, connection: Connection) -> Nil {",
+            "  Nil",
+            "}",
+          ])
+
+        // Act
+        let problems =
+          run_rule(
+            sample,
+            client_place(types: ["Connection"]) |> set_client_place(FirstOnly),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn save_order",
+            message: "connection is not the first parameter: put it first",
+          ),
+        ])
+        |> or_fail_with(
+          "Expected the last connection to be reported with FirstOnly",
+        )
+      }),
+      it(
+        "accepts a first connection when only the first place is allowed",
+        fn() {
+          // Arrange
+          let sample =
+            create_kit_sample_with(name: "shop", kind: Source, lines: [
+              "pub fn close(connection: Connection, timeout: Int) -> Nil {",
+              "  Nil",
+              "}",
+            ])
+
+          // Act
+          let problems =
+            run_rule(
+              sample,
+              client_place(types: ["Connection"]) |> set_client_place(FirstOnly),
+            )
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([])
+          |> or_fail_with(
+            "Expected the first connection to pass with FirstOnly",
+          )
+        },
+      ),
+      it("gives the place that set_client_place set", fn() {
+        // Arrange
+        let rule = create_last_rule()
+
+        // Act
+        let place = get_place(rule)
+
+        // Assert
+        place
+        |> should
+        |> be_equal(LastOnly)
+        |> or_fail_with("Expected LastOnly")
+      }),
+      it(
+        "accepts a first connection again after FirstOrLast replaces LastOnly",
+        fn() {
+          // Arrange
+          let sample =
+            create_kit_sample_with(name: "shop", kind: Source, lines: [
+              "pub fn close(connection: Connection, timeout: Int) -> Nil {",
+              "  Nil",
+              "}",
+            ])
+          let rule =
+            client_place(types: ["Connection"])
+            |> set_client_place(LastOnly)
+            |> set_client_place(FirstOrLast)
+
+          // Act
+          let problems = run_rule(sample, rule)
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([])
+          |> or_fail_with("Expected FirstOrLast to allow the first place again")
+        },
+      ),
+      it("gives FirstOrLast for a rule with only a number setting", fn() {
+        // Arrange
+        let rule = no_nested_case(max_depth: 1)
+
+        // Act
+        let place = get_place(rule)
+
+        // Assert
+        place
+        |> should
+        |> be_equal(FirstOrLast)
+        |> or_fail_with("Expected FirstOrLast for a rule with no place")
+      }),
+      it("gives FirstOrLast for a rule that kept the default", fn() {
+        // Arrange
+        let rule = client_place(types: ["Connection"])
+
+        // Act
+        let place = get_place(rule)
+
+        // Assert
+        place
+        |> should
+        |> be_equal(FirstOrLast)
+        |> or_fail_with("Expected FirstOrLast")
       }),
     ]),
     // The rule Functions.FewPaths: a function has at most `max_paths` paths, unless it only routes.
