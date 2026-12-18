@@ -21,8 +21,8 @@ import glance.{
 }
 import gleam/int.{sum, to_string}
 import gleam/list.{
-  append, filter, filter_map, first, flat_map, index_map, key_find, last,
-  length, map, try_map,
+  append, filter, filter_map, first, flat_map, index_map, key_find, last, length,
+  map, try_map,
 }
 import gleam/option.{to_result}
 import gleam/result.{try}
@@ -61,8 +61,7 @@ pub fn get_shape(definition: Definition(Function)) -> Shape {
 pub fn get_node_count(function: Function) -> Int {
   let body = function.body
   let expressions = walk_body_expressions(body)
-  let statements =
-    append(body, flat_map(expressions, get_inner_statements))
+  let statements = append(body, flat_map(expressions, get_inner_statements))
   let patterns =
     append(
       flat_map(statements, get_statement_patterns),
@@ -120,8 +119,7 @@ fn get_pattern_children(pattern: Pattern) -> List(Pattern) {
     | PatternVariable(..)
     | PatternConcatenate(..) -> []
     PatternTuple(elements:, ..) -> elements
-    PatternList(elements:, tail:, ..) ->
-      append(elements, option.values([tail]))
+    PatternList(elements:, tail:, ..) -> append(elements, option.values([tail]))
     PatternAssignment(pattern:, ..) -> [pattern]
     PatternBitString(segments:, ..) -> map(segments, get_segment_pattern)
     PatternVariant(arguments:, ..) -> filter_map(arguments, get_field_pattern)
