@@ -95,7 +95,7 @@ fn find_config_problems(
   toml: Dict(String, Toml),
   modules modules: List(String),
 ) -> List(Finding) {
-  case read_hidden_config(toml, path: get_text_path(file)) {
+  case get_hidden_config(toml, path: get_text_path(file)) {
     Ok(#(package, texts)) ->
       map(texts, create_hidden_pattern(file, _, package:))
       |> filter(is_readable)
@@ -107,21 +107,19 @@ fn find_config_problems(
 /// The name of the package and the patterns of `internal_modules`. A
 /// file with no `internal_modules` hides no module by a line. A missing
 /// name, or a value of another type, is a failure that names the key.
-fn read_hidden_config(
+fn get_hidden_config(
   toml: Dict(String, Toml),
   path path: String,
 ) -> Result(#(String, List(String)), Failure) {
   use package <- try(require_toml_text(toml, key: ["name"], path:))
   use items <- try(get_toml_array(toml, key: ["internal_modules"], path:))
-  use texts <- try(
-    try_map(option.unwrap(items, []), read_pattern_text(_, path)),
-  )
+  use texts <- try(try_map(option.unwrap(items, []), get_pattern_text(_, path)))
   Ok(#(package, texts))
 }
 
 /// One pattern of the list, read as the value of `internal_modules`, so a
 /// value of another type names that key.
-fn read_pattern_text(item: Toml, path: String) -> Result(String, Failure) {
+fn get_pattern_text(item: Toml, path: String) -> Result(String, Failure) {
   from_list([#("internal_modules", item)])
   |> require_toml_text(key: ["internal_modules"], path:)
 }

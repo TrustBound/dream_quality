@@ -288,7 +288,7 @@ fn find_git_problems(texts: Texts, _settings: Settings) -> List(Finding) {
 
 /// The dependencies of the file whose value has the key, such as `path`.
 fn find_source_problems(file: TextFile, key key: String) -> List(Finding) {
-  case read_dependencies(file) {
+  case get_file_dependencies(file) {
     Error(finding) -> [finding]
     Ok(#(toml, dependencies)) ->
       dependencies
@@ -339,7 +339,7 @@ fn find_unallowed_in_file(
   file: TextFile,
   allowed: List(String),
 ) -> List(Finding) {
-  case read_dependencies(file) {
+  case get_file_dependencies(file) {
     Error(finding) -> [finding]
     Ok(#(_toml, dependencies)) ->
       dependencies
@@ -368,16 +368,16 @@ fn create_unallowed_finding(
 
 /// The parsed file and each of its dependencies, or a finding at line 1
 /// that says why the rule cannot read them.
-fn read_dependencies(
+fn get_file_dependencies(
   file: TextFile,
 ) -> Result(#(Dict(String, Toml), List(Dependency)), Finding) {
   use toml <- try(parse_toml(file))
-  read_all_dependencies(toml, path: get_text_path(file))
-  |> result.map(pair_dependencies(toml, _))
+  get_all_dependencies(toml, path: get_text_path(file))
+  |> result.map(create_file_dependencies(toml, _))
   |> result.map_error(create_failure_finding(file, _))
 }
 
-fn pair_dependencies(
+fn create_file_dependencies(
   toml: Dict(String, Toml),
   dependencies: List(Dependency),
 ) -> #(Dict(String, Toml), List(Dependency)) {
@@ -386,20 +386,20 @@ fn pair_dependencies(
 
 /// Each dependency of the file, from `[dependencies]`, then from the two
 /// tables of development dependencies.
-fn read_all_dependencies(
+fn get_all_dependencies(
   toml: Dict(String, Toml),
   path path: String,
 ) -> Result(List(Dependency), Failure) {
-  try_map(dependency_tables, read_table_dependencies(toml, table: _, path:))
+  try_map(dependency_tables, get_table_dependencies(toml, table: _, path:))
   |> result.map(flatten)
 }
 
-fn read_table_dependencies(
+fn get_table_dependencies(
   toml: Dict(String, Toml),
   table table: String,
   path path: String,
 ) -> Result(List(Dependency), Failure) {
-  read_table_keys(toml, table:, path:)
+  get_table_keys(toml, table:, path:)
   |> result.map(create_dependencies(_, table))
 }
 
@@ -581,7 +581,7 @@ fn create_forbidden_finding(
 /// cannot read it.
 fn parse_config(file: TextFile) -> Result(Config, Finding) {
   use toml <- try(parse_toml(file))
-  read_config(toml, path: get_text_path(file))
+  get_config(toml, path: get_text_path(file))
   |> result.map_error(create_failure_finding(file, _))
 }
 
@@ -612,18 +612,18 @@ fn parse_toml(file: TextFile) -> Result(Dict(String, Toml), Finding) {
 /// The name and the dependencies of gleam.toml. A file with no table of
 /// dependencies has none. A missing name, or a value of another type, is
 /// a failure that names the key.
-fn read_config(
+fn get_config(
   toml: Dict(String, Toml),
   path path: String,
 ) -> Result(Config, Failure) {
   use name <- try(require_toml_text(toml, key: ["name"], path:))
-  use dependencies <- try(read_table_keys(toml, table: "dependencies", path:))
-  use dashed <- try(read_table_keys(toml, table: "dev-dependencies", path:))
-  use joined <- try(read_table_keys(toml, table: "dev_dependencies", path:))
+  use dependencies <- try(get_table_keys(toml, table: "dependencies", path:))
+  use dashed <- try(get_table_keys(toml, table: "dev-dependencies", path:))
+  use joined <- try(get_table_keys(toml, table: "dev_dependencies", path:))
   Ok(Config(name:, dependencies:, development: append(dashed, joined)))
 }
 
-fn read_table_keys(
+fn get_table_keys(
   toml: Dict(String, Toml),
   table table: String,
   path path: String,

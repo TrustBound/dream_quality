@@ -54,25 +54,25 @@ type PathValue {
 /// gleam.toml with the path of each local dependency resolved from the
 /// absolute path `root` of the package. A text that does not parse gives
 /// the failure, with the gleam.toml of the package.
-pub fn resolve_config_paths(
+pub fn set_config_paths(
   text: String,
   root root: String,
 ) -> Result(String, Failure) {
-  resolve_lines(text, config: PackageConfig, root:)
+  set_line_paths(text, config: PackageConfig, root:)
 }
 
 /// manifest.toml with the path of each local requirement and of each local
 /// package resolved from the absolute path `root` of the package. A text
 /// that does not parse, or whose `packages` is not a list, gives the
 /// failure, with the manifest.toml of the package.
-pub fn resolve_manifest_paths(
+pub fn set_manifest_paths(
   text: String,
   root root: String,
 ) -> Result(String, Failure) {
-  resolve_lines(text, config: Manifest, root:)
+  set_line_paths(text, config: Manifest, root:)
 }
 
-fn resolve_lines(
+fn set_line_paths(
   text: String,
   config config: Config,
   root root: String,
@@ -80,7 +80,7 @@ fn resolve_lines(
   let path = join_root(root, get_file_name(config))
   use document <- try(parse_toml(text, path:))
   use packages <- try(load_packages(document, config:, path:))
-  Ok(resolve_parsed_lines(text, config:, root:, document:, packages:))
+  Ok(set_parsed_line_paths(text, config:, root:, document:, packages:))
 }
 
 fn get_file_name(config: Config) -> String {
@@ -105,7 +105,7 @@ fn load_packages(
   }
 }
 
-fn resolve_parsed_lines(
+fn set_parsed_line_paths(
   text: String,
   config config: Config,
   root root: String,
@@ -113,14 +113,14 @@ fn resolve_parsed_lines(
   packages packages: List(Toml),
 ) -> String {
   let start = Pass(config:, root:, document:, packages:, section: "", lines: [])
-  let done = fold(split(text, "\n"), start, resolve_line)
+  let done = fold(split(text, "\n"), start, set_line_path)
   join(reverse(done.lines), "\n")
 }
 
-fn resolve_line(pass: Pass, line: String) -> Pass {
+fn set_line_path(pass: Pass, line: String) -> Pass {
   let section = get_section(line, pass.section)
   let line = case is_local_line(Pass(..pass, section:), line) {
-    True -> resolve_path_value(line, pass.root)
+    True -> set_path_value(line, pass.root)
     False -> line
   }
   Pass(..pass, section:, lines: [line, ..pass.lines])
@@ -200,12 +200,12 @@ fn is_local_key(
 fn get_key_name(key: String) -> String {
   let text = trim(key)
   case split_once(text, ".") {
-    Ok(#(first, _rest)) -> drop_quotes(trim(first))
-    Error(Nil) -> drop_quotes(text)
+    Ok(#(first, _rest)) -> omit_quotes(trim(first))
+    Error(Nil) -> omit_quotes(text)
   }
 }
 
-fn drop_quotes(name: String) -> String {
+fn omit_quotes(name: String) -> String {
   name |> replace("\"", "") |> replace("'", "")
 }
 
@@ -267,7 +267,7 @@ fn is_local_named(table: Dict(String, Toml), name: String) -> Bool {
 
 /// The line with the value of its key `path` made absolute. The key can
 /// have spaces around its `=`, and its value can be in `"` or `'`.
-fn resolve_path_value(line: String, root: String) -> String {
+fn set_path_value(line: String, root: String) -> String {
   case find_path_value(line, before: "") {
     Ok(PathValue(before:, quote:, value:, after:)) ->
       before <> quote <> get_absolute_path(value, root) <> quote <> after
