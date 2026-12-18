@@ -21,7 +21,7 @@ import fixtures/commands.{
 import fixtures/golden_files.{
   mask_times, parse_sarif, read_golden, read_golden_sarif,
 }
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/rules.{every_line_rule, line_rule, message_rule}
 import fixtures/standards_runs.{run_with_terminal}
 import fixtures/team_reporters.{

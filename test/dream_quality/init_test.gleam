@@ -11,13 +11,14 @@ import fixtures/commands.{
   run_in_vm_at, run_init_in_vm, run_main_in_vm,
 }
 import fixtures/init_folders.{
-  create_init_folder, create_long_standards_project, create_manifest,
-  create_named_package_folder, create_package_folder, create_standards_project,
-  get_init_arguments, read_output, read_text, save_nested, set_read_only,
-  shop_source,
+  create_manifest, get_init_arguments, read_output, read_text, save_nested,
+  set_read_only, shop_source,
 }
-import fixtures/packages.{
-  create_directory_if_missing, create_empty_directory, get_current_directory,
+import fixtures/packages.{create_directory_if_missing, get_current_directory}
+import fixtures/projects.{
+  create_init_folder, create_long_standards_project, create_named_package_folder,
+  create_package_folder, create_package_toml, create_project_folder,
+  create_standards_project,
 }
 import gleam/list.{filter, take}
 import gleam/string.{contains, join, replace, split, split_once, trim_end}
@@ -458,7 +459,7 @@ pub fn tests() -> TestSuite {
     it("refuses a folder with no gleam.toml", fn() {
       // Arrange
       let folder = "build/test-init-none"
-      create_empty_directory(folder)
+      create_project_folder(folder)
 
       // Act
       let outcome = run_init_in_vm(arguments: [], folder:)
@@ -1030,7 +1031,7 @@ pub fn tests() -> TestSuite {
         // Arrange
         let root = create_package_folder("fill", source: shop_source())
         let folder = root <> "/app"
-        save_nested(folder <> "/gleam.toml", "name = \"app\"\n")
+        create_package_toml(folder, name: "app")
         save_nested(
           folder <> "/manifest.toml",
           create_manifest(

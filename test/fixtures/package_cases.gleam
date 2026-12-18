@@ -1,8 +1,7 @@
 //// The package and the settings of the tests of rule packages.
 
 import dream_quality.{create_int_setting}
-
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 
 pub const three_source =
   "pub fn add(a: Int, b: Int, c: Int) -> Int {

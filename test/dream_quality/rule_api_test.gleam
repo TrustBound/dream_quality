@@ -20,7 +20,7 @@ import fixtures/commands.{
   BlankStandards, RulesStandards, TeamNoNestedCase, run_in_vm,
 }
 import fixtures/golden_files.{parse_sarif, read_golden_sarif}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/rules.{bad_word_rule, line_rule, module_names_rule, span_rule}
 import fixtures/standards_runs.{run_with_reporter, run_with_terminal}
 import glance.{Span}

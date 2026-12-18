@@ -5,13 +5,6 @@ import gleam/list.{append, filter_map}
 import gleam/string.{split, split_once, starts_with, trim}
 import simplifile.{copy_directory, delete, read, set_permissions_octal, write}
 
-/// Makes the package a Git repository on the branch main, with one commit
-/// of all its files.
-pub fn start_repository(root: String) -> Nil {
-  run_git(root, ["init", "--quiet", "--initial-branch=main"])
-  commit_all(root)
-}
-
 /// Commits each file of the package.
 pub fn commit_all(root: String) -> Nil {
   run_git(root, ["add", "--all"])

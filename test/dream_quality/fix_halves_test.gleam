@@ -9,7 +9,7 @@ import fixtures/commands.{
   NoNeedlessQualification, OneToTwo, OneToUnknown, RootedStandards,
   UnsafeOneToTwo, run_in_vm,
 }
-import fixtures/fix_packages.{create_fix_package}
+import fixtures/projects.{create_fix_package}
 import gleam/list.{map}
 import gleam/string.{contains}
 import simplifile.{read}

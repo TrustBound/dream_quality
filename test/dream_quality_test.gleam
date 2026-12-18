@@ -101,6 +101,7 @@ import dream_test/runner.{
 }
 import dream_test/types.{ParallelConfig}
 import fixtures/packages.{keep_git_inside_build}
+import fixtures/projects.{create_project_states}
 import team/long_function_name_test
 
 /// The limit of a test, and of the set-up and the clean-up, of the Git
@@ -113,6 +114,7 @@ const hook_limit_ms = 300_000
 
 pub fn main() {
   keep_git_inside_build()
+  create_project_states()
   runner.new([
     all_flag_test.tests(),
     baseline_test.tests(),

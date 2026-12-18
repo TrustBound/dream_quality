@@ -30,7 +30,7 @@ import fixtures/excepted_packages.{
   get_exception_reason, get_problem_code, get_problem_place,
   get_problem_rule_and_path, is_unused_problem,
 }
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/rules.{unimported_module_rule}
 import fixtures/text_rules_words.{create_word_rule}
 import gleam/list.{append, drop, filter, map}

@@ -9,9 +9,10 @@ import fixtures/commands.{
   NoNestedCase, Printed, RootedStandards, ShopCommitStandards, ShowAllStandards,
   ThreeFixes, WarnLineRule, run_in_vm, run_in_vm_at,
 }
-import fixtures/git_branches.{run_git, start_repository}
+import fixtures/git_branches.{run_git}
 import fixtures/json_schema.{get_sarif_problems}
-import fixtures/packages.{create_package_with}
+import fixtures/packages.{remove_paths}
+import fixtures/projects.{create_package_with, start_repository}
 import fixtures/sarif_logs.{create_log_at}
 import gleam/dynamic/decode.{at, list, string}
 import gleam/json.{parse}
@@ -1462,6 +1463,9 @@ fn run_changed_fix_log(name: String, change: #(String, String)) -> Bool {
   let assert True = contains(text, change.0)
   let assert Ok(Nil) = write(file, replace(text, change.0, change.1))
   let outcome = run_in_vm(arguments: ["report", file], standards:)
+  // The next case of the same test makes the package again, with the same
+  // path, because the path is part of the text that it changes.
+  remove_paths([root])
   outcome
   == Printed(
     exit_code: 2,

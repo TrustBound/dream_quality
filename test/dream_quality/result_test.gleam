@@ -16,7 +16,7 @@ import dream_quality/standards.{set_root}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/rule_sets.{create_standards_with}
 import fixtures/run_results.{
   create_diagnostic, create_problem, create_problem_at, create_rule_result,

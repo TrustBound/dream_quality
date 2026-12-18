@@ -8,9 +8,9 @@ import fixtures/commands.{
   type ShopCommitStep, GuidanceStep, MessageStandards, ShopCommitStandards,
   TemplateStep, TitleStep, run_in_vm,
 }
-import fixtures/git_branches.{run_git, start_repository}
+import fixtures/git_branches.{run_git}
 import fixtures/init_folders.{save_nested}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with, start_repository}
 import fixtures/rule_examples.{get_shown_report}
 import gleam/list.{append, each, filter}
 import gleam/string.{contains, replace, split}

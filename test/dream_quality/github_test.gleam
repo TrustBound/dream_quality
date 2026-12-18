@@ -9,9 +9,10 @@ import fixtures/commands.{
   BaselineStandards, EveryLineRule, MessageRule, MissingFilesRule, NoNestedCase,
   RootedStandards, ShowAllStandards, WarnLineRule, run_in_vm, run_in_vm_at,
 }
-import fixtures/git_branches.{start_branch, start_repository}
+import fixtures/git_branches.{start_branch}
 import fixtures/init_folders.{save_nested}
-import fixtures/packages.{create_package_with, get_current_directory}
+import fixtures/packages.{get_current_directory}
+import fixtures/projects.{create_package_with, start_repository}
 import gleam/bit_array.{byte_size, from_string}
 import gleam/dynamic/decode.{at, list, string}
 import gleam/json.{parse}

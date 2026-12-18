@@ -26,9 +26,10 @@ import dream_test/matchers.{
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/packages.{
-  create_fifo, create_link, create_package_with, save_bytes, save_file,
-  set_full_permissions, set_no_permissions,
+  create_fifo, create_link, save_bytes, save_file, set_full_permissions,
+  set_no_permissions,
 }
+import fixtures/projects.{create_package_with}
 import fixtures/rule_sets.{create_standards_with}
 import fixtures/rules.{line_rule}
 import fixtures/standards_runs.{run_with_reporter}

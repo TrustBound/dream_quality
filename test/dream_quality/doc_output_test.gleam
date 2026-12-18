@@ -26,8 +26,8 @@ import fixtures/commands.{
   type SnippetMain, BlankStandards, BuiltStandards, NoErrorDiscard, NoNestedCase,
   OneRuleMain, OneRuleStandards, PackageMain, run_init_in_vm, run_snippet_in_vm,
 }
-import fixtures/git_branches.{start_repository}
-import fixtures/init_folders.{create_init_folder, save_nested}
+import fixtures/init_folders.{save_nested}
+import fixtures/projects.{create_init_folder, start_repository}
 import gleam/list.{contains, each, filter}
 import gleam/result.{map}
 import gleam/string.{contains as has_text}

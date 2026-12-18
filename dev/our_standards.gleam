@@ -3,17 +3,25 @@
 //// the run: one fixture for the engine tests, and the rule examples of the
 //// docs, which show code that each rule reports.
 ////
+//// The file for agents, `AGENTS.md`, gets the section of these rules
+//// between its markers. One rule has no check by a tool: a reader checks
+//// that each scratch project of a test comes from
+//// `test/fixtures/projects.gleam`, as an item of the checklist of a pull
+//// request.
+////
 //// Run it with `gleam run -m our_standards`. Paths on the command line
 //// replace the paths here, so `gleam run -m our_standards -- src` checks
 //// only `src`.
 
+import dream_quality.{type Rule, ByReader, create_rule, set_include}
 import dream_quality/command.{run_command}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/standards.{
-  type Standards, add_rule, create_standards, set_exclude, set_paths,
+  type Standards, add_rule, create_standards, set_agent_document, set_exclude,
+  set_paths,
 }
 
 pub fn main() -> Nil {
@@ -27,6 +35,28 @@ pub fn get_standards() -> Standards {
   |> add_rule(no_error_discard())
   |> add_rule(no_module_prefix())
   |> add_rule(few_parameters(max_unlabelled: 2))
+  |> add_rule(fixture_projects())
   |> set_paths(["src", "test"])
   |> set_exclude(["test/fixtures/valid.gleam", "test/snippets/rules/**"])
+  |> set_agent_document("AGENTS.md")
+}
+
+/// An item of the checklist: each scratch package or repository of a test
+/// comes from `test/fixtures/projects.gleam`. No check by a tool can prove
+/// it, because a test can make a folder or start a shell in many ways.
+fn fixture_projects() -> Rule {
+  create_rule(
+    name: "Tests.FixtureProjects",
+    description: "A test gets each scratch project from test/fixtures/projects.gleam.",
+    check: ByReader(
+      steps: [
+        "In each file under test/ that you changed, find each git init, each gleam.toml that a test writes, and each folder that a test makes for a package or a repository.",
+        "For each one, find the helper of test/fixtures/projects.gleam that made the folder of the test.",
+        "Find each commit hash that an assertion names as text.",
+      ],
+      good: "Each folder of a project comes from a helper of test/fixtures/projects.gleam. A test writes only the files that it checks in its own folder. No assertion names a commit hash.",
+      fix: "Use a helper of test/fixtures/projects.gleam, or add one there with its state. Read a hash from the repository with read_commit.",
+    ),
+  )
+  |> set_include(["test/**"])
 }

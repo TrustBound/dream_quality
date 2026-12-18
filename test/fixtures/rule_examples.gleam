@@ -3,7 +3,8 @@
 
 import dream_quality.{type Rule}
 import dream_quality/standards.{add_rule, create_standards, set_root}
-import fixtures/packages.{create_package_with, get_current_directory, save_file}
+import fixtures/packages.{get_current_directory, save_file}
+import fixtures/projects.{create_package_with}
 import fixtures/standards_runs.{run_with_terminal}
 import gleam/list.{try_map}
 import gleam/result.{map, try}

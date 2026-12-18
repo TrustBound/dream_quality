@@ -29,7 +29,7 @@ import fixtures/commands.{
 }
 import fixtures/expected.{nested_source}
 import fixtures/golden_files.{read_golden_sarif}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/rule_sets.{create_standards_with, get_core_rules}
 import fixtures/rules.{limit_rule, limit_setting, size_setting}
 import fixtures/snapshots.{create_kit_sample}

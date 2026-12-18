@@ -3,7 +3,7 @@ import dream_quality/standards.{set_root}
 import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/rule_sets.{create_standards_with}
 import fixtures/text_rules.{whole_text_rule}
 import fixtures/text_rules_words.{create_words_rule}

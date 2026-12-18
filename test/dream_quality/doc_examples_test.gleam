@@ -21,7 +21,7 @@ import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{CountedStandards, run_in_vm}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/rule_names.{
   get_outcome_rule_names, get_package_rule_names, get_rule_names,
   get_rules_default,

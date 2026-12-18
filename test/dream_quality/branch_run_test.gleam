@@ -8,11 +8,12 @@ import dream_test/unit.{describe, it}
 import fixtures/commands.{BaselineStandards, Printed, run_in_vm, run_in_vm_with}
 import fixtures/git_branches.{
   add_worktree, commit_all, copy_without_git, run_git, run_merge_with_conflict,
-  run_rebase_with_conflict, start_branch, start_repository,
+  run_rebase_with_conflict, start_branch,
 }
 import fixtures/init_folders.{read_text, save_nested}
-import fixtures/packages.{
-  create_empty_directory, create_package_with, get_current_directory,
+import fixtures/packages.{get_current_directory}
+import fixtures/projects.{
+  create_package_with, create_project_folder, start_repository,
 }
 import simplifile.{delete}
 
@@ -745,7 +746,7 @@ pub fn tests() -> TestSuite {
     it("compares a copy of a package in a folder of the repository", fn() {
       // Arrange
       let repository = "build/test-cli-br-sub"
-      create_empty_directory(repository)
+      create_project_folder(repository)
       let root =
         create_package_with("br-sub/pkg one", [
           #("src/shop.gleam", shop_source),
@@ -789,7 +790,7 @@ pub fn tests() -> TestSuite {
     it("takes the path of the package with a slash at its end", fn() {
       // Arrange
       let repository = "build/test-cli-br-slash"
-      create_empty_directory(repository)
+      create_project_folder(repository)
       let root =
         create_package_with("br-slash/pkg one", [
           #("src/shop.gleam", shop_source),
