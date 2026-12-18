@@ -713,7 +713,7 @@ ask() {
   ) > \"$room/report.txt\" 2>&1
   code=$?
   why=\"the tool saved no result\"
-  [ $code = 3 ] && why=\"the staged code does not build: $(sed -n '/^error/{p;q;}' \"$room/build.txt\")\"
+  [ $code = 3 ] && why=\"the private copy of the staged files does not build, so the code or the copy is wrong. Gleam says: $(sed -n '/^error/{p;q;}' \"$room/build.txt\")\"
   [ $code != 3 ] && { [ $files = no ] || [ -f \"$room/result\" ]; }
 }
 

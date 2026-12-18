@@ -459,9 +459,40 @@ git add -A",
         // Assert
         output
         |> should
-        |> contain_string("the staged code does not build")
-        |> or_fail_with("Expected: the staged code does not build")
+        |> contain_string("the private copy of the staged files does not build")
+        |> or_fail_with(
+          "Expected: the private copy of the staged files does not build",
+        )
       }),
+      it(
+        "names the private copy when the files on disk build and the staged files do not",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s34")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+good help > src/shop/help.gleam
+printf 'import shop/help\\n\\npub fn more(x) {\\n  help.help(x)\\n}\\n' > src/shop/more.gleam
+git add src/shop/more.gleam",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm 'fix: more' 2>&1")
+
+          // Assert
+          output
+          |> should
+          |> contain_string(
+            "the private copy of the staged files does not build, so the code or the copy is wrong. Gleam says: error: Unknown module",
+          )
+          |> or_fail_with(
+            "Expected the hook to name the private copy and the first error",
+          )
+        },
+      ),
       it(
         "checks the staged standards when the standards on disk do not compile",
         fn() {
