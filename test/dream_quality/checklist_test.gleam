@@ -1250,6 +1250,40 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the checklist to follow the tree of --tree")
         },
       ),
+      it(
+        "compares the tree of --tree with an empty tree before the first commit",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("cl-commit-tree-first", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          let tree = read_commit(root, "HEAD^{tree}")
+          run_git(root, ["update-ref", "-d", "HEAD"])
+          save_nested(root <> "/" <> "msg.txt", "fix: the price\n")
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["message", root <> "/msg.txt", "--tree=" <> tree],
+              standards: CommitChecklistStandards(root:),
+            )
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(outcome.output, "The checklist of this commit:"),
+          )
+          |> should
+          |> be_equal(#(1, True))
+          |> or_fail_with("Expected the checklist of each file of the tree")
+        },
+      ),
       it("puts the checklist in the place of a report of no problems", fn() {
         // Arrange
         let root =

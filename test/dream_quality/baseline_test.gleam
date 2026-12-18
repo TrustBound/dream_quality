@@ -1203,6 +1203,98 @@ pub fn tests() -> TestSuite {
         ))
         |> or_fail_with("Expected the refusal")
       }),
+      it("carries the lines of a definition whose file is gone", fn() {
+        // Arrange
+        let root =
+          create_package_with("bl-item-file-gone", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = delete(root <> "/src/shop.gleam")
+        save_nested(
+          root <> "/src/cart.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: [
+              "baseline",
+              "rename",
+              "src/shop.gleam:fn get_price",
+              "src/cart.gleam:fn get_price",
+            ],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 0,
+          output: "Carried 1 line of the baseline from src/shop.gleam:fn get_price to src/cart.gleam:fn get_price.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the lines carried to cart.gleam")
+      }),
+      it(
+        "names the cause when it cannot read the old file of a definition",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("bl-item-file-folder", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = delete(root <> "/src/shop.gleam")
+          save_nested(root <> "/src/shop.gleam/note.txt", "A note.\n")
+          save_nested(
+            root <> "/src/cart.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: [
+                "baseline",
+                "rename",
+                "src/shop.gleam:fn get_price",
+                "src/cart.gleam:fn get_price",
+              ],
+              standards: BaselineStandards(root:),
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 2,
+            output: "could not read "
+              <> root
+              <> "/src/shop.gleam: Is a directory",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the cause, not a definition that is gone")
+        },
+      ),
       it("refuses a new name that is not there", fn() {
         // Arrange
         let root =
