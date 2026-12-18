@@ -35,10 +35,11 @@ import dream_test/vm.{
   new, run, timeout_ms,
 }
 import fixtures/fix_rules.{
-  both_one_to_two, both_overlap, first_one_to_two, missing_file, no_new, no_note,
-  old_to_new, one_to_one, one_to_two, one_to_two_or_three, one_to_unknown,
-  one_to_unused, outside_file, price_one_to_two, rate_to_factor, text_file,
-  touched_one_to_two, twice_one, unsafe_one_to_two, unsafe_rate_to_factor,
+  both_one_to_two, both_overlap, edit_path, first_one_to_two, missing_file,
+  no_new, no_note, old_to_new, one_to_one, one_to_two, one_to_two_or_three,
+  one_to_unknown, one_to_unused, outside_file, peel_one, price_one_to_two,
+  rate_to_factor, text_file, touched_one_to_two, twice_one_unsafe,
+  unsafe_one_to_two, unsafe_rate_to_factor,
 }
 import fixtures/message_rules.{every_kind, title_form}
 import fixtures/reporters.{create_line_reporter}
@@ -279,11 +280,16 @@ pub type TestRule {
   OneToUnknown
   OneToUnused
   OutsideFile
+  /// `Fix.EditPath`, whose fix edits this path.
+  EditPathRule(path: String)
   PriceOneToTwo
   RateToFactor
   TextFile
   TouchedOneToTwo
-  TwiceOne
+  /// `Fix.TwiceOneUnsafe`.
+  TwiceOneUnsafe
+  /// `Fix.PeelOne`.
+  PeelOne
   UnsafeOneToTwo
   UnsafeRateToFactor
   /// `Fix.TextOneToTwo` on these texts, with fixes of this safety.
@@ -619,11 +625,13 @@ fn create_test_rule(rule: TestRule) -> Rule {
     OneToUnknown -> one_to_unknown()
     OneToUnused -> one_to_unused()
     OutsideFile -> outside_file()
+    EditPathRule(path:) -> edit_path(path)
     PriceOneToTwo -> price_one_to_two()
     RateToFactor -> rate_to_factor()
     TextFile -> text_file()
     TouchedOneToTwo -> touched_one_to_two()
-    TwiceOne -> twice_one()
+    TwiceOneUnsafe -> twice_one_unsafe()
+    PeelOne -> peel_one()
     UnsafeOneToTwo -> unsafe_one_to_two()
   }
 }
