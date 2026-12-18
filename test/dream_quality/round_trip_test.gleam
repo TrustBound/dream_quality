@@ -868,5 +868,79 @@ pub fn tests() -> TestSuite {
       |> be_equal(saved.output)
       |> or_fail_with("Expected the SARIF log of the run that saved it")
     }),
+    it("refuses a log with a path outside its package folder", fn() {
+      // Arrange
+      let root =
+        create_package_with("rt-outside-folder", [
+          #(
+            "src/shop.gleam",
+            "pub fn get(a: Int) -> Int {\n  case a {\n    1 -> case a {\n      _ -> 1\n    }\n    _ -> 2\n  }\n}\n",
+          ),
+        ])
+      let standards =
+        RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:)
+      let saved = run_in_vm(arguments: ["--reporter=sarif"], standards:)
+      let assert True = contains(saved.output, "\"packageFolder\":\"\"")
+      let assert True = starts_with(saved.output, "{")
+      let file = root <> "-run.sarif"
+      let assert Ok(Nil) =
+        write(
+          file,
+          replace(
+            saved.output,
+            "\"packageFolder\":\"\"",
+            "\"packageFolder\":\"elsewhere/\"",
+          ),
+        )
+
+      // Act
+      let outcome = run_in_vm(arguments: ["report", file], standards:)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("a part of it has another shape")
+      |> or_fail_with("Expected the changed log to be refused")
+    }),
+    it(
+      "keeps the numbers of the start of a branch for a rule that counts no files",
+      fn() {
+        // Arrange
+        let root =
+          create_package_with("rt-start-unknown", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+          ])
+        start_repository(root)
+        start_branch(root, "feature")
+        let assert Ok(Nil) = write(root <> "/NOTES.md", "Notes\n")
+        let standards =
+          RootedStandards(
+            rules: [
+              NoNestedCase(max_depth: 1),
+              MissingFilesRule(wanted: ["NOTES.md", "TODO.md"]),
+            ],
+            root:,
+          )
+        let saved =
+          run_in_vm(arguments: ["check", "--reporter=sarif"], standards:)
+        let assert True = contains(saved.output, "\"start\":{\"numbers\"")
+        let assert True = starts_with(saved.output, "{")
+        let file = root <> "-run.sarif"
+        let assert Ok(Nil) = write(file, saved.output)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["report", file, "--reporter=sarif"], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(saved.output)
+        |> or_fail_with("Expected the SARIF log of the run that saved it")
+      },
+    ),
   ])
 }

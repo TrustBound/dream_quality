@@ -402,6 +402,82 @@ pub fn tests() -> TestSuite {
         )
         |> or_fail_with("Expected the reason")
       }),
+      it("asks for the file of --save-result when it has no =", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-save-bare", [
+            #("src/clean.gleam", clean_source),
+          ])
+        let standards =
+          RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:)
+
+        // Act
+        let outcome = run_in_vm(arguments: ["--save-result"], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("--save-result needs a file after =")
+        |> or_fail_with("Expected: --save-result needs a file after =")
+      }),
+      it("refuses --tree without the word message", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-tree-alone", [
+            #("src/clean.gleam", clean_source),
+          ])
+        let standards =
+          RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:)
+
+        // Act
+        let outcome = run_in_vm(arguments: ["--tree=abc1234"], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("--tree goes only with the word message")
+        |> or_fail_with("Expected: --tree goes only with the word message")
+      }),
+      it("refuses a flag in the place of the file", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-flag-file", [
+            #("src/clean.gleam", clean_source),
+          ])
+        let standards =
+          RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:)
+
+        // Act
+        let outcome = run_in_vm(arguments: ["report", "--quiet"], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("report takes the file of a saved result")
+        |> or_fail_with("Expected: report takes the file of a saved result")
+      }),
+      it("refuses an empty name of a reporter", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-empty-reporter", [
+            #("src/clean.gleam", clean_source),
+          ])
+        let standards =
+          RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", root <> "/run.sarif", "--reporter="],
+            standards:,
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("report takes the file of a saved result")
+        |> or_fail_with("Expected: report takes the file of a saved result")
+      }),
       it("asks for the file of --save-result", fn() {
         // Arrange
         let root =
