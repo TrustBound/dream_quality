@@ -1,4 +1,4 @@
-import dream_errors.{message}
+import dream_errors.{get_message}
 import dream_quality.{FileUnreadable, quality_error_to_dream_error}
 import simplifile.{Enoent}
 
@@ -6,5 +6,5 @@ import simplifile.{Enoent}
 pub fn describe_missing_file() -> String {
   FileUnreadable(path: "src/app.gleam", cause: Enoent)
   |> quality_error_to_dream_error
-  |> message
+  |> get_message
 }

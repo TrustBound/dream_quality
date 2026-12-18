@@ -405,7 +405,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `--only`, a `nolint` comment for a rule that the run left out is
   neither unknown nor unused.
 - `QualityError`, with `FileUnreadable`, `SourceUnparseable` and
-  `PlaceOutsideFile`, mapped to `dream_errors.Error` by `quality_error_to_dream_error`.
+  `PlaceOutsideFile`, mapped to `dream_errors.Error` of Dream Errors 2.0.0
+  by `quality_error_to_dream_error`. Each error of the engine has its cause,
+  which `get_cause` gives, and `get_message` gives its message.
 - Rule packages: `create_package(name:, rules:)` makes a `RulePackage`,
   and `add_package` adds all its rules to the standards. A team changes a
   rule of a package with `set_rule`, or turns it off. Nothing is locked.
