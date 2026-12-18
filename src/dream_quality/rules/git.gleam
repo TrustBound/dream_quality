@@ -1232,9 +1232,9 @@ fn repair_first_letter(text: String, letter: FirstLetter) -> String {
   let words = string.trim_start(text)
   let first = string.slice(words, 0, 1)
   let rest = drop_start(words, 1)
-  let word_rest = case split(rest, " ") {
-    [word, ..] -> word
-    [] -> rest
+  let word_rest = case string.split_once(rest, " ") {
+    Ok(#(word, _after)) -> word
+    Error(Nil) -> rest
   }
   let changed = case letter {
     LowerLetter -> lowercase(first)
