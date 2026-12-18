@@ -311,6 +311,7 @@ fn create_message_check(kinds: List(MessageKind)) -> Check {
   OnMessages(kinds:, find: find_nothing)
 }
 
+// coverage:ignore-function no input runs this check; merge point 2 removes it
 /// report never runs a rule again, but a check needs a function, so the
 /// rules that report builds from the log get this one. No input runs its
 /// body. It is removed at merge point 2, when the reporters read the facts
