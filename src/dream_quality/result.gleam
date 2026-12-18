@@ -96,6 +96,7 @@ pub opaque type RuleFacts {
     settings: List(SettingValue),
     guidance: Option(String),
     part_guidances: List(#(String, String)),
+    package: Option(String),
   )
 }
 
@@ -266,6 +267,17 @@ pub type FileCount {
   UnknownFiles
 }
 
+/// Which problems the report of a pull request shows.
+pub type ShownProblems {
+  /// Only the problems that this branch must answer for: the new ones and
+  /// the worse ones. The summary counts the others. This is the default.
+  NewProblems
+  /// Also the problems that the baseline holds, and the old problems that
+  /// have no line in the baseline. They do not fail the branch, and the
+  /// report says so for each one.
+  AllProblems
+}
+
 /// The result of one run.
 pub opaque type RunResult {
   RunResult(
@@ -292,6 +304,7 @@ pub opaque type RunResult {
     numbered: Bool,
     start_numbers: StartNumbers,
     fixes: List(ProblemFix),
+    shown_problems: ShownProblems,
   )
 }
 
@@ -367,6 +380,7 @@ pub fn create_run_result(
     numbered: False,
     start_numbers: NoStartNumbers("this run made none"),
     fixes: [],
+    shown_problems: NewProblems,
   )
 }
 
@@ -1361,6 +1375,71 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 /// ```
 pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
   RunResult(..run, warn_fails: warn_fails)
+}
+
+/// Sets which problems the report of a pull request shows: `NewProblems`,
+/// the default, or `AllProblems`.
+///
+/// Returns the result with the choice.
+///
+/// ### A run that shows each problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/shown_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RunResult, AllProblems, NewProblems, create_run_result,
+///   get_shown_problems, set_shown_problems,
+/// }
+///
+/// /// A run whose report shows each problem: also the problems that do not
+/// /// fail the branch.
+/// pub fn create_full_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_shown_problems(AllProblems)
+/// }
+///
+/// /// "all problems" for `create_full_run()`, and "new problems" for a run
+/// /// that kept the default.
+/// pub fn describe_shown(run: RunResult) -> String {
+///   case get_shown_problems(run) {
+///     AllProblems -> "all problems"
+///     NewProblems -> "new problems"
+///   }
+/// }
+/// ```
+pub fn set_shown_problems(run: RunResult, shown: ShownProblems) -> RunResult {
+  RunResult(..run, shown_problems: shown)
+}
+
+/// Gets which problems the report of a pull request shows.
+///
+/// Returns `NewProblems`, unless `set_shown_problems` changed it.
+///
+/// ### A run that shows each problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/shown_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RunResult, AllProblems, NewProblems, create_run_result,
+///   get_shown_problems, set_shown_problems,
+/// }
+///
+/// /// A run whose report shows each problem: also the problems that do not
+/// /// fail the branch.
+/// pub fn create_full_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_shown_problems(AllProblems)
+/// }
+///
+/// /// "all problems" for `create_full_run()`, and "new problems" for a run
+/// /// that kept the default.
+/// pub fn describe_shown(run: RunResult) -> String {
+///   case get_shown_problems(run) {
+///     AllProblems -> "all problems"
+///     NewProblems -> "new problems"
+///   }
+/// }
+/// ```
+pub fn get_shown_problems(run: RunResult) -> ShownProblems {
+  run.shown_problems
 }
 
 /// Tells whether a warning fails the run, as `warn_fails` asks.
@@ -4067,6 +4146,7 @@ pub fn create_rule_facts(
     settings: [],
     guidance: None,
     part_guidances: [],
+    package: None,
   )
 }
 
@@ -4163,6 +4243,7 @@ pub fn get_rule_facts(rule: Rule) -> RuleFacts {
     settings: get_setting_values(rule),
     guidance: get_guidance(rule),
     part_guidances: get_part_guidances(rule),
+    package: None,
   )
 }
 
@@ -5769,6 +5850,74 @@ pub fn get_fact_guidance(facts: RuleFacts) -> Option(String) {
 /// ```
 pub fn get_fact_part_guidances(facts: RuleFacts) -> List(#(String, String)) {
   facts.part_guidances
+}
+
+/// Sets the name of the rule package that gave the rule. A run sets it for
+/// each rule of a package, also one that the team changed.
+///
+/// Returns the facts with the package.
+///
+/// ### The package of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, EachModule, create_rule_facts, get_fact_package,
+///   set_fact_package,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The facts of a rule that the rule package shop_standards gave.
+/// pub fn create_package_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Shop.NoFloatTotal",
+///     description: "A total is never a Float.",
+///     input: EachModule,
+///   )
+///   |> set_fact_package("shop_standards")
+/// }
+///
+/// /// Some("shop_standards") for `create_package_facts()`, and None for the
+/// /// facts of a rule that the team wrote.
+/// pub fn get_package(facts: RuleFacts) -> Option(String) {
+///   get_fact_package(facts)
+/// }
+/// ```
+pub fn set_fact_package(facts: RuleFacts, package: String) -> RuleFacts {
+  RuleFacts(..facts, package: Some(package))
+}
+
+/// Gets the name of the rule package that gave the rule.
+///
+/// Returns `None` for a rule that the team wrote, unless
+/// `set_fact_package` changed it.
+///
+/// ### The package of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, EachModule, create_rule_facts, get_fact_package,
+///   set_fact_package,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The facts of a rule that the rule package shop_standards gave.
+/// pub fn create_package_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Shop.NoFloatTotal",
+///     description: "A total is never a Float.",
+///     input: EachModule,
+///   )
+///   |> set_fact_package("shop_standards")
+/// }
+///
+/// /// Some("shop_standards") for `create_package_facts()`, and None for the
+/// /// facts of a rule that the team wrote.
+/// pub fn get_package(facts: RuleFacts) -> Option(String) {
+///   get_fact_package(facts)
+/// }
+/// ```
+pub fn get_fact_package(facts: RuleFacts) -> Option(String) {
+  facts.package
 }
 
 fn get_rule_input(rule: Rule) -> RuleInput {

@@ -13,7 +13,7 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 - [Run the standards in a program](#run-the-standards-in-a-program)
 - [The files of the standards](#the-files-of-the-standards)
 - [The command line](#the-command-line)
-- [Check the files that changed](#check-the-files-that-changed)
+- [Check the files that changed](#check-the-files-that-changed-)
 - [Fix problems](#fix-problems)
 - [The terminal reporter](#the-terminal-reporter)
 - [The agent reporter](#the-agent-reporter)
@@ -337,10 +337,27 @@ Follow these rules in each change to the package `doc-agents`. `gleam run -m our
 
 ## The command line
 
+These are the words that can come first after `--`. With no word, the run is a [full run](getting-started.md#a-full-run).
+
+| Word | What it does |
+| --- | --- |
+| `check` | Checks the files that changed on the branch, as [Check a branch in CI](baseline.md#check-a-branch-in-ci) shows. |
+| `changed` | Checks the files that changed and are not committed yet, as [Check the files that changed](#check-the-files-that-changed-) shows. |
+| `fix` | Makes the safe fixes of the rules, as [Fix problems](#fix-problems) shows. |
+| `explain RULE` | Gives what a rule checks, why, and its settings. |
+| `baseline record RULE` | Adds the problems of a rule to the baseline, as [the baseline guide](baseline.md#accept-the-problems-of-a-rule) shows. `baseline rename OLD NEW` gives the problems of a rule its new name. |
+| `message FILE` | Checks one commit message, as [Commit messages](commit-messages.md#run-the-rules-on-one-message) shows. |
+| `hook` | Installs and runs the Git hooks, as [Git hooks](git-hooks.md) shows. |
+| `report FILE` | Shows a saved SARIF log again. |
+| `numbers FOLDER` | Adds the numbers of the commit to a folder of history. |
+
+`init` is a word of `gleam run -m dream_quality`, not of your module: it writes your module, as [Getting started](getting-started.md) shows.
+
 The command runs with your own module, with paths after `--`, such as `gleam run -m our_standards -- src`. Each path is a file or a folder, and every path must be in the same package. Paths on the command line replace the paths of the standards.
 
 - `--only=RULE` runs one rule of the standards, with the four rules of the exceptions that are on, so the `nolint` comments for the rule are still checked. The rule must be on. A name tells capitals apart. `--only` with a rule of the exceptions runs that rule alone, except `Exceptions.Unused`: it needs the rule of each comment to run, so the run stops and says so.
 - `--quiet` leaves out the why of each rule.
+- `--all` also lists each problem that the baseline records, below the line `Baseline:`. See [the baseline guide](baseline.md#list-the-problems-of-the-baseline).
 - `--times` shows the time of each rule, and the number of files that it looked at. For a rule that reads text files, such as `gleam.toml`, it also names them.
 - `--numbers` shows, for each rule, its problems, the files that have none, and their percentage. `check` on a branch, and a full run of a package with a baseline, also give the numbers of the commit where the branch began, such as `27 -> 24 problems`. When the run cannot know them, it says why in one line, and gives only the numbers of today. A rule that a reader checks has no numbers.
 - `--save-result=FILE` also writes the result of a full run, `check` or `message` to FILE, as a SARIF log. `report FILE` shows that log again with any reporter, such as `report build/standards.sarif --reporter=github`, and takes `--config`. It runs no rule and reads no source file.
@@ -815,12 +832,13 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
         }
       ],
       "properties": {
-        "schemaVersion": 3,
+        "schemaVersion": 4,
         "warnFails": false,
         "quiet": false,
         "timed": false,
         "exceptionsListed": false,
         "strict": false,
+        "shownProblems": "new",
         "packageFolder": "",
         "numbers": [
           {
@@ -900,8 +918,9 @@ What the log holds:
 - `invocations`: `executionSuccessful` is `false` when a diagnostic stopped the run. A run that stopped before it checked a file has no `results` and no rules, as the schema allows for a log that is not of a scan, so no reader takes it for a clean run. Each diagnostic is a `toolExecutionNotifications` entry, with its place when it has one. `ruleConfigurationOverrides` turns off each rule that `--only` left out.
 - `columnKind` is `utf16CodeUnits`: a column counts UTF-16 code units, as SARIF tools expect. The terminal counts graphemes, so the two columns differ on a line with an emoji before the problem.
 - A path is a URI: a space is `%20`, and a letter outside ASCII is its UTF-8 bytes, such as `%C3%A9`. An absolute path starts with `file://`.
-- What SARIF has no field for is in `properties`: the input, the patterns, the settings, the files and the time of each rule (`textPaths` names the files of a rule that reads text files), the line of code of each problem, and the version of the format (`schemaVersion`). The properties of the run hold the rest of the run: the exceptions with their reasons, the notes, the numbers, the baseline and the files of the standards.
+- What SARIF has no field for is in `properties`: the input, the patterns, the settings, the files and the time of each rule (`textPaths` names the files of a rule that reads text files), the guidance of a rule and of each of its parts (`guidance`, `partGuidances`), the rule package that gave a rule (`package`), the line of code of each problem, its better text (`suggestion`) and the part of the rule that it is about (`part`), and the version of the format (`schemaVersion`). The properties of the run hold the rest of the run: the exceptions with their reasons, the notes, the numbers, the baseline and the files of the standards.
 - `--save-result=FILE` writes this log during a run, and `report FILE` shows it again with any reporter, as [CI and pull requests](pull-requests.md) does with the `github` reporter.
+- A log keeps the version of its bags in `schemaVersion`, and `report` reads only the version of the dream_quality that runs it. A log from an older or a newer version stops `report` with exit code 2, and the message says both versions, such as "the file has the bags of version 3, and this dream_quality reads version 4". After an upgrade, run `check` again with `--save-result` to write a new log. A saved log is not a record to keep: the baseline and the numbers keep what lasts.
 
 ## Common pitfalls
 

@@ -6,32 +6,33 @@
 import dream_quality/reporter.{create_agent_reporter, create_sarif_reporter}
 import fixtures/doc_outputs.{
   load_expected, load_expected_log, load_rule_names_in_list,
-  load_rule_names_in_src, parse_log, remove_times, run_command_output,
-  run_dependencies_output, run_docs_output, run_example_output,
-  run_new_package_output, run_package_output, run_reporter_output,
-  run_toml_output,
+  load_rule_names_in_src, new_package_source, new_package_test, parse_log,
+  remove_times, run_command_output, run_dependencies_output, run_docs_output,
+  run_example_output, run_new_package_output, run_package_output,
+  run_reporter_output, run_toml_output,
 }
 
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }
 import dream_quality/rules/names.{no_module_prefix}
-import dream_quality/standards.{add_package, create_standards}
+import dream_quality/standards.{create_standards}
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/reporters/bdd.{format}
 import dream_test/runner.{new, run, silent}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
-  BlankStandards, BuiltStandards, NoErrorDiscard, NoNestedCase, OneRuleStandards,
+  type SnippetMain, BlankStandards, BuiltStandards, NoErrorDiscard, NoNestedCase,
+  OneRuleMain, OneRuleStandards, PackageMain, run_init_in_vm, run_snippet_in_vm,
 }
-import gleam/list.{contains, filter}
+import fixtures/git_branches.{start_repository}
+import fixtures/init_folders.{create_init_folder, save_nested}
+import gleam/list.{contains, each, filter}
 import gleam/result.{map}
 import gleam/string.{contains as has_text}
-import shop_standards.{create_shop_standards}
-import simplifile.{read, read_directory}
+import simplifile.{type FileError, read, read_directory}
 import snippets/init/package_changed
-import snippets/one_rule
 import snippets/team_command.{get_team_standards}
 import team/long_function_name_failure
 
@@ -76,12 +77,7 @@ pub fn tests() -> TestSuite {
         let files = [#("src/price.gleam", deep_source)]
 
         // Act
-        let output =
-          run_package_output(
-            "one-rule",
-            files:,
-            standards: one_rule.get_standards(),
-          )
+        let output = run_after_init("one-rule", files:, snippet: OneRuleMain)
 
         // Assert
         output
@@ -94,12 +90,7 @@ pub fn tests() -> TestSuite {
         let files = [#("src/price.gleam", flat_source)]
 
         // Act
-        let output =
-          run_package_output(
-            "clean",
-            files:,
-            standards: one_rule.get_standards(),
-          )
+        let output = run_after_init("clean", files:, snippet: OneRuleMain)
 
         // Assert
         output
@@ -340,11 +331,13 @@ pub fn tests() -> TestSuite {
       }),
       it("shows the report of a new package with a rule package", fn() {
         // Arrange
-        let standards =
-          create_standards() |> add_package(create_shop_standards())
+        let files = [
+          #("src/shop.gleam", new_package_source),
+          #("test/shop_test.gleam", new_package_test),
+        ]
 
         // Act
-        let output = run_new_package_output("package-run", standards)
+        let output = run_after_init("package-run", files:, snippet: PackageMain)
 
         // Assert
         output
@@ -445,4 +438,20 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
+}
+
+/// The exit code and the output of a file of the guides, run as a new user
+/// runs it: in a package with these files, in Git, where `init` wrote
+/// STANDARDS.md and AGENTS.md.
+fn run_after_init(
+  name: String,
+  files files: List(#(String, String)),
+  snippet snippet: SnippetMain,
+) -> Result(#(Int, String), FileError) {
+  let folder = create_init_folder("doc-" <> name)
+  each(files, fn(file) { save_nested(folder <> "/" <> file.0, file.1) })
+  let _ = run_init_in_vm(arguments: [], folder:)
+  start_repository(folder)
+  let outcome = run_snippet_in_vm(snippet, folder:)
+  Ok(#(outcome.exit_code, outcome.output))
 }

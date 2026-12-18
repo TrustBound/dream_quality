@@ -70,6 +70,8 @@ Baseline: 1 problem in 1 file
 dream_quality: the commit stops. The report is about the staged files.
 ```
 
+The hook builds a copy of the staged files in the Git folder. A warning of the compiler names a path in that copy, such as `.git/dream_quality/%2F/tree/src/shop/page.gleam`: the file is `src/shop/page.gleam` in your package.
+
 Repair the problem, stage it, and commit again. `git commit --no-verify` makes the commit with no check, and CI then checks it.
 
 ## A commit that repairs a problem

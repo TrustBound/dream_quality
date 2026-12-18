@@ -7,7 +7,9 @@ import dream_quality.{
   get_name, set_exceptions_allowed, set_severity,
 }
 import dream_quality/command.{run_standards}
-import dream_quality/result.{get_diagnostics, get_exceptions, get_problems}
+import dream_quality/result.{
+  AllProblems, NewProblems, get_diagnostics, get_exceptions, get_problems,
+}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case,
 }
@@ -16,8 +18,8 @@ import dream_quality/rules/modules.{necessary_files}
 import dream_quality/severity.{Off}
 import dream_quality/standards.{
   add_exception, add_rule, create_standards, get_exclude, get_paths, get_root,
-  get_rules, get_warn_fails, set_exclude, set_paths, set_root, set_rule,
-  set_warn_fails, validate_standards,
+  get_rules, get_shown_problems, get_warn_fails, set_exclude, set_paths,
+  set_root, set_rule, set_warn_fails, validate_standards,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -33,6 +35,7 @@ import fixtures/rules.{unimported_module_rule}
 import fixtures/text_rules_words.{create_word_rule}
 import gleam/list.{append, drop, filter, map}
 import gleam/string.{join}
+import snippets/doc/shown_problems
 
 const exception_rules = [
   "Exceptions.NoReason", "Exceptions.UnknownRule", "Exceptions.Repeated",
@@ -41,6 +44,37 @@ const exception_rules = [
 
 pub fn tests() -> TestSuite {
   describe("standards", [
+    group("the problems that a pull request shows", [
+      it(
+        "shows each problem for standards with set_shown_problems(AllProblems)",
+        fn() {
+          // Arrange
+          let standards = shown_problems.show_all_problems()
+
+          // Act
+          let shown = get_shown_problems(standards)
+
+          // Assert
+          shown
+          |> should
+          |> be_equal(AllProblems)
+          |> or_fail_with("Expected AllProblems")
+        },
+      ),
+      it("shows only the new problems for new standards", fn() {
+        // Arrange
+        let standards = create_standards()
+
+        // Act
+        let shown = get_shown_problems(standards)
+
+        // Assert
+        shown
+        |> should
+        |> be_equal(NewProblems)
+        |> or_fail_with("Expected NewProblems")
+      }),
+    ]),
     group("new standards", [
       it("have only the four rules of the exceptions", fn() {
         // Arrange

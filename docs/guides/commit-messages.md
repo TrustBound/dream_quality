@@ -30,6 +30,8 @@ The first line of the file is the title, and the rest is the body. The tool clea
 
 Most teams start with the title. `create_title_form` takes the types of the team and whether a title needs a scope. Each step after it adds one thing that the team wants.
 
+Each step is a function that gives its own standards, so that the guide can test it. In your package, put its imports and its `add_rule` lines in the file that `init` wrote, `dev/our_standards.gleam`, as [Choose the rules of your team](choosing-rules.md#try-one-rule) shows for an optional rule.
+
 ### The form of the title <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_commit_title.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
@@ -320,6 +322,7 @@ A rule that reads `[PullRequest]` only says nothing about a commit, so the hook 
 
 ## Common pitfalls
 
+- **The commits from before the rules fail.** A full run, `check` and the `pre-push` hook read the message of each commit that the branch adds to the base branch. So a commit of the branch from before the rules, with a title of another form, fails the first run. Add the rules on a branch of their own, or give those commits a line `Nolint: Rule -- reason`, as [the Git hooks guide](git-hooks.md#the-message-of-a-commit) shows.
 - **The headings are gone after the commit.** Git removed them as comments. Run `git config commit.cleanup scissors`, or set `core.commentChar` to a sign that no heading starts with.
 - **A rule says nothing about a message that you think is wrong.** Each rule reports only what it knows for certain. A heading in a comment line that Git may keep gets no report, and a revert that Git wrote gets none from `Git.CommitTitle`.
 - **A merge or a revert has no sections.** That is fine: the rules of the template do not read a merge commit, or a revert whose message Git wrote, because Git writes those messages and the reasons are in the commits they join or undo.

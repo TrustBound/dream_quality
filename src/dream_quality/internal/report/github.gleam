@@ -13,6 +13,10 @@
 //// of the code is put in `<code>`, with each HTML character and each
 //// Markdown character escaped, so a message cannot add a link, an
 //// element or a mention of a person.
+////
+//// With `AllProblems`, the check also has the problems that do not fail
+//// the branch, as notices, after the others. Each one says why it does
+//// not fail.
 
 import dream_quality.{type Problem, get_suggestion}
 import dream_quality/internal/report/lines.{format_count, format_recorded}
@@ -20,8 +24,9 @@ import dream_quality/internal/report/numbers.{
   type NumberLine, get_no_comparison, get_number_lines,
 }
 import dream_quality/result.{
-  type Diagnostic, type RunResult, get_diagnostics, get_exit_code,
-  get_old_problems, get_package_folder, get_problems,
+  type Diagnostic, type RunResult, AllProblems, NewProblems, get_diagnostics,
+  get_exit_code, get_old_problems, get_package_folder, get_problems,
+  get_recorded_problems, get_shown_problems,
 }
 import dream_quality/severity.{Warn}
 import gleam/bit_array
@@ -41,6 +46,12 @@ type Annotation {
     title: String,
     message: String,
   )
+}
+
+/// A problem that the check shows and that does not fail the branch, with
+/// the reason.
+type KeptProblem {
+  KeptProblem(problem: Problem, reason: String)
 }
 
 /// What each request of the check has.
@@ -63,6 +74,14 @@ const annotations_per_request = 50
 /// The most characters of a summary. The reporter counts bytes, which are
 /// never fewer than characters.
 const summary_limit = 65_535
+
+/// Why a problem that the baseline holds does not fail the branch.
+const recorded_reason = "The baseline holds it, so it does not fail this branch."
+
+/// Why an old problem with no line in the baseline does not fail the
+/// branch.
+const old_reason =
+  "It was there before this branch, with no line in the baseline, so it does not fail this branch."
 
 /// The room that the summary keeps for the line that says how many
 /// problems it left out.
@@ -168,10 +187,11 @@ fn get_conclusion(run: RunResult) -> String {
   }
 }
 
-/// The files that did not parse first, then the problems. A diagnostic
-/// with no file is only in the summary.
+/// The files that did not parse first, then the problems, then the
+/// problems that do not fail the branch. A diagnostic with no file is only
+/// in the summary.
 fn get_annotations(run: RunResult) -> List(Annotation) {
-  list.append(
+  list.flatten([
     filter_map(get_diagnostics(run), create_diagnostic_annotation(
       _,
       folder: get_package_folder(run),
@@ -180,6 +200,35 @@ fn get_annotations(run: RunResult) -> List(Annotation) {
       _,
       folder: get_package_folder(run),
     )),
+    map(get_kept_problems(run), create_kept_annotation(
+      _,
+      folder: get_package_folder(run),
+    )),
+  ])
+}
+
+/// With `AllProblems`, the problems that the baseline holds, then the old
+/// problems with no line in the baseline. Else none.
+fn get_kept_problems(run: RunResult) -> List(KeptProblem) {
+  case get_shown_problems(run) {
+    NewProblems -> []
+    AllProblems ->
+      list.append(
+        map(get_recorded_problems(run), KeptProblem(_, reason: recorded_reason)),
+        map(get_old_problems(run), KeptProblem(_, reason: old_reason)),
+      )
+  }
+}
+
+/// A notice: GitHub shows it at its line, and it does not fail the check.
+fn create_kept_annotation(
+  kept: KeptProblem,
+  folder folder: String,
+) -> Annotation {
+  Annotation(
+    ..create_problem_annotation(kept.problem, folder:),
+    level: "notice",
+    message: kept.problem.message <> " " <> kept.reason,
   )
 }
 
@@ -267,7 +316,7 @@ fn create_summary(run: RunResult) -> String {
     lines -> "\n\n" <> join(lines, "\n\n")
   }
   let items =
-    list.append(
+    list.flatten([
       map(get_diagnostics(run), format_diagnostic_item(
         _,
         folder: get_package_folder(run),
@@ -276,7 +325,11 @@ fn create_summary(run: RunResult) -> String {
         _,
         folder: get_package_folder(run),
       )),
-    )
+      map(get_kept_problems(run), format_kept_item(
+        _,
+        folder: get_package_folder(run),
+      )),
+    ])
   case items {
     [] -> head <> numbers
     _ ->
@@ -372,6 +425,10 @@ fn format_better_item(better: Option(String)) -> String {
     Some(text) -> " Better: " <> code(text)
     None -> ""
   }
+}
+
+fn format_kept_item(kept: KeptProblem, folder folder: String) -> String {
+  format_problem_item(kept.problem, folder:) <> " " <> kept.reason
 }
 
 /// Text in `<code>`: each HTML character as an entity, each other ASCII

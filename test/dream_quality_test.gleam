@@ -6,6 +6,7 @@
 //// the disk or use the other processor cores. Each test has its own
 //// folder, so the tests do not share files.
 
+import dream_quality/all_flag_test
 import dream_quality/baseline_test
 import dream_quality/branch_run_test
 import dream_quality/changed_command_test
@@ -113,6 +114,7 @@ const hook_limit_ms = 300_000
 pub fn main() {
   keep_git_inside_build()
   runner.new([
+    all_flag_test.tests(),
     baseline_test.tests(),
     branch_run_test.tests(),
     changed_command_test.tests(),

@@ -2,7 +2,7 @@
 
 Three workflows bring the standards to GitHub. The first checks each pull request, and saves the result. The second shows that result on the pull request. The third saves the numbers of each rule after each merge to `main`, on the branch `standards-reports`.
 
-The workflows of this repository are the examples. Copy them to `.github/workflows` of your project, and put the name of your module of standards in place of `our_standards`. `HEXPM_READ_API_KEY` is a read-only Hex key, so that the lookups of the dependencies do not reach the limit of Hex for requests with no key. Leave out that line when your project has no such key.
+The workflows of this repository are the examples. Copy them to `.github/workflows` of your project, and put the name of your module of standards in place of `our_standards`. Copy these three of `.github/workflows`: `standards.yml`, `standards-report.yml` and `standards-numbers.yml`. The others, `ci.yml` and `publish.yml`, are for this repository only. Each of the three reads a read-only Hex key from the secret `HEX_READ_API_KEY`, and gives it to Gleam as `HEXPM_READ_API_KEY`, so that the lookups of the dependencies do not reach the limit of Hex for requests with no key. Leave out that line when your project has no such secret.
 
 ## Contents
 
@@ -147,6 +147,30 @@ jobs:
 - **Each request has at most 50 annotations.** The first request makes the check run, and each other request adds to it.
 - **The summary of the check run** gives the problems of the branch first, then the count of the old problems that the baseline holds, then the numbers of each rule. The rules with no change are folded.
 - **`report` exits with the exit code of the saved run.** Exit code 1 means that the branch has problems, so the script goes on and sends them.
+
+The check shows only the problems that this branch must answer for. To also see the problems that the baseline holds, and the old problems with no line in the baseline, set `AllProblems`. They come after the others, as notices, and each one says why it does not fail the branch. The conclusion of the check does not change.
+
+### Show each problem in a pull request <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/shown_problems.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/result.{type ShownProblems, AllProblems}
+import dream_quality/standards.{
+  type Standards, create_standards, get_shown_problems, set_shown_problems,
+}
+
+/// The team wants each problem in the report of a pull request: also the
+/// problems that the baseline holds, which do not fail the branch.
+pub fn show_all_problems() -> Standards {
+  create_standards()
+  |> set_shown_problems(AllProblems)
+}
+
+/// What the report of a pull request shows for `show_all_problems()`:
+/// AllProblems.
+pub fn get_shown() -> ShownProblems {
+  get_shown_problems(show_all_problems())
+}
+```
 
 ## Keep the numbers of main
 
@@ -322,11 +346,12 @@ Commit `c96870d`, 2026-12-16. A job writes this page after each merge.
 - **The first job, with no branch yet, measures only the newest commit,** and makes the branch. So does a job whose last line is not a commit of `main`, such as after `main` was written again.
 - **Two merges close together:** one job runs at a time. The newer job measures both commits. When an older job pushes last, Git refuses its push, and the job ends well, because the newer job already saved its commit.
 
-`numbers FOLDER` adds the line of the commit that Git checked out to `FOLDER/history.jsonl`, and writes `FOLDER/README.md` again. `--branch=NAME` names the branch in the heading of the page. A line of another version, or a line that it cannot read, stops it with exit code 2, and it writes nothing.
+Make the folder first: `numbers` stops with exit code 2 when it is not there. The workflow makes it, and copies into it the files of the branch `standards-reports` when the branch is there. `numbers FOLDER` adds the line of the commit that Git checked out to `FOLDER/history.jsonl`, and writes `FOLDER/README.md` again. `--branch=NAME` names the branch in the heading of the page. A line of another version, or a line that it cannot read, stops it with exit code 2, and it writes nothing.
 
 ## Common pitfalls
 
 - **The right to write is for the whole repository, not for one branch.** Protect `main` from direct pushes, so that only the job of the numbers writes with it.
 - **A rule that protects `standards-reports` stops the job.** The job tries its push three times, and then says so. Let the job push to that branch.
+- **A pull request that upgrades dream_quality to new bags shows no result.** The check runs the version of the pull request, and the report job runs the version of `main`. When the two versions write different bags, `report` stops with exit code 2 and says both versions, and the report job fails. Merge the upgrade on the result of the check job. The next pull request shows its result again.
 - **Do not ask that a pull request has the newest `main`.** `check` compares with the commit where the branch began, so the work of others does not change the result.
 - **Link to the page with its full address** in the README of the project, such as `https://github.com/OWNER/REPOSITORY/blob/standards-reports/README.md`. HexDocs does not know a relative link.

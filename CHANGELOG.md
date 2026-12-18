@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of messages.
 - The reporters print the better text of a problem of messages, such as
   a title with each certain repair, on a line `Better:` below the problem.
+- The run flag `--all`: a full run, `check` and `changed` also list each
+  problem that the baseline records, below the line `Baseline:`. It sets
+  the shown problems of the result to `AllProblems`, the value of
+  `set_shown_problems`, which the terminal and the agent output now read
+  too. It changes no exit code and writes nothing; `fix`, `explain`,
+  `baseline` and `message` refuse it.
 - Checks of the repository: the check `OnRepository(ignore_paths, find)`
   gets the files that Git tracks in the package, the files that the
   commits of the branch added, and which of some paths Git ignores, in

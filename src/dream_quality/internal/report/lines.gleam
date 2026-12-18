@@ -10,22 +10,23 @@ import dream_quality/internal/report/sarif_bag.{get_kind_name}
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
   type RuleFacts, type RuleInput, type RuleResult, type RunResult,
-  type StaleLines, AllModules, DocumentConflicted, DocumentCreated, DocumentKept,
-  DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
+  type StaleLines, AllModules, AllProblems, DocumentConflicted, DocumentCreated,
+  DocumentKept, DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
   DocumentUnread, DocumentUpToDate, DocumentWritten, EachModule, GoneFile,
-  GoneItem, Messages, Place, Reader, Repository, TextFiles, get_diagnostics,
-  get_document_states, get_exceptions, get_fact_exclude, get_fact_guidance,
-  get_fact_include, get_fact_input, get_fact_name, get_fact_part_guidances,
-  get_fact_settings, get_fact_severity, get_fact_why, get_gone_places, get_notes,
-  get_off_rules, get_old_problems, get_problems, get_recorded_problems,
-  get_rule_changes, get_rules, get_rules_not_run, get_stale_lines, is_checked,
-  is_exceptions_listed, is_quiet, is_settings_listed, is_strict, is_timed,
+  GoneItem, Messages, NewProblems, Place, Reader, Repository, TextFiles,
+  get_diagnostics, get_document_states, get_exceptions, get_fact_exclude,
+  get_fact_guidance, get_fact_include, get_fact_input, get_fact_name,
+  get_fact_part_guidances, get_fact_settings, get_fact_severity, get_fact_why,
+  get_gone_places, get_notes, get_off_rules, get_old_problems, get_problems,
+  get_recorded_problems, get_rule_changes, get_rules, get_rules_not_run,
+  get_shown_problems, get_stale_lines, is_checked, is_exceptions_listed,
+  is_quiet, is_settings_listed, is_strict, is_timed,
 }
 import dream_quality/severity.{type Severity, Off, Warn}
 import gleam/dict.{type Dict, to_list}
 import gleam/int.{to_string}
 import gleam/list.{
-  any, filter, find, first, flatten, length, map, reverse, sort, unique,
+  any, append, filter, find, first, flatten, length, map, reverse, sort, unique,
 }
 import gleam/option.{type Option, None, Some, from_result, then, unwrap}
 import gleam/order.{type Order}
@@ -196,7 +197,29 @@ pub fn format_rules_not_run(run: RunResult) -> List(String) {
 pub fn format_documents(run: RunResult) -> List(String) {
   get_document_states(run)
   |> filter(is_file_state)
-  |> map(format_document)
+  |> map(format_run_document(_, run))
+}
+
+/// A baseline that a warning kept: the warning passes the run, so the
+/// sentence says how to accept it, with the rules of the warnings.
+fn format_run_document(state: DocumentState, run: RunResult) -> String {
+  case state, get_warning_rules(get_problems(run)) {
+    DocumentKept(..), [_, ..] as rules ->
+      format_document(state)
+      <> " Each of them is a warning, which does not fail the run. To accept them, run baseline record with each rule: "
+      <> join(rules, ", ")
+      <> "."
+    _, _ -> format_document(state)
+  }
+}
+
+/// The rules of the problems, when each problem is a warning. A run with
+/// an error, or with no problem, has none.
+fn get_warning_rules(problems: List(Problem)) -> List(String) {
+  case problems != [] && list.all(problems, is_warning) {
+    True -> problems |> map(get_problem_rule) |> unique |> sort(string.compare)
+    False -> []
+  }
 }
 
 /// The note of a run whose rules that read types were not compared with
@@ -233,6 +256,24 @@ pub fn format_recorded(run: RunResult) -> List(String) {
       ),
     ]
   }
+}
+
+/// The line with the number of problems that the baseline has, and when
+/// the run shows all problems, as with `--all`, one line for each of them
+/// below it.
+pub fn format_recorded_problems(run: RunResult) -> List(String) {
+  case get_shown_problems(run) {
+    NewProblems -> format_recorded(run)
+    AllProblems ->
+      append(
+        format_recorded(run),
+        map(get_recorded_problems(run), format_recorded_problem),
+      )
+  }
+}
+
+fn format_recorded_problem(problem: Problem) -> String {
+  join_lines("  " <> format_problem(problem))
 }
 
 /// A strict check says why each problem and each line must match.
