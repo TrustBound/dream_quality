@@ -37,6 +37,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   folder that it cannot read stops the run with the cause.
 - `hook remove` ends with the exit code 2 when it could not read or
   delete a file.
+- `fix` names the `manifest.toml` of the package when it does not parse,
+  or when its `packages` is not a list, and stops with exit code 2. Before,
+  it said that the package does not build.
+- `fix` resolves a path dependency whose key is dotted, such as
+  `money.path = "../money"`.
+- The fix of `Lint.NoEcho` finds the comments of the code with the lexer,
+  so the text `//` in a string or a label no longer stops the fix.
+- `Modules.HiddenOutsideInternal` and the rules of dependencies report a
+  `gleam.toml` with no `name`, or with a value of another type in
+  `internal_modules`, `dependencies`, `dev-dependencies` or
+  `dev_dependencies`: "the rule cannot read gleam.toml, so it cannot
+  check it", with the key. Before, each rule passed the file.
 
 ### Added
 - The code of Dream Quality follows the Dream rule set of
