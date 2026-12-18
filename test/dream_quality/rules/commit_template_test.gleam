@@ -204,6 +204,81 @@ pub fn tests() -> TestSuite {
         |> be_equal([])
         |> or_fail_with("Expected the lines and problems of the body")
       }),
+      it("passes a last section with text and then footers", fn() {
+        // Act
+        let problems =
+          check_body(
+            "fix(cart): keep",
+            "## Why\n- It was wrong.\n\n## What\n- The sum.\n\nRefs: DRM-12\nSigned-off-by: Kim <kim@example.com>",
+            empty_commit_sections(template()),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected the lines and problems of the body")
+      }),
+      it("reports a last section that has only footers", fn() {
+        // Act
+        let problems =
+          check_body(
+            "fix(cart): keep",
+            "## Why\n- It was wrong.\n\n## What\n\nRefs: DRM-12\nSigned-off-by: Kim <kim@example.com>",
+            empty_commit_sections(template()),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> be_equal(["6: the section \"## What\" has no text: write it"])
+        |> or_fail_with("Expected the lines and problems of the body")
+      }),
+      it("passes the order of sections that end with footers", fn() {
+        // Act
+        let problems =
+          check_body(
+            "fix(cart): keep",
+            "## Why\n- It was wrong.\n\n## What\n- The sum.\n\nRefs: DRM-12\nSigned-off-by: Kim <kim@example.com>",
+            commit_section_order(template()),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected the lines and problems of the body")
+      }),
+      it("passes sections that end with footers as no text before them", fn() {
+        // Act
+        let problems =
+          check_body(
+            "fix(cart): keep",
+            "## Why\n- It was wrong.\n\n## What\n- The sum.\n\nRefs: DRM-12\nSigned-off-by: Kim <kim@example.com>",
+            text_before_sections(template()),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected the lines and problems of the body")
+      }),
+      it("passes each heading of sections that end with footers", fn() {
+        // Act
+        let problems =
+          check_body(
+            "fix(cart): keep",
+            "## Why\n- It was wrong.\n\n## What\n- The sum.\n\nRefs: DRM-12\nSigned-off-by: Kim <kim@example.com>",
+            commit_sections(template()),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected the lines and problems of the body")
+      }),
       it("reports a section with no lines", fn() {
         // Act
         let problems =

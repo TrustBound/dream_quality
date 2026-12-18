@@ -1040,6 +1040,22 @@ pub fn tests() -> TestSuite {
         |> be_equal(None)
         |> or_fail_with("Expected the suggested title")
       }),
+      it("suggests the title of step 1 of the guide, period and all", fn() {
+        // Act
+        let suggestion =
+          suggest_title(
+            "Fix(Cart): Keep the total.",
+            create_title_form(types: ["feat", "fix", "docs"], scope: NeedsScope)
+              |> set_scopes(["cart", "pay", "stock"])
+              |> set_first_letter(LowerLetter),
+          )
+
+        // Assert
+        suggestion
+        |> should
+        |> be_equal(Some("fix(cart): keep the total."))
+        |> or_fail_with("Expected the suggested title")
+      }),
       it("suggests each repair at one time", fn() {
         // Act
         let suggestions =

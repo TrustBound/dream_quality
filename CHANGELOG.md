@@ -556,3 +556,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the list, one mark `!` in place of more, and the first letter in the
   case of `set_first_letter` when the rest of the first word is in lower
   case.
+- The `message` command and `check` give each rule of messages that is on
+  to the reports, so they print its why and the guidance of the team. Before,
+  only rules that read files were there.
+- The guide "Commit messages" takes a team from no commit rules to its own
+  title form, template and guidance, with the real output of each step.

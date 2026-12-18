@@ -2375,6 +2375,8 @@ The rule reports each line of the list that is not a line of the text of the com
 
 The rule takes a `Template`, which the rules `Git.CommitSectionOrder`, `Git.EmptyCommitSection` and `Git.TextBeforeSections` take too. Make one `let template` and give it to each, so the four rules read the same headings and the same free types. The example of `Git.CommitSectionOrder` shows it.
 
+The four rules of the template read only the commits that a person writes. A merge commit, with more than one parent, is a `MergeCommit`, and the rules of `Commit` do not read it: Git writes its message, and it holds no change of its own to explain. A commit whose title Git wrote for a revert, `Revert "..."` or `Reapply "..."`, gets no report either: its text says which commit it undoes, and its reasons are in that commit. The footers at the end of a message, such as `Refs: DRM-12` or the `Signed-off-by:` that `git commit --signoff` adds, are not text of the last section, so a section with only footers below its heading is empty, and footers after its text are fine.
+
 ### Headings that start with #
 
 The `commit-msg` hook sees the message before Git cleans it. What Git does then:

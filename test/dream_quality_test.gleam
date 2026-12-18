@@ -14,6 +14,7 @@ import dream_quality/checklist_test
 import dream_quality/cli_test
 import dream_quality/command_test
 import dream_quality/comment_lines_test
+import dream_quality/commit_guide_test
 import dream_quality/discovery_test
 import dream_quality/doc_examples_test
 import dream_quality/doc_output_test
@@ -137,6 +138,7 @@ pub fn main() {
     imports_test.tests(),
     local_time_test.tests(),
     comment_lines_test.tests(),
+    commit_guide_test.tests(),
     skipped_folders_test.tests(),
     text_span_finding_test.tests(),
     text_span_places_test.tests(),

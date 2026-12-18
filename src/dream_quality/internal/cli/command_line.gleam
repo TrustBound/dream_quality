@@ -593,7 +593,7 @@ fn run_message(run: PackageRun, file: String) -> RunResult {
   create_result(
     request: run.request,
     standards: run.standards,
-    rules: [],
+    rules: add_message_rules([], run.rules),
     lint: LintRun(
       ..empty_lint,
       problems: check_written_message(run, result.unwrap(read, [])),
@@ -1468,7 +1468,7 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   create_result(
     request: run.request,
     standards: run.standards,
-    rules: found.rules,
+    rules: add_message_rules(found.rules, run.rules),
     lint: LintRun(
       ..found.lint,
       problems: append(baseline.failing, messages.problems),
@@ -2153,6 +2153,26 @@ fn get_package_report_path(file: PackageFile) -> String {
 
 fn get_package_read_path(file: PackageFile) -> String {
   file.read_path
+}
+
+/// The rules that ran, with each rule of messages that is on and is not
+/// there yet. A rule of messages reads no file, so it has none, and the
+/// reports find its why and the guidance of the team.
+fn add_message_rules(
+  ran: List(RuleResult),
+  rules: List(Rule),
+) -> List(RuleResult) {
+  let names = list.map(ran, get_ran_name)
+  rules
+  |> filter(is_on)
+  |> filter(fn(rule) { get_message_kinds(rule) != [] })
+  |> filter(fn(rule) { !list.contains(names, dream_quality.get_name(rule)) })
+  |> list.map(fn(rule) { RuleResult(rule:, files: 0, microseconds: 0) })
+  |> append(ran, _)
+}
+
+fn get_ran_name(ran: RuleResult) -> String {
+  dream_quality.get_name(ran.rule)
 }
 
 /// The rule of a rule run, with its files and its time.

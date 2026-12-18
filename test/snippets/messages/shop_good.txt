@@ -1,0 +1,7 @@
+fix(cart): keep the total
+
+## Why
+- the total changed on each page
+
+## What
+- round the total one time
