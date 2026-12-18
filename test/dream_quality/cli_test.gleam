@@ -313,6 +313,24 @@ pub fn tests() -> TestSuite {
       )
       |> or_fail_with("Expected the message flags in the usage")
     }),
+    it("names the flag of the base branch in the usage", fn() {
+      // Arrange
+      let arguments = ["--help"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> contain_string(
+        "Base option, for a full run, check and changed:\n  --base=BRANCH      Compare with this base branch in place of the base\n",
+      )
+      |> or_fail_with("Expected the base flag in the usage")
+    }),
     it("names SARIF, the OASIS standard, in the usage", fn() {
       // Arrange
       let arguments = ["--help"]

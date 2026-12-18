@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- The run flag `--base=BRANCH`: a full run, `check` and `changed` compare
+  with this base branch, in place of the base branch of the standards,
+  such as the base of a pull request. It wins over `set_base_branch` for
+  that run. An empty value, a second `--base`, or `--base` with `fix`,
+  `explain`, `baseline` or `message` stops the run with exit code 2. A
+  base that is not a branch and not a branch of `origin` stops `check`
+  with exit code 2, and the message names `--base`. The workflow
+  `standards.yml` gives the base of the pull request with it.
 - `Functions.BoolPrefix` (`bool_prefix(prefixes: ["is_"])`): a function
   whose name starts with a listed prefix writes its return type, and the
   type is `Bool`. It reads the written type, so an alias of `Bool` gets a

@@ -598,6 +598,30 @@ pub fn tests() -> TestSuite {
       |> be_equal(#(2, True))
       |> or_fail_with("Expected exit code 2 and the missing branch")
     }),
+    it("compares with the branch of --base in a repository with no main", fn() {
+      // Arrange
+      let root = create_main_package("ch-base")
+      run_git(root, ["branch", "--quiet", "-m", "release/1.0"])
+      start_branch(root, "feature")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: list.append(get_command_arguments("changed"), [
+            "--base=release/1.0",
+          ]),
+          standards: RootedStandards(rules: [LineRule(line: 1)], root:),
+        )
+
+      // Assert
+      #(outcome.exit_code, get_checked_files(outcome.output, root))
+      |> should
+      |> be_equal(#(1, ["src/shop/cart.gleam"]))
+      |> or_fail_with(
+        "Expected only the changed file, compared with release/1.0",
+      )
+    }),
     it("stops with exit code 2 when Git cannot read its index", fn() {
       // Arrange
       let root = create_branch_package("ch-broken-index")

@@ -168,6 +168,14 @@ gleam run -m our_standards -- check
 
 The base branch is `main`. For another base branch, add `set_base_branch("develop")` to the standards. With no local branch of that name, `check` uses the branch of `origin`, such as `origin/main`.
 
+One base branch in the standards fails when pull requests go into several branches, such as `main` and `release/1.0`. Then give the base of each run with `--base`. It wins over `set_base_branch` for that run, and it also goes with a full run and `changed`. In CI, give the base of the pull request, as [CI and pull requests](pull-requests.md#check-each-pull-request) shows.
+
+### Check a branch of release/1.0 <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/check_base.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```sh
+gleam run -m our_standards -- check --base=release/1.0
+```
+
 | The check finds | In a branch | On the base branch |
 | --- | --- | --- |
 | A problem that the branch added | Fails | Fails |

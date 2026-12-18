@@ -444,7 +444,16 @@ fn run_parsed(parsed: Parsed, standards: Standards) -> CliOutcome {
   case parsed.help, parsed.explain {
     True, _ -> CliOutcome(exit_code: 0, output: format_usage())
     False, True -> run_explain(parsed.names, standards)
-    False, False -> run_checked(parsed, standards)
+    False, False -> run_checked(parsed, set_run_base(parsed, standards))
+  }
+}
+
+/// `--base` names the base branch of this run, in place of the base
+/// branch of the standards.
+fn set_run_base(parsed: Parsed, standards: Standards) -> Standards {
+  case parsed.bases {
+    [base] -> standards.set_base_branch(standards, base)
+    _ -> standards
   }
 }
 
