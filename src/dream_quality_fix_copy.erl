@@ -13,10 +13,10 @@
 -export([init/1, handle_event/2]).
 
 %% Runs Run, then removes the folder. While Run runs, a handler of the
-%% signals of the system removes the folder on each signal that reaches it.
-%% Each such signal ends the program: TERM here with 143, the exit code of a
-%% program that TERM stopped, and QUIT or USR1 in the next handler, the one
-%% of Erlang.
+%% signals of the system removes the folder on TERM and on QUIT, and stops
+%% the program with 143 or 131, the exit codes of a program that TERM or
+%% QUIT stopped. USR1 ends the program with a crash dump of Erlang, and the
+%% next run removes the folder.
 with_copy(Folder, Run) ->
     Handler = {?MODULE, make_ref()},
     _ = gen_event:add_handler(erl_signal_server, Handler, Folder),
@@ -79,12 +79,14 @@ remove(Folder) ->
 init(Folder) ->
     {ok, Folder}.
 
-handle_event(Signal, Folder) ->
-    remove(Folder),
-    stop_on(Signal),
-    {ok, Folder}.
+%% Only TERM and QUIT reach the handler, the two signals of Erlang that
+%% stop the program and leave no other file. The tool asks for no other
+%% signal, so the handler takes no other.
+handle_event(sigterm, Folder) ->
+    stop(Folder, 143);
+handle_event(sigquit, Folder) ->
+    stop(Folder, 131).
 
-stop_on(sigterm) ->
-    erlang:halt(143);
-stop_on(_) ->
-    ok.
+stop(Folder, Code) ->
+    remove(Folder),
+    erlang:halt(Code).

@@ -170,7 +170,7 @@ pub fn tests() -> TestSuite {
       |> be_equal(#(143, Ok([]), Ok(qualified_source)))
       |> or_fail_with("Expected exit 143, no copy left, and no write")
     }),
-    it("removes its copy when QUIT stops it", fn() {
+    it("removes its copy and exits with 131 when QUIT stops it", fn() {
       // Arrange
       let temp = create_temp_folder("copies-quit")
       let marker = temp <> "-marker"
@@ -194,13 +194,13 @@ pub fn tests() -> TestSuite {
 
       // Assert
       #(
-        string.contains(outcome.output, "Fixed"),
+        outcome.exit_code,
         read_directory(temp) |> result.map(filter(_, is_copy_name)),
         read(root <> "/src/shop/a.gleam"),
       )
       |> should
-      |> be_equal(#(False, Ok([]), Ok(qualified_source)))
-      |> or_fail_with("Expected no copy left, and no write")
+      |> be_equal(#(131, Ok([]), Ok(qualified_source)))
+      |> or_fail_with("Expected exit 131, no copy left, and no write")
     }),
     it(
       "fixes, and leaves no copy, when the folder for temporary files is missing",
