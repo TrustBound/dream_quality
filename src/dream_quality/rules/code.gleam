@@ -6,9 +6,13 @@
 
 import dream_quality.{
   type File, type Files, type Finding, type IntSetting, type Rule, type Settings,
-  type TextsSetting, OnModules, create_finding, create_int_setting,
+  type TextsSetting, OnModules, add_fix, create_finding, create_int_setting,
   create_line_finding, create_rule, create_texts_setting, get_files, get_int,
-  get_source, get_syntax, get_texts, set_int, set_texts,
+  get_path, get_source, get_syntax, get_texts, set_int, set_texts,
+}
+import dream_quality/internal/rule_fixes/echo_removal.{
+  type EchoContext, type EchoParts, get_echo_context, get_echo_fix,
+  get_echo_parts,
 }
 import dream_quality/internal/syntax/byte.{
   count_line_breaks, get_line_number, get_utf8_slice,
@@ -36,7 +40,7 @@ import glance.{
   type Function, type FunctionParameter, type Module, type Pattern,
   type RecordUpdateField, type Span, type Statement, type Variant,
   type VariantField, Assert, Assignment, BinaryOperator, Block, Call, Case,
-  Discarded, Echo, Expression, FieldAccess, Fn, FnCapture, LabelledVariantField,
+  Discarded, Expression, FieldAccess, Fn, FnCapture, LabelledVariantField,
   LetAssert, Named, NamedType, Panic, PatternDiscard, PatternString, Pipe,
   Private, RecordUpdate, ShorthandField, Todo, UnlabelledVariantField, Variable,
 }
@@ -102,7 +106,7 @@ type Build {
 pub fn no_nested_case(max_depth max_depth: Int) -> Rule {
   create_rule(
     name: "Lint.NoNestedCase",
-    description: "Factor a nested case into a helper.",
+    description: "Cases are nested at most `max_depth` levels deep.",
     check: OnModules(find_nested_cases),
   )
   |> set_int(max_depth_setting(), max_depth)
@@ -112,7 +116,9 @@ pub fn no_nested_case(max_depth max_depth: Int) -> Rule {
 /// reason of each `Error`, and does not write `Error(_)`. When the call gives
 /// no reason, the code writes `Error(Nil)`.
 ///
-/// Returns the rule. It has no setting.
+/// Returns the rule. It has no setting. `Lint.NoDroppedError`
+/// (`dream_quality/rules/errors.no_dropped_error`) is the rule for a
+/// function, such as `result.unwrap`, that drops the error.
 ///
 /// ### Pick your rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -173,7 +179,7 @@ pub fn no_error_discard() -> Rule {
 pub fn few_parameters(max_unlabelled max_unlabelled: Int) -> Rule {
   create_rule(
     name: "Functions.FewParameters",
-    description: "A function with many parameters labels them, or takes a record.",
+    description: "A function has at most `max_unlabelled` parameters without a label: the others have labels, or are in a record.",
     check: OnModules(find_unlabelled_parameters),
   )
   |> set_int(max_unlabelled_setting(), max_unlabelled)
@@ -233,6 +239,11 @@ pub fn no_todo() -> Rule {
 ///
 /// Returns the rule. It has no setting. It reports each `echo` in the files
 /// that it checks.
+///
+/// It has an unsafe fix, which `fix --unsafe` makes: `echo x` gives `x`,
+/// `x |> echo` gives `x`, and `as "label"` goes with its `echo`. In a
+/// statement whose value is not used, a variable or a literal goes with
+/// its statement, a call stays, and another value gets no fix.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_echo.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -390,8 +401,8 @@ pub fn no_hidden_unused_parameter() -> Rule {
   )
 }
 
-/// Makes the rule `Functions.FewPaths`: a function that does more than route
-/// has at most `max_paths` paths.
+/// Makes the rule `Functions.FewPaths`: a function that does more than
+/// route has at most `max_paths` paths.
 ///
 /// Returns the rule with the setting `max_paths`, at least 1. A path is the
 /// function itself, plus one for each extra branch of a `case`, each `&&`
@@ -415,7 +426,7 @@ pub fn no_hidden_unused_parameter() -> Rule {
 pub fn few_paths(max_paths max_paths: Int) -> Rule {
   create_rule(
     name: "Functions.FewPaths",
-    description: "A function that does more than route has few paths.",
+    description: "A function has at most `max_paths` paths, unless its whole body is one case with no branch in its subject, and each branch is one expression with no case and no block.",
     check: OnModules(find_many_paths),
   )
   |> set_int(max_paths_setting(), max_paths)
@@ -443,7 +454,7 @@ pub fn few_paths(max_paths max_paths: Int) -> Rule {
 pub fn function_lines(max_lines max_lines: Int) -> Rule {
   create_rule(
     name: "Functions.MaxLines",
-    description: "A function has few lines.",
+    description: "A function has at most `max_lines` lines.",
     check: OnModules(find_long_functions),
   )
   |> set_int(max_lines_setting(), max_lines)
@@ -470,7 +481,7 @@ pub fn function_lines(max_lines max_lines: Int) -> Rule {
 pub fn file_lines(max_lines max_lines: Int) -> Rule {
   create_rule(
     name: "Files.MaxLines",
-    description: "A file has few lines.",
+    description: "A file has at most `max_lines` lines.",
     check: OnModules(find_long_files),
   )
   |> set_int(max_lines_setting(), max_lines)
@@ -561,7 +572,7 @@ pub fn no_copied_function() -> Rule {
 pub fn bool_fields(max_fields max_fields: Int) -> Rule {
   create_rule(
     name: "Types.MaxBoolFields",
-    description: "A constructor has few Bool fields.",
+    description: "A constructor has at most `max_fields` Bool fields.",
     check: OnModules(find_bool_fields),
   )
   |> set_int(max_fields_setting(), max_fields)
@@ -591,7 +602,7 @@ pub fn bool_fields(max_fields max_fields: Int) -> Rule {
 pub fn no_paired_options() -> Rule {
   create_rule(
     name: "Types.NoPairedOptions",
-    description: "Two Option fields are not always set together.",
+    description: "No two Option fields of a private or opaque type are both set or both empty at each place that builds it.",
     check: OnModules(find_paired_options),
   )
 }
@@ -828,17 +839,38 @@ fn get_todo_span(expression: Expression) -> Result(Span, Nil) {
 }
 
 fn find_echoes(files: Files, _settings: Settings) -> List(Finding) {
-  flat_map(get_files(files), find_expressions(
-    _,
-    match: get_echo_span,
-    message: "echo prints the file and the line into the program: remove it, or use io.println for real output",
-  ))
+  flat_map(get_files(files), find_file_echoes)
 }
 
-fn get_echo_span(expression: Expression) -> Result(Span, Nil) {
-  case expression {
-    Echo(location:, ..) -> Ok(location)
-    _ -> Error(Nil)
+fn find_file_echoes(file: File) -> List(Finding) {
+  let module = get_syntax(file)
+  let context = get_echo_context(module)
+  walk_module_expressions(module)
+  |> filter_map(get_echo_parts)
+  |> map(create_echo_finding(_, file:, context:))
+}
+
+fn create_echo_finding(
+  parts: EchoParts,
+  file file: File,
+  context context: EchoContext,
+) -> Finding {
+  let finding =
+    create_finding(
+      file,
+      at: parts.location,
+      message: "echo prints the file and the line into the program: remove it, or use io.println for real output",
+    )
+  case
+    get_echo_fix(
+      parts,
+      path: get_path(file),
+      source: get_source(file),
+      context:,
+    )
+  {
+    Ok(fix) -> add_fix(finding, fix)
+    Error(Nil) -> finding
   }
 }
 

@@ -23,4 +23,5 @@ Files.Necessary, 2 errors
 CHANGELOG.md: [Files.Necessary] CHANGELOG.md is not in the package: add it
 LICENSE: [Files.Necessary] LICENSE is not in the package: add it
 
+Fixes: 1 problem with a safe fix: run fix.
 9 problems.

@@ -19,7 +19,8 @@
 ////   a `file://` URI.
 //// - What SARIF has no field for is in property bags: the input, the file
 ////   patterns, the number of files and the time of a rule, the line of
-////   code of a problem, and the version of these bags.
+////   code of a problem, and the version of these bags. `sarif_bag` writes
+////   the rest that `report` needs to show the run again.
 ////
 //// A message holds no placeholder, so each `{` and `}` is doubled, as
 //// section 3.11.5 asks. Exceptions are left out: an editor would mark the
@@ -33,17 +34,20 @@ import dream_quality.{
   is_reader_check, is_text_check,
 }
 import dream_quality/internal/report/lines.{is_stopped_unchecked}
+import dream_quality/internal/report/sarif_bag.{
+  create_result_fields, create_rule_fields, create_run_fields,
+}
 import dream_quality/result.{
   type Diagnostic, type Place, type RuleChange, type RuleResult, type RunResult,
-  get_diagnostics, get_off_rules, get_problems, get_rule_changes, get_rules,
-  get_rules_not_run,
+  get_diagnostics, get_off_rules, get_package_folder, get_problems,
+  get_rule_changes, get_rules, get_rules_not_run,
 }
 import dream_quality/severity.{type Severity, Off, Warn}
 import gleam/bit_array.{from_string}
 import gleam/int.{to_base16}
 import gleam/json.{type Json, array, bool, object, preprocessed_array}
 import gleam/list.{
-  contains, flatten, fold, index_map, key_find, length, map, take,
+  append, contains, flatten, fold, index_map, key_find, length, map, take,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/result.{unwrap} as _
@@ -60,7 +64,7 @@ pub const tool_version = "0.1.0"
 
 /// The version of the property bags of this tool. It changes when their
 /// shape changes.
-pub const properties_version = 1
+pub const properties_version = 2
 
 const information_uri = "https://github.com/TrustBound/dream_quality"
 
@@ -89,7 +93,14 @@ fn create_run(
   let results = case is_stopped_unchecked(run) {
     True -> []
     False -> [
-      #("results", array(get_problems(run), create_result(_, ids))),
+      #(
+        "results",
+        array(get_problems(run), create_result(
+          _,
+          ids,
+          folder: get_package_folder(run),
+        )),
+      ),
     ]
   }
   object(
@@ -118,7 +129,7 @@ fn create_run(
           "properties",
           object([
             #("schemaVersion", json.int(properties_version)),
-            ..get_rule_change_properties(run)
+            ..append(get_rule_change_properties(run), create_run_fields(run))
           ]),
         ),
       ],
@@ -210,6 +221,7 @@ fn create_ran_descriptor(ran: RuleResult) -> Descriptor {
               flatten([
                 [#("input", json.string(get_input_name(rule)))],
                 get_text_path_properties(rule),
+                create_rule_fields(rule),
                 [
                   #("include", array(get_include(rule), json.string)),
                   #("exclude", array(get_exclude(rule), json.string)),
@@ -315,7 +327,10 @@ fn create_invocation(run: RunResult, ids: List(String)) -> Json {
       "ruleConfigurationOverrides",
       array(get_overridden_rules(run), create_override(_, ids)),
     ),
-    #("toolExecutionNotifications", array(diagnostics, create_notification)),
+    #(
+      "toolExecutionNotifications",
+      array(diagnostics, create_notification(_, folder: get_package_folder(run))),
+    ),
   ])
 }
 
@@ -340,18 +355,26 @@ fn create_reference(name: String, ids: List(String)) -> Json {
   ])
 }
 
-fn create_notification(diagnostic: Diagnostic) -> Json {
+fn create_notification(diagnostic: Diagnostic, folder folder: String) -> Json {
   object([
     #("level", json.string("error")),
     #("message", create_text(escape_braces(diagnostic.message))),
-    #("locations", preprocessed_array(get_diagnostic_locations(diagnostic))),
+    #(
+      "locations",
+      preprocessed_array(get_diagnostic_locations(diagnostic, folder:)),
+    ),
   ])
 }
 
-fn get_diagnostic_locations(diagnostic: Diagnostic) -> List(Json) {
+fn get_diagnostic_locations(
+  diagnostic: Diagnostic,
+  folder folder: String,
+) -> List(Json) {
   case diagnostic.path {
     "" -> []
-    path -> [create_location(path, get_place_region(diagnostic.place))]
+    path -> [
+      create_location(path, get_place_region(diagnostic.place), folder:),
+    ]
   }
 }
 
@@ -367,7 +390,11 @@ fn get_place_region(place: Option(Place)) -> List(#(String, Json)) {
   }
 }
 
-fn create_result(problem: Problem, ids: List(String)) -> Json {
+fn create_result(
+  problem: Problem,
+  ids: List(String),
+  folder folder: String,
+) -> Json {
   object([
     #("ruleId", json.string(problem.rule)),
     #("ruleIndex", json.int(get_index(ids, problem.rule))),
@@ -376,10 +403,10 @@ fn create_result(problem: Problem, ids: List(String)) -> Json {
     #(
       "locations",
       preprocessed_array([
-        create_location(problem.path, get_problem_region(problem)),
+        create_location(problem.path, get_problem_region(problem), folder:),
       ]),
     ),
-    #("properties", object([#("code", json.string(problem.code))])),
+    #("properties", object(create_result_fields(problem))),
   ])
 }
 
@@ -395,10 +422,14 @@ fn get_problem_region(problem: Problem) -> List(#(String, Json)) {
   }
 }
 
-fn create_location(path: String, region: List(#(String, Json))) -> Json {
+fn create_location(
+  path: String,
+  region: List(#(String, Json)),
+  folder folder: String,
+) -> Json {
   let artifact = #(
     "artifactLocation",
-    object([#("uri", json.string(path_to_uri(path)))]),
+    object([#("uri", json.string(path_to_uri(path, folder:)))]),
   )
   let fields = case region {
     [] -> [artifact]
@@ -443,10 +474,12 @@ fn add_codepoint_units(total: Int, codepoint: UtfCodepoint) -> Int {
 }
 
 /// A path as a URI reference. An absolute path becomes a `file://` URI.
-fn path_to_uri(path: String) -> String {
+/// A relative path starts at the root of the repository: the folder of
+/// the package comes first.
+fn path_to_uri(path: String, folder folder: String) -> String {
   case path {
     "/" <> _ -> "file://" <> encode_path(path)
-    _ -> encode_path(path)
+    _ -> encode_path(folder <> path)
   }
 }
 

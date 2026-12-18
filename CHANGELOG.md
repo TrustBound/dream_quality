@@ -8,6 +8,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- Rules that read types: the check `OnTypes(find)` gets the types of the
+  public API from `gleam export package-interface`, in the module
+  `dream_quality/types`. The run asks the compiler only when such a rule
+  is on, and stops with exit code 2 and the error of the compiler when the
+  package does not compile. `check` asks it for the commit where the
+  branch began only when a problem must be judged. When the code of that
+  commit does not compile, each problem of these rules that has its line
+  counts as old, the other rules compare as before, and the state
+  `DocumentTypesNotCompared` says why; a problem with no line still stops
+  the run with exit code 2. The test kit compiles the sample of such a
+  rule. `is_types_check` says whether a rule reads types.
+- The rules `Api.NoFunctionResult`, `Api.NoTextError`, `Api.NoNilError`,
+  `Api.NoHiddenType` and `Api.SharedError`, in `dream_quality/rules/api`.
+- The rules `Lint.NoDroppedError` and `Lint.NoInspectedError`, in
+  `dream_quality/rules/errors`: a function of `gleam/result` or
+  `gleam/option` that drops an error of a known type, and
+  `string.inspect` of such an error, after a direct call to a public
+  function of the package.
+- `--save-result=<file>` writes the SARIF log of a full run, `check` or
+  `message`. `report <file>` shows that log again with any reporter, and
+  runs no rule and reads no source file. So a later CI job, which must not
+  run the code of a pull request, can show the result.
+- The reporter `github` gives the requests of a check run of the Checks
+  API, with at most 50 annotations in each. A workflow sends them. The
+  summary lists each problem as escaped text, and says how many it left
+  out at the limit of 65,535 characters.
+- `--numbers` shows the problems of each rule, the files with none and
+  their percentage. `check` on a branch also gives the numbers of the
+  commit where the branch began, such as `27 -> 24 problems`, and says why
+  when it cannot know them. The SARIF log keeps both, and so does the
+  summary of the `github` reporter.
+- The `sarif` and `github` reporters give paths from the root of the Git
+  repository, also for a package in a folder of it. The SARIF log keeps
+  the folder in its properties, so `report` shows the paths of the run.
 - The baseline: `standards.set_baseline` names a folder that holds the
   problems that a team accepts. A run fails only when a file, place and
   rule have more problems than lines. A full run writes the folder when
@@ -59,7 +93,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Git hooks".
 - Each package of a repository keeps its own hooks: a commit checks the
   packages that have a staged file, and the rules of messages of each
-  package. The checklists show together, with one question. `pre-push`
+  package. With more than one package, each report starts with the name
+  of its package. The checklists show together, with one question. `pre-push`
   checks each pushed branch with its name on the remote, from the start of
   the branch. `hook remove` removes only its package, and the last one
   removes the hooks and the private folders.
@@ -67,10 +102,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   --tree=<id>` reads the staged files from a tree.
 - A later commit can cover a problem of an earlier commit with
   `Nolint: Rule <commit> -- reason`.
+- A full run and the hooks in a repository with no base branch judge as
+  on the base branch, and say why; only `check` stops with exit code 2.
+  A full run then reads no commit, and a note says so.
 - The first commit of a repository is checked as a run with no base
   commit. With no branch checked out, a full run leaves out the rules of
   the branch name, and a note says so: `result.get_notes`.
-- `--save-result=<file>` writes the files of the standards that a complete
+- `--hook-lines=<file>`, only for the hooks, writes the files of the standards that a complete
   run wrote, so that a hook knows that the run gave an answer.
 - Rules of messages: `OnMessages(kinds, find)` checks commits, merge
   commits, fixup commits, the name of the branch and pull requests, with
@@ -109,15 +147,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same code as the old one in Git, except for its own name. The code is
   compared as tokens, with no white space and no comments. Each use of
   the own name, also a call of itself, counts as one sign on both sides.
-- The files of the standards: `standards.set_document` and
-  `set_short_document` name a Markdown file that each full run writes
-  from the rules, between `<!-- dream_quality:start -->` and
-  `<!-- dream_quality:end -->`. The text of the team around the markers
-  stays. A file with no markers stops the run with exit code 2. A run with
-  `--only`, `fix` or a diagnostic writes nothing, and `run_standards`
-  writes nothing. `init` writes a `STANDARDS.md` with the markers and the
-  line `set_document`. `result.get_document_states` says what the run
-  wrote, and the terminal and agent reporters say it.
+- The files of the standards: `standards.set_document` names a Markdown
+  file that each full run writes from the rules, between
+  `<!-- dream_quality:start -->` and `<!-- dream_quality:end -->`.
+  `standards.set_agent_document` names a file, such as `AGENTS.md`, where
+  each full run keeps the section for agents of the package, between
+  `<!-- dream_quality:agents:start NAME -->` and
+  `<!-- dream_quality:agents:end NAME -->`: what to do, the command that
+  checks, one line for each rule that the tool checks, and each rule that
+  no tool checks with its steps. A setting longer than 120 characters goes
+  below its rule as a list; `set_ordered` marks a setting of texts whose
+  order is its meaning, and its list is numbered: the levels of
+  `Imports.DependencyLevels`, the parts of `Modules.Order` and the sections
+  of the rules of the README and of the notes of a release. Packages can share one file, such as
+  `../AGENTS.md`, and a run changes only the section of its package. The
+  text of the team around the markers stays. A file with no markers stops
+  the run with exit code 2. `check` tells when a file is out of date, and
+  fails for it only in a branch that changes the rules.
+  A run with `--only`, `fix` or a diagnostic writes nothing, and
+  `run_standards` writes nothing. `init` writes a `STANDARDS.md` and an
+  `AGENTS.md` with their markers, and the lines `set_document` and
+  `set_agent_document`; it does not change an `AGENTS.md` that is there.
+  `result.get_document_states` says what the run
+  wrote, and the terminal and agent reporters say it: "was written" for a
+  file or a folder of the baseline that was not there (`DocumentCreated`),
+  and "was updated" for one whose text changed. The command in the section quotes a folder
+  that has a character a shell reads, such as `cd 'two dir' && ...`.
 - `get_examples` reads the examples of a rule. `Example` is now a record
   with `path`, `bad` and `good`.
 - The engine: the opaque `Rule`, made by `create_rule(name:, description:,
@@ -151,6 +206,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code that the Erlang build leaves out, and needs the Erlang target.
   It writes nothing when a file changed after the copy.
 - The fixes of `Modules.Order` and `Imports.NoNeedlessQualification`.
+- `fix` keeps each fix that passes when another fails: it tries the groups
+  of files in halves, writes the groups that pass, and lists each group
+  that fails with its reason, its rules, places and titles, and says that
+  a failed fix is a fault of its rule. Then it exits with code 1.
+- `Suggestion`, a fix that a person picks: `fix` lists the suggestions,
+  and `fix --choose=PATH:LINE:NUMBER` makes one. `fix --recorded` also
+  fixes the problems that the baseline records.
+- A fix can change a text file. A safe fix of Markdown changes only the
+  text outside its code, and a fix of `gleam.toml` must be unsafe. A fix
+  of a finding at a line or on a whole file, such as a finding of a text
+  rule, is kept.
+- `RunResult` carries the fixes of its problems: `result.get_fixes`. A run
+  says how many problems have a fix and which command makes it, and the
+  agent reporter shows each fix.
+- The word `changed` checks only the files that differ from the commit
+  where the branch began, inside the paths of the standards.
+- The guide "Editors", for the quickfix list of Neovim.
+- A safe fix of `Docs.GuideContents`: a list of contents with a link to
+  each `##` section, with the anchors that GitHub makes. `dream_snippets`
+  is now a dependency, for those anchors. The list of all rules has the
+  column Fix.
+- An unsafe fix of `Lint.NoEcho`: `echo` goes, and its value stays.
+- A safe fix of `Docs.ReadmeSectionOrder`. The proof of a Markdown fix
+  lets a fence, code, HTML or a comment move, and each stays byte for byte.
 - `get_fixes` and `get_fixed_source` in the test kit, and the sample errors
   `NoSuchFile` and `EditsOverlap`.
 - A link, a why and examples on a rule: `set_link`, `set_why` and

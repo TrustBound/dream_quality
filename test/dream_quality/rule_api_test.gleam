@@ -704,7 +704,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(
           "Lint.NoNestedCase: error, each file\n"
-          <> "Factor a nested case into a helper.\n"
+          <> "Cases are nested at most `max_depth` levels deep.\n"
           <> "max_depth = 1: The most levels of case inside one another.\n"
           <> "A named function says what the inner choice is about.\n"
           <> "https://example.com/standards#nested-case",

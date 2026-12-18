@@ -24,6 +24,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 3,
@@ -45,6 +46,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 3,
@@ -66,6 +68,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 3,
@@ -87,6 +90,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 3,
@@ -96,7 +100,7 @@
             {
               "id": "Functions.FewParameters",
               "shortDescription": {
-                "text": "A function with many parameters labels them, or takes a record."
+                "text": "A function has at most `max_unlabelled` parameters without a label: the others have labels, or are in a record."
               },
               "defaultConfiguration": {
                 "enabled": true,
@@ -107,6 +111,13 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [
+                  {
+                    "name": "max_unlabelled",
+                    "description": "The most parameters without a label in one function.",
+                    "int": 0
+                  }
+                ],
                 "include": [
                   "src/**"
                 ],
@@ -129,6 +140,7 @@
               },
               "properties": {
                 "input": "all_files",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 3,
@@ -168,12 +180,80 @@
             }
           ],
           "properties": {
-            "code": "pub fn get_two() -> Int {"
+            "code": "pub fn get_two() -> Int {",
+            "column": 1,
+            "span": [
+              0,
+              25
+            ]
           }
         }
       ],
       "properties": {
-        "schemaVersion": 1
+        "schemaVersion": 2,
+        "warnFails": false,
+        "quiet": false,
+        "timed": false,
+        "exceptionsListed": false,
+        "strict": false,
+        "packageFolder": "",
+        "numbers": [
+          {
+            "rule": "Exceptions.NoReason",
+            "problems": 0,
+            "clean": 3,
+            "whole": 3,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.UnknownRule",
+            "problems": 0,
+            "clean": 3,
+            "whole": 3,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Repeated",
+            "problems": 0,
+            "clean": 3,
+            "whole": 3,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Unused",
+            "problems": 0,
+            "clean": 3,
+            "whole": 3,
+            "percent": "100"
+          },
+          {
+            "rule": "Functions.FewParameters",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Team.TestedModule",
+            "problems": 1,
+            "clean": 2,
+            "whole": 3,
+            "percent": "66.6"
+          }
+        ],
+        "numbered": false,
+        "start": {
+          "reason": "only check, and a full run of a package with a baseline, compare with the commit where the branch began"
+        },
+        "offRules": [],
+        "rulesNotRun": [],
+        "notes": [],
+        "exceptions": [],
+        "documents": [],
+        "recorded": [],
+        "oldProblems": [],
+        "gonePlaces": [],
+        "staleLines": []
       }
     }
   ]

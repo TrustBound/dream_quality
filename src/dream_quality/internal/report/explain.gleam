@@ -8,7 +8,7 @@ import dream_quality.{
   get_link, get_message_kinds, get_name, get_reader_fix, get_reader_good,
   get_reader_steps, get_setting_description, get_setting_name,
   get_setting_values, get_severity, get_text_paths, get_why, is_reader_check,
-  is_text_check,
+  is_text_check, is_types_check,
 }
 import dream_quality/internal/report/lines.{join_lines}
 import dream_quality/severity.{type Severity, Off, Warn}
@@ -100,18 +100,34 @@ fn format_message_kind(kind: MessageKind) -> String {
 
 fn format_file_input(rule: Rule) -> String {
   case is_text_check(rule), get_text_paths(rule) {
-    False, _ -> format_input(get_input(rule))
+    False, _ -> format_input(get_input(rule)) <> format_types_input(rule)
     True, [] -> "reads only the paths of the files of the package"
     True, paths -> "reads " <> join(paths, ", ")
+  }
+}
+
+/// A rule that reads types sees only the public API, from the compiler.
+fn format_types_input(rule: Rule) -> String {
+  case is_types_check(rule) {
+    True -> ", with the types of the public API from the compiler"
+    False -> ""
   }
 }
 
 fn format_setting(value: SettingValue) -> String {
   get_setting_name(value)
   <> " = "
-  <> format_setting_value(value)
+  <> format_shown_value(format_setting_value(value))
   <> ": "
   <> get_setting_description(value)
+}
+
+/// An empty list of texts has no text of its own.
+fn format_shown_value(text: String) -> String {
+  case text {
+    "" -> "(an empty list)"
+    _ -> text
+  }
 }
 
 fn format_patterns(label: String, patterns: List(String)) -> List(String) {

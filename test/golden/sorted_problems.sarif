@@ -24,6 +24,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 3,
@@ -45,6 +46,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 3,
@@ -66,6 +68,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 3,
@@ -87,6 +90,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 3,
@@ -96,7 +100,7 @@
             {
               "id": "Lint.NoNestedCase",
               "shortDescription": {
-                "text": "Factor a nested case into a helper."
+                "text": "Cases are nested at most `max_depth` levels deep."
               },
               "defaultConfiguration": {
                 "enabled": true,
@@ -107,6 +111,13 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [
+                  {
+                    "name": "max_depth",
+                    "description": "The most levels of case inside one another.",
+                    "int": 1
+                  }
+                ],
                 "include": [],
                 "exclude": [],
                 "files": 3,
@@ -125,6 +136,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 3,
@@ -143,6 +155,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 3,
@@ -182,7 +195,12 @@
             }
           ],
           "properties": {
-            "code": "pub fn pool_open(config: Int) -> String {"
+            "code": "pub fn pool_open(config: Int) -> String {",
+            "column": 1,
+            "span": [
+              0,
+              128
+            ]
           }
         },
         {
@@ -206,7 +224,12 @@
             }
           ],
           "properties": {
-            "code": "    1 -> case config {"
+            "code": "    1 -> case config {",
+            "column": 10,
+            "span": [
+              67,
+              104
+            ]
           }
         },
         {
@@ -230,7 +253,12 @@
             }
           ],
           "properties": {
-            "code": "    1 -> case x {"
+            "code": "    1 -> case x {",
+            "column": 10,
+            "span": [
+              50,
+              77
+            ]
           }
         },
         {
@@ -254,12 +282,87 @@
             }
           ],
           "properties": {
-            "code": "    Error(_) -> 0"
+            "code": "    Error(_) -> 0",
+            "column": 5,
+            "span": [
+              77,
+              85
+            ]
           }
         }
       ],
       "properties": {
-        "schemaVersion": 1
+        "schemaVersion": 2,
+        "warnFails": false,
+        "quiet": false,
+        "timed": false,
+        "exceptionsListed": false,
+        "strict": false,
+        "packageFolder": "",
+        "numbers": [
+          {
+            "rule": "Exceptions.NoReason",
+            "problems": 0,
+            "clean": 3,
+            "whole": 3,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.UnknownRule",
+            "problems": 0,
+            "clean": 3,
+            "whole": 3,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Repeated",
+            "problems": 0,
+            "clean": 3,
+            "whole": 3,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Unused",
+            "problems": 0,
+            "clean": 3,
+            "whole": 3,
+            "percent": "100"
+          },
+          {
+            "rule": "Lint.NoNestedCase",
+            "problems": 2,
+            "clean": 1,
+            "whole": 3,
+            "percent": "33.3"
+          },
+          {
+            "rule": "Lint.NoErrorDiscard",
+            "problems": 1,
+            "clean": 2,
+            "whole": 3,
+            "percent": "66.6"
+          },
+          {
+            "rule": "Naming.NoModulePrefix",
+            "problems": 1,
+            "clean": 2,
+            "whole": 3,
+            "percent": "66.6"
+          }
+        ],
+        "numbered": false,
+        "start": {
+          "reason": "only check, and a full run of a package with a baseline, compare with the commit where the branch began"
+        },
+        "offRules": [],
+        "rulesNotRun": [],
+        "notes": [],
+        "exceptions": [],
+        "documents": [],
+        "recorded": [],
+        "oldProblems": [],
+        "gonePlaces": [],
+        "staleLines": []
       }
     }
   ]

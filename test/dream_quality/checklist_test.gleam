@@ -301,10 +301,10 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_ok()
         |> contain_string(
-          "- [ ] **Comments say what the code does**\n  <details><summary>How to check</summary>\n\n  1. Open each function that you changed, and read its comment next to its body.\n  2. For each thing that the comment states, find the line that does it.\n\n  **Good:** Each statement has a line that does it.\n\n  **If not:** Correct the comment. If the code is wrong, correct the code.\n\n  </details>",
+          "- [ ] **Comments say what the code does.**\n  <details><summary>How to check</summary>\n\n  1. Open each function that you changed, and read its comment next to its body.\n  2. For each thing that the comment states, find the line that does it.\n\n  **Good:** Each statement has a line that does it.\n\n  **If not:** Correct the comment. If the code is wrong, correct the code.\n\n  </details>",
         )
         |> or_fail_with(
-          "Expected .github/pull_request_template.md to hold: - [ ] **Comments say what the code does**\n  <details><summary>How to check</summary>\n\n  1. Open each function that you changed, and read its comment next to its body.\n  2. For each thing that the comment states, find the line that does it.\n\n  **Good:** Each statement has a line that does it.\n\n  **If not:** Correct the comment. If the code is wrong, correct the code.\n\n  </details>",
+          "Expected .github/pull_request_template.md to hold: - [ ] **Comments say what the code does.**\n  <details><summary>How to check</summary>\n\n  1. Open each function that you changed, and read its comment next to its body.\n  2. For each thing that the comment states, find the line that does it.\n\n  **Good:** Each statement has a line that does it.\n\n  **If not:** Correct the comment. If the code is wrong, correct the code.\n\n  </details>",
         )
       }),
       it("says in the template that a tick needs the check", fn() {
@@ -568,7 +568,7 @@ pub fn tests() -> TestSuite {
         |> be_equal(Ok(False))
         |> or_fail_with("Expected no file .github/pull_request_template.md")
       }),
-      it("names the template in the files that --save-result saves", fn() {
+      it("names the template in the files that --hook-lines saves", fn() {
         // Arrange
         let root =
           create_package_with("cl-saved", [
@@ -582,7 +582,7 @@ pub fn tests() -> TestSuite {
         // Act
         let _outcome =
           run_in_vm(
-            arguments: ["--save-result=" <> root <> "/result.txt"],
+            arguments: ["--hook-lines=" <> root <> "/result.txt"],
             standards: ChecklistStandards(root:),
           )
 
@@ -661,7 +661,7 @@ pub fn tests() -> TestSuite {
         start_repository(root)
         save_nested(
           root <> "/" <> "pr.json",
-          "{\"title\": \"fix: the price\", \"body\": \"Why\\n\\n- [x] **Comments say what the code does**\"}",
+          "{\"title\": \"fix: the price\", \"body\": \"Why\\n\\n- [x] **Comments say what the code does.**\"}",
         )
 
         // Act
@@ -690,7 +690,7 @@ pub fn tests() -> TestSuite {
         start_repository(root)
         save_nested(
           root <> "/" <> "pr.json",
-          "{\"title\": \"fix: the price\", \"body\": \"- [X] **Comments say what the code does** (10.1)\"}",
+          "{\"title\": \"fix: the price\", \"body\": \"- [X] **Comments say what the code does.** (10.1)\"}",
         )
 
         // Act
@@ -719,7 +719,7 @@ pub fn tests() -> TestSuite {
         start_repository(root)
         save_nested(
           root <> "/" <> "pr.json",
-          "{\"title\": \"fix: the price\", \"body\": \"Why\\r\\n\\r\\n* [x] **Comments say what the code does**\\r\\n\"}",
+          "{\"title\": \"fix: the price\", \"body\": \"Why\\r\\n\\r\\n* [x] **Comments say what the code does.**\\r\\n\"}",
         )
 
         // Act
@@ -748,7 +748,7 @@ pub fn tests() -> TestSuite {
         start_repository(root)
         save_nested(
           root <> "/" <> "pr.json",
-          "{\"title\": \"fix: the price\", \"body\": \"Why\\n\\n- [ ] **Comments say what the code does**\"}",
+          "{\"title\": \"fix: the price\", \"body\": \"Why\\n\\n- [ ] **Comments say what the code does.**\"}",
         )
 
         // Act
@@ -762,10 +762,10 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string(
-          "pull request:5:1: [Checklist.OpenBox] the box of \"Comments say what the code does\" has no tick: do its check, then tick it",
+          "pull request:5:1: [Checklist.OpenBox] the box of \"Comments say what the code does.\" has no tick: do its check, then tick it",
         )
         |> or_fail_with(
-          "Expected: pull request:5:1: [Checklist.OpenBox] the box of \"Comments say what the code does\" has no tick: do its check, then tick it",
+          "Expected: pull request:5:1: [Checklist.OpenBox] the box of \"Comments say what the code does.\" has no tick: do its check, then tick it",
         )
       }),
       it("fails a pull request with an open box", fn() {
@@ -781,7 +781,7 @@ pub fn tests() -> TestSuite {
         start_repository(root)
         save_nested(
           root <> "/" <> "pr.json",
-          "{\"title\": \"fix: the price\", \"body\": \"- [ ] **Comments say what the code does**\"}",
+          "{\"title\": \"fix: the price\", \"body\": \"- [ ] **Comments say what the code does.**\"}",
         )
 
         // Act
@@ -824,10 +824,10 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string(
-          "pull request:1:1: [Checklist.MissingBox] the text has no box for \"Comments say what the code does\": copy the checklist of the pull request template into it",
+          "pull request:1:1: [Checklist.MissingBox] the text has no box for \"Comments say what the code does.\": copy the checklist of the pull request template into it",
         )
         |> or_fail_with(
-          "Expected: pull request:1:1: [Checklist.MissingBox] the text has no box for \"Comments say what the code does\": copy the checklist of the pull request template into it",
+          "Expected: pull request:1:1: [Checklist.MissingBox] the text has no box for \"Comments say what the code does.\": copy the checklist of the pull request template into it",
         )
       }),
       it("fails a pull request with no body", fn() {
@@ -872,7 +872,7 @@ pub fn tests() -> TestSuite {
         start_repository(root)
         save_nested(
           root <> "/" <> "pr.json",
-          "{\"title\": \"fix: the price\", \"body\": \"```\\n- [x] **Comments say what the code does**\\n```\"}",
+          "{\"title\": \"fix: the price\", \"body\": \"```\\n- [x] **Comments say what the code does.**\\n```\"}",
         )
 
         // Act
@@ -901,7 +901,7 @@ pub fn tests() -> TestSuite {
         start_repository(root)
         save_nested(
           root <> "/" <> "pr.json",
-          "{\"title\": \"fix: the price\", \"body\": \"~~~markdown\\n- [x] **Comments say what the code does**\\n~~~\"}",
+          "{\"title\": \"fix: the price\", \"body\": \"~~~markdown\\n- [x] **Comments say what the code does.**\\n~~~\"}",
         )
 
         // Act
@@ -930,7 +930,7 @@ pub fn tests() -> TestSuite {
         start_repository(root)
         save_nested(
           root <> "/" <> "pr.json",
-          "{\"title\": \"fix: the price\", \"body\": \"```\\ncode\\n```\\n- [x] **Comments say what the code does**\"}",
+          "{\"title\": \"fix: the price\", \"body\": \"```\\ncode\\n```\\n- [x] **Comments say what the code does.**\"}",
         )
 
         // Act
@@ -959,7 +959,7 @@ pub fn tests() -> TestSuite {
         start_repository(root)
         save_nested(
           root <> "/" <> "pr.json",
-          "{\"title\": \"fix: the price\", \"body\": \"- [x] **Comments say what the code does\"}",
+          "{\"title\": \"fix: the price\", \"body\": \"- [x] **Comments say what the code does.\"}",
         )
 
         // Act
@@ -988,7 +988,7 @@ pub fn tests() -> TestSuite {
         start_repository(root)
         save_nested(
           root <> "/" <> "pr.json",
-          "{\"title\": \"fix: the price\", \"body\": \"- [v] **Comments say what the code does**\"}",
+          "{\"title\": \"fix: the price\", \"body\": \"- [v] **Comments say what the code does.**\"}",
         )
 
         // Act
@@ -1017,7 +1017,7 @@ pub fn tests() -> TestSuite {
         start_repository(root)
         save_nested(
           root <> "/" <> "pr.json",
-          "{\"title\": \"fix: the price\", \"body\": \"- [x] **Comments say what the code does**\\n- [ ] **Our own step**\"}",
+          "{\"title\": \"fix: the price\", \"body\": \"- [x] **Comments say what the code does.**\\n- [ ] **Our own step**\"}",
         )
 
         // Act
@@ -1046,7 +1046,7 @@ pub fn tests() -> TestSuite {
         start_repository(root)
         save_nested(
           root <> "/" <> "pr.json",
-          "{\"title\": \"fix: the price\", \"body\": \"- [x] **Comments say what the code does**\\n- [ ] **Comments say what the code does**\"}",
+          "{\"title\": \"fix: the price\", \"body\": \"- [x] **Comments say what the code does.**\\n- [ ] **Comments say what the code does.**\"}",
         )
 
         // Act
@@ -1106,10 +1106,10 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string(
-          "items = Comments say what the code does: The title of each item of the checklist.",
+          "items = Comments say what the code does.: The title of each item of the checklist.",
         )
         |> or_fail_with(
-          "Expected: items = Comments say what the code does: The title of each item of the checklist.",
+          "Expected: items = Comments say what the code does.: The title of each item of the checklist.",
         )
       }),
       it("explains the steps of an item", fn() {
@@ -1134,10 +1134,10 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string(
-          "Docs.CommentsAreTrue: error, checked by a reader, with the checklist\nComments say what the code does\nStep 1: Open each function",
+          "Docs.CommentsAreTrue: error, checked by a reader, with the checklist\nComments say what the code does.\nStep 1: Open each function",
         )
         |> or_fail_with(
-          "Expected: Docs.CommentsAreTrue: error, checked by a reader, with the checklist\nComments say what the code does\nStep 1: Open each function",
+          "Expected: Docs.CommentsAreTrue: error, checked by a reader, with the checklist\nComments say what the code does.\nStep 1: Open each function",
         )
       }),
       it("gives the input reader to an item in SARIF", fn() {
@@ -1195,10 +1195,10 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string(
-          "\n\nThe checklist of this commit:\n\nComments say what the code does\n  1. Open each function that you changed, and read its comment next to its body.\n  2. For each thing that the comment states, find the line that does it.\n  Good: Each statement has a line that does it.\n  If not: Correct the comment. If the code is wrong, correct the code.\n\nDo these checks. Then add the line Checklist: done to the message.",
+          "\n\nThe checklist of this commit:\n\nComments say what the code does.\n  1. Open each function that you changed, and read its comment next to its body.\n  2. For each thing that the comment states, find the line that does it.\n  Good: Each statement has a line that does it.\n  If not: Correct the comment. If the code is wrong, correct the code.\n\nDo these checks. Then add the line Checklist: done to the message.",
         )
         |> or_fail_with(
-          "Expected: \n\nThe checklist of this commit:\n\nComments say what the code does\n  1. Open each function that you changed, and read its comment next to its body.\n  2. For each thing that the comment states, find the line that does it.\n  Good: Each statement has a line that does it.\n  If not: Correct the comment. If the code is wrong, correct the code.\n\nDo these checks. Then add the line Checklist: done to the message.",
+          "Expected: \n\nThe checklist of this commit:\n\nComments say what the code does.\n  1. Open each function that you changed, and read its comment next to its body.\n  2. For each thing that the comment states, find the line that does it.\n  Good: Each statement has a line that does it.\n  If not: Correct the comment. If the code is wrong, correct the code.\n\nDo these checks. Then add the line Checklist: done to the message.",
         )
       }),
       it(
@@ -1586,7 +1586,7 @@ pub fn tests() -> TestSuite {
             arguments: [
               "message",
               root <> "/msg.txt",
-              "--save-result=" <> root <> "/result.txt",
+              "--hook-lines=" <> root <> "/result.txt",
             ],
             standards: CommitChecklistStandards(root:),
           )
@@ -1687,7 +1687,7 @@ pub fn tests() -> TestSuite {
               arguments: [
                 "message",
                 root <> "/msg.txt",
-                "--save-result=" <> root <> "/result.txt",
+                "--hook-lines=" <> root <> "/result.txt",
               ],
               standards: CommitChecklistStandards(root:),
             )

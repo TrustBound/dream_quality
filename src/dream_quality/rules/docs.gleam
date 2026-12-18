@@ -8,11 +8,15 @@
 
 import dream_quality.{
   type File, type Files, type Finding, type Rule, type Settings, type TextFile,
-  type Texts, type TextsSetting, OnModules, OnTexts, Source, create_file_finding,
-  create_finding, create_line_finding, create_rule, create_text_finding,
-  create_texts_setting, get_files, get_kind, get_module_name, get_paths,
-  get_source, get_syntax, get_text, get_text_files, get_text_path, get_texts,
-  set_texts,
+  type Texts, type TextsSetting, OnModules, OnTexts, Source, add_fix,
+  create_file_finding, create_finding, create_line_finding, create_rule,
+  create_text_finding, create_texts_setting, get_files, get_kind,
+  get_module_name, get_paths, get_source, get_syntax, get_text, get_text_files,
+  get_text_path, get_texts, set_ordered, set_texts,
+}
+import dream_quality/internal/rule_fixes/guide_contents.{get_contents_fix}
+import dream_quality/internal/rule_fixes/section_order.{
+  type RankedLine, RankedLine, get_order_fix,
 }
 import dream_quality/internal/syntax/calls.{has_internal_attribute}
 import dream_quality/internal/syntax/comments.{
@@ -368,6 +372,11 @@ pub fn readme_extra_sections(sections: List(String)) -> Rule {
 /// comes before a heading that the list puts first. It looks only at the
 /// headings that are on the list.
 ///
+/// It has a safe fix: `fix` puts the listed sections in the order of the
+/// list, each with every line up to the next `##` section, and one blank
+/// line between two sections. A section that the list does not name stays
+/// in its place.
+///
 /// Returns the rule with the setting `sections`, as for
 /// `readme_sections`.
 ///
@@ -607,6 +616,13 @@ pub fn guide_example(paths: List(String)) -> Rule {
 /// Makes the rule `Docs.GuideContents`: a guide has no link to a heading
 /// of its own, such as a list of contents. Any link that starts with `#`
 /// counts, so the rule does not check where the link goes.
+///
+/// It has a safe fix: `fix` writes `## Contents` before the first `##`
+/// section, with a link to each `##` section. The links use the anchors
+/// that GitHub makes. When the guide has a `## Contents` heading with no
+/// link under it, the list takes the place of the text under it. There is
+/// no fix when the guide has no `##` section, or when the text under its
+/// `## Contents` heading holds code, HTML, a comment or a link definition.
 ///
 /// Returns the rule. Give the paths of the guides, such as
 /// `docs/guides/*.md`.
@@ -1043,6 +1059,7 @@ fn sections_setting() -> TextsSetting {
     description: "The names of the ## sections, in their order. A * stands for any text.",
     default: [],
   )
+  |> set_ordered
 }
 
 fn link_texts_setting() -> TextsSetting {
@@ -1153,9 +1170,16 @@ fn find_section_order(texts: Texts, settings: Settings) -> List(Finding) {
 /// Each listed heading that a heading after it, with a lower rank, must
 /// come before.
 fn find_order_in_file(file: TextFile, names: List(String)) -> List(Finding) {
-  get_sections(file)
+  let sections = get_sections(file)
+  let fix = get_order_fix(file, map(sections, rank_line(_, names)))
+  sections
   |> filter_map(rank_section(_, names))
   |> find_late_sections(file)
+  |> map(add_fix(_, fix))
+}
+
+fn rank_line(section: #(String, Int), names: List(String)) -> RankedLine {
+  RankedLine(line: section.1, rank: get_section_rank(section.0, names))
 }
 
 fn rank_section(
@@ -1491,8 +1515,13 @@ fn is_heading_link(link: #(Link, Int)) -> Bool {
 }
 
 fn create_no_contents_finding(file: TextFile) -> Finding {
-  create_file_finding(
-    get_text_path(file),
-    message: "this guide has no link to one of its own headings: add a list of contents with links to its sections",
-  )
+  let finding =
+    create_file_finding(
+      get_text_path(file),
+      message: "this guide has no link to one of its own headings: add a list of contents with links to its sections",
+    )
+  case get_contents_fix(file) {
+    Ok(fix) -> add_fix(finding, fix)
+    Error(Nil) -> finding
+  }
 }

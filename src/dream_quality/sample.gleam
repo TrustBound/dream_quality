@@ -10,19 +10,25 @@ import dream_quality.{
   type Edit, type FileOutcome, type LintReport, type Problem, type ProblemFix,
   type QualityError, type Rule, type RuleProblem, Problem, SourceFile,
   byte_to_position, get_name, get_severity, get_text_paths, is_text_check,
-  run_rules_on_sources, validate_rules,
+  is_types_check, run_rules_on_sources, run_typed_rules_on_sources,
+  validate_rules,
 }
 import dream_quality/internal/cli/diagnostics.{
   format_lint_error, format_rule_problem,
 }
+import dream_quality/internal/cli/type_run.{format_types_error}
 import dream_quality/internal/exceptions/exception_rules.{names}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files.{is_skipped}
 import dream_quality/internal/fix/edits.{apply_edits}
 import dream_quality/internal/report/lines.{format_diagnostic, join_lines}
 import dream_quality/internal/syntax/byte.{get_utf8_byte_count}
+import dream_quality/internal/types/sample_package.{
+  SampleText, load_sample_types,
+}
 import dream_quality/rules/exceptions.{get_exception_rules}
 import dream_quality/severity.{Off}
+import dream_quality/types.{type PublicTypes, type TypesError, has_module}
 import glance.{Span}
 import gleam/int.{to_string}
 import gleam/list.{
@@ -76,6 +82,13 @@ pub type SampleError {
   /// A file does not parse, or the rule reported a place that is not in
   /// its file. Each error names its file.
   BrokenFiles(errors: List(DreamError(QualityError)))
+  /// The rule reads types, and the compiler gave none for the sample: its
+  /// code does not compile, it imports a package that the project does
+  /// not have, or the command `gleam` is missing.
+  TypesUnavailable(error: TypesError)
+  /// The rule reads types, and no file of the sample that it covers is a
+  /// public module under `src`, so it looked at nothing.
+  NoPublicFile(rule: String)
   /// `get_fixed_source` names a path that is not a file of the sample.
   NoSuchFile(path: String)
   /// Two edits of the fixes in the file overlap, so no order of them is
@@ -234,10 +247,13 @@ pub fn run_rule(sample: Sample, rule: Rule) -> Result(SampleRun, SampleError) {
   use _ <- try(map_error(validate_rules([rule]), InvalidRule))
   use _ <- try(validate_rule_on(rule))
   use _ <- try(validate_covered(rule, files))
+  use types <- try(load_types(rule, files))
+  use _ <- try(validate_public(rule, files:, types:))
   let outcomes =
-    run_rules_on_sources(
+    run_sources(
       list.map(files, create_source_file(_, rule)),
       get_run_rules(rule),
+      types:,
     )
   case partition(list.map(outcomes, get_outcome_report)) {
     #(reports, []) ->
@@ -693,6 +709,10 @@ fn format_sample_error(error: SampleError) -> String {
       "two fixes change the same place in "
       <> path
       <> ": make each fix change its own place, or make one fix that does both"
+    TypesUnavailable(error:) -> format_types_error(error)
+    NoPublicFile(rule:) ->
+      rule
+      <> " reads the types of the public API, and no file of the sample that it covers is a public module under src: put the code in a public module"
     BrokenFiles(errors:) ->
       errors
       |> list.map(format_file_error)
@@ -806,6 +826,77 @@ fn create_source_file(
     source: file.source,
     skipped_rules: filter([rule], is_skipped(_, file.path)),
   )
+}
+
+/// The types of the sample, for a rule that reads them. A sample with a
+/// module that does not parse gets none, and the run then stops with the
+/// parse error, as for any rule.
+fn load_types(
+  rule: Rule,
+  files: List(SampleFile),
+) -> Result(Option(PublicTypes), SampleError) {
+  case is_types_check(rule) && all(files, is_parsed) {
+    True ->
+      list.map(files, create_sample_text)
+      |> load_sample_types
+      |> result.map(Some)
+      |> map_error(TypesUnavailable)
+    False -> Ok(None)
+  }
+}
+
+fn is_parsed(file: SampleFile) -> Bool {
+  !ends_with(file.path, ".gleam") || result.is_ok(glance.module(file.source))
+}
+
+fn create_sample_text(file: SampleFile) -> sample_package.SampleText {
+  SampleText(path: file.path, text: file.source)
+}
+
+fn validate_public(
+  rule: Rule,
+  files files: List(SampleFile),
+  types types: Option(PublicTypes),
+) -> Result(Nil, SampleError) {
+  case types {
+    Some(types) -> validate_public_file(rule, files:, types:)
+    None -> Ok(Nil)
+  }
+}
+
+fn validate_public_file(
+  rule: Rule,
+  files files: List(SampleFile),
+  types types: PublicTypes,
+) -> Result(Nil, SampleError) {
+  case any(files, is_covered_public_file(_, rule:, types:)) {
+    True -> Ok(Nil)
+    False -> Error(NoPublicFile(get_name(rule)))
+  }
+}
+
+fn is_covered_public_file(
+  file: SampleFile,
+  rule rule: Rule,
+  types types: PublicTypes,
+) -> Bool {
+  case split(file.path, "/"), ends_with(file.path, ".gleam") {
+    ["src", ..], True ->
+      !is_skipped(rule, file.path)
+      && has_module(types, file.path |> drop_start(4) |> drop_end(6))
+    _, _ -> False
+  }
+}
+
+fn run_sources(
+  files: List(dream_quality.SourceFile),
+  rules: List(Rule),
+  types types: Option(PublicTypes),
+) -> List(FileOutcome) {
+  case types {
+    Some(types) -> run_typed_rules_on_sources(files, rules, types:)
+    None -> run_rules_on_sources(files, rules)
+  }
 }
 
 /// The rule and the four rules of the exceptions, as `--only` runs them.

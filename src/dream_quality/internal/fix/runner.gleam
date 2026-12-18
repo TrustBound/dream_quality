@@ -5,28 +5,36 @@
 
 import dream_quality.{
   type Edit, type FileOutcome, type LintReport, type Problem, type ProblemFix,
-  Safe, Unsafe,
+  type Safety, Safe, Suggestion, Unsafe,
 }
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/internal/fix/edits.{apply_edits}
+import dream_quality/internal/fix/halves.{
+  type Search, Search, search_after_failure,
+}
 import dream_quality/internal/fix/paths.{
   resolve_config_paths, resolve_manifest_paths,
 }
 import dream_quality/internal/fix/targets.{has_code_outside_erlang}
-import gleam/bool.{negate}
+import dream_quality/internal/fix/texts.{
+  type TextRefusal, check_text, format_text_refusal, is_module_path,
+}
+import gleam/bool.{guard, negate}
 import gleam/dict.{type Dict, get, insert, merge}
 import gleam/int.{to_string}
 import gleam/list.{
   all, any, append, contains, filter, filter_map, find, flat_map, flatten, fold,
-  group, length, map, partition, reverse, sort, try_each, try_map, unique,
+  group, length, map, partition, reverse, sort, take, try_each, try_map, unique,
 }
+import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order}
 import gleam/result.{try}
 import gleam/set.{type Set, from_list, size, union}
-import gleam/string.{ends_with, join, split, starts_with, trim}
+import gleam/string.{join, split, starts_with, trim}
 import simplifile.{
   type FileError, copy_directory, copy_file, create_directory_all, delete,
-  delete_all, is_directory, is_file, read, read_directory, rename, write,
+  delete_all, is_directory, is_file, is_symlink, read, read_directory, rename,
+  write,
 }
 import tom.{type Toml, get_string, parse}
 
@@ -41,7 +49,17 @@ pub type FixFlags {
     allow_uncommitted: Bool,
     /// Make only the fixes of these rules. Empty means all rules.
     rules: List(String),
+    /// The suggestion of `--choose`, which is then the only fix to make.
+    choose: Option(Choice),
+    /// Also make the fixes of the problems that the baseline records.
+    recorded: Bool,
   )
+}
+
+/// The place of one suggestion, as `fix` lists it: the file and the line of
+/// its problem, and its number among the suggestions of that line, from 1.
+pub type Choice {
+  Choice(path: String, line: Int, number: Int)
 }
 
 /// The exit code and the output of the command.
@@ -64,15 +82,23 @@ type FixError {
   ProblemsRose(path: String, rule: String)
   CommentsChanged(path: String)
   TooManyRounds
+  NoSuggestion(choice: Choice, suggestions: List(#(Choice, ProblemFix)))
+  LinkedFile(path: String)
   NotInGit
   Uncommitted(paths: List(String))
   EditPathRefused(rule: String, path: String)
   ChangedAfterCopy(paths: List(String))
+  EachFixFailed(
+    bad: List(#(Group, FixError)),
+    tries: Int,
+    fixes: List(ProblemFix),
+  )
+  TextRefused(path: String, refusal: TextRefusal)
 }
 
 /// One fix that a round made.
 type Made {
-  Made(path: String, line: Int, rule: String, title: String, unsafe: Bool)
+  Made(path: String, line: Int, rule: String, title: String, safety: Safety)
 }
 
 /// The compiled package before the fixes.
@@ -136,8 +162,22 @@ type FixRun {
     package: String,
     flags: FixFlags,
     check: fn(String) -> List(FileOutcome),
+    /// The files that this try may change, or `None` for each file. A fix
+    /// that changes another file waits.
+    allowed: Option(Set(String)),
   )
 }
+
+/// A try that passed each proof: its rounds, what its tests proved, and
+/// the new text of each file that it changed.
+type Passed {
+  Passed(rounds: Rounds, proof: TestProof, texts: List(#(String, String)))
+}
+
+/// The files that fixes change together: a fix that changes two files
+/// joins their groups, so a try never makes half of it.
+type Group =
+  List(String)
 
 const most_rounds = 20
 
@@ -149,9 +189,22 @@ pub fn run_fixes(
   check check: fn(String) -> List(FileOutcome),
 ) -> FixOutcome {
   let outcomes = check(root)
-  case get_candidates(outcomes, flags) {
-    [] -> FixOutcome(exit_code: 0, output: "No fix to make.")
-    _ -> run_in_copy(root, flags, check, outcomes)
+  case get_candidates(outcomes, flags), flags.choose {
+    [], Some(choice) ->
+      FixOutcome(
+        exit_code: 2,
+        output: "fix wrote nothing: "
+          <> format_fix_error(NoSuggestion(
+          choice:,
+          suggestions: list_suggestions(outcomes),
+        )),
+      )
+    [], None ->
+      FixOutcome(
+        exit_code: 0,
+        output: join(["No fix to make.", ..format_suggestions(outcomes)], "\n"),
+      )
+    _, _ -> run_in_copy(root, flags, check, outcomes)
   }
 }
 
@@ -165,6 +218,7 @@ fn run_in_copy(
   let candidates = get_candidates(outcomes, flags)
   let result = {
     use Nil <- try(try_each(candidates, check_edit_paths(_, folder: root)))
+    use Nil <- try(check_links(root, get_all_fix_paths(candidates)))
     use Nil <- try(check_committed(
       root:,
       flags:,
@@ -173,29 +227,34 @@ fn run_in_copy(
     use Nil <- try(copy_package(root, copy))
     use Nil <- try(check_target(copy))
     let run =
-      FixRun(root:, copy:, package: read_package_name(copy), flags:, check:)
+      FixRun(
+        root:,
+        copy:,
+        package: read_package_name(copy),
+        flags:,
+        check:,
+        allowed: None,
+      )
     use baseline <- try(get_baseline(run))
-    use rounds <- try(run_rounds(
-      run,
-      Rounds(
-        outcomes:,
-        made: [],
-        changed: set.new(),
-        formatted: set.new(),
-        held: [],
-        originals: dict.new(),
-      ),
-      1,
-    ))
-    use Nil <- try(check_result(run, baseline, rounds, outcomes))
-    use proof <- try(check_tests(run, rounds))
-    use Nil <- try(write_files(run, rounds))
-    Ok(#(rounds, proof))
+    let search = search_fixes(run, baseline:, outcomes:, candidates:)
+    use passed <- try(get_passed(search, fixes: candidates))
+    use Nil <- try(write_files(run, passed))
+    Ok(#(passed, search))
   }
   let _ = delete(copy)
   case result {
-    Ok(#(rounds, proof)) ->
-      FixOutcome(exit_code: 0, output: format_made(flags, rounds:, proof:))
+    Ok(#(passed, search)) ->
+      FixOutcome(
+        exit_code: get_made_exit_code(search),
+        output: format_made(
+          flags,
+          rounds: passed.rounds,
+          proof: passed.proof,
+          first: outcomes,
+          search:,
+          fixes: candidates,
+        ),
+      )
     Error(error) ->
       FixOutcome(
         exit_code: 2,
@@ -204,16 +263,223 @@ fn run_in_copy(
   }
 }
 
+/// 0 when each fix was made, and 1 when a fix failed its proof, so a script
+/// sees that a part of the fixes is not made.
+fn get_made_exit_code(search: Search(Group, Passed, FixError)) -> Int {
+  case search.bad {
+    [] -> 0
+    _ -> 1
+  }
+}
+
+/// Tries all fixes. When a proof fails, it searches the groups of files in
+/// halves, so one wrong fix does not stop the others.
+fn search_fixes(
+  run: FixRun,
+  baseline baseline: Baseline,
+  outcomes outcomes: List(FileOutcome),
+  candidates candidates: List(ProblemFix),
+) -> Search(Group, Passed, FixError) {
+  case try_fixes(run, baseline:, outcomes:) {
+    Ok(passed) -> Search(good: [], passed: Ok(passed), bad: [], tries: 1)
+    Error(error) ->
+      search_after_failure(
+        get_groups(candidates),
+        error:,
+        try_groups: fn(groups) {
+          use Nil <- try(refresh_copy(run))
+          try_fixes(
+            FixRun(..run, allowed: Some(from_list(flatten(groups)))),
+            baseline:,
+            outcomes:,
+          )
+        },
+      )
+  }
+}
+
+/// The try that passed, or why nothing passed. When the fixes are one group,
+/// the error is the error of its try.
+fn get_passed(
+  search: Search(Group, Passed, FixError),
+  fixes fixes: List(ProblemFix),
+) -> Result(Passed, FixError) {
+  case search.passed, search.bad {
+    Ok(passed), _ -> Ok(passed)
+    Error(Nil), [#(_group, error)] -> Error(error)
+    Error(Nil), bad -> Error(EachFixFailed(bad:, tries: search.tries, fixes:))
+  }
+}
+
+/// One try: the rounds in the copy, then each proof.
+fn try_fixes(
+  run: FixRun,
+  baseline baseline: Baseline,
+  outcomes outcomes: List(FileOutcome),
+) -> Result(Passed, FixError) {
+  use rounds <- try(run_rounds(
+    run,
+    Rounds(
+      outcomes:,
+      made: [],
+      changed: set.new(),
+      formatted: set.new(),
+      held: [],
+      originals: dict.new(),
+    ),
+    1,
+  ))
+  use Nil <- try(check_result(run, baseline, rounds, outcomes))
+  use proof <- try(check_tests(run, rounds))
+  use texts <- try(
+    set.to_list(rounds.changed)
+    |> sort(string.compare)
+    |> try_map(read_copy_file(run, _)),
+  )
+  Ok(Passed(rounds:, proof:, texts:))
+}
+
+/// The groups of the files that the fixes change, sorted.
+fn get_groups(candidates: List(ProblemFix)) -> List(Group) {
+  candidates
+  |> map(get_fix_paths)
+  |> fold([], add_to_groups)
+  |> map(sort(_, string.compare))
+  |> sort(compare_groups)
+}
+
+/// Joins the paths with each group that shares one of them.
+fn add_to_groups(groups: List(Group), paths: List(String)) -> List(Group) {
+  let #(joined, apart) = partition(groups, shares_path(_, paths))
+  [unique(flatten([paths, ..joined])), ..apart]
+}
+
+fn shares_path(group: Group, paths: List(String)) -> Bool {
+  any(group, contains(paths, _))
+}
+
+fn compare_groups(a: Group, b: Group) -> Order {
+  string.compare(join(a, "\n"), join(b, "\n"))
+}
+
+/// Puts the files of the package in the copy again, so the next try starts
+/// from the files that the person has.
+fn refresh_copy(run: FixRun) -> Result(Nil, FixError) {
+  use entries <- try(map_file_error(read_directory(run.root), run.root))
+  use _ <- try(
+    entries
+    |> filter(is_copied_entry)
+    |> try_map(refresh_entry(_, run)),
+  )
+  use Nil <- try(
+    change_copy_file(run.copy <> "/gleam.toml", resolve_config_paths(
+      _,
+      root: run.root,
+    )),
+  )
+  change_copy_file(run.copy <> "/manifest.toml", resolve_manifest_paths(
+    _,
+    root: run.root,
+  ))
+}
+
+fn refresh_entry(entry: String, run: FixRun) -> Result(Nil, FixError) {
+  let _ = delete(run.copy <> "/" <> entry)
+  copy_entry(entry, root: run.root, copy: run.copy)
+}
+
 /// The fixes of the problems that the run may make: safe ones, and the
-/// unsafe ones with `--unsafe`, of the rules that `--rule` names.
+/// unsafe ones with `--unsafe`, of the rules that `--rule` names. With
+/// `--choose`, only the suggestion at its place.
 fn get_candidates(
   outcomes: List(FileOutcome),
   flags: FixFlags,
 ) -> List(ProblemFix) {
+  case flags.choose {
+    None -> filter(get_all_fixes(outcomes), is_allowed(_, flags))
+    Some(choice) ->
+      list_suggestions(outcomes)
+      |> filter_map(get_chosen(_, choice))
+  }
+}
+
+fn get_all_fixes(outcomes: List(FileOutcome)) -> List(ProblemFix) {
   outcomes
   |> filter_map(get_report)
   |> flat_map(get_report_fixes)
-  |> filter(is_allowed(_, flags))
+}
+
+fn get_chosen(
+  entry: #(Choice, ProblemFix),
+  choice: Choice,
+) -> Result(ProblemFix, Nil) {
+  case entry.0 == choice {
+    True -> Ok(entry.1)
+    False -> Error(Nil)
+  }
+}
+
+/// The place of `--choose`, as `src/shop.gleam:12:1`: a path, then a line
+/// and a number from 1. The path can hold a colon, so the two numbers come
+/// from the end.
+pub fn parse_choice(text: String) -> Result(Choice, Nil) {
+  case reverse(split(text, ":")) {
+    [number, line, ..path] -> create_choice(reverse(path), line:, number:)
+    _ -> Error(Nil)
+  }
+}
+
+fn create_choice(
+  path: List(String),
+  line line: String,
+  number number: String,
+) -> Result(Choice, Nil) {
+  use line <- try(parse_positive(line))
+  use number <- try(parse_positive(number))
+  case join(path, ":") {
+    "" -> Error(Nil)
+    path -> Ok(Choice(path:, line:, number:))
+  }
+}
+
+fn parse_positive(text: String) -> Result(Int, Nil) {
+  case int.parse(text) {
+    Ok(value) if value > 0 -> Ok(value)
+    Ok(_) | Error(Nil) -> Error(Nil)
+  }
+}
+
+/// Each suggestion with its place: the file and the line of its problem,
+/// and its number among the suggestions of that line, in the order of the
+/// report.
+fn list_suggestions(
+  outcomes: List(FileOutcome),
+) -> List(#(Choice, ProblemFix)) {
+  get_all_fixes(outcomes)
+  |> filter(is_suggestion)
+  |> fold(#(dict.new(), []), add_numbered)
+  |> pair_second
+  |> reverse
+}
+
+fn is_suggestion(candidate: ProblemFix) -> Bool {
+  candidate.fix.safety == Suggestion
+}
+
+fn add_numbered(
+  state: #(Dict(#(String, Int), Int), List(#(Choice, ProblemFix))),
+  candidate: ProblemFix,
+) -> #(Dict(#(String, Int), Int), List(#(Choice, ProblemFix))) {
+  let key = #(candidate.problem.path, candidate.problem.line)
+  let number = result.unwrap(get(state.0, key), 0) + 1
+  #(insert(state.0, key, number), [
+    #(Choice(path: key.0, line: key.1, number:), candidate),
+    ..state.1
+  ])
+}
+
+fn pair_second(pair: #(a, b)) -> b {
+  pair.1
 }
 
 fn get_report(outcome: FileOutcome) -> Result(LintReport, Nil) {
@@ -228,11 +494,13 @@ fn is_allowed(candidate: ProblemFix, flags: FixFlags) -> Bool {
   is_safe_enough(candidate, flags) && is_chosen_rule(candidate, flags)
 }
 
-/// A safe fix, or an unsafe fix with `--unsafe`.
+/// A safe fix, or an unsafe fix with `--unsafe`. A suggestion runs only
+/// with `--choose`.
 fn is_safe_enough(candidate: ProblemFix, flags: FixFlags) -> Bool {
   case candidate.fix.safety {
     Safe -> True
     Unsafe(..) -> flags.unsafe
+    Suggestion -> False
   }
 }
 
@@ -257,8 +525,8 @@ fn get_edit_path(edit: Edit) -> String {
   edit.path
 }
 
-/// Each edit of the fix names a Gleam module of the package in `folder`,
-/// by a path from its root.
+/// Each edit of the fix names a file of the package in `folder`, by a path
+/// from its root.
 fn check_edit_paths(
   candidate: ProblemFix,
   folder folder: String,
@@ -272,20 +540,16 @@ fn check_edit_paths(
 }
 
 fn is_refused_path(path: String, folder: String) -> Bool {
-  !is_plain_module_path(path) || is_file(folder <> "/" <> path) != Ok(True)
-}
-
-/// A path such as `src/shop/cart.gleam`: from the root, with no empty, `.`
-/// or `..` part, and not in the build or the Git folder.
-fn is_plain_module_path(path: String) -> Bool {
-  ends_with(path, ".gleam") && is_plain_relative(split(path, "/"))
+  !is_plain_relative(split(path, "/"))
+  || is_file(folder <> "/" <> path) != Ok(True)
 }
 
 fn is_plain_relative(parts: List(String)) -> Bool {
   is_copied_top(parts) && !any(parts, is_dot_part)
 }
 
-/// The first part is not the build or the Git folder, which the copy
+/// A path such as `src/shop/cart.gleam`: from the root, with no empty, `.`
+/// or `..` part. The first part is not the build or the Git folder, which the copy
 /// leaves out.
 fn is_copied_top(parts: List(String)) -> Bool {
   list.first(parts)
@@ -295,6 +559,33 @@ fn is_copied_top(parts: List(String)) -> Bool {
 
 fn is_dot_part(part: String) -> Bool {
   contains(["", ".", ".."], part)
+}
+
+/// No file that a fix changes is a link, and no folder on its path is one.
+/// A write through a link changes a file that can be outside the package.
+fn check_links(root: String, paths: List(String)) -> Result(Nil, FixError) {
+  case find(flat_map(paths, get_path_steps), is_link(root, _)) {
+    Ok(path) -> Error(LinkedFile(path))
+    Error(Nil) -> Ok(Nil)
+  }
+}
+
+/// `src`, `src/shop` and `src/shop/cart.gleam` for `src/shop/cart.gleam`.
+fn get_path_steps(path: String) -> List(String) {
+  split(path, "/")
+  |> fold([], add_path_step)
+  |> reverse
+}
+
+fn add_path_step(steps: List(String), part: String) -> List(String) {
+  case steps {
+    [] -> [part]
+    [last, ..] -> [last <> "/" <> part, ..steps]
+  }
+}
+
+fn is_link(root: String, path: String) -> Bool {
+  is_symlink(join_root(root, path)) == Ok(True)
 }
 
 // --- The copy ---------------------------------------------------------------
@@ -495,14 +786,14 @@ fn check_result(
   let warnings = count_warnings(output)
   use Nil <- try(check_warnings(baseline.warnings, warnings))
   use Nil <- try(check_problems(first, rounds.outcomes))
-  use Nil <- try(check_comments(
-    run,
-    rounds:,
-    paths: set.to_list(rounds.changed),
-  ))
-  case any(rounds.made, is_unsafe_made) {
+  let #(modules, texts) = partition(set.to_list(rounds.changed), is_module_path)
+  use Nil <- try(check_comments(run, rounds:, paths: modules))
+  case any(rounds.made, is_unproved_made) {
     True -> Ok(Nil)
-    False -> check_same_code(run, baseline)
+    False -> {
+      use Nil <- try(try_each(texts, check_changed_text(run, rounds:, path: _)))
+      check_same_code(run, baseline)
+    }
   }
 }
 
@@ -532,8 +823,14 @@ fn run_tests(run: FixRun) -> Result(TestProof, FixError) {
   Ok(TestsPassed)
 }
 
-fn is_unsafe_made(made: Made) -> Bool {
-  made.unsafe
+/// An unsafe fix or a suggestion: the proof of the same code does not
+/// hold for it.
+fn is_unproved_made(made: Made) -> Bool {
+  made.safety != Safe
+}
+
+fn is_suggestion_made(made: Made) -> Bool {
+  made.safety == Suggestion
 }
 
 fn check_warnings(before: Int, after: Int) -> Result(Nil, FixError) {
@@ -541,6 +838,19 @@ fn check_warnings(before: Int, after: Int) -> Result(Nil, FixError) {
     True -> Error(NewWarnings(before:, after:))
     False -> Ok(Nil)
   }
+}
+
+/// The proof of the same code does not see a file that is not a module,
+/// so the kind of the file must prove that the safe fixes keep the package.
+fn check_changed_text(
+  run: FixRun,
+  rounds rounds: Rounds,
+  path path: String,
+) -> Result(Nil, FixError) {
+  let before = get(rounds.originals, path) |> result.unwrap("")
+  let after = read(run.copy <> "/" <> path) |> result.unwrap("")
+  check_text(path, before:, after:)
+  |> result.map_error(TextRefused(path, _))
 }
 
 fn check_same_code(run: FixRun, baseline: Baseline) -> Result(Nil, FixError) {
@@ -660,7 +970,7 @@ fn run_rounds(
   use Nil <- try(try_each(candidates, check_edit_paths(_, folder: run.copy)))
   let rounds = check_new_files(run, rounds:, candidates:)
   choose_round(
-    filter(candidates, is_open_candidate(_, rounds)),
+    filter(candidates, is_open_candidate(_, rounds:, allowed: run.allowed)),
     run:,
     rounds:,
     round:,
@@ -668,17 +978,19 @@ fn run_rounds(
 }
 
 /// Stops when no fix is left, fails after the last round, else runs the
-/// next round.
+/// next round. A suggestion of `--choose` is one fix, so its run has one
+/// round: the next suggestion at the same place is another one.
 fn choose_round(
   candidates: List(ProblemFix),
   run run: FixRun,
   rounds rounds: Rounds,
   round round: Int,
 ) -> Result(Rounds, FixError) {
-  case candidates, round > most_rounds {
-    [], _ -> Ok(rounds)
-    _, True -> Error(TooManyRounds)
-    _, False -> run_next_round(run, rounds:, candidates:, round:)
+  case candidates, round > most_rounds, run.flags.choose, round {
+    [], _, _, _ -> Ok(rounds)
+    _, _, Some(_), round if round > 1 -> Ok(rounds)
+    _, True, _, _ -> Error(TooManyRounds)
+    _, False, _, _ -> run_next_round(run, rounds:, candidates:, round:)
   }
 }
 
@@ -721,6 +1033,7 @@ fn check_new_files(
 /// The Erlang build has all the code of the file, so the proofs cover each
 /// fix in it.
 fn is_all_in_erlang(run: FixRun, path: String) -> Bool {
+  use <- guard(!is_module_path(path), True)
   read(run.copy <> "/" <> path)
   |> result.map(has_code_outside_erlang)
   |> result.unwrap(True)
@@ -747,13 +1060,28 @@ fn hold_unformatted(path: String) -> Held {
   Held(path:, reason: NotFormatted)
 }
 
+/// Gleam formats only its modules, so another file counts as formatted.
 fn is_formatted(run: FixRun, path: String) -> Bool {
+  use <- guard(!is_module_path(path), True)
   run_gleam(run, ["format", "--check", path]).0 == 0
 }
 
 /// Each file that the fix changes is formatted and not held.
-fn is_open_candidate(candidate: ProblemFix, rounds: Rounds) -> Bool {
+fn is_open_candidate(
+  candidate: ProblemFix,
+  rounds rounds: Rounds,
+  allowed allowed: Option(Set(String)),
+) -> Bool {
   all(get_fix_paths(candidate), is_open_path(_, rounds))
+  && all(get_fix_paths(candidate), is_allowed_path(_, allowed))
+}
+
+/// Each file, or the files of the groups that this try makes.
+fn is_allowed_path(path: String, allowed: Option(Set(String))) -> Bool {
+  case allowed {
+    None -> True
+    Some(paths) -> set.contains(paths, path)
+  }
 }
 
 fn is_open_path(path: String, rounds: Rounds) -> Bool {
@@ -781,7 +1109,7 @@ fn run_round(
   let originals = flat_map(written, get_applied_originals)
   let paths = map(originals, get_pair_path)
   let chosen = map(written, get_applied_chosen)
-  let _ = run_gleam(run, ["format", ..paths])
+  let _ = run_gleam(run, ["format", ..filter(paths, is_module_path)])
   let outcomes = run.check(run.copy)
   use Nil <- try(try_each(chosen, check_removed(_, rounds.outcomes, outcomes)))
   Ok(
@@ -939,7 +1267,7 @@ fn create_made(candidate: ProblemFix) -> Made {
     line: candidate.problem.line,
     rule: candidate.problem.rule,
     title: candidate.fix.title,
-    unsafe: candidate.fix.safety != Safe,
+    safety: candidate.fix.safety,
   )
 }
 
@@ -948,22 +1276,22 @@ fn create_made(candidate: ProblemFix) -> Made {
 /// Writes the changed files to the package, unless `--show` asks for none.
 /// A file with changes that Git has not committed stops the write, unless
 /// `--allow-uncommitted`. So does a file that changed after the copy.
-fn write_files(run: FixRun, rounds: Rounds) -> Result(Nil, FixError) {
-  let paths = sort(set.to_list(rounds.changed), string.compare)
+fn write_files(run: FixRun, passed: Passed) -> Result(Nil, FixError) {
+  let paths = map(passed.texts, get_pair_path)
   use Nil <- try(check_committed(root: run.root, flags: run.flags, paths:))
   case run.flags.show {
     True -> Ok(Nil)
-    False -> write_unchanged(run, rounds:, paths:)
+    False -> write_unchanged(run, passed:, paths:)
   }
 }
 
 fn write_unchanged(
   run: FixRun,
-  rounds rounds: Rounds,
+  passed passed: Passed,
   paths paths: List(String),
 ) -> Result(Nil, FixError) {
-  use Nil <- try(check_unchanged(run, rounds:, paths:))
-  write_all(run, paths)
+  use Nil <- try(check_unchanged(run, rounds: passed.rounds, paths:))
+  write_all(run, passed.texts)
 }
 
 /// Each file of the package still has the text that the tool copied, so
@@ -991,8 +1319,12 @@ fn has_changed_after_copy(
 /// Each file goes first to a file beside it. When one of them cannot be
 /// written, the run removes them all, so it writes nothing. Then a rename
 /// puts each one in place.
-fn write_all(run: FixRun, paths: List(String)) -> Result(Nil, FixError) {
-  case try_each(paths, write_beside(run, _)) {
+fn write_all(
+  run: FixRun,
+  texts: List(#(String, String)),
+) -> Result(Nil, FixError) {
+  let paths = map(texts, get_pair_path)
+  case try_each(texts, write_beside(run, _)) {
     Ok(Nil) -> try_each(paths, put_in_place(run, _))
     Error(error) -> {
       let _ = delete_all(map(paths, get_beside_path(run, _)))
@@ -1005,9 +1337,9 @@ fn get_beside_path(run: FixRun, path: String) -> String {
   join_root(run.root, path <> ".fix")
 }
 
-fn write_beside(run: FixRun, path: String) -> Result(Nil, FixError) {
-  copy_file(at: run.copy <> "/" <> path, to: get_beside_path(run, path))
-  |> result.replace_error(FileFailed(path))
+fn write_beside(run: FixRun, file: #(String, String)) -> Result(Nil, FixError) {
+  write(to: get_beside_path(run, file.0), contents: file.1)
+  |> result.replace_error(FileFailed(file.0))
 }
 
 fn put_in_place(run: FixRun, path: String) -> Result(Nil, FixError) {
@@ -1070,11 +1402,20 @@ fn is_named_in(path: String, output: String) -> Bool {
 
 // --- The output -------------------------------------------------------------
 
+/// The fixes, what the copy proved, and the suggestions that are left: in
+/// the files as they are now, so each place of `--choose` is right.
 fn format_made(
   flags: FixFlags,
   rounds rounds: Rounds,
   proof proof: TestProof,
+  first first: List(FileOutcome),
+  search search: Search(Group, Passed, FixError),
+  fixes fixes: List(ProblemFix),
 ) -> String {
+  let now = case flags.show {
+    True -> first
+    False -> rounds.outcomes
+  }
   let count =
     format_count(length(rounds.made), "problem", "problems")
     <> " in "
@@ -1083,9 +1424,119 @@ fn format_made(
     format_head(flags.show, made: rounds.made, count:),
     ..map(rounds.made, format_one_made)
   ]
-  |> append(format_held(rounds.held))
+  |> append(format_held(rounds.held, failed: search.bad, fixes:))
   |> append(["", ..format_proof(rounds, proof)])
+  |> append(format_tries(search))
+  |> append(format_suggestions(now))
   |> join("\n")
+}
+
+/// After a failed proof: how many tries the search needed.
+fn format_tries(search: Search(Group, Passed, FixError)) -> List(String) {
+  case search.bad {
+    [] -> []
+    _ -> [format_tries_line(search.tries)]
+  }
+}
+
+fn format_tries_line(tries: Int) -> String {
+  "A proof failed, so the tool tried the fixes in "
+  <> to_string(tries)
+  <> " sets to keep each fix that passes."
+}
+
+/// A group whose fixes fail a proof, with the reason in one line, then the
+/// rule, the place and the title of each fix of the group.
+fn format_one_failed(
+  failed: #(Group, FixError),
+  fixes fixes: List(ProblemFix),
+) -> List(String) {
+  [
+    "  " <> join(failed.0, ", ") <> "  " <> format_short_error(failed.1),
+    ..fixes
+    |> filter(is_in_group(_, failed.0))
+    |> map(format_failed_fix)
+  ]
+}
+
+fn format_each_failed(
+  bad: List(#(Group, FixError)),
+  fixes fixes: List(ProblemFix),
+) -> List(String) {
+  flat_map(bad, format_one_failed(_, fixes:))
+  |> append([fault_line])
+}
+
+/// A fix that fails a proof comes from its rule: the code before it built
+/// and passed its tests.
+const fault_line =
+  "  A fix that fails its proof is a fault of its rule, not of your code. Tell the author of the rule what the line above says."
+
+fn is_in_group(fix: ProblemFix, group: Group) -> Bool {
+  any(get_fix_paths(fix), contains(group, _))
+}
+
+fn format_failed_fix(fix: ProblemFix) -> String {
+  "    "
+  <> fix.problem.rule
+  <> " at "
+  <> fix.problem.path
+  <> ":"
+  <> to_string(fix.problem.line)
+  <> "  "
+  <> fix.fix.title
+}
+
+/// The reason of a failed proof in one line. The output of the compiler
+/// or of the tests is long, so the line gives its first error.
+fn format_short_error(error: FixError) -> String {
+  case error {
+    FixedBuildFailed(output:) ->
+      "the package does not build after its fixes" <> format_first_error(output)
+    TestsFailed(..) -> "the tests fail after its fixes"
+    _ -> format_fix_error(error)
+  }
+}
+
+/// The first line of the compiler that starts with `error`.
+fn format_first_error(output: String) -> String {
+  find(map(split(output, "\n"), trim), starts_with(_, "error"))
+  |> result.map(add_compiler_words)
+  |> result.unwrap("")
+}
+
+fn add_compiler_words(line: String) -> String {
+  ". The compiler says: " <> line
+}
+
+/// Each suggestion that a person can pick, with the flag that picks it.
+fn format_suggestions(outcomes: List(FileOutcome)) -> List(String) {
+  case list_suggestions(outcomes) {
+    [] -> []
+    suggestions -> [
+      "",
+      "Suggestions, which a person picks one at a time:",
+      ..map(suggestions, format_one_suggestion)
+    ]
+  }
+}
+
+fn format_one_suggestion(entry: #(Choice, ProblemFix)) -> String {
+  let #(choice, candidate) = entry
+  "  "
+  <> candidate.problem.rule
+  <> "  "
+  <> candidate.fix.title
+  <> "  fix --choose="
+  <> format_choice(choice)
+}
+
+fn format_choice(choice: Choice) -> String {
+  choice.path
+  <> ":"
+  <> to_string(choice.line)
+  <> ":"
+  <> to_string(choice.number)
 }
 
 fn format_head(
@@ -1134,10 +1585,22 @@ fn format_count(count: Int, one one: String, more more: String) -> String {
   }
 }
 
-fn format_held(held: List(Held)) -> List(String) {
-  case held {
+fn format_held(
+  held: List(Held),
+  failed failed: List(#(Group, FixError)),
+  fixes fixes: List(ProblemFix),
+) -> List(String) {
+  let failed_lines = case failed {
     [] -> []
-    _ -> ["", "Not fixed:", ..map(held, format_one_held)]
+    _ -> format_each_failed(failed, fixes:)
+  }
+  case held, failed {
+    [], [] -> []
+    _, _ -> [
+      "",
+      "Not fixed:",
+      ..append(map(held, format_one_held), failed_lines)
+    ]
   }
 }
 
@@ -1155,10 +1618,15 @@ fn format_held_reason(reason: HeldReason) -> String {
 }
 
 fn format_code_proof(rounds: Rounds) -> String {
-  case any(rounds.made, is_unsafe_made) {
-    True ->
+  case
+    any(rounds.made, is_suggestion_made),
+    any(rounds.made, is_unproved_made)
+  {
+    True, _ ->
+      "The fix is a suggestion, so the compiled code and the public interface can be different."
+    False, True ->
       "Some fixes are unsafe, so the compiled code and the public interface can be different."
-    False -> "The compiled code and the public interface are the same."
+    False, False -> "The compiled code and the public interface are the same."
   }
 }
 
@@ -1204,6 +1672,13 @@ fn format_fix_error(error: FixError) -> String {
     CommentsChanged(path:) -> "the fixes change the comments of " <> path
     TooManyRounds ->
       "after " <> to_string(most_rounds) <> " rounds, a run still finds a fix"
+    NoSuggestion(choice:, suggestions:) ->
+      "no suggestion has the place "
+      <> format_choice(choice)
+      <> format_suggestion_hint(choice, suggestions)
+    LinkedFile(path:) ->
+      path
+      <> " is a link, so a write could change a file outside the package. Fix this file by hand"
     NotInGit ->
       "Git cannot say if the files have changes that are not committed. Add --allow-uncommitted to write anyway"
     Uncommitted(paths:) ->
@@ -1215,12 +1690,57 @@ fn format_fix_error(error: FixError) -> String {
       <> rule
       <> " names "
       <> path
-      <> ", which is not a Gleam module of the package"
+      <> ", which is not a file of the package"
+    EachFixFailed(bad:, tries:, fixes:) ->
+      "each group of fixes fails a proof:\n"
+      <> join(format_each_failed(bad, fixes:), "\n")
+      <> "\n"
+      <> format_tries_line(tries)
+    TextRefused(path:, refusal:) -> format_text_refusal(path, refusal)
     ChangedAfterCopy(paths:) ->
       "these files changed after the tool copied them: "
       <> join(paths, ", ")
       <> ". Run fix again"
   }
+}
+
+/// The places in the file of the choice, so a person sees which one to
+/// give. A package can have hundreds of suggestions, so the line names the
+/// first ones only.
+fn format_suggestion_hint(
+  choice: Choice,
+  suggestions: List(#(Choice, ProblemFix)),
+) -> String {
+  let in_file = filter(suggestions, has_choice_path(_, choice.path))
+  case suggestions, in_file {
+    [], _ -> ". The package has no suggestion"
+    _, [] -> ". " <> choice.path <> " has no suggestion. Run fix to see all"
+    _, _ ->
+      ". The places in "
+      <> choice.path
+      <> " are: "
+      <> join(map(take(in_file, most_places), format_suggestion_place), ", ")
+      <> format_more_places(length(in_file) - most_places)
+  }
+}
+
+/// The most places that a wrong `--choose` lists.
+const most_places = 10
+
+fn format_more_places(more: Int) -> String {
+  case more > 0 {
+    True -> ", and " <> to_string(more) <> " more: run fix to see all"
+    False -> ""
+  }
+}
+
+fn has_choice_path(entry: #(Choice, ProblemFix), path: String) -> Bool {
+  let #(place, _fix) = entry
+  place.path == path
+}
+
+fn format_suggestion_place(entry: #(Choice, ProblemFix)) -> String {
+  format_choice(entry.0)
 }
 
 // --- The system -------------------------------------------------------------

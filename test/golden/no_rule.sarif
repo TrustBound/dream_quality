@@ -28,7 +28,27 @@
       ],
       "columnKind": "utf16CodeUnits",
       "properties": {
-        "schemaVersion": 1
+        "schemaVersion": 2,
+        "warnFails": false,
+        "quiet": false,
+        "timed": false,
+        "exceptionsListed": false,
+        "strict": false,
+        "packageFolder": "",
+        "numbers": [],
+        "numbered": false,
+        "start": {
+          "reason": "this run made none"
+        },
+        "offRules": [],
+        "rulesNotRun": [],
+        "notes": [],
+        "exceptions": [],
+        "documents": [],
+        "recorded": [],
+        "oldProblems": [],
+        "gonePlaces": [],
+        "staleLines": []
       }
     }
   ]

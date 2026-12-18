@@ -665,7 +665,7 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected a parameter with no type to pass")
       }),
     ]),
-    // The rule Functions.FewPaths: a function that does more than route has few paths.
+    // The rule Functions.FewPaths: a function has at most `max_paths` paths, unless it only routes.
     group("Functions.FewPaths", [
       it(
         "reports a function that calculates and chooses between three texts",
@@ -887,7 +887,7 @@ pub fn tests() -> TestSuite {
         )
       }),
     ]),
-    // The rule Files.MaxLines: a file has few lines.
+    // The rule Files.MaxLines: a file has at most `max_lines` lines.
     group("Files.MaxLines", [
       it("reports a file with more lines than the most", fn() {
         // Arrange
@@ -956,7 +956,7 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the end of the file not to count")
       }),
     ]),
-    // The rule Functions.MaxLines: a function has few lines.
+    // The rule Functions.MaxLines: a function has at most `max_lines` lines.
     group("Functions.MaxLines", [
       it("reports a function with more lines than the most", fn() {
         // Arrange
@@ -4595,7 +4595,7 @@ pub fn tests() -> TestSuite {
         )
       }),
     ]),
-    // The rule Types.NoPairedOptions: two `Option` fields are not always set together.
+    // The rule Types.NoPairedOptions: no two `Option` fields are both set or both empty at each place that builds them.
     group("Types.NoPairedOptions", [
       it("reports two fields that each place sets together", fn() {
         // Arrange

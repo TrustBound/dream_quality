@@ -3,12 +3,15 @@
 //// line of code. Then what did not run, and the exit code.
 
 import dream_quality.{type Problem}
+import dream_quality/internal/report/fix_lines.{
+  format_fix_count, format_problem_fixes,
+}
 import dream_quality/internal/report/lines.{
   type Group, format_count, format_documents, format_exceptions,
   format_gone_places, format_group_header, format_notes, format_old_problems,
   format_problem_message, format_recorded, format_rule_changes,
   format_rules_not_run, format_stale_lines, format_strict, format_times,
-  get_groups, get_shown_why, is_stopped_unchecked, join_lines,
+  format_types_note, get_groups, get_shown_why, is_stopped_unchecked, join_lines,
 }
 import dream_quality/result.{
   type Diagnostic, type RunResult, get_diagnostics, get_exit_code, get_problems,
@@ -50,12 +53,14 @@ fn format_checked(run: RunResult) -> String {
     format_recorded(run),
     format_strict(run),
     format_old_problems(run),
+    format_types_note(run),
     format_stale_lines(run),
     format_gone_places(run),
     format_rules_not_run(run),
     format_notes(run),
     format_times(run),
     format_documents(run),
+    format_fix_count(run),
     [format_result_line(run)],
   ])
   |> join("\n")
@@ -66,15 +71,17 @@ fn format_group(group: Group, run: RunResult) -> List(String) {
     Some(why) -> format_group_header(group) <> ". Why: " <> why
     None -> format_group_header(group)
   }
-  [join_lines(header), ..flat_map(group.problems, format_problem)]
+  [join_lines(header), ..flat_map(group.problems, format_problem(_, run))]
 }
 
-/// A problem about a whole file has no line, so it has no code.
-fn format_problem(problem: Problem) -> List(String) {
-  case problem.line {
+/// A problem about a whole file has no line, so it has no code. Each fix
+/// of the problem comes after it.
+fn format_problem(problem: Problem, run: RunResult) -> List(String) {
+  let shown = case problem.line {
     0 -> ["- " <> format_problem_message(problem)]
     _ -> ["- " <> format_problem_message(problem), format_code(problem)]
   }
+  append(shown, format_problem_fixes(run, problem))
 }
 
 fn format_code(problem: Problem) -> String {

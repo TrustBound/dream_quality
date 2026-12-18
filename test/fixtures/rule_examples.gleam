@@ -3,7 +3,7 @@
 
 import dream_quality.{type Rule}
 import dream_quality/standards.{add_rule, create_standards, set_root}
-import fixtures/packages.{create_package_with}
+import fixtures/packages.{create_package_with, get_current_directory, save_file}
 import fixtures/standards_runs.{run_with_terminal}
 import gleam/list.{try_map}
 import gleam/result.{map, try}
@@ -21,6 +21,27 @@ pub fn get_example_report(
 ) -> Result(#(Int, String), FileError) {
   use sources <- try(try_map(files, read_example_file))
   let root = create_package_with("rule-example-" <> name, sources)
+  let outcome =
+    run_with_terminal(create_standards() |> add_rule(rule) |> set_root(root))
+  Ok(#(outcome.exit_code, replace(outcome.output, root <> "/", "")))
+}
+
+/// Runs a rule that reads types on the example files, as
+/// `get_example_report` does. The package has the name `shop`, which the
+/// compiler accepts, and the standard library of this project.
+pub fn get_typed_example_report(
+  name: String,
+  files files: List(#(String, String)),
+  rule rule: Rule,
+) -> Result(#(Int, String), FileError) {
+  use sources <- try(try_map(files, read_example_file))
+  let root = create_package_with("rule-example-" <> name, sources)
+  save_file(
+    root <> "/gleam.toml",
+    "name = \"shop\"\n\n[dependencies]\ngleam_stdlib = { path = \""
+      <> get_current_directory()
+      <> "/build/packages/gleam_stdlib\" }\n",
+  )
   let outcome =
     run_with_terminal(create_standards() |> add_rule(rule) |> set_root(root))
   Ok(#(outcome.exit_code, replace(outcome.output, root <> "/", "")))

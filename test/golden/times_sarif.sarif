@@ -24,6 +24,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -45,6 +46,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -66,6 +68,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -87,6 +90,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -108,6 +112,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -126,6 +131,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -171,7 +177,12 @@
             }
           ],
           "properties": {
-            "code": "pub fn get_one() -> Int {"
+            "code": "pub fn get_one() -> Int {",
+            "column": 1,
+            "span": [
+              0,
+              25
+            ]
           }
         },
         {
@@ -195,12 +206,82 @@
             }
           ],
           "properties": {
-            "code": "  1"
+            "code": "  1",
+            "column": 1,
+            "span": [
+              26,
+              29
+            ]
           }
         }
       ],
       "properties": {
-        "schemaVersion": 1
+        "schemaVersion": 2,
+        "warnFails": false,
+        "quiet": false,
+        "timed": true,
+        "exceptionsListed": false,
+        "strict": false,
+        "packageFolder": "",
+        "numbers": [
+          {
+            "rule": "Exceptions.NoReason",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.UnknownRule",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Repeated",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Unused",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Test.Message",
+            "problems": 1,
+            "clean": 0,
+            "whole": 1,
+            "percent": "0.0"
+          },
+          {
+            "rule": "Test.Line",
+            "problems": 1,
+            "clean": 0,
+            "whole": 1,
+            "percent": "0.0"
+          }
+        ],
+        "numbered": false,
+        "start": {
+          "reason": "only check, and a full run of a package with a baseline, compare with the commit where the branch began"
+        },
+        "offRules": [
+          "Test.Span"
+        ],
+        "rulesNotRun": [],
+        "notes": [],
+        "exceptions": [],
+        "documents": [],
+        "recorded": [],
+        "oldProblems": [],
+        "gonePlaces": [],
+        "staleLines": []
       }
     }
   ]

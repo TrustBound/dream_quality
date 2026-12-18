@@ -1425,7 +1425,7 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(Printed(
             exit_code: 1,
-            output: "Off: Lint.NoPanic\nThis branch changes the rules, so each problem must have its line, each line its problem, and each file of the standards the text of the rules.\nNo problems, but the check fails. STANDARDS.md is out of date. A full run writes it. STANDARDS_SHORT.md is out of date. A full run writes it.",
+            output: "Off: Lint.NoPanic\nThis branch changes the rules, so each problem must have its line, each line its problem, and each file of the standards the text of the rules.\nNo problems, but the check fails. STANDARDS.md is out of date. A full run writes it. AGENTS.md is out of date. A full run writes it.",
             errors: "",
           ))
           |> or_fail_with("Expected STANDARDS.md to fail")
@@ -1463,7 +1463,7 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(Printed(
             exit_code: 0,
-            output: "Off: Lint.NoPanic\nNo problems. STANDARDS.md is out of date. A full run writes it. STANDARDS_SHORT.md is out of date. A full run writes it.",
+            output: "Off: Lint.NoPanic\nNo problems. STANDARDS.md is out of date. A full run writes it. AGENTS.md is out of date. A full run writes it.",
             errors: "",
           ))
           |> or_fail_with("Expected STANDARDS.md to be told")
@@ -1504,34 +1504,72 @@ pub fn tests() -> TestSuite {
         |> contain_string("is not in a Git repository: ")
         |> or_fail_with("Expected the message about Git")
       }),
-      it("stops before the first commit", fn() {
-        // Arrange
-        let root =
-          create_package_with("ck-no-commit", [
-            #(
-              "src/shop.gleam",
-              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
-            ),
-            #("README.md", "# Shop\n"),
-          ])
-        let _ =
-          run_in_vm(
-            arguments: ["baseline", "record", "Lint.NoNestedCase"],
-            standards: BaselineStandards(root:),
+      it(
+        "passes a problem of the baseline before the first commit, as on the base branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-no-commit", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          run_git(root, ["init", "--quiet", "--initial-branch=main"])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome.exit_code
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected exit code 0: the baseline has the problem")
+        },
+      ),
+      it(
+        "fails a new problem before the first commit, as on the base branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-no-commit-new", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          run_git(root, ["init", "--quiet", "--initial-branch=main"])
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
           )
-        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
-        run_git(root, ["init", "--quiet", "--initial-branch=main"])
 
-        // Act
-        let outcome =
-          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
 
-        // Assert
-        outcome.output
-        |> should
-        |> contain_string("check cannot read the branch from Git: ")
-        |> or_fail_with("Expected the message about the branch")
-      }),
+          // Assert
+          outcome.exit_code
+          |> should
+          |> be_equal(1)
+          |> or_fail_with("Expected exit code 1 for the problem of get_fee")
+        },
+      ),
       it("stops when there is no base branch", fn() {
         // Arrange
         let root =

@@ -1,4 +1,4 @@
 Imports.DependencyLevels, 1 error
-gleam.toml:6:1: [Imports.DependencyLevels] shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level
+gleam.toml:6:1: [Imports.DependencyLevels] shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level
 
 1 problem.

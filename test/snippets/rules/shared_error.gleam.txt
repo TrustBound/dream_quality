@@ -1,0 +1,13 @@
+/// The cases of a cart that cannot be paid.
+pub type PayError {
+  EmptyCart
+}
+
+/// Flagged: no public function of the package maps `PayError` to the
+/// shared error type.
+pub fn pay(items: Int) -> Result(Int, PayError) {
+  case items {
+    0 -> Error(EmptyCart)
+    _ -> Ok(items)
+  }
+}
