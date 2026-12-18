@@ -4,6 +4,8 @@ This page lists every rule that comes with Dream Quality. Four of them check the
 
 A rule on this page is not advice. Teams can disagree about each of them, so each rule says when a team wants it and when a team does not. To try a rule on your code before you decide, read [Choose the rules of your team](guides/choosing-rules.md).
 
+The Fix column says whether the word `fix` repairs a problem of the rule by itself: None, Safe or Unsafe. A heading such as "A nested case and its fix" shows a repair by hand.
+
 | Rule | What it reports | Settings | Fix |
 | --- | --- | --- | --- |
 | [`Lint.NoNestedCase`](#lintnonestedcase) | A `case` more than `max_depth` levels deep | `max_depth`, 1 or more | None |

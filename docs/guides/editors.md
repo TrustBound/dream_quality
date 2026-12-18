@@ -19,7 +19,7 @@ The terminal reporter gives each problem on one line: the file from the package 
 Lint.NoNestedCase, 1 warning
 src/price.gleam:6:11: [Lint.NoNestedCase] case nested inside case, factor it into a helper
 
-1 problem.
+1 problem. STANDARDS.md was updated. AGENTS.md was updated. standards_baseline was not written, because the run found a problem that it does not have. Each of them is a warning, which does not fail the run. To accept them, run baseline record with each rule: Lint.NoNestedCase.
 ```
 
 An editor that reads `file:line:column: message` reads these lines. The rule stays at the start of the message.
@@ -53,7 +53,7 @@ In Neovim:
 set makeprg=gleam\ run\ -m\ our_standards\ --\ changed
 ```
 
-[Check the files that changed](configuration.md#check-the-files-that-changed) says which files `changed` takes.
+[Check the files that changed](configuration.md#check-the-files-that-changed-) says which files `changed` takes.
 
 ## What is tested
 
