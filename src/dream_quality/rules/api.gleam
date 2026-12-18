@@ -57,7 +57,7 @@ type ItemKind {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Api.NoFunctionResult`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_function_result())
 /// }
@@ -83,7 +83,7 @@ pub fn no_function_result() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Api.NoTextError`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_text_error())
 /// }
@@ -109,7 +109,7 @@ pub fn no_text_error() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Api.NoNilError`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_nil_error())
 /// }
@@ -139,7 +139,7 @@ pub fn no_nil_error() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Api.NoHiddenType`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_hidden_type())
 /// }
@@ -173,7 +173,7 @@ pub fn no_hidden_type() -> Rule {
 ///
 /// /// The standards of a team whose packages map their errors to
 /// /// `dream_errors.Error`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(
 ///     shared_error(module: "dream_errors", name: "Error", packages: [

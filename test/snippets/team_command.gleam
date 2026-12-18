@@ -1,5 +1,5 @@
 import dream_quality.{set_severity}
-import dream_quality/command.{run_command}
+import dream_quality/command.{run_command_line}
 import dream_quality/rules/code.{few_parameters}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/severity.{Warn}
@@ -12,7 +12,7 @@ import snippets/no_float_total.{no_float_total}
 /// standards of the team, prints the report, and exits with the code of
 /// the run.
 pub fn main() -> Nil {
-  run_command(get_team_standards())
+  run_command_line(get_team_standards())
 }
 
 /// What this team picked: a rule of its own, and two optional rules, one

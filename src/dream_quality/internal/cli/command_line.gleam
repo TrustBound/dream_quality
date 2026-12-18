@@ -1,6 +1,6 @@
 //// The command line: arguments in, output and an exit code out. The
-//// functions here are pure, except `run_command`, which reads the
-//// arguments, prints the output and halts with the exit code of the run.
+//// functions here are pure. `command.run_command_line` reads the arguments,
+//// prints the output and halts with the exit code of the run.
 ////
 //// The command reads the word and the flags, makes one `RunResult`, and a
 //// reporter makes the text. The exit code is 0 when each rule ran and found
@@ -306,8 +306,8 @@ const empty_lint =
 
 /// Runs the command line over the arguments with the rules, the settings
 /// and the reporters of `standards`, and returns the exit code and the
-/// output. It prints nothing. `command.run_command` prints the output and
-/// halts with the exit code.
+/// output. It prints nothing. `command.run_command_line` prints the output
+/// and halts with the exit code.
 ///
 /// Before it reads a file, the run checks the command line, the rules and
 /// the reporters, and it stops with exit code 2 when no rule that checks

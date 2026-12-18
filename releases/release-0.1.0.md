@@ -13,7 +13,7 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **Examples that are checked**: a rule carries a bad and a good source, and each run first checks that the rule gets both right
 - **No empty run**: a run with no rule that checks the code stops with exit code 2. So does a run with no Gleam file to check, or with a rule that covers no file
 - **Each file, or all files together**: the input of a rule says whether its check gets one file at a time or every file of the package
-- **Your standards in `dev/`**: `run_command(standards)` gives your own module the whole command
+- **Your standards in `dev/`**: `run_command_line(standards)` gives your own module the whole command
 - **Settings in Gleam**: the settings of a rule are the labelled arguments of its function, such as `no_nested_case(max_depth: 2)`, so a typo does not compile
 - **Exceptions with a reason**: `// nolint:Rule -- reason`. Four rules check them: `Exceptions.Unused`, `Exceptions.UnknownRule`, `Exceptions.NoReason` and `Exceptions.Repeated`. They are rules like all others: on in each new standards, and a team can change or turn off each one.
 - **Exceptions that are counted**: each run counts the problems that a `nolint` comment covers. `--exceptions` lists them with their reasons
@@ -87,7 +87,7 @@ fn get_rule(problem: Problem) -> String {
 - `dream_quality/rules/tests`: `no_lost_assertion`, `no_compared_bool`, `one_matcher_per_file` and `test_file_for_module`
 - `dream_quality/rules/exceptions`: `no_reason`, `unknown_rule`, `repeated`, `unused` and `get_exception_rules`, on in each new standards
 - `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `add_reporter`, `validate_standards` and the `get_` functions
-- `dream_quality/command`: `run_command`, the whole command for your own module
+- `dream_quality/command`: `run_command_line`, the whole command for your own module
 - `dream_quality/severity`: `Error`, `Warn` and `Off`
 - `dream_quality`: `RulePackage` with `create_package`, `get_package_name` and `get_package_rules`, and `SettingChange` with `get_setting_changes`
 - `dream_quality`: `OnTexts`, `TextFile` with `get_text_path` and `get_text`, `create_text_finding` and `get_text_paths`

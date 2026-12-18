@@ -127,7 +127,7 @@ printf '%s\n' "$git_lines" >>"$packages/packages.toml"
 # excludes of dev/our_standards.gleam, and fixtures/.
 mkdir -p "$checker/dev"
 cat >"$checker/dev/check_dream_standards.gleam" <<GLEAM
-import dream_quality/command.{run_command}
+import dream_quality/command.{run_command_line}
 import dream_quality/standards.{
   add_package, create_standards, set_exclude, set_paths, set_root,
 }
@@ -141,7 +141,7 @@ pub fn main() -> Nil {
   |> set_exclude([
     "test/fixtures/valid.gleam", "test/snippets/rules/**", "fixtures/**",
   ])
-  |> run_command
+  |> run_command_line
 }
 GLEAM
 

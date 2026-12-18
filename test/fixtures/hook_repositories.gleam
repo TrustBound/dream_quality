@@ -427,7 +427,7 @@ const shop_standards =
   type Message, type MessageFinding, type Settings, Commit, OnMessages,
   create_message_finding, create_rule,
 }
-import dream_quality/command.{run_command}
+import dream_quality/command.{run_command_line}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/standards.{
   add_rule, create_standards, set_baseline, set_document, set_paths,
@@ -445,7 +445,7 @@ pub fn main() -> Nil {
   |> set_baseline(\"standards_baseline\")
   |> set_document(\"STANDARDS.md\")
   |> set_paths([\"src\"])
-  |> run_command
+  |> run_command_line
 }
 
 fn find_wip(message: Message, _settings: Settings) -> List(MessageFinding) {

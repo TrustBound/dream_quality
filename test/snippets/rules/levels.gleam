@@ -1,11 +1,11 @@
-import dream_quality/command.{run_command}
+import dream_quality/command.{run_command_line}
 import dream_quality/rules/imports.{
   dependency_levels, forbidden_development_dependencies,
 }
 import dream_quality/standards.{type Standards, add_rule, create_standards}
 
 pub fn main() -> Nil {
-  run_command(get_shop_standards())
+  run_command_line(get_shop_standards())
 }
 
 /// The packages of a shop, from the lowest level. A package depends

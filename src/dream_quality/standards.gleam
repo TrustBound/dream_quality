@@ -2,7 +2,7 @@
 //// packages, the root of the package, the paths to check, the files that are
 //// not part of the package, whether a warning fails the run, and the
 //// reporters of the team. The module of a package in
-//// `dev/` makes one and gives it to `command.run_command`.
+//// `dev/` makes one and gives it to `command.run_command_line`.
 
 import dream_quality.{
   type Rule, type RulePackage, type RuleProblem, ExceptionForUnknownRule,
@@ -662,20 +662,24 @@ pub fn get_packages(standards: Standards) -> List(RulePackage) {
 /// ### The standards of a package in another folder <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/init/root.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality/command.{run_command}
+/// import dream_quality/command.{run_command_line}
 /// import dream_quality/standards.{
-///   create_standards, set_agent_document, set_baseline, set_document, set_exclude,
-///   set_root,
+///   type Standards, create_standards, set_agent_document, set_baseline,
+///   set_document, set_exclude, set_root,
 /// }
 ///
 /// pub fn main() -> Nil {
+///   run_command_line(create_standards_standards())
+/// }
+///
+/// /// The standards of the package, for `main`.
+/// pub fn create_standards_standards() -> Standards {
 ///   create_standards()
 ///   |> set_root("..")
 ///   |> set_exclude(["standards/**"])
 ///   |> set_document("STANDARDS.md")
 ///   |> set_baseline("standards_baseline")
 ///   |> set_agent_document("AGENTS.md")
-///   |> run_command
 /// }
 /// ```
 pub fn set_root(standards: Standards, root: String) -> Standards {
