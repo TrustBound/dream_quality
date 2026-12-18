@@ -84,16 +84,6 @@ pub fn load_text(path: String) -> Result(String, Failure) {
   simplifile.read(path) |> map_error(ReadFailed(path, _))
 }
 
-/// The names of the entries of the folder at `path`.
-pub fn load_folder_names(path: String) -> Result(List(String), Failure) {
-  simplifile.read_directory(path) |> map_error(ReadFailed(path, _))
-}
-
-/// The paths of the files under the folder at `path`, in each folder below.
-pub fn load_file_paths(path: String) -> Result(List(String), Failure) {
-  simplifile.get_files(path) |> map_error(ReadFailed(path, _))
-}
-
 /// Whether `path` is a file. A link to a file counts as the file.
 pub fn load_file_presence(path: String) -> Result(Bool, Failure) {
   simplifile.is_file(path) |> map_error(ReadFailed(path, _))
@@ -134,19 +124,6 @@ pub fn require_toml_text(
 ) -> Result(String, Failure) {
   use found <- try(get_toml_text(document, key:, path:))
   option.to_result(found, TomlValueMissing(path:, key:))
-}
-
-/// The table at `key` in a TOML document read from `path`, or `None` when
-/// the document has no value there.
-pub fn get_toml_table(
-  document: Dict(String, Toml),
-  key key: List(String),
-  path path: String,
-) -> Result(Option(Dict(String, Toml)), Failure) {
-  case tom.get_table(document, key) {
-    Ok(table) -> Ok(Some(table))
-    Error(reason) -> handle_get_error(reason, path)
-  }
 }
 
 /// The Gleam module in `text`, which was read from `path`.
