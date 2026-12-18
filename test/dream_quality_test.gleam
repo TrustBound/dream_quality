@@ -53,6 +53,7 @@ import dream_quality/reporters_test
 import dream_quality/result_test
 import dream_quality/root_test
 import dream_quality/round_trip_test
+import dream_quality/rule_api_examples_test
 import dream_quality/rule_api_test
 import dream_quality/rule_examples_test
 import dream_quality/rule_fixes_test
@@ -134,6 +135,7 @@ pub fn main() {
     guidance_test.tests(),
     cli_test.tests(),
     command_test.tests(),
+    rule_api_examples_test.tests(),
     rule_examples_test.tests(),
     rule_fixes_test.tests(),
     tests_test.tests(),

@@ -275,6 +275,7 @@ pub opaque type RepositoryFiles {
 
 /// A file that a commit of the branch added.
 pub type AddedFile {
+  /// Made by the run for each file that a commit of the branch added.
   AddedFile(
     /// The path of the file, relative to the root of the package.
     path: String,
@@ -967,6 +968,28 @@ type Applied {
 /// keep them, so a rule must not report a line as gone.
 ///
 /// Returns the comments, for a `Message` in a test of a rule of messages.
+///
+/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   create_checked_comments, create_comments, get_comment_lines, is_removed_by_git,
+/// }
+///
+/// /// The comment lines of a message in a test of a rule, which Git removes.
+/// pub fn get_removed_comments() -> #(List(String), Bool) {
+///   let comments =
+///     create_comments(["# Please enter the commit message."], removed: True)
+///   #(get_comment_lines(comments), is_removed_by_git(comments))
+/// }
+///
+/// /// Comment lines whose removal the tool finds out only when a rule asks.
+/// /// Here the check gives the answer that it is handed.
+/// pub fn is_removal_checked(answer: Bool) -> Bool {
+///   create_checked_comments(["# On branch main"], check: fn() { answer })
+///   |> is_removed_by_git
+/// }
+/// ```
 pub fn create_comments(lines: List(String), removed removed: Bool) -> Comments {
   Comments(lines:, removal: Known(removed:))
 }
@@ -977,6 +1000,28 @@ pub fn create_comments(lines: List(String), removed removed: Bool) -> Comments {
 ///
 /// Returns the comments. `is_removed_by_git` calls `check` each time that
 /// a rule asks, and never when no rule asks.
+///
+/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   create_checked_comments, create_comments, get_comment_lines, is_removed_by_git,
+/// }
+///
+/// /// The comment lines of a message in a test of a rule, which Git removes.
+/// pub fn get_removed_comments() -> #(List(String), Bool) {
+///   let comments =
+///     create_comments(["# Please enter the commit message."], removed: True)
+///   #(get_comment_lines(comments), is_removed_by_git(comments))
+/// }
+///
+/// /// Comment lines whose removal the tool finds out only when a rule asks.
+/// /// Here the check gives the answer that it is handed.
+/// pub fn is_removal_checked(answer: Bool) -> Bool {
+///   create_checked_comments(["# On branch main"], check: fn() { answer })
+///   |> is_removed_by_git
+/// }
+/// ```
 pub fn create_checked_comments(
   lines: List(String),
   check check: fn() -> Bool,
@@ -988,6 +1033,28 @@ pub fn create_checked_comments(
 ///
 /// Returns the lines, in the order of the message. They are not in the
 /// title or the body of the message.
+///
+/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   create_checked_comments, create_comments, get_comment_lines, is_removed_by_git,
+/// }
+///
+/// /// The comment lines of a message in a test of a rule, which Git removes.
+/// pub fn get_removed_comments() -> #(List(String), Bool) {
+///   let comments =
+///     create_comments(["# Please enter the commit message."], removed: True)
+///   #(get_comment_lines(comments), is_removed_by_git(comments))
+/// }
+///
+/// /// Comment lines whose removal the tool finds out only when a rule asks.
+/// /// Here the check gives the answer that it is handed.
+/// pub fn is_removal_checked(answer: Bool) -> Bool {
+///   create_checked_comments(["# On branch main"], check: fn() { answer })
+///   |> is_removed_by_git
+/// }
+/// ```
 pub fn get_comment_lines(comments: Comments) -> List(String) {
   comments.lines
 }
@@ -998,6 +1065,28 @@ pub fn get_comment_lines(comments: Comments) -> List(String) {
 ///
 /// Returns true only when the tool knows that the commit does not get the
 /// lines. It can start programs: ask it only for a line that matters.
+///
+/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   create_checked_comments, create_comments, get_comment_lines, is_removed_by_git,
+/// }
+///
+/// /// The comment lines of a message in a test of a rule, which Git removes.
+/// pub fn get_removed_comments() -> #(List(String), Bool) {
+///   let comments =
+///     create_comments(["# Please enter the commit message."], removed: True)
+///   #(get_comment_lines(comments), is_removed_by_git(comments))
+/// }
+///
+/// /// Comment lines whose removal the tool finds out only when a rule asks.
+/// /// Here the check gives the answer that it is handed.
+/// pub fn is_removal_checked(answer: Bool) -> Bool {
+///   create_checked_comments(["# On branch main"], check: fn() { answer })
+///   |> is_removed_by_git
+/// }
+/// ```
 pub fn is_removed_by_git(comments: Comments) -> Bool {
   case comments.removal {
     Known(removed:) -> removed
@@ -1507,6 +1596,58 @@ pub fn set_why(rule: Rule, why: String) -> Rule {
 ///
 /// Returns the rule with the guidance. A text of only spaces and line
 /// breaks is no guidance. A second guidance replaces the first.
+///
+/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type Rule, type Settings, type TextsSetting,
+///   Commit, OnMessages, create_rule, create_texts_setting, get_guidance,
+///   get_part_guidances, get_parts, set_guidance, set_part_guidance, set_parts,
+///   set_texts,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// A rule whose parts are the first words that a title can have, with the
+/// /// guidance of the team for the rule and for the part `Fix`.
+/// pub fn create_first_word_rule() -> Rule {
+///   create_rule(
+///     name: "Team.FirstWord",
+///     description: "A title starts with a word of the list.",
+///     check: OnMessages([Commit], find_nothing),
+///   )
+///   |> set_texts(setting: get_words_setting(), value: ["Add", "Fix", "Remove"])
+///   |> set_parts(setting: get_words_setting())
+///   |> set_guidance("Say what the commit does for the user.")
+///   |> set_part_guidance(part: "Fix", text: "Name the bug, not the code.")
+/// }
+///
+/// /// What the rule holds: its parts, its guidance, and the guidance of each
+/// /// part.
+/// pub fn get_first_word_guidance() -> #(
+///   List(String),
+///   Option(String),
+///   List(#(String, String)),
+/// ) {
+///   let rule = create_first_word_rule()
+///   #(get_parts(rule), get_guidance(rule), get_part_guidances(rule))
+/// }
+///
+/// fn get_words_setting() -> TextsSetting {
+///   create_texts_setting(
+///     name: "words",
+///     description: "The words that a title can start with.",
+///     default: ["Add", "Fix"],
+///   )
+/// }
+///
+/// fn find_nothing(
+///   _message: Message,
+///   _settings: Settings,
+/// ) -> List(MessageFinding) {
+///   []
+/// }
+/// ```
 pub fn set_guidance(rule: Rule, guidance: String) -> Rule {
   case trim(guidance) {
     "" -> Rule(..rule, guidance: None)
@@ -1522,6 +1663,58 @@ pub fn set_guidance(rule: Rule, guidance: String) -> Rule {
 /// a part given two times, and a part on a rule with no parts are errors
 /// of the standards. A part with spaces at its end is the part without
 /// them, as the rules read headings.
+///
+/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type Rule, type Settings, type TextsSetting,
+///   Commit, OnMessages, create_rule, create_texts_setting, get_guidance,
+///   get_part_guidances, get_parts, set_guidance, set_part_guidance, set_parts,
+///   set_texts,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// A rule whose parts are the first words that a title can have, with the
+/// /// guidance of the team for the rule and for the part `Fix`.
+/// pub fn create_first_word_rule() -> Rule {
+///   create_rule(
+///     name: "Team.FirstWord",
+///     description: "A title starts with a word of the list.",
+///     check: OnMessages([Commit], find_nothing),
+///   )
+///   |> set_texts(setting: get_words_setting(), value: ["Add", "Fix", "Remove"])
+///   |> set_parts(setting: get_words_setting())
+///   |> set_guidance("Say what the commit does for the user.")
+///   |> set_part_guidance(part: "Fix", text: "Name the bug, not the code.")
+/// }
+///
+/// /// What the rule holds: its parts, its guidance, and the guidance of each
+/// /// part.
+/// pub fn get_first_word_guidance() -> #(
+///   List(String),
+///   Option(String),
+///   List(#(String, String)),
+/// ) {
+///   let rule = create_first_word_rule()
+///   #(get_parts(rule), get_guidance(rule), get_part_guidances(rule))
+/// }
+///
+/// fn get_words_setting() -> TextsSetting {
+///   create_texts_setting(
+///     name: "words",
+///     description: "The words that a title can start with.",
+///     default: ["Add", "Fix"],
+///   )
+/// }
+///
+/// fn find_nothing(
+///   _message: Message,
+///   _settings: Settings,
+/// ) -> List(MessageFinding) {
+///   []
+/// }
+/// ```
 pub fn set_part_guidance(
   rule: Rule,
   part part: String,
@@ -1535,6 +1728,58 @@ pub fn set_part_guidance(
 ///
 /// Returns the rule. A rule with no such setting has no parts, so a team
 /// can give it no guidance for a part.
+///
+/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type Rule, type Settings, type TextsSetting,
+///   Commit, OnMessages, create_rule, create_texts_setting, get_guidance,
+///   get_part_guidances, get_parts, set_guidance, set_part_guidance, set_parts,
+///   set_texts,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// A rule whose parts are the first words that a title can have, with the
+/// /// guidance of the team for the rule and for the part `Fix`.
+/// pub fn create_first_word_rule() -> Rule {
+///   create_rule(
+///     name: "Team.FirstWord",
+///     description: "A title starts with a word of the list.",
+///     check: OnMessages([Commit], find_nothing),
+///   )
+///   |> set_texts(setting: get_words_setting(), value: ["Add", "Fix", "Remove"])
+///   |> set_parts(setting: get_words_setting())
+///   |> set_guidance("Say what the commit does for the user.")
+///   |> set_part_guidance(part: "Fix", text: "Name the bug, not the code.")
+/// }
+///
+/// /// What the rule holds: its parts, its guidance, and the guidance of each
+/// /// part.
+/// pub fn get_first_word_guidance() -> #(
+///   List(String),
+///   Option(String),
+///   List(#(String, String)),
+/// ) {
+///   let rule = create_first_word_rule()
+///   #(get_parts(rule), get_guidance(rule), get_part_guidances(rule))
+/// }
+///
+/// fn get_words_setting() -> TextsSetting {
+///   create_texts_setting(
+///     name: "words",
+///     description: "The words that a title can start with.",
+///     default: ["Add", "Fix"],
+///   )
+/// }
+///
+/// fn find_nothing(
+///   _message: Message,
+///   _settings: Settings,
+/// ) -> List(MessageFinding) {
+///   []
+/// }
+/// ```
 pub fn set_parts(rule: Rule, setting setting: TextsSetting) -> Rule {
   Rule(..rule, parts: Some(setting))
 }
@@ -2040,12 +2285,116 @@ pub fn get_why(rule: Rule) -> Option(String) {
 /// Gets the guidance of a team for the rule, as `set_guidance` gave it.
 ///
 /// Returns `None` for a rule with no guidance.
+///
+/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type Rule, type Settings, type TextsSetting,
+///   Commit, OnMessages, create_rule, create_texts_setting, get_guidance,
+///   get_part_guidances, get_parts, set_guidance, set_part_guidance, set_parts,
+///   set_texts,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// A rule whose parts are the first words that a title can have, with the
+/// /// guidance of the team for the rule and for the part `Fix`.
+/// pub fn create_first_word_rule() -> Rule {
+///   create_rule(
+///     name: "Team.FirstWord",
+///     description: "A title starts with a word of the list.",
+///     check: OnMessages([Commit], find_nothing),
+///   )
+///   |> set_texts(setting: get_words_setting(), value: ["Add", "Fix", "Remove"])
+///   |> set_parts(setting: get_words_setting())
+///   |> set_guidance("Say what the commit does for the user.")
+///   |> set_part_guidance(part: "Fix", text: "Name the bug, not the code.")
+/// }
+///
+/// /// What the rule holds: its parts, its guidance, and the guidance of each
+/// /// part.
+/// pub fn get_first_word_guidance() -> #(
+///   List(String),
+///   Option(String),
+///   List(#(String, String)),
+/// ) {
+///   let rule = create_first_word_rule()
+///   #(get_parts(rule), get_guidance(rule), get_part_guidances(rule))
+/// }
+///
+/// fn get_words_setting() -> TextsSetting {
+///   create_texts_setting(
+///     name: "words",
+///     description: "The words that a title can start with.",
+///     default: ["Add", "Fix"],
+///   )
+/// }
+///
+/// fn find_nothing(
+///   _message: Message,
+///   _settings: Settings,
+/// ) -> List(MessageFinding) {
+///   []
+/// }
+/// ```
 pub fn get_guidance(rule: Rule) -> Option(String) {
   rule.guidance
 }
 
 /// Gets the guidance of a team for each part of the rule, as part and text,
 /// in the order of `set_part_guidance`.
+///
+/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type Rule, type Settings, type TextsSetting,
+///   Commit, OnMessages, create_rule, create_texts_setting, get_guidance,
+///   get_part_guidances, get_parts, set_guidance, set_part_guidance, set_parts,
+///   set_texts,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// A rule whose parts are the first words that a title can have, with the
+/// /// guidance of the team for the rule and for the part `Fix`.
+/// pub fn create_first_word_rule() -> Rule {
+///   create_rule(
+///     name: "Team.FirstWord",
+///     description: "A title starts with a word of the list.",
+///     check: OnMessages([Commit], find_nothing),
+///   )
+///   |> set_texts(setting: get_words_setting(), value: ["Add", "Fix", "Remove"])
+///   |> set_parts(setting: get_words_setting())
+///   |> set_guidance("Say what the commit does for the user.")
+///   |> set_part_guidance(part: "Fix", text: "Name the bug, not the code.")
+/// }
+///
+/// /// What the rule holds: its parts, its guidance, and the guidance of each
+/// /// part.
+/// pub fn get_first_word_guidance() -> #(
+///   List(String),
+///   Option(String),
+///   List(#(String, String)),
+/// ) {
+///   let rule = create_first_word_rule()
+///   #(get_parts(rule), get_guidance(rule), get_part_guidances(rule))
+/// }
+///
+/// fn get_words_setting() -> TextsSetting {
+///   create_texts_setting(
+///     name: "words",
+///     description: "The words that a title can start with.",
+///     default: ["Add", "Fix"],
+///   )
+/// }
+///
+/// fn find_nothing(
+///   _message: Message,
+///   _settings: Settings,
+/// ) -> List(MessageFinding) {
+///   []
+/// }
+/// ```
 pub fn get_part_guidances(rule: Rule) -> List(#(String, String)) {
   rule.part_guidances
 }
@@ -2054,6 +2403,58 @@ pub fn get_part_guidances(rule: Rule) -> List(#(String, String)) {
 /// `Git.CommitSections`, as its settings hold them now.
 ///
 /// Returns an empty list for a rule with no parts.
+///
+/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type Rule, type Settings, type TextsSetting,
+///   Commit, OnMessages, create_rule, create_texts_setting, get_guidance,
+///   get_part_guidances, get_parts, set_guidance, set_part_guidance, set_parts,
+///   set_texts,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// A rule whose parts are the first words that a title can have, with the
+/// /// guidance of the team for the rule and for the part `Fix`.
+/// pub fn create_first_word_rule() -> Rule {
+///   create_rule(
+///     name: "Team.FirstWord",
+///     description: "A title starts with a word of the list.",
+///     check: OnMessages([Commit], find_nothing),
+///   )
+///   |> set_texts(setting: get_words_setting(), value: ["Add", "Fix", "Remove"])
+///   |> set_parts(setting: get_words_setting())
+///   |> set_guidance("Say what the commit does for the user.")
+///   |> set_part_guidance(part: "Fix", text: "Name the bug, not the code.")
+/// }
+///
+/// /// What the rule holds: its parts, its guidance, and the guidance of each
+/// /// part.
+/// pub fn get_first_word_guidance() -> #(
+///   List(String),
+///   Option(String),
+///   List(#(String, String)),
+/// ) {
+///   let rule = create_first_word_rule()
+///   #(get_parts(rule), get_guidance(rule), get_part_guidances(rule))
+/// }
+///
+/// fn get_words_setting() -> TextsSetting {
+///   create_texts_setting(
+///     name: "words",
+///     description: "The words that a title can start with.",
+///     default: ["Add", "Fix"],
+///   )
+/// }
+///
+/// fn find_nothing(
+///   _message: Message,
+///   _settings: Settings,
+/// ) -> List(MessageFinding) {
+///   []
+/// }
+/// ```
 pub fn get_parts(rule: Rule) -> List(String) {
   case rule.parts {
     Some(setting) -> get_texts(rule.settings, setting)
@@ -2379,6 +2780,71 @@ pub fn create_texts_setting(
 /// braces do not nest. A run checks each pattern before it starts, and
 /// stops with exit code 2 at a pattern that does not parse, with its
 /// column.
+///
+/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type Problem, type Rule, type Settings,
+///   type TextsSetting, Commit, OnMessages, SourceMessage, create_message,
+///   create_message_finding, create_pattern_setting, create_rule, get_part,
+///   get_suggestion, get_texts, run_rules_on_messages, set_part, set_parts,
+///   set_suggestion,
+/// }
+/// import gleam/list.{filter, map}
+/// import gleam/option.{type Option}
+/// import gleam/string.{drop_end, ends_with, length}
+///
+/// /// A rule that reports a title that ends with one of its endings. Each
+/// /// problem names the ending as its part, and gives the title without it.
+/// pub fn create_ending_rule() -> Rule {
+///   create_rule(
+///     name: "Team.TitleEnding",
+///     description: "A title does not end with a full stop.",
+///     check: OnMessages([Commit], find_endings),
+///   )
+///   |> set_parts(setting: get_endings_setting())
+/// }
+///
+/// /// The part of each problem of the title.
+/// pub fn get_ending_parts(title: String) -> List(Option(String)) {
+///   check_title(title)
+///   |> map(get_part)
+/// }
+///
+/// /// The better title of each problem of the title.
+/// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
+///   check_title(title)
+///   |> map(get_suggestion)
+/// }
+///
+/// fn check_title(title: String) -> List(Problem) {
+///   let message = create_message(kind: Commit, text: title)
+///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
+///     create_ending_rule(),
+///   ])
+/// }
+///
+/// fn get_endings_setting() -> TextsSetting {
+///   create_pattern_setting(
+///     name: "endings",
+///     description: "The texts that a title does not end with.",
+///     default: ["."],
+///   )
+/// }
+///
+/// fn find_endings(message: Message, settings: Settings) -> List(MessageFinding) {
+///   get_texts(settings, get_endings_setting())
+///   |> filter(ends_with(message.title, _))
+///   |> map(create_ending_finding(_, message.title))
+/// }
+///
+/// fn create_ending_finding(ending: String, title: String) -> MessageFinding {
+///   create_message_finding(line: 1, message: "the title ends with " <> ending)
+///   |> set_part(ending)
+///   |> set_suggestion(drop_end(title, length(ending)))
+/// }
+/// ```
 pub fn create_pattern_setting(
   name name: String,
   description description: String,
@@ -3810,6 +4276,71 @@ pub fn create_message_finding(
 /// line of its own below the problem. The tool never changes the message.
 /// Give a suggestion only when it is certain: check it again with the rule
 /// before you give it.
+///
+/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type Problem, type Rule, type Settings,
+///   type TextsSetting, Commit, OnMessages, SourceMessage, create_message,
+///   create_message_finding, create_pattern_setting, create_rule, get_part,
+///   get_suggestion, get_texts, run_rules_on_messages, set_part, set_parts,
+///   set_suggestion,
+/// }
+/// import gleam/list.{filter, map}
+/// import gleam/option.{type Option}
+/// import gleam/string.{drop_end, ends_with, length}
+///
+/// /// A rule that reports a title that ends with one of its endings. Each
+/// /// problem names the ending as its part, and gives the title without it.
+/// pub fn create_ending_rule() -> Rule {
+///   create_rule(
+///     name: "Team.TitleEnding",
+///     description: "A title does not end with a full stop.",
+///     check: OnMessages([Commit], find_endings),
+///   )
+///   |> set_parts(setting: get_endings_setting())
+/// }
+///
+/// /// The part of each problem of the title.
+/// pub fn get_ending_parts(title: String) -> List(Option(String)) {
+///   check_title(title)
+///   |> map(get_part)
+/// }
+///
+/// /// The better title of each problem of the title.
+/// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
+///   check_title(title)
+///   |> map(get_suggestion)
+/// }
+///
+/// fn check_title(title: String) -> List(Problem) {
+///   let message = create_message(kind: Commit, text: title)
+///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
+///     create_ending_rule(),
+///   ])
+/// }
+///
+/// fn get_endings_setting() -> TextsSetting {
+///   create_pattern_setting(
+///     name: "endings",
+///     description: "The texts that a title does not end with.",
+///     default: ["."],
+///   )
+/// }
+///
+/// fn find_endings(message: Message, settings: Settings) -> List(MessageFinding) {
+///   get_texts(settings, get_endings_setting())
+///   |> filter(ends_with(message.title, _))
+///   |> map(create_ending_finding(_, message.title))
+/// }
+///
+/// fn create_ending_finding(ending: String, title: String) -> MessageFinding {
+///   create_message_finding(line: 1, message: "the title ends with " <> ending)
+///   |> set_part(ending)
+///   |> set_suggestion(drop_end(title, length(ending)))
+/// }
+/// ```
 pub fn set_suggestion(
   finding: MessageFinding,
   suggestion: String,
@@ -3823,6 +4354,71 @@ pub fn set_suggestion(
 /// Returns the finding with the part. A reporter prints the guidance of the
 /// team for that part below the problem. Name a part that `get_parts` of
 /// the rule gives.
+///
+/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type Problem, type Rule, type Settings,
+///   type TextsSetting, Commit, OnMessages, SourceMessage, create_message,
+///   create_message_finding, create_pattern_setting, create_rule, get_part,
+///   get_suggestion, get_texts, run_rules_on_messages, set_part, set_parts,
+///   set_suggestion,
+/// }
+/// import gleam/list.{filter, map}
+/// import gleam/option.{type Option}
+/// import gleam/string.{drop_end, ends_with, length}
+///
+/// /// A rule that reports a title that ends with one of its endings. Each
+/// /// problem names the ending as its part, and gives the title without it.
+/// pub fn create_ending_rule() -> Rule {
+///   create_rule(
+///     name: "Team.TitleEnding",
+///     description: "A title does not end with a full stop.",
+///     check: OnMessages([Commit], find_endings),
+///   )
+///   |> set_parts(setting: get_endings_setting())
+/// }
+///
+/// /// The part of each problem of the title.
+/// pub fn get_ending_parts(title: String) -> List(Option(String)) {
+///   check_title(title)
+///   |> map(get_part)
+/// }
+///
+/// /// The better title of each problem of the title.
+/// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
+///   check_title(title)
+///   |> map(get_suggestion)
+/// }
+///
+/// fn check_title(title: String) -> List(Problem) {
+///   let message = create_message(kind: Commit, text: title)
+///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
+///     create_ending_rule(),
+///   ])
+/// }
+///
+/// fn get_endings_setting() -> TextsSetting {
+///   create_pattern_setting(
+///     name: "endings",
+///     description: "The texts that a title does not end with.",
+///     default: ["."],
+///   )
+/// }
+///
+/// fn find_endings(message: Message, settings: Settings) -> List(MessageFinding) {
+///   get_texts(settings, get_endings_setting())
+///   |> filter(ends_with(message.title, _))
+///   |> map(create_ending_finding(_, message.title))
+/// }
+///
+/// fn create_ending_finding(ending: String, title: String) -> MessageFinding {
+///   create_message_finding(line: 1, message: "the title ends with " <> ending)
+///   |> set_part(ending)
+///   |> set_suggestion(drop_end(title, length(ending)))
+/// }
+/// ```
 pub fn set_part(finding: MessageFinding, part: String) -> MessageFinding {
   MessageFinding(..finding, part: Some(part))
 }
@@ -3831,6 +4427,71 @@ pub fn set_part(finding: MessageFinding, part: String) -> MessageFinding {
 /// it.
 ///
 /// Returns `None` for a problem of no part.
+///
+/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type Problem, type Rule, type Settings,
+///   type TextsSetting, Commit, OnMessages, SourceMessage, create_message,
+///   create_message_finding, create_pattern_setting, create_rule, get_part,
+///   get_suggestion, get_texts, run_rules_on_messages, set_part, set_parts,
+///   set_suggestion,
+/// }
+/// import gleam/list.{filter, map}
+/// import gleam/option.{type Option}
+/// import gleam/string.{drop_end, ends_with, length}
+///
+/// /// A rule that reports a title that ends with one of its endings. Each
+/// /// problem names the ending as its part, and gives the title without it.
+/// pub fn create_ending_rule() -> Rule {
+///   create_rule(
+///     name: "Team.TitleEnding",
+///     description: "A title does not end with a full stop.",
+///     check: OnMessages([Commit], find_endings),
+///   )
+///   |> set_parts(setting: get_endings_setting())
+/// }
+///
+/// /// The part of each problem of the title.
+/// pub fn get_ending_parts(title: String) -> List(Option(String)) {
+///   check_title(title)
+///   |> map(get_part)
+/// }
+///
+/// /// The better title of each problem of the title.
+/// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
+///   check_title(title)
+///   |> map(get_suggestion)
+/// }
+///
+/// fn check_title(title: String) -> List(Problem) {
+///   let message = create_message(kind: Commit, text: title)
+///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
+///     create_ending_rule(),
+///   ])
+/// }
+///
+/// fn get_endings_setting() -> TextsSetting {
+///   create_pattern_setting(
+///     name: "endings",
+///     description: "The texts that a title does not end with.",
+///     default: ["."],
+///   )
+/// }
+///
+/// fn find_endings(message: Message, settings: Settings) -> List(MessageFinding) {
+///   get_texts(settings, get_endings_setting())
+///   |> filter(ends_with(message.title, _))
+///   |> map(create_ending_finding(_, message.title))
+/// }
+///
+/// fn create_ending_finding(ending: String, title: String) -> MessageFinding {
+///   create_message_finding(line: 1, message: "the title ends with " <> ending)
+///   |> set_part(ending)
+///   |> set_suggestion(drop_end(title, length(ending)))
+/// }
+/// ```
 pub fn get_part(problem: Problem) -> Option(String) {
   problem.part
 }
@@ -3838,6 +4499,71 @@ pub fn get_part(problem: Problem) -> Option(String) {
 /// Gets the better text of a problem, as `set_suggestion` gave it.
 ///
 /// Returns `None` for a problem with no suggestion.
+///
+/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Message, type MessageFinding, type Problem, type Rule, type Settings,
+///   type TextsSetting, Commit, OnMessages, SourceMessage, create_message,
+///   create_message_finding, create_pattern_setting, create_rule, get_part,
+///   get_suggestion, get_texts, run_rules_on_messages, set_part, set_parts,
+///   set_suggestion,
+/// }
+/// import gleam/list.{filter, map}
+/// import gleam/option.{type Option}
+/// import gleam/string.{drop_end, ends_with, length}
+///
+/// /// A rule that reports a title that ends with one of its endings. Each
+/// /// problem names the ending as its part, and gives the title without it.
+/// pub fn create_ending_rule() -> Rule {
+///   create_rule(
+///     name: "Team.TitleEnding",
+///     description: "A title does not end with a full stop.",
+///     check: OnMessages([Commit], find_endings),
+///   )
+///   |> set_parts(setting: get_endings_setting())
+/// }
+///
+/// /// The part of each problem of the title.
+/// pub fn get_ending_parts(title: String) -> List(Option(String)) {
+///   check_title(title)
+///   |> map(get_part)
+/// }
+///
+/// /// The better title of each problem of the title.
+/// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
+///   check_title(title)
+///   |> map(get_suggestion)
+/// }
+///
+/// fn check_title(title: String) -> List(Problem) {
+///   let message = create_message(kind: Commit, text: title)
+///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
+///     create_ending_rule(),
+///   ])
+/// }
+///
+/// fn get_endings_setting() -> TextsSetting {
+///   create_pattern_setting(
+///     name: "endings",
+///     description: "The texts that a title does not end with.",
+///     default: ["."],
+///   )
+/// }
+///
+/// fn find_endings(message: Message, settings: Settings) -> List(MessageFinding) {
+///   get_texts(settings, get_endings_setting())
+///   |> filter(ends_with(message.title, _))
+///   |> map(create_ending_finding(_, message.title))
+/// }
+///
+/// fn create_ending_finding(ending: String, title: String) -> MessageFinding {
+///   create_message_finding(line: 1, message: "the title ends with " <> ending)
+///   |> set_part(ending)
+///   |> set_suggestion(drop_end(title, length(ending)))
+/// }
+/// ```
 pub fn get_suggestion(problem: Problem) -> Option(String) {
   problem.suggestion
 }
@@ -3849,12 +4575,21 @@ pub fn get_suggestion(problem: Problem) -> Option(String) {
 /// Returns the message with no author, no labels and `no_comments`. Its
 /// `below_title` says whether the line below the title is empty, holds the
 /// body, or is not there.
+///
+/// ### The body of a commit message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type BodyLine, Commit, create_message, get_body_lines}
+///
+/// /// The lines of the body of a commit message, each with its line in the
+/// /// message.
+/// pub fn get_commit_body(text: String) -> List(BodyLine) {
+///   create_message(kind: Commit, text:)
+///   |> get_body_lines
+/// }
+/// ```
 pub fn create_message(kind kind: MessageKind, text text: String) -> Message {
-  let #(title, body, below_title) = case split_once(text, "\n") {
-    Error(Nil) -> #(text, "", NothingBelowTitle)
-    Ok(#(title, "")) -> #(title, "", NothingBelowTitle)
-    Ok(#(title, rest)) -> split_body(title, rest)
-  }
+  let #(title, body, below_title) = split_message(text)
   Message(
     kind:,
     title:,
@@ -3872,16 +4607,26 @@ pub fn create_message(kind kind: MessageKind, text text: String) -> Message {
 /// Returns the lines in order. After an empty line below the title, the
 /// first line of the body is line 3; when the body starts below the title,
 /// it is line 2. A message with only a title has no lines.
+///
+/// ### The body of a commit message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type BodyLine, Commit, create_message, get_body_lines}
+///
+/// /// The lines of the body of a commit message, each with its line in the
+/// /// message.
+/// pub fn get_commit_body(text: String) -> List(BodyLine) {
+///   create_message(kind: Commit, text:)
+///   |> get_body_lines
+/// }
+/// ```
 pub fn get_body_lines(message: Message) -> List(BodyLine) {
-  let first = case message.below_title {
-    EmptyLineBelowTitle -> 3
-    TextBelowTitle | NothingBelowTitle -> 2
-  }
+  let first = get_first_body_line(message.below_title)
   case message.body, message.below_title {
     _, NothingBelowTitle | "", _ -> []
     body, _ ->
       split(body, "\n")
-      |> index_map(fn(text, index) { BodyLine(line: first + index, text:) })
+      |> index_map(fn(text, index) { create_body_line(text, index, first:) })
   }
 }
 
@@ -5412,6 +6157,28 @@ fn get_first_input(check: Check) -> Input {
   }
 }
 
+/// The line of the message that the first line of the body is on.
+fn get_first_body_line(below_title: LineBelowTitle) -> Int {
+  case below_title {
+    EmptyLineBelowTitle -> 3
+    TextBelowTitle | NothingBelowTitle -> 2
+  }
+}
+
+fn create_body_line(text: String, index: Int, first first: Int) -> BodyLine {
+  BodyLine(line: first + index, text:)
+}
+
+/// The title, the body and the line below the title of the text of a
+/// message.
+fn split_message(text: String) -> #(String, String, LineBelowTitle) {
+  case split_once(text, "\n") {
+    Error(Nil) -> #(text, "", NothingBelowTitle)
+    Ok(#(title, "")) -> #(title, "", NothingBelowTitle)
+    Ok(#(title, rest)) -> split_body(title, rest)
+  }
+}
+
 fn split_body(
   title: String,
   rest: String,
@@ -5713,10 +6480,20 @@ fn add_repeated(
   seen seen: List(String),
   repeated repeated: List(String),
 ) -> List(String) {
-  case list.contains(seen, part) && !list.contains(repeated, part) {
+  case is_new_repeat(part, seen:, repeated:) {
     True -> [part, ..repeated]
     False -> repeated
   }
+}
+
+/// Whether the part was seen before and is not in the list of repeated
+/// parts yet.
+fn is_new_repeat(
+  part: String,
+  seen seen: List(String),
+  repeated repeated: List(String),
+) -> Bool {
+  list.contains(seen, part) && !list.contains(repeated, part)
 }
 
 fn get_text_path_problems(rule: Rule) -> List(RuleProblem) {
@@ -6525,10 +7302,17 @@ fn check_span(span: Span, source: String) -> Result(Span, ReportedPlace) {
 }
 
 fn is_in_source(span: Span, bits: BitArray) -> Bool {
-  is_ordered_span(span)
-  && span.end <= byte_size(bits)
-  && is_character_start(bits, span.start)
-  && is_character_start(bits, span.end)
+  is_ordered_span(span) && is_inside_bits(span, bits)
+}
+
+/// Whether the span ends inside the bits, and starts and ends at the start
+/// of a character.
+fn is_inside_bits(span: Span, bits: BitArray) -> Bool {
+  span.end <= byte_size(bits) && is_on_characters(span, bits)
+}
+
+fn is_on_characters(span: Span, bits: BitArray) -> Bool {
+  is_character_start(bits, span.start) && is_character_start(bits, span.end)
 }
 
 /// Whether the byte `at` starts a UTF-8 character, or is the end of the
