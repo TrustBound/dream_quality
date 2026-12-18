@@ -31,7 +31,7 @@ import glance.{Span}
 import gleam/list.{length, map}
 import gleam/option.{None}
 import gleam/string.{contains, slice, split}
-import simplifile.{delete}
+import simplifile.{create_directory_all, delete}
 import snippets/doc/branch_name_rule.{check_branch, get_branch_kinds}
 
 pub fn tests() -> TestSuite {
@@ -2598,6 +2598,37 @@ pub fn tests() -> TestSuite {
         |> or_fail_with(
           "Expected: commit message:1:1: [Git.TitleForm] the title does not start",
         )
+      }),
+      it("names the cause when it cannot read the branch of a rebase", fn() {
+        // Arrange
+        let root =
+          create_package_with("mw-rebase-folder", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["checkout", "--quiet", "--detach"])
+        let assert Ok(Nil) =
+          create_directory_all(root <> "/.git/rebase-merge/head-name")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "/" <> root <> "/.git/rebase-merge/head-name: Is a directory\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause, not a branch that is not there")
       }),
       it("passes a commit message in the right form", fn() {
         // Arrange
