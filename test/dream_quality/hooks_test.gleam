@@ -639,7 +639,8 @@ git add -A",
           let _arranged =
             run_steps(
               root,
-              "mkdir -p ../test-hook-s30-tiny/src
+              "local_dependencies || exit 1
+mkdir -p ../test-hook-s30-tiny/src
 printf 'name = \"tiny\"\\nversion = \"1.0.0\"\\n\\n[dependencies]\\ngleam_stdlib = \">= 1.0.0 and < 2.0.0\"\\n' > ../test-hook-s30-tiny/gleam.toml
 printf 'pub fn one() {\\n  1\\n}\\n' > ../test-hook-s30-tiny/src/tiny.gleam
 printf 'tiny = { path = \"%s\" }\\n' \"$(cd ../test-hook-s30-tiny && pwd)\" >> gleam.toml
@@ -672,7 +673,8 @@ git commit -qm 'fix: the page' > /dev/null 2>&1",
         let _arranged =
           run_steps(
             root,
-            "mkdir -p ../test-hook-s31-tiny/src
+            "local_dependencies || exit 1
+mkdir -p ../test-hook-s31-tiny/src
 printf 'name = \"tiny\"\\nversion = \"1.0.0\"\\n\\n[dependencies]\\ngleam_stdlib = \">= 1.0.0 and < 2.0.0\"\\n' > ../test-hook-s31-tiny/gleam.toml
 printf 'pub fn one() {\\n  1\\n}\\n' > ../test-hook-s31-tiny/src/tiny.gleam
 printf 'tiny = { path = \"../test-hook-s31-tiny\" }\\n' >> gleam.toml
@@ -702,7 +704,8 @@ git add -A",
           let _arranged =
             run_steps(
               root,
-              "mkdir -p ../test-hook-s32-tiny/src
+              "local_dependencies || exit 1
+mkdir -p ../test-hook-s32-tiny/src
 printf 'name = \"tiny\"\\nversion = \"1.0.0\"\\n\\n[dependencies]\\ngleam_stdlib = \">= 1.0.0 and < 2.0.0\"\\n' > ../test-hook-s32-tiny/gleam.toml
 printf 'pub fn one() {\\n  1\\n}\\n' > ../test-hook-s32-tiny/src/tiny.gleam
 printf \"\\n[dev-dependencies.tiny]\\npath='../test-hook-s32-tiny'\\n\" >> gleam.toml
@@ -737,6 +740,7 @@ git add -A",
 printf 'name = \"tiny\"\\nversion = \"1.0.0\"\\n\\n[dependencies]\\ngleam_stdlib = \">= 1.0.0 and < 2.0.0\"\\n' > ../test-hook-s33-tiny/gleam.toml
 printf 'pub fn one() {\\n  1\\n}\\n' > ../test-hook-s33-tiny/src/tiny.gleam
 add_package two
+(cd two && local_dependencies) || exit 1
 printf 'tiny = { path = \"../../test-hook-s33-tiny\" }\\n' >> two/gleam.toml
 (cd two && gleam run --no-print-progress -m our_standards > /dev/null 2>&1)
 gleam run --no-print-progress -m our_standards > /dev/null 2>&1

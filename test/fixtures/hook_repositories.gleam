@@ -16,10 +16,23 @@
 //// dependency: the hooks build a copy of the staged files in the Git
 //// folder, and with a path dependency Gleam resolves the versions again
 //// with Hex for each new copy.
+////
+//// No test fetches anything. The template depends only on the packages
+//// from Hex that the tool needs, at the exact versions of the manifest of
+//// the root package, so Gleam takes them from its own cache, which the
+//// download of the root package filled. A dependency of the root from Git
+//// or a path is not a dependency of the template: its source goes into
+//// `dev/`, next to the source of the tool. So a new version of a
+//// dependency changes only `gleam.toml` and `manifest.toml` of the root.
 
 import fixtures/packages.{get_current_directory, save_file}
-import gleam/string.{join}
-import simplifile.{copy_directory, create_directory_all, delete}
+import gleam/dict.{type Dict}
+import gleam/list.{append, each, filter, filter_map, map}
+import gleam/result
+import gleam/set.{type Set}
+import gleam/string.{join, split, starts_with, trim}
+import simplifile.{copy_directory, create_directory_all, delete, read}
+import tom.{type Toml}
 
 /// The folder of all repositories of the hook tests. Spotlight on macOS
 /// does not index a folder whose name ends in `.noindex`, so it does not
@@ -34,7 +47,10 @@ pub fn create_hook_template() -> Result(Nil, String) {
   let _ = delete(template)
   let assert Ok(Nil) = copy_directory("src", template <> "/dev")
   let assert Ok(Nil) = create_directory_all(template <> "/src/shop")
-  save_file(template <> "/gleam.toml", shop_toml)
+  let dependencies = create_template_dependencies()
+  each(dependencies.copied, copy_dependency_source)
+  save_file(template <> "/gleam.toml", dependencies.gleam_toml)
+  save_file(template <> "/manifest.toml", dependencies.manifest)
   save_file(template <> "/dev/our_standards.gleam", shop_standards)
   save_file(template <> "/STANDARDS.md", shop_document)
   save_file(template <> "/.gitignore", "build\n")
@@ -83,7 +99,18 @@ const place_steps =
 pub fn run_steps(root: String, steps: String) -> #(Int, String) {
   run_program(
     "sh",
-    arguments: ["-c", join([prelude, copy_function, steps], "\n")],
+    arguments: [
+      "-c",
+      join(
+        [
+          prelude,
+          "tool_root='" <> get_current_directory() <> "'",
+          copy_function,
+          steps,
+        ],
+        "\n",
+      ),
+    ],
     folder: root,
   )
 }
@@ -150,6 +177,20 @@ seed_seat() {
   seat=\"$1/dream_quality/$2\"
   mkdir -p \"$seat/tree/$3\" && copy \"${4:-$room/tree/build}\" \"$seat/tree/$3build\" && printf '%s\\n' \"$seat\" > \"$seat/place\"
 }
+# Makes each package from Hex in manifest.toml a path dependency to the
+# download of this tool in $tool_root/build/packages, at the same version,
+# and writes manifest.toml again. Gleam asks Hex for the versions of each
+# package that has a path dependency, also with a manifest, unless every
+# dependency is a path. A test that adds a path dependency runs this
+# first, so that it needs no network.
+local_dependencies() {
+  names=$(sed -n 's/^  { name = \"\\([^\"]*\\)\".*source = \"hex\".*/\\1/p' manifest.toml)
+  [ -n \"$names\" ] || return 1
+  { sed '/^\\[dependencies\\]/,$d' gleam.toml; echo '[dependencies]'
+    for name in $names; do printf '%s = { path = \"%s/build/packages/%s\" }\\n' \"$name\" \"$tool_root\" \"$name\"; done
+  } > gleam.tmp && mv gleam.tmp gleam.toml || return 1
+  gleam deps download > /dev/null 2>&1
+}
 # Adds the rule Git.BranchWip, which reports a branch whose name starts with WIP, and commits it.
 ask_branch_rule() {
   sed -e 's/  type Message, type MessageFinding, type Settings, Commit, OnMessages,/  type Message, type MessageFinding, type Settings, BranchName, Commit, OnMessages,/' \\
@@ -191,19 +232,195 @@ gleam run --no-print-progress -m our_standards -- hook install > /dev/null || ex
 .git/hooks/pre-commit > /dev/null 2>&1 || exit 1
 [ -f .git/dream_quality/%2F/tree/build/dev/erlang/shop/ebin/shop.app ] && [ -z \"$(git status --porcelain)\" ]"
 
-const shop_toml =
-  "name = \"shop\"
-version = \"1.0.0\"
+/// The `gleam.toml` and `manifest.toml` of the template, and the
+/// dependencies of the root whose source goes into `dev/`.
+type TemplateDependencies {
+  TemplateDependencies(
+    /// The text of `gleam.toml`.
+    gleam_toml: String,
+    /// The text of `manifest.toml`.
+    manifest: String,
+    /// The dependencies of the root from Git or a path.
+    copied: List(String),
+  )
+}
 
-[dependencies]
-gleam_stdlib = \">= 1.0.0 and < 2.0.0\"
-gleam_json = \">= 3.0.0 and < 4.0.0\"
-glance = \">= 7.0.1 and < 8.0.0\"
-glexer = \">= 2.0.0 and < 3.0.0\"
-dream_errors = { git = \"https://github.com/TrustBound/dream_errors.git\", ref = \"266ccad6bd91d1bf12e14d8d2bf86d569c70db75\" }
-simplifile = \">= 2.7.0 and < 3.0.0\"
-tom = \">= 2.1.0 and < 3.0.0\"
-"
+/// Reads the dependencies of the root package and its manifest, and makes
+/// the files of the template from them.
+fn create_template_dependencies() -> TemplateDependencies {
+  let assert Ok(root_text) = read("gleam.toml")
+  let assert Ok(root) = tom.parse(root_text)
+  let assert Ok(dependencies) = tom.get_table(root, ["dependencies"])
+  let from_hex = filter_map(dict.to_list(dependencies), get_hex_range)
+  let copied_names = filter_map(dict.to_list(dependencies), get_other_name)
+  let assert Ok(manifest_text) = read("manifest.toml")
+  let assert Ok(manifest) = tom.parse(manifest_text)
+  let assert Ok(packages) = tom.get_array(manifest, ["packages"])
+  let requirements = dict.from_list(filter_map(packages, get_requirements))
+  let names = map(from_hex, get_first)
+  let needed = add_needed(names, requirements:, needed: set.new())
+  // The source of a copied dependency builds only with its own
+  // dependencies, so each one must be in the template already.
+  let assert [] =
+    copied_names
+    |> list.flat_map(get_package_requirements(_, requirements))
+    |> filter(is_missing(_, needed))
+  TemplateDependencies(
+    gleam_toml: "name = \"shop\"\nversion = \"1.0.0\"\n\n[dependencies]\n"
+      <> join(map(from_hex, create_dependency_line), "\n")
+      <> "\n",
+    manifest: create_manifest(manifest_text, needed:, names:),
+    copied: copied_names,
+  )
+}
+
+/// The name and the range of versions of a dependency from Hex, whose
+/// value is a range, and not a table with `git` or `path`.
+fn get_hex_range(
+  dependency: #(String, Toml),
+) -> Result(#(String, String), Nil) {
+  case dependency.1 {
+    tom.String(range) -> Ok(#(dependency.0, range))
+    _ -> Error(Nil)
+  }
+}
+
+/// The name of a dependency from Git or a path.
+fn get_other_name(dependency: #(String, Toml)) -> Result(String, Nil) {
+  case dependency.1 {
+    tom.String(_) -> Error(Nil)
+    _ -> Ok(dependency.0)
+  }
+}
+
+/// The first part of a pair.
+fn get_first(pair: #(String, String)) -> String {
+  pair.0
+}
+
+/// The line of `gleam.toml` for a dependency from Hex.
+fn create_dependency_line(dependency: #(String, String)) -> String {
+  dependency.0 <> " = \"" <> dependency.1 <> "\""
+}
+
+/// The name of a package of the manifest, with the names of the packages
+/// that it needs.
+fn get_requirements(package: Toml) -> Result(#(String, List(String)), Nil) {
+  case package {
+    tom.InlineTable(fields) -> get_table_requirements(fields)
+    _ -> Error(Nil)
+  }
+}
+
+/// The name and the requirements of one table of the manifest.
+fn get_table_requirements(
+  fields: Dict(String, Toml),
+) -> Result(#(String, List(String)), Nil) {
+  use name <- result.try(result.replace_error(
+    tom.get_string(fields, ["name"]),
+    Nil,
+  ))
+  use needs <- result.map(result.replace_error(
+    tom.get_array(fields, ["requirements"]),
+    Nil,
+  ))
+  #(name, filter_map(needs, get_text))
+}
+
+/// The text of a TOML string.
+fn get_text(value: Toml) -> Result(String, Nil) {
+  case value {
+    tom.String(text) -> Ok(text)
+    _ -> Error(Nil)
+  }
+}
+
+/// Adds each package in `names`, and each package that it needs, to
+/// `needed`.
+fn add_needed(
+  names: List(String),
+  requirements requirements: Dict(String, List(String)),
+  needed needed: Set(String),
+) -> Set(String) {
+  case names {
+    [] -> needed
+    [name, ..rest] -> add_needed_name(name, rest:, requirements:, needed:)
+  }
+}
+
+/// Adds one package and the packages that it needs, then the rest.
+fn add_needed_name(
+  name: String,
+  rest rest: List(String),
+  requirements requirements: Dict(String, List(String)),
+  needed needed: Set(String),
+) -> Set(String) {
+  case set.contains(needed, name) {
+    True -> add_needed(rest, requirements:, needed:)
+    False ->
+      add_needed(
+        append(get_package_requirements(name, requirements), rest),
+        requirements:,
+        needed: set.insert(needed, name),
+      )
+  }
+}
+
+/// The packages that one package of the manifest needs.
+fn get_package_requirements(
+  name: String,
+  requirements: Dict(String, List(String)),
+) -> List(String) {
+  result.unwrap(dict.get(requirements, name), [])
+}
+
+/// Whether a package is not in `needed`.
+fn is_missing(name: String, needed: Set(String)) -> Bool {
+  !set.contains(needed, name)
+}
+
+/// The manifest of the template: the lines of the root manifest for each
+/// needed package, and the requirements of the dependencies from Hex.
+fn create_manifest(
+  manifest: String,
+  needed needed: Set(String),
+  names names: List(String),
+) -> String {
+  let lines = split(manifest, "\n")
+  "packages = [\n"
+  <> join(filter(lines, is_needed_package(_, set.to_list(needed))), "\n")
+  <> "\n]\n\n[requirements]\n"
+  <> join(filter(lines, is_requirement_of(_, names)), "\n")
+  <> "\n"
+}
+
+/// Whether a line of the manifest is the table of a needed package.
+fn is_needed_package(line: String, needed: List(String)) -> Bool {
+  list.any(needed, is_package_line(line, _))
+}
+
+/// Whether a line of the manifest is the table of the package `name`.
+fn is_package_line(line: String, name: String) -> Bool {
+  starts_with(trim(line), "{ name = \"" <> name <> "\",")
+}
+
+/// Whether a line of the manifest is the requirement of one of `names`.
+fn is_requirement_of(line: String, names: List(String)) -> Bool {
+  list.any(names, is_requirement_line(line, _))
+}
+
+/// Whether a line of the manifest is the requirement of `name`.
+fn is_requirement_line(line: String, name: String) -> Bool {
+  starts_with(line, name <> " = {")
+}
+
+/// Copies the source of a dependency of the root, from the download of the
+/// root package, into `dev/` of the template.
+fn copy_dependency_source(name: String) -> Nil {
+  let assert Ok(Nil) =
+    copy_directory("build/packages/" <> name <> "/src", template <> "/dev")
+  Nil
+}
 
 const shop_standards =
   "import dream_quality.{
