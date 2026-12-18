@@ -6,40 +6,41 @@
 //// reader does not guess the meaning of another shape.
 
 import dream_quality.{
-  type Check, type Exception, type MessageKind, type Problem, type Rule,
-  AllFiles, BranchName, ByReader, Commit, Exception, FixupCommit, MergeCommit,
-  OnMessages, OnModules, OnTexts, OtherChange, Problem, PullRequest, ValueChange,
-  create_int_setting, create_rule, create_texts_setting, set_exclude,
-  set_include, set_input, set_int, set_link, set_severity, set_texts, set_why,
+  type Exception, type MessageKind, type Problem, type SettingValue, BranchName,
+  Commit, Exception, FixupCommit, IntValue, MergeCommit, OtherChange, Problem,
+  PullRequest, TextsValue, ValueChange, create_int_setting, create_texts_setting,
 }
+
 import dream_quality/internal/report/sarif.{properties_version}
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type FileCount, type GonePlace,
-  type Place, type RuleChange, type RuleNumbers, type RuleResult, type RunResult,
-  type StaleLines, type StartNumbers, Diagnostic, DocumentConflicted,
-  DocumentCreated, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
-  DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate, DocumentWritten,
-  FileCount, GoneFile, GoneItem, NoStartNumbers, NumbersAtStart, Place,
-  RuleChange, RuleNumbers, RuleResult, StaleLines, UnknownFiles,
-  create_run_result, set_document_states, set_exceptions, set_exceptions_listed,
-  set_gone_places, set_notes, set_numbered, set_off_rules, set_old_problems,
-  set_package_folder, set_quiet, set_recorded_problems, set_rule_changes,
-  set_rules_not_run, set_stale_lines, set_start_numbers, set_strict, set_timed,
-  set_warn_fails,
+  type Place, type RuleChange, type RuleFacts, type RuleInput, type RuleNumbers,
+  type RuleResult, type RunResult, type StaleLines, type StartNumbers,
+  AllModules, Diagnostic, DocumentConflicted, DocumentCreated, DocumentKept,
+  DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
+  DocumentUnread, DocumentUpToDate, DocumentWritten, EachModule, FileCount,
+  GoneFile, GoneItem, Messages, NoStartNumbers, NumbersAtStart, Place, Reader,
+  RuleChange, RuleNumbers, RuleResult, StaleLines, TextFiles, UnknownFiles,
+  create_rule_facts, create_run_result, set_document_states, set_exceptions,
+  set_exceptions_listed, set_fact_exclude, set_fact_include, set_fact_link,
+  set_fact_settings, set_fact_severity, set_fact_why, set_gone_places, set_notes,
+  set_numbered, set_off_rules, set_old_problems, set_package_folder, set_quiet,
+  set_recorded_problems, set_rule_changes, set_rules_not_run, set_stale_lines,
+  set_start_numbers, set_strict, set_timed, set_warn_fails,
 }
-import dream_quality/severity.{type Severity, Off, Warn}
+import dream_quality/severity.{type Severity, Warn}
 import glance.{Span}
-import gleam/bit_array.{from_string, to_string as bits_to_string}
 import gleam/dynamic/decode.{
   type Decoder, at, bool, field, int, list, optional_field, string, subfield,
   success,
 }
-import gleam/int.{base_parse}
+import gleam/int
 import gleam/json.{type DecodeError, parse}
-import gleam/list.{contains, filter_map, fold}
+import gleam/list.{contains, filter_map}
 import gleam/option.{type Option, None, Some, to_result}
-import gleam/result.{map as map_ok, map_error, try} as _
+import gleam/result.{map_error, try} as _
 import gleam/string.{drop_start, length, replace, split, starts_with}
+import gleam/uri.{percent_decode}
 
 /// The parts of the log that are not in the result of the run: the name
 /// of the tool and the version of its bags, checked before the rest.
@@ -231,25 +232,21 @@ fn ran_decoder(input: String) -> Decoder(RuleResult) {
   use why <- optional_field("fullDescription", None, text_decoder())
   use link <- optional_field("helpUri", None, decode.map(string, Some))
   use level <- subfield(["defaultConfiguration", "level"], string)
-  use check <- field("properties", check_decoder(input))
+  use read <- field("properties", input_decoder(input))
   use include <- subfield(["properties", "include"], list(string))
   use exclude <- subfield(["properties", "exclude"], list(string))
   use settings <- subfield(["properties", "settings"], list(setting_decoder()))
   use files <- subfield(["properties", "files"], int)
   use microseconds <- subfield(["properties", "microseconds"], int)
-  let rule =
-    create_rule(name:, description:, check:)
-    |> set_severity(get_level_severity(level))
-    |> set_input(get_input(input))
-    |> set_include(include)
-    |> set_exclude(exclude)
-    |> set_optional(value: why, set: set_why)
-    |> set_optional(value: link, set: set_link)
-  success(RuleResult(
-    rule: fold(settings, rule, set_setting),
-    files:,
-    microseconds:,
-  ))
+  let facts =
+    create_rule_facts(name:, description:, input: read)
+    |> set_fact_severity(get_level_severity(level))
+    |> set_fact_include(include)
+    |> set_fact_exclude(exclude)
+    |> set_fact_settings(settings)
+    |> set_optional(value: why, set: set_fact_why)
+    |> set_optional(value: link, set: set_fact_link)
+  success(RuleResult(facts:, files:, microseconds:))
 }
 
 fn text_decoder() -> Decoder(Option(String)) {
@@ -257,13 +254,13 @@ fn text_decoder() -> Decoder(Option(String)) {
 }
 
 fn set_optional(
-  rule: Rule,
+  facts: RuleFacts,
   value value: Option(String),
-  set set: fn(Rule, String) -> Rule,
-) -> Rule {
+  set set: fn(RuleFacts, String) -> RuleFacts,
+) -> RuleFacts {
   case value {
-    Some(text) -> set(rule, text)
-    None -> rule
+    Some(text) -> set(facts, text)
+    None -> facts
   }
 }
 
@@ -274,63 +271,35 @@ fn get_level_severity(level: String) -> Severity {
   }
 }
 
-fn get_input(input: String) -> dream_quality.Input {
+/// What the check of a rule read, by the input name of its descriptor.
+fn input_decoder(input: String) -> Decoder(RuleInput) {
   case input {
-    "all_files" -> AllFiles
-    _ -> dream_quality.EachFile
-  }
-}
-
-/// The check of a rule that `report` shows. It finds nothing: `report`
-/// runs no rule.
-fn check_decoder(input: String) -> Decoder(Check) {
-  case input {
-    "text_files" ->
-      decode.map(at(["textPaths"], list(string)), create_text_check)
+    "each_file" -> success(EachModule)
+    "all_files" -> success(AllModules)
+    "text_files" -> text_input_decoder()
     "messages" ->
-      decode.map(
-        at(["messageKinds"], list(kind_decoder())),
-        create_message_check,
-      )
+      decode.map(at(["messageKinds"], list(kind_decoder())), create_messages)
     "reader" -> reader_decoder()
-    _ -> success(OnModules(find: find_no_modules))
+    _ -> decode.failure(EachModule, "an input")
   }
 }
 
-fn create_text_check(paths: List(String)) -> Check {
-  OnTexts(paths:, find: find_no_texts)
+/// The writer leaves out `textPaths` when the rule reads every text file,
+/// so a missing list is the empty list.
+fn text_input_decoder() -> Decoder(RuleInput) {
+  use paths <- optional_field("textPaths", [], list(string))
+  success(TextFiles(paths:))
 }
 
-fn create_message_check(kinds: List(MessageKind)) -> Check {
-  OnMessages(kinds:, find: find_no_messages)
+fn create_messages(kinds: List(MessageKind)) -> RuleInput {
+  Messages(kinds:)
 }
 
-fn find_no_modules(
-  _files: dream_quality.Files,
-  _settings: dream_quality.Settings,
-) -> List(dream_quality.Finding) {
-  []
-}
-
-fn find_no_texts(
-  _texts: dream_quality.Texts,
-  _settings: dream_quality.Settings,
-) -> List(dream_quality.Finding) {
-  []
-}
-
-fn find_no_messages(
-  _message: dream_quality.Message,
-  _settings: dream_quality.Settings,
-) -> List(dream_quality.MessageFinding) {
-  []
-}
-
-fn reader_decoder() -> Decoder(Check) {
+fn reader_decoder() -> Decoder(RuleInput) {
   use steps <- subfield(["reader", "steps"], list(string))
   use good <- subfield(["reader", "good"], string)
   use fix <- subfield(["reader", "fix"], string)
-  success(ByReader(steps:, good:, fix:))
+  success(Reader(steps:, good:, fix:))
 }
 
 fn kind_decoder() -> Decoder(MessageKind) {
@@ -346,48 +315,52 @@ fn kind_decoder() -> Decoder(MessageKind) {
 }
 
 /// One setting of a rule, as a function that sets it.
-type SavedSetting {
-  IntSaved(name: String, description: String, value: Int)
-  TextsSaved(name: String, description: String, value: List(String))
-}
-
-fn setting_decoder() -> Decoder(SavedSetting) {
+/// A saved setting. The minimum of a saved number is the number itself:
+/// `report` checks no setting.
+fn setting_decoder() -> Decoder(SettingValue) {
   use name <- field("name", string)
   use description <- field("description", string)
   decode.one_of(
-    decode.map(field("int", int, success), IntSaved(name, description, _)),
+    decode.map(field("int", int, success), create_int_value(
+      _,
+      name:,
+      description:,
+    )),
     [
-      decode.map(field("texts", list(string), success), TextsSaved(
-        name,
-        description,
+      decode.map(field("texts", list(string), success), create_texts_value(
         _,
+        name:,
+        description:,
       )),
     ],
   )
 }
 
-/// The minimum of a saved number is the number itself: `report` checks
-/// no setting.
-fn set_setting(rule: Rule, saved: SavedSetting) -> Rule {
-  case saved {
-    IntSaved(name:, description:, value:) ->
-      set_int(
-        rule:,
-        setting: create_int_setting(
-          name:,
-          description:,
-          default: value,
-          minimum: value,
-        ),
-        value:,
-      )
-    TextsSaved(name:, description:, value:) ->
-      set_texts(
-        rule:,
-        setting: create_texts_setting(name:, description:, default: value),
-        value:,
-      )
-  }
+fn create_int_value(
+  value: Int,
+  name name: String,
+  description description: String,
+) -> SettingValue {
+  IntValue(
+    setting: create_int_setting(
+      name:,
+      description:,
+      default: value,
+      minimum: value,
+    ),
+    value:,
+  )
+}
+
+fn create_texts_value(
+  value: List(String),
+  name name: String,
+  description description: String,
+) -> SettingValue {
+  TextsValue(
+    setting: create_texts_setting(name:, description:, default: value),
+    value:,
+  )
 }
 
 fn result_decoder(folder: String) -> Decoder(Problem) {
@@ -547,7 +520,6 @@ fn severity_decoder() -> Decoder(Severity) {
   case name {
     "error" -> success(severity.Error)
     "warn" -> success(Warn)
-    "off" -> success(Off)
     _ -> decode.failure(severity.Error, "a severity")
   }
 }
@@ -636,9 +608,9 @@ fn uri_to_path(uri: String, folder folder: String) -> Result(String, Nil) {
   case uri {
     "file:" <> _ -> Error(Nil)
     _ ->
-      decode_percent(from_string(uri), <<>>)
+      percent_decode(uri)
       |> try(keep_inside)
-      |> map_ok(remove_prefix(_, folder))
+      |> try(remove_prefix(_, folder))
   }
 }
 
@@ -656,35 +628,13 @@ fn is_inside(path: String) -> Bool {
   !starts_with(path, "/") && !starts_with(path, "\\") && !contains(parts, "..")
 }
 
-fn remove_prefix(path: String, folder: String) -> String {
+/// The writer puts the package folder before each relative path, so a
+/// path outside it is not a path that dream_quality wrote.
+fn remove_prefix(path: String, folder: String) -> Result(String, Nil) {
   case starts_with(path, folder) {
-    True -> drop_start(path, length(folder))
-    False -> path
+    True -> Ok(drop_start(path, length(folder)))
+    False -> Error(Nil)
   }
-}
-
-fn decode_percent(bytes: BitArray, decoded: BitArray) -> Result(String, Nil) {
-  case bytes {
-    <<>> -> bits_to_string(decoded)
-    <<"%":utf8, high, low, rest:bytes>> ->
-      decode_escaped(<<high, low>>, rest:, decoded:)
-    <<byte, rest:bytes>> -> decode_percent(rest, <<decoded:bits, byte>>)
-    _ -> Error(Nil)
-  }
-}
-
-fn decode_escaped(
-  digits: BitArray,
-  rest rest: BitArray,
-  decoded decoded: BitArray,
-) -> Result(String, Nil) {
-  use byte <- try(parse_hex(digits))
-  decode_percent(rest, <<decoded:bits, byte>>)
-}
-
-fn parse_hex(digits: BitArray) -> Result(Int, Nil) {
-  use text <- try(bits_to_string(digits))
-  base_parse(text, 16)
 }
 
 fn start_decoder() -> Decoder(StartNumbers) {

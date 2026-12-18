@@ -20,6 +20,7 @@ import dream_quality/doc_examples_test
 import dream_quality/doc_output_test
 import dream_quality/echo_fix_test
 import dream_quality/engine_test
+import dream_quality/example_fixes_test
 import dream_quality/exclude_pattern_test
 import dream_quality/explain_test
 import dream_quality/failure_message_test
@@ -45,6 +46,7 @@ import dream_quality/reporter_test
 import dream_quality/reporters_test
 import dream_quality/result_test
 import dream_quality/root_test
+import dream_quality/round_trip_test
 import dream_quality/rule_api_test
 import dream_quality/rule_examples_test
 import dream_quality/rule_fixes_test
@@ -104,6 +106,7 @@ pub fn main() {
     check_test.tests(),
     hook_command_test.tests(),
     report_test.tests(),
+    round_trip_test.tests(),
     github_test.tests(),
     numbers_test.tests(),
     hooks_test.tests(),
@@ -129,6 +132,7 @@ pub fn main() {
     fix_texts_test.tests(),
     guide_contents_fix_test.tests(),
     echo_fix_test.tests(),
+    example_fixes_test.tests(),
     section_order_fix_test.tests(),
     fix_command_test.tests(),
     fix_halves_test.tests(),

@@ -6,17 +6,19 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
-  EveryLineRule, MessageRule, NoNestedCase, RootedStandards, WarnLineRule,
-  run_in_vm, run_in_vm_at,
+  BaselineStandards, EveryLineRule, MessageRule, MissingFilesRule, NoNestedCase,
+  RootedStandards, WarnLineRule, run_in_vm, run_in_vm_at,
 }
-import fixtures/git_branches.{start_repository}
-import fixtures/packages.{create_package_with}
+import fixtures/git_branches.{start_branch, start_repository}
+import fixtures/init_folders.{save_nested}
+import fixtures/packages.{create_package_with, get_current_directory}
 import gleam/bit_array.{byte_size, from_string}
 import gleam/dynamic/decode.{at, list, string}
 import gleam/json.{parse}
 import gleam/list.{all, length, map}
 import gleam/result
 import gleam/string.{contains, repeat}
+import simplifile.{set_permissions_octal}
 
 pub fn tests() -> TestSuite {
   describe("the github reporter", [
@@ -289,6 +291,217 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected no HTML element of the message")
         },
       ),
+      it("tells the problems that the base branch had with no line", fn() {
+        // Arrange
+        let root =
+          create_package_with("gh-ck-old-problem", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(root <> "/README.md", "# Shop\n\nThe prices.\n")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "--reporter=github"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        parse(outcome.output, list(at(["output", "summary"], string)))
+        |> result.map(
+          list.any(_, contains(
+            _,
+            "Before this branch: 1 problem with no line in the baseline",
+          )),
+        )
+        |> should
+        |> be_equal(Ok(True))
+        |> or_fail_with("Expected the old problem in the summary")
+      }),
+      it("tells a stop that names no file in the summary", fn() {
+        // Arrange
+        let root =
+          create_package_with("gh-no-rule", [
+            #("src/a.gleam", "pub const a = 1\n"),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["--reporter=github"],
+            standards: RootedStandards(rules: [], root:),
+          )
+
+        // Assert
+        parse(outcome.output, list(at(["output", "summary"], string)))
+        |> result.map(
+          list.any(_, contains(
+            _,
+            "- The run stopped: <code>No rule that checks the code",
+          )),
+        )
+        |> should
+        |> be_equal(Ok(True))
+        |> or_fail_with("Expected the stop in the summary")
+      }),
+      it("escapes an ampersand in the summary", fn() {
+        // Arrange
+        let root =
+          create_package_with("gh-ampersand", [
+            #("src/a.gleam", "pub const a = 1\n"),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["--reporter=github"],
+            standards: RootedStandards(
+              rules: [MessageRule(message: "salt & pepper", why: "it matters")],
+              root:,
+            ),
+          )
+
+        // Assert
+        parse(outcome.output, list(at(["output", "summary"], string)))
+        |> result.map(list.any(_, contains(_, "salt &amp; pepper")))
+        |> should
+        |> be_equal(Ok(True))
+        |> or_fail_with("Expected the ampersand escaped")
+      }),
+      it("points a problem about a whole file at line 1", fn() {
+        // Arrange
+        let root =
+          create_package_with("gh-whole-file-line", [
+            #("src/a.gleam", "pub const a = 1\n"),
+          ])
+        let standards =
+          RootedStandards(
+            rules: [MissingFilesRule(wanted: ["NOTES.md"])],
+            root:,
+          )
+
+        // Act
+        let outcome = run_in_vm(arguments: ["--reporter=github"], standards:)
+
+        // Assert
+        parse(
+          outcome.output,
+          list(at(
+            ["output", "annotations"],
+            list(at(["start_line"], decode.int)),
+          )),
+        )
+        |> should
+        |> be_equal(Ok([[1]]))
+        |> or_fail_with("Expected line 1 for a whole file")
+      }),
+      it("gives no column for a problem about a whole file", fn() {
+        // Arrange
+        let root =
+          create_package_with("gh-whole-file", [
+            #("src/a.gleam", "pub const a = 1\n"),
+          ])
+        let standards =
+          RootedStandards(
+            rules: [MissingFilesRule(wanted: ["NOTES.md"])],
+            root:,
+          )
+
+        // Act
+        let outcome = run_in_vm(arguments: ["--reporter=github"], standards:)
+
+        // Assert
+        contains(outcome.output, "start_column")
+        |> should
+        |> be_equal(False)
+        |> or_fail_with("Expected no column for a whole file")
+      }),
+      it("gives the line and the column of a file that does not parse", fn() {
+        // Arrange
+        let root =
+          create_package_with("gh-broken-place", [
+            #("src/a.gleam", "pub fn get() -> Int {\n  1 +\n}\n"),
+          ])
+        let standards =
+          RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:)
+
+        // Act
+        let outcome = run_in_vm(arguments: ["--reporter=github"], standards:)
+
+        // Assert
+        contains(outcome.output, "\"start_column\"")
+        |> should
+        |> be_equal(True)
+        |> or_fail_with("Expected the column of the parse error")
+      }),
+      it("keeps an absolute path as it is", fn() {
+        // Arrange
+        let folder =
+          create_package_with("gh-absolute", [
+            #("src/a.gleam", "pub const a = 1\n"),
+          ])
+        let root = get_current_directory() <> "/" <> folder
+        let standards =
+          RootedStandards(
+            rules: [MissingFilesRule(wanted: ["NOTES.md"])],
+            root:,
+          )
+
+        // Act
+        let outcome = run_in_vm(arguments: ["--reporter=github"], standards:)
+
+        // Assert
+        parse(
+          outcome.output,
+          list(at(["output", "annotations"], list(at(["path"], string)))),
+        )
+        |> should
+        |> be_equal(Ok([[root <> "/NOTES.md"]]))
+        |> or_fail_with("Expected the absolute path")
+      }),
+      it("points a file that cannot be read at line 1", fn() {
+        // Arrange
+        let root =
+          create_package_with("gh-unreadable", [
+            #("src/a.gleam", "pub const a = 1\n"),
+          ])
+        let assert Ok(Nil) =
+          set_permissions_octal(root <> "/src/a.gleam", 0o000)
+        let standards =
+          RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:)
+
+        // Act
+        let outcome = run_in_vm(arguments: ["--reporter=github"], standards:)
+
+        // Assert
+        let _restored = set_permissions_octal(root <> "/src/a.gleam", 0o644)
+        parse(
+          outcome.output,
+          list(at(
+            ["output", "annotations"],
+            list(at(["start_line"], decode.int)),
+          )),
+        )
+        |> should
+        |> be_equal(Ok([[1]]))
+        |> or_fail_with("Expected line 1 for a file that cannot be read")
+      }),
       it("escapes the mention of a person in the summary", fn() {
         // Arrange
         let root =

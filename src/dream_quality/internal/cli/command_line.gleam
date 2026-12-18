@@ -83,13 +83,15 @@ import dream_quality/reporter.{
 }
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type RuleNumbers, type RuleResult,
-  type RunResult, type StartNumbers, Diagnostic, DocumentTypesNotCompared,
-  NoStartNumbers, NumbersAtStart, RuleResult, create_run_result, get_exit_code,
-  get_rule_numbers, set_document_states, set_exceptions, set_exceptions_listed,
-  set_fixes, set_gone_places, set_notes, set_numbered, set_off_rules,
-  set_old_problems, set_package_folder, set_quiet, set_recorded_problems,
-  set_rule_changes, set_rules_not_run, set_stale_lines, set_start_numbers,
-  set_strict, set_timed, set_warn_fails,
+  type RunResult, type StartNumbers, AllModules, Diagnostic,
+  DocumentTypesNotCompared, EachModule, Messages, NoStartNumbers, NumbersAtStart,
+  Reader, RuleResult, TextFiles as TextFileFacts, create_run_result,
+  get_exit_code, get_fact_input, get_fact_name, get_rule_facts, get_rule_numbers,
+  set_document_states, set_exceptions, set_exceptions_listed, set_fixes,
+  set_gone_places, set_notes, set_numbered, set_off_rules, set_old_problems,
+  set_package_folder, set_quiet, set_recorded_problems, set_rule_changes,
+  set_rules_not_run, set_stale_lines, set_start_numbers, set_strict, set_timed,
+  set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -2189,16 +2191,20 @@ fn count_message_rules(
 
 /// A rule of messages ran when it read a message.
 fn has_read_something(ran: RuleResult) -> Bool {
-  !is_message_rule(ran.rule) || ran.files > 0
+  case get_fact_input(ran.facts) {
+    Messages(..) -> ran.files > 0
+    EachModule | AllModules | TextFileFacts(..) | Reader(..) -> True
+  }
 }
 
 fn recount_messages(
   ran: RuleResult,
   messages: List(SourceMessage),
 ) -> RuleResult {
-  case is_message_rule(ran.rule) {
-    True -> RuleResult(..ran, files: count_rule_messages(ran.rule, messages))
-    False -> ran
+  case get_fact_input(ran.facts) {
+    Messages(kinds:) ->
+      RuleResult(..ran, files: count_kind_messages(kinds, messages))
+    EachModule | AllModules | TextFileFacts(..) | Reader(..) -> ran
   }
 }
 
@@ -2206,12 +2212,19 @@ fn create_message_rule_result(
   rule: Rule,
   messages: List(SourceMessage),
 ) -> RuleResult {
-  RuleResult(rule:, files: count_rule_messages(rule, messages), microseconds: 0)
+  RuleResult(
+    facts: get_rule_facts(rule),
+    files: count_kind_messages(get_message_kinds(rule), messages),
+    microseconds: 0,
+  )
 }
 
-/// The count of messages of the kinds that the rule reads.
-fn count_rule_messages(rule: Rule, messages: List(SourceMessage)) -> Int {
-  list.count(messages, is_message_of(_, get_message_kinds(rule)))
+/// The count of messages of the kinds that a rule reads.
+fn count_kind_messages(
+  kinds: List(MessageKind),
+  messages: List(SourceMessage),
+) -> Int {
+  list.count(messages, is_message_of(_, kinds))
 }
 
 fn is_message_of(source: SourceMessage, kinds: List(MessageKind)) -> Bool {
@@ -2227,7 +2240,7 @@ fn is_not_named(rule: Rule, names: List(String)) -> Bool {
 }
 
 fn get_ran_name(ran: RuleResult) -> String {
-  dream_quality.get_name(ran.rule)
+  get_fact_name(ran.facts)
 }
 
 /// The rule of a rule run, with its files and its time.
@@ -2241,7 +2254,11 @@ fn create_rule_result(
 }
 
 fn add_rule_work(rule: Rule, work: RuleRun) -> RuleResult {
-  RuleResult(rule: rule, files: work.files, microseconds: work.microseconds)
+  RuleResult(
+    facts: get_rule_facts(rule),
+    files: work.files,
+    microseconds: work.microseconds,
+  )
 }
 
 /// Command line paths replace the paths of the standards, which are

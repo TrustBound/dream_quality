@@ -274,7 +274,7 @@ pub fn create_float_finding(file: File, type_: Span) -> Finding {
 
 A fix must remove the problem of its finding. When a run after the fix still finds that problem, `fix` writes nothing. Two fixes of one rule can share an edit, such as the names that they add to one import, and `fix` makes that edit one time.
 
-An edit can change another file than the file of the finding, such as the module that a function moves to. Its path is the path of a file of the package from the root, as `get_path` gives it, such as `src/shop/price.gleam`. A path to a file that the package does not have, a path with `..`, or a path in the build or the Git folder stops `fix`, and the message names the rule. A safe fix of Markdown can change only its text outside the code, and a fix of `gleam.toml` must be unsafe, as [Fix problems](configuration.md#fix-problems) says. `fix` writes all the edits of one fix, or none.
+An edit can change another file than the file of the finding, such as the module that a function moves to. Its path is the path of a file of the package from the root, as `get_path` gives it, such as `src/shop/price.gleam`. A path to a file that the package does not have, a path with `..`, or a path in the build or the Git folder stops `fix`, and the message names the rule. A safe fix of Markdown can change only its text outside the code, and a fix of `gleam.toml` must be unsafe, as [Fix problems](configuration.md#fix-problems) says. `fix` writes all the edits of one fix, or none. The rule needs no `AllFiles` input to change another file: the check of the path is what keeps an edit inside the package.
 
 ## Write a rule of messages
 

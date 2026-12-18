@@ -4,15 +4,15 @@
 //// the change, or "no change". A rule that a person judges has no line,
 //// because the tool cannot count for it.
 
-import dream_quality.{type Rule, get_message_kinds, get_name, is_reader_check}
 import dream_quality/internal/report/lines.{format_count}
 import dream_quality/result.{
-  type FileCount, type RuleNumbers, type RuleResult, type RunResult, FileCount,
-  NoStartNumbers, NumbersAtStart, UnknownFiles, get_percent, get_rule_numbers,
-  get_rules, get_start_numbers,
+  type FileCount, type RuleFacts, type RuleInput, type RuleNumbers,
+  type RuleResult, type RunResult, FileCount, Messages, NoStartNumbers,
+  NumbersAtStart, Reader, UnknownFiles, get_fact_input, get_percent,
+  get_rule_numbers, get_rules, get_start_numbers,
 }
 import gleam/int.{max, to_string}
-import gleam/list.{drop, filter_map, find, fold, map, reverse}
+import gleam/list.{drop, filter_map, find, fold, map, reverse, zip}
 import gleam/option.{type Option, None, Some}
 import gleam/string.{join, pad_end, trim_end}
 
@@ -31,8 +31,9 @@ pub fn get_number_lines(run: RunResult) -> List(NumberLine) {
     NumbersAtStart(numbers) -> numbers
     NoStartNumbers(_reason) -> []
   }
-  get_rule_numbers(run)
-  |> filter_map(create_line(_, rules: get_rules(run), start:))
+  get_rules(run)
+  |> zip(get_rule_numbers(run))
+  |> filter_map(create_line(_, start:))
 }
 
 /// The sentence that says why the lines show no change, or nothing when
@@ -63,39 +64,33 @@ pub fn format_numbers_block(run: RunResult) -> List(String) {
   |> list.append(reason)
 }
 
+/// The numbers of a rule come from its result, so each result has its
+/// numbers at the same place in the two lists.
 fn create_line(
-  numbers: RuleNumbers,
-  rules rules: List(RuleResult),
+  pair: #(RuleResult, RuleNumbers),
   start start: List(RuleNumbers),
 ) -> Result(NumberLine, Nil) {
-  case find(rules, has_rule_name(_, numbers.rule)) {
-    Ok(found) -> create_counted_line(numbers, rule: found.rule, start:)
-    Error(Nil) -> Error(Nil)
-  }
-}
-
-fn has_rule_name(found: RuleResult, name: String) -> Bool {
-  get_name(found.rule) == name
+  create_counted_line(pair.1, facts: pair.0.facts, start:)
 }
 
 fn create_counted_line(
   numbers: RuleNumbers,
-  rule rule: Rule,
+  facts facts: RuleFacts,
   start start: List(RuleNumbers),
 ) -> Result(NumberLine, Nil) {
-  let unit = get_unit(rule)
-  case is_reader_check(rule), find(start, is_same_rule(_, numbers)) {
-    True, _ -> Error(Nil)
-    False, Ok(before) ->
+  let input = get_fact_input(facts)
+  case input, find(start, is_same_rule(_, numbers)) {
+    Reader(..), _ -> Error(Nil)
+    _, Ok(before) ->
       Ok(NumberLine(
         numbers.rule,
-        create_change_parts(before, numbers, unit:),
+        create_change_parts(before, numbers, unit: get_unit(input)),
         unchanged: is_unchanged(before, numbers),
       ))
-    False, Error(Nil) ->
+    _, Error(Nil) ->
       Ok(NumberLine(
         numbers.rule,
-        create_plain_parts(numbers, unit:),
+        create_plain_parts(numbers, unit: get_unit(input)),
         unchanged: False,
       ))
   }
@@ -106,10 +101,10 @@ fn is_same_rule(before: RuleNumbers, now: RuleNumbers) -> Bool {
 }
 
 /// A rule of messages counts the messages that it read.
-fn get_unit(rule: Rule) -> String {
-  case get_message_kinds(rule) {
-    [] -> "files"
-    _ -> "messages"
+fn get_unit(input: RuleInput) -> String {
+  case input {
+    Messages(..) -> "messages"
+    _ -> "files"
   }
 }
 
@@ -244,7 +239,6 @@ fn pad_cells(cells: List(String), widths: List(Int)) -> List(String) {
       pad_end(cell, to: width, with: " "),
       ..pad_cells(rest, more)
     ]
-    rest, [] -> rest
-    [], _ -> []
+    _, _ -> cells
   }
 }
