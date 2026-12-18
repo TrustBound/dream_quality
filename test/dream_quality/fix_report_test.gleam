@@ -8,7 +8,9 @@ import dream_quality.{
 import dream_quality/reporter.{
   create_agent_reporter, create_terminal_reporter, format_result,
 }
-import dream_quality/result.{create_run_result, set_fixes, set_quiet}
+import dream_quality/result.{
+  type RunResult, create_run_result, set_fixes, set_quiet,
+}
 import dream_quality/severity.{Error}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -89,7 +91,7 @@ pub fn tests() -> TestSuite {
 
 /// Three problems: one with a safe fix, one with an unsafe fix of two
 /// files, and one with two suggestions.
-fn create_three_kinds_run() -> result.RunResult {
+fn create_three_kinds_run() -> RunResult {
   let safe = create_problem(line: 2, start: 10)
   let unsafe = create_problem(line: 3, start: 30)
   let suggested = create_problem(line: 4, start: 50)

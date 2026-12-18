@@ -281,23 +281,6 @@ pub fn edit_path(path: String) -> Rule {
   |> set_texts(edit_path_setting(), [path])
 }
 
-fn edit_path_setting() -> TextsSetting {
-  create_texts_setting(
-    name: "path",
-    description: "The path that the fix edits.",
-    default: [],
-  )
-}
-
-fn find_edit_path(files: Files, settings: Settings) -> List(Finding) {
-  get_texts(settings, edit_path_setting())
-  |> flat_map(create_edit_path_findings(files, _))
-}
-
-fn create_edit_path_findings(files: Files, path: String) -> List(Finding) {
-  find_price_problem(files, [OtherEdit(path:, find: "1", put: "2")])
-}
-
 /// A fix that names a module outside the package, by a path with `..`.
 pub fn outside_file() -> Rule {
   create_rule(
@@ -333,6 +316,23 @@ pub fn touched_one_to_two(package package: String) -> Rule {
       find_touched_one_to_two(files, settings, package:)
     }),
   )
+}
+
+fn edit_path_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "path",
+    description: "The path that the fix edits.",
+    default: [],
+  )
+}
+
+fn find_edit_path(files: Files, settings: Settings) -> List(Finding) {
+  get_texts(settings, edit_path_setting())
+  |> flat_map(create_edit_path_findings(files, _))
+}
+
+fn create_edit_path_findings(files: Files, path: String) -> List(Finding) {
+  find_price_problem(files, [OtherEdit(path:, find: "1", put: "2")])
 }
 
 fn find_one_to_two(files: Files, _settings: Settings) -> List(Finding) {

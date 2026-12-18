@@ -19,90 +19,6 @@ import gleam/list.{find}
 import gleam/string.{contains, ends_with, split, starts_with}
 import simplifile.{create_symlink, is_file, set_permissions_octal}
 
-const text_error_source =
-  "pub fn charge() -> Result(Int, String) {\n  Ok(1)\n}\n"
-
-const broken_source =
-  "pub fn charge() -> Int {\n  case 1 {\n    _ -> case 2 {\n      _ -> \"text\"\n    }\n  }\n}\n"
-
-const text_error_message =
-  "src/shop.gleam:1:1: [Api.NoTextError] charge returns a Result with a String error: give the error a type with one constructor for each case"
-
-/// A package under build/ with one module, `src/shop.gleam`, and no
-/// `manifest.toml`.
-fn create_shop(folder: String, source: String) -> String {
-  let root = "build/test-types-" <> folder
-  create_project_folder(root)
-  create_package_toml(root, name: "shop")
-  create_directory_if_missing(root <> "/src")
-  save_file(root <> "/src/shop.gleam", source)
-  root
-}
-
-fn run_rules(
-  root: String,
-  rules: List(TestRule),
-  arguments arguments: List(String),
-) -> Printed {
-  run_in_vm_at(
-    folder: root,
-    arguments:,
-    standards: BuiltStandards(base: BlankStandards, rules:, reporters: []),
-  )
-}
-
-/// Runs the rule with a `gleam` of the test first on the `PATH`: a shell
-/// script that does what `script` says, with the file of `--out` in `$4`.
-fn run_with_gleam(root: String, script: String) -> Printed {
-  let folder = create_program_folder(root)
-  save_file(folder <> "/gleam", "#!/bin/sh\nmkdir -p build\n" <> script <> "\n")
-  let assert Ok(Nil) = set_permissions_octal(folder <> "/gleam", 0o755)
-  run_with_path(root, folder)
-}
-
-/// A folder for the PATH of the run with links to only the programs that
-/// it needs: `dirname` for the script `erl`, and `mkdir` for a stand-in
-/// `gleam`. So no `gleam` of the machine is on it, wherever it is.
-fn create_program_folder(root: String) -> String {
-  let folder = get_current_directory() <> "/" <> root <> "-bin"
-  create_empty_directory(folder)
-  link_program(folder, "dirname")
-  link_program(folder, "mkdir")
-  folder
-}
-
-fn link_program(folder: String, name: String) -> Nil {
-  let assert Ok(target) =
-    find(["/bin/" <> name, "/usr/bin/" <> name], is_program)
-  let assert Ok(Nil) = create_symlink(target, folder <> "/" <> name)
-  Nil
-}
-
-fn is_program(path: String) -> Bool {
-  is_file(path) == Ok(True)
-}
-
-fn run_with_path(root: String, path: String) -> Printed {
-  run_in_vm_at_with(
-    folder: root,
-    arguments: [],
-    standards: BuiltStandards(
-      base: BlankStandards,
-      rules: [NoTextError],
-      reporters: [],
-    ),
-    environment: [#("PATH", path)],
-  )
-}
-
-/// The first line of the output, which holds the diagnostic.
-fn get_first_line(printed: Printed) -> String {
-  case split(printed.output, "\n") {
-    [first, ..] -> first
-    [] -> ""
-  }
-}
-
 pub fn tests() -> TestSuite {
   describe("a run with a rule that reads types", [
     it("reports a problem at its path in the package", fn() {
@@ -392,4 +308,88 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected the missing file")
     }),
   ])
+}
+
+const text_error_source =
+  "pub fn charge() -> Result(Int, String) {\n  Ok(1)\n}\n"
+
+const broken_source =
+  "pub fn charge() -> Int {\n  case 1 {\n    _ -> case 2 {\n      _ -> \"text\"\n    }\n  }\n}\n"
+
+const text_error_message =
+  "src/shop.gleam:1:1: [Api.NoTextError] charge returns a Result with a String error: give the error a type with one constructor for each case"
+
+/// A package under build/ with one module, `src/shop.gleam`, and no
+/// `manifest.toml`.
+fn create_shop(folder: String, source: String) -> String {
+  let root = "build/test-types-" <> folder
+  create_project_folder(root)
+  create_package_toml(root, name: "shop")
+  create_directory_if_missing(root <> "/src")
+  save_file(root <> "/src/shop.gleam", source)
+  root
+}
+
+fn run_rules(
+  root: String,
+  rules: List(TestRule),
+  arguments arguments: List(String),
+) -> Printed {
+  run_in_vm_at(
+    folder: root,
+    arguments:,
+    standards: BuiltStandards(base: BlankStandards, rules:, reporters: []),
+  )
+}
+
+/// Runs the rule with a `gleam` of the test first on the `PATH`: a shell
+/// script that does what `script` says, with the file of `--out` in `$4`.
+fn run_with_gleam(root: String, script: String) -> Printed {
+  let folder = create_program_folder(root)
+  save_file(folder <> "/gleam", "#!/bin/sh\nmkdir -p build\n" <> script <> "\n")
+  let assert Ok(Nil) = set_permissions_octal(folder <> "/gleam", 0o755)
+  run_with_path(root, folder)
+}
+
+/// A folder for the PATH of the run with links to only the programs that
+/// it needs: `dirname` for the script `erl`, and `mkdir` for a stand-in
+/// `gleam`. So no `gleam` of the machine is on it, wherever it is.
+fn create_program_folder(root: String) -> String {
+  let folder = get_current_directory() <> "/" <> root <> "-bin"
+  create_empty_directory(folder)
+  link_program(folder, "dirname")
+  link_program(folder, "mkdir")
+  folder
+}
+
+fn link_program(folder: String, name: String) -> Nil {
+  let assert Ok(target) =
+    find(["/bin/" <> name, "/usr/bin/" <> name], is_program)
+  let assert Ok(Nil) = create_symlink(target, folder <> "/" <> name)
+  Nil
+}
+
+fn is_program(path: String) -> Bool {
+  is_file(path) == Ok(True)
+}
+
+fn run_with_path(root: String, path: String) -> Printed {
+  run_in_vm_at_with(
+    folder: root,
+    arguments: [],
+    standards: BuiltStandards(
+      base: BlankStandards,
+      rules: [NoTextError],
+      reporters: [],
+    ),
+    environment: [#("PATH", path)],
+  )
+}
+
+/// The first line of the output, which holds the diagnostic.
+fn get_first_line(printed: Printed) -> String {
+  case split(printed.output, "\n") {
+    [first, ..] -> first
+    [] -> ""
+  }
 }

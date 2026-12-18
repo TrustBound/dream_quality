@@ -14,7 +14,7 @@ import fixtures/projects.{create_package_with, start_repository}
 import fixtures/rule_examples.{get_shown_report}
 import gleam/list.{append, each, filter}
 import gleam/string.{contains, replace, split}
-import simplifile.{read}
+import simplifile.{type FileError, read}
 
 pub fn tests() {
   describe("the guide of commit messages", [
@@ -283,7 +283,7 @@ fn run_step(
   message message: String,
   step step: ShopCommitStep,
   reporter reporter: List(String),
-) -> Result(#(Int, String), simplifile.FileError) {
+) -> Result(#(Int, String), FileError) {
   let assert Ok(text) = read("test/snippets/messages/" <> message <> ".txt")
   let root =
     create_package_with("shop-commit-" <> name, [

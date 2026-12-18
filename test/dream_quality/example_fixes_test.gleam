@@ -2,7 +2,7 @@
 //// no problem of that rule. The list below names every such rule: a rule
 //// with a fix that is not on it fails the second or the third test.
 
-import dream_quality.{type Rule, get_name}
+import dream_quality.{type Problem, type Rule, get_name}
 import dream_quality/rules/code.{no_echo}
 import dream_quality/rules/docs.{guide_contents, readme_section_order}
 import dream_quality/rules/modules.{
@@ -10,8 +10,8 @@ import dream_quality/rules/modules.{
   order_in_file,
 }
 import dream_quality/sample.{
-  type SampleError, create_sample, get_fixed_source, get_fixes, get_problems,
-  run_rule,
+  type SampleError, type SampleRun, create_sample, get_fixed_source, get_fixes,
+  get_problems, run_rule,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -19,56 +19,14 @@ import dream_test/unit.{describe, it}
 import gleam/list.{
   filter, filter_map, flat_map, length, map, sort, try_map, unique,
 }
-import gleam/result.{try}
-import gleam/string.{compare, contains, ends_with, split, split_once}
+import gleam/result.{map_error, replace_error, try}
+import gleam/string.{compare, contains, ends_with, inspect, split, split_once}
 import simplifile.{type FileError, read, read_directory}
 
 /// A rule with a fix, and its bad example: the file at `path` with the
 /// text of `example`, a file of the folder of snippets.
 type FixedExample {
   FixedExample(rule: Rule, path: String, example: String)
-}
-
-const snippets = "test/snippets/"
-
-fn get_fixed_examples() -> List(FixedExample) {
-  [
-    FixedExample(
-      rule: order_in_file(order: [
-        Imports,
-        Types,
-        PublicFunctions,
-        PrivateFunctions,
-      ]),
-      path: "src/order_in_file.gleam",
-      example: "rules/order_in_file.gleam",
-    ),
-    FixedExample(
-      rule: no_needless_qualification(),
-      path: "src/no_needless_qualification.gleam",
-      example: "rules/no_needless_qualification.gleam",
-    ),
-    FixedExample(
-      rule: no_echo(),
-      path: "src/no_echo.gleam",
-      example: "rules/no_echo.gleam.txt",
-    ),
-    FixedExample(
-      rule: guide_contents(["docs/guides/*.md"]),
-      path: "docs/guides/checkout.md",
-      example: "rules/guide_no_contents.md",
-    ),
-    FixedExample(
-      rule: readme_section_order([
-        "What is *?",
-        "Features",
-        "Installation",
-        "License",
-      ]),
-      path: "README.md",
-      example: "rules/shop_readme.md",
-    ),
-  ]
 }
 
 pub fn tests() -> TestSuite {
@@ -119,6 +77,48 @@ pub fn tests() -> TestSuite {
   ])
 }
 
+const snippets = "test/snippets/"
+
+fn get_fixed_examples() -> List(FixedExample) {
+  [
+    FixedExample(
+      rule: order_in_file(order: [
+        Imports,
+        Types,
+        PublicFunctions,
+        PrivateFunctions,
+      ]),
+      path: "src/order_in_file.gleam",
+      example: "rules/order_in_file.gleam",
+    ),
+    FixedExample(
+      rule: no_needless_qualification(),
+      path: "src/no_needless_qualification.gleam",
+      example: "rules/no_needless_qualification.gleam",
+    ),
+    FixedExample(
+      rule: no_echo(),
+      path: "src/no_echo.gleam",
+      example: "rules/no_echo.gleam.txt",
+    ),
+    FixedExample(
+      rule: guide_contents(["docs/guides/*.md"]),
+      path: "docs/guides/checkout.md",
+      example: "rules/guide_no_contents.md",
+    ),
+    FixedExample(
+      rule: readme_section_order([
+        "What is *?",
+        "Features",
+        "Installation",
+        "License",
+      ]),
+      path: "README.md",
+      example: "rules/shop_readme.md",
+    ),
+  ]
+}
+
 fn name_with_none(example: FixedExample) -> #(String, Int, Int) {
   #(get_name(example.rule), 1, 0)
 }
@@ -146,7 +146,7 @@ fn count_left_problems(
   use before <- try(run_on(example, source))
   use fixed <- try(
     get_fixed_source(before, path: example.path)
-    |> result.map_error(format_sample_error),
+    |> map_error(format_sample_error),
   )
   use after <- try(run_on(example, fixed))
   Ok(#(
@@ -156,16 +156,13 @@ fn count_left_problems(
   ))
 }
 
-fn run_on(
-  example: FixedExample,
-  source: String,
-) -> Result(sample.SampleRun, String) {
+fn run_on(example: FixedExample, source: String) -> Result(SampleRun, String) {
   create_sample(path: example.path, source:)
   |> run_rule(example.rule)
-  |> result.map_error(format_sample_error)
+  |> map_error(format_sample_error)
 }
 
-fn has_rule(problem: dream_quality.Problem, name: String) -> Bool {
+fn has_rule(problem: Problem, name: String) -> Bool {
   problem.rule == name
 }
 
@@ -177,11 +174,11 @@ fn int_min(a: Int, b: Int) -> Int {
 }
 
 fn format_sample_error(error: SampleError) -> String {
-  string.inspect(error)
+  inspect(error)
 }
 
 fn read_snippet(path: String) -> Result(String, String) {
-  read(snippets <> path) |> result.replace_error("cannot read " <> path)
+  read(snippets <> path) |> replace_error("cannot read " <> path)
 }
 
 /// The rules of the tables of docs/rules.md whose column Fix is Safe or

@@ -20,9 +20,9 @@ import fixtures/git_branches.{read_commit, run_git}
 import fixtures/projects.{
   create_package_toml, create_package_with, start_repository,
 }
-import gleam/int
-import gleam/list.{filter}
-import gleam/string.{contains, replace, slice, split}
+import gleam/int.{to_string}
+import gleam/list.{drop, filter, map, reverse}
+import gleam/string.{contains, join, replace, slice, split}
 import simplifile.{create_directory_all, read, write}
 import snippets/doc/repository_files.{get_shop_files, no_logs}
 import snippets/rules/secret_files.{get_secret_paths}
@@ -609,7 +609,7 @@ pub fn tests() {
           let problems = run_rules_on_repository(get_shop_files(), [rule])
 
           // Assert
-          list.map(problems, describe_problem)
+          map(problems, describe_problem)
           |> should
           |> be_equal([
             ".gitignore 0 0 warn Git.NoLogs",
@@ -871,8 +871,8 @@ fn unignored_line(sample: String, pattern: String) -> String {
 
 fn save(root: String, path path: String, text text: String) -> Nil {
   let full = root <> "/" <> path
-  let folder = split(full, "/") |> list.reverse |> list.drop(1) |> list.reverse
-  let assert Ok(Nil) = create_directory_all(string.join(folder, "/"))
+  let folder = split(full, "/") |> reverse |> drop(1) |> reverse
+  let assert Ok(Nil) = create_directory_all(join(folder, "/"))
   let assert Ok(Nil) = write(full, text)
   Nil
 }
@@ -923,11 +923,11 @@ fn check_with(
 }
 
 fn describe_problem(problem: Problem) -> String {
-  string.join(
+  join(
     [
       problem.path,
-      int.to_string(problem.line),
-      int.to_string(problem.column),
+      to_string(problem.line),
+      to_string(problem.column),
       case problem.severity {
         Warn -> "warn"
         _ -> "other"

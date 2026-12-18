@@ -58,19 +58,154 @@ import fixtures/packages.{
   create_directory_if_missing, fixture_root, get_current_directory, save_file,
   set_no_permissions,
 }
-import gleam/dict.{type Dict}
+import gleam/dict.{type Dict, from_list, get}
 import gleam/int.{to_string}
 import gleam/list.{
-  append, drop, each, filter, filter_map, length, map, reverse, take,
+  any, append, drop, each, filter, filter_map, flat_map, length, map, reverse,
+  take,
 }
-import gleam/result
-import gleam/set.{type Set}
+import gleam/result.{replace_error, try, unwrap}
+import gleam/set.{type Set, contains, insert, new}
 import gleam/string.{join, split, starts_with, trim}
 import simplifile.{
   copy_directory, create_directory_all, create_symlink, describe_error,
   is_directory, read, set_permissions_octal, write,
 }
-import tom.{type Toml}
+import tom.{type Toml, InlineTable, get_array, get_string, get_table, parse}
+
+/// The Git settings of the tests: none of this computer, a fixed author,
+/// and no editor. `bad <name>` prints a function with a nested case, and
+/// `good <name>` one with no problem. `try_both` makes a commit with a new
+/// problem, then a commit of correct code, and prints both exit codes.
+const prelude =
+  "set -u
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.com GIT_EDITOR=true
+bad() { printf 'pub fn %s(x) {\\n  case x {\\n    1 ->\\n      case x {\\n        2 -> 1\\n        _ -> 2\\n      }\\n    _ -> 3\\n  }\\n}\\n' \"$1\"; }
+good() { printf 'pub fn %s(x) {\\n  x + 1\\n}\\n' \"$1\"; }
+room=.git/dream_quality/%2F
+# Makes a bare repository at the path $1, as the remote of a test.
+create_remote() { git init -q --bare \"$1\"; }
+# Makes the folder a Git repository on the branch $1, with no commit.
+start_empty_repository() { git init -q -b \"$1\"; }
+try_both() {
+  bad extra >> src/shop/page.gleam; git commit -qam bad > /dev/null 2>&1; b=$?
+  [ $b = 0 ] && git reset -q --soft HEAD~1
+  good show > src/shop/page.gleam; good later >> src/shop/page.gleam
+  git commit -qam good > /dev/null 2>&1; g=$?
+  echo \"bad $b good $g\"
+}
+# Runs a command with no terminal, so that a hook cannot ask a question.
+no_tty() { perl -MPOSIX -e 'my $p = fork; if ($p) { waitpid($p, 0); exit($? >> 8) } setsid(); exec @ARGV' \"$@\"; }
+# Runs a command in a terminal, and gives the answer $1 to the question of a hook.
+answer() { python3 -c '
+import os, pty, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(\"sh\", [\"sh\", \"-c\", sys.argv[2]])
+seen = b\"\"
+sent = False
+while True:
+    try:
+        data = os.read(fd, 1024)
+    except OSError:
+        break
+    if not data:
+        break
+    seen += data
+    if not sent and b\"[y/N]\" in seen:
+        os.write(fd, sys.argv[1].encode() + b\"\\n\")
+        sent = True
+sys.stdout.write(seen.decode(errors=\"replace\"))
+_, status = os.waitpid(pid, 0)
+sys.exit(os.waitstatus_to_exitcode(status))
+' \"$1\" \"$2\"; }
+# Copies the package into the folder $1, commits it, and installs its hooks.
+# The package is a copy of the root package, so it starts with a copy of the
+# two builds of the root package: its own, and the one in its private folder.
+# So no test builds the same package from nothing. $1 is a plain name.
+add_package() {
+  mkdir -p \"$1\" && cp -R gleam.toml manifest.toml dev src STANDARDS.md standards_baseline .gitignore \"$1/\" || return 1
+  copy build \"$1/build\" || return 1
+  git add -A \"$1\" && git commit --no-verify -qm \"fix: the package $1\" || return 1
+  (cd \"$1\" && gleam run --no-print-progress -m our_standards -- hook install > /dev/null 2>&1) || return 1
+  seed_seat \"$(git rev-parse --absolute-git-dir)\" \"%2F$1\" \"$1/\"
+}
+# Gives a new private folder the build of the root package, as the hook
+# would after its first build, so no test builds the same package from
+# nothing when it only moves it: $1 is the Git folder, $2 the name of the
+# private folder, $3 the folder of the package in the tree, with a / at its
+# end or empty, and $4 the build to copy, by default the one of the root.
+seed_seat() {
+  seat=\"$1/dream_quality/$2\"
+  mkdir -p \"$seat/tree/$3\" && copy \"${4:-$room/tree/build}\" \"$seat/tree/$3build\" && printf '%s\\n' \"$seat\" > \"$seat/place\"
+}
+# Makes each package from Hex in manifest.toml a path dependency to the
+# download of this tool in $tool_root/build/packages, at the same version,
+# and writes manifest.toml again. Gleam asks Hex for the versions of each
+# package that has a path dependency, also with a manifest, unless every
+# dependency is a path. A test that adds a path dependency runs this
+# first, so that it needs no network.
+local_dependencies() {
+  names=$(sed -n 's/^  { name = \"\\([^\"]*\\)\".*source = \"hex\".*/\\1/p' manifest.toml)
+  [ -n \"$names\" ] || return 1
+  { sed '/^\\[dependencies\\]/,$d' gleam.toml; echo '[dependencies]'
+    for name in $names; do printf '%s = { path = \"%s/build/packages/%s\" }\\n' \"$name\" \"$tool_root\" \"$name\"; done
+  } > gleam.tmp && mv gleam.tmp gleam.toml || return 1
+  gleam deps download > /dev/null 2>&1
+}
+# Adds the rule Git.BranchWip, which reports a branch whose name starts with WIP, and commits it.
+ask_branch_rule() {
+  sed -e 's/  type Message, type MessageFinding, type Settings, Commit, OnMessages,/  type Message, type MessageFinding, type Settings, BranchName, Commit, OnMessages,/' \\
+    -e \"s/  |> set_baseline(\\\"standards_baseline\\\")/  |> add_rule(create_rule(name: \\\"Git.BranchWip\\\", description: \\\"A branch is finished.\\\", check: OnMessages([BranchName], find_wip))) |> set_baseline(\\\"standards_baseline\\\")/\" \\
+    dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam || return 1
+  gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+  git add -A && git commit --no-verify -qm 'fix: the rule of branches' > /dev/null
+}
+# Adds the rules Git.ForbiddenFiles and Git.ForbiddenFilesIgnored for .env files, and commits them.
+ask_secret_rules() {
+  sed -e 's|^import dream_quality/rules/code.{no_nested_case}|import dream_quality/rules/code.{no_nested_case} import dream_quality/rules/git.{create_forbidden_paths, forbidden_files, forbidden_files_ignored}|' \\
+    -e \"s/  |> set_baseline(\\\"standards_baseline\\\")/  |> add_rule(forbidden_files(create_forbidden_paths(patterns: [\\\"**\\/.env\\\"]))) |> add_rule(forbidden_files_ignored(create_forbidden_paths(patterns: [\\\"**\\/.env\\\"]))) |> set_baseline(\\\"standards_baseline\\\")/\" \\
+    dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam || return 1
+  gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+  git add -A && git commit --no-verify -qm 'fix: the rules of secret files' > /dev/null
+}
+# Adds the item Docs.Read for src to the standards, with the checklist at the moment $1, and commits it.
+ask_checklist() {
+  sed -e 's/  type Message, type MessageFinding, type Settings, Commit, OnMessages,/  type Message, type MessageFinding, type Settings, ByReader, Commit, OnMessages, set_include,/' \\
+    -e 's/  add_rule, create_standards, set_baseline, set_document, set_paths,/  AtEachCommit, InPullRequest, add_rule, create_standards, set_baseline, set_checklist_moment, set_document, set_paths,/' \\
+    -e \"s/  |> set_baseline(\\\"standards_baseline\\\")/  |> add_rule(create_rule(name: \\\"Docs.Read\\\", description: \\\"The change reads well\\\", check: ByReader(steps: [\\\"Read the change.\\\"], good: \\\"It reads well.\\\", fix: \\\"Write it again.\\\")) |> set_include([\\\"src\\/**\\\"])) |> set_checklist_moment($1) |> set_baseline(\\\"standards_baseline\\\")/\" \\
+    dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam || return 1
+  gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+  git add -A && git commit --no-verify -qm 'fix: the checklist' > /dev/null
+}"
+
+/// Makes the repository, records the problem of `load`, writes the files
+/// of the standards, makes the first commit, installs the hooks, and runs
+/// the pre-commit hook once, which builds the private folder and stages
+/// nothing.
+const template_steps =
+  "bad load > src/shop/cart.gleam && good save >> src/shop/cart.gleam
+good show > src/shop/page.gleam
+git init -q -b main || exit 1
+gleam run --no-print-progress -m our_standards -- baseline record Lint.NoNestedCase > /dev/null || exit 1
+gleam run --no-print-progress -m our_standards > /dev/null || exit 1
+git add -A && git commit -qm first || exit 1
+gleam run --no-print-progress -m our_standards -- hook install > /dev/null || exit 1
+.git/hooks/pre-commit > /dev/null 2>&1 || exit 1
+[ -f .git/dream_quality/%2F/tree/build/dev/erlang/shop/ebin/shop.app ] && [ -z \"$(git status --porcelain)\" ]"
+
+/// The `gleam.toml` and `manifest.toml` of the template, and the
+/// dependencies of the root whose source goes into `dev/`.
+type TemplateDependencies {
+  TemplateDependencies(
+    /// The text of `gleam.toml`.
+    gleam_toml: String,
+    /// The text of `manifest.toml`.
+    manifest: String,
+    /// The dependencies of the root from Git or a path.
+    copied: List(String),
+  )
+}
 
 /// The folder of the states that the helpers copy.
 const states = "build/projects.noindex"
@@ -115,27 +250,6 @@ pub fn create_project_folder(path: String) -> Nil {
 /// subject is the text of a `gleam.toml` writes that text itself.
 pub fn create_package_toml(root: String, name name: String) -> Nil {
   save_nested(root <> "/gleam.toml", "name = \"" <> name <> "\"\n")
-}
-
-/// Makes the folder of a new project, with `require_new_folder` first.
-fn create_new_directory(path: String) -> Nil {
-  require_new_folder(path)
-  create_directory_if_missing(path)
-}
-
-/// Fails when the folder of a new project is there. The run deleted the
-/// folders of an earlier run, so a folder that is there belongs to another
-/// test with the same name.
-fn require_new_folder(path: String) -> Nil {
-  case is_directory(path) {
-    Ok(False) -> Nil
-    Ok(True) ->
-      panic as {
-        "the folder " <> path <> " is there already: two tests use its name"
-      }
-    Error(reason) ->
-      panic as { "the folder " <> path <> ": " <> describe_error(reason) }
-  }
 }
 
 /// Makes the package a Git repository on the branch main, with one commit
@@ -239,23 +353,6 @@ pub fn create_package_with(
   save_file(root <> "/gleam.toml", "name = \"" <> name <> "\"\n")
   save_files(root, files)
   root
-}
-
-fn save_files(root: String, files: List(#(String, String))) -> Nil {
-  case files {
-    [] -> Nil
-    [#(path, content), ..rest] -> {
-      let assert Ok(Nil) =
-        create_directory_all(get_parent_directory(root <> "/" <> path))
-      save_file(root <> "/" <> path, content)
-      save_files(root, rest)
-    }
-  }
-}
-
-fn get_parent_directory(path: String) -> String {
-  let segments = split(path, "/")
-  join(take(segments, length(segments) - 1), "/")
 }
 
 /// An empty package `shop` under build/test-init-<name>.
@@ -471,93 +568,6 @@ pub fn commit_package(root: String) -> Nil {
   run_git(root, ["commit", "--quiet", "--message", "Start"])
 }
 
-fn save_linked(
-  root: String,
-  name name: String,
-  links links: String,
-  files files: List(#(String, String)),
-) -> Nil {
-  let toml = "name = \"" <> name <> "\"\nversion = \"1.0.0\"\n\n" <> links
-  each([#("gleam.toml", toml), ..files], save_package_file(_, root))
-}
-
-fn save_package_file(file: #(String, String), root: String) -> Nil {
-  let path = root <> "/" <> file.0
-  let folder =
-    split(path, "/")
-    |> reverse
-    |> drop(1)
-    |> reverse
-    |> join("/")
-  create_directory_if_missing(folder)
-  save_file(path, file.1)
-}
-
-@external(erlang, "dream_quality_fix", "get_temp_folder")
-fn get_temp_folder() -> String
-
-/// The editor puts the text of msg.txt before the comments of Git.
-const editor =
-  "#!/bin/sh
-cat \"$(dirname \"$0\")/msg.txt\" \"$1\" > \"$1.new\" && mv \"$1.new\" \"$1\"
-"
-
-/// This editor writes a title, then the text of Git, then the text of
-/// msg.txt: below the scissors line of Git, when there is one.
-const append_editor =
-  "#!/bin/sh
-{ echo 'feat(cart): change the total'; cat \"$1\" \"$(dirname \"$0\")/msg.txt\"; } > \"$1.new\" && mv \"$1.new\" \"$1\"
-"
-
-const logged_ps =
-  "#!/bin/sh
-echo \"ps $*\" >> \"$(dirname \"$0\")/../../ps.log\"
-exec /bin/ps \"$@\"
-"
-
-const other_ps =
-  "#!/bin/sh
-echo 'no table here'
-"
-
-fn create_hook(root: String, hook: Hook) -> String {
-  let #(path, shells) = case hook {
-    Direct -> #("", 0)
-    ThroughShells(count:) -> #("", count)
-    LoggedPs -> #("PATH=\"" <> root <> "/bin/logged:$PATH\"; export PATH\n", 0)
-    OtherPs -> #("PATH=\"" <> root <> "/bin/other:$PATH\"; export PATH\n", 0)
-  }
-  join(
-    [
-      "#!/bin/sh\n",
-      path,
-      "n=${SHELLS:-" <> to_string(shells) <> "}\n",
-      "if [ \"$n\" -gt 0 ]; then SHELLS=$((n - 1)) sh \"$0\" \"$1\"; exit $?; fi\n",
-      "exec \"" <> get_erl() <> "\" -noshell -pa ",
-      get_current_directory(),
-      "/build/dev/erlang/*/ebin -eval 'fixtures@comment_hook_main:main()' -extra message \"$1\"\n",
-    ],
-    "",
-  )
-}
-
-fn save_executable(path: String, content: String) -> Nil {
-  let assert Ok(Nil) = simplifile.create_directory_all(get_folder(path))
-  save_file(path, content)
-  let assert Ok(Nil) = set_permissions_octal(path, 0o755)
-  Nil
-}
-
-fn get_folder(path: String) -> String {
-  case string.split(path, "/") |> list.reverse {
-    [_, ..rest] -> rest |> list.reverse |> join("/")
-    [] -> path
-  }
-}
-
-@external(erlang, "comment_hooks_ffi", "get_erl")
-fn get_erl() -> String
-
 /// The locked tree: the manifest sits in the tree's parent, so the tree
 /// resolves to the default config and both rules run. locked/ is unreadable,
 /// deeplink.gleam symlinks into it, and the files beside them still offend.
@@ -701,159 +711,150 @@ pub fn run_steps(root: String, steps: String) -> #(Int, String) {
   )
 }
 
-/// The Git settings of the tests: none of this computer, a fixed author,
-/// and no editor. `bad <name>` prints a function with a nested case, and
-/// `good <name>` one with no problem. `try_both` makes a commit with a new
-/// problem, then a commit of correct code, and prints both exit codes.
-const prelude =
-  "set -u
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.com GIT_EDITOR=true
-bad() { printf 'pub fn %s(x) {\\n  case x {\\n    1 ->\\n      case x {\\n        2 -> 1\\n        _ -> 2\\n      }\\n    _ -> 3\\n  }\\n}\\n' \"$1\"; }
-good() { printf 'pub fn %s(x) {\\n  x + 1\\n}\\n' \"$1\"; }
-room=.git/dream_quality/%2F
-# Makes a bare repository at the path $1, as the remote of a test.
-create_remote() { git init -q --bare \"$1\"; }
-# Makes the folder a Git repository on the branch $1, with no commit.
-start_empty_repository() { git init -q -b \"$1\"; }
-try_both() {
-  bad extra >> src/shop/page.gleam; git commit -qam bad > /dev/null 2>&1; b=$?
-  [ $b = 0 ] && git reset -q --soft HEAD~1
-  good show > src/shop/page.gleam; good later >> src/shop/page.gleam
-  git commit -qam good > /dev/null 2>&1; g=$?
-  echo \"bad $b good $g\"
+/// Makes the folder of a new project, with `require_new_folder` first.
+fn create_new_directory(path: String) -> Nil {
+  require_new_folder(path)
+  create_directory_if_missing(path)
 }
-# Runs a command with no terminal, so that a hook cannot ask a question.
-no_tty() { perl -MPOSIX -e 'my $p = fork; if ($p) { waitpid($p, 0); exit($? >> 8) } setsid(); exec @ARGV' \"$@\"; }
-# Runs a command in a terminal, and gives the answer $1 to the question of a hook.
-answer() { python3 -c '
-import os, pty, sys
-pid, fd = pty.fork()
-if pid == 0:
-    os.execvp(\"sh\", [\"sh\", \"-c\", sys.argv[2]])
-seen = b\"\"
-sent = False
-while True:
-    try:
-        data = os.read(fd, 1024)
-    except OSError:
-        break
-    if not data:
-        break
-    seen += data
-    if not sent and b\"[y/N]\" in seen:
-        os.write(fd, sys.argv[1].encode() + b\"\\n\")
-        sent = True
-sys.stdout.write(seen.decode(errors=\"replace\"))
-_, status = os.waitpid(pid, 0)
-sys.exit(os.waitstatus_to_exitcode(status))
-' \"$1\" \"$2\"; }
-# Copies the package into the folder $1, commits it, and installs its hooks.
-# The package is a copy of the root package, so it starts with a copy of the
-# two builds of the root package: its own, and the one in its private folder.
-# So no test builds the same package from nothing. $1 is a plain name.
-add_package() {
-  mkdir -p \"$1\" && cp -R gleam.toml manifest.toml dev src STANDARDS.md standards_baseline .gitignore \"$1/\" || return 1
-  copy build \"$1/build\" || return 1
-  git add -A \"$1\" && git commit --no-verify -qm \"fix: the package $1\" || return 1
-  (cd \"$1\" && gleam run --no-print-progress -m our_standards -- hook install > /dev/null 2>&1) || return 1
-  seed_seat \"$(git rev-parse --absolute-git-dir)\" \"%2F$1\" \"$1/\"
-}
-# Gives a new private folder the build of the root package, as the hook
-# would after its first build, so no test builds the same package from
-# nothing when it only moves it: $1 is the Git folder, $2 the name of the
-# private folder, $3 the folder of the package in the tree, with a / at its
-# end or empty, and $4 the build to copy, by default the one of the root.
-seed_seat() {
-  seat=\"$1/dream_quality/$2\"
-  mkdir -p \"$seat/tree/$3\" && copy \"${4:-$room/tree/build}\" \"$seat/tree/$3build\" && printf '%s\\n' \"$seat\" > \"$seat/place\"
-}
-# Makes each package from Hex in manifest.toml a path dependency to the
-# download of this tool in $tool_root/build/packages, at the same version,
-# and writes manifest.toml again. Gleam asks Hex for the versions of each
-# package that has a path dependency, also with a manifest, unless every
-# dependency is a path. A test that adds a path dependency runs this
-# first, so that it needs no network.
-local_dependencies() {
-  names=$(sed -n 's/^  { name = \"\\([^\"]*\\)\".*source = \"hex\".*/\\1/p' manifest.toml)
-  [ -n \"$names\" ] || return 1
-  { sed '/^\\[dependencies\\]/,$d' gleam.toml; echo '[dependencies]'
-    for name in $names; do printf '%s = { path = \"%s/build/packages/%s\" }\\n' \"$name\" \"$tool_root\" \"$name\"; done
-  } > gleam.tmp && mv gleam.tmp gleam.toml || return 1
-  gleam deps download > /dev/null 2>&1
-}
-# Adds the rule Git.BranchWip, which reports a branch whose name starts with WIP, and commits it.
-ask_branch_rule() {
-  sed -e 's/  type Message, type MessageFinding, type Settings, Commit, OnMessages,/  type Message, type MessageFinding, type Settings, BranchName, Commit, OnMessages,/' \\
-    -e \"s/  |> set_baseline(\\\"standards_baseline\\\")/  |> add_rule(create_rule(name: \\\"Git.BranchWip\\\", description: \\\"A branch is finished.\\\", check: OnMessages([BranchName], find_wip))) |> set_baseline(\\\"standards_baseline\\\")/\" \\
-    dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam || return 1
-  gleam run --no-print-progress -m our_standards > /dev/null 2>&1
-  git add -A && git commit --no-verify -qm 'fix: the rule of branches' > /dev/null
-}
-# Adds the rules Git.ForbiddenFiles and Git.ForbiddenFilesIgnored for .env files, and commits them.
-ask_secret_rules() {
-  sed -e 's|^import dream_quality/rules/code.{no_nested_case}|import dream_quality/rules/code.{no_nested_case} import dream_quality/rules/git.{create_forbidden_paths, forbidden_files, forbidden_files_ignored}|' \\
-    -e \"s/  |> set_baseline(\\\"standards_baseline\\\")/  |> add_rule(forbidden_files(create_forbidden_paths(patterns: [\\\"**\\/.env\\\"]))) |> add_rule(forbidden_files_ignored(create_forbidden_paths(patterns: [\\\"**\\/.env\\\"]))) |> set_baseline(\\\"standards_baseline\\\")/\" \\
-    dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam || return 1
-  gleam run --no-print-progress -m our_standards > /dev/null 2>&1
-  git add -A && git commit --no-verify -qm 'fix: the rules of secret files' > /dev/null
-}
-# Adds the item Docs.Read for src to the standards, with the checklist at the moment $1, and commits it.
-ask_checklist() {
-  sed -e 's/  type Message, type MessageFinding, type Settings, Commit, OnMessages,/  type Message, type MessageFinding, type Settings, ByReader, Commit, OnMessages, set_include,/' \\
-    -e 's/  add_rule, create_standards, set_baseline, set_document, set_paths,/  AtEachCommit, InPullRequest, add_rule, create_standards, set_baseline, set_checklist_moment, set_document, set_paths,/' \\
-    -e \"s/  |> set_baseline(\\\"standards_baseline\\\")/  |> add_rule(create_rule(name: \\\"Docs.Read\\\", description: \\\"The change reads well\\\", check: ByReader(steps: [\\\"Read the change.\\\"], good: \\\"It reads well.\\\", fix: \\\"Write it again.\\\")) |> set_include([\\\"src\\/**\\\"])) |> set_checklist_moment($1) |> set_baseline(\\\"standards_baseline\\\")/\" \\
-    dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam || return 1
-  gleam run --no-print-progress -m our_standards > /dev/null 2>&1
-  git add -A && git commit --no-verify -qm 'fix: the checklist' > /dev/null
-}"
 
-/// Makes the repository, records the problem of `load`, writes the files
-/// of the standards, makes the first commit, installs the hooks, and runs
-/// the pre-commit hook once, which builds the private folder and stages
-/// nothing.
-const template_steps =
-  "bad load > src/shop/cart.gleam && good save >> src/shop/cart.gleam
-good show > src/shop/page.gleam
-git init -q -b main || exit 1
-gleam run --no-print-progress -m our_standards -- baseline record Lint.NoNestedCase > /dev/null || exit 1
-gleam run --no-print-progress -m our_standards > /dev/null || exit 1
-git add -A && git commit -qm first || exit 1
-gleam run --no-print-progress -m our_standards -- hook install > /dev/null || exit 1
-.git/hooks/pre-commit > /dev/null 2>&1 || exit 1
-[ -f .git/dream_quality/%2F/tree/build/dev/erlang/shop/ebin/shop.app ] && [ -z \"$(git status --porcelain)\" ]"
+/// Fails when the folder of a new project is there. The run deleted the
+/// folders of an earlier run, so a folder that is there belongs to another
+/// test with the same name.
+fn require_new_folder(path: String) -> Nil {
+  case is_directory(path) {
+    Ok(False) -> Nil
+    Ok(True) ->
+      panic as {
+        "the folder " <> path <> " is there already: two tests use its name"
+      }
+    Error(reason) ->
+      panic as { "the folder " <> path <> ": " <> describe_error(reason) }
+  }
+}
 
-/// The `gleam.toml` and `manifest.toml` of the template, and the
-/// dependencies of the root whose source goes into `dev/`.
-type TemplateDependencies {
-  TemplateDependencies(
-    /// The text of `gleam.toml`.
-    gleam_toml: String,
-    /// The text of `manifest.toml`.
-    manifest: String,
-    /// The dependencies of the root from Git or a path.
-    copied: List(String),
+fn save_files(root: String, files: List(#(String, String))) -> Nil {
+  case files {
+    [] -> Nil
+    [#(path, content), ..rest] -> {
+      let assert Ok(Nil) =
+        create_directory_all(get_parent_directory(root <> "/" <> path))
+      save_file(root <> "/" <> path, content)
+      save_files(root, rest)
+    }
+  }
+}
+
+fn get_parent_directory(path: String) -> String {
+  let segments = split(path, "/")
+  join(take(segments, length(segments) - 1), "/")
+}
+
+fn save_linked(
+  root: String,
+  name name: String,
+  links links: String,
+  files files: List(#(String, String)),
+) -> Nil {
+  let toml = "name = \"" <> name <> "\"\nversion = \"1.0.0\"\n\n" <> links
+  each([#("gleam.toml", toml), ..files], save_package_file(_, root))
+}
+
+fn save_package_file(file: #(String, String), root: String) -> Nil {
+  let path = root <> "/" <> file.0
+  let folder =
+    split(path, "/")
+    |> reverse
+    |> drop(1)
+    |> reverse
+    |> join("/")
+  create_directory_if_missing(folder)
+  save_file(path, file.1)
+}
+
+@external(erlang, "dream_quality_fix", "get_temp_folder")
+fn get_temp_folder() -> String
+
+/// The editor puts the text of msg.txt before the comments of Git.
+const editor =
+  "#!/bin/sh
+cat \"$(dirname \"$0\")/msg.txt\" \"$1\" > \"$1.new\" && mv \"$1.new\" \"$1\"
+"
+
+/// This editor writes a title, then the text of Git, then the text of
+/// msg.txt: below the scissors line of Git, when there is one.
+const append_editor =
+  "#!/bin/sh
+{ echo 'feat(cart): change the total'; cat \"$1\" \"$(dirname \"$0\")/msg.txt\"; } > \"$1.new\" && mv \"$1.new\" \"$1\"
+"
+
+const logged_ps =
+  "#!/bin/sh
+echo \"ps $*\" >> \"$(dirname \"$0\")/../../ps.log\"
+exec /bin/ps \"$@\"
+"
+
+const other_ps =
+  "#!/bin/sh
+echo 'no table here'
+"
+
+fn create_hook(root: String, hook: Hook) -> String {
+  let #(path, shells) = case hook {
+    Direct -> #("", 0)
+    ThroughShells(count:) -> #("", count)
+    LoggedPs -> #("PATH=\"" <> root <> "/bin/logged:$PATH\"; export PATH\n", 0)
+    OtherPs -> #("PATH=\"" <> root <> "/bin/other:$PATH\"; export PATH\n", 0)
+  }
+  join(
+    [
+      "#!/bin/sh\n",
+      path,
+      "n=${SHELLS:-" <> to_string(shells) <> "}\n",
+      "if [ \"$n\" -gt 0 ]; then SHELLS=$((n - 1)) sh \"$0\" \"$1\"; exit $?; fi\n",
+      "exec \"" <> get_erl() <> "\" -noshell -pa ",
+      get_current_directory(),
+      "/build/dev/erlang/*/ebin -eval 'fixtures@comment_hook_main:main()' -extra message \"$1\"\n",
+    ],
+    "",
   )
 }
+
+fn save_executable(path: String, content: String) -> Nil {
+  let assert Ok(Nil) = simplifile.create_directory_all(get_folder(path))
+  save_file(path, content)
+  let assert Ok(Nil) = set_permissions_octal(path, 0o755)
+  Nil
+}
+
+fn get_folder(path: String) -> String {
+  case string.split(path, "/") |> list.reverse {
+    [_, ..rest] -> rest |> list.reverse |> join("/")
+    [] -> path
+  }
+}
+
+@external(erlang, "comment_hooks_ffi", "get_erl")
+fn get_erl() -> String
 
 /// Reads the dependencies of the root package and its manifest, and makes
 /// the files of the template from them.
 fn create_template_dependencies() -> TemplateDependencies {
   let assert Ok(root_text) = read("gleam.toml")
-  let assert Ok(root) = tom.parse(root_text)
-  let assert Ok(dependencies) = tom.get_table(root, ["dependencies"])
+  let assert Ok(root) = parse(root_text)
+  let assert Ok(dependencies) = get_table(root, ["dependencies"])
   let from_hex = filter_map(dict.to_list(dependencies), get_hex_range)
   let copied_names = filter_map(dict.to_list(dependencies), get_other_name)
   let assert Ok(manifest_text) = read("manifest.toml")
-  let assert Ok(manifest) = tom.parse(manifest_text)
-  let assert Ok(packages) = tom.get_array(manifest, ["packages"])
-  let requirements = dict.from_list(filter_map(packages, get_requirements))
+  let assert Ok(manifest) = parse(manifest_text)
+  let assert Ok(packages) = get_array(manifest, ["packages"])
+  let requirements = from_list(filter_map(packages, get_requirements))
   let names = map(from_hex, get_first)
-  let needed = add_needed(names, requirements:, needed: set.new())
+  let needed = add_needed(names, requirements:, needed: new())
   // The source of a copied dependency builds only with its own
   // dependencies, so each one must be in the template already.
   let assert [] =
     copied_names
-    |> list.flat_map(get_package_requirements(_, requirements))
+    |> flat_map(get_package_requirements(_, requirements))
     |> filter(is_missing(_, needed))
   TemplateDependencies(
     gleam_toml: "name = \"shop\"\nversion = \"1.0.0\"\n\n[dependencies]\n"
@@ -897,7 +898,7 @@ fn create_dependency_line(dependency: #(String, String)) -> String {
 /// that it needs.
 fn get_requirements(package: Toml) -> Result(#(String, List(String)), Nil) {
   case package {
-    tom.InlineTable(fields) -> get_table_requirements(fields)
+    InlineTable(fields) -> get_table_requirements(fields)
     _ -> Error(Nil)
   }
 }
@@ -906,12 +907,9 @@ fn get_requirements(package: Toml) -> Result(#(String, List(String)), Nil) {
 fn get_table_requirements(
   fields: Dict(String, Toml),
 ) -> Result(#(String, List(String)), Nil) {
-  use name <- result.try(result.replace_error(
-    tom.get_string(fields, ["name"]),
-    Nil,
-  ))
-  use needs <- result.map(result.replace_error(
-    tom.get_array(fields, ["requirements"]),
+  use name <- try(replace_error(get_string(fields, ["name"]), Nil))
+  use needs <- result.map(replace_error(
+    get_array(fields, ["requirements"]),
     Nil,
   ))
   #(name, filter_map(needs, get_text))
@@ -945,13 +943,13 @@ fn add_needed_name(
   requirements requirements: Dict(String, List(String)),
   needed needed: Set(String),
 ) -> Set(String) {
-  case set.contains(needed, name) {
+  case contains(needed, name) {
     True -> add_needed(rest, requirements:, needed:)
     False ->
       add_needed(
         append(get_package_requirements(name, requirements), rest),
         requirements:,
-        needed: set.insert(needed, name),
+        needed: insert(needed, name),
       )
   }
 }
@@ -961,12 +959,12 @@ fn get_package_requirements(
   name: String,
   requirements: Dict(String, List(String)),
 ) -> List(String) {
-  result.unwrap(dict.get(requirements, name), [])
+  unwrap(get(requirements, name), [])
 }
 
 /// Whether a package is not in `needed`.
 fn is_missing(name: String, needed: Set(String)) -> Bool {
-  !set.contains(needed, name)
+  !contains(needed, name)
 }
 
 /// The manifest of the template: the lines of the root manifest for each
@@ -986,7 +984,7 @@ fn create_template_manifest(
 
 /// Whether a line of the manifest is the table of a needed package.
 fn is_needed_package(line: String, needed: List(String)) -> Bool {
-  list.any(needed, is_package_line(line, _))
+  any(needed, is_package_line(line, _))
 }
 
 /// Whether a line of the manifest is the table of the package `name`.
@@ -996,7 +994,7 @@ fn is_package_line(line: String, name: String) -> Bool {
 
 /// Whether a line of the manifest is the requirement of one of `names`.
 fn is_requirement_of(line: String, names: List(String)) -> Bool {
-  list.any(names, is_requirement_line(line, _))
+  any(names, is_requirement_line(line, _))
 }
 
 /// Whether a line of the manifest is the requirement of `name`.

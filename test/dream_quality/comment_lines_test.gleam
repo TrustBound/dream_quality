@@ -27,9 +27,9 @@ import fixtures/stand_in_ps.{
   GitAbove, GitArgumentsFail, GitWithCleanup, GitWithNoArguments, JunkTable,
   TableFails, get_stand_in_environment,
 }
-import gleam/list.{each, map}
+import gleam/list.{each, last, map}
 import gleam/option.{None}
-import gleam/string.{contains, trim}
+import gleam/string.{contains, inspect, split, trim, trim_end}
 
 /// A message with both headings, which Git removes as comments with the
 /// cleanup strip.
@@ -376,7 +376,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        #(outcome.0, string.trim_end(outcome.1))
+        #(outcome.0, trim_end(outcome.1))
         |> Ok
         |> should
         |> be_equal(get_shown_report("commit_sections_comment", 1))
@@ -862,8 +862,8 @@ fn check_sections(body: String, comments: Comments) -> List(String) {
 /// Whether the last line of the output is the count, as `wc -l` prints
 /// it, with spaces before it.
 fn ends_with_count(output: String, count: Int) -> Bool {
-  case list.last(string.split(string.trim(output), "\n")) {
-    Ok(line) -> string.trim(line) == string.inspect(count)
+  case last(split(string.trim(output), "\n")) {
+    Ok(line) -> string.trim(line) == inspect(count)
     Error(Nil) -> False
   }
 }

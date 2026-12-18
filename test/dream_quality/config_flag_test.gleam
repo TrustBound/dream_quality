@@ -13,13 +13,6 @@ import gleam/list.{length}
 import gleam/string.{contains, split, starts_with}
 import simplifile.{read, write}
 
-/// The settings block of `ConfiguredPackageStandards`, as the docs show it
-/// in `test/snippets/output/config.txt`.
-fn get_configured_block() -> String {
-  let assert Ok(text) = read("test/snippets/output/config.txt")
-  text
-}
-
 pub fn tests() -> TestSuite {
   describe("the final settings of the run", [
     group("the terminal", [
@@ -346,4 +339,11 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
+}
+
+/// The settings block of `ConfiguredPackageStandards`, as the docs show it
+/// in `test/snippets/output/config.txt`.
+fn get_configured_block() -> String {
+  let assert Ok(text) = read("test/snippets/output/config.txt")
+  text
 }

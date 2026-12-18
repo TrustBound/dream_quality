@@ -15,9 +15,9 @@ import fixtures/packages.{
 }
 import fixtures/projects.{create_fix_package}
 import gleam/list.{each, filter, sort}
-import gleam/result
-import gleam/string.{starts_with, trim}
-import simplifile.{create_symlink, read, read_directory}
+import gleam/result.{map}
+import gleam/string.{compare, starts_with, trim}
+import simplifile.{create_symlink, delete, read, read_directory}
 
 const price_source = "pub fn get_price() -> Int {\n  0\n}\n"
 
@@ -132,7 +132,7 @@ pub fn tests() -> TestSuite {
             "dream_quality_fix_" <> running <> "_7",
             "kept",
           ],
-          string.compare,
+          compare,
         )),
         Ok("kept"),
       ))
@@ -142,7 +142,7 @@ pub fn tests() -> TestSuite {
       // Arrange
       let temp = create_temp_folder("copies-term")
       let marker = temp <> "-marker"
-      let _ = simplifile.delete(marker)
+      let _ = delete(marker)
       let root =
         create_fix_package(name: "copies-term", files: [
           #("src/shop/price.gleam", price_source),
@@ -163,7 +163,7 @@ pub fn tests() -> TestSuite {
       // Assert
       #(
         outcome.exit_code,
-        read_directory(temp) |> result.map(filter(_, is_copy_name)),
+        read_directory(temp) |> map(filter(_, is_copy_name)),
         read(root <> "/src/shop/a.gleam"),
       )
       |> should
@@ -174,7 +174,7 @@ pub fn tests() -> TestSuite {
       // Arrange
       let temp = create_temp_folder("copies-quit")
       let marker = temp <> "-marker"
-      let _ = simplifile.delete(marker)
+      let _ = delete(marker)
       let root =
         create_fix_package(name: "copies-quit", files: [
           #("src/shop/price.gleam", price_source),
@@ -195,7 +195,7 @@ pub fn tests() -> TestSuite {
       // Assert
       #(
         outcome.exit_code,
-        read_directory(temp) |> result.map(filter(_, is_copy_name)),
+        read_directory(temp) |> map(filter(_, is_copy_name)),
         read(root <> "/src/shop/a.gleam"),
       )
       |> should
@@ -226,7 +226,7 @@ pub fn tests() -> TestSuite {
         #(
           outcome.exit_code,
           read(root <> "/src/shop/a.gleam"),
-          read_directory(temp) |> result.map(filter(_, is_copy_name)),
+          read_directory(temp) |> map(filter(_, is_copy_name)),
         )
         |> should
         |> be_equal(#(
@@ -258,7 +258,7 @@ fn create_temp_child(temp: String, child: String) -> Nil {
 fn result_sort(
   entries: Result(List(String), error),
 ) -> Result(List(String), error) {
-  result.map(entries, sort(_, string.compare))
+  map(entries, sort(_, compare))
 }
 
 fn is_copy_name(name: String) -> Bool {

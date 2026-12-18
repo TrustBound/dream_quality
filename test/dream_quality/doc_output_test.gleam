@@ -32,7 +32,7 @@ import gleam/list.{contains, each, filter}
 import gleam/result.{map}
 import gleam/string.{contains as has_text}
 import simplifile.{type FileError, read, read_directory}
-import snippets/init/package_changed
+import snippets/init/package_changed.{create_shop_standards}
 import snippets/team_command.{get_team_standards}
 import team/long_function_name_failure
 
@@ -347,7 +347,7 @@ pub fn tests() -> TestSuite {
       }),
       it("shows the report of a team that changed a rule package", fn() {
         // Arrange
-        let standards = package_changed.create_shop_standards()
+        let standards = create_shop_standards()
 
         // Act
         let output = run_new_package_output("package-changed", standards)

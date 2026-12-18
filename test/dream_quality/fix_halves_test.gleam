@@ -11,9 +11,9 @@ import fixtures/commands.{
 }
 import fixtures/packages.{get_current_directory}
 import fixtures/projects.{create_fix_package, create_linked_package}
-import gleam/list.{filter, map, reverse}
-import gleam/string.{contains, split}
-import simplifile.{is_file, read}
+import gleam/list.{all, filter, map, reverse}
+import gleam/string.{contains, ends_with, join, split}
+import simplifile.{delete, is_file, read}
 
 const price_source = "pub fn get_price() -> Int {\n  0\n}\n"
 
@@ -237,7 +237,7 @@ pub fn tests() -> TestSuite {
       // Arrange
       let marker =
         get_current_directory() <> "/build/test-fix/halves-no-test-marker"
-      let _ = simplifile.delete(marker)
+      let _ = delete(marker)
       let _ =
         create_fix_package(name: "halves-no-test", files: [
           #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
@@ -267,7 +267,7 @@ pub fn tests() -> TestSuite {
       // Arrange
       let marker =
         get_current_directory() <> "/build/test-fix/halves-test-marker"
-      let _ = simplifile.delete(marker)
+      let _ = delete(marker)
       let _ =
         create_fix_package(name: "halves-test", files: [
           #("src/shop/price.gleam", price_source),
@@ -307,7 +307,7 @@ fn get_try_lines(errors: String) -> List(String) {
 
 fn drop_time(line: String) -> String {
   case reverse(split(line, ", ")) {
-    [_time, ..rest] -> string.join(reverse(rest), ", ")
+    [_time, ..rest] -> join(reverse(rest), ", ")
     [] -> line
   }
 }
@@ -316,7 +316,7 @@ fn drop_time(line: String) -> String {
 fn has_times(errors: String) -> Bool {
   split(errors, "\n")
   |> filter(contains(_, "fix: try "))
-  |> list.all(string.ends_with(_, " s"))
+  |> all(ends_with(_, " s"))
 }
 
 /// The test module of a package: its main writes `text` to the file that

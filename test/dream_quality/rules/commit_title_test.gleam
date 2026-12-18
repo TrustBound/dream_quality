@@ -23,7 +23,7 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/message_rules.{get_message, get_place}
 import fixtures/sample_checks.{get_mismatch_text}
-import gleam/int
+import gleam/int.{to_string}
 import gleam/list.{first, map}
 import gleam/option.{type Option, None, Some}
 import snippets/rules/title_rules.{get_title_standards}
@@ -1963,7 +1963,7 @@ fn check_with_rules(title: String, rules: List(Rule)) -> List(String) {
     )
   run_rules_on_messages([SourceMessage(place: "message", message:)], rules)
   |> map(fn(problem) {
-    int.to_string(get_place(problem).0) <> ": " <> get_message(problem)
+    to_string(get_place(problem).0) <> ": " <> get_message(problem)
   })
 }
 

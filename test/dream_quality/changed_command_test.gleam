@@ -20,8 +20,8 @@ import fixtures/projects.{
   create_package_toml, create_package_with, create_project_folder,
   start_empty_repository, start_repository,
 }
-import gleam/list.{filter, map}
-import gleam/string.{contains, split, trim}
+import gleam/list.{append, filter, map, unique}
+import gleam/string.{contains, replace, split, trim}
 import simplifile.{delete, is_directory, is_file, write}
 
 const cart_source = "pub fn get_count() -> Int {\n  1\n}\n"
@@ -610,7 +610,7 @@ pub fn tests() -> TestSuite {
       // Act
       let outcome =
         run_in_vm(
-          arguments: list.append(get_command_arguments("changed"), [
+          arguments: append(get_command_arguments("changed"), [
             "--base=release/1.0",
           ]),
           standards: RootedStandards(rules: [LineRule(line: 1)], root:),
@@ -846,7 +846,7 @@ fn get_checked_files(output: String, root: String) -> List(String) {
   split(output, "\n")
   |> filter(contains(_, ":1:"))
   |> map(get_path(_, root))
-  |> list.unique
+  |> unique
 }
 
 /// The paths of the places of one rule in the output, each once, from the
@@ -860,14 +860,14 @@ fn get_rule_files(
   |> filter(contains(_, "[" <> rule <> "]"))
   |> map(fn(line) {
     let assert [path, ..] = split(trim(line), ":")
-    string.replace(path, root <> "/", "")
+    replace(path, root <> "/", "")
   })
-  |> list.unique
+  |> unique
 }
 
 /// The path of the place from the root of the package: the output names
 /// it from the folder of the command.
 fn get_path(line: String, root: String) -> String {
   let assert [path, ..] = split(trim(line), ":1:")
-  string.replace(path, root <> "/", "")
+  replace(path, root <> "/", "")
 }
