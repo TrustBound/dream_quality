@@ -10,7 +10,7 @@ import fixtures/commands.{
   ThreeFixes, WarnLineRule, run_in_vm, run_in_vm_at,
 }
 import fixtures/git_branches.{run_git}
-import fixtures/json_schema.{get_sarif_problems}
+import fixtures/json_schema.{load_sarif_problems}
 import fixtures/packages.{remove_paths}
 import fixtures/projects.{create_package_with, start_repository}
 import fixtures/sarif_logs.{create_log_at}
@@ -685,7 +685,7 @@ pub fn tests() -> TestSuite {
             )
 
           // Assert
-          get_sarif_problems(saved.output)
+          load_sarif_problems(saved.output)
           |> should
           |> be_equal([])
           |> or_fail_with("Expected no problem of the schema")
@@ -731,7 +731,7 @@ pub fn tests() -> TestSuite {
             saved.output,
             "\"fixes\":[{\"description\":{\"text\":\"Put {{0}}\"}",
           ),
-          get_sarif_problems(saved.output),
+          load_sarif_problems(saved.output),
           outcome.output,
         )
         |> should

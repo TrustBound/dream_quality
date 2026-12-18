@@ -10,7 +10,7 @@ import dream_quality/internal/checklist/checklist_text.{
   create_template_part, get_items,
 }
 import dream_quality/internal/document/agent_place.{
-  get_check_command, get_package_name,
+  get_check_command, load_package_name,
 }
 import dream_quality/internal/document/standards_document.{
   type MarkerError, type Markers, MarkersOutOfOrder, NoMarkers, TwoMarkers,
@@ -124,7 +124,7 @@ fn create_agent_document(
 ) -> Option(Document) {
   case standards.get_agent_document(standards) {
     Some(path) -> {
-      let package = get_package_name(root)
+      let package = load_package_name(root)
       Some(Document(
         path:,
         part: create_agent_part(

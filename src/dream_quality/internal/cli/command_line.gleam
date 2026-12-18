@@ -14,17 +14,19 @@
 import dream_quality.{
   type Edit, type Exception, type FileOutcome, type LintReport, type MessageKind,
   type PackageFile, type PackageOutcome, type Problem, type ProblemFix,
-  type Rule, type RulePackage, type RuleRun, type SourceMessage, AllFiles,
-  CheckedFile, CheckedText, Commit, Edit, Exception, FileOutcome, Fix,
-  LintReport, ListedFile, Problem, ProblemFix, UncheckedFile, get_exclude,
-  get_ignore_paths, get_include, get_input, get_message_kinds, get_package_rules,
-  get_severity, get_text_paths, is_repository_check, is_text_check,
-  is_types_check, run_rules_on_messages, run_rules_on_package,
-  run_rules_on_repository, run_typed_rules_on_package, set_severity,
+  type RepositoryFiles, type Rule, type RulePackage, type RuleRun,
+  type SourceMessage, AllFiles, CheckedFile, CheckedText, Commit, Edit,
+  Exception, FileOutcome, Fix, LintReport, ListedFile, Problem, ProblemFix,
+  UncheckedFile, get_exclude, get_ignore_paths, get_include, get_input,
+  get_message_kinds, get_package_rules, get_severity, get_text_paths,
+  get_tracked_files, is_repository_check, is_text_check, is_types_check,
+  run_rules_on_messages, run_rules_on_package, run_rules_on_repository,
+  run_typed_rules_on_package, set_severity,
 }
 import dream_quality/internal/baseline/baseline_update.{
-  type BaselineMode, CheckBranch, CheckOnBaseBranch, CheckStrict, CompareOnly,
-  RecordRule, WriteInBranch, WriteStrict, WriteWhenRecorded, apply_baseline,
+  type BaselineMode, type BaselineOutcome, CheckBranch, CheckOnBaseBranch,
+  CheckStrict, CompareOnly, RecordRule, WriteInBranch, WriteStrict,
+  WriteWhenRecorded, apply_baseline,
 }
 import dream_quality/internal/baseline/branch.{
   type BranchStart, type GitFlags, type Repository, GitFlags, OnBaseBranch,
@@ -42,7 +44,7 @@ import dream_quality/internal/cli/arguments.{
 import dream_quality/internal/cli/changed_files.{find_changed_files}
 import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
 import dream_quality/internal/cli/files.{
-  type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
+  type Expansion, Expansion, get_canonical_path, get_repository_relative_path,
 }
 import dream_quality/internal/cli/hooks.{run_hook_command}
 import dream_quality/internal/cli/numbers_command.{run_numbers_command}
@@ -105,14 +107,16 @@ import gleam/bit_array.{byte_size}
 import gleam/int
 import gleam/list.{
   any, append, count, filter, filter_map, find, first, flat_map, flatten, fold,
-  reverse, sort, unique,
+  reverse, sort, take, unique,
 }
 import gleam/option.{type Option, None, Some, from_result, to_result}
 import gleam/order.{type Order}
-import gleam/result.{map_error, partition, try, unwrap}
+import gleam/result.{
+  map_error, partition, replace_error, try, try_recover, unwrap,
+}
 import gleam/string.{
-  compare, concat, drop_end, drop_start, ends_with, join, length, starts_with,
-  to_graphemes,
+  compare, concat, drop_end, drop_start, ends_with, join, length, split,
+  starts_with, to_graphemes,
 }
 import simplifile.{type FileError, is_file, read_bits}
 
@@ -876,18 +880,18 @@ fn choose_run(
 /// the commit and the branch that the run judges.
 fn get_git_flags(parsed: Parsed) -> GitFlags {
   GitFlags(
-    place: get_git_place(parsed.git_dirs, parsed.package_paths),
+    place: get_git_place(parsed.git_folders, parsed.package_paths),
     head: first(parsed.heads) |> from_result,
     branch: first(parsed.branches) |> from_result,
   )
 }
 
 fn get_git_place(
-  git_dirs: List(String),
+  git_folders: List(String),
   package_paths: List(String),
 ) -> Option(#(String, String)) {
-  case git_dirs, package_paths {
-    [git_dir], [package_path] -> Some(#(git_dir, package_path))
+  case git_folders, package_paths {
+    [git_folder], [package_path] -> Some(#(git_folder, package_path))
     _, _ -> None
   }
 }
@@ -1224,6 +1228,17 @@ fn run_discovered(
     get_package_root(get_discovery_paths(paths, folder))
     |> map_error(diagnostics.format_discovery_error)
   }
+  create_prepared_run(found, request:, standards:, rules:, paths:)
+}
+
+/// The run of the package that discovery found, or the stop of the run.
+fn create_prepared_run(
+  found: Result(String, Diagnostic),
+  request request: Request,
+  standards standards: Standards,
+  rules rules: List(Rule),
+  paths paths: List(String),
+) -> Result(Prepared, RunResult) {
   case found, request.changed {
     Error(diagnostic), _ -> Error(stop_run(request, standards, [diagnostic]))
     Ok(root), False ->
@@ -1278,16 +1293,27 @@ fn is_checked_change(
   scope scope: List(String),
   texts texts: List(String),
 ) -> Bool {
-  let full = join_to_root(root, path)
-  { ends_with(path, ".gleam") && any(scope, is_in_scope(full, _)) }
-  || list.contains(texts, path)
+  is_gleam_in_scope(path, root:, scope:) || list.contains(texts, path)
+}
+
+fn is_gleam_in_scope(
+  path: String,
+  root root: String,
+  scope scope: List(String),
+) -> Bool {
+  ends_with(path, ".gleam")
+  && any(scope, is_in_scope(join_to_root(root, path), _))
 }
 
 /// The file is the path of the scope, or under its folder. The scope `.`,
 /// the root of a run in the folder of the package, holds each file:
 /// `join_to_root` writes those paths with no `./` before them.
 fn is_in_scope(file: String, scope: String) -> Bool {
-  scope == "." || file == scope || starts_with(file, scope <> "/")
+  scope == "." || is_inside_scope(file, scope)
+}
+
+fn is_inside_scope(file: String, scope: String) -> Bool {
+  file == scope || starts_with(file, scope <> "/")
 }
 
 /// The root of `set_root` must be the folder of a package, with its own
@@ -1354,16 +1380,32 @@ fn run_fix(
   let targets = list.map(targets, get_absolute_path)
   let old_files = get_old_files(run, CompareOnly)
   let outcome =
-    run_fixes(root:, flags:, check: fn(root) {
-      get_moved_outcomes(root, run, targets)
-      |> keep_open_fixes(root:, run:, flags:, old_files:)
-    })
+    run_fixes(root:, flags:, check: run_open_fix_check(
+      _,
+      run:,
+      targets:,
+      flags:,
+      old_files:,
+    ))
   CliOutcome(exit_code: outcome.exit_code, output: outcome.output)
 }
 
 /// The fixes of the problems that the baseline records stay out, unless
 /// `--recorded` asks for them: a change then holds only the fixes of its
 /// own problems, and a team fixes the old ones as a change of its own.
+/// The outcomes of the files in the copy at `root`, with only the fixes
+/// that stay open.
+fn run_open_fix_check(
+  root: String,
+  run run: PackageRun,
+  targets targets: List(String),
+  flags flags: FixFlags,
+  old_files old_files: OldFiles,
+) -> List(FileOutcome) {
+  get_moved_outcomes(root, run, targets)
+  |> keep_open_fixes(root:, run:, flags:, old_files:)
+}
+
 fn keep_open_fixes(
   outcomes: List(FileOutcome),
   root root: String,
@@ -1403,7 +1445,7 @@ fn move_exception_to_root(exception: Exception, root: String) -> Exception {
 }
 
 fn get_outcome_report(outcome: FileOutcome) -> Result(LintReport, Nil) {
-  result.replace_error(outcome.report, Nil)
+  replace_error(outcome.report, Nil)
 }
 
 fn get_report_problems(report: LintReport) -> List(Problem) {
@@ -1444,9 +1486,9 @@ fn is_open_fix(
 
 fn get_absolute_path(path: String) -> String {
   case path {
-    "." -> get_cwd()
+    "." -> get_current_folder()
     "/" <> _ -> path
-    _ -> get_canonical_path(get_cwd() <> "/" <> path)
+    _ -> get_canonical_path(get_current_folder() <> "/" <> path)
   }
 }
 
@@ -1478,7 +1520,7 @@ fn is_unread_target(
 ) -> Bool {
   case ends_with(target, ".gleam"), is_file(target) {
     False, Ok(True) ->
-      !list.contains(shown, get_repo_relative_path(run.root, target))
+      !list.contains(shown, get_repository_relative_path(run.root, target))
     _, _ -> False
   }
 }
@@ -1502,12 +1544,12 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
     get_target_paths(run, targets)
     |> list.map(get_canonical_path)
     |> unique
-  let expansion = files.get_target_files(resolved, root: run.root)
+  let expansion = files.load_target_files(resolved, root: run.root)
   let walked = get_walked_files(run)
   let package_files =
     walked.files
     |> unique
-    |> list.map(get_repo_relative_path(run.root, _))
+    |> list.map(get_repository_relative_path(run.root, _))
   let checked =
     unique(expansion.files)
     |> filter(is_in_package(_, run))
@@ -1645,7 +1687,7 @@ fn read_and_check_repository(
 }
 
 fn check_read_repository(
-  read: Result(dream_quality.RepositoryFiles, String),
+  read: Result(RepositoryFiles, String),
   rules rules: List(Rule),
 ) -> RepositoryChecked {
   case read {
@@ -1654,7 +1696,7 @@ fn check_read_repository(
         problems: run_rules_on_repository(files, rules),
         diagnostics: [],
         notes: [],
-        tracked: Some(list.length(dream_quality.get_tracked_files(files))),
+        tracked: Some(list.length(get_tracked_files(files))),
       )
     Error(reason) ->
       RepositoryChecked(
@@ -1674,7 +1716,7 @@ fn read_repository(
   run: PackageRun,
   repository repository: Repository,
   rules rules: List(Rule),
-) -> Result(dream_quality.RepositoryFiles, String) {
+) -> Result(RepositoryFiles, String) {
   use start <- result.try(find_branch_start(
     repository,
     base_branch: standards.get_base_branch(run.standards),
@@ -1867,10 +1909,15 @@ fn get_judging(run: PackageRun, lint: LintRun) -> Judging {
     )
   let typed = get_typed_names(run.rules)
   Judging(
-    unjudged: lint.problems == [] && trial.stale == [] && trial.gone == [],
+    unjudged: lint.problems == [] && is_trial_clean(trial),
     lined: list.filter(trial.recorded, is_problem_of(_, typed)),
     unlined: list.filter(trial.failing, is_problem_of(_, typed)),
   )
+}
+
+/// Whether the trial of the baseline found no stale and no gone entry.
+fn is_trial_clean(trial: BaselineOutcome) -> Bool {
+  trial.stale == [] && trial.gone == []
 }
 
 fn get_typed_names(rules: List(Rule)) -> List(String) {
@@ -1904,7 +1951,7 @@ fn run_old_side(
       ))
     True, True ->
       run_judged_old_side(run, root:, judging:)
-      |> result.try_recover(create_viewed_side)
+      |> try_recover(create_viewed_side)
     False, _ -> run_judged_old_side(run, root:, judging:)
   }
 }
@@ -1952,7 +1999,7 @@ fn run_old_side_without_types(
     True, [] ->
       run_on_copy(untyped, root:)
       |> result.map(add_lined(_, judging:, message:))
-      |> result.replace_error(message)
+      |> replace_error(message)
     _, _ -> Error(message)
   }
 }
@@ -2083,7 +2130,7 @@ fn copy_start(
   repository repository: Repository,
   who who: String,
 ) -> StartCopy {
-  let folder = get_temp_folder()
+  let folder = get_temporary_folder()
   StartCopy(
     root: copy_commit(commit, repository:, folder:, who:)
       |> result.map(get_canonical_path),
@@ -2348,7 +2395,7 @@ fn move_to_root(outcome: FileOutcome, root: String) -> FileOutcome {
 fn create_missing_file(outcome: FileOutcome, root: String) -> PackageFile {
   CheckedText(
     read_path: outcome.read_path,
-    report_path: get_repo_relative_path(root, outcome.read_path),
+    report_path: get_repository_relative_path(root, outcome.read_path),
     skipped_rules: [],
   )
 }
@@ -2500,7 +2547,7 @@ fn join_to_root(root: String, path: String) -> String {
 /// Otherwise the run reads only the files that it reports on.
 fn get_walked_files(run: PackageRun) -> Expansion {
   case needs_walk(run) {
-    True -> files.get_files(run.root, root: run.root)
+    True -> files.load_files(run.root, root: run.root)
     False -> Expansion(files: [], diagnostics: [])
   }
 }
@@ -2508,9 +2555,11 @@ fn get_walked_files(run: PackageRun) -> Expansion {
 /// Whether the run must walk the package: a rule has patterns, reads all
 /// files, or reads types and must say when it covers no public module.
 fn needs_walk(run: PackageRun) -> Bool {
-  has_patterns(run)
-  || any(run.rules, is_all_files_rule_on)
-  || has_typed_rule(run.rules)
+  has_patterns(run) || is_file_walk_needed(run.rules)
+}
+
+fn is_file_walk_needed(rules: List(Rule)) -> Bool {
+  any(rules, is_all_files_rule_on) || has_typed_rule(rules)
 }
 
 fn has_patterns(run: PackageRun) -> Bool {
@@ -2697,7 +2746,7 @@ fn create_uncovered_diagnostic(rule: Rule) -> Diagnostic {
 
 /// A file belongs to the package unless the run's `exclude` covers it.
 fn is_in_package(path: String, run: PackageRun) -> Bool {
-  let relative = get_repo_relative_path(run.root, path)
+  let relative = get_repository_relative_path(run.root, path)
   !any(standards.get_exclude(run.standards), is_match(_, relative))
 }
 
@@ -2713,7 +2762,7 @@ fn get_unchecked_files(
     False -> []
     True -> {
       let checked_relative =
-        list.map(checked, get_repo_relative_path(run.root, _))
+        list.map(checked, get_repository_relative_path(run.root, _))
       walked.files
       |> unique
       |> filter(is_in_package(_, run))
@@ -2727,7 +2776,7 @@ fn is_unlisted(
   root root: String,
   listed listed: List(String),
 ) -> Bool {
-  !list.contains(listed, get_repo_relative_path(root, path))
+  !list.contains(listed, get_repository_relative_path(root, path))
 }
 
 /// The package files in the order of their paths in the package, so a
@@ -2793,7 +2842,7 @@ fn walk_package_and_targets(run: PackageRun, targets: List(String)) -> Walked {
   let named =
     targets
     |> filter(is_under(_, run.root))
-    |> list.map(get_repo_relative_path(run.root, _))
+    |> list.map(get_repository_relative_path(run.root, _))
     |> filter(is_named_path)
     |> list.map(walk_named(run.root, _))
   Walked(
@@ -2975,7 +3024,7 @@ fn get_missing_text_message(
   run run: PackageRun,
   names names: String,
 ) -> String {
-  case get_place(root: run.root, folders: drop_last(string.split(path, "/"))) {
+  case get_place(root: run.root, folders: drop_last(split(path, "/"))) {
     Skipped(folder) ->
       "the tool never reads the folders of outputs and dependencies, such as "
       <> folder
@@ -2990,7 +3039,7 @@ fn get_missing_text_message(
 }
 
 fn drop_last(segments: List(String)) -> List(String) {
-  list.take(segments, list.length(segments) - 1)
+  take(segments, list.length(segments) - 1)
 }
 
 fn names_text(rule: Rule, path: String) -> Bool {
@@ -3003,7 +3052,7 @@ fn get_package_file_order(a: PackageFile, b: PackageFile) -> Order {
 
 /// A file the targets name, skipping the rules that do not cover it.
 fn create_checked_file(path: String, run: PackageRun) -> PackageFile {
-  let relative = get_repo_relative_path(run.root, path)
+  let relative = get_repository_relative_path(run.root, path)
   CheckedFile(
     read_path: path,
     report_path: relative,
@@ -3014,7 +3063,7 @@ fn create_checked_file(path: String, run: PackageRun) -> PackageFile {
 fn create_unchecked_file(path: String, root: String) -> PackageFile {
   UncheckedFile(
     read_path: path,
-    report_path: get_repo_relative_path(root, path),
+    report_path: get_repository_relative_path(root, path),
   )
 }
 
@@ -3059,7 +3108,7 @@ fn set_problem_path(problem: Problem, path: String) -> Problem {
 /// A fix with the path that the run reports for its problem. Each edit
 /// gets the same folder in front of its path from the root. The problem
 /// has the report path of its file, which is the end of the read path:
-/// get_repo_relative_path cuts it from there.
+/// get_repository_relative_path cuts it from there.
 fn set_fix_path(fixed: ProblemFix, path: String) -> ProblemFix {
   let folder = drop_end(path, length(fixed.problem.path))
   ProblemFix(
@@ -3080,8 +3129,8 @@ fn set_exception_path(exception: Exception, path: String) -> Exception {
   Exception(..exception, problem: set_problem_path(exception.problem, path))
 }
 
-@external(erlang, "dream_quality_main", "get_cwd")
-fn get_cwd() -> String
+@external(erlang, "dream_quality_main", "get_current_folder")
+fn get_current_folder() -> String
 
-@external(erlang, "dream_quality_fix", "get_temp_folder")
-fn get_temp_folder() -> String
+@external(erlang, "dream_quality_fix", "get_temporary_folder")
+fn get_temporary_folder() -> String

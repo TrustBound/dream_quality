@@ -1,8 +1,9 @@
 name: Standards
 
-# Checks the standards of a pull request, and keeps the result as a SARIF
-# log. The workflow "Standards report" shows it on the pull request. This
-# job can only read, so the code of a pull request can change nothing.
+# Checks the standards of a pull request with the Dream rule set, and keeps
+# the result as a SARIF log. The workflow "Standards report" shows it on the
+# pull request. This job can only read, so the code of a pull request can
+# change nothing.
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
@@ -34,6 +35,23 @@ jobs:
           gleam-version: ${{ env.GLEAM_VERSION }}
           rebar3-version: ${{ env.REBAR3_VERSION }}
 
+      # The rule package of the Dream standards. The branch release/0.1.0
+      # for now; when dream_standards is released, this becomes the
+      # version that is released.
+      - uses: actions/checkout@v4
+        with:
+          repository: TrustBound/dream_standards
+          ref: release/0.1.0
+          path: build/dream_standards
+          persist-credentials: false
+
+      # The script asks for no network, so the packages of both checkouts
+      # are downloaded here, where the network is open.
+      - name: Download the packages
+        run: |
+          gleam deps download
+          cd build/dream_standards && gleam deps download
+
       # The names of the branch and of its base come from the person who
       # opened the pull request, so they go in variables and never into the
       # script. --base compares with the branch that the pull request goes
@@ -45,7 +63,7 @@ jobs:
         run: |
           mkdir -p build
           jq '.pull_request | {title, body}' "$GITHUB_EVENT_PATH" > build/pull_request.json
-          gleam run -m our_standards -- check --pull-request=build/pull_request.json --branch="$HEAD_REF" --base="$BASE_REF" --save-result=build/standards.sarif
+          sh scripts/check-dream-standards.sh build/dream_standards check --pull-request="$PWD/build/pull_request.json" --branch="$HEAD_REF" --base="$BASE_REF" --save-result="$PWD/build/standards.sarif"
 
       - name: Keep the result for the report
         if: always()

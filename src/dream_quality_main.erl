@@ -3,11 +3,11 @@
 %%% bytes. `dream_quality/internal/cli/program` runs the command, and halts.
 
 -module(dream_quality_main).
--export([get_arguments/0, get_cwd/0, print_output/1]).
+-export([get_arguments/0, get_current_folder/0, print_output/1]).
 
 %% The process's current directory as a binary: the Erlang file module
 %% hands back a charlist, and the tool's paths are binaries.
-get_cwd() ->
+get_current_folder() ->
     {ok, Cwd} = file:get_cwd(),
     list_to_binary(Cwd).
 

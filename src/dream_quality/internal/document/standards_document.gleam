@@ -37,19 +37,6 @@ pub type Markers {
   Markers(start: String, end: String)
 }
 
-/// The markers of the full text and of the template of a pull request.
-pub const document_markers = Markers(start: start_marker, end: end_marker)
-
-/// The markers of the section for agents of one package, with its name.
-/// Packages in one repository can share a file, and each keeps a section
-/// of its own.
-pub fn create_agent_markers(package: String) -> Markers {
-  Markers(
-    start: "<!-- dream_quality:agents:start " <> package <> " -->",
-    end: "<!-- dream_quality:agents:end " <> package <> " -->",
-  )
-}
-
 /// Why the part between the markers cannot be written.
 pub type MarkerError {
   /// The file has no start marker, or no end marker.
@@ -63,6 +50,19 @@ pub type MarkerError {
 /// The rules of one group: the first part of their names, such as `Lint`.
 type Group {
   Group(name: String, rules: List(Rule))
+}
+
+/// The markers of the full text and of the template of a pull request.
+pub const document_markers = Markers(start: start_marker, end: end_marker)
+
+/// The markers of the section for agents of one package, with its name.
+/// Packages in one repository can share a file, and each keeps a section
+/// of its own.
+pub fn create_agent_markers(package: String) -> Markers {
+  Markers(
+    start: "<!-- dream_quality:agents:start " <> package <> " -->",
+    end: "<!-- dream_quality:agents:end " <> package <> " -->",
+  )
 }
 
 /// The full text between the markers: a `##` heading for each group, in
@@ -127,6 +127,10 @@ pub fn replace_part(
 /// The text of a new file: the two markers with the part between them.
 pub fn create_marked_file(part: String, markers markers: Markers) -> String {
   create_marked_part(part, markers) <> "\n"
+}
+
+pub fn format_agent_step(step: String, index: Int) -> String {
+  "  " <> to_string(index + 1) <> ". " <> step
 }
 
 fn replace_after_start(
@@ -443,10 +447,20 @@ fn format_guidance_item(text: String) -> String {
 /// mark of a sentence, so that the next words start a sentence of their
 /// own.
 fn add_full_stop(text: String) -> String {
-  case ends_with(text, ".") || ends_with(text, "!") || ends_with(text, "?") {
+  case is_sentence_ended(text) {
     True -> text
     False -> text <> "."
   }
+}
+
+/// Whether the text ends with a full stop, a mark of exclamation or a
+/// question mark.
+fn is_sentence_ended(text: String) -> Bool {
+  ends_with(text, ".") || is_exclaimed_or_asked(text)
+}
+
+fn is_exclaimed_or_asked(text: String) -> Bool {
+  ends_with(text, "!") || ends_with(text, "?")
 }
 
 fn is_long_setting(value: SettingValue) -> Bool {
@@ -542,10 +556,6 @@ fn format_read_rule(rule: Rule) -> String {
   ]
   |> flatten
   |> join("\n")
-}
-
-fn format_agent_step(step: String, index: Int) -> String {
-  "  " <> to_string(index + 1) <> ". " <> step
 }
 
 fn format_box_line(boxes: List(Rule), read read: List(Rule)) -> String {

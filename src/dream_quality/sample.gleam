@@ -29,7 +29,7 @@ import dream_quality/internal/types/sample_package.{
 import dream_quality/rules/exceptions.{get_exception_rules}
 import dream_quality/severity.{Off}
 import dream_quality/types.{type PublicTypes, type TypesError, has_module}
-import glance.{Span}
+import glance.{Span, module}
 import gleam/int.{to_string}
 import gleam/list.{
   all, any, append, drop, filter, find, flat_map, reverse, sort, try_each,
@@ -37,7 +37,7 @@ import gleam/list.{
 }
 import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order, break_tie}
-import gleam/result.{map_error, partition, replace_error, try}
+import gleam/result.{is_ok, map_error, partition, replace_error, try}
 import gleam/string.{drop_end, drop_start, ends_with, join, split, split_once}
 
 /// Sample code for a test: one file, or several files that a rule sees
@@ -829,11 +829,16 @@ fn create_source_file(
 /// The types of the sample, for a rule that reads them. A sample with a
 /// module that does not parse gets none, and the run then stops with the
 /// parse error, as for any rule.
+/// Whether the rule reads types, and each file of the sample parses.
+fn is_typed_sample(rule: Rule, files: List(SampleFile)) -> Bool {
+  is_types_check(rule) && all(files, is_parsed)
+}
+
 fn load_types(
   rule: Rule,
   files: List(SampleFile),
 ) -> Result(Option(PublicTypes), SampleError) {
-  case is_types_check(rule) && all(files, is_parsed) {
+  case is_typed_sample(rule, files) {
     True ->
       list.map(files, create_sample_text)
       |> load_sample_types
@@ -844,7 +849,7 @@ fn load_types(
 }
 
 fn is_parsed(file: SampleFile) -> Bool {
-  !ends_with(file.path, ".gleam") || result.is_ok(glance.module(file.source))
+  !ends_with(file.path, ".gleam") || is_ok(module(file.source))
 }
 
 fn create_sample_text(file: SampleFile) -> sample_package.SampleText {

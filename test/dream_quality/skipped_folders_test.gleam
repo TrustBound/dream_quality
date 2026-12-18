@@ -938,9 +938,11 @@ fn get_diagnostic_message(diagnostic: Diagnostic, root: String) -> String {
 }
 
 fn is_text_diagnostic(message: String) -> Bool {
-  starts_with(message, "node_modules/")
-  || starts_with(message, "docs/")
-  || starts_with(message, "locked/")
+  starts_with(message, "node_modules/") || is_docs_or_locked(message)
+}
+
+fn is_docs_or_locked(message: String) -> Bool {
+  starts_with(message, "docs/") || starts_with(message, "locked/")
 }
 
 fn set_permissions(path: String, mode: Int) -> Nil {

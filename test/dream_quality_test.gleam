@@ -53,6 +53,7 @@ import dream_quality/reporters_test
 import dream_quality/result_test
 import dream_quality/root_test
 import dream_quality/round_trip_test
+import dream_quality/rule_api_examples_test
 import dream_quality/rule_api_test
 import dream_quality/rule_examples_test
 import dream_quality/rule_fixes_test
@@ -94,6 +95,7 @@ import dream_quality/text_span_finding_test
 import dream_quality/text_span_places_test
 import dream_quality/types_check_test
 import dream_quality/types_run_test
+import dream_quality/types_test
 import dream_test/coverage.{
   exclude_with_reason, json_path, minimum_percent, show_missing,
 }
@@ -114,7 +116,7 @@ import team/long_function_name_test
 /// GitHub such a build took up to 60 seconds, the default limit, so a
 /// correct run could fail for time alone. The limit is no claim of a test:
 /// it is five times the slowest build there.
-const hook_limit_ms = 300_000
+const hook_limit_milliseconds = 300_000
 
 pub fn main() {
   keep_git_inside_build()
@@ -136,6 +138,7 @@ pub fn main() {
     guidance_test.tests(),
     cli_test.tests(),
     command_test.tests(),
+    rule_api_examples_test.tests(),
     rule_examples_test.tests(),
     rule_fixes_test.tests(),
     tests_test.tests(),
@@ -184,6 +187,7 @@ pub fn main() {
     input_test.tests(),
     position_test.tests(),
     named_types_test.tests(),
+    types_test.tests(),
     rule_api_test.tests(),
     rule_package_test.tests(),
     run_promises_test.tests(),
@@ -212,7 +216,7 @@ pub fn main() {
   |> add_suites_with_config(
     config: ParallelConfig(
       max_concurrency: 8,
-      default_timeout_ms: hook_limit_ms,
+      default_timeout_ms: hook_limit_milliseconds,
     ),
     suites: [hooks_test.tests()],
   )

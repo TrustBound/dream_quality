@@ -14,7 +14,8 @@ build:
 format:
 	@gleam format src test dev
 
-# Run the tool on its own code, with this repo's standards in dev/
+# Run the short list of the standards of this repo, dev/our_standards.gleam.
+# The whole Dream rule set: sh scripts/check-dream-standards.sh <dream_standards>
 lint:
 	@gleam run -m our_standards
 

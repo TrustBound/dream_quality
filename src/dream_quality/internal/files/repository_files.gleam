@@ -9,7 +9,9 @@ import dream_quality.{
 import dream_quality/internal/baseline/branch.{
   type BranchStart, type Repository, OnBaseBranch, StartedAt,
 }
-import gleam/list.{all, contains, filter, filter_map, fold, map, reverse}
+import gleam/list.{
+  all, any, contains, filter, filter_map, flat_map, fold, map, reverse,
+}
 import gleam/option.{None, Some}
 import gleam/result.{try}
 import gleam/string.{
@@ -84,7 +86,7 @@ fn read_added(
       )
       Ok(
         split(output, "\u{1}")
-        |> list.flat_map(read_added_commit(_, repository.prefix))
+        |> flat_map(read_added_commit(_, repository.prefix))
         |> fold([], keep_first_add)
         |> reverse
         |> map(set_kept(_, tracked)),
@@ -118,7 +120,7 @@ fn create_added_file(path: String, commit: String) -> AddedFile {
 }
 
 fn keep_first_add(kept: List(AddedFile), file: AddedFile) -> List(AddedFile) {
-  case list.any(kept, has_path(_, file.path)) {
+  case any(kept, has_path(_, file.path)) {
     True -> kept
     False -> [file, ..kept]
   }
@@ -183,27 +185,41 @@ fn is_plain_path(path: String) -> Bool {
 
 fn is_plain_codepoint(codepoint: UtfCodepoint) -> Bool {
   let number = utf_codepoint_to_int(codepoint)
-  number >= 32 && number != 127 && number != 34 && number != 92
+  number >= 32 && is_printed_plain(number)
+}
+
+/// Whether the number is not DEL, a quote or a backslash.
+fn is_printed_plain(number: Int) -> Bool {
+  number != 127 && is_unquoted(number)
+}
+
+fn is_unquoted(number: Int) -> Bool {
+  number != 34 && number != 92
 }
 
 /// Git reads a path from the folder where it runs: the root of the
 /// repository, or the package itself when the run names the Git folder.
 fn give_path(path: String, repository: Repository) -> String {
-  case repository.git_dir {
+  case repository.git_folder {
     Some(_) -> path
     None -> repository.prefix <> path
   }
 }
 
 fn take_path(path: String, repository: Repository) -> String {
-  case repository.git_dir {
+  case repository.git_folder {
     Some(_) -> path
     None -> drop_start(path, string.length(repository.prefix))
   }
 }
 
+/// Whether the path starts with the prefix, and is longer.
+fn is_strict_prefix(prefix: String, of path: String) -> Bool {
+  starts_with(path, prefix) && path != prefix
+}
+
 fn drop_prefix(path: String, prefix: String) -> Result(String, Nil) {
-  case starts_with(path, prefix) && path != prefix {
+  case is_strict_prefix(prefix, of: path) {
     True -> Ok(drop_start(path, string.length(prefix)))
     False -> Error(Nil)
   }
@@ -233,9 +249,9 @@ fn get_git_arguments(
   repository: Repository,
   arguments: List(String),
 ) -> List(String) {
-  case repository.git_dir {
-    Some(git_dir) -> [
-      "--git-dir=" <> git_dir,
+  case repository.git_folder {
+    Some(git_folder) -> [
+      "--git-dir=" <> git_folder,
       "--work-tree=./" <> get_climb(repository.prefix),
       ..arguments
     ]

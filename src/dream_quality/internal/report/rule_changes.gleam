@@ -11,7 +11,7 @@ import dream_quality/result.{
 } as _run_result
 import dream_quality/standards.{type Standards}
 import gleam/list.{any, filter, filter_map, find, flat_map}
-import gleam/result.{try}
+import gleam/result.{map, try}
 
 /// Each rule of a rule package that is not the same in the standards, in
 /// the order of the packages and their rules. A rule that only became `Off`
@@ -65,7 +65,7 @@ fn find_package_name(
 ) -> Result(String, Nil) {
   standards.get_packages(standards)
   |> find(has_package_rule(_, rule_name))
-  |> result.map(get_package_name)
+  |> map(get_package_name)
 }
 
 fn has_package_rule(package: RulePackage, rule_name: String) -> Bool {

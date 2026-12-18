@@ -22,8 +22,10 @@ import dream_quality/types.{
   has_public_type, is_prelude_type,
 }
 import glance.{type Span}
-import gleam/int
-import gleam/list.{any, contains, filter, filter_map, flat_map, map, unique}
+import gleam/int.{to_string}
+import gleam/list.{
+  any, contains, filter, filter_map, flat_map, flatten, map, unique,
+}
 import gleam/option.{None, Some}
 import gleam/result.{map as map_result}
 import gleam/string.{join}
@@ -40,6 +42,16 @@ type ItemKind {
   CustomTypeItem
   AliasItem
   ConstantItem
+}
+
+/// The item, and the names of the hidden types that it shows.
+type Hidden {
+  Hidden(kind: ItemKind, name: String, what: String, hidden: List(String))
+}
+
+/// A named type inside a type, with its package.
+type NamedPart {
+  NamedPart(package: String, module: String, name: String)
 }
 
 /// Makes the rule `Api.NoFunctionResult`: a public function returns a
@@ -351,16 +363,11 @@ fn find_hidden_types_in_file(file: File, types: PublicTypes) -> List(Finding) {
           types,
         )),
       ]
-      |> list.flatten
+      |> flatten
       |> filter_map(create_hidden_problem)
       |> filter_map(create_item_finding(file, _, types:))
     False -> []
   }
-}
-
-/// The item, and the names of the hidden types that it shows.
-type Hidden {
-  Hidden(kind: ItemKind, name: String, what: String, hidden: List(String))
 }
 
 fn get_function_hidden_problem(
@@ -461,7 +468,7 @@ fn create_field_hiddens(
 fn format_field_name(field: Parameter, place: Int) -> String {
   case field.label {
     Some(label) -> label
-    None -> int.to_string(place)
+    None -> to_string(place)
   }
 }
 
@@ -494,11 +501,6 @@ fn get_hidden_names(all: List(Type), types: PublicTypes) -> List(String) {
   |> unique
 }
 
-/// A named type inside a type, with its package.
-type NamedPart {
-  NamedPart(package: String, module: String, name: String)
-}
-
 /// Each named type inside a type, the type itself first.
 fn get_named_parts(type_: Type) -> List(NamedPart) {
   case type_ {
@@ -529,7 +531,7 @@ fn find_unshared_errors(
 ) -> List(Finding) {
   let shared = get_texts(settings, shared_type_setting())
   let packages = get_texts(settings, packages_setting())
-  case is_sharing_package(types, packages) && !gives_shared(types, shared) {
+  case is_unshared(types, packages:, shared:) {
     True ->
       find_in_functions(
         files,
@@ -627,16 +629,28 @@ fn create_item_finding(
   |> map_result(create_finding(file, at: _, message: problem.message))
 }
 
+/// Whether the package shares the error type, and the public API does not
+/// give it.
+fn is_unshared(
+  types: PublicTypes,
+  packages packages: List(String),
+  shared shared: List(String),
+) -> Bool {
+  is_sharing_package(types, packages) && !gives_shared(types, shared)
+}
+
 fn find_item_span(
   file: File,
   problem: ItemProblem,
   target target: String,
 ) -> Result(Span, Nil) {
-  let syntax = get_syntax(file)
   case problem.kind {
-    FunctionItem -> find_function_span(syntax, name: problem.name, target:)
-    CustomTypeItem -> find_custom_type_span(syntax, name: problem.name, target:)
-    AliasItem -> find_alias_span(syntax, name: problem.name, target:)
-    ConstantItem -> find_constant_span(syntax, name: problem.name, target:)
+    FunctionItem ->
+      find_function_span(get_syntax(file), name: problem.name, target:)
+    CustomTypeItem ->
+      find_custom_type_span(get_syntax(file), name: problem.name, target:)
+    AliasItem -> find_alias_span(get_syntax(file), name: problem.name, target:)
+    ConstantItem ->
+      find_constant_span(get_syntax(file), name: problem.name, target:)
   }
 }

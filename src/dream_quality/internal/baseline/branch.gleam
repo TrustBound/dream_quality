@@ -2,7 +2,8 @@
 //// the branch began, and a copy of the package at that commit.
 
 import dream_quality/internal/files/root_paths.{join_root}
-import glance.{type Definition, type Import, type Module}
+import dream_quality/internal/syntax/tree.{get_import_module}
+import glance.{type Module}
 import gleam/list.{any, filter, flat_map, flatten, map, unique}
 import gleam/option.{type Option, None, Some}
 import gleam/result.{
@@ -19,7 +20,7 @@ pub type Repository {
   Repository(
     /// The Git folder that `--git-dir` gave, or `None` when Git finds the
     /// repository from the folder of the package.
-    git_dir: Option(String),
+    git_folder: Option(String),
     /// The folder where each Git command runs.
     folder: String,
     /// The folder of the package in the repository, such as
@@ -76,8 +77,8 @@ pub fn find_repository(
 ) -> Result(Repository, String) {
   case given.place {
     None -> find_work_tree(root, who)
-    Some(#(git_dir, package_path)) ->
-      find_git_dir(root, git_dir:, package_path:)
+    Some(#(git_folder, package_path)) ->
+      load_git_folder(root, git_folder:, package_path:)
   }
   |> map_result(set_head(_, given))
 }
@@ -133,8 +134,8 @@ pub fn delete_copy(folder: String) -> Nil {
 pub fn is_rules_change(root: String, start start: String) -> Bool {
   [
     ["gleam.toml", "manifest.toml"],
-    to_list(get_rule_modules(root)),
-    to_list(get_rule_modules(start)),
+    to_list(load_rule_modules(root)),
+    to_list(load_rule_modules(start)),
   ]
   |> flatten
   |> unique
@@ -160,7 +161,7 @@ pub fn copy_commit(
         "sh",
         folder,
         commit,
-        option.unwrap(repository.git_dir, ""),
+        option.unwrap(repository.git_folder, ""),
       ],
       folder: repository.folder,
     )
@@ -185,6 +186,14 @@ pub fn run_in_repository(
   )
 }
 
+pub fn normalize_line_ends(text: String) -> String {
+  replace(text, "\r\n", "\n")
+}
+
+pub fn is_package_file(path: String, root: String) -> Bool {
+  is_file(join_root(root, path)) == Ok(True)
+}
+
 fn find_work_tree(root: String, who: String) -> Result(Repository, String) {
   use folder <- try(
     run_git(["rev-parse", "--show-toplevel"], root)
@@ -200,23 +209,26 @@ fn find_work_tree(root: String, who: String) -> Result(Repository, String) {
     run_git(["rev-parse", "--show-prefix"], root)
     |> map_error(create_message(_, who <> " cannot read the branch from Git: ")),
   )
-  Ok(Repository(git_dir: None, folder:, prefix:, head: "HEAD", branch: None))
+  Ok(Repository(git_folder: None, folder:, prefix:, head: "HEAD", branch: None))
 }
 
-fn find_git_dir(
+fn load_git_folder(
   root: String,
-  git_dir git_dir: String,
+  git_folder git_folder: String,
   package_path package_path: String,
 ) -> Result(Repository, String) {
   use absolute <- try(
-    run_git(["--git-dir=" <> git_dir, "rev-parse", "--absolute-git-dir"], ".")
+    run_git(
+      ["--git-dir=" <> git_folder, "rev-parse", "--absolute-git-dir"],
+      ".",
+    )
     |> map_error(create_message(
       _,
-      "--git-dir=" <> git_dir <> " does not name a Git folder: ",
+      "--git-dir=" <> git_folder <> " does not name a Git folder: ",
     )),
   )
   Ok(Repository(
-    git_dir: Some(absolute),
+    git_folder: Some(absolute),
     folder: root,
     prefix: create_prefix(package_path),
     head: "HEAD",
@@ -330,10 +342,6 @@ fn second(pair: #(String, String)) -> String {
   pair.1
 }
 
-fn normalize_line_ends(text: String) -> String {
-  replace(text, "\r\n", "\n")
-}
-
 /// The local branch, or else the branch of the remote `origin`.
 fn find_base_reference(
   repository: Repository,
@@ -370,7 +378,7 @@ fn is_commit(repository: Repository, reference: String) -> Bool {
 
 /// The modules that the modules in `dev/` import, by their path from the
 /// root of the package.
-fn get_rule_modules(root: String) -> Set(String) {
+fn load_rule_modules(root: String) -> Set(String) {
   get_files(root <> "/dev")
   |> unwrap([])
   |> filter(ends_with(_, ".gleam"))
@@ -388,7 +396,7 @@ fn add_imported(
     new ->
       add_imported(
         union(seen, from_list(new)),
-        paths: flat_map(new, get_imported_paths(_, root)),
+        paths: flat_map(new, load_imported_paths(_, root)),
         root:,
       )
   }
@@ -400,7 +408,7 @@ fn is_new(path: String, seen: Set(String)) -> Bool {
 
 /// The files of the package that one module imports. A module that does
 /// not parse imports nothing.
-fn get_imported_paths(path: String, root: String) -> List(String) {
+fn load_imported_paths(path: String, root: String) -> List(String) {
   read(join_root(root, path))
   |> unwrap("")
   |> glance.module
@@ -413,10 +421,6 @@ fn get_import_modules(parsed: Module) -> List(String) {
   map(parsed.imports, get_import_module)
 }
 
-fn get_import_module(definition: Definition(Import)) -> String {
-  definition.definition.module
-}
-
 fn get_module_paths(module: String, root: String) -> List(String) {
   ["src/", "dev/", "test/"]
   |> map(append_module(_, module))
@@ -425,10 +429,6 @@ fn get_module_paths(module: String, root: String) -> List(String) {
 
 fn append_module(folder: String, module: String) -> String {
   folder <> module <> ".gleam"
-}
-
-fn is_package_file(path: String, root: String) -> Bool {
-  is_file(join_root(root, path)) == Ok(True)
 }
 
 fn split_lines(output: String) -> List(String) {
@@ -449,8 +449,8 @@ fn get_git_arguments(
   repository: Repository,
   arguments: List(String),
 ) -> List(String) {
-  case repository.git_dir {
-    Some(git_dir) -> ["--git-dir=" <> git_dir, ..arguments]
+  case repository.git_folder {
+    Some(git_folder) -> ["--git-dir=" <> git_folder, ..arguments]
     None -> arguments
   }
 }

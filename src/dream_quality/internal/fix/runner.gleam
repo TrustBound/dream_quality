@@ -105,6 +105,11 @@ type FixError {
   BuildFailsWithoutFixes(output: String)
 }
 
+/// What a try of some groups of files needs besides the groups.
+type TryContext {
+  TryContext(run: FixRun, baseline: Baseline, outcomes: List(FileOutcome))
+}
+
 /// What `gleam test` does on the package with no fix.
 type TestsWithoutFixes {
   PassWithoutFixes
@@ -229,7 +234,27 @@ pub fn run_fixes(
   flags flags: FixFlags,
   check check: fn(String) -> List(FileOutcome),
 ) -> FixOutcome {
-  let outcomes = check(root)
+  run_candidates(check(root), root:, flags:, check:)
+}
+
+/// The place of `--choose`, as `src/shop.gleam:12:1`: a path, then a line
+/// and a number from 1. The path can hold a colon, so the two numbers come
+/// from the end.
+pub fn parse_choice(text: String) -> Result(Choice, Nil) {
+  case reverse(split(text, ":")) {
+    [number, line, ..path] -> create_choice(reverse(path), line:, number:)
+    _ -> Error(Nil)
+  }
+}
+
+/// The fix of the candidates of the outcomes, or what tells that there is
+/// nothing to fix.
+fn run_candidates(
+  outcomes: List(FileOutcome),
+  root root: String,
+  flags flags: FixFlags,
+  check check: fn(String) -> List(FileOutcome),
+) -> FixOutcome {
   case get_candidates(outcomes, flags), flags.choose {
     [], Some(choice) ->
       FixOutcome(
@@ -291,7 +316,7 @@ fn run_in_copy(
   outcomes outcomes: List(FileOutcome),
 ) -> FixOutcome {
   remove_stale_copies()
-  let copy = get_temp_folder()
+  let copy = get_temporary_folder()
   let candidates = get_candidates(outcomes, flags)
   use <- with_copy(copy)
   let result = {
@@ -357,10 +382,21 @@ fn search_fixes(
   outcomes outcomes: List(FileOutcome),
   candidates candidates: List(ProblemFix),
 ) -> Search(Group, Passed, FixError) {
+  let started = get_microseconds()
   let first =
-    try_and_tell(1, files: length(get_all_fix_paths(candidates)), attempt: fn() {
-      try_fixes(run, baseline:, outcomes:)
-    })
+    try_fixes(run, baseline:, outcomes:)
+    |> run_try_report(1, files: length(get_all_fix_paths(candidates)), started:)
+  run_search_after_first(first, run:, baseline:, outcomes:, candidates:)
+}
+
+/// The search after the first try with all fixes.
+fn run_search_after_first(
+  first: Result(Passed, FixError),
+  run run: FixRun,
+  baseline baseline: Baseline,
+  outcomes outcomes: List(FileOutcome),
+  candidates candidates: List(ProblemFix),
+) -> Search(Group, Passed, FixError) {
   case first, result.map_error(first, is_outside_change) {
     Ok(passed), _ ->
       Search(good: [], passed: Ok(passed), bad: [], tries: 1, stopped: None)
@@ -378,9 +414,8 @@ fn search_fixes(
       search_after_failure(
         get_groups(candidates),
         error:,
-        try_groups: fn(groups, number) {
-          try_groups(groups, number, run:, baseline:, outcomes:)
-        },
+        try_groups:,
+        context: TryContext(run:, baseline:, outcomes:),
         stops: is_outside_change,
       )
   }
@@ -389,20 +424,22 @@ fn search_fixes(
 /// One try of the search: the files of the package again, then the fixes
 /// of the groups.
 fn try_groups(
+  context: TryContext,
   groups: List(Group),
-  number: Int,
-  run run: FixRun,
-  baseline baseline: Baseline,
-  outcomes outcomes: List(FileOutcome),
+  number number: Int,
 ) -> Result(Passed, FixError) {
+  let TryContext(run:, baseline:, outcomes:) = context
   let paths = flatten(groups)
-  use <- try_and_tell(number, files: length(paths))
-  use Nil <- try(refresh_copy(run))
-  try_fixes(
-    FixRun(..run, allowed: Some(from_list(paths))),
-    baseline:,
-    outcomes:,
-  )
+  let started = get_microseconds()
+  {
+    use Nil <- try(refresh_copy(run))
+    try_fixes(
+      FixRun(..run, allowed: Some(from_list(paths))),
+      baseline:,
+      outcomes:,
+    )
+  }
+  |> run_try_report(number, files: length(paths), started:)
 }
 
 /// An error that no set of fixes can pass: the package with no fix fails
@@ -418,13 +455,12 @@ fn is_outside_change(error: FixError) -> Bool {
 /// Makes one try, then prints to stderr its number, the number of files
 /// that its fixes may change and its time. A run with many tries takes
 /// long, and the line shows that it goes on.
-fn try_and_tell(
+fn run_try_report(
+  result: Result(Passed, FixError),
   number: Int,
   files files: Int,
-  attempt attempt: fn() -> Result(Passed, FixError),
+  started started: Int,
 ) -> Result(Passed, FixError) {
-  let started = get_microseconds()
-  let result = attempt()
   println_error(format_try_line(
     number,
     files:,
@@ -590,16 +626,6 @@ fn get_chosen(
   case entry.0 == choice {
     True -> Ok(entry.1)
     False -> Error(Nil)
-  }
-}
-
-/// The place of `--choose`, as `src/shop.gleam:12:1`: a path, then a line
-/// and a number from 1. The path can hold a colon, so the two numbers come
-/// from the end.
-pub fn parse_choice(text: String) -> Result(Choice, Nil) {
-  case reverse(split(text, ":")) {
-    [number, line, ..path] -> create_choice(reverse(path), line:, number:)
-    _ -> Error(Nil)
   }
 }
 
@@ -1433,9 +1459,10 @@ fn apply_file_fixes(
 /// Takes the fix when its edits overlap neither each other nor a fix taken
 /// before it.
 fn select_fix(selected: Selected, candidate: ProblemFix) -> Selected {
-  let edits = candidate.fix.edits
-  let blocker = find(selected.taken, overlaps(_, edits))
-  case has_overlapping_edits(edits), blocker {
+  case
+    has_overlapping_edits(candidate.fix.edits),
+    find(selected.taken, overlaps(_, candidate.fix.edits))
+  {
     True, _ -> Selected(..selected, broken: [candidate, ..selected.broken])
     False, Ok(taken) ->
       Selected(..selected, waited: [
@@ -1898,17 +1925,23 @@ fn format_held(
   failed failed: List(#(Group, FixError)),
   fixes fixes: List(ProblemFix),
 ) -> List(String) {
-  let failed_lines = case failed {
-    [] -> []
-    _ -> format_each_failed(failed, fixes:)
-  }
   case held, failed {
     [], [] -> []
     _, _ -> [
       "",
       "Not fixed:",
-      ..append(map(held, format_one_held), failed_lines)
+      ..append(map(held, format_one_held), format_failed_lines(failed, fixes:))
     ]
+  }
+}
+
+fn format_failed_lines(
+  failed: List(#(Group, FixError)),
+  fixes fixes: List(ProblemFix),
+) -> List(String) {
+  case failed {
+    [] -> []
+    _ -> format_each_failed(failed, fixes:)
   }
 }
 
@@ -2028,11 +2061,10 @@ fn format_suggestion_hint(
   choice: Choice,
   suggestions: List(#(Choice, ProblemFix)),
 ) -> String {
-  let in_file = filter(suggestions, has_choice_path(_, choice.path))
-  case suggestions, in_file {
+  case suggestions, filter(suggestions, has_choice_path(_, choice.path)) {
     [], _ -> ". The package has no suggestion"
     _, [] -> ". " <> choice.path <> " has no suggestion. Run fix to see all"
-    _, _ ->
+    _, in_file ->
       ". The places in "
       <> choice.path
       <> " are: "
@@ -2069,8 +2101,8 @@ fn run_program(
   folder folder: String,
 ) -> #(Int, String)
 
-@external(erlang, "dream_quality_fix", "get_temp_folder")
-fn get_temp_folder() -> String
+@external(erlang, "dream_quality_fix", "get_temporary_folder")
+fn get_temporary_folder() -> String
 
 /// Runs `run`, then removes the copy: also when the run crashes, and when
 /// the system stops the program with TERM.

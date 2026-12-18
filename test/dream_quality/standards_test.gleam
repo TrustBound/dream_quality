@@ -35,7 +35,7 @@ import fixtures/rules.{unimported_module_rule}
 import fixtures/text_rules_words.{create_word_rule}
 import gleam/list.{append, drop, filter, map}
 import gleam/string.{join}
-import snippets/doc/shown_problems
+import snippets/doc/shown_problems.{show_all_problems}
 
 const exception_rules = [
   "Exceptions.NoReason", "Exceptions.UnknownRule", "Exceptions.Repeated",
@@ -49,7 +49,7 @@ pub fn tests() -> TestSuite {
         "shows each problem for standards with set_shown_problems(AllProblems)",
         fn() {
           // Arrange
-          let standards = shown_problems.show_all_problems()
+          let standards = show_all_problems()
 
           // Act
           let shown = get_shown_problems(standards)

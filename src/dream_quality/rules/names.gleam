@@ -9,15 +9,15 @@ import dream_quality.{
 }
 import dream_quality/internal/syntax/calls.{
   type CallSite, type ImportTable, type Target, create_import_table,
-  get_call_site, get_target, is_listed,
+  get_call_site, get_last_segment, get_target, is_external_attribute, is_listed,
 }
 import dream_quality/internal/syntax/names.{
   type Name, split_words, walk_bound_names, walk_given_names,
 }
 import dream_quality/internal/syntax/tree.{walk_function_expressions}
 import glance.{
-  type Attribute, type Definition, type Function, Expression, FieldAccess,
-  FunctionParameter, Named, NamedType, Public, Variable,
+  type Definition, type Function, Expression, FieldAccess, FunctionParameter,
+  Named, NamedType, Public, Variable,
 }
 import gleam/int.{to_string}
 import gleam/list.{
@@ -228,13 +228,6 @@ fn find_module_prefixes_in_source(file: File) -> List(Finding) {
   ))
 }
 
-fn get_last_segment(name: String) -> String {
-  case split_once(name, "/") {
-    Ok(#(_, rest)) -> get_last_segment(rest)
-    Error(Nil) -> name
-  }
-}
-
 fn is_reported_name(
   definition: Definition(Function),
   module_name: String,
@@ -245,11 +238,7 @@ fn is_reported_name(
 
 fn is_public_gleam_function(definition: Definition(Function)) -> Bool {
   definition.definition.publicity == Public
-  && !any(definition.attributes, is_external)
-}
-
-fn is_external(attribute: Attribute) -> Bool {
-  attribute.name == "external"
+  && !any(definition.attributes, is_external_attribute)
 }
 
 fn has_module_prefix(name: String, module_name: String) -> Bool {

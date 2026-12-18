@@ -56,7 +56,7 @@ fn remove_root(error: TypesError, root: String) -> TypesError {
 fn get_full_path(root: String) -> String {
   case root {
     "/" <> _ -> root
-    _ -> get_canonical_path(get_cwd() <> "/" <> root)
+    _ -> get_canonical_path(get_current_folder() <> "/" <> root)
   }
 }
 
@@ -68,6 +68,17 @@ fn export_public_types(root: String) -> Result(PublicTypes, TypesError) {
       arguments: ["export", "package-interface", "--out", name],
       folder: root,
     )
+  load_exported_types(exit_code, output:, root:, name:)
+}
+
+/// The public types of the interface that the export wrote, or why the
+/// export failed.
+fn load_exported_types(
+  exit_code: Int,
+  output output: String,
+  root root: String,
+  name name: String,
+) -> Result(PublicTypes, TypesError) {
   case exit_code {
     0 -> read_interface(root <> "/" <> name, target: read_target(root))
     code if code == program_missing -> Error(GleamMissing)
@@ -114,5 +125,5 @@ fn run_program(
 @external(erlang, "dream_quality_types", "get_unique_name")
 fn get_unique_name() -> String
 
-@external(erlang, "dream_quality_main", "get_cwd")
-fn get_cwd() -> String
+@external(erlang, "dream_quality_main", "get_current_folder")
+fn get_current_folder() -> String

@@ -8,7 +8,7 @@ import fixtures/projects.{create_package_with}
 import fixtures/standards_runs.{run_with_terminal}
 import gleam/list.{try_map}
 import gleam/result.{map, try}
-import gleam/string.{replace, trim_end}
+import gleam/string.{replace}
 import simplifile.{type FileError, read}
 
 /// Runs the rule on the example files, each one at the path of the run.
@@ -46,16 +46,6 @@ pub fn get_typed_example_report(
   let outcome =
     run_with_terminal(create_standards() |> add_rule(rule) |> set_root(root))
   Ok(#(outcome.exit_code, replace(outcome.output, root <> "/", "")))
-}
-
-/// The report that the docs show for the example, with the exit code of
-/// the run.
-pub fn get_shown_report(
-  name: String,
-  exit_code: Int,
-) -> Result(#(Int, String), FileError) {
-  use text <- map(read("test/snippets/output/" <> name <> ".txt"))
-  #(exit_code, trim_end(text))
 }
 
 fn read_example_file(

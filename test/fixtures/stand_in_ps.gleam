@@ -24,7 +24,7 @@ pub type Answer {
 
 /// Saves the stand-in in `folder`, and gives the variables of the BEAM:
 /// the PATH with the folder in front, and the answer.
-pub fn get_stand_in_environment(
+pub fn save_ps_stand_in(
   folder: String,
   answer: Answer,
 ) -> List(#(String, String)) {

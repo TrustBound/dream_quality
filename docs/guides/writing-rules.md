@@ -454,7 +454,9 @@ import dream_quality.{
   create_finding, create_rule, get_files, get_module_name, get_syntax,
   is_types_check,
 }
-import dream_quality/types.{type PublicTypes, get_function, is_prelude_type}
+import dream_quality/types.{
+  type PublicFunction, type PublicTypes, get_function, is_prelude_type,
+}
 import glance.{type Definition, type Function}
 import gleam/list.{filter, flat_map, map}
 import gleam/option.{None, Some}
@@ -499,8 +501,7 @@ fn returns_float_total(
 ) -> Bool {
   let name = function.definition.name
   case get_function(types, module: get_module_name(file), name:) {
-    Some(public) ->
-      ends_with(name, "_total") && is_prelude_type(public.return, "Float")
+    Some(public) -> is_float_total(name, public)
     None -> False
   }
 }
@@ -512,6 +513,10 @@ fn create_float_finding(function: Definition(Function), file: File) -> Finding {
     message: function.definition.name
       <> " returns a Float: give the cents as an Int",
   )
+}
+
+fn is_float_total(name: String, public: PublicFunction) -> Bool {
+  ends_with(name, "_total") && is_prelude_type(public.return, "Float")
 }
 ```
 

@@ -7,8 +7,8 @@ import dream_quality.{
   type Rule, get_description, get_reader_fix, get_reader_good, get_reader_steps,
   get_severity, is_reader_check,
 }
+import dream_quality/internal/document/standards_document.{format_agent_step}
 import dream_quality/severity.{Off}
-import gleam/int.{to_string}
 import gleam/list.{filter, index_map, map}
 import gleam/string.{join}
 
@@ -46,7 +46,7 @@ fn format_box_item(rule: Rule) -> String {
     "- [ ] **" <> get_description(rule) <> "**",
     "  <details><summary>How to check</summary>",
     "",
-    join(index_map(get_reader_steps(rule), format_step), "\n"),
+    join(index_map(get_reader_steps(rule), format_agent_step), "\n"),
     "",
     "  **Good:** " <> get_reader_good(rule),
     "",
@@ -57,14 +57,10 @@ fn format_box_item(rule: Rule) -> String {
   |> join("\n")
 }
 
-fn format_step(step: String, index: Int) -> String {
-  "  " <> to_string(index + 1) <> ". " <> step
-}
-
 fn format_plain_item(rule: Rule) -> String {
   [
     get_description(rule),
-    join(index_map(get_reader_steps(rule), format_step), "\n"),
+    join(index_map(get_reader_steps(rule), format_agent_step), "\n"),
     "  Good: " <> get_reader_good(rule),
     "  If not: " <> get_reader_fix(rule),
   ]

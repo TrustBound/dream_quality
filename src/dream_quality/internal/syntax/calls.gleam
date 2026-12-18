@@ -153,6 +153,25 @@ pub fn is_listed(
   || is_module_listed(target, entries, separator:)
 }
 
+pub fn get_module_alias(definition: Definition(Import)) -> #(String, String) {
+  let import_ = definition.definition
+  case import_.alias {
+    Some(alias) -> #(get_assignment_text(alias), import_.module)
+    None -> #(get_last_segment(import_.module), import_.module)
+  }
+}
+
+pub fn is_external_attribute(attribute: Attribute) -> Bool {
+  attribute.name == "external"
+}
+
+pub fn has_function_name(
+  definition: Definition(Function),
+  name: String,
+) -> Bool {
+  definition.definition.name == name
+}
+
 /// A whole module on the list counts for each of its functions, when the
 /// separator is a dot.
 fn is_module_listed(
@@ -165,14 +184,6 @@ fn is_module_listed(
 
 fn get_name_text(name: Name) -> String {
   name.text
-}
-
-fn get_module_alias(definition: Definition(Import)) -> #(String, String) {
-  let import_ = definition.definition
-  case import_.alias {
-    Some(alias) -> #(get_assignment_text(alias), import_.module)
-    None -> #(get_last_segment(import_.module), import_.module)
-  }
 }
 
 fn is_visible_alias(alias: #(String, String), hidden: List(String)) -> Bool {
@@ -221,16 +232,8 @@ fn get_external_target(attribute: Attribute) -> Result(Target, Nil) {
   }
 }
 
-fn is_external_attribute(attribute: Attribute) -> Bool {
-  attribute.name == "external"
-}
-
 fn is_internal_attribute(attribute: Attribute) -> Bool {
   attribute.name == "internal"
-}
-
-fn has_function_name(definition: Definition(Function), name: String) -> Bool {
-  definition.definition.name == name
 }
 
 fn get_unlabelled_argument(

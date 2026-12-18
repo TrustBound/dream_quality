@@ -504,8 +504,8 @@ fn prepend_folder(folder: String, name: String) -> String {
   folder <> name
 }
 
-fn delete_room(git_dir: String, place: HookPlace) -> Result(String, Nil) {
-  let rooms = git_dir <> "/dream_quality"
+fn delete_room(git_folder: String, place: HookPlace) -> Result(String, Nil) {
+  let rooms = git_folder <> "/dream_quality"
   let room = rooms <> "/" <> place.room
   use Nil <- try(is_directory(room) |> unwrap(False) |> true_or_nil)
   let shown = get_shown_path(room, place)

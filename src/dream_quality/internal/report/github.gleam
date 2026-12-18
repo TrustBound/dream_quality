@@ -29,10 +29,13 @@ import dream_quality/result.{
   get_recorded_problems, get_shown_problems,
 }
 import dream_quality/severity.{Warn}
-import gleam/bit_array
+import gleam/bit_array.{byte_size, from_string}
 import gleam/int.{to_string}
 import gleam/json.{type Json, array, int, object, preprocessed_array, string}
-import gleam/list.{filter_map, length, map, reverse, sized_chunk}
+import gleam/list.{
+  append, filter_map, flatten, fold, length, map, partition, reverse,
+  sized_chunk,
+}
 import gleam/option.{type Option, None, Some}
 import gleam/string.{concat, join, to_graphemes}
 
@@ -153,7 +156,7 @@ fn create_request(
 
 fn create_annotation_json(annotation: Annotation) -> Json {
   object(
-    list.flatten([
+    flatten([
       [
         #("path", string(annotation.path)),
         #("start_line", int(annotation.line)),
@@ -191,7 +194,7 @@ fn get_conclusion(run: RunResult) -> String {
 /// problems that do not fail the branch. A diagnostic with no file is only
 /// in the summary.
 fn get_annotations(run: RunResult) -> List(Annotation) {
-  list.flatten([
+  flatten([
     filter_map(get_diagnostics(run), create_diagnostic_annotation(
       _,
       folder: get_package_folder(run),
@@ -213,7 +216,7 @@ fn get_kept_problems(run: RunResult) -> List(KeptProblem) {
   case get_shown_problems(run) {
     NewProblems -> []
     AllProblems ->
-      list.append(
+      append(
         map(get_recorded_problems(run), KeptProblem(_, reason: recorded_reason)),
         map(get_old_problems(run), KeptProblem(_, reason: old_reason)),
       )
@@ -305,18 +308,15 @@ fn get_title(run: RunResult) -> String {
 /// reviewer reads them first.
 fn create_summary(run: RunResult) -> String {
   let head =
-    list.flatten([
+    flatten([
       ["**" <> get_title(run) <> "**"],
       get_old_lines(run),
       get_recorded_lines(run),
     ])
     |> join("\n\n")
-  let numbers = case get_numbers_lines(run) {
-    [] -> ""
-    lines -> "\n\n" <> join(lines, "\n\n")
-  }
+  let numbers = format_numbers(run)
   let items =
-    list.flatten([
+    flatten([
       map(get_diagnostics(run), format_diagnostic_item(
         _,
         folder: get_package_folder(run),
@@ -364,7 +364,7 @@ fn add_recorded_reason(line: String) -> String {
 /// The items that fit in the summary, and a line for the rest.
 fn fit_items(items: List(String), used used: Int) -> String {
   let fitted =
-    list.fold(items, Fitted(lines: [], bytes: used, left_out: 0), add_item)
+    fold(items, Fitted(lines: [], bytes: used, left_out: 0), add_item)
   let shown = join(reverse(fitted.lines), "\n")
   case fitted.left_out {
     0 -> shown
@@ -384,15 +384,19 @@ fn add_item(fitted: Fitted, item: String) -> Fitted {
   }
 }
 
+/// The numbers of the rules, after an empty line, or nothing.
+fn format_numbers(run: RunResult) -> String {
+  case get_numbers_lines(run) {
+    [] -> ""
+    lines -> "\n\n" <> join(lines, "\n\n")
+  }
+}
+
 fn format_diagnostic_item(
   diagnostic: Diagnostic,
   folder folder: String,
 ) -> String {
-  let place = case diagnostic.place {
-    Some(place) ->
-      ":" <> to_string(place.line) <> ":" <> to_string(place.column)
-    None -> ""
-  }
+  let place = format_diagnostic_place(diagnostic)
   case diagnostic.path {
     "" -> "- The run stopped: " <> code(diagnostic.message)
     path ->
@@ -479,7 +483,7 @@ fn escape_grapheme(grapheme: String) -> String {
 
 /// The size of a text in UTF-8 bytes.
 fn get_size(text: String) -> Int {
-  bit_array.byte_size(bit_array.from_string(text))
+  byte_size(from_string(text))
 }
 
 /// A path from the root of the repository: GitHub needs it so. An
@@ -493,30 +497,48 @@ fn get_repository_path(path: String, folder folder: String) -> String {
 
 /// The numbers of each rule as a list, and why there is no comparison. A
 /// run with no numbers, such as a run of no rule, gives no line.
-fn get_numbers_lines(run: RunResult) -> List(String) {
-  let reason = case get_no_comparison(run) {
-    Some(sentence) -> [sentence]
-    None -> []
+/// The line and the column of the place of the diagnostic, or nothing.
+fn format_diagnostic_place(diagnostic: Diagnostic) -> String {
+  case diagnostic.place {
+    Some(place) ->
+      ":" <> to_string(place.line) <> ":" <> to_string(place.column)
+    None -> ""
   }
+}
+
+fn get_numbers_lines(run: RunResult) -> List(String) {
   case get_number_lines(run) {
     [] -> []
-    lines -> list.append(format_number_groups(lines), reason)
+    lines -> append(format_number_groups(lines), get_no_comparison_lines(run))
+  }
+}
+
+/// The sentence that tells why the run has no numbers to compare with.
+fn get_no_comparison_lines(run: RunResult) -> List(String) {
+  case get_no_comparison(run) {
+    Some(sentence) -> [sentence]
+    None -> []
   }
 }
 
 /// The rules that changed, or that the run did not compare, as a list. The
 /// rules with no change are inside a `<details>` element, so that a long
 /// list does not push the problems out of sight.
-fn format_number_groups(lines: List(NumberLine)) -> List(String) {
-  let #(unchanged, shown) = list.partition(lines, is_unchanged_line)
-  let first = case shown {
+/// The lines of the rules whose numbers changed, as one item.
+fn format_shown_numbers(shown: List(NumberLine)) -> List(String) {
+  case shown {
     [] -> []
     _ -> [join(map(shown, format_number_item), "\n")]
   }
+}
+
+fn format_number_groups(lines: List(NumberLine)) -> List(String) {
+  let #(unchanged, shown) = partition(lines, is_unchanged_line)
+  let first = format_shown_numbers(shown)
   case unchanged {
     [] -> first
     _ ->
-      list.append(first, [
+      append(first, [
         "<details><summary>"
         <> format_count(
           length(unchanged),

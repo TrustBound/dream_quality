@@ -33,7 +33,7 @@ import dream_quality/result.{
 }
 import dream_quality/severity.{type Severity, Error, Off, Warn}
 import gleam/json.{type Json, array, bool, int, object, string}
-import gleam/list
+import gleam/list.{flatten}
 import gleam/option.{type Option, None, Some}
 
 /// The fields of the bag of the run, after its version.
@@ -61,14 +61,6 @@ pub fn create_run_fields(run: RunResult) -> List(#(String, Json)) {
   ]
 }
 
-/// The word of the choice of `set_shown_problems`: "new" or "all".
-fn get_shown_word(shown: ShownProblems) -> String {
-  case shown {
-    NewProblems -> "new"
-    AllProblems -> "all"
-  }
-}
-
 /// The fields of the bag of a result: the line of code, and the column
 /// and the span as the run counted them.
 pub fn create_result_fields(problem: Problem) -> List(#(String, Json)) {
@@ -80,60 +72,17 @@ pub fn create_result_fields(problem: Problem) -> List(#(String, Json)) {
   ]
 }
 
-/// The better text and the part of a problem, each only when it has one.
-fn create_problem_extras(problem: Problem) -> List(#(String, Json)) {
-  list.flatten([
-    get_optional_string("suggestion", problem.suggestion),
-    get_optional_string("part", problem.part),
-  ])
-}
-
-fn get_optional_string(
-  name: String,
-  value: Option(String),
-) -> List(#(String, Json)) {
-  case value {
-    Some(text) -> [#(name, string(text))]
-    None -> []
-  }
-}
-
 /// The fields of the bag of a rule: its settings in their order, which a
 /// JSON object does not keep, and the kinds of messages or the steps of a
 /// reader.
 pub fn create_rule_fields(facts: RuleFacts) -> List(#(String, Json)) {
-  list.flatten([
+  flatten([
     [#("settings", array(get_fact_settings(facts), create_setting_json))],
     create_check_fields(get_fact_input(facts)),
     get_optional_string("guidance", get_fact_guidance(facts)),
     create_part_guidance_fields(get_fact_part_guidances(facts)),
     get_optional_string("package", get_fact_package(facts)),
   ])
-}
-
-/// The guidance of each part of a rule, in its order, or no field when the
-/// rule has none.
-fn create_part_guidance_fields(
-  guidances: List(#(String, String)),
-) -> List(#(String, Json)) {
-  case guidances {
-    [] -> []
-    _ -> [#("partGuidances", array(guidances, create_part_guidance_json))]
-  }
-}
-
-fn create_part_guidance_json(guidance: #(String, String)) -> Json {
-  object([#("part", string(guidance.0)), #("guidance", string(guidance.1))])
-}
-
-fn create_check_fields(input: RuleInput) -> List(#(String, Json)) {
-  case input {
-    Reader(steps:, good:, fix:) -> [
-      #("reader", create_reader_json(steps, good:, fix:)),
-    ]
-    Messages(kinds:) -> [#("messageKinds", array(kinds, create_kind_json))]
-    EachModule | AllModules | TextFiles(..) | Repository(..) -> []
-  }
 }
 
 /// A problem with each of its fields, for the lists of the baseline and
@@ -170,6 +119,57 @@ pub fn get_kind_name(kind: MessageKind) -> String {
     FixupCommit -> "fixup_commit"
     BranchName -> "branch_name"
     PullRequest -> "pull_request"
+  }
+}
+
+/// The word of the choice of `set_shown_problems`: "new" or "all".
+fn get_shown_word(shown: ShownProblems) -> String {
+  case shown {
+    NewProblems -> "new"
+    AllProblems -> "all"
+  }
+}
+
+/// The better text and the part of a problem, each only when it has one.
+fn create_problem_extras(problem: Problem) -> List(#(String, Json)) {
+  flatten([
+    get_optional_string("suggestion", problem.suggestion),
+    get_optional_string("part", problem.part),
+  ])
+}
+
+fn get_optional_string(
+  name: String,
+  value: Option(String),
+) -> List(#(String, Json)) {
+  case value {
+    Some(text) -> [#(name, string(text))]
+    None -> []
+  }
+}
+
+/// The guidance of each part of a rule, in its order, or no field when the
+/// rule has none.
+fn create_part_guidance_fields(
+  guidances: List(#(String, String)),
+) -> List(#(String, Json)) {
+  case guidances {
+    [] -> []
+    _ -> [#("partGuidances", array(guidances, create_part_guidance_json))]
+  }
+}
+
+fn create_part_guidance_json(guidance: #(String, String)) -> Json {
+  object([#("part", string(guidance.0)), #("guidance", string(guidance.1))])
+}
+
+fn create_check_fields(input: RuleInput) -> List(#(String, Json)) {
+  case input {
+    Reader(steps:, good:, fix:) -> [
+      #("reader", create_reader_json(steps, good:, fix:)),
+    ]
+    Messages(kinds:) -> [#("messageKinds", array(kinds, create_kind_json))]
+    EachModule | AllModules | TextFiles(..) | Repository(..) -> []
   }
 }
 

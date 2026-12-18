@@ -9,7 +9,9 @@ import dream_quality.{
   create_texts_setting, get_text, get_text_files, get_texts, set_ordered,
   set_texts,
 }
-import dream_quality/internal/syntax/toml_strings.{get_string_lines}
+import dream_quality/internal/syntax/toml_strings.{
+  format_parse_error, get_string_lines,
+}
 import gleam/dict.{type Dict, keys}
 import gleam/int.{to_string}
 import gleam/list.{
@@ -21,10 +23,7 @@ import gleam/string.{
   compare, drop_end, drop_start, ends_with, join, split, split_once, starts_with,
   trim,
 }
-import tom.{
-  type ParseError, type Toml, KeyAlreadyInUse, Unexpected, get, get_string,
-  get_table, parse,
-}
+import tom.{type Toml, get, get_string, get_table, parse}
 
 /// What the rules read in `gleam.toml`: the name of the package, the
 /// names of its dependencies, and the names of its development
@@ -578,15 +577,6 @@ fn create_config(toml: Dict(String, Toml)) -> Config {
       get_table_keys(toml, "dev_dependencies"),
     ),
   )
-}
-
-fn format_parse_error(error: ParseError) -> String {
-  case error {
-    Unexpected(got:, expected:) ->
-      "found " <> got <> " where " <> expected <> " must be"
-    KeyAlreadyInUse(key:) ->
-      "the key " <> join(key, ".") <> " is there two times"
-  }
 }
 
 fn get_table_keys(toml: Dict(String, Toml), table: String) -> List(String) {

@@ -4,16 +4,20 @@
 //// test, and asks the compiler as a real run does. So the test needs no
 //// network, and the types always come from the code of the sample.
 
+import dream_quality/internal/syntax/tree.{get_import_module}
 import dream_quality/internal/types/export.{load_public_types}
 import dream_quality/types.{type PublicTypes, type TypesError}
-import glance.{type Import}
+import glance.{type Module}
 import gleam/dict.{keys}
-import gleam/list.{contains, filter, filter_map, find, flat_map, map, unique}
+import gleam/list.{
+  contains, drop, filter, filter_map, find, flat_map, map, reverse, try_each,
+  unique,
+}
 import gleam/result.{replace_error, try, unwrap}
-import gleam/string.{join, split}
+import gleam/string.{join, split, split_once}
 import simplifile.{
-  create_directory_all, current_directory, delete, is_file, read, read_directory,
-  write,
+  type FileError, create_directory_all, current_directory, delete, is_file, read,
+  read_directory, write,
 }
 import tom.{get_table, parse}
 
@@ -30,8 +34,8 @@ pub type SampleText {
 pub fn load_sample_types(
   files: List(SampleText),
 ) -> Result(PublicTypes, TypesError) {
-  let folder = get_temp_folder()
-  let packages = get_packages_folder()
+  let folder = get_temporary_folder()
+  let packages = load_packages_folder()
   let _written = write_package(files, folder:, packages:)
   let types = load_public_types(folder)
   let _deleted = delete(folder)
@@ -42,19 +46,16 @@ fn write_package(
   files: List(SampleText),
   folder folder: String,
   packages packages: String,
-) -> Result(Nil, simplifile.FileError) {
+) -> Result(Nil, FileError) {
   let manifest =
     get_own_manifest(files)
     <> "\n[dependencies]\n"
     <> format_dependencies(files, packages)
   [SampleText("gleam.toml", manifest), ..filter(files, is_not_manifest)]
-  |> list.try_each(write_file(_, folder))
+  |> try_each(write_file(_, folder))
 }
 
-fn write_file(
-  file: SampleText,
-  folder: String,
-) -> Result(Nil, simplifile.FileError) {
+fn write_file(file: SampleText, folder: String) -> Result(Nil, FileError) {
   let path = folder <> "/" <> file.path
   use _ <- try(create_directory_all(get_parent_folder(path)))
   write(to: path, contents: file.text)
@@ -63,9 +64,9 @@ fn write_file(
 fn get_parent_folder(path: String) -> String {
   path
   |> split("/")
-  |> list.reverse
-  |> list.drop(1)
-  |> list.reverse
+  |> reverse
+  |> drop(1)
+  |> reverse
   |> join("/")
 }
 
@@ -96,7 +97,7 @@ fn get_package_name(files: List(SampleText)) -> String {
 /// `src/shop/cart.gleam` and `src/shop.gleam` give `shop`.
 fn get_source_root(file: SampleText) -> Result(String, Nil) {
   case split(file.path, "/") {
-    ["src", name] -> string.split_once(name, ".gleam") |> result.map(get_first)
+    ["src", name] -> split_once(name, ".gleam") |> result.map(get_first)
     ["src", folder, _, ..] -> Ok(folder)
     _ -> Error(Nil)
   }
@@ -126,12 +127,8 @@ fn get_imported_modules(file: SampleText) -> List(String) {
   |> unwrap([])
 }
 
-fn get_import_modules(syntax: glance.Module) -> List(String) {
+fn get_import_modules(syntax: Module) -> List(String) {
   map(syntax.imports, get_import_module)
-}
-
-fn get_import_module(definition: glance.Definition(Import)) -> String {
-  definition.definition.module
 }
 
 fn find_package(
@@ -158,7 +155,7 @@ fn add_needed_packages(
   found found: List(String),
 ) -> List(String) {
   case waiting {
-    [] -> list.reverse(found)
+    [] -> reverse(found)
     [first, ..rest] ->
       add_needed_packages(
         list.append(rest, get_new_needs(first, packages:, found:)),
@@ -206,9 +203,9 @@ fn format_dependency(package: String, packages: String) -> String {
 }
 
 /// The downloaded packages of the project that runs the test.
-fn get_packages_folder() -> String {
+fn load_packages_folder() -> String {
   current_directory() |> unwrap(".") |> string.append("/build/packages")
 }
 
-@external(erlang, "dream_quality_fix", "get_temp_folder")
-fn get_temp_folder() -> String
+@external(erlang, "dream_quality_fix", "get_temporary_folder")
+fn get_temporary_folder() -> String

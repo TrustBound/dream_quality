@@ -20,7 +20,7 @@ import fixtures/packages.{get_current_directory}
 import fixtures/projects.{
   create_package_with, start_empty_repository, start_repository,
 }
-import fixtures/stand_in_git.{get_git_questions, get_logged_git_environment}
+import fixtures/stand_in_git.{load_git_questions, save_git_stand_in}
 import gleam/string.{contains}
 import simplifile.{delete, is_file}
 import snippets/doc/check_states.{create_checked_run, describe_check}
@@ -36,7 +36,7 @@ pub fn tests() -> TestSuite {
           ])
         start_repository(root)
         let folder = "build/stand-in-git/ck-asked"
-        let variables = get_logged_git_environment(folder, empty_first: False)
+        let variables = save_git_stand_in(folder, empty_first: False)
 
         // Act
         let _ =
@@ -47,7 +47,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        get_git_questions(folder)
+        load_git_questions(folder)
         |> should
         |> be_equal("questions: 1, other calls: more than one")
         |> or_fail_with("Expected one question in a run with more Git calls")
@@ -60,7 +60,7 @@ pub fn tests() -> TestSuite {
           ])
         start_repository(root)
         let folder = "build/stand-in-git/ck-empty"
-        let variables = get_logged_git_environment(folder, empty_first: True)
+        let variables = save_git_stand_in(folder, empty_first: True)
 
         // Act
         let _ =
@@ -71,7 +71,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        get_git_questions(folder)
+        load_git_questions(folder)
         |> should
         |> be_equal("questions: 2, other calls: more than one")
         |> or_fail_with("Expected a second question after an empty answer")

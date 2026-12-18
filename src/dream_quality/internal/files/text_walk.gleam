@@ -5,8 +5,8 @@
 //// the same files with Git and without it.
 
 import dream_quality/internal/files/skipped_folders.{
-  Skipped, get_place, is_package_root, is_skipped_folder, is_source_folder,
-  needs_root_check,
+  Skipped, get_place, is_skipped_folder, is_source_folder,
+  load_gleam_toml_presence, needs_root_check,
 }
 import gleam/list.{append, fold, length, map, sort, take}
 import gleam/result.{map as map_result, unwrap}
@@ -117,7 +117,7 @@ fn add_walked(total: Walked, walked: Walked) -> Walked {
 }
 
 fn check_root(folder: String) -> #(Bool, List(#(String, FileError))) {
-  case is_package_root(folder) {
+  case load_gleam_toml_presence(folder) {
     Ok(is_root) -> #(is_root, [])
     Error(cause) -> #(False, [#(folder <> "/gleam.toml", cause)])
   }

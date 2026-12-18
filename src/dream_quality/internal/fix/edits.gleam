@@ -2,9 +2,9 @@
 
 import dream_quality.{type Edit}
 import dream_quality/internal/syntax/byte.{get_utf8_byte_count, get_utf8_slice}
-import gleam/dict
+import gleam/dict.{values}
 import gleam/int.{compare}
-import gleam/list.{any, fold, reverse, sort, unique}
+import gleam/list.{any, fold, group, reverse, sort, unique}
 import gleam/order.{type Order, Eq}
 
 /// The text with the edits. Two fixes can share an edit, such as the names
@@ -22,8 +22,8 @@ pub fn apply_edits(text: String, edits: List(Edit)) -> Result(String, Nil) {
 /// Two of the edits overlap in one file, so `apply_edits` would refuse
 /// them together.
 pub fn has_overlapping_edits(edits: List(Edit)) -> Bool {
-  list.group(unique(edits), get_path)
-  |> dict.values
+  group(unique(edits), get_path)
+  |> values
   |> any(has_sorted_overlap)
 }
 

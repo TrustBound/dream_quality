@@ -978,6 +978,8 @@ pub fn tests() -> TestSuite {
             "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
           )
 
+        let assert Ok(expected) = read("test/snippets/output/numbers.txt")
+
         // Act
         let outcome =
           run_in_vm(
@@ -986,7 +988,6 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(expected) = read("test/snippets/output/numbers.txt")
         outcome.output
         |> should
         |> contain_string(trim_end(expected))

@@ -64,7 +64,7 @@ pub type Parsed {
     /// where the branch began, which writes nothing.
     changed: Bool,
     /// The values of `--git-dir`: the Git folder, as a Git hook gives it.
-    git_dirs: List(String),
+    git_folders: List(String),
     /// The values of `--package-path`: the folder of the package in the
     /// repository, or an empty text for the root.
     package_paths: List(String),
@@ -158,7 +158,7 @@ pub const empty_parsed =
     baseline: NoBaselineCommand,
     check: False,
     changed: False,
-    git_dirs: [],
+    git_folders: [],
     package_paths: [],
     hook_lines_files: [],
     save_results: [],
@@ -298,7 +298,10 @@ fn parse_flags(
     ["--reporter=" <> name, ..rest] ->
       parse_flags(rest, Parsed(..parsed, reporters: [name, ..parsed.reporters]))
     ["--git-dir=" <> path, ..rest] ->
-      parse_flags(rest, Parsed(..parsed, git_dirs: [path, ..parsed.git_dirs]))
+      parse_flags(
+        rest,
+        Parsed(..parsed, git_folders: [path, ..parsed.git_folders]),
+      )
     ["--package-path=" <> path, ..rest] ->
       parse_flags(
         rest,
@@ -427,18 +430,7 @@ fn check_check_paths(parsed: Parsed) -> Result(Nil, String) {
 /// `changed` asks Git for its files, so it takes no path. It is a quick
 /// run for a person, so it takes no flag of the Git hooks or of CI.
 fn check_changed(parsed: Parsed) -> Result(Nil, String) {
-  let has_run_flag =
-    flatten([
-      parsed.git_dirs,
-      parsed.package_paths,
-      parsed.save_results,
-      parsed.commits,
-      parsed.branches,
-      parsed.heads,
-      parsed.pull_requests,
-    ])
-    != []
-  case parsed.changed, parsed.paths, has_run_flag {
+  case parsed.changed, parsed.paths, has_run_flag(parsed) {
     True, [_, ..], _ ->
       Error(
         "changed asks Git which files differ from the base branch, so it takes no path. To check some files, give their paths with no word",
@@ -454,7 +446,7 @@ fn check_changed(parsed: Parsed) -> Result(Nil, String) {
 /// `--git-dir` and `--package-path` go together, once each, and only with
 /// a full run or `check` of the whole package, as the Git hooks run it.
 fn check_git_flags(parsed: Parsed) -> Result(Nil, String) {
-  case parsed.git_dirs, parsed.package_paths {
+  case parsed.git_folders, parsed.package_paths {
     [], [] -> Ok(Nil)
     [""], [_] -> Error(git_flags_need_values)
     [_], [_] -> check_git_run(parsed)
@@ -498,13 +490,23 @@ fn check_save_result(parsed: Parsed) -> Result(Nil, String) {
 
 /// `--all` shows more problems of a run, so it goes with a run that
 /// lists problems: a full run, `check` or `changed`.
+/// Whether the arguments give a flag of a full run that `changed` does not
+/// take.
+fn has_run_flag(parsed: Parsed) -> Bool {
+  flatten([
+    parsed.git_folders,
+    parsed.package_paths,
+    parsed.save_results,
+    parsed.commits,
+    parsed.branches,
+    parsed.heads,
+    parsed.pull_requests,
+  ])
+  != []
+}
+
 fn check_all(parsed: Parsed) -> Result(Nil, String) {
-  let lists_problems =
-    parsed.baseline == NoBaselineCommand
-    && !parsed.explain
-    && !parsed.fix
-    && parsed.message == None
-  case parsed.all, lists_problems {
+  case parsed.all, is_problem_list(parsed) {
     False, _ | _, True -> Ok(Nil)
     True, False ->
       Error(
@@ -558,13 +560,27 @@ fn check_message_run(parsed: Parsed) -> Result(Nil, String) {
 
 /// `--base` names one branch, and goes only with a run that compares
 /// with the base branch: a full run, `check` or `changed`.
+/// Whether the run lists problems: it has no word such as baseline,
+/// explain, fix or message.
+fn is_problem_list(parsed: Parsed) -> Bool {
+  parsed.baseline == NoBaselineCommand && is_without_word(parsed)
+}
+
+fn is_without_word(parsed: Parsed) -> Bool {
+  !parsed.explain && is_without_fix_or_message(parsed)
+}
+
+fn is_without_fix_or_message(parsed: Parsed) -> Bool {
+  !parsed.fix && parsed.message == None
+}
+
 fn check_base(parsed: Parsed) -> Result(Nil, String) {
   use _ <- try(check_values(
     parsed.bases,
     flag: "--base can name one branch",
     empty: "--base needs a branch after =, such as --base=release/1.0.0",
   ))
-  case parsed.bases, is_full_run(parsed) || parsed.changed {
+  case parsed.bases, is_base_run(parsed) {
     [], _ | _, True -> Ok(Nil)
     _, False ->
       Error(
@@ -628,8 +644,18 @@ fn is_run_word(parsed: Parsed) -> Bool {
   parsed.baseline == NoBaselineCommand && !is_other_word(parsed)
 }
 
+/// Whether the run is one that takes --base: a full run, check or
+/// changed.
+fn is_base_run(parsed: Parsed) -> Bool {
+  is_full_run(parsed) || parsed.changed
+}
+
 fn is_other_word(parsed: Parsed) -> Bool {
-  parsed.explain || parsed.fix || parsed.changed
+  parsed.explain || is_fix_or_changed(parsed)
+}
+
+fn is_fix_or_changed(parsed: Parsed) -> Bool {
+  parsed.fix || parsed.changed
 }
 
 fn is_whole_package(parsed: Parsed) -> Bool {
@@ -696,8 +722,14 @@ fn check_fix(parsed: Parsed) -> Result(Nil, String) {
   check_choose(parsed)
 }
 
+/// Whether the run gives --unsafe or --rule, which --choose does not
+/// take.
+fn is_choice_limited(parsed: Parsed) -> Bool {
+  parsed.unsafe || parsed.rules != []
+}
+
 fn check_choose(parsed: Parsed) -> Result(Nil, String) {
-  case parsed.chooses, parsed.unsafe || parsed.rules != [] {
+  case parsed.chooses, is_choice_limited(parsed) {
     [], _ -> Ok(Nil)
     [_], True ->
       Error(

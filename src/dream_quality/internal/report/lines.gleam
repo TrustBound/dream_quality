@@ -26,7 +26,8 @@ import dream_quality/severity.{type Severity, Off, Warn}
 import gleam/dict.{type Dict, to_list}
 import gleam/int.{to_string}
 import gleam/list.{
-  any, append, filter, find, first, flatten, length, map, reverse, sort, unique,
+  all, any, append, contains, filter, find, first, flatten, length, map, reverse,
+  sort, unique,
 }
 import gleam/option.{type Option, None, Some, from_result, then, unwrap}
 import gleam/order.{type Order}
@@ -105,25 +106,6 @@ pub fn get_part_guidance(run: RunResult, problem: Problem) -> Option(String) {
   }
 }
 
-fn find_rule(run: RunResult, rule: String) -> Option(RuleResult) {
-  run
-  |> get_rules
-  |> find(has_rule_name(_, rule))
-  |> from_result
-}
-
-fn get_rule_guidance(rule_result: RuleResult) -> Option(String) {
-  get_fact_guidance(rule_result.facts)
-}
-
-fn is_guidance_of(guidance: #(String, String), part: String) -> Bool {
-  trim_end(guidance.0) == trim_end(part)
-}
-
-fn get_guidance_text(guidance: #(String, String)) -> String {
-  guidance.1
-}
-
 /// A problem as `path:line:column: [Rule] message`, on one line, or as
 /// `path: [Rule] message` for a problem about a whole file.
 pub fn format_problem(problem: Problem) -> String {
@@ -200,45 +182,12 @@ pub fn format_documents(run: RunResult) -> List(String) {
   |> map(format_run_document(_, run))
 }
 
-/// A baseline that a warning kept: the warning passes the run, so the
-/// sentence says how to accept it, with the rules of the warnings.
-fn format_run_document(state: DocumentState, run: RunResult) -> String {
-  case state, get_warning_rules(get_problems(run)) {
-    DocumentKept(..), [_, ..] as rules ->
-      format_document(state)
-      <> " Each of them is a warning, which does not fail the run. To accept them, run baseline record with each rule: "
-      <> join(rules, ", ")
-      <> "."
-    _, _ -> format_document(state)
-  }
-}
-
-/// The rules of the problems, when each problem is a warning. A run with
-/// an error, or with no problem, has none.
-fn get_warning_rules(problems: List(Problem)) -> List(String) {
-  case problems != [] && list.all(problems, is_warning) {
-    True -> problems |> map(get_problem_rule) |> unique |> sort(string.compare)
-    False -> []
-  }
-}
-
 /// The note of a run whose rules that read types were not compared with
 /// the start of the branch, on a line of its own.
 pub fn format_types_note(run: RunResult) -> List(String) {
   get_document_states(run)
   |> filter(is_types_state)
   |> map(format_document)
-}
-
-fn is_file_state(state: DocumentState) -> Bool {
-  !is_types_state(state)
-}
-
-fn is_types_state(state: DocumentState) -> Bool {
-  case state {
-    DocumentTypesNotCompared(..) -> True
-    _ -> False
-  }
 }
 
 /// The line with the number of problems that the baseline has, or none.
@@ -270,10 +219,6 @@ pub fn format_recorded_problems(run: RunResult) -> List(String) {
         map(get_recorded_problems(run), format_recorded_problem),
       )
   }
-}
-
-fn format_recorded_problem(problem: Problem) -> String {
-  join_lines("  " <> format_problem(problem))
 }
 
 /// A strict check says why each problem and each line must match.
@@ -337,6 +282,74 @@ pub fn format_settings(run: RunResult) -> List(String) {
         format_off_settings(get_off_rules(run)),
       ])
   }
+}
+
+/// Checks whether a run stopped before it checked a file. Such a run has no
+/// count of problems, no rules that are off and no rules that did not run:
+/// it shows only its diagnostics, which say what to do.
+pub fn is_stopped_unchecked(run: RunResult) -> Bool {
+  get_diagnostics(run) != [] && !is_checked(run)
+}
+
+fn find_rule(run: RunResult, rule: String) -> Option(RuleResult) {
+  run
+  |> get_rules
+  |> find(has_rule_name(_, rule))
+  |> from_result
+}
+
+fn get_rule_guidance(rule_result: RuleResult) -> Option(String) {
+  get_fact_guidance(rule_result.facts)
+}
+
+fn is_guidance_of(guidance: #(String, String), part: String) -> Bool {
+  trim_end(guidance.0) == trim_end(part)
+}
+
+fn get_guidance_text(guidance: #(String, String)) -> String {
+  guidance.1
+}
+
+/// A baseline that a warning kept: the warning passes the run, so the
+/// sentence says how to accept it, with the rules of the warnings.
+fn format_run_document(state: DocumentState, run: RunResult) -> String {
+  case state, get_warning_rules(get_problems(run)) {
+    DocumentKept(..), [_, ..] as rules ->
+      format_document(state)
+      <> " Each of them is a warning, which does not fail the run. To accept them, run baseline record with each rule: "
+      <> join(rules, ", ")
+      <> "."
+    _, _ -> format_document(state)
+  }
+}
+
+/// The rules of the problems, when each problem is a warning. A run with
+/// an error, or with no problem, has none.
+/// Whether the run has problems, and each one is a warning.
+fn is_all_warnings(problems: List(Problem)) -> Bool {
+  problems != [] && all(problems, is_warning)
+}
+
+fn get_warning_rules(problems: List(Problem)) -> List(String) {
+  case is_all_warnings(problems) {
+    True -> problems |> map(get_problem_rule) |> unique |> sort(string.compare)
+    False -> []
+  }
+}
+
+fn is_file_state(state: DocumentState) -> Bool {
+  !is_types_state(state)
+}
+
+fn is_types_state(state: DocumentState) -> Bool {
+  case state {
+    DocumentTypesNotCompared(..) -> True
+    _ -> False
+  }
+}
+
+fn format_recorded_problem(problem: Problem) -> String {
+  join_lines("  " <> format_problem(problem))
 }
 
 fn format_rule_settings(ran: RuleResult, changes: List(RuleChange)) -> String {
@@ -430,7 +443,7 @@ fn is_value_change_of(change: SettingChange, name: String) -> Bool {
 /// the input or the why.
 fn is_not_shown(change: SettingChange, names: List(String)) -> Bool {
   case change {
-    ValueChange(part:, ..) -> !list.contains(names, part)
+    ValueChange(part:, ..) -> !contains(names, part)
     OtherChange(..) -> True
   }
 }
@@ -440,13 +453,6 @@ fn format_off_settings(names: List(String)) -> List(String) {
     [] -> []
     _ -> [join_lines("  Off: " <> join(names, ", "))]
   }
-}
-
-/// Checks whether a run stopped before it checked a file. Such a run has no
-/// count of problems, no rules that are off and no rules that did not run:
-/// it shows only its diagnostics, which say what to do.
-pub fn is_stopped_unchecked(run: RunResult) -> Bool {
-  get_diagnostics(run) != [] && !is_checked(run)
 }
 
 fn format_diagnostic_text(diagnostic: Diagnostic) -> String {

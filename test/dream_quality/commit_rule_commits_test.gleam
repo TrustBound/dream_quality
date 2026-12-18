@@ -13,9 +13,9 @@ import fixtures/commands.{
   type TestStandards, BodyRulesStandards, KindsPackageStandards, KindsStandards,
   SquashStandards, StandardCommitStandards, TitleRulesStandards, run_in_vm,
 }
+import fixtures/doc_outputs.{load_expected}
 import fixtures/git_branches.{run_git}
 import fixtures/projects.{create_package_with, start_repository}
-import fixtures/rule_examples.{get_shown_report}
 import gleam/list.{each}
 import gleam/string.{contains, replace}
 import simplifile.{write}
@@ -100,7 +100,7 @@ pub fn tests() -> TestSuite {
         // Assert
         Ok(output)
         |> should
-        |> be_equal(get_shown_report("title_rules", 1))
+        |> be_equal(load_expected("title_rules", 1))
         |> or_fail_with("Expected title_rules.txt with exit code 1")
       }),
     ]),
@@ -199,7 +199,7 @@ pub fn tests() -> TestSuite {
         // Assert
         Ok(output)
         |> should
-        |> be_equal(get_shown_report("body_rules", 1))
+        |> be_equal(load_expected("body_rules", 1))
         |> or_fail_with("Expected body_rules.txt with exit code 1")
       }),
     ]),
@@ -217,7 +217,7 @@ pub fn tests() -> TestSuite {
         // Assert
         Ok(output)
         |> should
-        |> be_equal(get_shown_report("squash_title", 1))
+        |> be_equal(load_expected("squash_title", 1))
         |> or_fail_with("Expected squash_title.txt with exit code 1")
       }),
       it("passes the correct title of a pull request", fn() {

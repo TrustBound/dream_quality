@@ -7,40 +7,41 @@
 
 import dream_quality.{
   type Edit, type Exception, type Fix, type MessageKind, type Problem,
-  type ProblemFix, type Safety, type SettingValue, BranchName, Commit, Edit,
-  Exception, Fix, FixupCommit, IntValue, MergeCommit, OtherChange, Problem,
-  ProblemFix, PullRequest, Safe, Suggestion, TextsValue, Unsafe, ValueChange,
-  create_int_setting, create_texts_setting,
+  type ProblemFix, type Safety, type SettingChange, type SettingValue,
+  BranchName, Commit, Edit, Exception, Fix, FixupCommit, IntValue, MergeCommit,
+  OtherChange, Problem, ProblemFix, PullRequest, Safe, Suggestion, TextsValue,
+  Unsafe, ValueChange, create_int_setting, create_texts_setting,
 }
+import dream_quality/internal/report/history.{create_files}
 
 import dream_quality/internal/report/sarif.{properties_version}
 import dream_quality/result.{
-  type Diagnostic, type DocumentState, type FileCount, type GonePlace,
-  type Place, type RuleChange, type RuleFacts, type RuleInput, type RuleNumbers,
+  type Diagnostic, type DocumentState, type GonePlace, type Place,
+  type RuleChange, type RuleFacts, type RuleInput, type RuleNumbers,
   type RuleResult, type RunResult, type ShownProblems, type StaleLines,
   type StartNumbers, AllModules, AllProblems, Diagnostic, DocumentConflicted,
   DocumentCreated, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
   DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate, DocumentWritten,
-  EachModule, FileCount, GoneFile, GoneItem, Messages, NewProblems,
-  NoStartNumbers, NumbersAtStart, Place, Reader, Repository, RuleChange,
-  RuleNumbers, RuleResult, StaleLines, TextFiles, UnknownFiles,
-  create_rule_facts, create_run_result, set_document_states, set_exceptions,
-  set_exceptions_listed, set_fact_exclude, set_fact_guidance, set_fact_include,
-  set_fact_link, set_fact_package, set_fact_part_guidances, set_fact_settings,
-  set_fact_severity, set_fact_why, set_fixes, set_gone_places, set_notes,
-  set_numbered, set_off_rules, set_old_problems, set_package_folder, set_quiet,
-  set_recorded_problems, set_rule_changes, set_rules_not_run, set_shown_problems,
-  set_stale_lines, set_start_numbers, set_strict, set_timed, set_warn_fails,
+  EachModule, GoneFile, GoneItem, Messages, NewProblems, NoStartNumbers,
+  NumbersAtStart, Place, Reader, Repository, RuleChange, RuleNumbers, RuleResult,
+  StaleLines, TextFiles, create_rule_facts, create_run_result,
+  set_document_states, set_exceptions, set_exceptions_listed, set_fact_exclude,
+  set_fact_guidance, set_fact_include, set_fact_link, set_fact_package,
+  set_fact_part_guidances, set_fact_settings, set_fact_severity, set_fact_why,
+  set_fixes, set_gone_places, set_notes, set_numbered, set_off_rules,
+  set_old_problems, set_package_folder, set_quiet, set_recorded_problems,
+  set_rule_changes, set_rules_not_run, set_shown_problems, set_stale_lines,
+  set_start_numbers, set_strict, set_timed, set_warn_fails,
 }
 import dream_quality/severity.{type Severity, Warn}
 import glance.{type Span, Span}
 import gleam/dynamic/decode.{
-  type Decoder, at, bool, field, int, list, optional_field, string, subfield,
-  success,
+  type Decoder, at, bool, failure, field, int, list, one_of, optional_field,
+  optionally_at, string, subfield, success, then,
 }
-import gleam/int
-import gleam/json.{type DecodeError, parse}
-import gleam/list.{contains, filter_map, flat_map, map}
+import gleam/int.{to_string}
+import gleam/json.{type DecodeError, UnableToDecode, parse}
+import gleam/list.{contains, filter_map, flat_map, flatten, map}
 import gleam/option.{type Option, None, Some, to_result}
 import gleam/result.{map_error, try} as _
 import gleam/string.{drop_start, length, replace, split, starts_with}
@@ -100,7 +101,7 @@ fn decode_text(text: String, decoder: Decoder(a)) -> Result(a, String) {
 
 fn describe_decode_error(error: DecodeError) -> String {
   case error {
-    json.UnableToDecode(_) ->
+    UnableToDecode(_) ->
       "the file is not a SARIF log that dream_quality wrote: a part of it has another shape"
     _ -> "the file is not JSON"
   }
@@ -116,9 +117,9 @@ fn check_header(header: LogHeader) -> Result(Nil, String) {
     True, False ->
       Error(
         "the file has the bags of version "
-        <> int.to_string(header.version)
+        <> to_string(header.version)
         <> ", and this dream_quality reads version "
-        <> int.to_string(properties_version),
+        <> to_string(properties_version),
       )
   }
 }
@@ -140,10 +141,10 @@ fn raw_header_decoder() -> Decoder(LogHeader) {
 /// A list with exactly one element, such as the one run of the log.
 /// `zero` is the value of a failure, which is never used.
 fn single_decoder(item: Decoder(a), zero zero: a) -> Decoder(a) {
-  use items <- decode.then(list(item))
+  use items <- then(list(item))
   case items {
     [one] -> success(one)
-    _ -> decode.failure(zero, "exactly one")
+    _ -> failure(zero, "exactly one")
   }
 }
 
@@ -160,10 +161,10 @@ fn run_decoder() -> Decoder(RunResult) {
 
 /// The folder of the package in its repository, which must stay in it.
 fn folder_decoder() -> Decoder(String) {
-  use folder <- decode.then(string)
+  use folder <- then(string)
   case is_inside(folder) {
     True -> success(folder)
-    False -> decode.failure("", "a folder in the repository")
+    False -> failure("", "a folder in the repository")
   }
 }
 
@@ -255,17 +256,17 @@ fn ran_decoder(input: String) -> Decoder(RuleResult) {
   use settings <- subfield(["properties", "settings"], list(setting_decoder()))
   use files <- subfield(["properties", "files"], int)
   use microseconds <- subfield(["properties", "microseconds"], int)
-  use guidance <- decode.then(decode.optionally_at(
+  use guidance <- then(optionally_at(
     ["properties", "guidance"],
     None,
     decode.map(string, Some),
   ))
-  use part_guidances <- decode.then(decode.optionally_at(
+  use part_guidances <- then(optionally_at(
     ["properties", "partGuidances"],
     [],
     list(part_guidance_decoder()),
   ))
-  use package <- decode.then(decode.optionally_at(
+  use package <- then(optionally_at(
     ["properties", "package"],
     None,
     decode.map(string, Some),
@@ -323,7 +324,7 @@ fn input_decoder(input: String) -> Decoder(RuleInput) {
       decode.map(at(["messageKinds"], list(kind_decoder())), create_messages)
     "reader" -> reader_decoder()
     "repository" -> repository_input_decoder()
-    _ -> decode.failure(EachModule, "an input")
+    _ -> failure(EachModule, "an input")
   }
 }
 
@@ -353,14 +354,18 @@ fn reader_decoder() -> Decoder(RuleInput) {
 }
 
 fn kind_decoder() -> Decoder(MessageKind) {
-  use name <- decode.then(string)
+  then(string, create_kind_decoder)
+}
+
+/// The kind of message of its name.
+fn create_kind_decoder(name: String) -> Decoder(MessageKind) {
   case name {
     "commit" -> success(Commit)
     "merge_commit" -> success(MergeCommit)
     "fixup_commit" -> success(FixupCommit)
     "branch_name" -> success(BranchName)
     "pull_request" -> success(PullRequest)
-    _ -> decode.failure(Commit, "a kind of message")
+    _ -> failure(Commit, "a kind of message")
   }
 }
 
@@ -370,7 +375,7 @@ fn kind_decoder() -> Decoder(MessageKind) {
 fn setting_decoder() -> Decoder(SettingValue) {
   use name <- field("name", string)
   use description <- field("description", string)
-  decode.one_of(
+  one_of(
     decode.map(field("int", int, success), create_int_value(
       _,
       name:,
@@ -424,12 +429,12 @@ fn result_decoder(folder: String) -> Decoder(#(Problem, List(ProblemFix))) {
   use code <- subfield(["properties", "code"], string)
   use column <- subfield(["properties", "column"], int)
   use span <- subfield(["properties", "span"], span_decoder())
-  use suggestion <- decode.then(decode.optionally_at(
+  use suggestion <- then(optionally_at(
     ["properties", "suggestion"],
     None,
     decode.map(string, Some),
   ))
-  use part <- decode.then(decode.optionally_at(
+  use part <- then(optionally_at(
     ["properties", "part"],
     None,
     decode.map(string, Some),
@@ -457,11 +462,7 @@ fn fix_decoder(folder: String) -> Decoder(Fix) {
   use title <- subfield(["description", "text"], string)
   use changes <- field("artifactChanges", list(file_change_decoder(folder)))
   use safety <- field("properties", safety_decoder())
-  success(Fix(
-    title: unescape_braces(title),
-    safety:,
-    edits: list.flatten(changes),
-  ))
+  success(Fix(title: unescape_braces(title), safety:, edits: flatten(changes)))
 }
 
 /// The edits of one file. A path outside the repository is refused, as
@@ -471,7 +472,7 @@ fn file_change_decoder(folder: String) -> Decoder(List(Edit)) {
   use replacements <- field("replacements", list(replacement_decoder()))
   case uri_to_path(uri, folder:) {
     Ok(path) -> success(map(replacements, create_edit(path, _)))
-    Error(Nil) -> decode.failure([], "a path")
+    Error(Nil) -> failure([], "a path")
   }
 }
 
@@ -485,23 +486,34 @@ fn replacement_decoder() -> Decoder(#(Span, String)) {
   use offset <- subfield(["deletedRegion", "byteOffset"], int)
   use length <- subfield(["deletedRegion", "byteLength"], int)
   use text <- subfield(["insertedContent", "text"], string)
-  case offset >= 0 && length >= 0 {
+  case is_region(offset, length) {
     True -> success(#(Span(start: offset, end: offset + length), text))
-    False -> decode.failure(#(Span(0, 0), ""), "a region")
+    False -> failure(#(Span(0, 0), ""), "a region")
   }
 }
 
+/// Whether the offset and the length of a region are not negative.
+fn is_region(offset: Int, length: Int) -> Bool {
+  offset >= 0 && length >= 0
+}
+
 fn safety_decoder() -> Decoder(Safety) {
-  use safety <- field("safety", string)
+  field("safety", string, create_safety_decoder)
+}
+
+/// The safety of its name. An unsafe fix has the reason in `because`.
+fn create_safety_decoder(safety: String) -> Decoder(Safety) {
   case safety {
     "safe" -> success(Safe)
     "suggestion" -> success(Suggestion)
-    "unsafe" -> {
-      use because <- field("because", string)
-      success(Unsafe(because:))
-    }
-    _ -> decode.failure(Safe, "a safety")
+    "unsafe" -> create_unsafe_decoder()
+    _ -> failure(Safe, "a safety")
   }
+}
+
+fn create_unsafe_decoder() -> Decoder(Safety) {
+  use because <- field("because", string)
+  success(Unsafe(because:))
 }
 
 fn get_line(place: Option(#(Int, Int))) -> Int {
@@ -512,10 +524,10 @@ fn get_line(place: Option(#(Int, Int))) -> Int {
 }
 
 fn span_decoder() -> Decoder(glance.Span) {
-  use numbers <- decode.then(list(int))
+  use numbers <- then(list(int))
   case numbers {
     [start, end] -> success(Span(start:, end:))
-    _ -> decode.failure(Span(0, 0), "a span")
+    _ -> failure(Span(0, 0), "a span")
   }
 }
 
@@ -529,7 +541,7 @@ fn location_decoder(folder: String) -> Decoder(#(String, Option(#(Int, Int)))) {
   )
   case uri_to_path(uri, folder:) {
     Ok(path) -> success(#(path, region))
-    Error(Nil) -> decode.failure(#("", None), "a path")
+    Error(Nil) -> failure(#("", None), "a path")
   }
 }
 
@@ -569,7 +581,7 @@ fn create_place(region: #(Int, Int)) -> Place {
 }
 
 fn bag_decoder() -> Decoder(RunBag) {
-  use switches <- decode.then(switches_decoder())
+  use switches <- then(switches_decoder())
   use off_rules <- field("offRules", list(string))
   use rules_not_run <- field("rulesNotRun", list(string))
   use notes <- field("notes", list(string))
@@ -583,7 +595,7 @@ fn bag_decoder() -> Decoder(RunBag) {
   use shown <- optional_field(
     "shownProblems",
     NewProblems,
-    decode.then(string, decode_shown),
+    then(string, decode_shown),
   )
   use numbered <- field("numbered", bool)
   use start <- field("start", start_decoder())
@@ -611,7 +623,7 @@ fn decode_shown(word: String) -> Decoder(ShownProblems) {
   case word {
     "new" -> success(NewProblems)
     "all" -> success(AllProblems)
-    _ -> decode.failure(NewProblems, "the word new or all")
+    _ -> failure(NewProblems, "the word new or all")
   }
 }
 
@@ -650,11 +662,15 @@ fn problem_decoder() -> Decoder(Problem) {
 }
 
 fn severity_decoder() -> Decoder(Severity) {
-  use name <- decode.then(string)
+  then(string, create_severity_decoder)
+}
+
+/// The severity of its name.
+fn create_severity_decoder(name: String) -> Decoder(Severity) {
   case name {
     "error" -> success(severity.Error)
     "warn" -> success(Warn)
-    _ -> decode.failure(severity.Error, "a severity")
+    _ -> failure(severity.Error, "a severity")
   }
 }
 
@@ -667,6 +683,14 @@ fn exception_decoder() -> Decoder(Exception) {
 fn document_decoder() -> Decoder(DocumentState) {
   use state <- field("state", string)
   use path <- field("path", string)
+  create_document_decoder(state, path:)
+}
+
+/// The state of the file of its name, with the field that the state has.
+fn create_document_decoder(
+  state: String,
+  path path: String,
+) -> Decoder(DocumentState) {
   case state {
     "written" -> success(DocumentWritten(path:))
     "created" -> success(DocumentCreated(path:))
@@ -684,7 +708,7 @@ fn document_decoder() -> Decoder(DocumentState) {
         path,
         _,
       ))
-    _ -> decode.failure(DocumentKept(path:), "a state of a file")
+    _ -> failure(DocumentKept(path:), "a state of a file")
   }
 }
 
@@ -714,7 +738,7 @@ fn change_decoder() -> Decoder(RuleChange) {
   success(RuleChange(rule:, package:, changes:))
 }
 
-fn setting_change_decoder() -> Decoder(dream_quality.SettingChange) {
+fn setting_change_decoder() -> Decoder(SettingChange) {
   use part <- field("part", string)
   use before <- optional_field("before", None, decode.map(string, Some))
   use after <- optional_field("after", None, decode.map(string, Some))
@@ -758,8 +782,13 @@ fn keep_inside(path: String) -> Result(String, Nil) {
 }
 
 fn is_inside(path: String) -> Bool {
-  let parts = split(replace(path, "\\", "/"), "/")
-  !starts_with(path, "/") && !starts_with(path, "\\") && !contains(parts, "..")
+  !starts_with(path, "/") && is_inside_relative(path)
+}
+
+/// Whether the path does not start with a backslash, and has no part `..`.
+fn is_inside_relative(path: String) -> Bool {
+  !starts_with(path, "\\")
+  && !contains(split(replace(path, "\\", "/"), "/"), "..")
 }
 
 /// The writer puts the package folder before each relative path, so a
@@ -772,7 +801,7 @@ fn remove_prefix(path: String, folder: String) -> Result(String, Nil) {
 }
 
 fn start_decoder() -> Decoder(StartNumbers) {
-  decode.one_of(
+  one_of(
     decode.map(
       field("numbers", list(numbers_decoder()), success),
       NumbersAtStart,
@@ -788,12 +817,5 @@ fn numbers_decoder() -> Decoder(RuleNumbers) {
   use problems <- field("problems", int)
   use clean <- optional_field("clean", None, decode.map(int, Some))
   use whole <- optional_field("whole", None, decode.map(int, Some))
-  success(RuleNumbers(rule:, problems:, files: create_file_count(clean, whole)))
-}
-
-fn create_file_count(clean: Option(Int), whole: Option(Int)) -> FileCount {
-  case clean, whole {
-    Some(clean), Some(whole) -> FileCount(clean:, whole:)
-    _, _ -> UnknownFiles
-  }
+  success(RuleNumbers(rule:, problems:, files: create_files(clean, whole)))
 }

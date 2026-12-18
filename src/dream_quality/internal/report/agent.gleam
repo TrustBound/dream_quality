@@ -79,19 +79,34 @@ fn format_group(group: Group, run: RunResult) -> List(String) {
 /// A problem about a whole file has no line, so it has no code. Each fix
 /// of the problem comes after it.
 fn format_problem(problem: Problem, run: RunResult) -> List(String) {
-  let shown = case problem.line {
+  flatten([
+    format_shown(problem),
+    format_better(problem),
+    format_guidance(run, problem),
+    format_problem_fixes(run, problem),
+  ])
+}
+
+/// The line of the problem, and its code when it has a line.
+fn format_shown(problem: Problem) -> List(String) {
+  case problem.line {
     0 -> ["- " <> format_problem_message(problem)]
     _ -> ["- " <> format_problem_message(problem), format_code(problem)]
   }
-  let better = case get_suggestion(problem) {
+}
+
+fn format_better(problem: Problem) -> List(String) {
+  case get_suggestion(problem) {
     Some(text) -> [join_lines("  better: " <> text)]
     None -> []
   }
-  let guidance = case get_part_guidance(run, problem) {
+}
+
+fn format_guidance(run: RunResult, problem: Problem) -> List(String) {
+  case get_part_guidance(run, problem) {
     Some(text) -> [join_lines("  how: " <> text)]
     None -> []
   }
-  flatten([shown, better, guidance, format_problem_fixes(run, problem)])
 }
 
 /// A note of the header of a group, when there is one.

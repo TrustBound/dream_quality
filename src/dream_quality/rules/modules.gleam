@@ -4,13 +4,12 @@
 //// No rule is on until a team adds it to its standards.
 
 import dream_quality.{
-  type File, type Files, type Finding, type Fix, type Rule, type SettingValue,
-  type Settings, type Texts, type TextsSetting, AllFiles, OnModules,
-  OnModulesAndTexts, OnTexts, Source, TextsValue, add_fix, create_file_finding,
-  create_finding, create_line_finding, create_rule, create_texts_setting,
-  get_files, get_kind, get_module_name, get_path, get_paths as get_package_paths,
-  get_setting_values, get_source, get_syntax, get_texts, set_allowed_inputs,
-  set_input, set_ordered, set_texts,
+  type File, type Files, type Finding, type Fix, type Rule, type Settings,
+  type Texts, type TextsSetting, AllFiles, OnModules, OnModulesAndTexts, OnTexts,
+  Source, add_fix, create_file_finding, create_finding, create_line_finding,
+  create_rule, create_texts_setting, get_files, get_kind, get_module_name,
+  get_path, get_paths as get_package_paths, get_setting_values, get_source,
+  get_syntax, get_texts, set_allowed_inputs, set_input, set_ordered, set_texts,
 }
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/fix/file_order.{
@@ -22,13 +21,15 @@ import dream_quality/internal/fix/imports.{
 import dream_quality/internal/hidden/attributes.{type ItemFacts, get_item_facts}
 import dream_quality/internal/hidden/items.{ConstantItem, FunctionItem}
 import dream_quality/internal/hidden/visibility.{Hidden, Unknown, Visible}
+import dream_quality/internal/settings/setting_texts.{get_setting_texts}
 import dream_quality/internal/syntax/byte.{get_line_number}
 import dream_quality/internal/syntax/calls.{
-  get_last_segment, has_internal_attribute,
+  get_module_alias, has_internal_attribute,
 }
 import dream_quality/internal/syntax/names.{
-  type Name, get_assignment_text, walk_bound_names, walk_defined_names,
+  type Name, walk_bound_names, walk_defined_names,
 }
+import dream_quality/internal/syntax/tree.{get_constant_name, get_function_name}
 import dream_quality/internal/syntax/types.{walk_module_types}
 import glance.{
   type Constant, type CustomType, type Definition, type Function, type Import,
@@ -38,8 +39,8 @@ import glance.{
 import gleam/dict.{type Dict, get, upsert}
 import gleam/int.{compare, to_string}
 import gleam/list.{
-  any, append, contains, filter, filter_map, flat_map, flatten, fold, index_map,
-  key_find, map, reverse, sort, zip,
+  any, append, contains, filter, filter_map, find_map, flat_map, flatten, fold,
+  index_map, key_find, map, reverse, sort, zip,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/order
@@ -74,6 +75,24 @@ type Item {
 /// A name written with the name of a module, as `list.map`.
 type QualifiedName {
   QualifiedName(alias: String, name: String, at: Span)
+}
+
+/// Which `@internal` items `Api.NoInternalAttribute` allows outside the
+/// modules that Gleam hides.
+pub type InternalAllowance {
+  /// No item has `@internal`.
+  NoInternal
+  /// A function or a constant that builds or reads an opaque type of its
+  /// module has `@internal`, because only that module can do it.
+  OpaqueTypeAccess
+}
+
+/// Who calls the `@internal` items of a package, as its standards say.
+pub type InternalCallers {
+  /// Another package can call them, so the rule cannot know each use.
+  AnyPackage
+  /// No package calls the `@internal` items of another package.
+  OwnPackageOnly
 }
 
 /// Makes the rule `Modules.Order`: the parts of a file come in the order
@@ -168,24 +187,6 @@ pub fn internal_folders() -> Rule {
     description: "A hidden module is in the folder of its job.",
     check: OnModules(find_modules_directly_in_internal),
   )
-}
-
-/// Which `@internal` items `Api.NoInternalAttribute` allows outside the
-/// modules that Gleam hides.
-pub type InternalAllowance {
-  /// No item has `@internal`.
-  NoInternal
-  /// A function or a constant that builds or reads an opaque type of its
-  /// module has `@internal`, because only that module can do it.
-  OpaqueTypeAccess
-}
-
-/// Who calls the `@internal` items of a package, as its standards say.
-pub type InternalCallers {
-  /// Another package can call them, so the rule cannot know each use.
-  AnyPackage
-  /// No package calls the `@internal` items of another package.
-  OwnPackageOnly
 }
 
 /// Makes the rule `Api.NoInternalAttribute`: `@internal` is only for an
@@ -801,7 +802,7 @@ fn find_needless_qualifications_in_file(file: File) -> List(Finding) {
     ])
   let modules =
     module.imports
-    |> map(get_import_alias)
+    |> map(get_module_alias)
     |> filter(is_not_hidden(_, values))
   let taken =
     from_list(
@@ -879,22 +880,6 @@ const prelude_names = [
   "Ok", "Error", "True", "False", "Nil", "Int", "Float", "String", "Bool",
   "List", "Result", "BitArray", "UtfCodepoint",
 ]
-
-fn get_import_alias(definition: Definition(Import)) -> #(String, String) {
-  let import_ = definition.definition
-  case import_.alias {
-    Some(alias) -> #(get_assignment_text(alias), import_.module)
-    None -> #(get_last_segment(import_.module), import_.module)
-  }
-}
-
-fn get_function_name(definition: Definition(Function)) -> String {
-  definition.definition.name
-}
-
-fn get_constant_name(definition: Definition(Constant)) -> String {
-  definition.definition.name
-}
 
 /// Whether no value of the module hides the module name. A variable with the
 /// name of a module makes `name.x` a field of the variable.
@@ -1160,17 +1145,7 @@ fn get_rule_texts(
   setting: TextsSetting,
 ) -> Result(List(String), Nil) {
   get_setting_values(rule)
-  |> list.find_map(get_setting_texts(_, setting))
-}
-
-fn get_setting_texts(
-  value: SettingValue,
-  setting: TextsSetting,
-) -> Result(List(String), Nil) {
-  case value {
-    TextsValue(setting: found, value:) if found == setting -> Ok(value)
-    _ -> Error(Nil)
-  }
+  |> find_map(get_setting_texts(_, setting))
 }
 
 fn find_internal_attributes(
@@ -1227,8 +1202,14 @@ fn find_visible_problems(
 }
 
 /// An item that can move to a hidden module with no import cycle.
+/// Whether the item builds or reads an opaque type of its module, or other
+/// code of the module uses it.
+fn is_kept_in_module(facts: ItemFacts) -> Bool {
+  facts.is_opaque_user || facts.is_used_in_module
+}
+
 fn find_movable_problems(facts: ItemFacts, place: String) -> List(Finding) {
-  case facts.is_opaque_user || facts.is_used_in_module {
+  case is_kept_in_module(facts) {
     True -> []
     False -> [
       create_item_finding(

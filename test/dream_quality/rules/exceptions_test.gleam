@@ -15,7 +15,7 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/definition_sources.{get_discard_function, get_nested_function}
 import fixtures/golden.{
-  discard_message, get_nolint_fixture_report, nested_message,
+  discard_message, load_nolint_fixture_report, nested_message,
 }
 import fixtures/rule_sets.{get_checked_rules, get_core_rules}
 import fixtures/rules.{host_no_todo_rule}
@@ -940,7 +940,7 @@ pub fn tests() -> TestSuite {
       // Assert
       result
       |> should
-      |> be_equal(get_nolint_fixture_report())
+      |> be_equal(load_nolint_fixture_report())
       |> or_fail_with("Expected the fixture's nolint to cover its finding")
     }),
     it(

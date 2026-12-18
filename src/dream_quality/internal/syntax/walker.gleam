@@ -7,23 +7,24 @@
 //// function does not reset that: a case inside a callback inside a clause
 //// is still nested, which is the Dream standard's intent.
 
+import dream_quality/internal/syntax/tree.{
+  get_field_item, get_segment_expressions, get_update_item,
+}
 import glance.{
   type BitArraySize, type BitStringSegmentOption, type Clause, type Constant,
-  type CustomType, type Definition, type Expression, type Field, type Function,
-  type Import, type Module, type Pattern, type RecordUpdateField, type Span,
-  type Statement, type UnqualifiedImport, type Variant, Assert, Assignment,
-  BinaryOperator, BitString, Block, Call, Case, Echo, Expression, FieldAccess,
-  Float, Fn, FnCapture, Int, LabelledField, List, NegateBool, NegateInt, Panic,
-  PatternAssignment, PatternBitString, PatternConcatenate, PatternDiscard,
-  PatternFloat, PatternInt, PatternList, PatternString, PatternTuple,
-  PatternVariable, PatternVariant, Pipe, RecordUpdate, ShorthandField,
-  SizeValueOption, String, Todo, Tuple, TupleIndex, UnlabelledField, Use,
-  Variable,
+  type CustomType, type Definition, type Expression, type Function, type Import,
+  type Module, type Pattern, type Span, type Statement, type UnqualifiedImport,
+  type Variant, Assert, Assignment, BinaryOperator, BitString, Block, Call, Case,
+  Echo, Expression, FieldAccess, Float, Fn, FnCapture, Int, List, NegateBool,
+  NegateInt, Panic, PatternAssignment, PatternBitString, PatternConcatenate,
+  PatternDiscard, PatternFloat, PatternInt, PatternList, PatternString,
+  PatternTuple, PatternVariable, PatternVariant, Pipe, RecordUpdate, String,
+  Todo, Tuple, TupleIndex, UnlabelledField, Use, Variable,
 }
 import gleam/list.{
   all, any, append, contains, filter_map, flat_map, flatten, map, zip,
 }
-import gleam/option.{type Option, None, Some, to_result, unwrap, values}
+import gleam/option.{type Option, None, Some, unwrap, values}
 import gleam/result.{is_ok}
 import gleam/string.{lowercase}
 
@@ -207,39 +208,6 @@ fn walk_clauses(clauses: List(Clause), depth: Int) -> List(CaseSite) {
         walk_expression(first.body, depth),
         walk_clauses(rest, depth),
       ])
-  }
-}
-
-/// The value of a labelled or unlabelled field; a shorthand field holds no
-/// expression of its own.
-fn get_field_item(field: Field(item)) -> Result(item, Nil) {
-  case field {
-    LabelledField(item:, ..) | UnlabelledField(item) -> Ok(item)
-    ShorthandField(..) -> Error(Nil)
-  }
-}
-
-fn get_update_item(
-  field: RecordUpdateField(Expression),
-) -> Result(Expression, Nil) {
-  to_result(field.item, Nil)
-}
-
-/// A bit string segment's value and the expression of its size option, the
-/// only option that carries one.
-fn get_segment_expressions(
-  segment: #(Expression, List(BitStringSegmentOption(Expression))),
-) -> List(Expression) {
-  let #(value, options) = segment
-  [value, ..filter_map(options, get_size_expression)]
-}
-
-fn get_size_expression(
-  option: BitStringSegmentOption(Expression),
-) -> Result(Expression, Nil) {
-  case option {
-    SizeValueOption(value) -> Ok(value)
-    _ -> Error(Nil)
   }
 }
 

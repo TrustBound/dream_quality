@@ -2,9 +2,11 @@
 //// in test/snippets. These tests run those files, so a block that stops
 //// working fails here.
 
-import dream_quality.{run_rules_on_file, validate_rules}
+import dream_quality.{
+  type LintReport, type Problem, run_rules_on_file, validate_rules,
+}
 import dream_quality/rules/code.{few_parameters}
-import dream_quality/severity.{Warn}
+import dream_quality/severity.{type Severity, Warn}
 import dream_quality/standards.{set_root}
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -263,10 +265,10 @@ pub fn tests() -> TestSuite {
           ])
 
         // Assert
-        let assert Ok(report) = result
-        report.problems
-        |> map(fn(problem) { #(problem.rule, problem.severity) })
+        result
+        |> result.map(get_rule_severities)
         |> should
+        |> be_ok
         |> be_equal([#("Team.LongFunctionName", Warn)])
         |> or_fail_with("Expected one warning for the long public name")
       }),
@@ -284,9 +286,10 @@ pub fn tests() -> TestSuite {
           ])
 
         // Assert
-        let assert Ok(report) = result
-        report.problems
+        result
+        |> result.map(get_report_problems)
         |> should
+        |> be_ok
         |> be_equal([])
         |> or_fail_with("Expected a name of 14 characters to pass a most of 14")
       }),
@@ -307,9 +310,10 @@ pub fn tests() -> TestSuite {
           ])
 
         // Assert
-        let assert Ok(report) = result
-        report.problems
+        result
+        |> result.map(get_report_problems)
         |> should
+        |> be_ok
         |> be_equal([])
         |> or_fail_with("Expected no problem")
       }),
@@ -384,4 +388,18 @@ pub fn tests() -> TestSuite {
       ),
     ]),
   ])
+}
+
+/// The rule and the severity of each problem of the report.
+fn get_rule_severities(report: LintReport) -> List(#(String, Severity)) {
+  map(report.problems, get_rule_severity)
+}
+
+fn get_rule_severity(problem: Problem) -> #(String, Severity) {
+  #(problem.rule, problem.severity)
+}
+
+/// The problems of the report.
+fn get_report_problems(report: LintReport) -> List(Problem) {
+  report.problems
 }

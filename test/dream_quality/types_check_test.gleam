@@ -16,68 +16,6 @@ import fixtures/projects.{
 import gleam/string.{contains}
 import simplifile.{delete, read, write}
 
-/// A module with no problem of the rules that read types.
-const good_source = "pub fn charge() -> Int {\n  1\n}\n"
-
-/// A module with one problem of `Api.NoTextError`, in `fn charge`.
-const text_error_source =
-  "pub fn charge() -> Result(Int, String) {\n  Ok(1)\n}\n"
-
-/// A second function with one problem of `Api.NoTextError`.
-const refund_source = "\npub fn refund() -> Result(Int, String) {\n  Ok(2)\n}\n"
-
-/// A module with one problem of `Lint.NoNestedCase`, a rule that reads no
-/// types.
-const nested_source =
-  "pub fn price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n"
-
-/// The same function with no problem.
-const flat_source =
-  "pub fn price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n"
-
-/// A second function with no problem.
-const price_source = "\npub fn price() -> Int {\n  2\n}\n"
-
-/// A module that parses and does not compile.
-const mismatch_source = "pub fn total() -> Int {\n  \"one\"\n}\n"
-
-/// A module that does not parse.
-const unparsed_source = "pub fn total( -> Int {\n"
-
-/// A package named `shop` with these files and an up-to-date baseline,
-/// then a Git repository with one commit.
-fn create_shop(folder: String, files: List(#(String, String))) -> String {
-  let root =
-    create_package_with(folder, [#("src/shop.gleam", good_source), ..files])
-  create_package_toml(root, name: "shop")
-  let _ = run_in_vm(arguments: [], standards: TypedBaselineStandards(root:))
-  start_repository(root)
-  root
-}
-
-/// Saves these files, commits them, and starts the branch `feature`.
-fn start_feature(root: String, files: List(#(String, String))) -> Nil {
-  save_all(root, files)
-  commit_all(root)
-  start_branch(root, "feature")
-}
-
-/// Saves these files and commits them on the branch.
-fn commit_files(root: String, files: List(#(String, String))) -> Nil {
-  save_all(root, files)
-  commit_all(root)
-}
-
-fn save_all(root: String, files: List(#(String, String))) -> Nil {
-  case files {
-    [] -> Nil
-    [#(path, text), ..rest] -> {
-      save_nested(root <> "/" <> path, text)
-      save_all(root, rest)
-    }
-  }
-}
-
 pub fn tests() -> TestSuite {
   describe("check with a rule that reads types", [
     it("passes a problem of the base branch in a file that changed", fn() {
@@ -558,6 +496,68 @@ pub fn tests() -> TestSuite {
       },
     ),
   ])
+}
+
+/// A module with no problem of the rules that read types.
+const good_source = "pub fn charge() -> Int {\n  1\n}\n"
+
+/// A module with one problem of `Api.NoTextError`, in `fn charge`.
+const text_error_source =
+  "pub fn charge() -> Result(Int, String) {\n  Ok(1)\n}\n"
+
+/// A second function with one problem of `Api.NoTextError`.
+const refund_source = "\npub fn refund() -> Result(Int, String) {\n  Ok(2)\n}\n"
+
+/// A module with one problem of `Lint.NoNestedCase`, a rule that reads no
+/// types.
+const nested_source =
+  "pub fn price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n"
+
+/// The same function with no problem.
+const flat_source =
+  "pub fn price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n"
+
+/// A second function with no problem.
+const price_source = "\npub fn price() -> Int {\n  2\n}\n"
+
+/// A module that parses and does not compile.
+const mismatch_source = "pub fn total() -> Int {\n  \"one\"\n}\n"
+
+/// A module that does not parse.
+const unparsed_source = "pub fn total( -> Int {\n"
+
+/// A package named `shop` with these files and an up-to-date baseline,
+/// then a Git repository with one commit.
+fn create_shop(folder: String, files: List(#(String, String))) -> String {
+  let root =
+    create_package_with(folder, [#("src/shop.gleam", good_source), ..files])
+  create_package_toml(root, name: "shop")
+  let _ = run_in_vm(arguments: [], standards: TypedBaselineStandards(root:))
+  start_repository(root)
+  root
+}
+
+/// Saves these files, commits them, and starts the branch `feature`.
+fn start_feature(root: String, files: List(#(String, String))) -> Nil {
+  save_all(root, files)
+  commit_all(root)
+  start_branch(root, "feature")
+}
+
+/// Saves these files and commits them on the branch.
+fn commit_files(root: String, files: List(#(String, String))) -> Nil {
+  save_all(root, files)
+  commit_all(root)
+}
+
+fn save_all(root: String, files: List(#(String, String))) -> Nil {
+  case files {
+    [] -> Nil
+    [#(path, text), ..rest] -> {
+      save_nested(root <> "/" <> path, text)
+      save_all(root, rest)
+    }
+  }
 }
 
 /// Writes the line of each problem of `rule`, then the rest of the

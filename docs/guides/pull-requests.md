@@ -2,7 +2,7 @@
 
 Three workflows bring the standards to GitHub. The first checks each pull request, and saves the result. The second shows that result on the pull request. The third saves the numbers of each rule after each merge to `main`, on the branch `standards-reports`.
 
-The workflows of this repository are the examples. Copy them to `.github/workflows` of your project, and put the name of your module of standards in place of `our_standards`. Copy these three of `.github/workflows`: `standards.yml`, `standards-report.yml` and `standards-numbers.yml`. The others, `ci.yml` and `publish.yml`, are for this repository only. Each of the three reads a read-only Hex key from the secret `HEX_READ_API_KEY`, and gives it to Gleam as `HEXPM_READ_API_KEY`, so that the lookups of the dependencies do not reach the limit of Hex for requests with no key. Leave out that line when your project has no such secret.
+Copy the three workflows below to `.github/workflows` of your project, and put the name of your module of standards in place of `our_standards`. The first is `test/snippets/workflows/standards.yml`: this repository checks itself with the Dream rule set from a script, so its own `standards.yml` differs. The other two are `standards-report.yml` and `standards-numbers.yml` of `.github/workflows`. The others there, `standards.yml`, `ci.yml` and `publish.yml`, are for this repository only. Each of the three reads a read-only Hex key from the secret `HEX_READ_API_KEY`, and gives it to Gleam as `HEXPM_READ_API_KEY`, so that the lookups of the dependencies do not reach the limit of Hex for requests with no key. Leave out that line when your project has no such secret.
 
 ## Contents
 
@@ -15,7 +15,7 @@ The workflows of this repository are the examples. Copy them to `.github/workflo
 
 The job runs `check` on the last commit of the branch, and saves the result with `--save-result`. It has only the right to read, so the code of a pull request cannot change the repository.
 
-### The check of a pull request <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/.github/workflows/standards.yml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The check of a pull request <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/workflows/standards.yml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```yaml
 name: Standards

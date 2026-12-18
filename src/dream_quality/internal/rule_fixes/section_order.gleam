@@ -9,12 +9,14 @@ import dream_quality.{
   type Edit, type Fix, type TextFile, Edit, Fix, Safe, get_text, get_text_path,
 }
 import glance.{Span}
-import gleam/bit_array.{byte_size, from_string, slice}
-import gleam/int
+import gleam/bit_array.{byte_size, from_string, slice, to_string}
+import gleam/int.{compare}
 import gleam/list.{append, drop, filter_map, first, map, map_fold, sort, zip}
 import gleam/order.{type Order}
 import gleam/result.{try, unwrap}
-import gleam/string.{contains, drop_end, drop_start, ends_with, join, split}
+import gleam/string.{
+  contains, drop_end, drop_start, ends_with, join, length, split,
+}
 
 /// A `##` section at its first line, with its place in the list, when the
 /// list names it.
@@ -47,26 +49,41 @@ pub fn get_order_fix(file: TextFile, sections: List(RankedLine)) -> Fix {
   ])
 }
 
-fn get_line_end(text: String) -> String {
+pub fn get_line_end(text: String) -> String {
   case contains(text, "\r\n") {
     True -> "\r\n"
     False -> "\n"
   }
 }
 
+/// The byte where each line starts, from line 1.
+pub fn get_line_starts(text: String) -> List(Int) {
+  let #(_end, starts) = map_fold(split(text, "\n"), 0, add_line_start)
+  starts
+}
+
+pub fn add_line_start(start: Int, line: String) -> #(Int, Int) {
+  #(start + byte_size(from_string(line)) + 1, start)
+}
+
 /// The line ends at the end of the text, which stay at its end.
 fn get_tail(text: String) -> String {
-  drop_start(text, string.length(trim_line_ends(text)))
+  drop_start(text, length(trim_line_ends(text)))
 }
 
 /// The text with no line end or blank line at its end. A section ends
 /// with its last line that has text, and one blank line goes between two
 /// sections.
 fn trim_line_ends(text: String) -> String {
-  case ends_with(text, "\n") || ends_with(text, "\r") {
+  case is_line_end_last(text) {
     True -> trim_line_ends(drop_end(text, 1))
     False -> text
   }
+}
+
+/// Whether the text ends with a line feed or a carriage return.
+fn is_line_end_last(text: String) -> Bool {
+  ends_with(text, "\n") || ends_with(text, "\r")
 }
 
 fn create_edit(
@@ -105,7 +122,7 @@ fn pair_chunk(rank: Int, chunk: Chunk) -> #(Int, Chunk) {
 
 /// `sort` keeps the order of two chunks with the same rank.
 fn compare_rank(a: #(Int, Chunk), b: #(Int, Chunk)) -> Order {
-  int.compare(a.0, b.0)
+  compare(a.0, b.0)
 }
 
 fn place_chunk(
@@ -131,20 +148,10 @@ fn get_chunk_texts(
 
 fn get_bytes(text: String, span: #(Int, Int)) -> String {
   slice(from_string(text), span.0, span.1 - span.0)
-  |> try(bit_array.to_string)
+  |> try(to_string)
   |> unwrap("")
 }
 
 fn get_section_start(section: RankedLine, starts: List(Int)) -> Int {
   first(drop(starts, section.line - 1)) |> unwrap(0)
-}
-
-/// The byte where each line starts, from line 1.
-fn get_line_starts(text: String) -> List(Int) {
-  let #(_end, starts) = map_fold(split(text, "\n"), 0, add_line_start)
-  starts
-}
-
-fn add_line_start(start: Int, line: String) -> #(Int, Int) {
-  #(start + byte_size(from_string(line)) + 1, start)
 }

@@ -5,7 +5,7 @@
 
 import dream_quality.{byte_to_position}
 import dream_quality/internal/cli/command_line.{type CliOutcome, CliOutcome}
-import dream_quality/internal/document/agent_place.{get_package_name}
+import dream_quality/internal/document/agent_place.{load_package_name}
 import dream_quality/internal/document/standards_document.{
   type Markers, create_agent_markers, end_marker, start_marker,
 }
@@ -19,13 +19,15 @@ import glance.{
 import gleam/dict.{type Dict}
 import gleam/int.{to_string}
 import gleam/list.{
-  append, contains, filter, filter_map, find, flat_map, flatten, fold, reverse,
-  sort,
+  all, append, contains, filter, filter_map, find, flat_map, flatten, fold,
+  reverse, sort,
 }
 import gleam/option.{type Option, None, Some, then, unwrap, values}
 import gleam/order.{type Order}
 import gleam/result.{map_error, replace_error, try}
-import gleam/string.{drop_start, length, replace, split, starts_with}
+import gleam/string.{
+  drop_start, length, pop_grapheme, replace, split, starts_with, to_graphemes,
+}
 import simplifile.{
   type FileError, Enoent, create_directory_all, describe_error, exists, is_file,
   read, write,
@@ -97,7 +99,7 @@ fn write_start(
 ) -> Result(String, InitError) {
   use request <- try(parse_request(arguments, Request(None, None)))
   use _ <- try(check_package(folder, NoPackageHere))
-  use team <- try(get_team_function(get_package_name(folder)))
+  use team <- try(get_team_function(load_package_name(folder)))
   use _ <- try(check_root(folder, request.root))
   use _ <- try(check_target(folder))
   use start <- try(find_start(folder, request.package))
@@ -376,14 +378,14 @@ fn get_project_exclude(folder: String, root: Option(String)) -> Option(String) {
   }
 }
 
-@external(erlang, "dream_quality_main", "get_cwd")
-fn get_cwd() -> String
+@external(erlang, "dream_quality_main", "get_current_folder")
+fn get_current_folder() -> String
 
 /// The path from the root of the file system, with no `.` or `..` part.
 fn get_absolute_path(path: String) -> String {
   let full = case starts_with(path, "/") {
     True -> path
-    False -> get_cwd() <> "/" <> path
+    False -> get_current_folder() <> "/" <> path
   }
   "/"
   <> {
@@ -515,16 +517,19 @@ fn get_team_function(name: String) -> Result(String, InitError) {
 /// Whether the name is a name of a Gleam package: a lower-case letter, then
 /// lower-case letters, digits and `_`.
 fn is_gleam_name(name: String) -> Bool {
-  case string.pop_grapheme(name) {
+  case pop_grapheme(name) {
     Ok(#(first, rest)) ->
-      is_lower_letter(first)
-      && list.all(string.to_graphemes(rest), is_name_character)
+      is_lower_letter(first) && all(to_graphemes(rest), is_name_character)
     Error(Nil) -> False
   }
 }
 
 fn is_name_character(character: String) -> Bool {
-  is_lower_letter(character) || is_digit(character) || character == "_"
+  is_lower_letter(character) || is_digit_or_underscore(character)
+}
+
+fn is_digit_or_underscore(character: String) -> Bool {
+  is_digit(character) || character == "_"
 }
 
 fn is_lower_letter(character: String) -> Bool {
@@ -643,7 +648,7 @@ fn write_target(folder: String, source: String) -> Result(Nil, InitError) {
 ///
 /// Returns which files `init` wrote.
 fn write_documents(folder: String) -> Result(Written, InitError) {
-  let markers = create_agent_markers(get_package_name(folder))
+  let markers = create_agent_markers(load_package_name(folder))
   use document <- try(write_new_file(
     join(folder, document),
     contents: "# Standards\n\n" <> start_marker <> "\n\n" <> end_marker <> "\n",

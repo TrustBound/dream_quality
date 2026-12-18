@@ -16,7 +16,7 @@ const check_command = "gleam run -m our_standards"
 
 /// The name of the package in its `gleam.toml`. A package that has no
 /// name there has the name of its folder.
-pub fn get_package_name(root: String) -> String {
+pub fn load_package_name(root: String) -> String {
   read(get_full_path(root) <> "/gleam.toml")
   |> replace_error(Nil)
   |> try(read_name)
@@ -57,7 +57,7 @@ fn read_name(text: String) -> Result(String, Nil) {
 fn get_full_path(root: String) -> String {
   case root {
     "/" <> _ -> root
-    _ -> get_cwd() <> "/" <> root
+    _ -> get_current_folder() <> "/" <> root
   }
 }
 
@@ -91,5 +91,5 @@ fn get_relative_path(from from: List(String), to to: List(String)) -> String {
   }
 }
 
-@external(erlang, "dream_quality_main", "get_cwd")
-fn get_cwd() -> String
+@external(erlang, "dream_quality_main", "get_current_folder")
+fn get_current_folder() -> String

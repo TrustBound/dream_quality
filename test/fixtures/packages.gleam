@@ -11,7 +11,7 @@ import simplifile.{
 
 /// The process's current directory, from the Erlang file module: the tests
 /// run from the repo root, so an absolute target can be built from it.
-@external(erlang, "dream_quality_main", "get_cwd")
+@external(erlang, "dream_quality_main", "get_current_folder")
 pub fn get_current_directory() -> String
 
 /// Stops Git at `build/`, where each package of the tests is. Without it,
@@ -19,13 +19,16 @@ pub fn get_current_directory() -> String
 /// repository of its own, and a full run compares with its branch. Git
 /// also reads no settings of this computer, and has a fixed author.
 pub fn keep_git_inside_build() -> Nil {
-  set_env("GIT_CEILING_DIRECTORIES", get_current_directory() <> "/build")
-  set_env("GIT_CONFIG_GLOBAL", "/dev/null")
-  set_env("GIT_CONFIG_NOSYSTEM", "1")
-  set_env("GIT_AUTHOR_NAME", "Test")
-  set_env("GIT_AUTHOR_EMAIL", "test@example.com")
-  set_env("GIT_COMMITTER_NAME", "Test")
-  set_env("GIT_COMMITTER_EMAIL", "test@example.com")
+  set_environment(
+    "GIT_CEILING_DIRECTORIES",
+    get_current_directory() <> "/build",
+  )
+  set_environment("GIT_CONFIG_GLOBAL", "/dev/null")
+  set_environment("GIT_CONFIG_NOSYSTEM", "1")
+  set_environment("GIT_AUTHOR_NAME", "Test")
+  set_environment("GIT_AUTHOR_EMAIL", "test@example.com")
+  set_environment("GIT_COMMITTER_NAME", "Test")
+  set_environment("GIT_COMMITTER_EMAIL", "test@example.com")
 }
 
 /// The directory the discovery fixtures live under.
@@ -105,13 +108,13 @@ pub fn create_empty_directory(path: String) -> Nil {
 /// sub/inner is locked, so the walk from the parent and the walk of the
 /// target each report it.
 pub fn create_double_locked() -> String {
-  let dir = "build/double-locked"
-  create_empty_directory(dir)
-  create_directory_if_missing(dir <> "/sub")
-  save_file(dir <> "/sub/a.gleam", "pub fn a() -> Int {\n  1\n}\n")
-  create_directory_if_missing(dir <> "/sub/inner")
-  set_no_permissions(dir <> "/sub/inner")
-  dir
+  let scratch_folder = "build/double-locked"
+  create_empty_directory(scratch_folder)
+  create_directory_if_missing(scratch_folder <> "/sub")
+  save_file(scratch_folder <> "/sub/a.gleam", "pub fn a() -> Int {\n  1\n}\n")
+  create_directory_if_missing(scratch_folder <> "/sub/inner")
+  set_no_permissions(scratch_folder <> "/sub/inner")
+  scratch_folder
 }
 
 /// Unlocks and removes the doubly-targeted locked directory.
@@ -161,11 +164,11 @@ pub fn remove_pkgmix() -> Nil {
 /// The directory whose symlink points back at itself: the walk never
 /// follows a link to a directory, so the circle gives nothing.
 pub fn create_cycle() -> String {
-  let dir = "build/cycle"
-  create_empty_directory(dir)
-  create_directory_if_missing(dir <> "/dir")
+  let scratch_folder = "build/cycle"
+  create_empty_directory(scratch_folder)
+  create_directory_if_missing(scratch_folder <> "/dir")
   save_file(
-    dir <> "/dir/a.gleam",
+    scratch_folder <> "/dir/a.gleam",
     "pub fn a(x: Int) -> Int {\n"
       <> "  case x {\n"
       <> "    1 -> case x {\n"
@@ -175,8 +178,9 @@ pub fn create_cycle() -> String {
       <> "  }\n"
       <> "}\n",
   )
-  let assert Ok(Nil) = create_symlink(to: "..", from: dir <> "/dir/loop")
-  dir
+  let assert Ok(Nil) =
+    create_symlink(to: "..", from: scratch_folder <> "/dir/loop")
+  scratch_folder
 }
 
 /// Removes the cycle directory.
@@ -241,4 +245,4 @@ fn run_program(
 ) -> #(Int, String)
 
 @external(erlang, "dream_quality_test_ffi", "set_env")
-fn set_env(name: String, value: String) -> Nil
+fn set_environment(name: String, value: String) -> Nil

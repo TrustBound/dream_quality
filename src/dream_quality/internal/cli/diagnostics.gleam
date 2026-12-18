@@ -20,7 +20,7 @@ import dream_quality/internal/report/explain.{format_input}
 import dream_quality/result.{type Diagnostic, Diagnostic, Place}
 import glance.{UnexpectedEndOfInput, UnexpectedToken}
 import gleam/int.{to_string}
-import gleam/list
+import gleam/list.{map}
 import gleam/option.{None, Some}
 import gleam/string.{join}
 import glexer/token
@@ -102,7 +102,7 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       <> ": the guidance of a part names \""
       <> part
       <> "\", which is no part of the rule: write one of "
-      <> join(list.map(parts, quote_part), ", ")
+      <> join(map(parts, quote_part), ", ")
     PartGuidanceTwice(rule:, part:) ->
       rule
       <> ": the guidance of the part \""

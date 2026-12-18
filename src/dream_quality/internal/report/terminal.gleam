@@ -19,7 +19,7 @@ import dream_quality/result.{
   is_settings_listed,
 }
 import gleam/int.{sum}
-import gleam/list.{append, filter, flatten, length, map}
+import gleam/list.{append, filter, flat_map, flatten, length, map}
 import gleam/option.{values}
 import gleam/string.{join}
 
@@ -59,7 +59,7 @@ fn format_group(group: Group, run: RunResult) -> List(String) {
   flatten([
     [format_group_header(group)],
     why,
-    list.flat_map(group.problems, format_guided_problem(_, run)),
+    flat_map(group.problems, format_guided_problem(_, run)),
   ])
 }
 

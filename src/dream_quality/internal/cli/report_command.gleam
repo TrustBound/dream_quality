@@ -9,9 +9,11 @@ import dream_quality/reporter.{
   type Reporter, create_sarif_reporter, format_result,
 }
 import dream_quality/result.{type RunResult, get_exit_code, set_settings_listed}
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option, None, Some, unwrap}
 import gleam/result.{map_error, try} as _
-import simplifile.{create_directory_all, describe_error, read, write}
+import simplifile.{
+  type FileError, create_directory_all, describe_error, read, write,
+}
 
 /// The answer of `report`: the exit code and the text to print.
 pub type ReportAnswer {
@@ -62,12 +64,12 @@ pub fn save_log(
   }
 }
 
-fn write_log(path: String, text: String) -> Result(Nil, simplifile.FileError) {
+fn write_log(path: String, text: String) -> Result(Nil, FileError) {
   use Nil <- try(create_directory_all(get_folder(path)))
   write(path, text)
 }
 
-fn create_write_message(error: simplifile.FileError, path: String) -> String {
+fn create_write_message(error: FileError, path: String) -> String {
   "--save-result cannot write " <> path <> ": " <> describe_error(error)
 }
 
@@ -104,7 +106,7 @@ fn parse_report(words: List(String)) -> Result(ReportRequest, String) {
     Some(file) ->
       Ok(ReportRequest(
         file:,
-        reporter: option.unwrap(read.reporter, "terminal"),
+        reporter: unwrap(read.reporter, "terminal"),
         settings: read.settings,
       ))
     None -> Error(usage)
@@ -135,7 +137,7 @@ fn create_unknown_message(_: Nil, name: String) -> String {
   "report knows no reporter " <> name <> ". Add --help to see the options"
 }
 
-fn create_read_message(error: simplifile.FileError, file: String) -> String {
+fn create_read_message(error: FileError, file: String) -> String {
   "report cannot read " <> file <> ": " <> describe_error(error)
 }
 

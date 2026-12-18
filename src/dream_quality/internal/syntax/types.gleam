@@ -35,6 +35,10 @@ pub fn walk_type(type_: Type) -> List(Type) {
   [type_, ..flat_map(get_inner_types(type_), walk_type)]
 }
 
+pub fn get_parameter_type(parameter: FunctionParameter) -> Result(Type, Nil) {
+  to_result(parameter.type_, Nil)
+}
+
 fn get_inner_types(type_: Type) -> List(Type) {
   case type_ {
     NamedType(parameters:, ..) -> parameters
@@ -50,10 +54,6 @@ fn get_function_types(definition: Definition(Function)) -> List(Type) {
     filter_map(function.parameters, get_parameter_type),
     get_optional(function.return),
   )
-}
-
-fn get_parameter_type(parameter: FunctionParameter) -> Result(Type, Nil) {
-  to_result(parameter.type_, Nil)
 }
 
 fn get_custom_type_types(definition: Definition(CustomType)) -> List(Type) {

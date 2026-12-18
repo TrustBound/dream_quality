@@ -1,7 +1,7 @@
 //// The unsafe fix of Lint.NoEcho, for each form of `echo`, and attacked
 //// with places where removing `echo` alone would be wrong.
 
-import dream_quality.{Unsafe}
+import dream_quality.{type ProblemFix, type Safety, Unsafe}
 import dream_quality/rules/code.{no_echo}
 import dream_quality/sample.{
   type SampleError, create_sample, get_fixed_source, get_fixes, run_rule,
@@ -10,7 +10,7 @@ import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import gleam/list.{length, map}
-import gleam/result
+import gleam/result.{try}
 
 const path = "src/shop.gleam"
 
@@ -172,13 +172,13 @@ pub fn tests() -> TestSuite {
   ])
 }
 
-fn get_safety(fix: dream_quality.ProblemFix) -> dream_quality.Safety {
+fn get_safety(fix: ProblemFix) -> Safety {
   fix.fix.safety
 }
 
 fn fix(source: String) -> Result(String, SampleError) {
   run_rule(create_sample(path:, source:), no_echo())
-  |> result.try(get_fixed_source(_, path:))
+  |> try(get_fixed_source(_, path:))
 }
 
 fn count_fixes(source: String) -> Result(Int, SampleError) {

@@ -11,10 +11,10 @@
 //// starts do not see them. So the answer is not certain then either, and
 //// the tool starts no `ps`.
 
-import gleam/dict.{type Dict}
+import gleam/dict.{type Dict, get, insert, new}
 import gleam/list.{any, filter_map, fold, last}
-import gleam/result.{try}
-import gleam/string.{split, split_once, starts_with, trim, trim_start}
+import gleam/result.{try, unwrap}
+import gleam/string.{replace, split, split_once, starts_with, trim, trim_start}
 
 /// The most processes between the tool and Git: the hook script, a
 /// `gleam` or `erl` that starts the tool, and some shells.
@@ -41,7 +41,7 @@ fn read_no_cleanup_flag() -> Bool {
     use arguments <- try(read_arguments(git))
     Ok(!any(split_words(arguments), starts_with(_, "--cl")))
   }
-  |> result.unwrap(False)
+  |> unwrap(False)
 }
 
 /// The id, the parent and the program of each process. The program is the
@@ -57,7 +57,7 @@ fn read_processes() -> Result(Dict(String, Process), Nil) {
     #(0, output) ->
       Ok(fold(
         filter_map(split(output, "\n"), parse_process),
-        dict.new(),
+        new(),
         add_process,
       ))
     #(_status, _output) -> Error(Nil)
@@ -68,7 +68,7 @@ fn add_process(
   table: Dict(String, Process),
   entry: #(String, Process),
 ) -> Dict(String, Process) {
-  dict.insert(table, entry.0, entry.1)
+  insert(table, entry.0, entry.1)
 }
 
 /// A line such as `  412   98 /usr/bin/git`.
@@ -87,8 +87,19 @@ fn find_git(
   from id: String,
   steps steps: Int,
 ) -> Result(String, Nil) {
-  use process <- try(dict.get(table, id))
-  use parent <- try(dict.get(table, process.parent))
+  use process <- try(get(table, id))
+  use parent <- try(get(table, process.parent))
+  get_git_above(table, process:, parent:, steps:)
+}
+
+/// The parent when it is Git, or else Git further up, at most `steps`
+/// steps.
+fn get_git_above(
+  table: Dict(String, Process),
+  process process: Process,
+  parent parent: Process,
+  steps steps: Int,
+) -> Result(String, Nil) {
   case get_program_name(parent.program) == Ok("git"), steps > 1 {
     True, _ -> Ok(process.parent)
     False, True -> find_git(table, from: process.parent, steps: steps - 1)
@@ -118,7 +129,7 @@ fn non_empty(text: String) -> Result(String, Nil) {
 }
 
 fn split_words(text: String) -> List(String) {
-  text |> string.replace("\t", " ") |> split(" ")
+  text |> replace("\t", " ") |> split(" ")
 }
 
 @external(erlang, "dream_quality_processes", "has_given_git_settings")

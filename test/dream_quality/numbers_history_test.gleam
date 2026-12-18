@@ -1,4 +1,6 @@
-import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
+import dream_test/matchers.{
+  be_equal, be_ok, contain_string, or_fail_with, should,
+}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
@@ -9,7 +11,7 @@ import fixtures/git_branches.{commit_all, read_commit, run_git}
 import fixtures/packages.{create_empty_directory}
 import fixtures/projects.{create_package_with, start_repository}
 import gleam/list.{first, length}
-import gleam/result.{unwrap}
+import gleam/result.{map, unwrap}
 import gleam/string.{contains, repeat, replace, slice, split, split_once}
 import simplifile.{
   create_directory_all, delete, is_file, read, set_permissions_octal, write,
@@ -45,9 +47,9 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/history.jsonl")
-        text
+        read(folder <> "/history.jsonl")
         |> should
+        |> be_ok
         |> contain_string(
           "{\"report\":1,\"commit\":\"" <> commit <> "\",\"date\":\"",
         )
@@ -79,9 +81,9 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/history.jsonl")
-        text
+        read(folder <> "/history.jsonl")
         |> should
+        |> be_ok
         |> contain_string(
           "\"Lint.NoNestedCase\":{\"problems\":1,\"clean\":1,\"whole\":2,\"of\":\"files\",\"percent\":\"50.0\"}",
         )
@@ -113,9 +115,9 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/README.md")
-        text
+        read(folder <> "/README.md")
         |> should
+        |> be_ok
         |> contain_string(
           "| Rule | Problems | Before this merge | Files with none | Percentage |\n| --- | ---: | ---: | ---: | ---: |\n",
         )
@@ -147,9 +149,9 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/README.md")
-        text
+        read(folder <> "/README.md")
         |> should
+        |> be_ok
         |> contain_string("| `Lint.NoNestedCase` | 1 | - | 1 of 2 | 50.0% |\n")
         |> or_fail_with("Expected the row of the first line")
       }),
@@ -179,9 +181,9 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/README.md")
-        text
+        read(folder <> "/README.md")
         |> should
+        |> be_ok
         |> contain_string("` | The first line |\n")
         |> or_fail_with("Expected: The first line")
       }),
@@ -211,9 +213,9 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/README.md")
-        text
+        read(folder <> "/README.md")
         |> should
+        |> be_ok
         |> contain_string("# The standards of `trunk`\n")
         |> or_fail_with("Expected the heading of trunk")
       }),
@@ -254,9 +256,9 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/README.md")
-        text
+        read(folder <> "/README.md")
         |> should
+        |> be_ok
         |> contain_string("| `Lint.NoNestedCase` | 0 | 1 | 2 of 2 | 100% |\n")
         |> or_fail_with("Expected 0 now and 1 before")
       }),
@@ -297,9 +299,9 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/README.md")
-        text
+        read(folder <> "/README.md")
         |> should
+        |> be_ok
         |> contain_string("` | `Lint.NoNestedCase` 1 to 0 |\n")
         |> or_fail_with("Expected: Lint.NoNestedCase 1 to 0")
       }),
@@ -333,6 +335,7 @@ pub fn tests() -> TestSuite {
         commit_all(root)
         let first = slice(read_commit(root, "HEAD~1"), 0, 7)
         let second = slice(read_commit(root, "HEAD"), 0, 7)
+        let assert Ok(guide) = read("test/snippets/output/numbers_page.md")
 
         // Act
         let _outcome =
@@ -342,17 +345,10 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(page) = read(folder <> "/README.md")
-        let date = case split_once(page, "Commit `" <> second <> "`, ") {
-          Ok(#(_heading, rest)) -> slice(rest, 0, 10)
-          Error(Nil) -> ""
-        }
-        let assert Ok(guide) = read("test/snippets/output/numbers_page.md")
-        page
-        |> replace(date, "2026-12-16")
-        |> replace(first, "1b1bb78")
-        |> replace(second, "c96870d")
+        read(folder <> "/README.md")
+        |> map(format_fixed_page(_, first:, second:))
         |> should
+        |> be_ok
         |> be_equal(guide)
         |> or_fail_with("Expected the page of the guide")
       }),
@@ -394,17 +390,13 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/README.md")
-        let first_row = case split_once(text, "| --- | --- | --- |\n") {
-          Ok(#(_table, rows)) -> split(rows, "\n") |> first |> unwrap("")
-          Error(Nil) -> ""
-        }
-        contains(
-          first_row,
+        read(folder <> "/README.md")
+        |> map(get_first_row)
+        |> should
+        |> be_ok
+        |> contain_string(
           "`" <> slice(newest, 0, 7) <> "` | `Lint.NoNestedCase` 1 to 0 |",
         )
-        |> should
-        |> be_equal(True)
         |> or_fail_with("Expected the newest commit first")
       }),
       it("changes nothing for a commit that already has a line", fn() {
@@ -439,9 +431,9 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(after) = read(folder <> "/history.jsonl")
-        after
+        read(folder <> "/history.jsonl")
         |> should
+        |> be_ok
         |> be_equal(before)
         |> or_fail_with("Expected the same history")
       }),
@@ -699,9 +691,9 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/history.jsonl")
-        text
+        read(folder <> "/history.jsonl")
         |> should
+        |> be_ok
         |> contain_string("\",\"rules\":{}}\n")
         |> or_fail_with("Expected a line with no rule")
       }),
@@ -784,9 +776,9 @@ pub fn tests() -> TestSuite {
             )
 
           // Assert
-          let assert Ok(text) = read(folder <> "/README.md")
-          text
+          read(folder <> "/README.md")
           |> should
+          |> be_ok
           |> contain_string("` | `Lint.NoNestedCase` 1 to 0 |\n")
           |> or_fail_with("Expected the change from the last measured line")
         },
@@ -824,9 +816,9 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/README.md")
-        text
+        read(folder <> "/README.md")
         |> should
+        |> be_ok
         |> contain_string("` | Not measured |\n")
         |> or_fail_with("Expected: Not measured")
       }),
@@ -861,9 +853,9 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/README.md")
-        text
+        read(folder <> "/README.md")
         |> should
+        |> be_ok
         |> contain_string("|  | `0123456` | Not measured |")
         |> or_fail_with("Expected the line of the job")
       }),
@@ -900,9 +892,9 @@ pub fn tests() -> TestSuite {
             )
 
           // Assert
-          let assert Ok(text) = read(folder <> "/history.jsonl")
-          text
+          read(folder <> "/history.jsonl")
           |> should
+          |> be_ok
           |> contain_string("\"rules\":{}}\n{\"report\":1,")
           |> or_fail_with("Expected a line break between the lines")
         },
@@ -976,9 +968,11 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/README.md")
-        length(split(text, "| `0000000` |"))
+        read(folder <> "/README.md")
+        |> map(split(_, "| `0000000` |"))
+        |> map(length)
         |> should
+        |> be_ok
         |> be_equal(20)
         |> or_fail_with("Expected 19 old rows and the new one")
       }),
@@ -1011,9 +1005,9 @@ pub fn tests() -> TestSuite {
 
         // Assert
         let _outcome = outcome
-        let assert Ok(text) = read(folder <> "/history.jsonl")
-        text
+        read(folder <> "/history.jsonl")
         |> should
+        |> be_ok
         |> contain_string("\"Test.Missing\":{\"problems\":0}")
         |> or_fail_with("Expected the problems alone")
       }),
@@ -1046,9 +1040,9 @@ pub fn tests() -> TestSuite {
 
         // Assert
         let _outcome = outcome
-        let assert Ok(text) = read(folder <> "/README.md")
-        text
+        read(folder <> "/README.md")
         |> should
+        |> be_ok
         |> contain_string("| `Test.Missing` | 0 | - | - | - |\n")
         |> or_fail_with("Expected dashes")
       }),
@@ -1080,9 +1074,9 @@ pub fn tests() -> TestSuite {
 
         // Assert
         let _outcome = outcome
-        let assert Ok(text) = read(folder <> "/README.md")
-        text
+        read(folder <> "/README.md")
         |> should
+        |> be_ok
         |> contain_string("`Old.Rule` gone")
         |> or_fail_with("Expected Old.Rule gone")
       }),
@@ -1114,9 +1108,9 @@ pub fn tests() -> TestSuite {
 
         // Assert
         let _outcome = outcome
-        let assert Ok(text) = read(folder <> "/README.md")
-        text
+        read(folder <> "/README.md")
         |> should
+        |> be_ok
         |> contain_string("`Lint.NoNestedCase` new")
         |> or_fail_with("Expected Lint.NoNestedCase new")
       }),
@@ -1155,9 +1149,9 @@ pub fn tests() -> TestSuite {
 
         // Assert
         let _outcome = outcome
-        let assert Ok(text) = read(folder <> "/README.md")
-        text
+        read(folder <> "/README.md")
         |> should
+        |> be_ok
         |> contain_string("` | No change |\n")
         |> or_fail_with("Expected: No change")
       }),
@@ -1188,9 +1182,9 @@ pub fn tests() -> TestSuite {
 
           // Assert
           let _outcome = outcome
-          let assert Ok(text) = read(folder <> "/README.md")
-          text
+          read(folder <> "/README.md")
           |> should
+          |> be_ok
           |> contain_string(
             "Commit `0123456`. A job writes this page after each merge.\n",
           )
@@ -1309,12 +1303,10 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        let assert Ok(text) = read(folder <> "/history.jsonl")
-        #(
-          contains(text, "\"Lint.NoNestedCase\""),
-          contains(text, "Docs.CommentsAreTrue"),
-        )
+        read(folder <> "/history.jsonl")
+        |> map(get_counted_rule_names)
         |> should
+        |> be_ok
         |> be_equal(#(True, False))
         |> or_fail_with(
           "Expected the counted rules without the rule of the reader",
@@ -1322,4 +1314,41 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
+}
+
+/// The page with the date and the hashes of the run of the guide, so
+/// that it is the same on each run.
+fn format_fixed_page(
+  page: String,
+  first first: String,
+  second second: String,
+) -> String {
+  page
+  |> replace(get_commit_date(page, commit: second), "2026-12-16")
+  |> replace(first, "1b1bb78")
+  |> replace(second, "c96870d")
+}
+
+/// The first row of the table of the last merges, or nothing.
+fn get_first_row(text: String) -> String {
+  case split_once(text, "| --- | --- | --- |\n") {
+    Ok(#(_table, rows)) -> split(rows, "\n") |> first |> unwrap("")
+    Error(Nil) -> ""
+  }
+}
+
+/// Whether the history names a counted rule, and the rule of the reader.
+fn get_counted_rule_names(text: String) -> #(Bool, Bool) {
+  #(
+    contains(text, "\"Lint.NoNestedCase\""),
+    contains(text, "Docs.CommentsAreTrue"),
+  )
+}
+
+/// The date after the heading of the commit in the page, or nothing.
+fn get_commit_date(page: String, commit commit: String) -> String {
+  case split_once(page, "Commit `" <> commit <> "`, ") {
+    Ok(#(_heading, rest)) -> slice(rest, 0, 10)
+    Error(Nil) -> ""
+  }
 }

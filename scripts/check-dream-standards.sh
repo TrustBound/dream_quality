@@ -19,7 +19,10 @@
 # the package cache of Gleam. The network is closed for each gleam command,
 # so a missing package stops the script with an "Error:" and a "Fix:" line.
 # The run uses the paths and the excludes of dev/our_standards.gleam, and
-# also excludes fixtures/, whose files do not compile on purpose. The
+# also excludes fixtures/, whose files do not compile on purpose. It adds
+# the rules of get_added_rules of dev/our_standards.gleam, and it alone
+# writes the section of AGENTS.md and the checklist of the template of a
+# pull request. The
 # temporary folder is removed when the script ends, also after INT or TERM.
 set -eu
 
@@ -123,24 +126,34 @@ commit = \"$commit\"
 done
 printf '%s\n' "$git_lines" >>"$packages/packages.toml"
 
-# The run: the Dream rule set on this checkout, with the paths and the
-# excludes of dev/our_standards.gleam, and fixtures/.
+# The run: the Dream rule set on this checkout, with the rules that this
+# repository adds, Functions.FewParameters and Tests.FixtureProjects, from a copy of
+# dev/our_standards.gleam (copied as dream_quality_own_standards, beside the
+# dev modules of dream_standards), and with its paths and excludes, and fixtures/.
+# This run alone writes the section of AGENTS.md and the checklist of the
+# template of a pull request, so they hold every rule and every item.
 mkdir -p "$checker/dev"
+cp "$quality/dev/our_standards.gleam" "$checker/dev/dream_quality_own_standards.gleam"
 cat >"$checker/dev/check_dream_standards.gleam" <<GLEAM
 import dream_quality/command.{run_command_line}
 import dream_quality/standards.{
-  add_package, create_standards, set_exclude, set_paths, set_root,
+  add_package, add_rule, create_standards, set_agent_document, set_exclude,
+  set_paths, set_root,
 }
 import dream_standards.{create_dream_standards}
+import dream_quality_own_standards.{get_added_rules}
+import gleam/list.{fold}
 
 pub fn main() -> Nil {
   create_standards()
   |> add_package(create_dream_standards())
+  |> fold(over: get_added_rules(), from: _, with: add_rule)
   |> set_root("$quality")
   |> set_paths(["src", "test"])
   |> set_exclude([
     "test/fixtures/valid.gleam", "test/snippets/rules/**", "fixtures/**",
   ])
+  |> set_agent_document("AGENTS.md")
   |> run_command_line
 }
 GLEAM

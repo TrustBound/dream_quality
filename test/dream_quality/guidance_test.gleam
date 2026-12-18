@@ -4,10 +4,11 @@
 //// an error of the standards.
 
 import dream_quality.{
-  type RuleProblem, Commit, PartGuidanceTwice, PartGuidanceWithoutParts,
-  SourceMessage, UnknownPart, create_message, create_texts_setting, get_guidance,
-  get_name, get_part, get_part_guidances, get_parts, run_rules_on_messages,
-  set_guidance, set_part_guidance, set_texts, validate_rules,
+  type Rule, type RuleProblem, Commit, PartGuidanceTwice,
+  PartGuidanceWithoutParts, SourceMessage, UnknownPart, create_message,
+  create_texts_setting, get_guidance, get_name, get_part, get_part_guidances,
+  get_parts, run_rules_on_messages, set_guidance, set_part_guidance, set_texts,
+  validate_rules,
 }
 import dream_quality/reporter.{
   type Reporter, create_agent_reporter, create_terminal_reporter, format_result,
@@ -396,25 +397,25 @@ pub fn tests() -> TestSuite {
   ])
 }
 
-fn sections() -> dream_quality.Rule {
+fn sections() -> Rule {
   commit_sections(create_template(headings: ["## Why", "## What"]))
 }
 
-fn validate(rule: dream_quality.Rule) -> Result(Nil, List(RuleProblem)) {
+fn validate(rule: Rule) -> Result(Nil, List(RuleProblem)) {
   validate_rules([rule])
 }
 
 fn run_sections(
   title title: String,
   body body: String,
-  rules rules: List(dream_quality.Rule),
+  rules rules: List(Rule),
 ) -> List(Option(String)) {
   let message = create_message(kind: Commit, text: title <> "\n\n" <> body)
   run_rules_on_messages([SourceMessage(place: "message", message:)], rules)
   |> map(get_part)
 }
 
-fn is_git_rule(rule: dream_quality.Rule) -> Bool {
+fn is_git_rule(rule: Rule) -> Bool {
   starts_with(get_name(rule), "Git.")
 }
 
@@ -432,11 +433,11 @@ fn report(reporter: Reporter, quiet quiet: Bool) -> String {
   |> format_result(reporter, _)
 }
 
-fn create_one_file_result(rule: dream_quality.Rule) -> RuleResult {
+fn create_one_file_result(rule: Rule) -> RuleResult {
   RuleResult(facts: get_rule_facts(rule), files: 1, microseconds: 0)
 }
 
-fn part_message(rule: dream_quality.Rule) -> Result(Nil, String) {
+fn part_message(rule: Rule) -> Result(Nil, String) {
   create_sample(path: "src/a.gleam", source: "pub fn a() { 1 }")
   |> run_rule(rule)
   |> get_mismatch_text([])

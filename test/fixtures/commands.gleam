@@ -375,6 +375,16 @@ pub type TestRule {
   PullRequestLabels
 }
 
+/// A file of the guides that a user runs as it is, with its own `main`.
+pub type SnippetMain {
+  /// test/snippets/init/one_rule.gleam: the file that init writes, with
+  /// one rule as a warning.
+  OneRuleMain
+  /// test/snippets/init/package.gleam: the file that init writes for the
+  /// rule package `shop_standards`.
+  PackageMain
+}
+
 /// Runs the command in a new BEAM over `arguments`, with `standards`, and
 /// gives what it printed. When the new BEAM gives no outcome, the exit code
 /// is -1 and the output says why.
@@ -443,16 +453,6 @@ pub fn run_main_in_vm(arguments main_arguments: List(String)) -> Printed {
   |> arguments(main_arguments)
   |> run(main: run_dream_quality, input: Nil)
   |> create_printed
-}
-
-/// A file of the guides that a user runs as it is, with its own `main`.
-pub type SnippetMain {
-  /// test/snippets/init/one_rule.gleam: the file that init writes, with
-  /// one rule as a warning.
-  OneRuleMain
-  /// test/snippets/init/package.gleam: the file that init writes for the
-  /// rule package `shop_standards`.
-  PackageMain
 }
 
 /// Runs the `main` of a file of the guides in a new BEAM in `folder`, as

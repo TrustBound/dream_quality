@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- The code of Dream Quality follows the Dream rule set of
+  `dream_standards`. The public functions of the API for rules of messages
+  and of the Git rules have a doc example each, from a tested snippet.
+  `AGENTS.md` and the checklist of a pull request hold every rule and
+  every item of that rule set.
 - `Tests.NoHiddenCode`, from `no_hidden_code()`: a test uses only the
   public API. It reports a test that imports or uses an item with
   `@internal`, by name or by the alias of its module, a constructor of a

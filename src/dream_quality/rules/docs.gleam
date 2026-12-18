@@ -23,6 +23,9 @@ import dream_quality/internal/syntax/comments.{
   type Tokens, create_tokens, get_constructor_docs, get_definition_spans,
   get_doc_comment, has_module_comment,
 }
+import dream_quality/internal/syntax/tree.{
+  compare_function_places, get_constant_name, get_function_name,
+}
 import dream_quality/markdown.{
   type Block, type Link, Fence, Heading, HtmlLink, ImageLink, TextLink,
   get_block_links, get_plain_text, parse_markdown,
@@ -748,10 +751,6 @@ fn has_doc(doc_file: DocFile, definition: Definition(Function)) -> Bool {
   != Error(Nil)
 }
 
-fn get_function_name(definition: Definition(Function)) -> String {
-  definition.definition.name
-}
-
 /// The functions with the first definition of each name, in source order.
 fn keep_first_of_each_name(
   functions: List(Definition(Function)),
@@ -760,13 +759,6 @@ fn keep_first_of_each_name(
   |> sort(compare_function_places)
   |> fold([], add_new_name)
   |> reverse
-}
-
-fn compare_function_places(
-  a: Definition(Function),
-  b: Definition(Function),
-) -> Order {
-  compare(a.definition.location.start, b.definition.location.start)
 }
 
 fn add_new_name(
@@ -954,10 +946,6 @@ fn has_constant_doc(
     span: definition.definition.location,
   )
   != Error(Nil)
-}
-
-fn get_constant_name(definition: Definition(Constant)) -> String {
-  definition.definition.name
 }
 
 /// Whether no name of the list is the name of the constant. A constant with

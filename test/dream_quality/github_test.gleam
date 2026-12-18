@@ -14,9 +14,9 @@ import fixtures/init_folders.{save_nested}
 import fixtures/packages.{get_current_directory}
 import fixtures/projects.{create_package_with, start_repository}
 import gleam/bit_array.{byte_size, from_string}
-import gleam/dynamic/decode.{at, list, string}
+import gleam/dynamic/decode.{at, dynamic, int, list, string}
 import gleam/json.{parse}
-import gleam/list.{all, length, map}
+import gleam/list.{all, any, flatten, fold, length, map, unique}
 import gleam/result
 import gleam/string.{contains, repeat}
 import simplifile.{set_permissions_octal}
@@ -127,7 +127,7 @@ pub fn tests() -> TestSuite {
             outcome.output,
             list(at(["output", "annotations"], list(at(["message"], string)))),
           )
-          |> result.map(list.flatten)
+          |> result.map(flatten)
           |> should
           |> be_equal(
             Ok([
@@ -197,7 +197,7 @@ pub fn tests() -> TestSuite {
           // Assert
           parse(outcome.output, list(at(["output", "summary"], string)))
           |> result.map(
-            list.any(_, contains(
+            any(_, contains(
               _,
               "</code> The baseline holds it, so it does not fail this branch.",
             )),
@@ -287,9 +287,9 @@ pub fn tests() -> TestSuite {
             outcome.output,
             list(at(["output", "annotations"], list(at(["message"], string)))),
           )
-          |> result.map(list.flatten)
+          |> result.map(flatten)
           |> result.map(
-            list.any(_, contains(
+            any(_, contains(
               _,
               "It was there before this branch, with no line in the baseline, so it does not fail this branch.",
             )),
@@ -313,7 +313,7 @@ pub fn tests() -> TestSuite {
         let outcome = run_in_vm(arguments: ["--reporter=github"], standards:)
 
         // Assert
-        parse(outcome.output, list(decode.dynamic))
+        parse(outcome.output, list(dynamic))
         |> result.map(length)
         |> should
         |> be_equal(Ok(1))
@@ -331,7 +331,7 @@ pub fn tests() -> TestSuite {
         let outcome = run_in_vm(arguments: ["--reporter=github"], standards:)
 
         // Assert
-        parse(outcome.output, list(decode.dynamic))
+        parse(outcome.output, list(dynamic))
         |> result.map(length)
         |> should
         |> be_equal(Ok(2))
@@ -368,7 +368,7 @@ pub fn tests() -> TestSuite {
         // Assert
         parse(
           outcome.output,
-          list(at(["output", "annotations"], list(decode.dynamic))),
+          list(at(["output", "annotations"], list(dynamic))),
         )
         |> result.map(map(_, length))
         |> should
@@ -388,7 +388,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         parse(outcome.output, list(at(["output", "summary"], string)))
-        |> result.map(fn(summaries) { length(list.unique(summaries)) })
+        |> result.map(fn(summaries) { length(unique(summaries)) })
         |> should
         |> be_equal(Ok(1))
         |> or_fail_with("Expected one summary in both requests")
@@ -528,10 +528,10 @@ pub fn tests() -> TestSuite {
         // Assert
         parse(
           outcome.output,
-          list(at(["output", "annotations"], list(decode.dynamic))),
+          list(at(["output", "annotations"], list(dynamic))),
         )
         |> result.map(fn(chunks) {
-          list.fold(chunks, 0, fn(total, chunk) { total + length(chunk) })
+          fold(chunks, 0, fn(total, chunk) { total + length(chunk) })
         })
         |> should
         |> be_equal(Ok(3000))
@@ -563,7 +563,7 @@ pub fn tests() -> TestSuite {
 
           // Assert
           parse(outcome.output, list(at(["output", "summary"], string)))
-          |> result.map(list.any(_, contains(_, "<b>")))
+          |> result.map(any(_, contains(_, "<b>")))
           |> should
           |> be_equal(Ok(False))
           |> or_fail_with("Expected no HTML element of the message")
@@ -603,7 +603,7 @@ pub fn tests() -> TestSuite {
         // Assert
         parse(outcome.output, list(at(["output", "summary"], string)))
         |> result.map(
-          list.any(_, contains(
+          any(_, contains(
             _,
             "Before this branch: 1 problem with no line in the baseline",
           )),
@@ -629,7 +629,7 @@ pub fn tests() -> TestSuite {
         // Assert
         parse(outcome.output, list(at(["output", "summary"], string)))
         |> result.map(
-          list.any(_, contains(
+          any(_, contains(
             _,
             "- The run stopped: <code>No rule that checks the code",
           )),
@@ -657,7 +657,7 @@ pub fn tests() -> TestSuite {
 
         // Assert
         parse(outcome.output, list(at(["output", "summary"], string)))
-        |> result.map(list.any(_, contains(_, "salt &amp; pepper")))
+        |> result.map(any(_, contains(_, "salt &amp; pepper")))
         |> should
         |> be_equal(Ok(True))
         |> or_fail_with("Expected the ampersand escaped")
@@ -680,10 +680,7 @@ pub fn tests() -> TestSuite {
         // Assert
         parse(
           outcome.output,
-          list(at(
-            ["output", "annotations"],
-            list(at(["start_line"], decode.int)),
-          )),
+          list(at(["output", "annotations"], list(at(["start_line"], int)))),
         )
         |> should
         |> be_equal(Ok([[1]]))
@@ -771,10 +768,7 @@ pub fn tests() -> TestSuite {
         let _restored = set_permissions_octal(root <> "/src/a.gleam", 0o644)
         parse(
           outcome.output,
-          list(at(
-            ["output", "annotations"],
-            list(at(["start_line"], decode.int)),
-          )),
+          list(at(["output", "annotations"], list(at(["start_line"], int)))),
         )
         |> should
         |> be_equal(Ok([[1]]))
@@ -803,7 +797,7 @@ pub fn tests() -> TestSuite {
         // Assert
         parse(outcome.output, list(at(["output", "summary"], string)))
         |> result.map(
-          list.any(_, contains(_, "<code>\\@octocat &lt;b&gt;x&lt;\\/b&gt;")),
+          any(_, contains(_, "<code>\\@octocat &lt;b&gt;x&lt;\\/b&gt;")),
         )
         |> should
         |> be_equal(Ok(True))
@@ -865,7 +859,7 @@ second",
 
         // Assert
         parse(outcome.output, list(at(["output", "summary"], string)))
-        |> result.map(list.any(_, contains(_, "<code>first second</code>")))
+        |> result.map(any(_, contains(_, "<code>first second</code>")))
         |> should
         |> be_equal(Ok(True))
         |> or_fail_with("Expected the line break as a space")

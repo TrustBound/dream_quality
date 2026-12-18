@@ -3,9 +3,10 @@
 //// 1.0.0, with the lines of the body that they read.
 
 import dream_quality.{
-  type Message, type MessageKind, type Rule, BodyLine, Commit,
-  EmptyLineBelowTitle, Message, NothingBelowTitle, SourceMessage, TextBelowTitle,
-  create_message, get_body_lines, no_comments, run_rules_on_messages,
+  type LineBelowTitle, type Message, type MessageKind, type Rule, BodyLine,
+  Commit, EmptyLineBelowTitle, Message, NothingBelowTitle, SourceMessage,
+  TextBelowTitle, create_message, get_body_lines, no_comments,
+  run_rules_on_messages,
 }
 import dream_quality/rules/git.{
   ExactCase, FooterNeeded, FooterOptional, blank_line_after_title,
@@ -766,7 +767,7 @@ fn run_message(message: Message, rule: Rule) -> List(String) {
   })
 }
 
-fn built(body: String, below_title: dream_quality.LineBelowTitle) -> Message {
+fn built(body: String, below_title: LineBelowTitle) -> Message {
   Message(
     kind: Commit,
     title: "fix(cart): keep",

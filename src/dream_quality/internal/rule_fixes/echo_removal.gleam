@@ -11,18 +11,17 @@
 
 import dream_quality.{type Edit, type Fix, Edit, Fix, Unsafe}
 import dream_quality/internal/syntax/tree.{
-  get_inner_statements, walk_module_expressions,
+  get_function_body, get_inner_statements, walk_module_expressions,
 }
 import glance.{
-  type Definition, type Expression, type Function, type Module, type Span,
-  type Statement, BinaryOperator, Call, Echo, Expression, Float, Int, Pipe, Span,
-  String, Variable,
+  type Expression, type Module, type Span, type Statement, BinaryOperator, Call,
+  Echo, Expression, Float, Int, Pipe, Span, String, Variable,
 }
-import gleam/bit_array.{from_string}
+import gleam/bit_array.{from_string, slice, to_string}
 import gleam/bool.{guard}
-import gleam/list.{any, drop, filter_map, find, flat_map, map, reverse}
+import gleam/list.{any, append, drop, filter_map, find, flat_map, map, reverse}
 import gleam/option.{type Option, None, Some}
-import gleam/result.{try}
+import gleam/result.{try, unwrap}
 import gleam/string.{contains}
 
 /// What the fix of each `echo` needs from the rest of the module.
@@ -97,9 +96,9 @@ fn has_comment(span: Span, source: String) -> Bool {
 /// The text of the bytes. Bytes that are not whole characters give `//`,
 /// so the fix is left out.
 fn get_bytes_text(source: String, span: Span) -> String {
-  bit_array.slice(from_string(source), span.start, span.end - span.start)
-  |> try(bit_array.to_string)
-  |> result.unwrap("//")
+  slice(from_string(source), span.start, span.end - span.start)
+  |> try(to_string)
+  |> unwrap("//")
 }
 
 fn create_edit(span: Span, path: String) -> Edit {
@@ -174,11 +173,7 @@ fn get_bodies(
   expressions: List(Expression),
 ) -> List(List(Statement)) {
   map(module.functions, get_function_body)
-  |> list.append(map(expressions, get_inner_statements))
-}
-
-fn get_function_body(definition: Definition(Function)) -> List(Statement) {
-  definition.definition.body
+  |> append(map(expressions, get_inner_statements))
 }
 
 /// The places of the expression statements before the last statement of

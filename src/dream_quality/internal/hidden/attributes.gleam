@@ -31,7 +31,7 @@ import glance.{
 }
 import gleam/list.{any, append, filter, filter_map, flat_map, map, partition}
 import gleam/option.{None}
-import gleam/set.{type Set}
+import gleam/set.{type Set, from_list}
 
 /// The facts about one item with `@internal`.
 pub type ItemFacts {
@@ -78,12 +78,12 @@ fn is_package_code(file: File) -> Bool {
 fn create_module_code(file: File) -> OtherCode {
   OtherCode(
     module: get_module_name(file),
-    names: set.from_list(get_text_names(get_source(file))),
+    names: from_list(get_text_names(get_source(file))),
   )
 }
 
 fn create_text_code(file: TextFile) -> OtherCode {
-  OtherCode(module: "", names: set.from_list(get_text_names(get_text(file))))
+  OtherCode(module: "", names: from_list(get_text_names(get_text(file))))
 }
 
 fn get_file_facts(

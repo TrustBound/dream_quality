@@ -1,10 +1,11 @@
 //// Finds the package of a run: the nearest folder with a gleam.toml, at or
 //// above each path. One run lints one package.
 
+import dream_quality/internal/files/skipped_folders.{load_gleam_toml_presence}
 import gleam/list.{append, drop, length, take}
 import gleam/result.{try}
 import gleam/string.{join, split, starts_with}
-import simplifile.{type FileError, describe_error, exists, is_directory}
+import simplifile.{type FileError, describe_error, is_directory}
 
 /// What can stop the run from finding its package.
 pub type DiscoveryError {
@@ -21,9 +22,9 @@ pub type DiscoveryError {
 /// merge.
 pub fn get_package_root(paths: List(String)) -> Result(String, DiscoveryError) {
   case paths {
-    [] -> get_repo_root(".")
+    [] -> get_repository_root(".")
     [first, ..rest] -> {
-      use root <- try(get_repo_root(first))
+      use root <- try(get_repository_root(first))
       use _ <- try(validate_same_package(root, rest))
       Ok(root)
     }
@@ -52,13 +53,13 @@ pub fn format_error(error: DiscoveryError) -> #(String, String) {
 /// ancestors, the nearest with a gleam.toml wins. A directory target that is
 /// itself a package finds its own manifest; a file target starts at its
 /// directory.
-fn get_repo_root(path: String) -> Result(String, DiscoveryError) {
-  get_first_root(get_root_candidates(path), path)
+fn get_repository_root(path: String) -> Result(String, DiscoveryError) {
+  get_first_root(load_root_candidates(path), path)
 }
 
 /// The candidate directories, nearest first. A stat that fails on the path
 /// itself leaves the candidates to the ancestors.
-fn get_root_candidates(path: String) -> List(String) {
+fn load_root_candidates(path: String) -> List(String) {
   case is_directory(path) {
     Ok(True) -> [path, ..get_ancestor_directories(path)]
     Ok(False) -> get_ancestor_directories(path)
@@ -85,15 +86,11 @@ fn get_root_or_next(
   rest rest: List(String),
   original original: String,
 ) -> Result(String, DiscoveryError) {
-  case has_gleam_toml(directory) {
+  case load_gleam_toml_presence(directory) {
     Ok(True) -> Ok(directory)
     Ok(False) -> get_first_root(rest, original)
     Error(cause) -> Error(Unreadable(path: directory <> "/gleam.toml", cause:))
   }
-}
-
-fn has_gleam_toml(directory: String) -> Result(Bool, FileError) {
-  exists(filepath: directory <> "/gleam.toml", follow_links: False)
 }
 
 fn get_ancestor_directories(path: String) -> List(String) {
@@ -159,7 +156,7 @@ fn validate_same_package(
   case paths {
     [] -> Ok(Nil)
     [first, ..rest] -> {
-      use other <- try(get_repo_root(first))
+      use other <- try(get_repository_root(first))
       validate_same_root(root, first, other, rest)
     }
   }
