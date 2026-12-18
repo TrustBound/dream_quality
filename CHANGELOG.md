@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   API, with at most 50 annotations in each. A workflow sends them. The
   summary lists each problem as escaped text, and says how many it left
   out at the limit of 65,535 characters.
+- `numbers <folder>` adds the numbers of the commit to `history.jsonl`
+  and writes the page `README.md`, for the branch `standards-reports`. A
+  commit that already has a line changes nothing, and a run that stops
+  gives a line "Not measured".
+- Three workflows: `Standards` checks each pull request and saves the
+  result, `Standards report` shows it as a check run, and `Standards
+  numbers` saves the numbers of each merge to `main`. The guide "CI and
+  pull requests" shows them.
+- `report` refuses a log with an absolute path, or a path that leaves the
+  repository.
 - `--numbers` shows the problems of each rule, the files with none and
   their percentage. `check` on a branch also gives the numbers of the
   commit where the branch began, such as `27 -> 24 problems`, and says why

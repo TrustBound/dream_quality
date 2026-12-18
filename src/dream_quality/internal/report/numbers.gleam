@@ -4,7 +4,7 @@
 //// the change, or "no change". A rule that a person judges has no line,
 //// because the tool cannot count for it.
 
-import dream_quality.{type Rule, get_message_kinds, get_name, is_reader_check}
+import dream_quality.{type Rule, get_message_kinds, is_reader_check}
 import dream_quality/internal/report/lines.{format_count}
 import dream_quality/result.{
   type FileCount, type RuleNumbers, type RuleResult, type RunResult, FileCount,
@@ -12,7 +12,7 @@ import dream_quality/result.{
   get_rules, get_start_numbers,
 }
 import gleam/int.{max, to_string}
-import gleam/list.{drop, filter_map, find, fold, map, reverse}
+import gleam/list.{drop, filter_map, find, fold, map, reverse, zip}
 import gleam/option.{type Option, None, Some}
 import gleam/string.{join, pad_end, trim_end}
 
@@ -24,6 +24,12 @@ pub type NumberLine {
   NumberLine(rule: String, parts: List(String), unchanged: Bool)
 }
 
+/// The numbers of one rule that the tool counts for.
+pub type CountedNumbers {
+  /// The numbers, and what the whole counts: `files` or `messages`.
+  CountedNumbers(numbers: RuleNumbers, unit: String)
+}
+
 /// The line of each rule that the tool counts for, in the order of the
 /// rules of the run.
 pub fn get_number_lines(run: RunResult) -> List(NumberLine) {
@@ -31,8 +37,17 @@ pub fn get_number_lines(run: RunResult) -> List(NumberLine) {
     NumbersAtStart(numbers) -> numbers
     NoStartNumbers(_reason) -> []
   }
-  get_rule_numbers(run)
-  |> filter_map(create_line(_, rules: get_rules(run), start:))
+  get_rules(run)
+  |> zip(get_rule_numbers(run))
+  |> filter_map(create_line(_, start:))
+}
+
+/// The numbers of each rule that the tool counts for, in the order of the
+/// rules of the run. A rule that a person judges has none.
+pub fn get_counted_numbers(run: RunResult) -> List(CountedNumbers) {
+  get_rules(run)
+  |> zip(get_rule_numbers(run))
+  |> filter_map(create_counted)
 }
 
 /// The sentence that says why the lines show no change, or nothing when
@@ -63,19 +78,26 @@ pub fn format_numbers_block(run: RunResult) -> List(String) {
   |> list.append(reason)
 }
 
+/// The numbers of a rule come from its result, so each result has its
+/// numbers at the same place in the two lists.
 fn create_line(
-  numbers: RuleNumbers,
-  rules rules: List(RuleResult),
+  pair: #(RuleResult, RuleNumbers),
   start start: List(RuleNumbers),
 ) -> Result(NumberLine, Nil) {
-  case find(rules, has_rule_name(_, numbers.rule)) {
-    Ok(found) -> create_counted_line(numbers, rule: found.rule, start:)
-    Error(Nil) -> Error(Nil)
-  }
+  create_counted_line(pair.1, rule: pair.0.rule, start:)
 }
 
-fn has_rule_name(found: RuleResult, name: String) -> Bool {
-  get_name(found.rule) == name
+fn create_counted(
+  pair: #(RuleResult, RuleNumbers),
+) -> Result(CountedNumbers, Nil) {
+  count_rule(pair.1, pair.0.rule)
+}
+
+fn count_rule(numbers: RuleNumbers, rule: Rule) -> Result(CountedNumbers, Nil) {
+  case is_reader_check(rule) {
+    True -> Error(Nil)
+    False -> Ok(CountedNumbers(numbers:, unit: get_unit(rule)))
+  }
 }
 
 fn create_counted_line(

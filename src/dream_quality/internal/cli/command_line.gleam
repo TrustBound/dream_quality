@@ -41,6 +41,7 @@ import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
 }
 import dream_quality/internal/cli/hooks.{run_hook_command}
+import dream_quality/internal/cli/numbers_command.{run_numbers_command}
 import dream_quality/internal/cli/report_command.{run_report, save_log}
 import dream_quality/internal/cli/saved_result.{save_hook_lines}
 import dream_quality/internal/document/document_files.{
@@ -247,6 +248,7 @@ pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
   case arguments {
     ["hook", ..words] -> run_hooks(words, standards)
     ["report", ..words] -> run_saved_report(words, standards)
+    ["numbers", ..words] -> run_numbers(words, standards)
     _ -> run_line(arguments, standards)
   }
 }
@@ -269,6 +271,13 @@ fn run_hooks(words: List(String), standards: Standards) -> CliOutcome {
 /// `report <file>`: shows a saved result with a reporter of the run.
 fn run_saved_report(words: List(String), standards: Standards) -> CliOutcome {
   let answer = run_report(words, find: find_reporter(_, standards))
+  CliOutcome(exit_code: answer.exit_code, output: answer.output)
+}
+
+/// `numbers <folder>`: adds the numbers of the commit to the history of the
+/// branch `standards-reports`.
+fn run_numbers(words: List(String), standards: Standards) -> CliOutcome {
+  let answer = run_numbers_command(words, standards, measure: run_standards)
   CliOutcome(exit_code: answer.exit_code, output: answer.output)
 }
 

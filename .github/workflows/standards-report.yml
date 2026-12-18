@@ -1,0 +1,58 @@
+name: Standards report
+
+# Shows the result of the workflow "Standards" on its pull request, as a
+# check run with annotations. It runs on the default branch, reads only
+# the saved log, and never runs code of the pull request.
+on:
+  workflow_run:
+    workflows: [Standards]
+    types: [completed]
+
+env:
+  HEXPM_READ_API_KEY: ${{ secrets.HEX_READ_API_KEY }}
+  OTP_VERSION: "28"
+  GLEAM_VERSION: "1.19.2"
+  REBAR3_VERSION: "3"
+
+jobs:
+  report:
+    name: Report the standards
+    if: github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          gleam-version: ${{ env.GLEAM_VERSION }}
+          rebar3-version: ${{ env.REBAR3_VERSION }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: standards
+          path: build/result
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      # The reporter gives the requests of one check run. The first makes
+      # it, and each other adds at most 50 annotations. report exits with
+      # the exit code of the saved run: 1 means problems, not a fault.
+      - name: Send the check run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          gleam run -m our_standards -- report build/result/standards.sarif --reporter=github > build/requests.json || [ $? = 1 ]
+          count=$(jq length build/requests.json)
+          id=$(jq --arg sha "$HEAD_SHA" '.[0] + {head_sha: $sha}' build/requests.json |
+            gh api "repos/$GITHUB_REPOSITORY/check-runs" --input - --jq .id)
+          for index in $(seq 1 $((count - 1))); do
+            jq ".[$index]" build/requests.json |
+              gh api --method PATCH "repos/$GITHUB_REPOSITORY/check-runs/$id" --input - > /dev/null
+          done

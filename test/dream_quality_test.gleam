@@ -27,6 +27,7 @@ import dream_quality/init_test
 import dream_quality/input_test
 import dream_quality/markdown_test
 import dream_quality/messages_test
+import dream_quality/numbers_history_test
 import dream_quality/numbers_test
 import dream_quality/position_test
 import dream_quality/report_test
@@ -79,6 +80,7 @@ pub fn main() {
     report_test.tests(),
     github_test.tests(),
     numbers_test.tests(),
+    numbers_history_test.tests(),
     hooks_test.tests(),
     messages_test.tests(),
     checklist_test.tests(),

@@ -36,6 +36,7 @@ pages = [
   { title = "Exceptions", path = "exceptions.html", source = "./docs/guides/exceptions.md" },
   { title = "The baseline", path = "baseline.html", source = "./docs/guides/baseline.md" },
   { title = "The Git hooks", path = "git-hooks.html", source = "./docs/guides/git-hooks.md" },
+  { title = "CI and pull requests", path = "pull-requests.html", source = "./docs/guides/pull-requests.md" },
 ]
 
 [tools.dream_snippets]
