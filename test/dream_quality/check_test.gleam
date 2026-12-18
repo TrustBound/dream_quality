@@ -1470,6 +1470,72 @@ pub fn tests() -> TestSuite {
           "Expected the run to go on and name the words of the parser",
         )
       }),
+      it("goes on in a full run when the rules at the start do not parse", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-full", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("dev/rules.gleam", "pub fn main("),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        save_nested(
+          root <> "/dev/rules.gleam",
+          "//// The rules.\n\npub const rules = 1\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "\nThe rules at the commit where the branch began do not parse, so the run counts the rules of the branch as changed: could not parse ",
+          ),
+          contains(outcome.output, "/dev/rules.gleam: unexpected end of file\n"),
+        )
+        |> should
+        |> be_equal(#(0, True, True))
+        |> or_fail_with(
+          "Expected the run to go on and name the words of the parser",
+        )
+      }),
+      it("names the cause when it cannot read the rules at the start", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-loop", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+          ])
+        let assert Ok(Nil) = simplifile.create_directory_all(root <> "/dev")
+        let assert Ok(Nil) =
+          simplifile.create_symlink("rules.gleam", root <> "/dev/rules.gleam")
+        start_repository(root)
+        start_branch(root, "feature")
+        let assert Ok(Nil) = simplifile.delete(root <> "/dev/rules.gleam")
+        save_nested(
+          root <> "/dev/rules.gleam",
+          "//// The rules.\n\npub const rules = 1\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(outcome.output, "/dev: Too many levels of symbolic links\n"),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause, not a change of the rules")
+      }),
       it(
         "stops when the rules of the branch and of its start do not parse",
         fn() {

@@ -724,46 +724,6 @@ fn get_edit_path(edit: Edit) -> String {
   edit.path
 }
 
-/// Each edit of the fix names a file of the package in `folder`, by a path
-/// from its root.
-fn check_edit_paths(
-  candidate: ProblemFix,
-  folder folder: String,
-) -> Result(Nil, FixError) {
-  use refused <- try(
-    map(candidate.fix.edits, get_edit_path)
-    |> try_map(pair_refusal(_, folder)),
-  )
-  case find(refused, is_refused) {
-    Ok(#(path, _refused)) ->
-      Error(EditPathRefused(rule: candidate.problem.rule, path:))
-    Error(Nil) -> Ok(Nil)
-  }
-}
-
-/// A path with whether the fix may not edit it: a path that is not plain,
-/// or that names no file of the package.
-fn pair_refusal(
-  path: String,
-  folder: String,
-) -> Result(#(String, Bool), FixError) {
-  case is_plain_relative(split(path, "/")) {
-    False -> Ok(#(path, True))
-    True ->
-      load_file_presence(folder <> "/" <> path)
-      |> result.map(pair_refused(path, _))
-      |> result.map_error(SystemFailed)
-  }
-}
-
-fn pair_refused(path: String, found: Bool) -> #(String, Bool) {
-  #(path, !found)
-}
-
-fn is_refused(pair: #(String, Bool)) -> Bool {
-  pair.1
-}
-
 fn is_plain_relative(parts: List(String)) -> Bool {
   is_copied_top(parts) && !any(parts, is_dot_part)
 }
@@ -1272,7 +1232,7 @@ fn run_rounds(
   round round: Int,
 ) -> Result(Rounds, FixError) {
   let candidates = get_candidates(rounds.outcomes, run.flags)
-  use Nil <- try(try_each(candidates, check_edit_paths(_, folder: run.copy)))
+  use Nil <- try(try_each(candidates, check_fix_paths(_, root: run.copy)))
   use rounds <- try(check_new_files(run, rounds:, candidates:))
   choose_round(
     filter(candidates, is_open_candidate(_, rounds:, allowed: run.allowed)),
