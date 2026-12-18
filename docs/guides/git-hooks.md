@@ -66,7 +66,7 @@ Lint.NoNestedCase, 1 error
 src/shop/page.gleam:7:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper
 
 Baseline: 1 problem in 1 file
-1 problem. STANDARDS.md is up to date. standards_baseline was not changed, because the run found a problem that it does not have.
+1 problem. STANDARDS.md is up to date. standards_baseline was not written, because the run found a problem that it does not have.
 dream_quality: the commit stops. The report is about the staged files.
 ```
 
