@@ -4,14 +4,15 @@
 import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/commands.{BaselineStandards, run_in_vm}
+import fixtures/commands.{BaselineStandards, run_in_vm, run_in_vm_with}
 import fixtures/git_branches.{add_worktree, run_git}
 import fixtures/init_folders.{
   get_command_arguments, read_output, read_text, save_nested,
 }
 
 import fixtures/projects.{
-  create_package_with, create_project_folder, start_repository,
+  create_package_with, create_project_folder, save_failing_program,
+  start_repository,
 }
 import gleam/string.{contains}
 import simplifile.{
@@ -1184,6 +1185,37 @@ Deleted .git/dream_quality-hooks/%2F/pre-push",
         |> should
         |> be_equal(#(2, True))
         |> or_fail_with("Expected the folder that it cannot read")
+      }),
+      it("shows the words of Git when config ends with an unknown code", fn() {
+        // Arrange
+        let root = install_hooks("hk-remove-config-code")
+        let environment =
+          save_failing_program(
+            "build/test-cli-hk-remove-config-code-bin",
+            program: "git",
+            failing: "config --get core.hooksPath",
+            exit_code: 3,
+            output: "the settings are busy",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+            environment:,
+          )
+
+        // Assert
+        #(outcome.exit_code, outcome.output)
+        |> should
+        |> be_equal(#(
+          2,
+          "hook remove works in a Git repository. Git says: the settings are busy",
+        ))
+        |> or_fail_with(
+          "Expected the words of Git, not a setting that is unset",
+        )
       }),
       it("shows the words of Git when it cannot read core.hooksPath", fn() {
         // Arrange
