@@ -3,17 +3,19 @@
 
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/internal/syntax/tree.{get_import_module}
-import glance.{type Module}
-import gleam/list.{any, filter, flat_map, flatten, map, unique}
-import gleam/option.{type Option, None, Some}
-import gleam/result.{
-  is_ok, map as map_result, map_error, replace_error, try, unwrap,
+import dream_quality/internal/system/failure.{
+  type Failure, ReadFailed, format_failure, load_file_presence, load_text,
+  parse_gleam, run_command,
 }
+import glance.{type Module}
+import gleam/list.{filter, filter_map, flatten, map, try_map, unique}
+import gleam/option.{type Option, None, Some}
+import gleam/result.{is_ok, map as map_result, map_error, try, unwrap}
 import gleam/set.{type Set, contains, from_list, to_list, union}
 import gleam/string.{
   drop_start, ends_with, join, length, replace, split, split_once, trim,
 }
-import simplifile.{delete, get_files, is_file, read}
+import simplifile.{Enoent, delete, get_files, read}
 
 /// The Git repository of a package, and how to reach it.
 pub type Repository {
@@ -106,21 +108,37 @@ pub fn find_branch_start(
   }
 }
 
-/// The text of a file in a commit, such as `HEAD:src/shop.gleam`, with
-/// each byte as it is.
-pub fn read_commit_file(
+/// The text of a file of the package in the last commit, with each byte as
+/// it is, or `None` when that commit has no such file.
+pub fn load_commit_file(
   repository: Repository,
-  reference: String,
-) -> Result(String, Nil) {
-  run_bytes(
-    "git",
-    arguments: get_git_arguments(repository, ["show", reference]),
-    folder: repository.folder,
+  path: String,
+) -> Result(Option(String), Failure) {
+  let full = repository.prefix <> path
+  use listed <- try(
+    run_git_command(repository, ["ls-tree", "HEAD", "--", full]),
   )
-  |> replace_error(Nil)
+  case listed {
+    "" -> Ok(None)
+    _ ->
+      run_git_command(repository, ["show", "HEAD:" <> full]) |> map_result(Some)
+  }
 }
 
-/// Deletes the copy of `copy_commit`.
+fn run_git_command(
+  repository: Repository,
+  arguments: List(String),
+) -> Result(String, Failure) {
+  run_command(
+    "git",
+    arguments: get_git_arguments(repository, arguments),
+    folder: repository.folder,
+  )
+}
+
+/// Deletes the copy of `copy_commit`. A copy that cannot be deleted stays
+/// in the folder for temporary files, where the system deletes it, so the
+/// run does not wait for it.
 pub fn delete_copy(folder: String) -> Nil {
   let _deleted = delete(folder)
   Nil
@@ -131,15 +149,16 @@ pub fn delete_copy(folder: String) -> Nil {
 /// module in `dev/` imports, directly or through other modules. It
 /// compares the files of the package in `root` with the files of the
 /// package at the commit where the branch began, in `start`.
-pub fn is_rules_change(root: String, start start: String) -> Bool {
-  [
-    ["gleam.toml", "manifest.toml"],
-    to_list(load_rule_modules(root)),
-    to_list(load_rule_modules(start)),
-  ]
+pub fn is_rules_change(
+  root: String,
+  start start: String,
+) -> Result(Bool, Failure) {
+  use own <- try(load_rule_modules(root))
+  use started <- try(load_rule_modules(start))
+  [["gleam.toml", "manifest.toml"], to_list(own), to_list(started)]
   |> flatten
   |> unique
-  |> any(is_changed_file(_, root:, start:))
+  |> find_changed_file(root:, start:)
 }
 
 /// Copies the package at `commit` into the new folder `folder`.
@@ -190,8 +209,12 @@ pub fn normalize_line_ends(text: String) -> String {
   replace(text, "\r\n", "\n")
 }
 
-pub fn is_package_file(path: String, root: String) -> Bool {
-  is_file(join_root(root, path)) == Ok(True)
+/// Whether the package at `root` has a file at `path`.
+pub fn load_package_file_presence(
+  path: String,
+  root: String,
+) -> Result(Bool, Failure) {
+  load_file_presence(join_root(root, path))
 }
 
 fn find_work_tree(root: String, who: String) -> Result(Repository, String) {
@@ -257,12 +280,13 @@ fn find_start(
   who who: String,
 ) -> Result(BranchStart, String) {
   use reference <- try(find_base_reference(repository, base_branch:, who:))
+  use heads <- try(get_merge_heads(repository, who))
   use commit <- try(
     run_in_repository(repository, [
       "merge-base",
       reference,
       repository.head,
-      ..get_merge_heads(repository)
+      ..heads
     ])
     |> map_error(create_message(
       _,
@@ -274,47 +298,82 @@ fn find_start(
 
 /// The commits of a merge that is not committed yet: one line of
 /// `MERGE_HEAD` for each, and more than one for an octopus merge. A run
-/// that judges another commit than `HEAD` has none.
-fn get_merge_heads(repository: Repository) -> List(String) {
+/// that judges another commit than `HEAD` has none, and so has a
+/// repository with no `MERGE_HEAD`.
+fn get_merge_heads(
+  repository: Repository,
+  who: String,
+) -> Result(List(String), String) {
   case repository.head {
-    "HEAD" -> read_merge_heads(repository)
-    _ -> []
+    "HEAD" -> read_merge_heads(repository, who)
+    _ -> Ok([])
   }
 }
 
-fn read_merge_heads(repository: Repository) -> List(String) {
-  run_in_repository(repository, [
-    "rev-parse",
-    "--path-format=absolute",
-    "--git-path",
-    "MERGE_HEAD",
-  ])
-  |> try(read_text)
-  |> map_result(split_lines)
-  |> unwrap([])
+fn read_merge_heads(
+  repository: Repository,
+  who: String,
+) -> Result(List(String), String) {
+  use path <- try(
+    run_in_repository(repository, [
+      "rev-parse",
+      "--path-format=absolute",
+      "--git-path",
+      "MERGE_HEAD",
+    ])
+    |> map_error(create_message(_, who <> " cannot find the merge in Git: ")),
+  )
+  case read(path) {
+    Ok(text) -> Ok(split_lines(text))
+    Error(Enoent) -> Ok([])
+    Error(cause) -> Error(format_failure(ReadFailed(path, cause)))
+  }
 }
 
-fn read_text(path: String) -> Result(String, String) {
-  read(path) |> replace_error("")
-}
-
-fn is_changed_file(
-  path: String,
+/// Whether one of the files differs between the package and the copy, as
+/// the comparison sees them. It stops at the first file that differs.
+fn find_changed_file(
+  paths: List(String),
   root root: String,
   start start: String,
-) -> Bool {
-  read_compared(root, path) != read_compared(start, path)
+) -> Result(Bool, Failure) {
+  case paths {
+    [] -> Ok(False)
+    [path, ..rest] -> {
+      use own <- try(read_compared(root, path))
+      use started <- try(read_compared(start, path))
+      choose_changed(own == started, rest:, root:, start:)
+    }
+  }
 }
 
-/// The text of a file as the comparison sees it. Gleam writes the path of
-/// a local dependency in `manifest.toml` from the folder where it builds,
-/// so a copy of the package has another path. The path comes from
-/// `gleam.toml`, which the comparison reads too, so it is left out.
-fn read_compared(root: String, path: String) -> Result(String, Nil) {
-  read(join_root(root, path))
-  |> replace_error(Nil)
-  |> map_result(normalize_line_ends)
-  |> map_result(drop_local_paths(_, path))
+fn choose_changed(
+  same: Bool,
+  rest rest: List(String),
+  root root: String,
+  start start: String,
+) -> Result(Bool, Failure) {
+  case same {
+    True -> find_changed_file(rest, root:, start:)
+    False -> Ok(True)
+  }
+}
+
+/// The text of a file as the comparison sees it, or `None` when the
+/// package has no such file. Gleam writes the path of a local dependency
+/// in `manifest.toml` from the folder where it builds, so a copy of the
+/// package has another path. The path comes from `gleam.toml`, which the
+/// comparison reads too, so it is left out.
+fn read_compared(
+  root: String,
+  path: String,
+) -> Result(Option(String), Failure) {
+  let full = join_root(root, path)
+  case read(full) {
+    Ok(text) -> Ok(Some(drop_local_paths(normalize_line_ends(text), path)))
+    Error(Enoent) -> Ok(None)
+    Error(cause) -> Error(ReadFailed(full, cause))
+  }
 }
 
 fn drop_local_paths(text: String, path: String) -> String {
@@ -377,10 +436,15 @@ fn is_commit(repository: Repository, reference: String) -> Bool {
 }
 
 /// The modules that the modules in `dev/` import, by their path from the
-/// root of the package.
-fn load_rule_modules(root: String) -> Set(String) {
-  get_files(root <> "/dev")
-  |> unwrap([])
+/// root of the package. A package with no `dev/` folder has none.
+fn load_rule_modules(root: String) -> Result(Set(String), Failure) {
+  let dev = root <> "/dev"
+  use files <- try(case get_files(dev) {
+    Ok(files) -> Ok(files)
+    Error(Enoent) -> Ok([])
+    Error(cause) -> Error(ReadFailed(dev, cause))
+  })
+  files
   |> filter(ends_with(_, ".gleam"))
   |> map(drop_start(_, length(root) + 1))
   |> add_imported(set.new(), paths: _, root:)
@@ -390,15 +454,13 @@ fn add_imported(
   seen: Set(String),
   paths paths: List(String),
   root root: String,
-) -> Set(String) {
+) -> Result(Set(String), Failure) {
   case filter(unique(paths), is_new(_, seen)) {
-    [] -> seen
-    new ->
-      add_imported(
-        union(seen, from_list(new)),
-        paths: flat_map(new, load_imported_paths(_, root)),
-        root:,
-      )
+    [] -> Ok(seen)
+    new -> {
+      use imported <- try(try_map(new, load_imported_paths(_, root)))
+      add_imported(union(seen, from_list(new)), paths: flatten(imported), root:)
+    }
   }
 }
 
@@ -406,25 +468,53 @@ fn is_new(path: String, seen: Set(String)) -> Bool {
   !contains(seen, path)
 }
 
-/// The files of the package that one module imports. A module that does
-/// not parse imports nothing.
-fn load_imported_paths(path: String, root: String) -> List(String) {
-  read(join_root(root, path))
-  |> unwrap("")
-  |> glance.module
-  |> result.map(get_import_modules)
-  |> unwrap([])
-  |> flat_map(get_module_paths(_, root))
+/// The files of the package that one module imports.
+fn load_imported_paths(
+  path: String,
+  root: String,
+) -> Result(List(String), Failure) {
+  let full = join_root(root, path)
+  use text <- try(load_text(full))
+  use parsed <- try(parse_gleam(text, path: full))
+  let modules = get_import_modules(parsed)
+  use paths <- try(try_map(modules, get_module_paths(_, root)))
+  Ok(flatten(paths))
 }
 
 fn get_import_modules(parsed: Module) -> List(String) {
   map(parsed.imports, get_import_module)
 }
 
-fn get_module_paths(module: String, root: String) -> List(String) {
+fn get_module_paths(
+  module: String,
+  root: String,
+) -> Result(List(String), Failure) {
   ["src/", "dev/", "test/"]
   |> map(append_module(_, module))
-  |> filter(is_package_file(_, root))
+  |> try_map(pair_package_file(_, root))
+  |> map_result(keep_found)
+}
+
+fn pair_package_file(
+  path: String,
+  root: String,
+) -> Result(#(String, Bool), Failure) {
+  load_package_file_presence(path, root) |> map_result(pair(path, _))
+}
+
+fn pair(path: String, found: Bool) -> #(String, Bool) {
+  #(path, found)
+}
+
+fn keep_found(pairs: List(#(String, Bool))) -> List(String) {
+  filter_map(pairs, get_found_path)
+}
+
+fn get_found_path(pair: #(String, Bool)) -> Result(String, Nil) {
+  case pair.1 {
+    True -> Ok(pair.0)
+    False -> Error(Nil)
+  }
 }
 
 fn append_module(folder: String, module: String) -> String {

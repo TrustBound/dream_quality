@@ -7,20 +7,24 @@
 import dream_quality/internal/baseline/baseline_files.{
   type BaselineLine, set_line_place,
 }
-import dream_quality/internal/baseline/branch.{type Repository, read_commit_file}
+import dream_quality/internal/baseline/branch.{type Repository, load_commit_file}
 import dream_quality/internal/baseline/comparison.{get_gone_places}
 import dream_quality/internal/baseline/places.{
   type Item, find_item, get_item_code, get_items,
 }
 import dream_quality/internal/files/root_paths.{join_root}
+import dream_quality/internal/system/failure.{
+  type Failure, ReadFailed, load_text,
+}
 import dream_quality/result.{type GonePlace, GoneFile, GoneItem} as _run_result
 import gleam/dict.{type Dict, delete, get, insert, to_list}
 import gleam/list.{
-  any, append, filter, filter_map, flat_map, fold, map, partition, unique,
+  any, append, filter, flat_map, flatten, fold, map, partition, try_map, unique,
 }
-import gleam/result.{replace_error, try, unwrap}
+import gleam/option.{type Option, None, Some, values}
+import gleam/result.{map as map_result, try, unwrap}
 import glexer/token.{type Token}
-import simplifile.{read}
+import simplifile.{Enoent, read}
 
 /// Where the run reads the old version of a file.
 pub type OldFiles {
@@ -49,11 +53,12 @@ pub fn follow_moves(
   items items: Dict(String, List(Item)),
   root root: String,
   old_files old_files: OldFiles,
-) -> Dict(String, List(BaselineLine)) {
+) -> Result(Dict(String, List(BaselineLine)), Failure) {
   get_gone_places(lines, items:)
   |> flat_map(get_gone_item_places(_, lines))
-  |> filter_map(find_move(_, lines:, items:, read: Reader(root:, old_files:)))
-  |> fold(lines, apply_move)
+  |> try_map(find_move(_, lines:, items:, read: Reader(root:, old_files:)))
+  |> map_result(values)
+  |> map_result(fold(_, lines, apply_move))
 }
 
 /// The path and the place of each line of a place that is gone. Of a file
@@ -82,23 +87,53 @@ fn create_pair(path: String, place: String) -> #(String, String) {
 }
 
 /// The one definition now with the code of the old place. Two or more
-/// with that code prove nothing.
+/// with that code prove nothing, and neither does an old file that is not
+/// there or has no such place.
 fn find_move(
   gone: #(String, String),
   lines lines: Dict(String, List(BaselineLine)),
   items items: Dict(String, List(Item)),
   read read: Reader,
-) -> Result(Move, Nil) {
+) -> Result(Option(Move), Failure) {
   let #(path, place) = gone
-  use source <- try(read_old_source(read.old_files, path))
-  use item <- try(find_item(get_items(path, source), place))
-  let code = get_item_code(source, item)
-  case
-    flat_map(to_list(items), get_same_code_places(_, code:, root: read.root))
-  {
-    [#(new_path, new_place)] ->
-      create_move(gone, to: #(new_path, new_place), lines:)
-    _ -> Error(Nil)
+  use old_source <- try(read_old_source(read.old_files, path))
+  case old_source {
+    None -> Ok(None)
+    Some(source) ->
+      find_item(get_items(path, source), place)
+      |> option.from_result
+      |> find_moved_item(source:, gone:, lines:, items:, read:)
+  }
+}
+
+fn find_moved_item(
+  found: Option(Item),
+  source source: String,
+  gone gone: #(String, String),
+  lines lines: Dict(String, List(BaselineLine)),
+  items items: Dict(String, List(Item)),
+  read read: Reader,
+) -> Result(Option(Move), Failure) {
+  case found {
+    None -> Ok(None)
+    Some(item) -> {
+      let code = get_item_code(source, item)
+      use places <- try(
+        try_map(to_list(items), get_same_code_places(_, code:, root: read.root)),
+      )
+      Ok(choose_move(flatten(places), gone:, lines:))
+    }
+  }
+}
+
+fn choose_move(
+  places: List(#(String, String)),
+  gone gone: #(String, String),
+  lines lines: Dict(String, List(BaselineLine)),
+) -> Option(Move) {
+  case places {
+    [place] -> create_move(gone, to: place, lines:)
+    _ -> None
   }
 }
 
@@ -107,11 +142,11 @@ fn create_move(
   gone: #(String, String),
   to to: #(String, String),
   lines lines: Dict(String, List(BaselineLine)),
-) -> Result(Move, Nil) {
+) -> Option(Move) {
   let #(new_path, new_place) = to
   case has_place_lines(lines, path: new_path, place: new_place) {
-    True -> Error(Nil)
-    False -> Ok(Move(path: gone.0, place: gone.1, new_path:, new_place:))
+    True -> None
+    False -> Some(Move(path: gone.0, place: gone.1, new_path:, new_place:))
   }
 }
 
@@ -134,11 +169,12 @@ fn get_same_code_places(
   entry: #(String, List(Item)),
   code code: List(Token),
   root root: String,
-) -> List(#(String, String)) {
+) -> Result(List(#(String, String)), Failure) {
   let #(path, items) = entry
-  let source = read(join_root(root, path)) |> unwrap("")
+  use source <- try(load_text(join_root(root, path)))
   filter(items, has_code(_, source:, code:))
   |> map(get_item_pair(_, path))
+  |> Ok
 }
 
 fn has_code(item: Item, source source: String, code code: List(Token)) -> Bool {
@@ -149,12 +185,23 @@ fn get_item_pair(item: Item, path: String) -> #(String, String) {
   #(path, item.name)
 }
 
-fn read_old_source(old_files: OldFiles, path: String) -> Result(String, Nil) {
+/// The text of a file before, or `None` when it was not there.
+fn read_old_source(
+  old_files: OldFiles,
+  path: String,
+) -> Result(Option(String), Failure) {
   case old_files {
-    LastCommit(repository:) ->
-      read_commit_file(repository, "HEAD:" <> repository.prefix <> path)
-    CopiedCommit(root:) -> read(join_root(root, path)) |> replace_error(Nil)
-    NoOldFiles -> Error(Nil)
+    LastCommit(repository:) -> load_commit_file(repository, path)
+    CopiedCommit(root:) -> read_copied_file(join_root(root, path))
+    NoOldFiles -> Ok(None)
+  }
+}
+
+fn read_copied_file(path: String) -> Result(Option(String), Failure) {
+  case read(path) {
+    Ok(text) -> Ok(Some(text))
+    Error(Enoent) -> Ok(None)
+    Error(cause) -> Error(ReadFailed(path, cause))
   }
 }
 

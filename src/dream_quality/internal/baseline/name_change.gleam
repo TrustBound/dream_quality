@@ -6,18 +6,19 @@ import dream_quality/internal/baseline/baseline_files.{
   type BaselineLine, ExceptionLine, ProblemLine, read_baseline, set_line_place,
   write_baseline,
 }
-import dream_quality/internal/baseline/branch.{is_package_file}
+import dream_quality/internal/baseline/branch.{load_package_file_presence}
 import dream_quality/internal/baseline/comparison.{add_line, get_entry_lines}
 import dream_quality/internal/baseline/places.{get_items, is_item_of}
 import dream_quality/internal/files/root_paths.{join_root}
+import dream_quality/internal/system/failure.{ReadFailed, format_failure}
 import dream_quality/result.{type Diagnostic} as _run_result
 import gleam/dict.{type Dict, to_list, values}
 import gleam/int.{to_string}
 import gleam/list.{any, contains, count, flat_map, fold, map}
 import gleam/option.{None}
-import gleam/result.{map_error, try, unwrap}
+import gleam/result.{map_error, try}
 import gleam/string.{split_once}
-import simplifile.{read}
+import simplifile.{Enoent, read}
 
 /// What the command carries.
 type Renamed {
@@ -119,23 +120,24 @@ fn check_names(
   rules rules: List(String),
 ) -> Result(Nil, String) {
   case renamed {
-    RenamedItem(old_path:, old_place:, new_path:, new_place:) ->
-      check_both(
-        old: is_item_there(root, path: old_path, place: old_place),
-        new: is_item_there(root, path: new_path, place: new_place),
-        names: #(old_path <> ":" <> old_place, new_path <> ":" <> new_place),
-      )
+    RenamedItem(old_path:, old_place:, new_path:, new_place:) -> {
+      use old <- try(load_item_presence(root, path: old_path, place: old_place))
+      use new <- try(load_item_presence(root, path: new_path, place: new_place))
+      check_both(old:, new:, names: #(
+        old_path <> ":" <> old_place,
+        new_path <> ":" <> new_place,
+      ))
+    }
     RenamedRule(old:, new:) ->
       check_both(old: contains(rules, old), new: contains(rules, new), names: #(
         old,
         new,
       ))
-    RenamedFile(old:, new:) ->
-      check_both(
-        old: is_package_file(old, root),
-        new: is_package_file(new, root),
-        names: #(old, new),
-      )
+    RenamedFile(old:, new:) -> {
+      use old_found <- try(load_file_presence_text(old, root))
+      use new_found <- try(load_file_presence_text(new, root))
+      check_both(old: old_found, new: new_found, names: #(old, new))
+    }
   }
 }
 
@@ -159,11 +161,23 @@ fn check_both(
   }
 }
 
-fn is_item_there(root: String, path path: String, place place: String) -> Bool {
-  read(join_root(root, path))
-  |> result.map(get_items(path, _))
-  |> unwrap([])
-  |> is_item_of(place)
+fn load_file_presence_text(path: String, root: String) -> Result(Bool, String) {
+  load_package_file_presence(path, root) |> map_error(format_failure)
+}
+
+/// Whether the file at `path` has the definition at `place`. A file that is
+/// not there has none.
+fn load_item_presence(
+  root: String,
+  path path: String,
+  place place: String,
+) -> Result(Bool, String) {
+  let full = join_root(root, path)
+  case read(full) {
+    Ok(text) -> Ok(is_item_of(get_items(path, text), place))
+    Error(Enoent) -> Ok(False)
+    Error(cause) -> Error(format_failure(ReadFailed(full, cause)))
+  }
 }
 
 fn count_carried(

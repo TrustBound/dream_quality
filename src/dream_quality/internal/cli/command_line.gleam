@@ -2164,7 +2164,9 @@ fn choose_check_mode(
   judging judging: Judging,
 ) -> BaselineSetup {
   case is_rules_change(run.root, start: root) {
-    True ->
+    Error(failure) ->
+      create_check_mode(Error(format_failure(failure)), root:, folder:)
+    Ok(True) ->
       BaselineSetup(
         CheckStrict,
         [],
@@ -2172,7 +2174,7 @@ fn choose_check_mode(
         None,
         NoStartNumbers(rules_change),
       )
-    False ->
+    Ok(False) ->
       run_old_side(run, root:, judging:)
       |> create_check_mode(root:, folder:)
   }
@@ -2221,7 +2223,9 @@ fn choose_write_mode(
   judging judging: Judging,
 ) -> BaselineSetup {
   case is_rules_change(run.root, start: root) {
-    True ->
+    Error(failure) ->
+      create_write_mode(Error(format_failure(failure)), root:, folder:)
+    Ok(True) ->
       BaselineSetup(
         WriteStrict,
         [],
@@ -2229,7 +2233,7 @@ fn choose_write_mode(
         None,
         NoStartNumbers(rules_change),
       )
-    False ->
+    Ok(False) ->
       run_old_side(run, root:, judging:)
       |> create_write_mode(root:, folder:)
   }

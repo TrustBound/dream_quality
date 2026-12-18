@@ -16,6 +16,7 @@ import dream_quality/internal/baseline/comparison.{
 }
 import dream_quality/internal/baseline/moves.{type OldFiles, follow_moves}
 import dream_quality/internal/baseline/places.{type Item, get_items, get_place}
+import dream_quality/internal/cli/diagnostics.{create_failure_diagnostic}
 import dream_quality/internal/cli/files.{get_repository_relative_path}
 import dream_quality/internal/files/line_ends.{is_same_text}
 import dream_quality/internal/files/root_paths.{join_root}
@@ -151,7 +152,20 @@ fn apply_lines(
 ) -> BaselineOutcome {
   let items = read_items(run, old)
   let stored = old
-  let old = follow_moves(old, items:, root: run.root, old_files: run.old_files)
+  case follow_moves(old, items:, root: run.root, old_files: run.old_files) {
+    Ok(old) -> apply_moved_lines(run, stored:, old:, items:, mode:)
+    Error(failure) ->
+      create_unread_outcome(run, create_failure_diagnostic(failure))
+  }
+}
+
+fn apply_moved_lines(
+  run: BaselineRun,
+  stored stored: Dict(String, List(BaselineLine)),
+  old old: Dict(String, List(BaselineLine)),
+  items items: Dict(String, List(Item)),
+  mode mode: BaselineMode,
+) -> BaselineOutcome {
   let placed = map(run.problems, place_problem(_, items:, root: run.root))
   let excepted = map(run.exceptions, place_exception(_, items:, root: run.root))
   let current = create_lines(placed, excepted)
