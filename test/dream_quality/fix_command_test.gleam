@@ -1286,6 +1286,48 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected each path to stop the run, and no write")
       },
     ),
+    it(
+      "writes nothing when an edit names a folder or a path through a file",
+      fn() {
+        // Arrange
+        let root =
+          create_fix_package(name: "refused-kinds", files: [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+            #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+            #("README.md", "1\n"),
+          ])
+        let paths = ["src", "README.md/inner.md"]
+
+        // Act
+        let outputs = map(paths, run_edit_path(root, _))
+
+        // Assert
+        #(outputs, read(root <> "/README.md"))
+        |> should
+        |> be_equal(#(map(paths, format_refused_path), Ok("1\n")))
+        |> or_fail_with("Expected each path to stop the run, and no write")
+      },
+    ),
+    it("names the folder that it cannot look in on the path of an edit", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "refused-locked", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+          #("docs/a.md", "1\n"),
+        ])
+      let assert Ok(Nil) = set_permissions_octal(root <> "/docs", 0o000)
+
+      // Act
+      let output = run_edit_path(root, "docs/a.md")
+      let assert Ok(Nil) = set_permissions_octal(root <> "/docs", 0o755)
+
+      // Assert
+      #(contains(output, "/docs/a.md"), contains(output, "Permission denied"))
+      |> should
+      |> be_equal(#(True, True))
+      |> or_fail_with("Expected the path and the cause, not a refused path")
+    }),
     it("holds a fix when a file that it edits is not formatted", fn() {
       // Arrange
       let root =

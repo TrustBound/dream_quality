@@ -39,8 +39,9 @@ import gleam/result.{try}
 import gleam/set.{type Set, from_list, size, union}
 import gleam/string.{join, split, starts_with, trim}
 import simplifile.{
-  type FileError, Enoent, copy_directory, copy_file, create_directory_all,
-  delete, delete_all, describe_error, is_directory, is_file, is_symlink, read,
+  type FileError, type FileType, Directory, Enoent, File, Symlink,
+  copy_directory, copy_file, create_directory_all, delete, delete_all,
+  describe_error, file_info_type, is_directory, is_file, link_info, read,
   read_directory, rename, write,
 }
 
@@ -326,8 +327,7 @@ fn run_in_copy(
   let candidates = get_candidates(outcomes, flags)
   use <- with_copy(copy)
   let result = {
-    use Nil <- try(try_each(candidates, check_edit_paths(_, folder: root)))
-    use Nil <- try(check_links(root, get_all_fix_paths(candidates)))
+    use Nil <- try(try_each(candidates, check_fix_paths(_, root:)))
     use Nil <- try(check_committed(
       root:,
       flags:,
@@ -781,15 +781,59 @@ fn is_dot_part(part: String) -> Bool {
   contains(["", ".", ".."], part)
 }
 
-/// No file that a fix changes is a link, and no folder on its path is one.
-/// A write through a link changes a file that can be outside the package.
-fn check_links(root: String, paths: List(String)) -> Result(Nil, FixError) {
-  use links <- try(
-    flat_map(paths, get_path_steps) |> try_map(pair_link(root, _)),
-  )
-  case find(links, is_refused) {
-    Ok(#(path, _link)) -> Error(LinkedFile(path))
-    Error(Nil) -> Ok(Nil)
+/// Each path that the fix changes is plain, names a file of the package in
+/// `root`, and has no link on it: a write through a link changes a file
+/// that can be outside the package. One look at each step of a path gives
+/// all three facts, so no second look can disagree with the first.
+fn check_fix_paths(
+  candidate: ProblemFix,
+  root root: String,
+) -> Result(Nil, FixError) {
+  try_each(get_fix_paths(candidate), check_fix_path(
+    _,
+    rule: candidate.problem.rule,
+    root:,
+  ))
+}
+
+fn check_fix_path(
+  path: String,
+  rule rule: String,
+  root root: String,
+) -> Result(Nil, FixError) {
+  case is_plain_relative(split(path, "/")) {
+    False -> Error(EditPathRefused(rule:, path:))
+    True ->
+      try_each(get_path_steps(path), check_path_step(_, path:, rule:, root:))
+  }
+}
+
+fn check_path_step(
+  step: String,
+  path path: String,
+  rule rule: String,
+  root root: String,
+) -> Result(Nil, FixError) {
+  let full = join_root(root, step)
+  case link_info(full) {
+    Ok(info) -> judge_path_step(file_info_type(info), step:, path:, rule:)
+    Error(Enoent) -> Error(EditPathRefused(rule:, path:))
+    Error(cause) -> Error(SystemFailed(ReadFailed(full, cause)))
+  }
+}
+
+/// A link refuses the path. Each step before the last is a folder, and the
+/// last is a file.
+fn judge_path_step(
+  kind: FileType,
+  step step: String,
+  path path: String,
+  rule rule: String,
+) -> Result(Nil, FixError) {
+  case kind, step == path {
+    Symlink, _ -> Error(LinkedFile(step))
+    File, True | Directory, False -> Ok(Nil)
+    _, _ -> Error(EditPathRefused(rule:, path:))
   }
 }
 
@@ -804,16 +848,6 @@ fn add_path_step(steps: List(String), part: String) -> List(String) {
   case steps {
     [] -> [part]
     [last, ..] -> [last <> "/" <> part, ..steps]
-  }
-}
-
-/// A path with whether it is a link. A path that is not there is no link.
-fn pair_link(root: String, path: String) -> Result(#(String, Bool), FixError) {
-  let full = join_root(root, path)
-  case is_symlink(full) {
-    Ok(found) -> Ok(#(path, found))
-    Error(Enoent) -> Ok(#(path, False))
-    Error(cause) -> Error(SystemFailed(ReadFailed(full, cause)))
   }
 }
 
