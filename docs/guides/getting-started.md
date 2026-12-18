@@ -85,7 +85,7 @@ A rule package is a Gleam package that gives a list of rules. A team writes one 
 ### Add the rule package, then start from it <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/init_package.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
-gleam add --dev shop_standards
+gleam add --dev dream_quality shop_standards
 gleam run -m dream_quality -- init --package=shop_standards
 ```
 
