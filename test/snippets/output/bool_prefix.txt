@@ -1,0 +1,5 @@
+Functions.BoolPrefix, 2 errors
+src/bool_prefix.gleam:2:1: [Functions.BoolPrefix] is_open returns Int, not Bool: return a Bool, or give it a name without the prefix
+src/bool_prefix.gleam:7:1: [Functions.BoolPrefix] has_items writes no return type: write -> Bool after its parameters
+
+2 problems.
