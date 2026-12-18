@@ -12,10 +12,12 @@
 //// `!` is not read, so it makes each module that no other pattern hides
 //// `Unknown`.
 
-import dream_quality.{type Texts, get_text, get_text_files, get_text_path}
+import dream_quality.{
+  type TextFile, type Texts, get_text, get_text_files, get_text_path,
+}
 import dream_quality/internal/files/glob.{is_match}
 import gleam/list.{all, any, filter_map, find, map}
-import gleam/result.{try}
+import gleam/result.{is_ok, replace_error, try, unwrap}
 import gleam/string.{
   contains, drop_start, ends_with, join, length, replace, split, split_once,
   starts_with,
@@ -54,7 +56,7 @@ pub fn read_hidden_modules(texts: Texts) -> HiddenModules {
   get_text_files(texts)
   |> find(is_gleam_toml)
   |> try(parse_config)
-  |> result.unwrap(UnknownModules)
+  |> unwrap(UnknownModules)
 }
 
 /// Whether Gleam hides the module, named as an import names it.
@@ -66,13 +68,13 @@ pub fn get_visibility(hidden: HiddenModules, module: String) -> Visibility {
   }
 }
 
-fn is_gleam_toml(file: dream_quality.TextFile) -> Bool {
+fn is_gleam_toml(file: TextFile) -> Bool {
   get_text_path(file) == "gleam.toml"
 }
 
-fn parse_config(file: dream_quality.TextFile) -> Result(HiddenModules, Nil) {
-  use toml <- try(parse(get_text(file)) |> result.replace_error(Nil))
-  use package <- try(get_string(toml, ["name"]) |> result.replace_error(Nil))
+fn parse_config(file: TextFile) -> Result(HiddenModules, Nil) {
+  use toml <- try(parse(get_text(file)) |> replace_error(Nil))
+  use package <- try(get_string(toml, ["name"]) |> replace_error(Nil))
   case get_array(toml, ["internal_modules"]) {
     Ok(values) -> create_listed_modules(values, package)
     Error(WrongType(..)) -> Error(Nil)
@@ -101,7 +103,7 @@ fn create_listed_modules(
 }
 
 fn is_text_value(value: Toml) -> Bool {
-  result.is_ok(get_text_value(value))
+  is_ok(get_text_value(value))
 }
 
 fn get_text_value(value: Toml) -> Result(String, Nil) {

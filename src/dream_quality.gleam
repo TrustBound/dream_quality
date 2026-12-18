@@ -6,7 +6,7 @@
 //// and writes its own rules with `create_rule`. The four rules of
 //// `dream_quality/rules/exceptions` check the `nolint` comments.
 
-import dream_errors.{type Error as DreamError, Failed, Unavailable}
+import dream_errors.{type Error as DreamError, Failed, Unavailable, get_cause}
 import dream_quality/internal/engine/clock.{get_microseconds}
 import dream_quality/internal/exceptions/exception_rules.{
   no_reason, repeated, unknown_rule,
@@ -29,12 +29,12 @@ import glance.{
   type Module, type Span, type TypeAlias, Span, UnexpectedEndOfInput,
   UnexpectedToken,
 }
-import gleam/bit_array
+import gleam/bit_array.{byte_size, from_string}
 import gleam/dict.{type Dict, get}
 import gleam/int.{add, bitwise_and, max, to_string}
 import gleam/list.{
   any, append, drop, filter, filter_map, flat_map, flatten, fold, group,
-  partition, reverse, sort, take, try_map, unique,
+  index_map, partition, reverse, sort, take, try_map, unique,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/result.{replace_error, try, unwrap}
@@ -391,49 +391,6 @@ pub type SourceMessage {
     /// The message.
     message: Message,
   )
-}
-
-/// Makes the comments of a message: the lines that Git takes for
-/// comments, and whether Git removes them. With `removed: False`, Git can
-/// keep them, so a rule must not report a line as gone.
-///
-/// Returns the comments, for a `Message` in a test of a rule of messages.
-pub fn create_comments(lines: List(String), removed removed: Bool) -> Comments {
-  Comments(lines:, removal: Known(removed:))
-}
-
-/// Makes the comments of a message whose removal the tool finds out only
-/// when a rule asks, because that can start programs. `check` answers
-/// whether Git removes the lines.
-///
-/// Returns the comments. `is_removed_by_git` calls `check` each time that
-/// a rule asks, and never when no rule asks.
-pub fn create_checked_comments(
-  lines: List(String),
-  check check: fn() -> Bool,
-) -> Comments {
-  Comments(lines:, removal: Checked(check:))
-}
-
-/// Gets the lines that Git takes for comments, as the person typed them.
-///
-/// Returns the lines, in the order of the message. They are not in the
-/// title or the body of the message.
-pub fn get_comment_lines(comments: Comments) -> List(String) {
-  comments.lines
-}
-
-/// Whether Git removes the comment lines from the commit. It is false when
-/// the tool cannot know it: `core.commentChar` is `auto`, or the command
-/// of the commit can have changed the cleanup, as `--cleanup=verbatim`.
-///
-/// Returns true only when the tool knows that the commit does not get the
-/// lines. It can start programs: ask it only for a line that matters.
-pub fn is_removed_by_git(comments: Comments) -> Bool {
-  case comments.removal {
-    Known(removed:) -> removed
-    Checked(check:) -> check()
-  }
 }
 
 /// Why a pattern of a setting does not parse, at a column counted in
@@ -1005,6 +962,49 @@ type Applied {
   Applied(problems: List(Problem), exceptions: List(Exception))
 }
 
+/// Makes the comments of a message: the lines that Git takes for
+/// comments, and whether Git removes them. With `removed: False`, Git can
+/// keep them, so a rule must not report a line as gone.
+///
+/// Returns the comments, for a `Message` in a test of a rule of messages.
+pub fn create_comments(lines: List(String), removed removed: Bool) -> Comments {
+  Comments(lines:, removal: Known(removed:))
+}
+
+/// Makes the comments of a message whose removal the tool finds out only
+/// when a rule asks, because that can start programs. `check` answers
+/// whether Git removes the lines.
+///
+/// Returns the comments. `is_removed_by_git` calls `check` each time that
+/// a rule asks, and never when no rule asks.
+pub fn create_checked_comments(
+  lines: List(String),
+  check check: fn() -> Bool,
+) -> Comments {
+  Comments(lines:, removal: Checked(check:))
+}
+
+/// Gets the lines that Git takes for comments, as the person typed them.
+///
+/// Returns the lines, in the order of the message. They are not in the
+/// title or the body of the message.
+pub fn get_comment_lines(comments: Comments) -> List(String) {
+  comments.lines
+}
+
+/// Whether Git removes the comment lines from the commit. It is false when
+/// the tool cannot know it: `core.commentChar` is `auto`, or the command
+/// of the commit can have changed the cleanup, as `--cleanup=verbatim`.
+///
+/// Returns true only when the tool knows that the commit does not get the
+/// lines. It can start programs: ask it only for a line that matters.
+pub fn is_removed_by_git(comments: Comments) -> Bool {
+  case comments.removal {
+    Known(removed:) -> removed
+    Checked(check:) -> check()
+  }
+}
+
 /// Makes a finding at bytes of a file, such as the span of a node in its
 /// syntax tree. glance gives each node such a span.
 ///
@@ -1337,32 +1337,6 @@ pub fn create_rule(
     part_guidances: [],
     parts: None,
   )
-}
-
-/// A check of modules and texts reads all modules in one call, so its
-/// input is always `AllFiles`.
-fn get_check_inputs(check: Check) -> List(Input) {
-  case check {
-    OnModulesAndTexts(..) -> [AllFiles]
-    OnModules(..)
-    | OnTypes(..)
-    | OnTexts(..)
-    | OnMessages(..)
-    | OnRepository(..)
-    | ByReader(..) -> [EachFile, AllFiles]
-  }
-}
-
-fn get_first_input(check: Check) -> Input {
-  case check {
-    OnModulesAndTexts(..) -> AllFiles
-    OnModules(..)
-    | OnTypes(..)
-    | OnTexts(..)
-    | OnMessages(..)
-    | OnRepository(..)
-    | ByReader(..) -> EachFile
-  }
 }
 
 /// Makes a rule package from its name and its rules.
@@ -3892,18 +3866,6 @@ pub fn create_message(kind kind: MessageKind, text text: String) -> Message {
   )
 }
 
-fn split_body(
-  title: String,
-  rest: String,
-) -> #(String, String, LineBelowTitle) {
-  case split_once(rest, "\n") {
-    Ok(#("", "")) -> #(title, "", NothingBelowTitle)
-    Ok(#("", body)) -> #(title, body, EmptyLineBelowTitle)
-    Ok(#(_line, _body)) -> #(title, rest, TextBelowTitle)
-    Error(Nil) -> #(title, rest, TextBelowTitle)
-  }
-}
-
 /// Gets the lines of the body of a message, each with its line in the
 /// message.
 ///
@@ -3919,7 +3881,7 @@ pub fn get_body_lines(message: Message) -> List(BodyLine) {
     _, NothingBelowTitle | "", _ -> []
     body, _ ->
       split(body, "\n")
-      |> list.index_map(fn(text, index) { BodyLine(line: first + index, text:) })
+      |> index_map(fn(text, index) { BodyLine(line: first + index, text:) })
   }
 }
 
@@ -4376,35 +4338,6 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 /// ```
 pub fn set_message_kinds(rule: Rule, kinds: List(MessageKind)) -> Rule {
   Rule(..rule, check: replace_kinds(rule.check, kinds))
-}
-
-fn replace_kinds(check: Check, kinds: List(MessageKind)) -> Check {
-  case check {
-    OnMessages(find:, ..) -> OnMessages(kinds:, find:)
-    OnModules(..)
-    | OnTypes(..)
-    | OnTexts(..)
-    | OnModulesAndTexts(..)
-    | ByReader(..)
-    | OnRepository(..) -> check
-  }
-}
-
-fn format_kinds(kinds: List(MessageKind)) -> String {
-  case kinds {
-    [] -> "none"
-    _ -> join(list.map(kinds, format_kind), " ")
-  }
-}
-
-fn format_kind(kind: MessageKind) -> String {
-  case kind {
-    Commit -> "commit"
-    MergeCommit -> "merge_commit"
-    FixupCommit -> "fixup_commit"
-    BranchName -> "branch_name"
-    PullRequest -> "pull_request"
-  }
 }
 
 /// Makes the files of Git for a check of the repository, such as for a
@@ -5109,36 +5042,6 @@ pub fn run_rules_on_repository(
   |> flat_map(run_repository_rule(_, files))
 }
 
-fn run_repository_rule(rule: Rule, files: RepositoryFiles) -> List(Problem) {
-  case rule.check {
-    OnRepository(find:, ..) ->
-      find(files, rule.settings) |> list.map(create_repository_problem(rule, _))
-    OnModules(..)
-    | OnTypes(..)
-    | OnTexts(..)
-    | OnModulesAndTexts(..)
-    | OnMessages(..)
-    | ByReader(..) -> []
-  }
-}
-
-/// A file in Git has no source here, so each problem is about the whole
-/// file.
-fn create_repository_problem(rule: Rule, finding: Finding) -> Problem {
-  Problem(
-    suggestion: None,
-    part: None,
-    path: finding.path,
-    rule: rule.name,
-    severity: rule.severity,
-    span: Span(start: 0, end: 0),
-    line: 0,
-    column: 0,
-    message: finding.message,
-    code: "",
-  )
-}
-
 /// Runs the rules that read messages on each message, and applies the
 /// `Nolint: Rule -- reason` lines of each message.
 ///
@@ -5430,6 +5333,156 @@ pub fn run_rules_on_package(
   run_package_files(files, rules, types: None)
 }
 
+/// Parses each file of code in memory, then runs the rules over them, the
+/// same way as `run_rules_on_package`.
+///
+/// Returns one `FileOutcome` for each file, in the order of the files,
+/// named by its path. Each file reports problems, so a rule with the input
+/// `AllFiles` sees every file. The errors are the errors of
+/// `run_rules_on_package`, except `FileUnreadable`, because nothing is read.
+/// The test kit in `dream_quality/sample` runs on it, and so can an editor
+/// that checks text that is not saved.
+///
+/// ### Lint code in memory <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/lint_sources.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type FileOutcome, SourceFile, run_rules_on_sources}
+/// import dream_quality/rules/code.{no_nested_case}
+///
+/// /// Lints a module that is not saved to a file.
+/// pub fn lint_unsaved(text: String) -> List(FileOutcome) {
+///   run_rules_on_sources(
+///     [SourceFile(path: "src/shop/cart.gleam", source: text, skipped_rules: [])],
+///     [no_nested_case(max_depth: 1)],
+///   )
+/// }
+/// ```
+pub fn run_rules_on_sources(
+  files: List(SourceFile),
+  rules: List(Rule),
+) -> List(FileOutcome) {
+  run_source_files(files, rules, types: None)
+}
+
+/// Runs the command with only the four rules of the exceptions:
+/// `gleam run -m dream_quality`.
+///
+/// Returns nothing. It says that no rule that checks the code is on and how
+/// to add one, and halts
+/// with exit code 2. A team starts its own standards from the blank file below
+/// in `dev/`, and runs it with `gleam run -m our_standards`.
+///
+/// ### Start your standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/blank_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/command.{run_command_line}
+/// import dream_quality/standards.{create_standards}
+///
+/// pub fn main() -> Nil {
+///   create_standards()
+///   |> run_command_line
+/// }
+/// ```
+@external(erlang, "dream_quality@internal@cli@program", "run_main")
+pub fn main() -> Nil
+
+/// A check of modules and texts reads all modules in one call, so its
+/// input is always `AllFiles`.
+fn get_check_inputs(check: Check) -> List(Input) {
+  case check {
+    OnModulesAndTexts(..) -> [AllFiles]
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnMessages(..)
+    | OnRepository(..)
+    | ByReader(..) -> [EachFile, AllFiles]
+  }
+}
+
+fn get_first_input(check: Check) -> Input {
+  case check {
+    OnModulesAndTexts(..) -> AllFiles
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnMessages(..)
+    | OnRepository(..)
+    | ByReader(..) -> EachFile
+  }
+}
+
+fn split_body(
+  title: String,
+  rest: String,
+) -> #(String, String, LineBelowTitle) {
+  case split_once(rest, "\n") {
+    Ok(#("", "")) -> #(title, "", NothingBelowTitle)
+    Ok(#("", body)) -> #(title, body, EmptyLineBelowTitle)
+    Ok(#(_line, _body)) -> #(title, rest, TextBelowTitle)
+    Error(Nil) -> #(title, rest, TextBelowTitle)
+  }
+}
+
+fn replace_kinds(check: Check, kinds: List(MessageKind)) -> Check {
+  case check {
+    OnMessages(find:, ..) -> OnMessages(kinds:, find:)
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnModulesAndTexts(..)
+    | ByReader(..)
+    | OnRepository(..) -> check
+  }
+}
+
+fn format_kinds(kinds: List(MessageKind)) -> String {
+  case kinds {
+    [] -> "none"
+    _ -> join(list.map(kinds, format_kind), " ")
+  }
+}
+
+fn format_kind(kind: MessageKind) -> String {
+  case kind {
+    Commit -> "commit"
+    MergeCommit -> "merge_commit"
+    FixupCommit -> "fixup_commit"
+    BranchName -> "branch_name"
+    PullRequest -> "pull_request"
+  }
+}
+
+fn run_repository_rule(rule: Rule, files: RepositoryFiles) -> List(Problem) {
+  case rule.check {
+    OnRepository(find:, ..) ->
+      find(files, rule.settings) |> list.map(create_repository_problem(rule, _))
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnModulesAndTexts(..)
+    | OnMessages(..)
+    | ByReader(..) -> []
+  }
+}
+
+/// A file in Git has no source here, so each problem is about the whole
+/// file.
+fn create_repository_problem(rule: Rule, finding: Finding) -> Problem {
+  Problem(
+    suggestion: None,
+    part: None,
+    path: finding.path,
+    rule: rule.name,
+    severity: rule.severity,
+    span: Span(start: 0, end: 0),
+    line: 0,
+    column: 0,
+    message: finding.message,
+    code: "",
+  )
+}
+
 /// Reads and parses every file, then runs the rules over them with the
 /// types of the public API of the package.
 ///
@@ -5462,37 +5515,6 @@ fn run_package_files(
     paths: get_package_paths(files),
     types:,
   )
-}
-
-/// Parses each file of code in memory, then runs the rules over them, the
-/// same way as `run_rules_on_package`.
-///
-/// Returns one `FileOutcome` for each file, in the order of the files,
-/// named by its path. Each file reports problems, so a rule with the input
-/// `AllFiles` sees every file. The errors are the errors of
-/// `run_rules_on_package`, except `FileUnreadable`, because nothing is read.
-/// The test kit in `dream_quality/sample` runs on it, and so can an editor
-/// that checks text that is not saved.
-///
-/// ### Lint code in memory <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/lint_sources.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality.{type FileOutcome, SourceFile, run_rules_on_sources}
-/// import dream_quality/rules/code.{no_nested_case}
-///
-/// /// Lints a module that is not saved to a file.
-/// pub fn lint_unsaved(text: String) -> List(FileOutcome) {
-///   run_rules_on_sources(
-///     [SourceFile(path: "src/shop/cart.gleam", source: text, skipped_rules: [])],
-///     [no_nested_case(max_depth: 1)],
-///   )
-/// }
-/// ```
-pub fn run_rules_on_sources(
-  files: List(SourceFile),
-  rules: List(Rule),
-) -> List(FileOutcome) {
-  run_source_files(files, rules, types: None)
 }
 
 /// Parses each file of code in memory, then runs the rules over them with
@@ -5529,28 +5551,6 @@ fn run_source_files(
     )
   outcome.files
 }
-
-/// Runs the command with only the four rules of the exceptions:
-/// `gleam run -m dream_quality`.
-///
-/// Returns nothing. It says that no rule that checks the code is on and how
-/// to add one, and halts
-/// with exit code 2. A team starts its own standards from the blank file below
-/// in `dev/`, and runs it with `gleam run -m our_standards`.
-///
-/// ### Start your standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/blank_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_quality/command.{run_command_line}
-/// import dream_quality/standards.{create_standards}
-///
-/// pub fn main() -> Nil {
-///   create_standards()
-///   |> run_command_line
-/// }
-/// ```
-@external(erlang, "dream_quality@internal@cli@program", "run_main")
-pub fn main() -> Nil
 
 fn is_other_setting(stored: SettingValue, name: String) -> Bool {
   get_setting_name(stored) != name
@@ -6517,7 +6517,7 @@ fn get_place_span(place: Place, source: String) -> Result(Span, ReportedPlace) {
 /// A span is a place in the source when it is in order, ends inside the
 /// source, and starts and ends at the first byte of a UTF-8 character.
 fn check_span(span: Span, source: String) -> Result(Span, ReportedPlace) {
-  let bits = bit_array.from_string(source)
+  let bits = from_string(source)
   case is_in_source(span, bits) {
     True -> Ok(span)
     False -> Error(ReportedBytes(start: span.start, end: span.end))
@@ -6526,7 +6526,7 @@ fn check_span(span: Span, source: String) -> Result(Span, ReportedPlace) {
 
 fn is_in_source(span: Span, bits: BitArray) -> Bool {
   is_ordered_span(span)
-  && span.end <= bit_array.byte_size(bits)
+  && span.end <= byte_size(bits)
   && is_character_start(bits, span.start)
   && is_character_start(bits, span.end)
 }
@@ -6537,7 +6537,7 @@ fn is_character_start(bits: BitArray, at: Int) -> Bool {
   case bits {
     <<_:bytes-size(at), first:int, _:bits>> ->
       bitwise_and(first, 0b1100_0000) != 0b1000_0000
-    _ -> at == bit_array.byte_size(bits)
+    _ -> at == byte_size(bits)
   }
 }
 
@@ -6728,7 +6728,7 @@ fn is_text_or_parsed(loaded: Result(Loaded, DreamError(QualityError))) -> Bool {
 }
 
 fn is_text_error(error: DreamError(QualityError)) -> Bool {
-  case dream_errors.get_cause(error) {
+  case get_cause(error) {
     FileUnreadable(path:, ..) -> !is_module_path(path)
     _ -> False
   }

@@ -22,8 +22,10 @@ import dream_quality/types.{
   has_public_type, is_prelude_type,
 }
 import glance.{type Span}
-import gleam/int
-import gleam/list.{any, contains, filter, filter_map, flat_map, map, unique}
+import gleam/int.{to_string}
+import gleam/list.{
+  any, contains, filter, filter_map, flat_map, flatten, map, unique,
+}
 import gleam/option.{None, Some}
 import gleam/result.{map as map_result}
 import gleam/string.{join}
@@ -351,7 +353,7 @@ fn find_hidden_types_in_file(file: File, types: PublicTypes) -> List(Finding) {
           types,
         )),
       ]
-      |> list.flatten
+      |> flatten
       |> filter_map(create_hidden_problem)
       |> filter_map(create_item_finding(file, _, types:))
     False -> []
@@ -461,7 +463,7 @@ fn create_field_hiddens(
 fn format_field_name(field: Parameter, place: Int) -> String {
   case field.label {
     Some(label) -> label
-    None -> int.to_string(place)
+    None -> to_string(place)
   }
 }
 

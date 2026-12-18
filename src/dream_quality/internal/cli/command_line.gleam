@@ -14,13 +14,14 @@
 import dream_quality.{
   type Edit, type Exception, type FileOutcome, type LintReport, type MessageKind,
   type PackageFile, type PackageOutcome, type Problem, type ProblemFix,
-  type Rule, type RulePackage, type RuleRun, type SourceMessage, AllFiles,
-  CheckedFile, CheckedText, Commit, Edit, Exception, FileOutcome, Fix,
-  LintReport, ListedFile, Problem, ProblemFix, UncheckedFile, get_exclude,
-  get_ignore_paths, get_include, get_input, get_message_kinds, get_package_rules,
-  get_severity, get_text_paths, is_repository_check, is_text_check,
-  is_types_check, run_rules_on_messages, run_rules_on_package,
-  run_rules_on_repository, run_typed_rules_on_package, set_severity,
+  type RepositoryFiles, type Rule, type RulePackage, type RuleRun,
+  type SourceMessage, AllFiles, CheckedFile, CheckedText, Commit, Edit,
+  Exception, FileOutcome, Fix, LintReport, ListedFile, Problem, ProblemFix,
+  UncheckedFile, get_exclude, get_ignore_paths, get_include, get_input,
+  get_message_kinds, get_package_rules, get_severity, get_text_paths,
+  get_tracked_files, is_repository_check, is_text_check, is_types_check,
+  run_rules_on_messages, run_rules_on_package, run_rules_on_repository,
+  run_typed_rules_on_package, set_severity,
 }
 import dream_quality/internal/baseline/baseline_update.{
   type BaselineMode, CheckBranch, CheckOnBaseBranch, CheckStrict, CompareOnly,
@@ -105,14 +106,16 @@ import gleam/bit_array.{byte_size}
 import gleam/int
 import gleam/list.{
   any, append, count, filter, filter_map, find, first, flat_map, flatten, fold,
-  reverse, sort, unique,
+  reverse, sort, take, unique,
 }
 import gleam/option.{type Option, None, Some, from_result, to_result}
 import gleam/order.{type Order}
-import gleam/result.{map_error, partition, try, unwrap}
+import gleam/result.{
+  map_error, partition, replace_error, try, try_recover, unwrap,
+}
 import gleam/string.{
-  compare, concat, drop_end, drop_start, ends_with, join, length, starts_with,
-  to_graphemes,
+  compare, concat, drop_end, drop_start, ends_with, join, length, split,
+  starts_with, to_graphemes,
 }
 import simplifile.{type FileError, is_file, read_bits}
 
@@ -1403,7 +1406,7 @@ fn move_exception_to_root(exception: Exception, root: String) -> Exception {
 }
 
 fn get_outcome_report(outcome: FileOutcome) -> Result(LintReport, Nil) {
-  result.replace_error(outcome.report, Nil)
+  replace_error(outcome.report, Nil)
 }
 
 fn get_report_problems(report: LintReport) -> List(Problem) {
@@ -1645,7 +1648,7 @@ fn read_and_check_repository(
 }
 
 fn check_read_repository(
-  read: Result(dream_quality.RepositoryFiles, String),
+  read: Result(RepositoryFiles, String),
   rules rules: List(Rule),
 ) -> RepositoryChecked {
   case read {
@@ -1654,7 +1657,7 @@ fn check_read_repository(
         problems: run_rules_on_repository(files, rules),
         diagnostics: [],
         notes: [],
-        tracked: Some(list.length(dream_quality.get_tracked_files(files))),
+        tracked: Some(list.length(get_tracked_files(files))),
       )
     Error(reason) ->
       RepositoryChecked(
@@ -1674,7 +1677,7 @@ fn read_repository(
   run: PackageRun,
   repository repository: Repository,
   rules rules: List(Rule),
-) -> Result(dream_quality.RepositoryFiles, String) {
+) -> Result(RepositoryFiles, String) {
   use start <- result.try(find_branch_start(
     repository,
     base_branch: standards.get_base_branch(run.standards),
@@ -1904,7 +1907,7 @@ fn run_old_side(
       ))
     True, True ->
       run_judged_old_side(run, root:, judging:)
-      |> result.try_recover(create_viewed_side)
+      |> try_recover(create_viewed_side)
     False, _ -> run_judged_old_side(run, root:, judging:)
   }
 }
@@ -1952,7 +1955,7 @@ fn run_old_side_without_types(
     True, [] ->
       run_on_copy(untyped, root:)
       |> result.map(add_lined(_, judging:, message:))
-      |> result.replace_error(message)
+      |> replace_error(message)
     _, _ -> Error(message)
   }
 }
@@ -2975,7 +2978,7 @@ fn get_missing_text_message(
   run run: PackageRun,
   names names: String,
 ) -> String {
-  case get_place(root: run.root, folders: drop_last(string.split(path, "/"))) {
+  case get_place(root: run.root, folders: drop_last(split(path, "/"))) {
     Skipped(folder) ->
       "the tool never reads the folders of outputs and dependencies, such as "
       <> folder
@@ -2990,7 +2993,7 @@ fn get_missing_text_message(
 }
 
 fn drop_last(segments: List(String)) -> List(String) {
-  list.take(segments, list.length(segments) - 1)
+  take(segments, list.length(segments) - 1)
 }
 
 fn names_text(rule: Rule, path: String) -> Bool {

@@ -3,9 +3,9 @@
 //// title with a part out of place still parses, and each rule can name
 //// the part that is wrong.
 
-import gleam/list.{drop_while, take_while}
+import gleam/list.{drop_while, reverse, take_while}
 import gleam/option.{type Option, None, Some}
-import gleam/string.{concat, contains, to_graphemes}
+import gleam/string.{concat, contains, repeat, to_graphemes}
 
 /// The parts of a title that has a type and a colon.
 pub type Header {
@@ -47,6 +47,21 @@ pub fn parse_header(title: String) -> Option(Header) {
         concat(type_characters),
       )
   }
+}
+
+/// Writes the parts as one title, with no spaces before the colon, the
+/// marks after the scope, and one space after the colon when the text
+/// starts with no space.
+pub fn format_header(header: Header) -> String {
+  let scope = case header.scope {
+    Some(scope) -> "(" <> scope <> ")"
+    None -> ""
+  }
+  header.type_name
+  <> scope
+  <> repeat("!", header.marks_before + header.marks_after)
+  <> ":"
+  <> add_space(header.text)
 }
 
 fn parse_after_type(
@@ -118,7 +133,7 @@ fn close_scope(
       Some(
         Header(
           ..start,
-          scope: Some(concat(list.reverse(scope))),
+          scope: Some(concat(reverse(scope))),
           marks_after:,
           spaced:,
           text: concat(text),
@@ -152,21 +167,6 @@ fn read_marks(
 
 fn is_type_character(character: String) -> Bool {
   !contains("(!: \t", character)
-}
-
-/// Writes the parts as one title, with no spaces before the colon, the
-/// marks after the scope, and one space after the colon when the text
-/// starts with no space.
-pub fn format_header(header: Header) -> String {
-  let scope = case header.scope {
-    Some(scope) -> "(" <> scope <> ")"
-    None -> ""
-  }
-  header.type_name
-  <> scope
-  <> string.repeat("!", header.marks_before + header.marks_after)
-  <> ":"
-  <> add_space(header.text)
 }
 
 fn add_space(text: String) -> String {

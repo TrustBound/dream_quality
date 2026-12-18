@@ -4,10 +4,10 @@
 //// matches the whole text. Braces do not nest. The search remembers each
 //// place that failed, so a pattern with many stars ends fast.
 
-import gleam/list.{drop, length, reverse}
-import gleam/result
-import gleam/set.{type Set}
-import gleam/string.{contains, split, to_graphemes}
+import gleam/list.{append, drop, flat_map, length, map, reverse}
+import gleam/result.{try}
+import gleam/set.{type Set, insert, new}
+import gleam/string.{concat, contains, split, to_graphemes}
 
 /// A pattern that parsed.
 pub opaque type TextPattern {
@@ -36,6 +36,17 @@ pub type PatternFault {
   NestedBraces(column: Int)
 }
 
+/// A state of the search: the parts left and the characters left, with
+/// their counts.
+type Search {
+  Search(
+    parts: List(Part),
+    part_count: Int,
+    characters: List(String),
+    character_count: Int,
+  )
+}
+
 /// Parses a pattern.
 pub fn parse_pattern(pattern: String) -> Result(TextPattern, PatternFault) {
   parse_parts(to_graphemes(pattern), column: 1, parts: [])
@@ -51,7 +62,7 @@ pub fn is_pattern_match(pattern: TextPattern, text: String) -> Bool {
       characters:,
       character_count: length(characters),
     ),
-    set.new(),
+    new(),
   ).0
 }
 
@@ -92,7 +103,7 @@ fn parse_braces(
     [] -> Error(UnclosedBrace(column))
     ["{", ..] -> Error(NestedBraces(column + 1 + length(inside)))
     ["}", ..rest] -> {
-      use part <- result.try(read_braces(string.concat(reverse(inside)), column))
+      use part <- try(read_braces(concat(reverse(inside)), column))
       parse_parts(rest, column: column + 2 + length(inside), parts: [
         part,
         ..parts
@@ -108,7 +119,7 @@ fn read_braces(text: String, column: Int) -> Result(Part, PatternFault) {
     "", _ -> Error(EmptyBraces(column))
     "digits", _ -> Ok(Digits)
     "word", _ -> Ok(Word)
-    _, True -> Ok(OneOf(list.map(split(text, ","), to_graphemes)))
+    _, True -> Ok(OneOf(map(split(text, ","), to_graphemes)))
     name, False -> Error(UnknownName(column:, name:))
   }
 }
@@ -116,22 +127,11 @@ fn read_braces(text: String, column: Int) -> Result(Part, PatternFault) {
 fn add_literal(parts: List(Part), character: String) -> List(Part) {
   case parts {
     [Literal(characters), ..rest] -> [
-      Literal(list.append(characters, [character])),
+      Literal(append(characters, [character])),
       ..rest
     ]
     _ -> [Literal([character]), ..parts]
   }
-}
-
-/// A state of the search: the parts left and the characters left, with
-/// their counts.
-type Search {
-  Search(
-    parts: List(Part),
-    part_count: Int,
-    characters: List(String),
-    character_count: Int,
-  )
 }
 
 /// Matches the parts on the characters. `failed` holds the counts of parts
@@ -153,7 +153,7 @@ fn remember_failure(
 ) -> #(Bool, Set(#(Int, Int))) {
   case outcome {
     #(True, _) -> outcome
-    #(False, failed) -> #(False, set.insert(failed, state))
+    #(False, failed) -> #(False, insert(failed, state))
   }
 }
 
@@ -214,8 +214,7 @@ fn get_takes(part: Part, search: Search) -> List(Int) {
   case part {
     Literal(literal) -> get_literal_takes(literal, search.characters)
     AnyText -> count_up(0, to: search.character_count)
-    OneOf(options) ->
-      list.flat_map(options, get_literal_takes(_, search.characters))
+    OneOf(options) -> flat_map(options, get_literal_takes(_, search.characters))
     Digits -> get_run_takes(search.characters, is_digit, count: 0)
     Word -> get_run_takes(search.characters, is_word_character, count: 0)
   }

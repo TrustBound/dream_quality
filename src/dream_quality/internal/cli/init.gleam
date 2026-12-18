@@ -19,13 +19,15 @@ import glance.{
 import gleam/dict.{type Dict}
 import gleam/int.{to_string}
 import gleam/list.{
-  append, contains, filter, filter_map, find, flat_map, flatten, fold, reverse,
-  sort,
+  all, append, contains, filter, filter_map, find, flat_map, flatten, fold,
+  reverse, sort,
 }
 import gleam/option.{type Option, None, Some, then, unwrap, values}
 import gleam/order.{type Order}
 import gleam/result.{map_error, replace_error, try}
-import gleam/string.{drop_start, length, replace, split, starts_with}
+import gleam/string.{
+  drop_start, length, pop_grapheme, replace, split, starts_with, to_graphemes,
+}
 import simplifile.{
   type FileError, Enoent, create_directory_all, describe_error, exists, is_file,
   read, write,
@@ -515,10 +517,9 @@ fn get_team_function(name: String) -> Result(String, InitError) {
 /// Whether the name is a name of a Gleam package: a lower-case letter, then
 /// lower-case letters, digits and `_`.
 fn is_gleam_name(name: String) -> Bool {
-  case string.pop_grapheme(name) {
+  case pop_grapheme(name) {
     Ok(#(first, rest)) ->
-      is_lower_letter(first)
-      && list.all(string.to_graphemes(rest), is_name_character)
+      is_lower_letter(first) && all(to_graphemes(rest), is_name_character)
     Error(Nil) -> False
   }
 }

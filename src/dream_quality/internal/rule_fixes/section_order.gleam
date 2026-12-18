@@ -9,12 +9,14 @@ import dream_quality.{
   type Edit, type Fix, type TextFile, Edit, Fix, Safe, get_text, get_text_path,
 }
 import glance.{Span}
-import gleam/bit_array.{byte_size, from_string, slice}
-import gleam/int
+import gleam/bit_array.{byte_size, from_string, slice, to_string}
+import gleam/int.{compare}
 import gleam/list.{append, drop, filter_map, first, map, map_fold, sort, zip}
 import gleam/order.{type Order}
 import gleam/result.{try, unwrap}
-import gleam/string.{contains, drop_end, drop_start, ends_with, join, split}
+import gleam/string.{
+  contains, drop_end, drop_start, ends_with, join, length, split,
+}
 
 /// A `##` section at its first line, with its place in the list, when the
 /// list names it.
@@ -56,7 +58,7 @@ fn get_line_end(text: String) -> String {
 
 /// The line ends at the end of the text, which stay at its end.
 fn get_tail(text: String) -> String {
-  drop_start(text, string.length(trim_line_ends(text)))
+  drop_start(text, length(trim_line_ends(text)))
 }
 
 /// The text with no line end or blank line at its end. A section ends
@@ -105,7 +107,7 @@ fn pair_chunk(rank: Int, chunk: Chunk) -> #(Int, Chunk) {
 
 /// `sort` keeps the order of two chunks with the same rank.
 fn compare_rank(a: #(Int, Chunk), b: #(Int, Chunk)) -> Order {
-  int.compare(a.0, b.0)
+  compare(a.0, b.0)
 }
 
 fn place_chunk(
@@ -131,7 +133,7 @@ fn get_chunk_texts(
 
 fn get_bytes(text: String, span: #(Int, Int)) -> String {
   slice(from_string(text), span.0, span.1 - span.0)
-  |> try(bit_array.to_string)
+  |> try(to_string)
   |> unwrap("")
 }
 

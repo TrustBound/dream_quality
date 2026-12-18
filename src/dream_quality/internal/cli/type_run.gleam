@@ -17,7 +17,9 @@ import gleam/json.{
 }
 import gleam/list.{any, drop_while, filter, map}
 import gleam/option.{None}
-import gleam/string.{join, split, starts_with, trim}
+import gleam/string.{
+  drop_end, drop_start, inspect, join, split, split_once, starts_with, trim,
+}
 import simplifile.{copy_directory, describe_error, is_directory}
 
 /// The types of a run.
@@ -39,20 +41,9 @@ pub fn load_run_types(root: String, rules: List(Rule)) -> RunTypes {
   }
 }
 
-fn load_ready_types(root: String) -> RunTypes {
-  case load_public_types(root) {
-    Ok(types) -> TypesReady(types)
-    Error(error) -> TypesMissing(error)
-  }
-}
-
 /// A rule that reads types and is on.
 pub fn has_typed_rule(rules: List(Rule)) -> Bool {
   any(rules, is_typed_rule_on)
-}
-
-fn is_typed_rule_on(rule: Rule) -> Bool {
-  is_types_check(rule) && get_severity(rule) != Off
 }
 
 /// Gives the copy of a package at an older commit the downloaded packages
@@ -95,6 +86,39 @@ pub fn get_types_diagnostics(
   }
 }
 
+/// The text of an error of the types, for people.
+pub fn format_types_error(error: TypesError) -> String {
+  case error {
+    GleamMissing ->
+      "the rules that read types need the command gleam, and it is not on the PATH"
+    ExportFailed(exit_code:, output:) ->
+      "gleam export package-interface stopped with exit code "
+      <> inspect(exit_code)
+      <> ", so the rules that read types did not run: "
+      <> get_compiler_error(output)
+    ExportUnreadable(path:, cause:) ->
+      "the rules that read types cannot read "
+      <> path
+      <> ": "
+      <> describe_error(cause)
+    UnknownForm(cause:) ->
+      "the types from this version of Gleam have a form that this version of dream_quality cannot read ("
+      <> format_form_error(cause)
+      <> "): use a version of Gleam that it supports"
+  }
+}
+
+fn load_ready_types(root: String) -> RunTypes {
+  case load_public_types(root) {
+    Ok(types) -> TypesReady(types)
+    Error(error) -> TypesMissing(error)
+  }
+}
+
+fn is_typed_rule_on(rule: Rule) -> Bool {
+  is_types_check(rule) && get_severity(rule) != Off
+}
+
 fn is_looking_at_nothing(
   rule: Rule,
   types types: PublicTypes,
@@ -118,8 +142,8 @@ fn is_public_file_of(
 /// `src/shop/cart.gleam` is the module `shop/cart`.
 fn get_source_module(path: String) -> String {
   path
-  |> string.drop_start(4)
-  |> string.drop_end(6)
+  |> drop_start(4)
+  |> drop_end(6)
 }
 
 fn create_nothing_diagnostic(rule: Rule) -> Diagnostic {
@@ -129,28 +153,6 @@ fn create_nothing_diagnostic(rule: Rule) -> Diagnostic {
     message: get_name(rule)
       <> " reads the types of the public API, and covers no public module under src, so it checked nothing: change its include or exclude",
   )
-}
-
-/// The text of an error of the types, for people.
-pub fn format_types_error(error: TypesError) -> String {
-  case error {
-    GleamMissing ->
-      "the rules that read types need the command gleam, and it is not on the PATH"
-    ExportFailed(exit_code:, output:) ->
-      "gleam export package-interface stopped with exit code "
-      <> string.inspect(exit_code)
-      <> ", so the rules that read types did not run: "
-      <> get_compiler_error(output)
-    ExportUnreadable(path:, cause:) ->
-      "the rules that read types cannot read "
-      <> path
-      <> ": "
-      <> describe_error(cause)
-    UnknownForm(cause:) ->
-      "the types from this version of Gleam have a form that this version of dream_quality cannot read ("
-      <> format_form_error(cause)
-      <> "): use a version of Gleam that it supports"
-  }
 }
 
 /// The compiler prints its progress and its warnings before an error, and
@@ -170,7 +172,7 @@ fn is_not_error_line(line: String) -> Bool {
 
 /// The line under the title of an error is `┌─ path:line:column`.
 fn get_error_place(line: String) -> String {
-  case string.split_once(line, "─ ") {
+  case split_once(line, "─ ") {
     Ok(#(_frame, place)) -> " at " <> trim(place)
     Error(Nil) -> ""
   }

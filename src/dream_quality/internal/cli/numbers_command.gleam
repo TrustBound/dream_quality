@@ -18,7 +18,9 @@ import dream_quality/standards.{type Standards}
 import gleam/list.{any, append}
 import gleam/result.{map_error, try, unwrap} as _
 import gleam/string.{ends_with, slice, trim}
-import simplifile.{describe_error, is_directory, is_file, read, write}
+import simplifile.{
+  type FileError, describe_error, is_directory, is_file, read, write,
+}
 
 /// The answer of `numbers`: the exit code and the text to print.
 pub type NumbersAnswer {
@@ -120,7 +122,7 @@ fn read_history_text(file: String) -> Result(String, String) {
   }
 }
 
-fn create_read_message(error: simplifile.FileError, file: String) -> String {
+fn create_read_message(error: FileError, file: String) -> String {
   "numbers cannot read " <> file <> ": " <> describe_error(error)
 }
 
@@ -196,7 +198,7 @@ fn write_file(path: String, text: String) -> Result(Nil, String) {
   write(path, text) |> map_error(create_write_message(_, path))
 }
 
-fn create_write_message(error: simplifile.FileError, path: String) -> String {
+fn create_write_message(error: FileError, path: String) -> String {
   "numbers cannot write " <> path <> ": " <> describe_error(error)
 }
 

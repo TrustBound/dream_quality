@@ -14,7 +14,7 @@ import dream_quality.{
   get_tracked_files, is_removed_by_git, set_int, set_part, set_parts,
   set_suggestion, set_texts,
 }
-import dream_quality/internal/files/glob
+import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/messages/footers.{
   type Footer, get_footers, get_last_paragraph, read_footer,
 }
@@ -24,16 +24,16 @@ import dream_quality/internal/messages/text_pattern.{
 import dream_quality/internal/messages/title_header.{
   type Header, type Spacing, Header, Joined, Spaced, format_header, parse_header,
 }
-import gleam/int
+import gleam/int.{min, to_string}
 import gleam/list.{
-  any, append, contains, drop_while, filter, filter_map, map, reverse,
-  take_while,
+  any, append, contains, drop_while, filter, filter_map, find, flat_map, flatten,
+  fold, map, reverse, take_while, unique, wrap,
 }
-import gleam/option.{type Option, None, Some}
-import gleam/result
+import gleam/option.{type Option, None, Some, then}
+import gleam/result.{lazy_unwrap, unwrap}
 import gleam/string.{
-  drop_end, drop_start, ends_with, join, length, lowercase, replace, split,
-  starts_with, trim, trim_end, uppercase,
+  drop_end, drop_start, ends_with, join, length, lowercase, replace, slice,
+  split, split_once, starts_with, trim, trim_end, trim_start, uppercase,
 }
 
 /// Whether the title of a commit has a scope in parentheses.
@@ -85,6 +85,49 @@ pub opaque type TitleForm {
     scope_patterns: List(String),
     breaking_mark: BreakingMark,
     first_letter: FirstLetter,
+  )
+}
+
+/// Whether a title with the mark `!` needs the footer `BREAKING CHANGE`.
+pub type BreakingFooter {
+  /// A title with the mark has the footer `BREAKING CHANGE` or
+  /// `BREAKING-CHANGE`.
+  FooterNeeded
+  /// The mark is enough.
+  FooterOptional
+}
+
+/// The template of the body of a commit: the heading lines, in order, and
+/// the types of commit that need no template. Each rule of the template
+/// takes the same one, so the rules never disagree. Make one with
+/// `create_template`.
+pub opaque type Template {
+  Template(
+    headings: List(String),
+    free_types: List(String),
+    free_type_case: LetterCase,
+  )
+}
+
+/// The paths of files that are never in Git, such as `**/.env` and
+/// `**/*.pem`, and the paths that are allowed anyway, such as
+/// `**/.env.example`. Both rules of the paths take the same one, so they
+/// never disagree. Make one with `create_forbidden_paths`.
+pub opaque type ForbiddenPaths {
+  ForbiddenPaths(
+    patterns: List(String),
+    allowed: List(String),
+    path_case: LetterCase,
+  )
+}
+
+/// The lines of a body, read for its footers.
+type FooterLines {
+  FooterLines(
+    lines: List(BodyLine),
+    last: List(BodyLine),
+    footers: List(Footer),
+    exact: Bool,
   )
 }
 
@@ -300,15 +343,6 @@ pub fn title_pattern(patterns patterns: List(String)) -> Rule {
   |> set_texts(setting: get_patterns_setting(), value: patterns)
 }
 
-/// Whether a title with the mark `!` needs the footer `BREAKING CHANGE`.
-pub type BreakingFooter {
-  /// A title with the mark has the footer `BREAKING CHANGE` or
-  /// `BREAKING-CHANGE`.
-  FooterNeeded
-  /// The mark is enough.
-  FooterOptional
-}
-
 /// Makes the rule `Git.BlankLineAfterTitle`: the line below the title of
 /// a commit is empty.
 ///
@@ -385,18 +419,6 @@ pub fn breaking_change_footer(footer footer: BreakingFooter) -> Rule {
       FooterOptional -> "optional"
     },
   ])
-}
-
-/// The template of the body of a commit: the heading lines, in order, and
-/// the types of commit that need no template. Each rule of the template
-/// takes the same one, so the rules never disagree. Make one with
-/// `create_template`.
-pub opaque type Template {
-  Template(
-    headings: List(String),
-    free_types: List(String),
-    free_type_case: LetterCase,
-  )
 }
 
 /// Makes a template with the heading lines of the list, in their order,
@@ -526,16 +548,6 @@ pub fn text_before_sections(template: Template) -> Rule {
   |> set_template(template)
 }
 
-fn set_template(rule: Rule, template: Template) -> Rule {
-  rule
-  |> set_texts(setting: get_headings_setting(), value: template.headings)
-  |> set_parts(setting: get_headings_setting())
-  |> set_texts(setting: get_free_types_setting(), value: template.free_types)
-  |> set_texts(setting: get_free_type_case_setting(), value: [
-    format_letter_case(template.free_type_case),
-  ])
-}
-
 /// Makes the rule `Git.BranchName`: the name of a branch starts with a
 /// prefix of the list, and has a name after it.
 ///
@@ -607,18 +619,6 @@ pub fn pull_request_labels() -> Rule {
     name: "Git.PullRequestLabel",
     description: "A pull request has a label.",
     check: OnMessages([PullRequest], find_label_problems),
-  )
-}
-
-/// The paths of files that are never in Git, such as `**/.env` and
-/// `**/*.pem`, and the paths that are allowed anyway, such as
-/// `**/.env.example`. Both rules of the paths take the same one, so they
-/// never disagree. Make one with `create_forbidden_paths`.
-pub opaque type ForbiddenPaths {
-  ForbiddenPaths(
-    patterns: List(String),
-    allowed: List(String),
-    path_case: LetterCase,
   )
 }
 
@@ -711,6 +711,16 @@ pub fn forbidden_files_ignored(paths: ForbiddenPaths) -> Rule {
     ),
   )
   |> set_forbidden_paths(paths)
+}
+
+fn set_template(rule: Rule, template: Template) -> Rule {
+  rule
+  |> set_texts(setting: get_headings_setting(), value: template.headings)
+  |> set_parts(setting: get_headings_setting())
+  |> set_texts(setting: get_free_types_setting(), value: template.free_types)
+  |> set_texts(setting: get_free_type_case_setting(), value: [
+    format_letter_case(template.free_type_case),
+  ])
 }
 
 fn get_types_setting() -> TextsSetting {
@@ -879,9 +889,9 @@ fn find_long_title(
       create_message_finding(
         line: 1,
         message: "the title has "
-          <> int.to_string(count)
+          <> to_string(count)
           <> " characters, and the most is "
-          <> int.to_string(max)
+          <> to_string(max)
           <> ": make it shorter",
       ),
     ]
@@ -894,7 +904,7 @@ fn find_title_end(
 ) -> List(MessageFinding) {
   let endings = get_texts(settings, get_endings_setting())
   let title = trim_end(message.title)
-  case is_revert(message), list.find(endings, is_real_ending(title, _)) {
+  case is_revert(message), find(endings, is_real_ending(title, _)) {
     False, Ok(ending) -> [
       add_suggestion(
         create_message_finding(
@@ -921,7 +931,7 @@ fn suggest_title_end(title: String, endings: List(String)) -> Option(String) {
 }
 
 fn drop_endings(title: String, endings: List(String)) -> String {
-  case list.find(endings, is_real_ending(title, _)) {
+  case find(endings, is_real_ending(title, _)) {
     Ok(ending) ->
       drop_endings(trim_end(drop_end(title, length(ending))), endings)
     Error(Nil) -> title
@@ -990,9 +1000,9 @@ fn create_long_line_finding(
       Ok(create_message_finding(
         line: line.line,
         message: "the line has "
-          <> int.to_string(count)
+          <> to_string(count)
           <> " characters, and the most is "
-          <> int.to_string(max)
+          <> to_string(max)
           <> ": break it",
       ))
     False -> Error(Nil)
@@ -1018,16 +1028,6 @@ fn find_missing_footers(
   ))
 }
 
-/// The lines of a body, read for its footers.
-type FooterLines {
-  FooterLines(
-    lines: List(BodyLine),
-    last: List(BodyLine),
-    footers: List(Footer),
-    exact: Bool,
-  )
-}
-
 /// The problem of a token that has no footer: why the line that is there
 /// is no footer, when that is certain, or else that there is none.
 fn find_missing_footer(
@@ -1039,9 +1039,9 @@ fn find_missing_footer(
     True -> Error(Nil)
     False ->
       Ok(
-        list.find(found.last, is_spaceless_footer(_, token, found.exact))
+        find(found.last, is_spaceless_footer(_, token, found.exact))
         |> result.map(create_spaceless_finding(_, token))
-        |> result.lazy_unwrap(fn() { find_placed_footer(token, found) }),
+        |> lazy_unwrap(fn() { find_placed_footer(token, found) }),
       )
   }
 }
@@ -1106,7 +1106,7 @@ fn is_spaceless_footer(
 ) -> Bool {
   let size = length(token)
   let after = drop_start(line.text, size)
-  is_same_token(string.slice(line.text, 0, size), token, exact)
+  is_same_token(slice(line.text, 0, size), token, exact)
   && starts_with(after, ":")
   && !starts_with(after, ": ")
   && trim(drop_start(after, 1)) != ""
@@ -1287,7 +1287,7 @@ fn add_suggestion(
 fn suggest_title(title: String, form: TitleForm) -> Option(String) {
   parse_header(title)
   |> option.map(fn(header) { format_header(repair_header(header, form)) })
-  |> option.then(keep_passing_title(_, title:, form:))
+  |> then(keep_passing_title(_, title:, form:))
 }
 
 /// The repaired title, when it is not the title and has no problem.
@@ -1309,7 +1309,7 @@ fn keep_passing_title(
 /// case. `format_header` puts the mark after the scope and a space after
 /// the colon.
 fn repair_header(header: Header, form: TitleForm) -> Header {
-  let marks = int.min(header.marks_before + header.marks_after, 1)
+  let marks = min(header.marks_before + header.marks_after, 1)
   Header(
     type_name: pick_listed_case(header.type_name, form.types),
     scope: option.map(header.scope, fn(scope) {
@@ -1335,11 +1335,11 @@ fn pick_listed_case(name: String, names: List(String)) -> String {
 /// rest of the first word is in lower case, so that `API` and `iPhone`
 /// stay as they are.
 fn repair_first_letter(text: String, letter: FirstLetter) -> String {
-  let start = string.length(text) - string.length(string.trim_start(text))
-  let words = string.trim_start(text)
-  let first = string.slice(words, 0, 1)
+  let start = string.length(text) - string.length(trim_start(text))
+  let words = trim_start(text)
+  let first = slice(words, 0, 1)
   let rest = drop_start(words, 1)
-  let word_rest = case string.split_once(rest, " ") {
+  let word_rest = case split_once(rest, " ") {
     Ok(#(word, _after)) -> word
     Error(Nil) -> rest
   }
@@ -1349,7 +1349,7 @@ fn repair_first_letter(text: String, letter: FirstLetter) -> String {
     AnyLetter -> first
   }
   case word_rest == lowercase(word_rest) && string.length(changed) == 1 {
-    True -> string.slice(text, 0, start) <> changed <> rest
+    True -> slice(text, 0, start) <> changed <> rest
     False -> text
   }
 }
@@ -1366,7 +1366,7 @@ fn find_title_texts(title: String, form: TitleForm) -> List(String) {
       format_form_problem(form),
     ]
     Some(header) ->
-      list.flatten([
+      flatten([
         find_type_problem(header, form),
         find_mark_place_problem(header),
         find_scope_problems(header, form),
@@ -1459,7 +1459,7 @@ fn find_scope_name_problem(name: String, form: TitleForm) -> List(String) {
 fn is_scope_match(pattern: String, name: String) -> Bool {
   parse_pattern(pattern)
   |> result.map(is_pattern_match(_, name))
-  |> result.unwrap(False)
+  |> unwrap(False)
 }
 
 fn find_mark_problem(header: Header, form: TitleForm) -> List(String) {
@@ -1479,7 +1479,7 @@ fn find_colon_problem(header: Header) -> List(String) {
 }
 
 fn find_text_problems(header: Header, form: TitleForm) -> List(String) {
-  case string.trim_start(header.text) {
+  case trim_start(header.text) {
     "" -> [
       "the title has no text after the colon: write what the commit changes",
     ]
@@ -1491,7 +1491,7 @@ fn find_first_letter_problem(
   text: String,
   letter: FirstLetter,
 ) -> List(String) {
-  let first = string.first(text) |> result.unwrap("")
+  let first = string.first(text) |> unwrap("")
   case letter, first == lowercase(first), first == uppercase(first) {
     LowerLetter, False, _ -> [
       "the text after the colon starts with \""
@@ -1637,7 +1637,7 @@ fn find_section_order_problems(
 /// The first line of each heading, in the order of the body.
 fn get_first_lines(lines: List(BodyLine)) -> List(BodyLine) {
   lines
-  |> list.fold([], add_first_line)
+  |> fold([], add_first_line)
   |> reverse
 }
 
@@ -1661,7 +1661,7 @@ fn create_order_finding(
   let earlier = take_while(headings, fn(heading) { heading != line.text })
   firsts
   |> drop_while(fn(other) { other.line <= line.line })
-  |> list.find(fn(other) { contains(earlier, other.text) })
+  |> find(fn(other) { contains(earlier, other.text) })
   |> result.map(fn(other) {
     create_message_finding(
       line: line.line,
@@ -1729,7 +1729,7 @@ fn find_text_before_sections(
     True, [first, ..] ->
       get_body_lines(message)
       |> take_while(fn(line) { line.line < first.line })
-      |> list.find(fn(line) { trim(line.text) != "" })
+      |> find(fn(line) { trim(line.text) != "" })
       |> result.map(fn(line) {
         create_message_finding(
           line: line.line,
@@ -1738,8 +1738,8 @@ fn find_text_before_sections(
             <> "\": move it into a section",
         )
       })
-      |> result.map(list.wrap)
-      |> result.unwrap([])
+      |> result.map(wrap)
+      |> unwrap([])
     _, _ -> []
   }
 }
@@ -1871,11 +1871,7 @@ fn name_forbidden(
   case any(paths.allowed, is_path_match(_, path:, path_case: paths.path_case)) {
     True -> Error(Nil)
     False ->
-      list.find(paths.patterns, is_path_match(
-        _,
-        path:,
-        path_case: paths.path_case,
-      ))
+      find(paths.patterns, is_path_match(_, path:, path_case: paths.path_case))
       |> result.map(pair_path(_, path))
   }
 }
@@ -1905,8 +1901,8 @@ fn is_path_match(
   path_case path_case: LetterCase,
 ) -> Bool {
   case path_case {
-    ExactCase -> glob.is_match(pattern, path)
-    AnyCase -> glob.is_match(lowercase(pattern), lowercase(path))
+    ExactCase -> is_match(pattern, path)
+    AnyCase -> is_match(lowercase(pattern), lowercase(path))
   }
 }
 
@@ -1940,8 +1936,8 @@ fn create_deleted_finding(named: #(AddedFile, String)) -> Finding {
 fn get_sample_paths(settings: Settings) -> List(String) {
   let paths = read_forbidden_paths(settings)
   paths.patterns
-  |> list.flat_map(get_allowed_samples(_, paths))
-  |> list.unique
+  |> flat_map(get_allowed_samples(_, paths))
+  |> unique
 }
 
 fn get_allowed_samples(pattern: String, paths: ForbiddenPaths) -> List(String) {
@@ -2006,7 +2002,7 @@ fn find_unignored_sample(
   ignored ignored: List(String),
 ) -> Result(Finding, Nil) {
   get_allowed_samples(pattern, paths)
-  |> list.find(is_not_in(_, ignored))
+  |> find(is_not_in(_, ignored))
   |> result.map(create_unignored_finding(_, pattern))
 }
 

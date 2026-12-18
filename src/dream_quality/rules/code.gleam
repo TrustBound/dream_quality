@@ -44,20 +44,20 @@ import glance.{
   type RecordUpdateField, type Span, type Statement, type Type, type TypeAlias,
   type UnqualifiedImport, type Variant, type VariantField, Assert, Assignment,
   BinaryOperator, Block, Call, Case, Discarded, Expression, FieldAccess, Float,
-  Fn, FnCapture, Int, LabelledVariantField, LetAssert, List, Named, NamedType,
-  Panic, PatternDiscard, PatternString, Pipe, Private, Public, RecordUpdate,
-  ShorthandField, String, Todo, Tuple, TupleIndex, UnlabelledVariantField,
-  Variable,
+  Fn, FnCapture, Int, LabelledField, LabelledVariantField, LetAssert, List,
+  Named, NamedType, Panic, PatternDiscard, PatternString, Pipe, Private, Public,
+  RecordUpdate, ShorthandField, String, Todo, Tuple, TupleIndex, UnlabelledField,
+  UnlabelledVariantField, Variable,
 }
 import gleam/int.{add, compare, to_string}
 import gleam/list.{
-  all, append, contains, drop, filter, filter_map, flat_map, flatten, index_map,
-  key_find, length, map, sort, take,
+  all, any, append, contains, drop, filter, filter_map, find_map, flat_map,
+  flatten, index_map, key_find, last, length, map, sort, take,
 }
 import gleam/option.{None, Some, to_result, unwrap}
 import gleam/order.{type Order}
 import gleam/result.{try}
-import gleam/string.{lowercase, slice, trim_end, uppercase}
+import gleam/string.{lowercase, slice, starts_with, trim_end, uppercase}
 
 /// How the module uses each name: every `Variable`, and the ones in the
 /// place of the function of a call. It also keeps the functions of the
@@ -80,6 +80,23 @@ type Given {
 /// One place that builds the constructor: what it gives each field.
 type Build {
   Build(given: List(#(String, Given)))
+}
+
+/// The places where `Functions.ClientPlace` lets the client be.
+pub type ClientPlace {
+  /// The first parameter, as the subject, or the last parameter without
+  /// a label. This is the default.
+  FirstOrLast
+  /// Only the first parameter.
+  FirstOnly
+  /// Only the last parameter without a label.
+  LastOnly
+}
+
+/// The written names that mean the `Bool` of Gleam in one module: the
+/// plain names, and the names of the module `gleam` for `gleam.Bool`.
+type BoolNames {
+  BoolNames(plain: List(String), modules: List(String))
 }
 
 /// Makes the rule `Lint.NoNestedCase`: a `case` inside another `case` goes into
@@ -775,17 +792,6 @@ pub fn written_return_type() -> Rule {
   )
 }
 
-/// The places where `Functions.ClientPlace` lets the client be.
-pub type ClientPlace {
-  /// The first parameter, as the subject, or the last parameter without
-  /// a label. This is the default.
-  FirstOrLast
-  /// Only the first parameter.
-  FirstOnly
-  /// Only the last parameter without a label.
-  LastOnly
-}
-
 /// Sets the places where `Functions.ClientPlace` lets the client be.
 ///
 /// Returns the rule. With `LastOnly`, `close(connection: Connection, timeout:
@@ -841,7 +847,7 @@ pub fn set_client_place(rule: Rule, place: ClientPlace) -> Rule {
 /// ```
 pub fn get_client_place(rule: Rule) -> ClientPlace {
   get_setting_values(rule)
-  |> list.find_map(get_place_value)
+  |> find_map(get_place_value)
   |> result.unwrap(FirstOrLast)
 }
 
@@ -1149,8 +1155,7 @@ fn is_plain_value(expression: Expression) -> Bool {
 
 fn is_plain_field(field: Field(Expression)) -> Bool {
   case field {
-    glance.LabelledField(item:, ..) | glance.UnlabelledField(item) ->
-      is_plain_value(item)
+    LabelledField(item:, ..) | UnlabelledField(item) -> is_plain_value(item)
     ShorthandField(..) -> True
   }
 }
@@ -1219,7 +1224,7 @@ fn get_fn_body(expression: Expression) -> Result(List(Statement), Nil) {
 }
 
 fn get_tail_captures(body: List(Statement)) -> List(Span) {
-  case list.last(body) {
+  case last(body) {
     Ok(Expression(tail)) -> get_tail_expression_captures(tail)
     Ok(_) | Error(Nil) -> []
   }
@@ -2237,7 +2242,7 @@ fn find_client_place(
   let indexed = index_map(function.parameters, pair_parameter_index)
   let last_index =
     filter(indexed, is_unlabelled_pair)
-    |> list.last
+    |> last
     |> result.map(get_pair_index)
   case filter(indexed, has_listed_type(_, types)) {
     [#(parameter, index)] ->
@@ -2358,12 +2363,6 @@ fn get_prefixes_setting() -> TextsSetting {
   )
 }
 
-/// The written names that mean the `Bool` of Gleam in one module: the
-/// plain names, and the names of the module `gleam` for `gleam.Bool`.
-type BoolNames {
-  BoolNames(plain: List(String), modules: List(String))
-}
-
 fn find_bool_prefixes(files: Files, settings: Settings) -> List(Finding) {
   let prefixes = get_texts(settings, get_prefixes_setting())
   flat_map(get_files(files), find_bool_prefixes_in_file(_, prefixes))
@@ -2387,10 +2386,7 @@ fn check_bool_return(
   names names: BoolNames,
 ) -> Result(Finding, Nil) {
   let function = definition.definition
-  case
-    list.any(prefixes, string.starts_with(function.name, _)),
-    function.return
-  {
+  case any(prefixes, starts_with(function.name, _)), function.return {
     False, _ -> Error(Nil)
     True, None ->
       Ok(create_finding(
@@ -2457,9 +2453,9 @@ fn get_import(definition: Definition(Import)) -> Import {
 }
 
 fn is_bool_shadowed(module: Module, imports: List(Import)) -> Bool {
-  list.any(module.custom_types, has_custom_type_name(_, "Bool"))
-  || list.any(module.type_aliases, has_alias_name(_, "Bool"))
-  || list.any(imports, imports_other_bool)
+  any(module.custom_types, has_custom_type_name(_, "Bool"))
+  || any(module.type_aliases, has_alias_name(_, "Bool"))
+  || any(imports, imports_other_bool)
 }
 
 fn has_custom_type_name(
@@ -2476,7 +2472,7 @@ fn has_alias_name(definition: Definition(TypeAlias), name: String) -> Bool {
 /// An import from a module other than `gleam` that names a type `Bool`.
 fn imports_other_bool(import_: Import) -> Bool {
   import_.module != "gleam"
-  && list.any(import_.unqualified_types, has_local_name(_, "Bool"))
+  && any(import_.unqualified_types, has_local_name(_, "Bool"))
 }
 
 fn has_local_name(imported: UnqualifiedImport, name: String) -> Bool {

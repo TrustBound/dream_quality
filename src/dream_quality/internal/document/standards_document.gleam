@@ -37,19 +37,6 @@ pub type Markers {
   Markers(start: String, end: String)
 }
 
-/// The markers of the full text and of the template of a pull request.
-pub const document_markers = Markers(start: start_marker, end: end_marker)
-
-/// The markers of the section for agents of one package, with its name.
-/// Packages in one repository can share a file, and each keeps a section
-/// of its own.
-pub fn create_agent_markers(package: String) -> Markers {
-  Markers(
-    start: "<!-- dream_quality:agents:start " <> package <> " -->",
-    end: "<!-- dream_quality:agents:end " <> package <> " -->",
-  )
-}
-
 /// Why the part between the markers cannot be written.
 pub type MarkerError {
   /// The file has no start marker, or no end marker.
@@ -63,6 +50,19 @@ pub type MarkerError {
 /// The rules of one group: the first part of their names, such as `Lint`.
 type Group {
   Group(name: String, rules: List(Rule))
+}
+
+/// The markers of the full text and of the template of a pull request.
+pub const document_markers = Markers(start: start_marker, end: end_marker)
+
+/// The markers of the section for agents of one package, with its name.
+/// Packages in one repository can share a file, and each keeps a section
+/// of its own.
+pub fn create_agent_markers(package: String) -> Markers {
+  Markers(
+    start: "<!-- dream_quality:agents:start " <> package <> " -->",
+    end: "<!-- dream_quality:agents:end " <> package <> " -->",
+  )
 }
 
 /// The full text between the markers: a `##` heading for each group, in

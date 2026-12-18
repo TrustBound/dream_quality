@@ -9,8 +9,8 @@ import dream_quality/internal/baseline/branch.{
   find_repository, no_git_flags, run_in_repository,
 }
 import gleam/list.{append, filter, map, sort, unique}
-import gleam/result.{is_ok, try}
-import gleam/string.{split, starts_with}
+import gleam/result.{is_ok, map_error, try}
+import gleam/string.{compare, drop_start, length, split, starts_with}
 
 /// The paths of the changed files of the package in `root`, from its root,
 /// such as `src/shop/cart.gleam`, sorted.
@@ -38,7 +38,7 @@ pub fn find_changed_files(
   |> filter(starts_with(_, repository.prefix))
   |> map(drop_prefix(_, repository.prefix))
   |> unique
-  |> sort(string.compare)
+  |> sort(compare)
   |> Ok
 }
 
@@ -112,7 +112,7 @@ fn run_git_paths(
   run_in_repository(repository, ["--literal-pathspecs", ..arguments])
   |> result.map(split(_, "\u{0}"))
   |> result.map(filter(_, is_path))
-  |> result.map_error(create_git_message)
+  |> map_error(create_git_message)
 }
 
 fn is_path(text: String) -> Bool {
@@ -125,5 +125,5 @@ fn create_git_message(output: String) -> String {
 
 /// The path from the root of the package, for a path inside it.
 fn drop_prefix(path: String, prefix: String) -> String {
-  string.drop_start(path, string.length(prefix))
+  drop_start(path, length(prefix))
 }

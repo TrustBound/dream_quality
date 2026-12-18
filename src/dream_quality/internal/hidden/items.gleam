@@ -7,7 +7,7 @@ import glance.{
   type Constant, type CustomType, type Definition, type Function, type Module,
   type Span, type TypeAlias, type Variant, Public,
 }
-import gleam/list.{drop, filter, filter_map, flatten, map}
+import gleam/list.{drop, filter, filter_map, flatten, last, map}
 import gleam/string.{contains, split, to_graphemes}
 
 /// The letters and digits of a name.
@@ -81,6 +81,16 @@ pub fn get_written_definitions(
 /// Gets each name that a text writes: each run of letters, digits and `_`.
 pub fn get_text_names(text: String) -> List(String) {
   collect_names(to_graphemes(text), current: "", names: [])
+}
+
+/// Gets each name that a text writes right after a dot, as `pool` in
+/// `config.pool`.
+pub fn get_dotted_names(text: String) -> List(String) {
+  text
+  |> split(".")
+  |> drop(1)
+  |> map(get_text_names)
+  |> filter_map(last)
 }
 
 fn is_internal_public(definition: Definition(Function)) -> Bool {
@@ -209,16 +219,6 @@ fn create_written_alias(
 
 fn get_span_text(source: String, span: Span) -> String {
   get_utf8_slice(source, span.start, span.end - span.start)
-}
-
-/// Gets each name that a text writes right after a dot, as `pool` in
-/// `config.pool`.
-pub fn get_dotted_names(text: String) -> List(String) {
-  text
-  |> split(".")
-  |> drop(1)
-  |> map(get_text_names)
-  |> filter_map(list.last)
 }
 
 fn collect_names(

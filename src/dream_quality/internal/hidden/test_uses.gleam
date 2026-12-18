@@ -33,9 +33,9 @@ import gleam/list.{
   any, append, contains, filter, filter_map, find, flat_map, flatten, map,
 }
 import gleam/option.{None, Some}
-import gleam/result.{try}
+import gleam/result.{try, values}
 import gleam/string.{
-  drop_end, drop_start, ends_with, lowercase, replace, starts_with,
+  drop_end, drop_start, ends_with, lowercase, replace, slice, starts_with,
 }
 
 /// The items with `@internal` of one module of `src`.
@@ -292,7 +292,7 @@ fn find_qualified_use(
 ) -> List(Finding) {
   case find(aliases, is_usable_alias(_, text: alias, name:)) {
     Ok(found) ->
-      result.values([
+      values([
         get_module_items(items, found.module)
         |> find_value_item(name)
         |> result.map(create_use_finding(
@@ -313,7 +313,7 @@ fn is_usable_alias(alias: Alias, text text: String, name name: String) -> Bool {
 
 /// A name that starts with a capital letter, as a constructor does.
 fn is_capital(name: String) -> Bool {
-  let first = string.slice(name, 0, 1)
+  let first = slice(name, 0, 1)
   lowercase(first) != first
 }
 

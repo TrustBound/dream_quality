@@ -4,10 +4,10 @@
 //// private functions, items with `@internal`, hidden modules and tests are
 //// not in them.
 
-import gleam/dict.{type Dict}
-import gleam/json
-import gleam/list.{flat_map}
-import gleam/option.{type Option}
+import gleam/dict.{type Dict, from_list, get, has_key, keys}
+import gleam/json.{type DecodeError}
+import gleam/list.{any, find, flat_map, map, sort}
+import gleam/option.{type Option, from_result}
 import gleam/result.{unwrap}
 import gleam/string.{compare}
 import simplifile.{type FileError}
@@ -167,44 +167,8 @@ pub type TypesError {
   /// as the form of a newer version of Gleam.
   UnknownForm(
     /// What the reader found.
-    cause: json.DecodeError,
+    cause: DecodeError,
   )
-}
-
-/// Makes the types of a package. The reader of the compiler's export uses
-/// it.
-@internal
-pub fn create_public_types(
-  package package: String,
-  target target: String,
-  modules modules: List(
-    #(
-      String,
-      List(PublicFunction),
-      List(PublicType),
-      List(PublicAlias),
-      List(PublicConstant),
-    ),
-  ),
-) -> PublicTypes {
-  PublicTypes(
-    package:,
-    target:,
-    modules: dict.from_list(list.map(modules, to_entry)),
-  )
-}
-
-fn to_entry(
-  module: #(
-    String,
-    List(PublicFunction),
-    List(PublicType),
-    List(PublicAlias),
-    List(PublicConstant),
-  ),
-) -> #(String, PublicModule) {
-  let #(name, functions, custom_types, aliases, constants) = module
-  #(name, PublicModule(functions:, custom_types:, aliases:, constants:))
 }
 
 /// Gives the name of the package, as its `gleam.toml` writes it.
@@ -577,7 +541,7 @@ pub fn get_target(types: PublicTypes) -> String {
 /// }
 /// ```
 pub fn get_modules(types: PublicTypes) -> List(String) {
-  types.modules |> dict.keys |> list.sort(compare)
+  types.modules |> keys |> sort(compare)
 }
 
 /// Checks whether a module is public.
@@ -701,7 +665,7 @@ pub fn get_modules(types: PublicTypes) -> List(String) {
 /// }
 /// ```
 pub fn has_module(types: PublicTypes, module: String) -> Bool {
-  dict.has_key(types.modules, module)
+  has_key(types.modules, module)
 }
 
 /// Gives a public function of a module.
@@ -784,12 +748,8 @@ pub fn get_function(
   name name: String,
 ) -> Option(PublicFunction) {
   get_functions(types, module)
-  |> list.find(has_function_name(_, name))
-  |> option.from_result
-}
-
-fn has_function_name(function: PublicFunction, name: String) -> Bool {
-  function.name == name
+  |> find(has_function_name(_, name))
+  |> from_result
 }
 
 /// Gives the public functions of a module.
@@ -1424,21 +1384,8 @@ pub fn has_public_type(
   name name: String,
 ) -> Bool {
   let items = get_module_items(types, module)
-  list.any(items.custom_types, has_type_name(_, name))
-  || list.any(items.aliases, has_alias_name(_, name))
-}
-
-fn has_type_name(custom_type: PublicType, name: String) -> Bool {
-  custom_type.name == name
-}
-
-fn has_alias_name(alias: PublicAlias, name: String) -> Bool {
-  alias.name == name
-}
-
-fn get_module_items(types: PublicTypes, module: String) -> PublicModule {
-  dict.get(types.modules, module)
-  |> unwrap(PublicModule([], [], [], []))
+  any(items.custom_types, has_type_name(_, name))
+  || any(items.aliases, has_alias_name(_, name))
 }
 
 /// Visits a type and every type inside it, at every level.
@@ -1650,4 +1597,53 @@ pub fn is_prelude_type(type_: Type, name: String) -> Bool {
     Named(package: "", module: "gleam", name: found, ..) -> found == name
     _ -> False
   }
+}
+
+/// Makes the types of a package. The reader of the compiler's export uses
+/// it.
+@internal
+pub fn create_public_types(
+  package package: String,
+  target target: String,
+  modules modules: List(
+    #(
+      String,
+      List(PublicFunction),
+      List(PublicType),
+      List(PublicAlias),
+      List(PublicConstant),
+    ),
+  ),
+) -> PublicTypes {
+  PublicTypes(package:, target:, modules: from_list(map(modules, to_entry)))
+}
+
+fn to_entry(
+  module: #(
+    String,
+    List(PublicFunction),
+    List(PublicType),
+    List(PublicAlias),
+    List(PublicConstant),
+  ),
+) -> #(String, PublicModule) {
+  let #(name, functions, custom_types, aliases, constants) = module
+  #(name, PublicModule(functions:, custom_types:, aliases:, constants:))
+}
+
+fn has_function_name(function: PublicFunction, name: String) -> Bool {
+  function.name == name
+}
+
+fn has_type_name(custom_type: PublicType, name: String) -> Bool {
+  custom_type.name == name
+}
+
+fn has_alias_name(alias: PublicAlias, name: String) -> Bool {
+  alias.name == name
+}
+
+fn get_module_items(types: PublicTypes, module: String) -> PublicModule {
+  get(types.modules, module)
+  |> unwrap(PublicModule([], [], [], []))
 }

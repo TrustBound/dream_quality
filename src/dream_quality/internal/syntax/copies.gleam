@@ -11,20 +11,20 @@ import dream_quality/internal/syntax/tree.{
   get_inner_statements, walk_body_expressions,
 }
 import glance.{
-  type Definition, type Expression, type Field, type Function,
+  type Clause, type Definition, type Expression, type Field, type Function,
   type FunctionParameter, type Pattern, type RecordUpdateField, type Span,
-  type Statement, type Type, Assert, Assignment, Call, Case, Expression,
-  FnCapture, PatternAssignment, PatternBitString, PatternConcatenate,
-  PatternDiscard, PatternFloat, PatternInt, PatternList, PatternString,
-  PatternTuple, PatternVariable, PatternVariant, RecordUpdate, ShorthandField,
-  Todo, Use,
+  type Statement, type Type, type UsePattern, Assert, Assignment, Call, Case,
+  Expression, FnCapture, LabelledField, PatternAssignment, PatternBitString,
+  PatternConcatenate, PatternDiscard, PatternFloat, PatternInt, PatternList,
+  PatternString, PatternTuple, PatternVariable, PatternVariant, RecordUpdate,
+  ShorthandField, Todo, UnlabelledField, Use,
 }
 import gleam/int.{sum, to_string}
 import gleam/list.{
-  append, filter, filter_map, first, flat_map, index_map, key_find, last, length,
-  map, try_map,
+  append, count, filter, filter_map, first, flat_map, flatten, index_map,
+  key_find, last, length, map, try_map,
 }
-import gleam/option.{to_result}
+import gleam/option.{is_none, to_result, values}
 import gleam/result.{try}
 import gleam/string.{join}
 import glexer.{type Position, discard_comments, discard_whitespace, lex, new}
@@ -73,94 +73,6 @@ pub fn get_node_count(function: Function) -> Int {
   + sum(map(expressions, count_shorthand_fields))
 }
 
-/// A `let`, a `use` or an `assert`; an expression on its own line is only
-/// its expression.
-fn is_binding(statement: Statement) -> Bool {
-  case statement {
-    Use(..) | Assignment(..) | Assert(..) -> True
-    Expression(..) -> False
-  }
-}
-
-fn get_statement_patterns(statement: Statement) -> List(Pattern) {
-  case statement {
-    Assignment(pattern:, ..) -> [pattern]
-    Use(patterns:, ..) -> map(patterns, get_use_pattern)
-    Assert(..) | Expression(..) -> []
-  }
-}
-
-fn get_use_pattern(pattern: glance.UsePattern) -> Pattern {
-  pattern.pattern
-}
-
-fn get_case_patterns(expression: Expression) -> List(Pattern) {
-  case expression {
-    Case(clauses:, ..) -> flat_map(clauses, get_clause_patterns)
-    _ -> []
-  }
-}
-
-fn get_clause_patterns(clause: glance.Clause) -> List(Pattern) {
-  list.flatten(clause.patterns)
-}
-
-/// The pattern and each pattern inside it.
-fn count_pattern_nodes(pattern: Pattern) -> Int {
-  1 + sum(map(get_pattern_children(pattern), count_pattern_nodes))
-}
-
-fn get_pattern_children(pattern: Pattern) -> List(Pattern) {
-  case pattern {
-    PatternInt(..)
-    | PatternFloat(..)
-    | PatternString(..)
-    | PatternDiscard(..)
-    | PatternVariable(..)
-    | PatternConcatenate(..) -> []
-    PatternTuple(elements:, ..) -> elements
-    PatternList(elements:, tail:, ..) -> append(elements, option.values([tail]))
-    PatternAssignment(pattern:, ..) -> [pattern]
-    PatternBitString(segments:, ..) -> map(segments, get_segment_pattern)
-    PatternVariant(arguments:, ..) -> filter_map(arguments, get_field_pattern)
-  }
-}
-
-fn get_segment_pattern(segment: #(Pattern, a)) -> Pattern {
-  segment.0
-}
-
-/// The pattern of a field; a shorthand field is a variable of its own.
-fn get_field_pattern(field: Field(Pattern)) -> Result(Pattern, Nil) {
-  case field {
-    ShorthandField(label:, location:) -> Ok(PatternVariable(location, label))
-    glance.LabelledField(item:, ..) | glance.UnlabelledField(item) -> Ok(item)
-  }
-}
-
-/// The shorthand fields of a call, a capture or a record update, such as
-/// `total:`, each a variable that the parser keeps as no expression.
-fn count_shorthand_fields(expression: Expression) -> Int {
-  case expression {
-    Call(arguments:, ..) -> list.count(arguments, is_shorthand)
-    FnCapture(arguments_before:, arguments_after:, ..) ->
-      list.count(append(arguments_before, arguments_after), is_shorthand)
-    RecordUpdate(fields:, ..) -> list.count(fields, is_shorthand_update)
-    _ -> 0
-  }
-}
-
-fn is_shorthand(field: Field(Expression)) -> Bool {
-  case field {
-    ShorthandField(..) -> True
-    glance.LabelledField(..) | glance.UnlabelledField(..) -> False
-  }
-}
-
-fn is_shorthand_update(field: RecordUpdateField(Expression)) -> Bool {
-  option.is_none(field.item)
-}
-
 /// The key of the function, when it has a type on each parameter, a result
 /// type and a body. A body of only `todo` holds no code yet, so it has no
 /// key.
@@ -185,6 +97,94 @@ pub fn get_copy_key(
     |> get_body_tokens
     |> write_body(parameter_names, previous: Space)
   Ok(signature <> " = " <> body_text)
+}
+
+/// A `let`, a `use` or an `assert`; an expression on its own line is only
+/// its expression.
+fn is_binding(statement: Statement) -> Bool {
+  case statement {
+    Use(..) | Assignment(..) | Assert(..) -> True
+    Expression(..) -> False
+  }
+}
+
+fn get_statement_patterns(statement: Statement) -> List(Pattern) {
+  case statement {
+    Assignment(pattern:, ..) -> [pattern]
+    Use(patterns:, ..) -> map(patterns, get_use_pattern)
+    Assert(..) | Expression(..) -> []
+  }
+}
+
+fn get_use_pattern(pattern: UsePattern) -> Pattern {
+  pattern.pattern
+}
+
+fn get_case_patterns(expression: Expression) -> List(Pattern) {
+  case expression {
+    Case(clauses:, ..) -> flat_map(clauses, get_clause_patterns)
+    _ -> []
+  }
+}
+
+fn get_clause_patterns(clause: Clause) -> List(Pattern) {
+  flatten(clause.patterns)
+}
+
+/// The pattern and each pattern inside it.
+fn count_pattern_nodes(pattern: Pattern) -> Int {
+  1 + sum(map(get_pattern_children(pattern), count_pattern_nodes))
+}
+
+fn get_pattern_children(pattern: Pattern) -> List(Pattern) {
+  case pattern {
+    PatternInt(..)
+    | PatternFloat(..)
+    | PatternString(..)
+    | PatternDiscard(..)
+    | PatternVariable(..)
+    | PatternConcatenate(..) -> []
+    PatternTuple(elements:, ..) -> elements
+    PatternList(elements:, tail:, ..) -> append(elements, values([tail]))
+    PatternAssignment(pattern:, ..) -> [pattern]
+    PatternBitString(segments:, ..) -> map(segments, get_segment_pattern)
+    PatternVariant(arguments:, ..) -> filter_map(arguments, get_field_pattern)
+  }
+}
+
+fn get_segment_pattern(segment: #(Pattern, a)) -> Pattern {
+  segment.0
+}
+
+/// The pattern of a field; a shorthand field is a variable of its own.
+fn get_field_pattern(field: Field(Pattern)) -> Result(Pattern, Nil) {
+  case field {
+    ShorthandField(label:, location:) -> Ok(PatternVariable(location, label))
+    LabelledField(item:, ..) | UnlabelledField(item) -> Ok(item)
+  }
+}
+
+/// The shorthand fields of a call, a capture or a record update, such as
+/// `total:`, each a variable that the parser keeps as no expression.
+fn count_shorthand_fields(expression: Expression) -> Int {
+  case expression {
+    Call(arguments:, ..) -> count(arguments, is_shorthand)
+    FnCapture(arguments_before:, arguments_after:, ..) ->
+      count(append(arguments_before, arguments_after), is_shorthand)
+    RecordUpdate(fields:, ..) -> count(fields, is_shorthand_update)
+    _ -> 0
+  }
+}
+
+fn is_shorthand(field: Field(Expression)) -> Bool {
+  case field {
+    ShorthandField(..) -> True
+    LabelledField(..) | UnlabelledField(..) -> False
+  }
+}
+
+fn is_shorthand_update(field: RecordUpdateField(Expression)) -> Bool {
+  is_none(field.item)
 }
 
 fn guard_not_external(

@@ -31,6 +31,17 @@ type Walk {
   Walk(files: List(String), diagnostics: List(Diagnostic))
 }
 
+/// What an entry gets from its directory: whether the directory is in a
+/// source folder of the package, and whether it holds a `gleam.toml`.
+type Parent {
+  Parent(in_source: Bool, is_root: Bool)
+}
+
+/// The type of an entry, after a link, and whether it was a link.
+type Followed {
+  Followed(kind: FileType, is_link: Bool)
+}
+
 /// The targets of a run in the package at `root`. A target that you name
 /// is read, also inside a folder of outputs or dependencies; the walk
 /// below it skips those folders, as every walk does.
@@ -165,12 +176,6 @@ fn walk_entries(
   }
 }
 
-/// What an entry gets from its directory: whether the directory is in a
-/// source folder of the package, and whether it holds a `gleam.toml`.
-type Parent {
-  Parent(in_source: Bool, is_root: Bool)
-}
-
 fn walk_with_root_check(directory: String, entries: List(String)) -> Walk {
   case is_package_root(directory) {
     Ok(is_root) ->
@@ -283,11 +288,6 @@ fn walk_entry(path: String, entry: String, in_source in_source: Bool) -> Walk {
     Ok(Followed(Directory, True)) -> Walk([], [])
     Ok(_) -> Walk(get_gleam_file(path, entry), [])
   }
-}
-
-/// The type of an entry, after a link, and whether it was a link.
-type Followed {
-  Followed(kind: FileType, is_link: Bool)
 }
 
 fn get_followed_type(

@@ -138,6 +138,17 @@ pub fn read_message_file(
   |> Ok
 }
 
+/// The message of a commit from the text of `git log --format=%B`: the
+/// first line is the title, and the text after the empty line is the body.
+pub fn create_commit_message(
+  text: String,
+  parents parents: Int,
+  author author: String,
+) -> Message {
+  let message = create_message(kind: Commit, text: trim_end(text))
+  Message(..message, kind: get_commit_kind(message.title, parents), author:)
+}
+
 /// The lines that the cleanup removes as comments. With `auto`, Git can
 /// have picked another sign, so it can keep them. Else Git removes them,
 /// unless the command of the commit changed the cleanup, which the tool
@@ -155,17 +166,6 @@ fn read_comments(text: String, settings: MessageSettings) -> Comments {
     _, True -> create_comments(lines, removed: False)
     _, False -> create_checked_comments(lines, check: has_no_cleanup_flag)
   }
-}
-
-/// The message of a commit from the text of `git log --format=%B`: the
-/// first line is the title, and the text after the empty line is the body.
-pub fn create_commit_message(
-  text: String,
-  parents parents: Int,
-  author author: String,
-) -> Message {
-  let message = create_message(kind: Commit, text: trim_end(text))
-  Message(..message, kind: get_commit_kind(message.title, parents), author:)
 }
 
 /// With no repository, a full run reads only the file of a pull request,

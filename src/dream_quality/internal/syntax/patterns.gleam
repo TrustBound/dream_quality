@@ -11,7 +11,7 @@ import glance.{
   ShorthandField, UnlabelledField, Use,
 }
 import gleam/list.{append, filter_map, flat_map, flatten, map}
-import gleam/option
+import gleam/option.{values}
 
 /// Gets each pattern of the function, with the patterns inside it.
 pub fn walk_function_patterns(
@@ -60,7 +60,7 @@ fn walk_pattern(pattern: Pattern) -> List(Pattern) {
 fn get_inner_patterns(pattern: Pattern) -> List(Pattern) {
   case pattern {
     PatternTuple(elements:, ..) -> elements
-    PatternList(elements:, tail:, ..) -> append(elements, option.values([tail]))
+    PatternList(elements:, tail:, ..) -> append(elements, values([tail]))
     PatternAssignment(pattern:, ..) -> [pattern]
     PatternVariant(arguments:, ..) -> filter_map(arguments, get_field_pattern)
     PatternBitString(segments:, ..) -> map(segments, get_segment_pattern)

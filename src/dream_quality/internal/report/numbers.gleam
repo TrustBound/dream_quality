@@ -12,7 +12,7 @@ import dream_quality/result.{
   get_rule_numbers, get_rules, get_start_numbers,
 }
 import gleam/int.{max, to_string}
-import gleam/list.{drop, filter_map, find, fold, map, reverse, zip}
+import gleam/list.{append, drop, filter_map, find, fold, map, reverse, zip}
 import gleam/option.{type Option, None, Some}
 import gleam/string.{join, pad_end, trim_end}
 
@@ -75,7 +75,7 @@ pub fn format_numbers_block(run: RunResult) -> List(String) {
     None -> []
   }
   ["Numbers:", ..map(lines, format_columns(_, widths:))]
-  |> list.append(reason)
+  |> append(reason)
 }
 
 /// The numbers of a rule come from its result, so each result has its

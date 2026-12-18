@@ -7,9 +7,9 @@
 //// another case count as a token too, so a rule can name them.
 
 import dream_quality.{type BodyLine, BodyLine}
-import gleam/list.{drop_while, reverse, take_while}
-import gleam/result
-import gleam/string.{contains, lowercase, split_once, trim}
+import gleam/list.{all, drop_while, reverse, take_while}
+import gleam/result.{lazy_or, try}
+import gleam/string.{contains, lowercase, split_once, to_graphemes, trim}
 
 /// One footer, at the line of its token.
 pub type Footer {
@@ -26,6 +26,21 @@ pub fn get_footers(lines: List(BodyLine)) -> List(Footer) {
   }
 }
 
+/// The lines after the last empty line.
+pub fn get_last_paragraph(lines: List(BodyLine)) -> List(BodyLine) {
+  lines
+  |> reverse
+  |> drop_while(is_blank_line)
+  |> take_while(is_text_line)
+  |> reverse
+}
+
+/// A footer with `: `, or else with ` #`, of one line.
+pub fn read_footer(text: String, line: Int) -> Result(Footer, Nil) {
+  read_footer_with(text, ": ", line)
+  |> lazy_or(fn() { read_footer_with(text, " #", line) })
+}
+
 fn start_footers(
   first: Result(Footer, Nil),
   rest: List(BodyLine),
@@ -34,15 +49,6 @@ fn start_footers(
     Ok(footer) -> read_footers(rest, [footer])
     Error(Nil) -> []
   }
-}
-
-/// The lines after the last empty line.
-pub fn get_last_paragraph(lines: List(BodyLine)) -> List(BodyLine) {
-  lines
-  |> reverse
-  |> drop_while(is_blank_line)
-  |> take_while(is_text_line)
-  |> reverse
 }
 
 fn is_blank_line(line: BodyLine) -> Bool {
@@ -75,18 +81,12 @@ fn add_line(
   }
 }
 
-/// A footer with `: `, or else with ` #`, of one line.
-pub fn read_footer(text: String, line: Int) -> Result(Footer, Nil) {
-  read_footer_with(text, ": ", line)
-  |> result.lazy_or(fn() { read_footer_with(text, " #", line) })
-}
-
 fn read_footer_with(
   text: String,
   separator separator: String,
   line line: Int,
 ) -> Result(Footer, Nil) {
-  use #(token, value) <- result.try(split_once(text, separator))
+  use #(token, value) <- try(split_once(text, separator))
   create_footer(token, value, line)
 }
 
@@ -104,7 +104,7 @@ fn create_footer(
 fn is_token(token: String) -> Bool {
   lowercase(token) == "breaking change"
   || token != ""
-  && list.all(string.to_graphemes(token), is_token_character)
+  && all(to_graphemes(token), is_token_character)
 }
 
 fn is_token_character(character: String) -> Bool {

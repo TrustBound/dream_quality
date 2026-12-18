@@ -29,10 +29,13 @@ import dream_quality/result.{
   get_recorded_problems, get_shown_problems,
 }
 import dream_quality/severity.{Warn}
-import gleam/bit_array
+import gleam/bit_array.{byte_size, from_string}
 import gleam/int.{to_string}
 import gleam/json.{type Json, array, int, object, preprocessed_array, string}
-import gleam/list.{filter_map, length, map, reverse, sized_chunk}
+import gleam/list.{
+  append, filter_map, flatten, fold, length, map, partition, reverse,
+  sized_chunk,
+}
 import gleam/option.{type Option, None, Some}
 import gleam/string.{concat, join, to_graphemes}
 
@@ -153,7 +156,7 @@ fn create_request(
 
 fn create_annotation_json(annotation: Annotation) -> Json {
   object(
-    list.flatten([
+    flatten([
       [
         #("path", string(annotation.path)),
         #("start_line", int(annotation.line)),
@@ -191,7 +194,7 @@ fn get_conclusion(run: RunResult) -> String {
 /// problems that do not fail the branch. A diagnostic with no file is only
 /// in the summary.
 fn get_annotations(run: RunResult) -> List(Annotation) {
-  list.flatten([
+  flatten([
     filter_map(get_diagnostics(run), create_diagnostic_annotation(
       _,
       folder: get_package_folder(run),
@@ -213,7 +216,7 @@ fn get_kept_problems(run: RunResult) -> List(KeptProblem) {
   case get_shown_problems(run) {
     NewProblems -> []
     AllProblems ->
-      list.append(
+      append(
         map(get_recorded_problems(run), KeptProblem(_, reason: recorded_reason)),
         map(get_old_problems(run), KeptProblem(_, reason: old_reason)),
       )
@@ -305,7 +308,7 @@ fn get_title(run: RunResult) -> String {
 /// reviewer reads them first.
 fn create_summary(run: RunResult) -> String {
   let head =
-    list.flatten([
+    flatten([
       ["**" <> get_title(run) <> "**"],
       get_old_lines(run),
       get_recorded_lines(run),
@@ -316,7 +319,7 @@ fn create_summary(run: RunResult) -> String {
     lines -> "\n\n" <> join(lines, "\n\n")
   }
   let items =
-    list.flatten([
+    flatten([
       map(get_diagnostics(run), format_diagnostic_item(
         _,
         folder: get_package_folder(run),
@@ -364,7 +367,7 @@ fn add_recorded_reason(line: String) -> String {
 /// The items that fit in the summary, and a line for the rest.
 fn fit_items(items: List(String), used used: Int) -> String {
   let fitted =
-    list.fold(items, Fitted(lines: [], bytes: used, left_out: 0), add_item)
+    fold(items, Fitted(lines: [], bytes: used, left_out: 0), add_item)
   let shown = join(reverse(fitted.lines), "\n")
   case fitted.left_out {
     0 -> shown
@@ -479,7 +482,7 @@ fn escape_grapheme(grapheme: String) -> String {
 
 /// The size of a text in UTF-8 bytes.
 fn get_size(text: String) -> Int {
-  bit_array.byte_size(bit_array.from_string(text))
+  byte_size(from_string(text))
 }
 
 /// A path from the root of the repository: GitHub needs it so. An
@@ -500,7 +503,7 @@ fn get_numbers_lines(run: RunResult) -> List(String) {
   }
   case get_number_lines(run) {
     [] -> []
-    lines -> list.append(format_number_groups(lines), reason)
+    lines -> append(format_number_groups(lines), reason)
   }
 }
 
@@ -508,7 +511,7 @@ fn get_numbers_lines(run: RunResult) -> List(String) {
 /// rules with no change are inside a `<details>` element, so that a long
 /// list does not push the problems out of sight.
 fn format_number_groups(lines: List(NumberLine)) -> List(String) {
-  let #(unchanged, shown) = list.partition(lines, is_unchanged_line)
+  let #(unchanged, shown) = partition(lines, is_unchanged_line)
   let first = case shown {
     [] -> []
     _ -> [join(map(shown, format_number_item), "\n")]
@@ -516,7 +519,7 @@ fn format_number_groups(lines: List(NumberLine)) -> List(String) {
   case unchanged {
     [] -> first
     _ ->
-      list.append(first, [
+      append(first, [
         "<details><summary>"
         <> format_count(
           length(unchanged),

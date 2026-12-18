@@ -38,8 +38,8 @@ import glance.{
 import gleam/dict.{type Dict, get, upsert}
 import gleam/int.{compare, to_string}
 import gleam/list.{
-  any, append, contains, filter, filter_map, flat_map, flatten, fold, index_map,
-  key_find, map, reverse, sort, zip,
+  any, append, contains, filter, filter_map, find_map, flat_map, flatten, fold,
+  index_map, key_find, map, reverse, sort, zip,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/order
@@ -74,6 +74,24 @@ type Item {
 /// A name written with the name of a module, as `list.map`.
 type QualifiedName {
   QualifiedName(alias: String, name: String, at: Span)
+}
+
+/// Which `@internal` items `Api.NoInternalAttribute` allows outside the
+/// modules that Gleam hides.
+pub type InternalAllowance {
+  /// No item has `@internal`.
+  NoInternal
+  /// A function or a constant that builds or reads an opaque type of its
+  /// module has `@internal`, because only that module can do it.
+  OpaqueTypeAccess
+}
+
+/// Who calls the `@internal` items of a package, as its standards say.
+pub type InternalCallers {
+  /// Another package can call them, so the rule cannot know each use.
+  AnyPackage
+  /// No package calls the `@internal` items of another package.
+  OwnPackageOnly
 }
 
 /// Makes the rule `Modules.Order`: the parts of a file come in the order
@@ -168,24 +186,6 @@ pub fn internal_folders() -> Rule {
     description: "A hidden module is in the folder of its job.",
     check: OnModules(find_modules_directly_in_internal),
   )
-}
-
-/// Which `@internal` items `Api.NoInternalAttribute` allows outside the
-/// modules that Gleam hides.
-pub type InternalAllowance {
-  /// No item has `@internal`.
-  NoInternal
-  /// A function or a constant that builds or reads an opaque type of its
-  /// module has `@internal`, because only that module can do it.
-  OpaqueTypeAccess
-}
-
-/// Who calls the `@internal` items of a package, as its standards say.
-pub type InternalCallers {
-  /// Another package can call them, so the rule cannot know each use.
-  AnyPackage
-  /// No package calls the `@internal` items of another package.
-  OwnPackageOnly
 }
 
 /// Makes the rule `Api.NoInternalAttribute`: `@internal` is only for an
@@ -1160,7 +1160,7 @@ fn get_rule_texts(
   setting: TextsSetting,
 ) -> Result(List(String), Nil) {
   get_setting_values(rule)
-  |> list.find_map(get_setting_texts(_, setting))
+  |> find_map(get_setting_texts(_, setting))
 }
 
 fn get_setting_texts(

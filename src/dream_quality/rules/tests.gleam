@@ -36,8 +36,8 @@ import glance.{
 }
 import gleam/int.{compare, to_string}
 import gleam/list.{
-  all, any, append, chunk, contains, filter, filter_map, find_map, flat_map,
-  length, map, reverse, sort, take_while,
+  all, any, append, chunk, contains, filter, filter_map, find, find_map,
+  flat_map, length, map, reverse, sort, take_while,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order}
@@ -47,6 +47,39 @@ import gleam/string.{join, split, starts_with, trim_start}
 /// The functions of the rule `Tests.NoComparedBool`.
 type BoolCheck {
   BoolCheck(table: ImportTable, matchers: List(String), steps: List(String))
+}
+
+/// A byte after the end of any source.
+const max_byte = 1_000_000_000_000
+
+/// The settings of `Tests.ArrangeActAssert` and what it reads of one file.
+type SectionCheck {
+  SectionCheck(
+    module: Module,
+    source: String,
+    table: ImportTable,
+    functions: List(String),
+    sections: List(String),
+    optional: List(String),
+    runs: List(List(String)),
+  )
+}
+
+/// The body of one test: where to report it, the span to read its lines
+/// from, and its statements.
+type TestBody {
+  TestBody(at: Span, region: Span, statements: List(Statement))
+}
+
+/// A comment line of a test that names a section: the words that it
+/// stands for, its text and the byte where it starts.
+type SectionLine {
+  SectionLine(words: List(String), text: String, byte: Int)
+}
+
+/// A line of the source with the byte where it starts.
+type SourceLine {
+  SourceLine(text: String, byte: Int)
 }
 
 /// Makes the rule `Tests.NoLostAssertion`: no test throws the result of
@@ -857,39 +890,6 @@ fn find_missing_test(file: File, tests: List(String)) -> Result(Finding, Nil) {
   }
 }
 
-/// A byte after the end of any source.
-const max_byte = 1_000_000_000_000
-
-/// The settings of `Tests.ArrangeActAssert` and what it reads of one file.
-type SectionCheck {
-  SectionCheck(
-    module: Module,
-    source: String,
-    table: ImportTable,
-    functions: List(String),
-    sections: List(String),
-    optional: List(String),
-    runs: List(List(String)),
-  )
-}
-
-/// The body of one test: where to report it, the span to read its lines
-/// from, and its statements.
-type TestBody {
-  TestBody(at: Span, region: Span, statements: List(Statement))
-}
-
-/// A comment line of a test that names a section: the words that it
-/// stands for, its text and the byte where it starts.
-type SectionLine {
-  SectionLine(words: List(String), text: String, byte: Int)
-}
-
-/// A line of the source with the byte where it starts.
-type SourceLine {
-  SourceLine(text: String, byte: Int)
-}
-
 fn test_functions_setting() -> TextsSetting {
   create_texts_setting(
     name: "functions",
@@ -1008,7 +1008,7 @@ fn get_run_body(run: Expression, module: Module) -> Result(TestBody, Nil) {
       Ok(TestBody(at: location, region: location, statements: body))
     Variable(name:, location:) ->
       module.functions
-      |> list.find(has_function_name(_, name))
+      |> find(has_function_name(_, name))
       |> result.map(create_named_body(_, location))
     _ -> Error(Nil)
   }
@@ -1095,7 +1095,7 @@ fn get_section_line(
     line.byte + get_utf8_byte_count(line.text) - get_utf8_byte_count(trimmed)
   let candidates = append(check.runs, map(check.sections, wrap_word))
   candidates
-  |> list.find(is_named_by(comment, _))
+  |> find(is_named_by(comment, _))
   |> result.map(create_section_line(_, byte))
 }
 

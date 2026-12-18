@@ -9,7 +9,9 @@ import dream_quality.{
 import dream_quality/internal/baseline/branch.{
   type BranchStart, type Repository, OnBaseBranch, StartedAt,
 }
-import gleam/list.{all, contains, filter, filter_map, fold, map, reverse}
+import gleam/list.{
+  all, any, contains, filter, filter_map, flat_map, fold, map, reverse,
+}
 import gleam/option.{None, Some}
 import gleam/result.{try}
 import gleam/string.{
@@ -84,7 +86,7 @@ fn read_added(
       )
       Ok(
         split(output, "\u{1}")
-        |> list.flat_map(read_added_commit(_, repository.prefix))
+        |> flat_map(read_added_commit(_, repository.prefix))
         |> fold([], keep_first_add)
         |> reverse
         |> map(set_kept(_, tracked)),
@@ -118,7 +120,7 @@ fn create_added_file(path: String, commit: String) -> AddedFile {
 }
 
 fn keep_first_add(kept: List(AddedFile), file: AddedFile) -> List(AddedFile) {
-  case list.any(kept, has_path(_, file.path)) {
+  case any(kept, has_path(_, file.path)) {
     True -> kept
     False -> [file, ..kept]
   }

@@ -10,6 +10,13 @@ import gleam/list.{any, contains}
 import gleam/result.{unwrap}
 import simplifile.{type FileError, exists}
 
+/// Where a folder of the package is: in a folder that the tool never
+/// reads, which it names, or read, in a source folder or not.
+pub type Place {
+  Skipped(folder: String)
+  Read(in_source: Bool)
+}
+
 /// The names of the folders of outputs and dependencies.
 const skipped_names = [
   "build", "ebin", "gen", "_build", "deps", "node_modules", ".git",
@@ -45,13 +52,6 @@ pub fn needs_root_check(entries: List(String), in_source: Bool) -> Bool {
 /// passed up, so the walk reports it.
 pub fn is_package_root(folder: String) -> Result(Bool, FileError) {
   exists(filepath: folder <> "/gleam.toml", follow_links: False)
-}
-
-/// Where a folder of the package is: in a folder that the tool never
-/// reads, which it names, or read, in a source folder or not.
-pub type Place {
-  Skipped(folder: String)
-  Read(in_source: Bool)
 }
 
 /// Gets the place of the folder at the end of `folders`, the names of the
