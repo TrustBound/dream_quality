@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- Each program that the tool starts, such as Git or `gleam`, runs with
+  no variable of Git that points at a repository, such as `GIT_DIR` from
+  a hook. The tool asks Git for the list of those variables one time for
+  each run, and not one time for each program. A check of a small
+  package asked 6 times before.
 - `Tests.ArrangeActAssert` reports a test with a section line, such as
   `// Act`, missing, two times, out of order, or with no statement under
   it. `set_optional_sections` makes a section optional, and
