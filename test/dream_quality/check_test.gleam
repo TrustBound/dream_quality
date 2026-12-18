@@ -9,8 +9,8 @@ import fixtures/commands.{
   LineRule, Printed, run_in_vm, run_in_vm_at, run_in_vm_with,
 }
 import fixtures/git_branches.{
-  add_saving_hook, add_worktree, commit_all, read_saved_variables, run_git,
-  start_branch,
+  add_saving_hook, add_worktree, commit_all, read_commit, read_saved_variables,
+  run_git, start_branch,
 }
 import fixtures/init_folders.{
   get_command_arguments, read_output, read_text, save_nested,
@@ -278,6 +278,37 @@ pub fn tests() -> TestSuite {
           errors: "",
         ))
         |> or_fail_with("Expected the problem of get_fee to fail")
+      }),
+      it("names the cause when check in a branch cannot read rules.jsonl", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-branch-rules-folder", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        let rules = root <> "/standards_baseline/rules.jsonl"
+        let assert Ok(Nil) = simplifile.delete(rules)
+        let assert Ok(Nil) = simplifile.create_directory_all(rules)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            root
+              <> "/standards_baseline/rules.jsonl: the run cannot read or write the baseline here: Is a directory\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause, not rules that count as changed")
       }),
       it(
         "fails for a problem that came back, also when an old line would cover it",
@@ -2710,6 +2741,56 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(Ok(False))
         |> or_fail_with("Expected no small file of src/shop.gleam")
+      }),
+      it("names the cause when it cannot read the old file of a move", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-old-locked", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        let blob = read_commit(root, "HEAD:src/shop.gleam")
+        let object =
+          root
+          <> "/.git/objects/"
+          <> string.slice(blob, 0, 2)
+          <> "/"
+          <> string.drop_start(blob, 2)
+        let _ = delete(root <> "/src/shop.gleam")
+        save_nested(
+          root <> "/src/cart.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+        let assert Ok(Nil) = simplifile.set_permissions_octal(object, 0o000)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        let assert Ok(Nil) = simplifile.set_permissions_octal(object, 0o444)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "ended with the exit code 128: error: unable to open loose object "
+              <> blob
+              <> ": Permission denied",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause, not lines that are dropped")
       }),
       it("does not move lines to a place that has lines", fn() {
         // Arrange
