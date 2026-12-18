@@ -6,11 +6,13 @@
 //// reader does not guess the meaning of another shape.
 
 import dream_quality.{
-  type Check, type Exception, type MessageKind, type Problem, type Rule,
-  AllFiles, BranchName, ByReader, Commit, Exception, FixupCommit, MergeCommit,
-  OnMessages, OnModules, OnTexts, OtherChange, Problem, PullRequest, ValueChange,
-  create_int_setting, create_rule, create_texts_setting, set_exclude,
-  set_include, set_input, set_int, set_link, set_severity, set_texts, set_why,
+  type Check, type Edit, type Exception, type Fix, type MessageKind,
+  type Problem, type ProblemFix, type Rule, type Safety, AllFiles, BranchName,
+  ByReader, Commit, Edit, Exception, Fix, FixupCommit, MergeCommit, OnMessages,
+  OnModules, OnTexts, OtherChange, Problem, ProblemFix, PullRequest, Safe,
+  Suggestion, Unsafe, ValueChange, create_int_setting, create_rule,
+  create_texts_setting, set_exclude, set_include, set_input, set_int, set_link,
+  set_severity, set_texts, set_why,
 }
 import dream_quality/internal/report/sarif.{properties_version}
 import dream_quality/result.{
@@ -22,13 +24,13 @@ import dream_quality/result.{
   FileCount, GoneFile, GoneItem, NoStartNumbers, NumbersAtStart, Place,
   RuleChange, RuleNumbers, RuleResult, StaleLines, UnknownFiles,
   create_run_result, set_document_states, set_exceptions, set_exceptions_listed,
-  set_gone_places, set_notes, set_numbered, set_off_rules, set_old_problems,
-  set_package_folder, set_quiet, set_recorded_problems, set_rule_changes,
-  set_rules_not_run, set_stale_lines, set_start_numbers, set_strict, set_timed,
-  set_warn_fails,
+  set_fixes, set_gone_places, set_notes, set_numbered, set_off_rules,
+  set_old_problems, set_package_folder, set_quiet, set_recorded_problems,
+  set_rule_changes, set_rules_not_run, set_stale_lines, set_start_numbers,
+  set_strict, set_timed, set_warn_fails,
 }
 import dream_quality/severity.{type Severity, Off, Warn}
-import glance.{Span}
+import glance.{type Span, Span}
 import gleam/bit_array.{from_string, to_string as bits_to_string}
 import gleam/dynamic/decode.{
   type Decoder, at, bool, field, int, list, optional_field, string, subfield,
@@ -36,7 +38,7 @@ import gleam/dynamic/decode.{
 }
 import gleam/int.{base_parse}
 import gleam/json.{type DecodeError, parse}
-import gleam/list.{contains, filter_map, fold}
+import gleam/list.{contains, filter_map, flat_map, fold, map}
 import gleam/option.{type Option, None, Some, to_result}
 import gleam/result.{map as map_ok, map_error, try} as _
 import gleam/string.{drop_start, length, replace, split, starts_with}
@@ -164,7 +166,7 @@ fn folder_decoder() -> Decoder(String) {
 fn raw_run_decoder() -> Decoder(RunResult) {
   use folder <- subfield(["properties", "packageFolder"], folder_decoder())
   use rules <- subfield(["tool", "driver", "rules"], list(descriptor_decoder()))
-  use problems <- optional_field("results", [], list(result_decoder(folder)))
+  use results <- optional_field("results", [], list(result_decoder(folder)))
   use diagnostics <- subfield(
     ["invocations"],
     single_decoder(notifications_decoder(folder), zero: []),
@@ -172,11 +174,20 @@ fn raw_run_decoder() -> Decoder(RunResult) {
   use bag <- field("properties", bag_decoder())
   success(create_result(
     rules: filter_map(rules, keep_ran),
-    problems:,
+    problems: map(results, get_result_problem),
+    fixes: flat_map(results, get_result_fixes),
     diagnostics:,
     bag:,
     folder:,
   ))
+}
+
+fn get_result_problem(result: #(Problem, List(ProblemFix))) -> Problem {
+  result.0
+}
+
+fn get_result_fixes(result: #(Problem, List(ProblemFix))) -> List(ProblemFix) {
+  result.1
 }
 
 fn keep_ran(descriptor: Option(RuleResult)) -> Result(RuleResult, Nil) {
@@ -186,11 +197,13 @@ fn keep_ran(descriptor: Option(RuleResult)) -> Result(RuleResult, Nil) {
 fn create_result(
   rules rules: List(RuleResult),
   problems problems: List(Problem),
+  fixes fixes: List(ProblemFix),
   diagnostics diagnostics: List(Diagnostic),
   bag bag: RunBag,
   folder folder: String,
 ) -> RunResult {
   create_run_result(rules:, problems:, diagnostics:)
+  |> set_fixes(fixes)
   |> set_rule_changes(bag.rule_changes)
   |> set_off_rules(bag.off_rules)
   |> set_rules_not_run(bag.rules_not_run)
@@ -390,7 +403,7 @@ fn set_setting(rule: Rule, saved: SavedSetting) -> Rule {
   }
 }
 
-fn result_decoder(folder: String) -> Decoder(Problem) {
+fn result_decoder(folder: String) -> Decoder(#(Problem, List(ProblemFix))) {
   use rule <- field("ruleId", string)
   use level <- field("level", string)
   use message <- subfield(["message", "text"], string)
@@ -401,16 +414,72 @@ fn result_decoder(folder: String) -> Decoder(Problem) {
   use code <- subfield(["properties", "code"], string)
   use column <- subfield(["properties", "column"], int)
   use span <- subfield(["properties", "span"], span_decoder())
-  success(Problem(
-    path: location.0,
-    rule:,
-    severity: get_level_severity(level),
-    span:,
-    line: get_line(location.1),
-    column:,
-    message: unescape_braces(message),
-    code:,
+  use fixes <- optional_field("fixes", [], list(fix_decoder(folder)))
+  let problem =
+    Problem(
+      path: location.0,
+      rule:,
+      severity: get_level_severity(level),
+      span:,
+      line: get_line(location.1),
+      column:,
+      message: unescape_braces(message),
+      code:,
+    )
+  success(#(problem, map(fixes, ProblemFix(problem:, fix: _))))
+}
+
+/// A fix that the `sarif` reporter wrote: its title, its edits in their
+/// order, and its safety.
+fn fix_decoder(folder: String) -> Decoder(Fix) {
+  use title <- subfield(["description", "text"], string)
+  use changes <- field("artifactChanges", list(file_change_decoder(folder)))
+  use safety <- field("properties", safety_decoder())
+  success(Fix(
+    title: unescape_braces(title),
+    safety:,
+    edits: list.flatten(changes),
   ))
+}
+
+/// The edits of one file. A path outside the repository is refused, as
+/// in a location.
+fn file_change_decoder(folder: String) -> Decoder(List(Edit)) {
+  use uri <- subfield(["artifactLocation", "uri"], string)
+  use replacements <- field("replacements", list(replacement_decoder()))
+  case uri_to_path(uri, folder:) {
+    Ok(path) -> success(map(replacements, create_edit(path, _)))
+    Error(Nil) -> decode.failure([], "a path")
+  }
+}
+
+fn create_edit(path: String, replacement: #(Span, String)) -> Edit {
+  Edit(path:, span: replacement.0, text: replacement.1)
+}
+
+/// The bytes that an edit replaces and its new text. Both numbers must be
+/// there, and neither can be below 0.
+fn replacement_decoder() -> Decoder(#(Span, String)) {
+  use offset <- subfield(["deletedRegion", "byteOffset"], int)
+  use length <- subfield(["deletedRegion", "byteLength"], int)
+  use text <- subfield(["insertedContent", "text"], string)
+  case offset >= 0 && length >= 0 {
+    True -> success(#(Span(start: offset, end: offset + length), text))
+    False -> decode.failure(#(Span(0, 0), ""), "a region")
+  }
+}
+
+fn safety_decoder() -> Decoder(Safety) {
+  use safety <- field("safety", string)
+  case safety {
+    "safe" -> success(Safe)
+    "suggestion" -> success(Suggestion)
+    "unsafe" -> {
+      use because <- field("because", string)
+      success(Unsafe(because:))
+    }
+    _ -> decode.failure(Safe, "a safety")
+  }
 }
 
 fn get_line(place: Option(#(Int, Int))) -> Int {

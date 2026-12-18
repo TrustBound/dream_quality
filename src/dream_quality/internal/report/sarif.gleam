@@ -4,7 +4,9 @@
 //// - Each rule that ran is a `reportingDescriptor` with its description,
 ////   why, link, level and settings. A rule that is off has
 ////   `enabled: false`.
-//// - Each problem is a `result` with its rule, level, message and place.
+//// - Each problem is a `result` with its rule, level, message and place,
+////   and its fixes: each fix has its title, its safety in its property bag,
+////   and its edits as byte regions of each file, in their order.
 //// - Each diagnostic is a `toolExecutionNotification`, and a run with one
 ////   has `executionSuccessful: false`, because a part of it did not happen.
 ////   A run that stopped before it checked a file has no `results` and no
@@ -27,11 +29,12 @@
 //// lines that a team already allowed.
 
 import dream_quality.{
-  type Problem, type Rule, type SettingChange, type SettingValue, AllFiles,
-  EachFile, IntValue, OtherChange, TextsValue, ValueChange, get_description,
-  get_exclude, get_include, get_input, get_link, get_message_kinds, get_name,
-  get_setting_name, get_setting_values, get_severity, get_text_paths, get_why,
-  is_reader_check, is_text_check,
+  type Edit, type Problem, type ProblemFix, type Rule, type Safety,
+  type SettingChange, type SettingValue, AllFiles, EachFile, IntValue,
+  OtherChange, Safe, Suggestion, TextsValue, Unsafe, ValueChange,
+  get_description, get_exclude, get_include, get_input, get_link,
+  get_message_kinds, get_name, get_setting_name, get_setting_values,
+  get_severity, get_text_paths, get_why, is_reader_check, is_text_check,
 }
 import dream_quality/internal/report/lines.{is_stopped_unchecked}
 import dream_quality/internal/report/sarif_bag.{
@@ -39,7 +42,7 @@ import dream_quality/internal/report/sarif_bag.{
 }
 import dream_quality/result.{
   type Diagnostic, type Place, type RuleChange, type RuleResult, type RunResult,
-  get_diagnostics, get_off_rules, get_package_folder, get_problems,
+  get_diagnostics, get_fixes, get_off_rules, get_package_folder, get_problems,
   get_rule_changes, get_rules, get_rules_not_run,
 }
 import dream_quality/severity.{type Severity, Off, Warn}
@@ -47,7 +50,8 @@ import gleam/bit_array.{from_string}
 import gleam/int.{to_base16}
 import gleam/json.{type Json, array, bool, object, preprocessed_array}
 import gleam/list.{
-  append, contains, flatten, fold, index_map, key_find, length, map, take,
+  append, contains, filter, flatten, fold, index_map, key_find, length, map,
+  reverse, take,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/result.{unwrap} as _
@@ -64,7 +68,7 @@ pub const tool_version = "0.1.0"
 
 /// The version of the property bags of this tool. It changes when their
 /// shape changes.
-pub const properties_version = 2
+pub const properties_version = 3
 
 const information_uri = "https://github.com/TrustBound/dream_quality"
 
@@ -98,6 +102,7 @@ fn create_run(
         array(get_problems(run), create_result(
           _,
           ids,
+          fixes: get_fixes(run),
           folder: get_package_folder(run),
         )),
       ),
@@ -393,21 +398,121 @@ fn get_place_region(place: Option(Place)) -> List(#(String, Json)) {
 fn create_result(
   problem: Problem,
   ids: List(String),
+  fixes fixes: List(ProblemFix),
   folder folder: String,
 ) -> Json {
+  object(
+    flatten([
+      [
+        #("ruleId", json.string(problem.rule)),
+        #("ruleIndex", json.int(get_index(ids, problem.rule))),
+        #("level", json.string(get_level(problem.severity))),
+        #("message", create_text(escape_braces(problem.message))),
+        #(
+          "locations",
+          preprocessed_array([
+            create_location(problem.path, get_problem_region(problem), folder:),
+          ]),
+        ),
+      ],
+      get_fixes_field(filter(fixes, has_problem(_, problem)), folder:),
+      [#("properties", object(create_result_fields(problem)))],
+    ]),
+  )
+}
+
+fn has_problem(fixed: ProblemFix, problem: Problem) -> Bool {
+  fixed.problem == problem
+}
+
+/// The fixes of a result, when it has one.
+fn get_fixes_field(
+  fixes: List(ProblemFix),
+  folder folder: String,
+) -> List(#(String, Json)) {
+  case fixes {
+    [] -> []
+    _ -> [#("fixes", array(fixes, create_fix(_, folder:)))]
+  }
+}
+
+/// A fix: its title, its edits and its safety. Each run of edits in one
+/// file is one change of that file, so the edits keep their order.
+fn create_fix(fixed: ProblemFix, folder folder: String) -> Json {
   object([
-    #("ruleId", json.string(problem.rule)),
-    #("ruleIndex", json.int(get_index(ids, problem.rule))),
-    #("level", json.string(get_level(problem.severity))),
-    #("message", create_text(escape_braces(problem.message))),
+    #("description", create_text(escape_braces(fixed.fix.title))),
     #(
-      "locations",
-      preprocessed_array([
-        create_location(problem.path, get_problem_region(problem), folder:),
+      "artifactChanges",
+      array(group_edits(fixed.fix.edits), create_change(_, folder:)),
+    ),
+    #("properties", object(get_safety_fields(fixed.fix.safety))),
+  ])
+}
+
+/// The edits in runs of the same file, in their order, each run with
+/// its path.
+fn group_edits(edits: List(Edit)) -> List(#(String, List(Edit))) {
+  edits
+  |> fold([], add_edit)
+  |> map(reverse_run)
+  |> reverse
+}
+
+/// Adds the edit to the last run when it has the same path, and starts a
+/// new run otherwise. The runs, and the edits of each, are in reverse.
+fn add_edit(
+  runs: List(#(String, List(Edit))),
+  edit: Edit,
+) -> List(#(String, List(Edit))) {
+  case runs {
+    [#(path, run), ..rest] if path == edit.path -> [
+      #(path, [edit, ..run]),
+      ..rest
+    ]
+    _ -> [#(edit.path, [edit]), ..runs]
+  }
+}
+
+fn reverse_run(run: #(String, List(Edit))) -> #(String, List(Edit)) {
+  #(run.0, reverse(run.1))
+}
+
+fn create_change(run: #(String, List(Edit)), folder folder: String) -> Json {
+  let #(path, edits) = run
+  object([
+    #(
+      "artifactLocation",
+      object([#("uri", json.string(path_to_uri(path, folder:)))]),
+    ),
+    #("replacements", array(edits, create_replacement)),
+  ])
+}
+
+/// The bytes that an edit replaces, as a binary region, which SARIF
+/// allows in a text file: an edit holds bytes, and the reporter has no
+/// text of the file to count lines and columns in.
+fn create_replacement(edit: Edit) -> Json {
+  object([
+    #(
+      "deletedRegion",
+      object([
+        #("byteOffset", json.int(edit.span.start)),
+        #("byteLength", json.int(edit.span.end - edit.span.start)),
       ]),
     ),
-    #("properties", object(create_result_fields(problem))),
+    #("insertedContent", object([#("text", json.string(edit.text))])),
   ])
+}
+
+fn get_safety_fields(safety: Safety) -> List(#(String, Json)) {
+  case safety {
+    Safe -> [#("safety", json.string("safe"))]
+    Unsafe(because:) -> [
+      #("safety", json.string("unsafe")),
+      #("because", json.string(because)),
+    ]
+    Suggestion -> [#("safety", json.string("suggestion"))]
+  }
 }
 
 /// The line and the column of a problem. A problem about a whole file has
