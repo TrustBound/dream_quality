@@ -21,8 +21,8 @@ import dream_quality/internal/files/line_ends.{is_same_text}
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type StaleLines,
-  DocumentConflicted, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
-  DocumentUnread, DocumentUpToDate, DocumentWritten,
+  DocumentConflicted, DocumentCreated, DocumentKept, DocumentNotCompared,
+  DocumentOutOfDate, DocumentUnread, DocumentUpToDate, DocumentWritten,
 } as _run_result
 import dream_quality/standards.{type Standards, get_baseline, get_rules}
 import gleam/dict.{type Dict, from_list, get, keys}
@@ -32,7 +32,7 @@ import gleam/list.{
 }
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map as map_result, unwrap}
-import simplifile.{type FileError, read}
+import simplifile.{type FileError, is_directory, read}
 
 /// What a run does with the baseline.
 pub type BaselineMode {
@@ -443,8 +443,10 @@ fn write_lines(
   lines lines: Lines,
   new new: Dict(String, List(BaselineLine)),
 ) -> BaselineOutcome {
+  let path = join_root(run.root, run.folder)
+  let state = create_written_state(run.folder, new: !is_folder(path))
   write_baseline(
-    join_root(run.root, run.folder),
+    path,
     old: lines.stored,
     lines: new,
     rules_text: Some(create_rules_text(get_rules(run.standards))),
@@ -452,21 +454,30 @@ fn write_lines(
   |> create_written_outcome(
     compared: compare_with_lines(lines.placed, new),
     folder: run.folder,
+    state:,
   )
+}
+
+fn is_folder(path: String) -> Bool {
+  is_directory(path) == Ok(True)
+}
+
+/// A person must know when the folder appeared.
+fn create_written_state(folder: String, new new: Bool) -> DocumentState {
+  case new {
+    True -> DocumentCreated(folder)
+    False -> DocumentWritten(folder)
+  }
 }
 
 fn create_written_outcome(
   written: Result(Bool, Diagnostic),
   compared compared: Comparison,
   folder folder: String,
+  state state: DocumentState,
 ) -> BaselineOutcome {
   case written {
-    Ok(True) ->
-      create_outcome(
-        compared,
-        states: [DocumentWritten(folder)],
-        diagnostics: [],
-      )
+    Ok(True) -> create_outcome(compared, states: [state], diagnostics: [])
     Ok(False) ->
       create_outcome(
         compared,

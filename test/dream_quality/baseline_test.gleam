@@ -172,36 +172,39 @@ pub fn tests() -> TestSuite {
           "Expected the text of test/snippets/output/baseline_line.jsonl",
         )
       }),
-      it("says what it recorded, and what still fails", fn() {
-        // Arrange
-        let root =
-          create_package_with("bl-rec-say", [
-            #(
-              "src/shop.gleam",
-              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
-            ),
-            #("README.md", "# Shop\n\n```\nprice\n```\n"),
-          ])
+      it(
+        "says what it recorded, that the folder is new, and what still fails",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("bl-rec-say", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n\n```\nprice\n```\n"),
+            ])
 
-        // Act
-        let outcome =
-          run_in_vm(
-            arguments: ["baseline", "record", "Lint.NoNestedCase"],
-            standards: BaselineStandards(root:),
-          )
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
 
-        // Assert
-        outcome
-        |> should
-        |> be_equal(Printed(
-          exit_code: 1,
-          output: "Docs.FenceLanguage, 1 error\n"
-            <> root
-            <> "/README.md:3:1: [Docs.FenceLanguage] this code fence names no language: write it after the opening fence, such as gleam, or text illustration for a drawing\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline was updated.",
-          errors: "",
-        ))
-        |> or_fail_with("Expected the fence problem and the baseline line")
-      }),
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 1,
+            output: "Docs.FenceLanguage, 1 error\n"
+              <> root
+              <> "/README.md:3:1: [Docs.FenceLanguage] this code fence names no language: write it after the opening fence, such as gleam, or text illustration for a drawing\n\nOff: Lint.NoPanic\nBaseline: 1 problem in 1 file\n1 problem. standards_baseline was written.",
+            errors: "",
+          ))
+          |> or_fail_with("Expected the fence problem and the baseline line")
+        },
+      ),
       it("passes the next run and counts the recorded problems", fn() {
         // Arrange
         let root =

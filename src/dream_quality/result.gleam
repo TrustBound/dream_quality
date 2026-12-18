@@ -93,8 +93,8 @@ pub type RuleChange {
 pub type DocumentState {
   /// The run wrote the file, because the rules changed its text.
   DocumentWritten(path: String)
-  /// The run made the file, because it was not there. It can be outside
-  /// the package, such as `../AGENTS.md`.
+  /// The run made the file or the folder of the baseline, because it was
+  /// not there. A file can be outside the package, such as `../AGENTS.md`.
   DocumentCreated(path: String)
   /// The file already had the text of the rules, so the run did not
   /// touch it.

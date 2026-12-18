@@ -941,7 +941,7 @@ file build/test-cli-sr-files/standards_baseline
         |> should
         |> be_equal(
           "Off: Lint.NoPanic
-No problems. standards_baseline was updated.
+No problems. standards_baseline was written.
 --save-result cannot write build/test-cli-sr-unwritable/no/folder/result.txt: No such file or directory",
         )
         |> or_fail_with("Expected: stops when the result cannot be written")
