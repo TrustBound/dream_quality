@@ -308,7 +308,7 @@ pub fn tests() -> TestSuite {
           output.0,
           contains(
             output.1,
-            "Changed: Git.CommitTitle (kinds: commit -> commit, pull_request)",
+            "Changed: Git.CommitTitle (kinds: commit -> commit pull_request)",
           ),
         )
         |> should
@@ -333,7 +333,7 @@ pub fn tests() -> TestSuite {
         // Assert
         contains(
           output.1,
-          "kinds: commit -> commit, merge_commit, fixup_commit, branch_name, pull_request",
+          "kinds: commit -> commit merge_commit fixup_commit branch_name pull_request",
         )
         |> should
         |> be_equal(True)
@@ -376,6 +376,27 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(True)
         |> or_fail_with("Expected the better title after the message")
+      }),
+      it("lists the kinds of the rule in the final settings", fn() {
+        // Arrange
+        let root = start_branch("kinds-config")
+        commit(root, "feat(cart): add the coupon")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["--config"],
+            standards: KindsPackageStandards(root:, kinds: [Commit, PullRequest]),
+          )
+
+        // Assert
+        contains(
+          outcome.output,
+          "  Git.CommitTitle from shop_commits: severity error, kinds commit pull_request (the package has commit), ",
+        )
+        |> should
+        |> be_equal(True)
+        |> or_fail_with("Expected the kinds and the kinds of the package")
       }),
       it("keeps the kinds in a saved run and in report", fn() {
         // Arrange

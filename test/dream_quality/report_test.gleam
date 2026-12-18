@@ -6,12 +6,13 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   ExceptedStandards, MessageRule, NoNestedCase, Printed, RootedStandards,
-  WarnLineRule, run_in_vm, run_in_vm_at,
+  ThreeFixes, WarnLineRule, run_in_vm, run_in_vm_at,
 }
 import fixtures/json_schema.{get_sarif_problems}
 import fixtures/packages.{create_package_with}
 import fixtures/sarif_logs.{create_log_at}
-import gleam/string.{replace}
+import gleam/list.{map}
+import gleam/string.{contains, replace}
 import simplifile.{delete, read, write}
 
 pub fn tests() -> TestSuite {
@@ -229,6 +230,94 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected no problem of the schema")
         },
       ),
+    ]),
+    group("fixes", [
+      it("shows the fixes of the run that saved the log, with the agent", fn() {
+        // Arrange
+        let root = create_package_with("rp-fixes", [#("src/shop.gleam", one)])
+        let standards = RootedStandards(rules: [ThreeFixes], root:)
+        let file = root <> "/run.sarif"
+        let shown = run_in_vm(arguments: ["--reporter=agent"], standards:)
+        let _saved =
+          run_in_vm(arguments: ["--save-result=" <> file], standards:)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["report", file, "--reporter=agent"], standards:)
+
+        // Assert
+        #(contains(shown.output, "fix: Put {0} (safe"), outcome.output)
+        |> should
+        |> be_equal(#(True, shown.output))
+        |> or_fail_with("Expected the three fixes of the run")
+      }),
+      it("gives back the log of a run with fixes, byte for byte", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-fixes-sarif", [#("src/shop.gleam", one)])
+        let standards = RootedStandards(rules: [ThreeFixes], root:)
+        let saved = run_in_vm(arguments: ["--reporter=sarif"], standards:)
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, saved.output)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["report", file, "--reporter=sarif"], standards:)
+
+        // Assert
+        #(
+          contains(
+            saved.output,
+            "\"fixes\":[{\"description\":{\"text\":\"Put {{0}}\"}",
+          ),
+          get_sarif_problems(saved.output),
+          outcome.output,
+        )
+        |> should
+        |> be_equal(#(True, [], saved.output))
+        |> or_fail_with(
+          "Expected the same log with its fixes, and no problem of the schema",
+        )
+      }),
+      it("refuses a fix that names a file outside the repository", fn() {
+        // Arrange
+        let changes = [
+          #("/src/note.gleam\"", "/../x\""),
+          #(
+            "\"uri\":\"build/test-cli-rp-fixes-out/src/note.gleam",
+            "\"uri\":\"file:///etc/x",
+          ),
+        ]
+
+        // Act
+        let outputs = map(changes, run_changed_fix_log("rp-fixes-out", _))
+
+        // Assert
+        outputs
+        |> should
+        |> be_equal([True, True])
+        |> or_fail_with("Expected each log to be refused")
+      }),
+      it("refuses a fix with a region below 0, no length or no safety", fn() {
+        // Arrange
+        let changes = [
+          #(
+            "\"deletedRegion\":{\"byteOffset\":",
+            "\"deletedRegion\":{\"byteOffset\":-",
+          ),
+          #(",\"byteLength\":1}", "}"),
+          #("\"safety\":\"safe\"", "\"safety\":\"sure\""),
+        ]
+
+        // Act
+        let outputs = map(changes, run_changed_fix_log("rp-fixes-bad", _))
+
+        // Assert
+        outputs
+        |> should
+        |> be_equal([True, True, True])
+        |> or_fail_with("Expected each log to be refused")
+      }),
     ]),
     group("--save-result", [
       it("saves a log that report shows with the text of the run", fn() {
@@ -684,10 +773,10 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string(
-          "the file has the bags of version 1, and this dream_quality reads version 2",
+          "the file has the bags of version 1, and this dream_quality reads version 3",
         )
         |> or_fail_with(
-          "Expected: the file has the bags of version 1, and this dream_quality reads version 2",
+          "Expected: the file has the bags of version 1, and this dream_quality reads version 3",
         )
       }),
       it("refuses a file that is not JSON", fn() {
@@ -869,3 +958,27 @@ const nested_source =
   "pub fn get(a: Int) -> String {\n  case a {\n    1 -> case a {\n      _ -> \"😀{}\"\n    }\n    _ -> \"e\\u{0301}\"\n  }\n}\n"
 
 const clean_source = "pub fn get_one() -> Int {\n  1\n}\n"
+
+const one = "pub fn get_total() -> Int {\n  1\n}\n"
+
+/// Saves a run of `Fix.ThreeFixes`, changes the text of the log, and says
+/// whether `report` refuses it. The change must be in the log, or the
+/// test would prove nothing.
+fn run_changed_fix_log(name: String, change: #(String, String)) -> Bool {
+  let root = create_package_with(name, [#("src/shop.gleam", one)])
+  let standards = RootedStandards(rules: [ThreeFixes], root:)
+  let file = root <> "/run.sarif"
+  let _saved = run_in_vm(arguments: ["--save-result=" <> file], standards:)
+  let assert Ok(text) = read(file)
+  let assert True = contains(text, change.0)
+  let assert Ok(Nil) = write(file, replace(text, change.0, change.1))
+  let outcome = run_in_vm(arguments: ["report", file], standards:)
+  outcome
+  == Printed(
+    exit_code: 2,
+    output: "report cannot show "
+      <> file
+      <> ": the file is not a SARIF log that dream_quality wrote: a part of it has another shape",
+    errors: "",
+  )
+}

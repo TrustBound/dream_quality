@@ -4231,7 +4231,7 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 /// a rule of modules, comes back as it is. An empty list is a mistake of
 /// the standards: the run stops with exit code 2 and names the rule. A
 /// change of the kinds of a rule of a package shows in the report as
-/// `kinds: commit -> commit, pull_request`.
+/// `kinds: commit -> commit pull_request`.
 ///
 /// ### The title rule of a team that squashes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/squash_kinds.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -4269,7 +4269,7 @@ fn replace_kinds(check: Check, kinds: List(MessageKind)) -> Check {
 fn format_kinds(kinds: List(MessageKind)) -> String {
   case kinds {
     [] -> "none"
-    _ -> join(list.map(kinds, format_kind), ", ")
+    _ -> join(list.map(kinds, format_kind), " ")
   }
 }
 

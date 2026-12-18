@@ -16,6 +16,7 @@ import dream_quality/command_test
 import dream_quality/comment_lines_test
 import dream_quality/commit_guide_test
 import dream_quality/commit_rule_commits_test
+import dream_quality/config_flag_test
 import dream_quality/discovery_test
 import dream_quality/doc_examples_test
 import dream_quality/doc_output_test
@@ -179,6 +180,7 @@ pub fn main() {
     reporter_test.tests(),
     result_test.tests(),
     reporters_test.tests(),
+    config_flag_test.tests(),
     root_test.tests(),
     settings_test.tests(),
     snippets_test.tests(),

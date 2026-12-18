@@ -316,7 +316,7 @@ pull request:1:1: [Git.CommitTitle] the type Feat is not one of feat, fix
 1 problem.
 ```
 
-A rule that reads `[PullRequest]` only says nothing about a commit, so the hook lets each step of the work pass. An empty list of kinds stops the run with exit code 2, because such a rule checks nothing. When the rule comes from a rule package, the report names the new kinds as a change, such as `kinds: commit -> commit, pull_request`.
+A rule that reads `[PullRequest]` only says nothing about a commit, so the hook lets each step of the work pass. An empty list of kinds stops the run with exit code 2, because such a rule checks nothing. When the rule comes from a rule package, the report names the new kinds as a change, such as `kinds: commit -> commit pull_request`, and `--config` lists the kinds of each rule of messages.
 
 ## Common pitfalls
 

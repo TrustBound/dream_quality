@@ -1,0 +1,10 @@
+Settings:
+  Exceptions.NoReason: severity error
+  Exceptions.UnknownRule: severity error
+  Exceptions.Repeated: severity error
+  Exceptions.Unused: severity error
+  Lint.NoNestedCase: severity error, max_depth 1
+  Functions.FewParameters from shop_standards: severity error, exclude test/**, max_unlabelled 3 (the package has 2)
+  Imports.DependencyLevels: severity error, levels shop_money; shop_cart, shop_tax; shop_web
+  Lint.NoPanic: severity error, include src/**
+  Off: Lint.NoErrorDiscard
