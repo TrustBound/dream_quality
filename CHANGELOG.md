@@ -544,3 +544,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Problem` has the field `part`, which a rule of messages sets with
   `set_part`, so that a reporter can print the guidance of that part
   below the problem. Read it with `get_part`.
+- The terminal and agent reporters print the guidance of a rule one time
+  for its group, which `--quiet` hides, and the guidance of a part below
+  the problem of that part.

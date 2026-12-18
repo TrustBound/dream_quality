@@ -148,9 +148,9 @@ pub fn get_guided_standards() -> Standards {
 }
 ```
 
-The why of a rule says why it exists. The guidance says how to do well what it asks, in the words of your team, such as what a scope names. The tool never checks the guidance. It gives it to the reporters and to the section for agents. A text of only spaces is no guidance, and a second `set_guidance` replaces the first.
+The why of a rule says why it exists. The guidance says how to do well what it asks, in the words of your team, such as what a scope names. The tool never checks the guidance. The terminal reporter prints it as a line `  How: ...` below the header of the group of the rule, and the agent reporter adds `. How: ...` to that header, so each prints it one time for the rule; `--quiet` hides it. The section for agents holds it too. A text of only spaces is no guidance, and a second `set_guidance` replaces the first.
 
-Some rules have parts, and `get_parts` names them: the headings of the template for `Git.CommitSections`, `Git.CommitSectionOrder`, `Git.EmptyCommitSection` and `Git.TextBeforeSections`. Give the guidance of one part with `set_part_guidance`. A problem about a part names it, so a reporter can print the guidance of that part below the problem: read it with `get_part`. A part with spaces at its end is the part without them. The run stops with exit code 2 before it checks a file when a guidance names a part that the rule does not have, names one part two times, or is on a rule with no parts, so a typo never hides the guidance.
+Some rules have parts, and `get_parts` names them: the headings of the template for `Git.CommitSections`, `Git.CommitSectionOrder`, `Git.EmptyCommitSection` and `Git.TextBeforeSections`. Give the guidance of one part with `set_part_guidance`. A problem about a part names it, and the reporters print the guidance of that part below that problem only: `  How: ...` in the terminal and `  how: ...` for agents. A reporter of your team reads the part with `get_part`. A part with spaces at its end is the part without them. The run stops with exit code 2 before it checks a file when a guidance names a part that the rule does not have, names one part two times, or is on a rule with no parts, so a typo never hides the guidance.
 
 ### The rules of the exceptions
 

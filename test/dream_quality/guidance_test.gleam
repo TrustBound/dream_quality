@@ -9,6 +9,10 @@ import dream_quality.{
   get_name, get_part, get_part_guidances, get_parts, run_rules_on_messages,
   set_guidance, set_part_guidance, set_texts, validate_rules,
 }
+import dream_quality/reporter.{
+  type Reporter, create_agent_reporter, create_terminal_reporter, format_result,
+}
+import dream_quality/result.{RuleResult, create_run_result, set_quiet}
 import dream_quality/rules/code.{no_panic}
 import dream_quality/rules/git.{
   commit_section_order, commit_sections, create_template, empty_commit_sections,
@@ -188,6 +192,70 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the guidance of the snippet")
       }),
     ]),
+    group("the guidance in the reports", [
+      it("prints the guidance of a rule and of a part in the terminal", fn() {
+        // Act
+        let text = report(create_terminal_reporter(), quiet: False)
+
+        // Assert
+        text
+        |> should
+        |> be_equal(
+          "Git.CommitSections, 1 error\n"
+          <> "message:1:1: [Git.CommitSections] the text has no line \"## What\": add the section with that heading\n"
+          <> "  How: Each change, one per line.\n"
+          <> "\n"
+          <> "Git.CommitTitle, 1 error\n"
+          <> "  How: The scope is the part of the shop: cart, pay or stock.\n"
+          <> "message:1:1: [Git.CommitTitle] the title has no scope: write type(scope): text\n"
+          <> "\n"
+          <> "2 problems.",
+        )
+        |> or_fail_with(
+          "Expected the guidance below the header and the problem",
+        )
+      }),
+      it("hides the guidance of a rule in a quiet run", fn() {
+        // Act
+        let text = report(create_terminal_reporter(), quiet: True)
+
+        // Assert
+        text
+        |> should
+        |> be_equal(
+          "Git.CommitSections, 1 error\n"
+          <> "message:1:1: [Git.CommitSections] the text has no line \"## What\": add the section with that heading\n"
+          <> "  How: Each change, one per line.\n"
+          <> "\n"
+          <> "Git.CommitTitle, 1 error\n"
+          <> "message:1:1: [Git.CommitTitle] the title has no scope: write type(scope): text\n"
+          <> "\n"
+          <> "2 problems.",
+        )
+        |> or_fail_with("Expected only the guidance of the part")
+      }),
+      it("prints the guidance of a rule one time in the agent report", fn() {
+        // Act
+        let text = report(create_agent_reporter(), quiet: False)
+
+        // Assert
+        text
+        |> should
+        |> be_equal(
+          "Git.CommitSections, 1 error\n"
+          <> "- message:1:1: the text has no line \"## What\": add the section with that heading\n"
+          <> "  code: fix: keep the total\n"
+          <> "  how: Each change, one per line.\n"
+          <> "Git.CommitTitle, 1 error. How: The scope is the part of the shop: cart, pay or stock.\n"
+          <> "- message:1:1: the title has no scope: write type(scope): text\n"
+          <> "  code: fix: keep the total\n"
+          <> "Result: 2 problems, exit code 1.",
+        )
+        |> or_fail_with(
+          "Expected the guidance in the header and below the problem",
+        )
+      }),
+    ]),
     group("the parts of a rule", [
       it("gives the headings of the template as the parts", fn() {
         // Act
@@ -295,4 +363,19 @@ fn run_sections(
 
 fn is_git_rule(rule: dream_quality.Rule) -> Bool {
   starts_with(get_name(rule), "Git.")
+}
+
+/// The report of a commit with a bad scope and no "## What", by the rules
+/// of the guide.
+fn report(reporter: Reporter, quiet quiet: Bool) -> String {
+  let rules = filter(get_rules(get_guided_standards()), is_git_rule)
+  let message =
+    create_message(kind: Commit, text: "fix: keep the total\n\n## Why\n- a")
+  let problems =
+    run_rules_on_messages([SourceMessage(place: "message", message:)], rules)
+  let rule_results =
+    map(rules, fn(rule) { RuleResult(rule:, files: 1, microseconds: 0) })
+  create_run_result(rules: rule_results, problems:, diagnostics: [])
+  |> set_quiet(quiet)
+  |> format_result(reporter, _)
 }
