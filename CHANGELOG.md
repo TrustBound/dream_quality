@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- `Lint.NoCopiedFunction` has the setting `min_body_nodes`
+  (`no_copied_function(min_body_nodes: 12)`): it compares two functions
+  only when each body has at least that many nodes of the syntax tree.
+  Its message gives the count and states only that the two functions are
+  the same. docs/rules.md shows six pairs with their counts, and a pair
+  that the rule reports though it is two facts.
 - The run flag `--config`: the terminal and agent reporters show the final
   settings of each rule that ran (severity, include, exclude and each
   setting), the package of a rule that the team changed with the value in
