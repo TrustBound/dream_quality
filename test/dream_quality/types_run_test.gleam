@@ -184,6 +184,76 @@ pub fn tests() -> TestSuite {
       |> be_equal(#(1, True))
       |> or_fail_with("Expected the run to work in a folder with a space")
     }),
+    it("names a target of gleam.toml that is not a text", fn() {
+      // Arrange
+      let root = create_shop("target-number", text_error_source)
+      save_file(root <> "/gleam.toml", "name = \"shop\"\ntarget = 1\n")
+
+      // Act
+      let printed = run_with_gleam(root, "exit 0")
+
+      // Assert
+      #(printed.exit_code, get_first_line(printed))
+      |> should
+      |> be_equal(#(2, "the target in ./gleam.toml is Int where String must be"))
+      |> or_fail_with("Expected the target that is not a text")
+    }),
+    it("names a gleam.toml that does not parse", fn() {
+      // Arrange
+      let root = create_shop("toml-broken", text_error_source)
+      save_file(root <> "/gleam.toml", "name = \"shop\"\ntarget = \n")
+
+      // Act
+      let printed = run_with_gleam(root, "exit 0")
+
+      // Assert
+      #(printed.exit_code, get_first_line(printed))
+      |> should
+      |> be_equal(#(
+        2,
+        "the rules that read types cannot parse ./gleam.toml: found   where value must be",
+      ))
+      |> or_fail_with("Expected the parse error")
+    }),
+    it("names a gleam.toml that cannot be read", fn() {
+      // Arrange
+      let root = create_shop("toml-locked", text_error_source)
+      let assert Ok(Nil) = set_permissions_octal(root <> "/gleam.toml", 0o000)
+
+      // Act
+      let printed = run_with_gleam(root, "exit 0")
+
+      // Assert
+      let assert Ok(Nil) = set_permissions_octal(root <> "/gleam.toml", 0o644)
+      #(printed.exit_code, get_first_line(printed))
+      |> should
+      |> be_equal(#(
+        2,
+        "the rules that read types cannot read ./gleam.toml: Permission denied",
+      ))
+      |> or_fail_with("Expected the read error")
+    }),
+    it("says that the manifest of the compiler is left", fn() {
+      // Arrange
+      let root = create_shop("manifest-left", text_error_source)
+
+      // Act
+      let printed =
+        run_with_gleam(
+          root,
+          "printf x > manifest.toml; /bin/chmod 555 .; exit 1",
+        )
+
+      // Assert
+      let assert Ok(Nil) = set_permissions_octal(root, 0o755)
+      #(printed.exit_code, get_first_line(printed))
+      |> should
+      |> be_equal(#(
+        2,
+        "the compiler wrote ./manifest.toml, and the rules that read types cannot delete it: Permission denied: delete it",
+      ))
+      |> or_fail_with("Expected the manifest that is left")
+    }),
     it("says that the command gleam is missing", fn() {
       // Arrange
       let root = create_shop("missing", text_error_source)

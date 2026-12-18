@@ -1150,3 +1150,20 @@ fn link_program(folder: String, name: String) -> Nil {
 fn is_program(path: String) -> Bool {
   is_file(path) == Ok(True)
 }
+
+/// A folder whose `build/packages` holds the downloaded packages of
+/// `files`, as #(path under build/packages, text), for a test kit that runs
+/// in that folder. Returns the full path of the folder.
+pub fn create_downloaded_packages(
+  name: String,
+  files files: List(#(String, String)),
+) -> String {
+  let root = "build/test-downloaded/" <> name
+  create_project_folder(root)
+  each(files, save_downloaded_file(_, root))
+  get_current_directory() <> "/" <> root
+}
+
+fn save_downloaded_file(file: #(String, String), root: String) -> Nil {
+  save_nested(root <> "/build/packages/" <> file.0, file.1)
+}

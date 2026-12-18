@@ -4,11 +4,12 @@
 //// The run reports each line of the rule once, in the order of the text.
 
 import dream_quality.{
-  type Finding, type Problem, OnTypes, create_file_finding, create_rule,
+  type Files, type Finding, type Problem, type Rule, type Settings, OnTypes,
+  create_file_finding, create_rule,
 }
 import dream_quality/sample.{
   type Sample, type SampleError, type SampleRun, TypesUnavailable, add_file,
-  create_sample, get_problems, run_rule,
+  create_sample, format_mismatch, get_problems, run_rule, validate_problems,
 }
 import dream_quality/types.{
   type PublicAlias, type PublicConstant, type PublicFunction, type PublicType,
@@ -19,15 +20,90 @@ import dream_quality/types.{
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
+import dream_test/vm
+import fixtures/projects.{create_downloaded_packages}
 import gleam/bool.{to_string}
+import gleam/io
 import gleam/list.{map, unique}
 import gleam/option.{type Option, None, Some}
-import gleam/result.{replace_error}
+import gleam/result.{map_error, replace_error}
 import gleam/string.{join}
-import simplifile.{describe_error}
+import simplifile.{describe_error, set_permissions_octal}
 
 pub fn tests() -> TestSuite {
   describe("the readers of the public types of a package", [
+    it("says in words that the test kit cannot write a sample", fn() {
+      // Arrange
+      let sample =
+        create_sample(path: "src/shop.gleam", source: "pub const total = 1\n")
+        |> add_file(path: "src/shop.gleam/inner.gleam", source: "")
+
+      // Act
+      let message =
+        run_rule(
+          sample,
+          create_rule(
+            name: "Test.Types",
+            description: "Reads the types.",
+            check: OnTypes(fn(_files, _types, _settings) { [] }),
+          ),
+        )
+        |> validate_problems([])
+        |> map_error(format_mismatch)
+
+      // Assert
+      message
+      |> replace_error_path
+      |> should
+      |> be_equal(Error(
+        "The rule did not run: the test kit cannot write <sample>/src/shop.gleam/inner.gleam: Not a directory",
+      ))
+      |> or_fail_with("Expected the words for a sample that cannot be written")
+    }),
+    it("names a dependency of a package whose table is not a table", fn() {
+      // Arrange
+      let folder =
+        create_downloaded_packages("dependencies-text", files: [
+          #("coins/gleam.toml", "name = \"coins\"\ndependencies = \"none\"\n"),
+          #("coins/src/coins.gleam", "pub const one = 1\n"),
+        ])
+
+      // Act
+      let outcome = run_sample_in(folder, importing: "coins")
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(
+        "The rule did not run: the dependencies in "
+        <> folder
+        <> "/build/packages/coins/gleam.toml are String where a table must be",
+      )
+      |> or_fail_with("Expected the table of dependencies that is a text")
+    }),
+    it("names a downloaded package that the test kit cannot read", fn() {
+      // Arrange
+      let folder =
+        create_downloaded_packages("locked-package", files: [
+          #("locked/gleam.toml", "name = \"locked\"\n"),
+        ])
+      let locked = folder <> "/build/packages/locked"
+      let assert Ok(Nil) = set_permissions_octal(locked, 0o000)
+
+      // Act
+      let outcome = run_sample_in(folder, importing: "coins")
+
+      // Assert
+      let assert Ok(Nil) = set_permissions_octal(locked, 0o755)
+      outcome
+      |> should
+      |> be_equal(
+        "The rule did not run: the rules that read types cannot read "
+        <> locked
+        <> "/src/coins.gleam: Permission denied",
+      )
+      |> or_fail_with("Expected the package that cannot be read")
+    }),
     it("names the file and its cause when a sample cannot be written", fn() {
       // Arrange
       let sample =
@@ -263,5 +339,71 @@ fn get_sample_path(path: String) -> String {
   case string.split_once(path, "/src/") {
     Ok(#(_folder, rest)) -> "src/" <> rest
     Error(Nil) -> path
+  }
+}
+
+/// The message with the folder of the sample, which has a new name in each
+/// run, as `<sample>`.
+fn replace_error_path(result: Result(Nil, String)) -> Result(Nil, String) {
+  map_error(result, replace_sample_folder)
+}
+
+fn replace_sample_folder(message: String) -> String {
+  case
+    string.split_once(message, "write "),
+    string.split_once(message, "/src/")
+  {
+    Ok(#(before, _)), Ok(#(_, rest)) -> before <> "write <sample>/src/" <> rest
+    _, _ -> message
+  }
+}
+
+/// Runs a sample that imports `importing` with a rule that reads types, in
+/// a new BEAM in `folder`, and gives what it prints.
+fn run_sample_in(folder: String, importing module: String) -> String {
+  case
+    vm.new()
+    |> vm.directory(path: folder)
+    |> vm.run(main: print_sample_outcome, input: module)
+  {
+    Ok(outcome) -> outcome.stdout
+    Error(error) -> vm.format_error(error)
+  }
+}
+
+/// The main of the new BEAM of `run_sample_in`: it prints the mismatch of
+/// a sample that imports `module`, or `no mismatch`.
+pub fn print_sample_outcome(module: String) -> Nil {
+  create_sample(
+    path: "src/shop.gleam",
+    source: "import " <> module <> "\n\npub const total = 1\n",
+  )
+  |> run_rule(create_types_rule())
+  |> validate_problems([])
+  |> map_error(format_mismatch)
+  |> describe_outcome
+  |> io.print
+}
+
+fn create_types_rule() -> Rule {
+  create_rule(
+    name: "Test.Types",
+    description: "Reads the types.",
+    check: OnTypes(ignore_types),
+  )
+}
+
+fn ignore_types(
+  _files: Files,
+  types _types: PublicTypes,
+  settings _settings: Settings,
+) -> List(Finding) {
+  []
+}
+
+fn describe_outcome(outcome: Result(Nil, String)) -> String {
+  case outcome {
+    Ok(Nil) -> "no mismatch"
+    Error(message) -> message
   }
 }
