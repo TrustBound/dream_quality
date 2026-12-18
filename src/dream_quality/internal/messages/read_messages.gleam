@@ -14,7 +14,9 @@ import dream_quality/internal/baseline/branch.{
   OnBaseBranch, StartedAt, find_branch_start, find_repository, load_repository,
   normalize_line_ends, run_git_query, run_in_repository,
 }
-import dream_quality/internal/messages/cleanup_flag.{has_no_cleanup_flag}
+import dream_quality/internal/messages/cleanup_flag.{
+  CleanupFlagGiven, CleanupUnknown, NoCleanupFlag, load_cleanup_flag,
+}
 import dream_quality/internal/messages/message_text.{
   type Cleanup, Default, clean_message, get_cleanup, get_comment_lines,
 }
@@ -162,13 +164,23 @@ fn read_comments(text: String, settings: MessageSettings) -> Comments {
   create_read_comments(lines, picked: settings.picked_comment)
 }
 
+/// Git removes the comment lines when the tool finds the Git process and
+/// no cleanup flag in its arguments. When the tool cannot tell, Git can
+/// keep them, so the answer is false, as `is_removed_by_git` states.
+fn is_cleanup_certain() -> Bool {
+  case load_cleanup_flag() {
+    NoCleanupFlag -> True
+    CleanupFlagGiven | CleanupUnknown(_) -> False
+  }
+}
+
 /// The comments of the lines. When the person picked the comment sign,
 /// Git can keep them; else the tool checks the cleanup when a rule asks.
 fn create_read_comments(lines: List(String), picked picked: Bool) -> Comments {
   case lines, picked {
     [], _ -> no_comments
     _, True -> create_comments(lines, removed: False)
-    _, False -> create_checked_comments(lines, check: has_no_cleanup_flag)
+    _, False -> create_checked_comments(lines, check: is_cleanup_certain)
   }
 }
 

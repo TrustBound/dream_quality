@@ -153,6 +153,35 @@ pub fn tests() -> TestSuite {
       |> be_equal(Ok(0))
       |> or_fail_with("Expected the comment to stay")
     }),
+    it("removes a label whose text has the two slashes of a link", fn() {
+      // Arrange
+      let source =
+        "pub fn get(x: Int) -> Int {\n  echo x as \"see https://shop.test\"\n}\n"
+
+      // Act
+      let fixed = fix(source)
+
+      // Assert
+      fixed
+      |> should
+      |> be_equal(Ok("pub fn get(x: Int) -> Int {\n  x\n}\n"))
+      |> or_fail_with(
+        "Expected the slashes in a string not to count as a comment",
+      )
+    }),
+    it("keeps a comment that starts where the bytes that go end", fn() {
+      // Arrange
+      let source = "pub fn get(x: Int) -> Int {\n  echo x // the total\n}\n"
+
+      // Act
+      let fixed = fix(source)
+
+      // Assert
+      fixed
+      |> should
+      |> be_equal(Ok("pub fn get(x: Int) -> Int {\n  x // the total\n}\n"))
+      |> or_fail_with("Expected the comment after the value to stay")
+    }),
     it("makes the fix unsafe because the compiled code changes", fn() {
       // Arrange
       let source = "pub fn get(x: Int) -> Int {\n  echo x\n}\n"

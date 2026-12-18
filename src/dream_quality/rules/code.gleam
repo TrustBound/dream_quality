@@ -992,7 +992,7 @@ fn find_echoes(files: Files, _settings: Settings) -> List(Finding) {
 
 fn find_file_echoes(file: File) -> List(Finding) {
   let module = get_syntax(file)
-  let context = get_echo_context(module)
+  let context = get_echo_context(module, source: get_source(file))
   walk_module_expressions(module)
   |> filter_map(get_echo_parts)
   |> map(create_echo_finding(_, file:, context:))
@@ -1009,14 +1009,7 @@ fn create_echo_finding(
       at: parts.location,
       message: "echo prints the file and the line into the program: remove it, or use io.println for real output",
     )
-  case
-    get_echo_fix(
-      parts,
-      path: get_path(file),
-      source: get_source(file),
-      context:,
-    )
-  {
+  case get_echo_fix(parts, path: get_path(file), context:) {
     Ok(fix) -> add_fix(finding, fix)
     Error(Nil) -> finding
   }

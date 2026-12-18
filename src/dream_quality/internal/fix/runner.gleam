@@ -13,9 +13,7 @@ import dream_quality/internal/fix/edits.{apply_edits, has_overlapping_edits}
 import dream_quality/internal/fix/halves.{
   type Search, Search, search_after_failure,
 }
-import dream_quality/internal/fix/paths.{
-  resolve_config_paths, resolve_manifest_paths,
-}
+import dream_quality/internal/fix/paths.{set_config_paths, set_manifest_paths}
 import dream_quality/internal/fix/targets.{has_code_outside_erlang}
 import dream_quality/internal/fix/texts.{
   type TextRefusal, check_text, format_text_refusal, is_module_path,
@@ -580,16 +578,7 @@ fn refresh_copy(run: FixRun) -> Result(Nil, FixError) {
     |> filter(is_copied_entry)
     |> try_map(refresh_entry(_, run)),
   )
-  use Nil <- try(
-    change_copy_file(run.copy <> "/gleam.toml", resolve_config_paths(
-      _,
-      root: run.root,
-    )),
-  )
-  change_copy_file(run.copy <> "/manifest.toml", resolve_manifest_paths(
-    _,
-    root: run.root,
-  ))
+  set_copy_paths(run.root, copy: run.copy)
 }
 
 fn refresh_entry(entry: String, run: FixRun) -> Result(Nil, FixError) {
@@ -835,13 +824,18 @@ fn copy_package(root: String, copy: String) -> Result(Nil, FixError) {
     |> filter(is_copied_entry)
     |> try_map(copy_entry(_, root, copy)),
   )
-  use Nil <- try(
-    change_copy_file(copy <> "/gleam.toml", resolve_config_paths(_, root:)),
-  )
-  use Nil <- try(
-    change_copy_file(copy <> "/manifest.toml", resolve_manifest_paths(_, root:)),
-  )
+  use Nil <- try(set_copy_paths(root, copy:))
   copy_downloaded(root, copy)
+}
+
+/// The path dependencies of gleam.toml and manifest.toml in the copy name
+/// the real folders. A file that does not parse stops the fix with the
+/// file of the package.
+fn set_copy_paths(root: String, copy copy: String) -> Result(Nil, FixError) {
+  use Nil <- try(
+    apply_file_change(copy <> "/gleam.toml", set_config_paths(_, root:)),
+  )
+  apply_file_change(copy <> "/manifest.toml", set_manifest_paths(_, root:))
 }
 
 fn copy_downloaded(root: String, copy: String) -> Result(Nil, FixError) {
@@ -863,23 +857,24 @@ fn copy_downloaded(root: String, copy: String) -> Result(Nil, FixError) {
 }
 
 /// Changes the text of a file of the copy, when the package has the file.
-fn change_copy_file(
+fn apply_file_change(
   path: String,
-  change: fn(String) -> String,
+  change: fn(String) -> Result(String, Failure),
 ) -> Result(Nil, FixError) {
   use found <- try(map_file_error(is_file(path), path))
   case found {
-    True -> rewrite_copy_file(path, change)
+    True -> save_changed_file(path, change)
     False -> Ok(Nil)
   }
 }
 
-fn rewrite_copy_file(
+fn save_changed_file(
   path: String,
-  change: fn(String) -> String,
+  change: fn(String) -> Result(String, Failure),
 ) -> Result(Nil, FixError) {
   use text <- try(map_file_error(read(path), path))
-  map_file_error(write(to: path, contents: change(text)), path)
+  use changed <- try(change(text) |> result.map_error(SystemFailed))
+  map_file_error(write(to: path, contents: changed), path)
 }
 
 fn is_copied_entry(entry: String) -> Bool {

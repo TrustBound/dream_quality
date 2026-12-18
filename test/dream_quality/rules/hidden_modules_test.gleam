@@ -503,29 +503,6 @@ pub fn tests() -> TestSuite {
         "Expected each module that a pattern hides outside internal",
       )
     }),
-    it("passes a value of the line that is no text", fn() {
-      // Arrange
-      let sample =
-        create_sample(
-          path: "gleam.toml",
-          source: "name = \"shop\"\ninternal_modules = [1]\n",
-        )
-        |> add_file(
-          path: "src/shop/cart.gleam",
-          source: "pub fn get_total() -> Int {\n  1\n}\n",
-        )
-
-      // Act
-      let problems = run_rule(sample, no_hidden_outside_internal())
-
-      // Assert
-      problems
-      |> should
-      |> have_problems([])
-      |> or_fail_with(
-        "Expected each module that a pattern hides outside internal",
-      )
-    }),
     it("reports a file that is no valid TOML, which it cannot check", fn() {
       // Arrange
       let sample =
@@ -577,6 +554,86 @@ pub fn tests() -> TestSuite {
       ])
       |> or_fail_with(
         "Expected each module that a pattern hides outside internal",
+      )
+    }),
+    it("reports a gleam.toml with no name, whose patterns it cannot read", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "internal_modules = [\"$PACKAGE/web\"]\n",
+        )
+        |> add_file(
+          path: "src/shop/web.gleam",
+          source: "pub fn get_total() -> Int {\n  1\n}\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_hidden_outside_internal())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "internal_modules = [\"$PACKAGE/web\"]",
+          message: "the rule cannot read gleam.toml, so it cannot check it: gleam.toml has no value at name",
+        ),
+      ])
+      |> or_fail_with("Expected the missing name, not a package with no name")
+    }),
+    it("reports internal_modules that is not a list", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop\"\ninternal_modules = \"shop/web\"\n",
+        )
+        |> add_file(
+          path: "src/shop/web.gleam",
+          source: "pub fn get_total() -> Int {\n  1\n}\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_hidden_outside_internal())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "name = \"shop\"",
+          message: "the rule cannot read gleam.toml, so it cannot check it: the value of internal_modules in gleam.toml is String where Array must be",
+        ),
+      ])
+      |> or_fail_with("Expected the value of another type, not an empty list")
+    }),
+    it("reports a pattern of internal_modules that is not a text", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop\"\ninternal_modules = [\"shop/web\", 1]\n",
+        )
+        |> add_file(
+          path: "src/shop/web.gleam",
+          source: "pub fn get_total() -> Int {\n  1\n}\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_hidden_outside_internal())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "name = \"shop\"",
+          message: "the rule cannot read gleam.toml, so it cannot check it: the value of internal_modules in gleam.toml is Int where String must be",
+        ),
+      ])
+      |> or_fail_with(
+        "Expected the pattern of another type, not a pattern that is left out",
       )
     }),
   ])

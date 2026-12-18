@@ -9,11 +9,14 @@ import dream_quality.{
   type Edit, type Fix, type TextFile, Edit, Fix, Safe, get_text, get_text_path,
 }
 import glance.{Span}
-import gleam/bit_array.{byte_size, from_string, slice, to_string}
+import gleam/bit_array.{byte_size, from_string}
 import gleam/int.{compare}
-import gleam/list.{append, drop, filter_map, first, map, map_fold, sort, zip}
+import gleam/list.{
+  append, drop, filter_map, first, map, map_fold, sort, take, zip,
+}
+import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order}
-import gleam/result.{try, unwrap}
+import gleam/result.{unwrap}
 import gleam/string.{
   contains, drop_end, drop_start, ends_with, join, length, split,
 }
@@ -39,7 +42,10 @@ pub fn get_order_fix(file: TextFile, sections: List(RankedLine)) -> Fix {
   let start = first(offsets) |> unwrap(0)
   let size = byte_size(from_string(text))
   let ordered =
-    zip(sections, get_chunk_texts(text, offsets:, size:))
+    zip(
+      sections,
+      get_chunk_texts(split(text, "\n"), map(sections, get_section_line)),
+    )
     |> map(create_chunk)
     |> reorder
     |> map(get_chunk_text)
@@ -135,21 +141,25 @@ fn place_chunk(
   }
 }
 
-/// The text of each section: from its start to the start of the next one,
-/// and the last one to the end of the text.
-fn get_chunk_texts(
-  text: String,
-  offsets offsets: List(Int),
-  size size: Int,
-) -> List(String) {
-  let ends = append(drop(offsets, 1), [size])
-  map(zip(offsets, ends), get_bytes(text, _))
+/// The text of each section, from the lines of the text and the line of
+/// each section: from its line to the line of the next one, and the last
+/// one to the end of the text. A section is whole lines, so its text is
+/// whole characters.
+fn get_chunk_texts(lines: List(String), numbers: List(Int)) -> List(String) {
+  let ends = append(map(drop(numbers, 1), Some), [None])
+  map(zip(numbers, ends), get_chunk_lines(lines, _))
 }
 
-fn get_bytes(text: String, span: #(Int, Int)) -> String {
-  slice(from_string(text), span.0, span.1 - span.0)
-  |> try(to_string)
-  |> unwrap("")
+fn get_chunk_lines(lines: List(String), span: #(Int, Option(Int))) -> String {
+  let from = drop(lines, span.0 - 1)
+  case span.1 {
+    Some(next) -> join(take(from, next - span.0), "\n")
+    None -> join(from, "\n")
+  }
+}
+
+fn get_section_line(section: RankedLine) -> Int {
+  section.line
 }
 
 fn get_section_start(section: RankedLine, starts: List(Int)) -> Int {
