@@ -19,7 +19,7 @@ import fixtures/projects.{create_package_with, start_repository}
 import gleam/list.{filter}
 import gleam/option.{None, Some}
 import gleam/string.{contains, repeat, split, split_once, starts_with}
-import simplifile.{is_file}
+import simplifile.{is_file, write}
 import snippets/rules/documented_standards.{get_documented_standards}
 
 pub fn tests() -> TestSuite {
@@ -747,6 +747,35 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("the section for agents", [
+      it("names the gleam.toml that it cannot parse for the name", fn() {
+        // Arrange
+        let root = create_package_with("agents-toml-broken", shop_files)
+        let assert Ok(Nil) =
+          write(to: root <> "/gleam.toml", contents: "name = \n")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: [],
+            standards: AgentStandards(
+              root:,
+              path: "AGENTS.md",
+              moment: AtEachCommit,
+            ),
+          )
+
+        // Assert
+        #(
+          outcome.exit_code,
+          string.contains(
+            outcome.output,
+            "/" <> root <> "/gleam.toml: found   where value must be\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the gleam.toml that does not parse")
+      }),
       it(
         "writes the rules of the tool, then the checks of a reader with their steps, and no rule that is off",
         fn() {
