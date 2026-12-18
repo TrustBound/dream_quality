@@ -214,14 +214,24 @@ fn create_problem_annotation(
   problem: Problem,
   folder folder: String,
 ) -> Annotation {
+  let #(line, column) = get_problem_place(problem)
   Annotation(
     path: get_repository_path(problem.path, folder:),
-    line: problem.line,
-    column: Some(problem.column),
+    line:,
+    column:,
     level: get_level(problem),
     title: problem.rule,
     message: problem.message,
   )
+}
+
+/// A problem about a whole file has line 0. GitHub takes lines from 1, so
+/// such a problem points at line 1 with no column.
+fn get_problem_place(problem: Problem) -> #(Int, Option(Int)) {
+  case problem.line {
+    0 -> #(1, None)
+    line -> #(line, Some(problem.column))
+  }
 }
 
 fn get_level(problem: Problem) -> String {

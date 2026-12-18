@@ -496,7 +496,7 @@ pub fn tests() -> TestSuite {
       ))
       |> or_fail_with("Expected the link to stop the write")
     }),
-    it("writes nothing to a file in a folder that is a link", fn() {
+    it("writes nothing to a named file in a folder that is a link", fn() {
       // Arrange
       let root = create_fix_package(name: "link-folder", files: [])
       let target = get_current_directory() <> "/" <> root <> "-target/elsewhere"
@@ -511,7 +511,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let outcome =
-        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+        run_in_vm(
+          arguments: ["fix", "--allow-uncommitted", "src/shop/price.gleam"],
+          standards:,
+        )
 
       // Assert
       outcome.output
