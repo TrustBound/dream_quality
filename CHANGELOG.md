@@ -22,6 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SampleUnwritten` and `ManifestLeft`.
 - `ExampleUnparseable` has a third field, `cause: glance.Error`, and its
   message names the error of the parser.
+- `SampleError` has a new constructor, `EditOutsideText`: a fix with an
+  edit whose span is not in the text of its file. `get_fixed_source`
+  returns it, and `fix` writes nothing and names the file, where before
+  both stopped with a crash.
+- A full run in a branch that cannot read a file of the package to tell
+  whether the branch changed the rules stops with the cause and exit
+  code 2, as `check` does.
 - `hook remove` ends with the exit code 2 when it could not read or
   delete a file.
 

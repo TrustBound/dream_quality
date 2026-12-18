@@ -6,13 +6,15 @@ import dream_quality/rules/modules.{
   no_needless_qualification, order_in_file,
 }
 import dream_quality/sample.{
-  EditsOverlap, NoSuchFile, NotRun, create_sample, format_mismatch,
-  get_fixed_source, get_fixes, run_rule,
+  EditOutsideText, EditsOverlap, NoSuchFile, NotRun, create_sample,
+  format_mismatch, get_fixed_source, get_fixes, run_rule,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import fixtures/fix_rules.{no_float, one_to_zero_two, twice_insert, twice_one}
+import fixtures/fix_rules.{
+  edit_past_end, no_float, one_to_zero_two, twice_insert, twice_one,
+}
 import gleam/list.{length}
 import gleam/result.{map_error, try}
 import snippets/doc/sample_fix_titles.{list_fix_titles}
@@ -445,6 +447,27 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(Error(EditsOverlap("src/shop.gleam")))
       |> or_fail_with("Expected the overlap")
+    }),
+    it("names a file where a fix changes a place past its text", fn() {
+      // Arrange
+      let sample =
+        create_sample(path: "src/shop.gleam", source: "pub fn get() { 1 }\n")
+
+      // Act
+      let fixed =
+        run_rule(sample, edit_past_end())
+        |> try(get_fixed_source(_, path: "src/shop.gleam"))
+
+      // Assert
+      #(fixed, map_error(map_error(fixed, NotRun), format_mismatch))
+      |> should
+      |> be_equal(#(
+        Error(EditOutsideText("src/shop.gleam")),
+        Error(
+          "The rule did not run: a fix changes a place that is not in the text of src/shop.gleam: make each edit of the fix name a place in the text",
+        ),
+      ))
+      |> or_fail_with("Expected the edit outside the text, not a crash")
     }),
     it("puts an insert before a change that starts at the same place", fn() {
       // Arrange

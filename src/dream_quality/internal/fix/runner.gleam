@@ -1051,12 +1051,12 @@ fn check_result(
   let warnings = count_warnings(output)
   use Nil <- try(check_warnings(baseline.warnings, warnings))
   use Nil <- try(check_problems(first, rounds.outcomes))
-  let #(modules, texts) = partition(set.to_list(rounds.changed), is_module_path)
-  use Nil <- try(check_comments(run, rounds:, paths: modules))
+  let #(modules, texts) = partition(get_original_files(rounds), is_module_file)
+  use Nil <- try(try_each(modules, check_same_comments(run, _)))
   case any(rounds.made, is_unproved_made) {
     True -> Ok(Nil)
     False -> {
-      use Nil <- try(try_each(texts, check_changed_text(run, rounds:, path: _)))
+      use Nil <- try(try_each(texts, check_changed_text(run, _)))
       check_same_code(run, baseline)
     }
   }
@@ -1121,10 +1121,9 @@ fn check_warnings(before: Int, after: Int) -> Result(Nil, FixError) {
 /// so the kind of the file must prove that the safe fixes keep the package.
 fn check_changed_text(
   run: FixRun,
-  rounds rounds: Rounds,
-  path path: String,
+  file: #(String, String),
 ) -> Result(Nil, FixError) {
-  let before = get(rounds.originals, path) |> result.unwrap("")
+  let #(path, before) = file
   use after <- try(read_copy_text(run, path))
   check_text(path, before:, after:)
   |> result.map_error(TextRefused(path, _))
@@ -1205,20 +1204,11 @@ fn add_count(
 }
 
 /// Each changed file has the same comment lines as before, in any order.
-fn check_comments(
-  run: FixRun,
-  rounds rounds: Rounds,
-  paths paths: List(String),
-) -> Result(Nil, FixError) {
-  try_each(paths, check_same_comments(run, rounds:, path: _))
-}
-
 fn check_same_comments(
   run: FixRun,
-  rounds rounds: Rounds,
-  path path: String,
+  file: #(String, String),
 ) -> Result(Nil, FixError) {
-  let before = get(rounds.originals, path) |> result.unwrap("")
+  let #(path, before) = file
   use after <- try(read_copy_text(run, path))
   case get_comment_lines(before) == get_comment_lines(after) {
     True -> Ok(Nil)
@@ -1572,10 +1562,7 @@ fn apply_file_fixes(
   )
   case selected.broken, any(selected.waited, set.contains(waited, _)) {
     [], False -> {
-      use fixed <- try(
-        try_map(originals, apply_path_edits(_, edits))
-        |> result.replace_error(EditsUnfit(chosen.path)),
-      )
+      use fixed <- try(try_map(originals, apply_path_edits(_, edits)))
       try_each(fixed, write_copy_file(run, _))
       |> result.replace(Written(
         chosen: Chosen(..chosen, fixes: taken),
@@ -1630,9 +1617,10 @@ fn read_copy_file(
 fn apply_path_edits(
   file: #(String, String),
   edits: List(Edit),
-) -> Result(#(String, String), Nil) {
+) -> Result(#(String, String), FixError) {
   apply_edits(file.1, filter(edits, has_edit_path(_, file.0)))
   |> result.map(pair_with_path(_, file.0))
+  |> result.replace_error(EditsUnfit(file.0))
 }
 
 fn has_edit_path(edit: Edit, path: String) -> Bool {
@@ -1691,28 +1679,21 @@ fn write_files(run: FixRun, passed: Passed) -> Result(Nil, FixError) {
   use Nil <- try(check_committed(root: run.root, flags: run.flags, paths:))
   case run.flags.show {
     True -> Ok(Nil)
-    False -> write_unchanged(run, passed:, paths:)
+    False -> write_unchanged(run, passed)
   }
 }
 
-fn write_unchanged(
-  run: FixRun,
-  passed passed: Passed,
-  paths paths: List(String),
-) -> Result(Nil, FixError) {
-  use Nil <- try(check_unchanged(run, rounds: passed.rounds, paths:))
+fn write_unchanged(run: FixRun, passed: Passed) -> Result(Nil, FixError) {
+  use Nil <- try(check_unchanged(run, passed.rounds))
   write_all(run, passed.texts)
 }
 
 /// Each file of the package still has the text that the tool copied, so
 /// the write loses no change made during the run.
-fn check_unchanged(
-  run: FixRun,
-  rounds rounds: Rounds,
-  paths paths: List(String),
-) -> Result(Nil, FixError) {
+fn check_unchanged(run: FixRun, rounds: Rounds) -> Result(Nil, FixError) {
   use pairs <- try(
-    try_map(paths, pair_changed_after_copy(run, rounds:, path: _)),
+    get_original_files(rounds)
+    |> try_map(pair_changed_after_copy(run, _)),
   )
   case map(filter(pairs, is_kept), get_kept_path) {
     [] -> Ok(Nil)
@@ -1724,16 +1705,30 @@ fn check_unchanged(
 /// gone changed.
 fn pair_changed_after_copy(
   run: FixRun,
-  rounds rounds: Rounds,
-  path path: String,
+  file: #(String, String),
 ) -> Result(#(String, Bool), FixError) {
+  let #(path, original) = file
   let full = join_root(run.root, path)
-  case read(full), get(rounds.originals, path) {
-    Ok(text), Ok(original) -> Ok(#(path, text != original))
-    Ok(_text), Error(Nil) -> Ok(#(path, True))
-    Error(Enoent), _ -> Ok(#(path, True))
-    Error(cause), _ -> Error(SystemFailed(ReadFailed(full, cause)))
+  case read(full) {
+    Ok(text) -> Ok(#(path, text != original))
+    Error(Enoent) -> Ok(#(path, True))
+    Error(cause) -> Error(SystemFailed(ReadFailed(full, cause)))
   }
+}
+
+/// Each file that the fixes changed, with its text before the first fix,
+/// in the order of the paths.
+fn get_original_files(rounds: Rounds) -> List(#(String, String)) {
+  dict.to_list(rounds.originals)
+  |> sort(compare_file_paths)
+}
+
+fn compare_file_paths(a: #(String, String), b: #(String, String)) -> Order {
+  string.compare(a.0, b.0)
+}
+
+fn is_module_file(file: #(String, String)) -> Bool {
+  is_module_path(file.0)
 }
 
 /// Each file goes first to a file beside it. When one of them cannot be

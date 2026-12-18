@@ -22,7 +22,7 @@ import fixtures/packages.{
 import fixtures/projects.{
   commit_package, create_fix_package, create_git_linked_package,
   create_linked_package, create_named_link_package, create_outside_package,
-  mask_copy_folder, save_failing_program,
+  mask_copy_folder, save_acting_program, save_failing_program,
 }
 import gleam/list.{map}
 import gleam/string.{contains, starts_with}
@@ -2297,6 +2297,253 @@ pub fn tests() -> TestSuite {
       )
       |> or_fail_with("Expected the missing export file to stop the run")
     }),
+    it("names the file whose text the edits of a fix do not fit", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "edits-unfit", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+          #("README.md", ""),
+        ])
+      let standards =
+        RootedStandards(rules: [EditPathRule(path: "README.md")], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
+
+      // Assert
+      #(outcome.exit_code, outcome.output)
+      |> should
+      |> be_equal(#(
+        2,
+        "fix wrote nothing: the edits of the fixes do not fit the text of README.md: correct the fix of the rule",
+      ))
+      |> or_fail_with(
+        "Expected the file that the edits do not fit, not a crash",
+      )
+    }),
+    it(
+      "names the words of format --check that end with 1 for no unformatted file",
+      fn() {
+        // Arrange
+        let root =
+          create_fix_package(name: "check-other-one", files: [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          ])
+        let environment =
+          save_failing_program(
+            "build/test-fix/check-other-one-bin",
+            program: "gleam",
+            failing: "format --check",
+            exit_code: 1,
+            output: "the formatter stopped",
+          )
+        let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+            standards:,
+            environment:,
+          )
+
+        // Assert
+        mask_copy_folder(outcome.output)
+        |> should
+        |> be_equal(
+          "fix wrote nothing: gleam format --check src/shop.gleam in <copy> ended with the exit code 1: the formatter stopped",
+        )
+        |> or_fail_with(
+          "Expected the words of the formatter, not a file that is formatted",
+        )
+      },
+    ),
+    it("names the cause when it cannot look for the test module", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "test-module-loop", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("test/shop_test.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+        ])
+      let environment =
+        save_acting_program(
+          "build/test-fix/test-module-loop-bin",
+          program: "gleam",
+          acting: "build",
+          script: "if [ -e \"$here/seen\" ]; then rm -rf test && ln -s test test; else : > \"$here/seen\"; fi",
+        )
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm_with(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+          environment:,
+        )
+
+      // Assert
+      mask_copy_folder(outcome.output)
+      |> should
+      |> be_equal(
+        "fix wrote nothing: could not read <copy>/test/shop_test.gleam: Too many levels of symbolic links",
+      )
+      |> or_fail_with("Expected the cause, not a package with no tests")
+    }),
+    it("names the cause when it cannot clear the build of the copy", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "build-loop", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("test/shop_test.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+        ])
+      let environment =
+        save_acting_program(
+          "build/test-fix/build-loop-bin",
+          program: "gleam",
+          acting: "export",
+          script: "if [ ! -e \"$here/seen\" ]; then : > \"$here/seen\"; rm -rf build/dev/erlang && ln -s erlang build/dev/erlang; fi",
+        )
+      let standards = RootedStandards(rules: [OneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm_with(
+          arguments: ["fix", "--allow-uncommitted"],
+          standards:,
+          environment:,
+        )
+
+      // Assert
+      mask_copy_folder(outcome.output)
+      |> should
+      |> be_equal(
+        "fix wrote nothing: could not write <copy>/build/dev/erlang/shop: Too many levels of symbolic links",
+      )
+      |> or_fail_with("Expected the cause, not a build that is clear")
+    }),
+    it("writes nothing when a file of the package is gone during the run", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "file-gone", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("test/shop_test.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+        ])
+      let full = get_current_directory() <> "/" <> root
+      let environment =
+        save_acting_program(
+          "build/test-fix/file-gone-bin",
+          program: "gleam",
+          acting: "test",
+          script: "rm " <> full <> "/src/shop.gleam",
+        )
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm_with(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+          environment:,
+        )
+
+      // Assert
+      mask_copy_folder(outcome.output)
+      |> should
+      |> be_equal(
+        "fix wrote nothing: these files changed after the tool copied them: src/shop.gleam. Run fix again",
+      )
+      |> or_fail_with("Expected the gone file to count as changed")
+    }),
+    it("names the files that it cannot remove after a write fails", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "beside-left", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("test/shop_test.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+        ])
+      let full = get_current_directory() <> "/" <> root
+      let environment =
+        save_acting_program(
+          "build/test-fix/beside-left-bin",
+          program: "gleam",
+          acting: "test",
+          script: "mkdir -p "
+            <> full
+            <> "/src/shop.gleam.fix/inner/deep && chmod 555 "
+            <> full
+            <> "/src/shop.gleam.fix/inner",
+        )
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm_with(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+          environment:,
+        )
+      let assert Ok(Nil) =
+        set_permissions_octal(full <> "/src/shop.gleam.fix/inner", 0o755)
+
+      // Assert
+      #(outcome.exit_code, outcome.output)
+      |> should
+      |> be_equal(#(
+        2,
+        "fix wrote nothing: could not write "
+          <> full
+          <> "/src/shop.gleam.fix: Is a directory\nand could not write "
+          <> full
+          <> "/src/shop.gleam.fix: File exists: delete these files",
+      ))
+      |> or_fail_with("Expected both causes and the files that are left")
+    }),
+    it(
+      "names the cause when it cannot read a file of the package after the run",
+      fn() {
+        // Arrange
+        let root =
+          create_fix_package(name: "file-locked", files: [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #("test/shop_test.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+          ])
+        let full = get_current_directory() <> "/" <> root
+        let environment =
+          save_acting_program(
+            "build/test-fix/file-locked-bin",
+            program: "gleam",
+            acting: "test",
+            script: "chmod 000 " <> full <> "/src/shop.gleam",
+          )
+        let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+            standards:,
+            environment:,
+          )
+        let assert Ok(Nil) =
+          set_permissions_octal(full <> "/src/shop.gleam", 0o644)
+
+        // Assert
+        mask_copy_folder(outcome.output)
+        |> should
+        |> be_equal(
+          "fix wrote nothing: could not read "
+          <> full
+          <> "/src/shop.gleam: Permission denied",
+        )
+        |> or_fail_with("Expected the cause, not a file that did not change")
+      },
+    ),
     it("stops when the check of the format fails", fn() {
       // Arrange
       let root =

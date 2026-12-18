@@ -157,6 +157,29 @@ pub fn twice_one() -> Rule {
   )
 }
 
+/// A problem at the start of each module, with a safe fix whose edit ends
+/// past the end of the text.
+pub fn edit_past_end() -> Rule {
+  create_rule(
+    name: "Fix.EditPastEnd",
+    description: "An edit past the end.",
+    check: OnModules(find_edit_past_end),
+  )
+}
+
+fn find_edit_past_end(files: Files, _settings: Settings) -> List(Finding) {
+  list.map(get_files(files), create_past_end_finding)
+}
+
+fn create_past_end_finding(file: File) -> Finding {
+  create_finding(file, at: Span(0, 3), message: "the start")
+  |> add_fix(
+    Fix(title: "Clear past the end", safety: Safe, edits: [
+      Edit(path: get_path(file), span: Span(0, 100_000), text: ""),
+    ]),
+  )
+}
+
 /// As `twice_one`, with unsafe fixes, so the first fix can change the
 /// compiled code.
 pub fn twice_one_unsafe() -> Rule {

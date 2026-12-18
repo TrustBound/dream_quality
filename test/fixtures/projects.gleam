@@ -481,6 +481,35 @@ pub fn save_failing_program(
   [#("PATH", full <> ":" <> get_test_path())]
 }
 
+/// A program that does more than its job, for the tests of a world that
+/// changes while the tool runs. Saves in `folder` a stand-in for `program`
+/// that runs the real program, then runs `script` in the same folder when
+/// its arguments start with `acting`, and exits as the real program did.
+/// Gives the variables of a test BEAM: the PATH with the stand-in in front.
+pub fn save_acting_program(
+  folder: String,
+  program program: String,
+  acting acting: String,
+  script script: String,
+) -> List(#(String, String)) {
+  let full = get_current_directory() <> "/" <> folder
+  let path = full <> "/" <> program
+  let assert Ok(Nil) = create_directory_all(full)
+  let assert Ok(Nil) =
+    write(
+      path,
+      "#!/bin/sh\nhere=$(cd \"$(dirname \"$0\")\" && pwd)\nrest=$(printf '%s' \"$PATH\" | tr ':' '\\n' | grep -vx \"$here\" | paste -sd: -)\nPATH=$rest "
+        <> program
+        <> " \"$@\"\nstatus=$?\ncase \"$*\" in\n  '"
+        <> acting
+        <> "'*) "
+        <> script
+        <> ";;\nesac\nexit $status\n",
+    )
+  let assert Ok(Nil) = set_permissions_octal(path, 0o755)
+  [#("PATH", full <> ":" <> get_test_path())]
+}
+
 /// Writes the package `shop` under build/test-fix/<name>, with the files of
 /// `files` as #(path, text), and returns its root.
 pub fn create_fix_package(
