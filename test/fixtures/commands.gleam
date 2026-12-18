@@ -16,7 +16,9 @@ import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case, no_panic,
 }
 import dream_quality/rules/docs.{guide_contents, readme_section_order}
-import dream_quality/rules/git.{pull_request_labels}
+import dream_quality/rules/git.{
+  commit_sections, create_template, pull_request_labels,
+}
 import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
 import dream_quality/rules/modules.{
   type FilePart, no_needless_qualification, order_in_file,
@@ -153,9 +155,10 @@ pub type TestStandards {
     first_words: List(String),
     levels: List(List(String)),
   )
-  /// The standards with `Lint.NoNestedCase` in `STANDARDS.md` and in
-  /// `AGENTS.md`, with the why "Flat code reads well.", the guidance of
-  /// the team when there is one, and the guidance of each part.
+  /// The standards with `Git.CommitSections` for the headings `## Why`
+  /// and `## What`, in `STANDARDS.md` and in `AGENTS.md`, with the why
+  /// "A reader finds each part.", the guidance of the team when there is
+  /// one, and the guidance of each part.
   GuidedStandards(
     root: String,
     guidance: Option(String),
@@ -737,7 +740,9 @@ fn create_guided_rule(
   guidance: Option(String),
   parts parts: List(#(String, String)),
 ) -> Rule {
-  let rule = no_nested_case(max_depth: 1) |> set_why("Flat code reads well.")
+  let rule =
+    commit_sections(create_template(headings: ["## Why", "## What"]))
+    |> set_why("A reader finds each part.")
   let guided = case guidance {
     Some(text) -> set_guidance(rule, text)
     None -> rule
