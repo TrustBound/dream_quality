@@ -8,6 +8,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- `Tests.NoHiddenCode`, from `no_hidden_code()`: a test uses only the
+  public API. It reports a test that imports or uses an item with
+  `@internal`, by name or by the alias of its module, a constructor of a
+  type with `@internal` in an expression, a record update or a pattern,
+  and `@external(erlang, ..)` into a module or an Erlang file of `src`
+  that Gleam hides.
+- `Api.NoInternalAttribute`, from `no_internal_attribute(allow:)`:
+  `@internal` is only for an item that must stay in the module of an
+  opaque type. It reports `@internal` in a hidden module, where it does
+  nothing, and with `NoInternal` each other `@internal`. With
+  `set_internal_callers(OwnPackageOnly)`, it also reports an item that can
+  move to a hidden module with no import cycle, and a function or a
+  constant that only tests use.
+- Both rules take the hidden modules from the line `internal_modules` of
+  `gleam.toml`, or `<package>/internal` and the modules under it without
+  the line. A pattern that they cannot read leaves a module in doubt, and
+  a doubt is no report.
+- The check `OnModulesAndTexts(paths:, find:)`: a rule reads all modules
+  with their syntax and the texts that `paths` names, such as
+  `gleam.toml`, in one call. Its findings are about modules, and its input
+  is always all files.
 - Each program that the tool starts, such as Git or `gleam`, runs with
   no variable of Git that points at a repository, such as `GIT_DIR` from
   a hook. The tool asks Git for the list of those variables one time for
@@ -690,3 +711,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   title form, template and guidance, with the real output of each step.
 - `LetterCase`, with `ExactCase` and `AnyCase`, says whether the case of
   the letters matters for the types of a title and for footer tokens.
+- `fix` prints one line to stderr after each try of its fixes, with the
+  number of the try, the number of files and the time. When a build after
+  the fixes fails and the package with no fix does not build either, as
+  when a path dependency changed during the run, `fix` stops, writes
+  nothing and says so, in place of refusing each later set of fixes. It
+  removes its copy of the package when the run ends, fails or gets TERM
+  or QUIT, and at its start removes the copies of earlier runs whose
+  program no longer runs.

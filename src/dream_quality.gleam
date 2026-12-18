@@ -201,6 +201,22 @@ pub type Check {
     /// `create_text_finding`, or a whole file, with `create_file_finding`.
     find: fn(Texts, Settings) -> List(Finding),
   )
+  /// The check reads all Gleam modules with their syntax, as `OnModules`
+  /// with the input `AllFiles`, and the files that `paths` names as text,
+  /// as `OnTexts`, with the paths of all files of the package. A rule that
+  /// must know both, such as the modules that the line `internal_modules`
+  /// of `gleam.toml` hides, uses it. Its findings are about modules, so
+  /// include, exclude and the exceptions of a file count for the modules.
+  /// The texts come to the check whatever its include and exclude say. Its
+  /// input is always `AllFiles`.
+  OnModulesAndTexts(
+    /// The paths or the patterns of the texts, as for `OnTexts`.
+    paths: List(String),
+    /// Gets all modules, the texts and the settings of the rule, and gives
+    /// one finding for each problem, made with `create_finding` or
+    /// `create_line_finding` on a module.
+    find: fn(Files, Texts, Settings) -> List(Finding),
+  )
   /// The check reads messages: the commits of a branch, the name of the
   /// branch, or the title and the text of a pull request. It gets one
   /// message in each call. A message has no file, so the baseline never
@@ -1310,8 +1326,8 @@ pub fn create_rule(
     why: None,
     examples: [],
     severity: severity.Error,
-    input: EachFile,
-    allowed_inputs: [EachFile, AllFiles],
+    input: get_first_input(check),
+    allowed_inputs: get_check_inputs(check),
     include: [],
     exclude: [],
     settings: Settings([]),
@@ -1321,6 +1337,32 @@ pub fn create_rule(
     part_guidances: [],
     parts: None,
   )
+}
+
+/// A check of modules and texts reads all modules in one call, so its
+/// input is always `AllFiles`.
+fn get_check_inputs(check: Check) -> List(Input) {
+  case check {
+    OnModulesAndTexts(..) -> [AllFiles]
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnMessages(..)
+    | OnRepository(..)
+    | ByReader(..) -> [EachFile, AllFiles]
+  }
+}
+
+fn get_first_input(check: Check) -> Input {
+  case check {
+    OnModulesAndTexts(..) -> AllFiles
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnMessages(..)
+    | OnRepository(..)
+    | ByReader(..) -> EachFile
+  }
 }
 
 /// Makes a rule package from its name and its rules.
@@ -3650,6 +3692,7 @@ pub fn is_types_check(rule: Rule) -> Bool {
     OnTypes(..) -> True
     OnModules(..)
     | OnTexts(..)
+    | OnModulesAndTexts(..)
     | OnMessages(..)
     | OnRepository(..)
     | ByReader(..) -> False
@@ -3704,7 +3747,7 @@ pub fn is_types_check(rule: Rule) -> Bool {
 /// ```
 pub fn get_text_paths(rule: Rule) -> List(String) {
   case rule.check {
-    OnTexts(paths:, ..) -> paths
+    OnTexts(paths:, ..) | OnModulesAndTexts(paths:, ..) -> paths
     OnModules(..)
     | OnTypes(..)
     | OnMessages(..)
@@ -3959,6 +4002,7 @@ pub fn is_reader_check(rule: Rule) -> Bool {
     OnModules(..)
     | OnTypes(..)
     | OnTexts(..)
+    | OnModulesAndTexts(..)
     | OnMessages(..)
     | OnRepository(..) -> False
   }
@@ -4043,6 +4087,7 @@ pub fn get_reader_steps(rule: Rule) -> List(String) {
     OnModules(..)
     | OnTypes(..)
     | OnTexts(..)
+    | OnModulesAndTexts(..)
     | OnMessages(..)
     | OnRepository(..) -> []
   }
@@ -4128,6 +4173,7 @@ pub fn get_reader_good(rule: Rule) -> String {
     OnModules(..)
     | OnTypes(..)
     | OnTexts(..)
+    | OnModulesAndTexts(..)
     | OnMessages(..)
     | OnRepository(..) -> ""
   }
@@ -4213,6 +4259,7 @@ pub fn get_reader_fix(rule: Rule) -> String {
     OnModules(..)
     | OnTypes(..)
     | OnTexts(..)
+    | OnModulesAndTexts(..)
     | OnMessages(..)
     | OnRepository(..) -> ""
   }
@@ -4288,6 +4335,7 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
     OnModules(..)
     | OnTypes(..)
     | OnTexts(..)
+    | OnModulesAndTexts(..)
     | OnRepository(..)
     | ByReader(..) -> []
   }
@@ -4336,6 +4384,7 @@ fn replace_kinds(check: Check, kinds: List(MessageKind)) -> Check {
     OnModules(..)
     | OnTypes(..)
     | OnTexts(..)
+    | OnModulesAndTexts(..)
     | ByReader(..)
     | OnRepository(..) -> check
   }
@@ -4844,8 +4893,12 @@ pub fn get_ignored_paths(files: RepositoryFiles) -> List(String) {
 pub fn is_repository_check(rule: Rule) -> Bool {
   case rule.check {
     OnRepository(..) -> True
-    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) | ByReader(..) ->
-      False
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnModulesAndTexts(..)
+    | OnMessages(..)
+    | ByReader(..) -> False
   }
 }
 
@@ -4943,7 +4996,12 @@ pub fn is_repository_check(rule: Rule) -> Bool {
 pub fn get_ignore_paths(rule: Rule) -> List(String) {
   case rule.check {
     OnRepository(ignore_paths:, ..) -> ignore_paths(rule.settings)
-    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) | ByReader(..) -> []
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnModulesAndTexts(..)
+    | OnMessages(..)
+    | ByReader(..) -> []
   }
 }
 
@@ -5055,7 +5113,12 @@ fn run_repository_rule(rule: Rule, files: RepositoryFiles) -> List(Problem) {
   case rule.check {
     OnRepository(find:, ..) ->
       find(files, rule.settings) |> list.map(create_repository_problem(rule, _))
-    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) | ByReader(..) -> []
+    OnModules(..)
+    | OnTypes(..)
+    | OnTexts(..)
+    | OnModulesAndTexts(..)
+    | OnMessages(..)
+    | ByReader(..) -> []
   }
 }
 
@@ -5594,6 +5657,7 @@ fn get_kinds_problems(rule: Rule) -> List(RuleProblem) {
     | OnModules(..)
     | OnTypes(..)
     | OnTexts(..)
+    | OnModulesAndTexts(..)
     | ByReader(..)
     | OnRepository(..) -> []
   }
@@ -5657,7 +5721,7 @@ fn add_repeated(
 
 fn get_text_path_problems(rule: Rule) -> List(RuleProblem) {
   case rule.check {
-    OnTexts(paths:, ..) ->
+    OnTexts(paths:, ..) | OnModulesAndTexts(paths:, ..) ->
       paths
       |> filter(is_bad_text_path)
       |> list.map(InvalidTextPath(rule.name, _))
@@ -5705,7 +5769,7 @@ fn get_unchecked_example_problems(
 ) -> List(RuleProblem) {
   case rule.check {
     ByReader(..) | OnTypes(..) | OnRepository(..) -> []
-    OnModules(..) | OnTexts(..) | OnMessages(..) -> [
+    OnModules(..) | OnModulesAndTexts(..) | OnTexts(..) | OnMessages(..) -> [
       ExampleUnparseable(rule: rule.name, path:),
     ]
   }
@@ -5758,6 +5822,9 @@ fn run_check_on_example(
     OnModules(find:) ->
       parse_example(path, source)
       |> result.map(run_find_on_example(_, find:, settings: rule.settings))
+    OnModulesAndTexts(find:, ..) ->
+      parse_example(path, source)
+      |> result.map(run_find_on_text_example(_, find:, settings: rule.settings))
     OnTexts(find:, ..) ->
       Ok(find(
         Texts(files: [TextFile(path:, text: source)], paths: [path]),
@@ -5770,6 +5837,16 @@ fn run_check_on_example(
       )
     OnTypes(..) | OnRepository(..) | ByReader(..) -> Error(Nil)
   }
+}
+
+/// An example of a check of modules and texts is one module, with no
+/// text.
+fn run_find_on_text_example(
+  file: File,
+  find find: fn(Files, Texts, Settings) -> List(Finding),
+  settings settings: Settings,
+) -> List(Finding) {
+  find(Files([file]), Texts(files: [], paths: [file.snapshot.path]), settings)
 }
 
 fn run_find_on_example(
@@ -6085,6 +6162,16 @@ fn run_find(
         rule:,
         types:,
       )
+    OnModulesAndTexts(find:, paths:), _ ->
+      run_find_on_modules_and_texts(
+        get_check_batches(rule, all, checked),
+        texts: Texts(
+          files: filter_map(texts.0, get_named_text(_, paths)),
+          paths: texts.1,
+        ),
+        find:,
+        rule:,
+      )
     OnTexts(find:, ..), _ ->
       run_find_on_texts(
         filter_map(texts.0, get_text_for(_, rule)),
@@ -6141,6 +6228,42 @@ fn run_find_on_modules(
     fold(batches, 0, add_batch_size),
     flat_map(batches, run_find_on_files(_, find, rule.settings)),
   )
+}
+
+/// A check of modules and texts gets all modules in one call, as the input
+/// `AllFiles` does, with the texts.
+fn run_find_on_modules_and_texts(
+  batches: List(List(File)),
+  texts texts: Texts,
+  find find: fn(Files, Texts, Settings) -> List(Finding),
+  rule rule: Rule,
+) -> #(Int, List(Finding)) {
+  #(
+    fold(batches, 0, add_batch_size),
+    flat_map(batches, run_find_on_files_and_texts(_, texts:, find:, rule:)),
+  )
+}
+
+fn run_find_on_files_and_texts(
+  files: List(File),
+  texts texts: Texts,
+  find find: fn(Files, Texts, Settings) -> List(Finding),
+  rule rule: Rule,
+) -> List(Finding) {
+  find(Files(files), texts, rule.settings)
+}
+
+/// A text that one of the paths names. The include, the exclude and the
+/// exceptions of the rule are about modules, so they do not leave a text
+/// out.
+fn get_named_text(
+  text: #(TextFile, List(Rule)),
+  paths: List(String),
+) -> Result(TextFile, Nil) {
+  case any(paths, glob.is_match(_, { text.0 }.path)) {
+    True -> Ok(text.0)
+    False -> Error(Nil)
+  }
 }
 
 /// A check of texts runs when it reports in one of its texts, and a check
@@ -6824,6 +6947,7 @@ fn is_text_rule(rule: Rule) -> Bool {
   case rule.check {
     OnTexts(..) -> True
     OnModules(..)
+    | OnModulesAndTexts(..)
     | OnTypes(..)
     | OnMessages(..)
     | OnRepository(..)
@@ -7355,6 +7479,7 @@ fn get_message_check(
     OnModules(..)
     | OnTypes(..)
     | OnTexts(..)
+    | OnModulesAndTexts(..)
     | OnRepository(..)
     | ByReader(..) -> Error(Nil)
   }

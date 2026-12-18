@@ -2579,9 +2579,9 @@ fn get_rule_pattern_diagnostics(
 /// The files that the patterns of a rule are about: the modules of the
 /// package, or the texts that the rule reads.
 fn get_rule_files(rule: Rule, package_files: List(String)) -> List(String) {
-  case get_text_paths(rule) {
-    [] -> package_files
-    paths -> paths
+  case is_text_check(rule), get_text_paths(rule) {
+    True, [_, ..] -> get_text_paths(rule)
+    _, _ -> package_files
   }
 }
 
@@ -2733,7 +2733,8 @@ fn is_unlisted(
 /// The package files in the order of their paths in the package, so a
 /// rule with the input `AllFiles` sees the modules in the same order on
 /// every run.
-/// The text files that the rules with the check `OnTexts` read, each one
+/// The text files that the rules with the check `OnTexts` or
+/// `OnModulesAndTexts` read, each one
 /// time, and the paths of all files of the package, which those checks
 /// get. The run walks the package only when such a rule is on. A file
 /// outside the paths of the run reports nothing. A path with no `*` that
@@ -2741,10 +2742,15 @@ fn is_unlisted(
 /// pattern that names no file is none: the package has no such file, and
 /// the rule read each file that it can read.
 fn get_text_files(run: PackageRun, targets: List(String)) -> TextFiles {
-  case filter(run.rules, is_on) |> filter(is_text_check) {
+  case filter(run.rules, is_on) |> filter(is_text_reader) {
     [] -> TextFiles(files: [], diagnostics: [], shown: [], paths: [])
     rules -> find_text_files(run, targets:, rules:)
   }
+}
+
+/// A rule of texts, or a rule of modules that also reads texts.
+fn is_text_reader(rule: Rule) -> Bool {
+  is_text_check(rule) || get_text_paths(rule) != []
 }
 
 fn find_text_files(

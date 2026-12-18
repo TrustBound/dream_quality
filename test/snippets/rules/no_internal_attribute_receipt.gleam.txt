@@ -1,0 +1,6 @@
+import shop/cart
+
+/// The line of a receipt.
+pub fn get_line(cents: Int) -> String {
+  "Total: " <> cart.format_price(cents)
+}
