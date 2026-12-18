@@ -5,8 +5,9 @@
 
 import dream_quality.{
   type Files, type Finding, type Rule, type Safety, type Settings, AllFiles,
-  ByReader, OnModules, create_rule, main, set_exclude, set_include, set_input,
-  set_int, set_link, set_name, set_severity, set_why,
+  ByReader, OnModules, create_rule, main, set_exclude, set_guidance, set_include,
+  set_input, set_int, set_link, set_name, set_part_guidance, set_severity,
+  set_why,
 }
 import dream_quality/command.{run_command, run_standards}
 import dream_quality/reporter.{type Reporter, create_reporter}
@@ -15,7 +16,9 @@ import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case, no_panic,
 }
 import dream_quality/rules/docs.{guide_contents, readme_section_order}
-import dream_quality/rules/git.{pull_request_labels}
+import dream_quality/rules/git.{
+  commit_sections, create_template, pull_request_labels,
+}
 import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
 import dream_quality/rules/modules.{
   type FilePart, no_needless_qualification, order_in_file,
@@ -58,6 +61,7 @@ import fixtures/team_reporters.{
 import fixtures/text_fix_rules.{text_one_to_two}
 import fixtures/text_rules.{line_one_text_rule, missing_file_rule}
 import gleam/list.{fold, map}
+import gleam/option.{type Option, None, Some}
 import gleam/string.{drop_end, ends_with}
 import our_standards.{get_standards}
 import shop_standards.{create_shop_standards}
@@ -150,6 +154,15 @@ pub type TestStandards {
     words: List(String),
     first_words: List(String),
     levels: List(List(String)),
+  )
+  /// The standards with `Git.CommitSections` for the headings `## Why`
+  /// and `## What`, in `STANDARDS.md` and in `AGENTS.md`, with the why
+  /// "A reader finds each part.", the guidance of the team when there is
+  /// one, and the guidance of each part.
+  GuidedStandards(
+    root: String,
+    guidance: Option(String),
+    parts: List(#(String, String)),
   )
   /// The standards of the snippet `baseline_standards`, with the baseline
   /// in `standards_baseline` of the package at `root`.
@@ -568,6 +581,12 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> add_rule(dependency_levels(from_lowest: levels))
       |> set_agent_document("AGENTS.md")
       |> set_root(root)
+    GuidedStandards(root:, guidance:, parts:) ->
+      create_standards()
+      |> add_rule(create_guided_rule(guidance, parts:))
+      |> set_document("STANDARDS.md")
+      |> set_agent_document("AGENTS.md")
+      |> set_root(root)
     OurStandards -> get_standards()
     RulesStandards(rules:) ->
       create_standards_with(map(rules, create_test_rule))
@@ -718,4 +737,22 @@ fn create_reader_rule(name: String, description: String) -> Rule {
       fix: "Rename it.",
     ),
   )
+}
+
+fn create_guided_rule(
+  guidance: Option(String),
+  parts parts: List(#(String, String)),
+) -> Rule {
+  let rule =
+    commit_sections(create_template(headings: ["## Why", "## What"]))
+    |> set_why("A reader finds each part.")
+  let guided = case guidance {
+    Some(text) -> set_guidance(rule, text)
+    None -> rule
+  }
+  fold(parts, guided, add_part_guidance)
+}
+
+fn add_part_guidance(rule: Rule, part: #(String, String)) -> Rule {
+  set_part_guidance(rule, part: part.0, text: part.1)
 }

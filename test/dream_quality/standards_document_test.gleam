@@ -3,11 +3,11 @@
 
 import dream_quality/command.{run_standards}
 import dream_quality/standards.{AtEachCommit, InPullRequest}
-import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
-  AgentStandards, DocumentedStandards, PlainDocumentedStandards,
+  AgentStandards, DocumentedStandards, GuidedStandards, PlainDocumentedStandards,
   SettingStandards, UnstoppedStandards, run_in_vm,
 }
 import fixtures/git_branches.{start_branch, start_repository}
@@ -16,7 +16,8 @@ import fixtures/init_folders.{
 }
 import fixtures/packages.{create_package_with, save_file}
 import gleam/list.{filter}
-import gleam/string.{repeat, split, split_once, starts_with}
+import gleam/option.{None, Some}
+import gleam/string.{contains, repeat, split, split_once, starts_with}
 import simplifile.{is_file}
 import snippets/rules/documented_standards.{get_documented_standards}
 
@@ -289,6 +290,156 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the plain section for agents")
         },
       ),
+    ]),
+    group("the guidance of the team", [
+      it(
+        "writes the guidance after the why in STANDARDS.md, then an item for each part, with its line breaks",
+        fn() {
+          // Arrange
+          let root = create_package_with("guided-doc", shop_files)
+
+          // Act
+          let _ =
+            run_in_vm(
+              arguments: [],
+              standards: GuidedStandards(
+                root:,
+                guidance: Some("Name what each branch decides.\nKeep it short."),
+                parts: guided_parts,
+              ),
+            )
+
+          // Assert
+          read_text(root <> "/STANDARDS.md")
+          |> should
+          |> contain_string(
+            "**Why?** A reader finds each part.\n\nName what each branch decides.\nKeep it short.\n\n- `## Why`: The first case.\n  It decides the door.\n- `## What`: The second case.\n\n",
+          )
+          |> or_fail_with("Expected the guidance and the parts after the why")
+        },
+      ),
+      it(
+        "writes the guidance and each part as items below the line of the rule in AGENTS.md",
+        fn() {
+          // Arrange
+          let root = create_package_with("guided-agents", shop_files)
+
+          // Act
+          let _ =
+            run_in_vm(
+              arguments: [],
+              standards: GuidedStandards(
+                root:,
+                guidance: Some("Name what each branch decides.\nKeep it short."),
+                parts: guided_parts,
+              ),
+            )
+
+          // Assert
+          read_text(root <> "/AGENTS.md")
+          |> should
+          |> be_equal(create_setting_file(
+            package: "guided-agents",
+            lines: "- `Git.CommitSections`: The text of a commit has each heading of the list. `headings` is `## Why; ## What`. `free_types` is empty. `free_type_case` is `exact`.\n  - Name what each branch decides.\n    Keep it short.\n  - `## Why`: The first case.\n    It decides the door.\n  - `## What`: The second case.",
+          ))
+          |> or_fail_with("Expected the guidance and the parts as items")
+        },
+      ),
+      it(
+        "writes only the guidance of the parts when the rule has no guidance of its own",
+        fn() {
+          // Arrange
+          let root = create_package_with("guided-parts", shop_files)
+
+          // Act
+          let _ =
+            run_in_vm(
+              arguments: [],
+              standards: GuidedStandards(root:, guidance: None, parts: [
+                #("## Why", "The first case."),
+              ]),
+            )
+
+          // Assert
+          #(
+            read_text(root <> "/AGENTS.md"),
+            contains(
+              read_text(root <> "/STANDARDS.md"),
+              "**Why?** A reader finds each part.\n\n- `## Why`: The first case.\n\n",
+            ),
+          )
+          |> should
+          |> be_equal(#(
+            create_setting_file(
+              package: "guided-parts",
+              lines: "- `Git.CommitSections`: The text of a commit has each heading of the list. `headings` is `## Why; ## What`. `free_types` is empty. `free_type_case` is `exact`.\n  - `## Why`: The first case.",
+            ),
+            True,
+          ))
+          |> or_fail_with("Expected only the item of the part")
+        },
+      ),
+      it("writes no item and no paragraph when the rule has no guidance", fn() {
+        // Arrange
+        let root = create_package_with("guided-none", shop_files)
+
+        // Act
+        let _ =
+          run_in_vm(
+            arguments: [],
+            standards: GuidedStandards(root:, guidance: None, parts: []),
+          )
+
+        // Assert
+        #(
+          read_text(root <> "/AGENTS.md"),
+          contains(
+            read_text(root <> "/STANDARDS.md"),
+            "**Why?** A reader finds each part.\n\n*A problem fails the check",
+          ),
+        )
+        |> should
+        |> be_equal(#(
+          create_setting_file(
+            package: "guided-none",
+            lines: "- `Git.CommitSections`: The text of a commit has each heading of the list. `headings` is `## Why; ## What`. `free_types` is empty. `free_type_case` is `exact`.",
+          ),
+          True,
+        ))
+        |> or_fail_with("Expected the rule with no guidance")
+      }),
+      it("writes both files again when the guidance changes", fn() {
+        // Arrange
+        let root = create_package_with("guided-change", shop_files)
+        let _ =
+          run_in_vm(
+            arguments: [],
+            standards: GuidedStandards(
+              root:,
+              guidance: Some("Name each branch."),
+              parts: [],
+            ),
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: [],
+            standards: GuidedStandards(
+              root:,
+              guidance: Some("Name what each branch decides."),
+              parts: [],
+            ),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(
+          "\nNo problems. STANDARDS.md was updated. AGENTS.md was updated.",
+        )
+        |> or_fail_with("Expected both files to be updated")
+      }),
     ]),
     group("refusing", [
       it("stops with exit code 2 for a file with no markers", fn() {
@@ -1019,6 +1170,12 @@ pub fn tests() -> TestSuite {
 
 const old_section =
   "<!-- dream_quality:agents:start agents-check -->\nold\n<!-- dream_quality:agents:end agents-check -->\n"
+
+/// The guidance of two parts. The first has two lines.
+const guided_parts = [
+  #("## Why", "The first case.\nIt decides the door."),
+  #("## What", "The second case."),
+]
 
 const shop_files = [
   #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
