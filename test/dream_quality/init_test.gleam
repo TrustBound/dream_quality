@@ -7,8 +7,8 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
-  BlankStandards, InitStandards, LineRule, Printed, run_in_vm, run_in_vm_at,
-  run_init_in_vm, run_main_in_vm,
+  BlankStandards, InitStandards, LineRule, NoNestedCase, Printed, run_in_vm,
+  run_in_vm_at, run_init_in_vm, run_main_in_vm,
 }
 import fixtures/init_folders.{
   create_init_folder, create_long_standards_project, create_manifest,
@@ -88,6 +88,37 @@ pub fn tests() -> TestSuite {
         |> be_equal(#(1, True, True))
         |> or_fail_with(
           "Expected the problem of the file and both documents written",
+        )
+      },
+    ),
+    it(
+      "writes the baseline folder with the first run that finds no problem",
+      fn() {
+        // Arrange
+        let folder = create_init_folder("baseline-clean")
+        save_nested(
+          folder <> "/src/shop.gleam",
+          "pub fn get_total() -> Int {\n  1\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm_at(
+            folder:,
+            arguments: [],
+            standards: InitStandards(rules: [NoNestedCase(max_depth: 1)]),
+          )
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(outcome.output, "standards_baseline was written."),
+          is_file(folder <> "/standards_baseline/rules.jsonl"),
+        )
+        |> should
+        |> be_equal(#(0, True, Ok(True)))
+        |> or_fail_with(
+          "Expected exit 0, the line of the baseline and its folder",
         )
       },
     ),
