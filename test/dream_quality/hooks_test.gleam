@@ -19,6 +19,31 @@ pub fn tests() -> TestSuite {
     before_all(create_hook_template),
     after_all(delete_hook_repositories),
     group("a commit", [
+      it("stops a commit that stages a secret file", fn() {
+        // Arrange
+        let root = create_hooked_repository("x1")
+        let _arranged =
+          run_steps(
+            root,
+            "ask_secret_rules
+git checkout -qb feature
+printf 'KEY=1\\n' > .env
+git add .env",
+          )
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "out=$(git commit -qm 'fix: the settings' 2>&1); code=$?
+case \"$out\" in *'.env is in Git, and **/.env names files that are never in Git'*) named=named ;; *) named=unnamed ;; esac
+echo \"exit $code $named\"",
+          )
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1 named")
+        |> or_fail_with("Expected exit 1 and the problem of .env")
+      }),
       it("puts the smaller baseline in the commit of a repair", fn() {
         // Arrange
         let root = create_hooked_repository("s1")

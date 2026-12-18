@@ -17,7 +17,8 @@ import dream_quality/rules/code.{
 }
 import dream_quality/rules/docs.{guide_contents, readme_section_order}
 import dream_quality/rules/git.{
-  commit_sections, create_template, pull_request_labels,
+  type ForbiddenPaths, commit_sections, create_template, forbidden_files,
+  forbidden_files_ignored, pull_request_labels,
 }
 import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
 import dream_quality/rules/modules.{
@@ -77,6 +78,7 @@ import snippets/one_rule
 import snippets/rules/baseline_standards.{get_baseline_standards}
 import snippets/rules/documented_standards.{get_documented_standards}
 import snippets/rules/git_rules.{get_message_standards}
+import snippets/rules/secret_files.{get_secret_standards}
 import snippets/rules/shop_commit_guidance.{get_shop_guidance_standards}
 import snippets/rules/shop_commit_template.{get_shop_template_standards}
 import snippets/rules/shop_commit_title.{get_shop_title_standards}
@@ -209,6 +211,11 @@ pub type TestStandards {
   /// The standards of `ChecklistStandards`, with the checklist at each
   /// commit, and the rule of messages `Git.TitleForm`.
   CommitChecklistStandards(root: String)
+  /// The two rules of secret files, with these paths, and the root at
+  /// `root`.
+  SecretStandards(root: String, paths: ForbiddenPaths)
+  /// The standards of secret files in the docs, with the root at `root`.
+  SecretDocStandards(root: String)
   /// The checklist of each commit, with `Lint.NoNestedCase` and no rule
   /// that is off, so that a clean run says only "No problems.".
   PlainCommitChecklistStandards(root: String)
@@ -572,6 +579,12 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> add_rule(comments_are_true())
       |> add_rule(title_form())
       |> set_checklist_moment(AtEachCommit)
+    SecretStandards(root:, paths:) ->
+      create_standards()
+      |> add_rule(forbidden_files(paths))
+      |> add_rule(forbidden_files_ignored(paths))
+      |> set_root(root)
+    SecretDocStandards(root:) -> get_secret_standards() |> set_root(root)
     InitStandards(rules:) ->
       fold(rules, create_standards(), add_test_rule)
       |> set_document("STANDARDS.md")

@@ -11,6 +11,7 @@ import dream_quality/reporter
 import dream_quality/result.{create_run_result, get_rule_facts} as _
 import dream_quality/rules/code.{no_error_discard, no_nested_case}
 import dream_quality/rules/docs.{readme_section_order}
+import dream_quality/rules/git.{create_forbidden_paths, forbidden_files_ignored}
 import dream_quality/rules/modules.{Imports, Types, order_in_file}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{get_problems, run_rule, validate_problems}
@@ -60,6 +61,10 @@ import snippets/doc/package_rule_names.{describe_package}
 import snippets/doc/pick_rules.{get_rules}
 import snippets/doc/positions.{get_positions}
 import snippets/doc/public_api_size.{public_api_size}
+import snippets/doc/repository_files.{
+  get_added_commits, get_log_messages, get_no_logs_ignore_paths,
+  is_no_logs_repository_check,
+}
 import snippets/doc/rule_copy.{get_parameter_rules}
 import snippets/doc/rule_facts.{create_saved_facts, describe_facts}
 import snippets/doc/rule_run_settings.{get_rule_run_settings}
@@ -577,6 +582,24 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected each fact of the saved rule")
         },
       ),
+      it("gets the paths that a rule of the repository asks Git about", fn() {
+        // Arrange
+        let rule =
+          forbidden_files_ignored(
+            create_forbidden_paths(patterns: ["**/*.key"]),
+          )
+
+        // Act
+        let result = describe_facts(get_rule_facts(rule))
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Git.ForbiddenFilesIgnored; Git ignores secret files.; the files of Git, asks x.key x/x.key; error; no reason; no link; include ; exclude ; no guidance; 0 part guidances; 3 settings",
+        )
+        |> or_fail_with("Expected the facts of Git.ForbiddenFilesIgnored")
+      }),
       it("gets the facts of a rule of the standards", fn() {
         // Arrange
         let rule = no_nested_case(max_depth: 1)
@@ -932,6 +955,53 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(expected)
         |> or_fail_with("Expected the fence on line 7")
+      }),
+      it(
+        "reports the log file in Git and the log that Git does not ignore",
+        fn() {
+          // Arrange
+          let expected = [
+            "Git does not ignore x.log: add *.log to .gitignore",
+            "debug.log is in Git: remove it",
+          ]
+
+          // Act
+          let messages = get_log_messages()
+
+          // Assert
+          messages
+          |> should
+          |> be_equal(expected)
+          |> or_fail_with("Expected the two problems of the log rule")
+        },
+      ),
+      it("calls a check of the repository a check of the repository", fn() {
+        // Arrange
+        let expected = #(True, ["x.log"])
+
+        // Act
+        let read = #(is_no_logs_repository_check(), get_no_logs_ignore_paths())
+
+        // Assert
+        read
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with(
+          "Expected a check of the repository that asks about x.log",
+        )
+      }),
+      it("gives the commit that added a file of the repository", fn() {
+        // Arrange
+        let expected = ["1a2b3c4"]
+
+        // Act
+        let commits = get_added_commits()
+
+        // Assert
+        commits
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the commit of debug.log")
       }),
       it("calls a check with no path a check of texts", fn() {
         // Arrange
