@@ -34,6 +34,9 @@ pub type Parsed {
     quiet: Bool,
     exceptions: Bool,
     times: Bool,
+    /// `--all`: the output also shows the problems that the baseline
+    /// records.
+    all: Bool,
     numbers: Bool,
     only: List(String),
     reporters: List(String),
@@ -133,6 +136,7 @@ pub const empty_parsed =
     quiet: False,
     exceptions: False,
     times: False,
+    all: False,
     numbers: False,
     only: [],
     reporters: [],
@@ -265,6 +269,7 @@ fn parse_flags(
       parse_flags(rest, Parsed(..parsed, exceptions: True))
     ["--quiet", ..rest] -> parse_flags(rest, Parsed(..parsed, quiet: True))
     ["--times", ..rest] -> parse_flags(rest, Parsed(..parsed, times: True))
+    ["--all", ..rest] -> parse_flags(rest, Parsed(..parsed, all: True))
     ["--numbers", ..rest] -> parse_flags(rest, Parsed(..parsed, numbers: True))
     ["--unsafe", ..rest] -> parse_flags(rest, Parsed(..parsed, unsafe: True))
     ["--recorded", ..rest] ->
@@ -367,6 +372,7 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
       use _ <- try(check_git_flags(parsed))
       use _ <- try(check_hook_lines(parsed))
       use _ <- try(check_save_result(parsed))
+      use _ <- try(check_all(parsed))
       use _ <- try(check_message_flags(parsed))
       use _ <- try(check_message_paths(parsed))
       use _ <- try(check_tree(parsed))
@@ -475,6 +481,23 @@ fn check_save_result(parsed: Parsed) -> Result(Nil, String) {
     _, False ->
       Error(
         "--save-result goes only with a full run, check or message, with no word such as fix, explain or baseline",
+      )
+  }
+}
+
+/// `--all` shows more problems of a run, so it goes with a run that
+/// lists problems: a full run, `check` or `changed`.
+fn check_all(parsed: Parsed) -> Result(Nil, String) {
+  let lists_problems =
+    parsed.baseline == NoBaselineCommand
+    && !parsed.explain
+    && !parsed.fix
+    && parsed.message == None
+  case parsed.all, lists_problems {
+    False, _ | _, True -> Ok(Nil)
+    True, False ->
+      Error(
+        "--all goes only with a full run, check or changed, with no word such as fix, explain, baseline or message",
       )
   }
 }
@@ -593,6 +616,7 @@ fn check_explain(parsed: Parsed) -> Result(Nil, String) {
         parsed.quiet,
         parsed.exceptions,
         parsed.times,
+        parsed.all,
         parsed.numbers,
         parsed.only != [],
         parsed.reporters != [],

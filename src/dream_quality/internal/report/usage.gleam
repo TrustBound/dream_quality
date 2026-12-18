@@ -72,6 +72,8 @@ pub fn format_usage() -> String {
   <> "                     message.\n"
   <> "  --quiet            Leave out the why of each rule.\n"
   <> "  --times            Show the time and the files of each rule.\n"
+  <> "  --all              Also list the problems that the baseline records. It\n"
+  <> "                     goes with a full run, check and changed.\n"
   <> "  --numbers          Show the problems and the files with none of each rule.\n"
   <> "                     On a branch, check compares them with the commit where\n"
   <> "                     the branch began.\n"
