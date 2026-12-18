@@ -692,6 +692,18 @@ pub fn tests() -> TestSuite {
             path: "scripts/release.gleam",
             source: "pub fn main() -> Int {\n  0\n}\n",
           )
+          |> add_file(
+            path: "build.gleam",
+            source: "pub fn main() -> Int {\n  0\n}\n",
+          )
+          |> add_file(
+            path: "tools/test/fake.gleam",
+            source: "pub fn main() -> Int {\n  0\n}\n",
+          )
+          |> add_file(
+            path: "tools/dev/fake.gleam",
+            source: "pub fn main() -> Int {\n  0\n}\n",
+          )
 
         // Act
         let problems = run_rule(sample, test_file_for_module())
