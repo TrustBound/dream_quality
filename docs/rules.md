@@ -32,7 +32,9 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Types.NoPairedOptions`](#typesnopairedoptions) | Two `Option` fields that each place sets together | None | None |
 | [`Functions.NoFixedOption`](#functionsnofixedoption) | An `Option` parameter of a private function that each call gives `None`, or each call gives `Some` | None | None |
 | [`Functions.NoFixedText`](#functionsnofixedtext) | A parameter of a private function that each call gives as a fixed text, and that only picks a branch of a `case` | None | None |
-| [`Functions.ClientPlace`](#functionsclientplace) | A parameter of a listed type that is neither first nor the last without a label | `types`, the type names | None |
+| [`Functions.ClientPlace`](#functionsclientplace) | A parameter of a listed type that is not in a place that `places` allows: first, or the last without a label | `types`, the type names; `places`, first, last or both | None |
+| [`Functions.BoolPrefix`](#functionsboolprefix) | A function whose name starts with one of `prefixes` and that writes no return type, or writes one that is not `Bool` | `prefixes`, the starts of the names | None |
+| [`Functions.WrittenReturnType`](#functionswrittenreturntype) | A public function that writes no return type | None | None |
 | [`Naming.NoPropertyWithoutGet`](#namingnopropertywithoutget) | A public function named `{type}_{field}` that only reads that field | None | None |
 | [`Naming.BannedWords`](#namingbannedwords) | A name with a word on the list `words` | `words`, the words in lower case | None |
 | [`Naming.BannedFirstWords`](#namingbannedfirstwords) | A function name that starts with a word on the list `words` | `words`, the words in lower case | None |
@@ -1374,6 +1376,110 @@ src/client_place.gleam:6:1: [Functions.ClientPlace] connection is neither the fi
 ```
 
 The rule checks a function with exactly one parameter of a listed type. That parameter must be first, as the subject of the function, or the last parameter without a label. A parameter with a label gets a report.
+
+By default the client can be first or last. To need one place, set it with `set_client_place`: `LastOnly` for the last parameter without a label, or `FirstOnly` for the first parameter. With `LastOnly`, a client that is the only parameter without a label is both first and last, so it passes.
+
+### Need the client last <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/client_last.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub type Connection {
+  Connection(id: Int)
+}
+
+/// Flagged with LastOnly: the connection is first, before the id.
+pub fn close(connection: Connection, id: Int) -> Int {
+  connection.id + id
+}
+
+/// Passes: the connection is the last parameter without a label.
+pub fn save_cart(id: Int, connection: Connection, by user: Int) -> Int {
+  id + connection.id + user
+}
+```
+
+### The report with LastOnly <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/client_last.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.ClientPlace, 1 error
+src/client_last.gleam:6:1: [Functions.ClientPlace] connection is not the last parameter without a label: put it after the other parameters without a label
+
+1 problem.
+```
+
+## Functions.BoolPrefix
+
+- **Turn it on when** your team starts the name of a function that gives a `Bool` with a prefix, such as `is_` or `has_`.
+- **Leave it off when** your team uses such a prefix for functions that give other types.
+- **Add it:** `bool_prefix(prefixes: ["is_", "has_"])`, from `dream_quality/rules/code`
+
+### A function with the prefix and no Bool <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/bool_prefix.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: the name starts with is_, and the type is an Int.
+pub fn is_open(hour: Int) -> Int {
+  hour
+}
+
+/// Flagged: the name starts with has_, and it writes no return type.
+pub fn has_items(count: Int) {
+  count > 0
+}
+
+/// Passes: the name starts with is_, and the type is Bool.
+pub fn is_late(hour: Int) -> Bool {
+  hour > 22
+}
+```
+
+### The report for the prefixes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/bool_prefix.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.BoolPrefix, 2 errors
+src/bool_prefix.gleam:2:1: [Functions.BoolPrefix] is_open returns Int, not Bool: return a Bool, or give it a name without the prefix
+src/bool_prefix.gleam:7:1: [Functions.BoolPrefix] has_items writes no return type: write -> Bool after its parameters
+
+2 problems.
+```
+
+The rule checks each function, public and private, also in tests. It reads only the type that is written. A function with the prefix and no return type gets a report: write `-> Bool`. `Bool`, `gleam.Bool` and a name from `import gleam.{type Bool as Flag}` are `Bool`. A name that only contains the prefix, such as `this_is_it`, is not checked. A test whose name starts with the prefix, such as `is_open_test`, gets a report too. To check only the code, add the rule with `set_exclude(["test/**"])` from `dream_quality`.
+
+Because the rule reads the written name, an alias gets a report. With `pub type Flag = Bool`, the function `is_open(cart: Cart) -> Flag` gets "is_open returns Flag, not Bool". Write `Bool` in its place, or give that function an exception with the reason. A module that makes its own type named `Bool`, or imports one from another module, gets a report for each function that returns it, because that type is not the `Bool` of Gleam.
+
+## Functions.WrittenReturnType
+
+- **Turn it on when** your team wants each public function to say what it gives, so that a reader does not need the body.
+- **Leave it off when** your team lets the compiler find the types of public functions.
+- **Add it:** `written_return_type()`, from `dream_quality/rules/code`
+
+### A public function with no return type <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/written_return_type.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: a public function that writes no return type.
+pub fn get_total(price: Int, count: Int) {
+  price * count
+}
+
+/// Passes: the public function writes its return type.
+pub fn get_tax(price: Int) -> Int {
+  get_share(price) / 5
+}
+
+/// Passes: a private function can leave the type out.
+fn get_share(price: Int) {
+  price / 2
+}
+```
+
+### The report for the return type <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/written_return_type.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Functions.WrittenReturnType, 1 error
+src/written_return_type.gleam:2:1: [Functions.WrittenReturnType] the public function get_total writes no return type: write -> and the type after its parameters
+
+1 problem.
+```
+
+The rule checks only public functions. A private function can leave the type out. To find the type to write, run `gleam build` and read the type in the editor, or write a type that is wrong and read the compiler error, which names the correct type.
 
 ## Naming.NoPropertyWithoutGet
 

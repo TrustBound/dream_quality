@@ -6,10 +6,11 @@ import dream_quality/rules/api.{
   no_function_result, no_hidden_type, no_nil_error, no_text_error, shared_error,
 }
 import dream_quality/rules/code.{
-  banned_calls, bool_fields, client_place, few_paths, file_lines, function_lines,
-  no_anonymous_logic, no_assert, no_copied_function, no_echo, no_fixed_option,
-  no_fixed_text, no_hidden_unused_parameter, no_kept_capture, no_let_assert,
-  no_paired_options, no_panic, no_todo,
+  LastOnly, banned_calls, bool_fields, bool_prefix, client_place, few_paths,
+  file_lines, function_lines, no_anonymous_logic, no_assert, no_copied_function,
+  no_echo, no_fixed_option, no_fixed_text, no_hidden_unused_parameter,
+  no_kept_capture, no_let_assert, no_paired_options, no_panic, no_todo,
+  set_client_place, written_return_type,
 }
 import dream_quality/rules/docs.{
   constant_doc, constructor_doc, function_doc, function_example, module_doc,
@@ -413,6 +414,66 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(get_shown_report("client_place", 1))
       |> or_fail_with("Expected client_place.txt with exit code 1")
+    }),
+    it(
+      "shows the report of the example of Functions.ClientPlace with LastOnly",
+      fn() {
+        // Arrange
+        let rule =
+          client_place(types: ["Connection"]) |> set_client_place(LastOnly)
+
+        // Act
+        let report =
+          get_example_report(
+            "client_last",
+            files: [#("src/client_last.gleam", "client_last.gleam")],
+            rule:,
+          )
+
+        // Assert
+        report
+        |> should
+        |> be_equal(get_shown_report("client_last", 1))
+        |> or_fail_with("Expected client_last.txt with exit code 1")
+      },
+    ),
+    it("shows the report of the example of Functions.BoolPrefix", fn() {
+      // Arrange
+      let rule = bool_prefix(prefixes: ["is_", "has_"])
+
+      // Act
+      let report =
+        get_example_report(
+          "bool_prefix",
+          files: [#("src/bool_prefix.gleam", "bool_prefix.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("bool_prefix", 1))
+      |> or_fail_with("Expected bool_prefix.txt with exit code 1")
+    }),
+    it("shows the report of the example of Functions.WrittenReturnType", fn() {
+      // Arrange
+      let rule = written_return_type()
+
+      // Act
+      let report =
+        get_example_report(
+          "written_return_type",
+          files: [
+            #("src/written_return_type.gleam", "written_return_type.gleam"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("written_return_type", 1))
+      |> or_fail_with("Expected written_return_type.txt with exit code 1")
     }),
     it("shows the report of the example of Naming.NoPropertyWithoutGet", fn() {
       // Arrange
