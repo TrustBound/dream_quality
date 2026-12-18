@@ -132,8 +132,8 @@ fn check_names(
       ))
     RenamedFile(old:, new:) ->
       check_both(
-        old: is_package_file(root, old),
-        new: is_package_file(root, new),
+        old: is_package_file(old, root),
+        new: is_package_file(new, root),
         names: #(old, new),
       )
   }
