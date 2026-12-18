@@ -2169,7 +2169,8 @@ fn get_package_read_path(file: PackageFile) -> String {
 /// The rules that ran, where each rule of messages that is on counts the
 /// messages of its kinds that the run read, in place of files. A rule of
 /// messages that the run did not list yet comes after the others, so the
-/// reports find its why and the guidance of the team.
+/// reports find its why and the guidance of the team. A rule of messages
+/// that read no message did not run, so it has no result and no numbers.
 fn count_message_rules(
   ran: List(RuleResult),
   rules rules: List(Rule),
@@ -2183,6 +2184,12 @@ fn count_message_rules(
   |> filter(is_not_named(_, names))
   |> list.map(create_message_rule_result(_, messages))
   |> append(counted, _)
+  |> filter(has_read_something)
+}
+
+/// A rule of messages ran when it read a message.
+fn has_read_something(ran: RuleResult) -> Bool {
+  !is_message_rule(ran.rule) || ran.files > 0
 }
 
 fn recount_messages(

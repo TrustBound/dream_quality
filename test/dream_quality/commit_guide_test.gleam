@@ -154,9 +154,8 @@ pub fn tests() {
         |> be_equal(
           #(1, [
             "commit message:1:1: [Git.TitleForm] the title does not start with feat, fix or docs",
-            "  Git.TitleForm    1 problem    0 of 1 messages have none   0.0%",
-            "  Git.BranchName   0 problems   0 of 0 messages have none",
-            "  Git.EveryKind    0 problems   1 of 1 messages have none   100%",
+            "  Git.TitleForm   1 problem    0 of 1 messages have none   0.0%",
+            "  Git.EveryKind   0 problems   1 of 1 messages have none   100%",
           ]),
         )
         |> or_fail_with("Expected the numbers of the messages")
