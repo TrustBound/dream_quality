@@ -569,6 +569,98 @@ git commit -qm 'fix: the page' > /dev/null 2>&1",
           |> or_fail_with("Expected: checked 0")
         },
       ),
+      it("stops a commit in a package with a relative path dependency", fn() {
+        // Arrange
+        let root = create_hooked_repository("s31")
+        let _arranged =
+          run_steps(
+            root,
+            "mkdir -p ../test-hook-s31-tiny/src
+printf 'name = \"tiny\"\\nversion = \"1.0.0\"\\n\\n[dependencies]\\ngleam_stdlib = \">= 1.0.0 and < 2.0.0\"\\n' > ../test-hook-s31-tiny/gleam.toml
+printf 'pub fn one() {\\n  1\\n}\\n' > ../test-hook-s31-tiny/src/tiny.gleam
+printf 'tiny = { path = \"../test-hook-s31-tiny\" }\\n' >> gleam.toml
+gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+git add -A
+git commit --no-verify -qm 'fix: tiny'
+git checkout -qb feature
+bad extra >> src/shop/page.gleam
+git add -A",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm bad; echo \"exit $?\"")
+
+        // Assert
+        output
+        |> should
+        |> contain_string("exit 1")
+        |> or_fail_with("Expected: exit 1")
+      }),
+      it(
+        "stops a commit in a package with a path dependency in a table of its own",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s32")
+          let _arranged =
+            run_steps(
+              root,
+              "mkdir -p ../test-hook-s32-tiny/src
+printf 'name = \"tiny\"\\nversion = \"1.0.0\"\\n\\n[dependencies]\\ngleam_stdlib = \">= 1.0.0 and < 2.0.0\"\\n' > ../test-hook-s32-tiny/gleam.toml
+printf 'pub fn one() {\\n  1\\n}\\n' > ../test-hook-s32-tiny/src/tiny.gleam
+printf \"\\n[dev-dependencies.tiny]\\npath='../test-hook-s32-tiny'\\n\" >> gleam.toml
+gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+git add -A
+git commit --no-verify -qm 'fix: tiny'
+git checkout -qb feature
+bad extra >> src/shop/page.gleam
+git add -A",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm bad; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 1")
+          |> or_fail_with("Expected: exit 1")
+        },
+      ),
+      it(
+        "stops a commit in a package in a folder with a relative path dependency",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s33")
+          let _arranged =
+            run_steps(
+              root,
+              "mkdir -p ../test-hook-s33-tiny/src
+printf 'name = \"tiny\"\\nversion = \"1.0.0\"\\n\\n[dependencies]\\ngleam_stdlib = \">= 1.0.0 and < 2.0.0\"\\n' > ../test-hook-s33-tiny/gleam.toml
+printf 'pub fn one() {\\n  1\\n}\\n' > ../test-hook-s33-tiny/src/tiny.gleam
+add_package two
+printf 'tiny = { path = \"../../test-hook-s33-tiny\" }\\n' >> two/gleam.toml
+(cd two && gleam run --no-print-progress -m our_standards > /dev/null 2>&1)
+gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+git add -A
+git commit --no-verify -qm 'fix: tiny'
+git checkout -qb feature
+bad extra >> two/src/shop/page.gleam
+git add -A",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm bad; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 1")
+          |> or_fail_with("Expected: exit 1")
+        },
+      ),
       it("says in one line that the command gleam is missing", fn() {
         // Arrange
         let root = create_hooked_repository("s23b")
