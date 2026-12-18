@@ -22,6 +22,10 @@ import fixtures/init_folders.{save_nested}
 import fixtures/message_rules.{get_message}
 import fixtures/packages.{create_package_with}
 import fixtures/rule_examples.{get_shown_report}
+import fixtures/stand_in_ps.{
+  GitAbove, GitArgumentsFail, GitWithCleanup, GitWithNoArguments, JunkTable,
+  TableFails, get_stand_in_environment,
+}
 import gleam/list.{each, map}
 import gleam/option.{None}
 import gleam/string.{contains, trim}
@@ -42,6 +46,106 @@ const why_missing =
 
 pub fn tests() -> TestSuite {
   describe("the comment lines of a commit message", [
+    group("the hook in the test process, with a stand-in for ps", [
+      it(
+        "reports the removed headings when Git is above the tool with no cleanup flag",
+        fn() {
+          // Arrange
+          let environment =
+            get_stand_in_environment("build/stand-in-ps/cl-ps-git", GitAbove)
+
+          // Act
+          let output = run_message("cl-ps-git", config: [], environment:)
+
+          // Assert
+          output
+          |> should
+          |> be_equal(
+            "Git.CommitSections, 2 errors\ncommit message:1:1: [Git.CommitSections] the message has the line \"## What\", but with the settings of this repository Git takes it for a comment and removes it: run git config commit.cleanup scissors, or set core.commentChar to a sign that no heading starts with, and commit again\ncommit message:1:1: [Git.CommitSections] the message has the line \"## Why\", but with the settings of this repository Git takes it for a comment and removes it: run git config commit.cleanup scissors, or set core.commentChar to a sign that no heading starts with, and commit again\n\n2 problems.",
+          )
+          |> or_fail_with("Expected the answer of the check of the cleanup")
+        },
+      ),
+      it("says nothing when the arguments of Git name a cleanup", fn() {
+        // Arrange
+        let environment =
+          get_stand_in_environment(
+            "build/stand-in-ps/cl-ps-cleanup",
+            GitWithCleanup,
+          )
+
+        // Act
+        let output = run_message("cl-ps-cleanup", config: [], environment:)
+
+        // Assert
+        output
+        |> should
+        |> be_equal("No problems.")
+        |> or_fail_with("Expected the answer of the check of the cleanup")
+      }),
+      it("says nothing when ps gives no arguments for Git", fn() {
+        // Arrange
+        let environment =
+          get_stand_in_environment(
+            "build/stand-in-ps/cl-ps-empty",
+            GitWithNoArguments,
+          )
+
+        // Act
+        let output = run_message("cl-ps-empty", config: [], environment:)
+
+        // Assert
+        output
+        |> should
+        |> be_equal("No problems.")
+        |> or_fail_with("Expected the answer of the check of the cleanup")
+      }),
+      it("says nothing when ps fails to give the arguments of Git", fn() {
+        // Arrange
+        let environment =
+          get_stand_in_environment(
+            "build/stand-in-ps/cl-ps-args-fail",
+            GitArgumentsFail,
+          )
+
+        // Act
+        let output = run_message("cl-ps-args-fail", config: [], environment:)
+
+        // Assert
+        output
+        |> should
+        |> be_equal("No problems.")
+        |> or_fail_with("Expected the answer of the check of the cleanup")
+      }),
+      it("says nothing when ps fails to give the table", fn() {
+        // Arrange
+        let environment =
+          get_stand_in_environment("build/stand-in-ps/cl-ps-fail", TableFails)
+
+        // Act
+        let output = run_message("cl-ps-fail", config: [], environment:)
+
+        // Assert
+        output
+        |> should
+        |> be_equal("No problems.")
+        |> or_fail_with("Expected the answer of the check of the cleanup")
+      }),
+      it("says nothing when the table of ps has no line for the tool", fn() {
+        // Arrange
+        let environment =
+          get_stand_in_environment("build/stand-in-ps/cl-ps-junk", JunkTable)
+
+        // Act
+        let output = run_message("cl-ps-junk", config: [], environment:)
+
+        // Assert
+        output
+        |> should
+        |> be_equal("No problems.")
+        |> or_fail_with("Expected the answer of the check of the cleanup")
+      }),
+    ]),
     group("the hook in the test process, with no Git above it", [
       it(
         "says nothing of a heading that Git can keep when no Git process is above the tool",
