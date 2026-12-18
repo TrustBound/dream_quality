@@ -195,7 +195,29 @@ pub fn format_rules_not_run(run: RunResult) -> List(String) {
 pub fn format_documents(run: RunResult) -> List(String) {
   get_document_states(run)
   |> filter(is_file_state)
-  |> map(format_document)
+  |> map(format_run_document(_, run))
+}
+
+/// A baseline that a warning kept: the warning passes the run, so the
+/// sentence says how to accept it, with the rules of the warnings.
+fn format_run_document(state: DocumentState, run: RunResult) -> String {
+  case state, get_warning_rules(get_problems(run)) {
+    DocumentKept(..), [_, ..] as rules ->
+      format_document(state)
+      <> " Each of them is a warning, which does not fail the run. To accept them, run baseline record with each rule: "
+      <> join(rules, ", ")
+      <> "."
+    _, _ -> format_document(state)
+  }
+}
+
+/// The rules of the problems, when each problem is a warning. A run with
+/// an error, or with no problem, has none.
+fn get_warning_rules(problems: List(Problem)) -> List(String) {
+  case problems != [] && list.all(problems, is_warning) {
+    True -> problems |> map(get_problem_rule) |> unique |> sort(string.compare)
+    False -> []
+  }
 }
 
 /// The note of a run whose rules that read types were not compared with
