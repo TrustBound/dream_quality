@@ -7,17 +7,23 @@ import dream_quality.{
   ValueChange, get_name, get_text_paths, get_why,
 }
 import dream_quality/result.{
-  type Diagnostic, type RuleChange, type RuleResult, type RunResult, Place,
-  get_diagnostics, get_exceptions, get_problems, get_rule_changes, get_rules,
-  get_rules_not_run, is_checked, is_exceptions_listed, is_quiet, is_timed,
+  type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
+  type RuleResult, type RunResult, type StaleLines, DocumentConflicted,
+  DocumentCreated, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
+  DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate, DocumentWritten,
+  GoneFile, GoneItem, Place, get_diagnostics, get_document_states,
+  get_exceptions, get_gone_places, get_notes, get_old_problems, get_problems,
+  get_recorded_problems, get_rule_changes, get_rules, get_rules_not_run,
+  get_stale_lines, is_checked, is_exceptions_listed, is_quiet, is_strict,
+  is_timed,
 }
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
 import gleam/int.{to_string}
-import gleam/list.{any, find, length, map, reverse, sort, unique}
-import gleam/option.{type Option, None, Some, from_result, then}
+import gleam/list.{any, filter, find, first, length, map, reverse, sort, unique}
+import gleam/option.{type Option, None, Some, from_result, then, unwrap}
 import gleam/order.{type Order}
-import gleam/string.{compare, join, replace}
+import gleam/string.{compare, join, replace, split}
 
 /// The problems of one rule, in the order of the result.
 pub type Group {
@@ -68,7 +74,8 @@ pub fn get_shown_why(run: RunResult, rule: String) -> Option(String) {
   }
 }
 
-/// A problem as `path:line:column: [Rule] message`, on one line.
+/// A problem as `path:line:column: [Rule] message`, on one line, or as
+/// `path: [Rule] message` for a problem about a whole file.
 pub fn format_problem(problem: Problem) -> String {
   join_lines(
     format_place(problem) <> ": [" <> problem.rule <> "] " <> problem.message,
@@ -117,6 +124,11 @@ pub fn format_rule_changes(run: RunResult) -> List(String) {
   }
 }
 
+/// One line for each note of the run.
+pub fn format_notes(run: RunResult) -> List(String) {
+  map(get_notes(run), join_lines)
+}
+
 /// The line that names the rules that did not run, or none when each rule
 /// that is on ran.
 pub fn format_rules_not_run(run: RunResult) -> List(String) {
@@ -128,6 +140,87 @@ pub fn format_rules_not_run(run: RunResult) -> List(String) {
       ),
     ]
   }
+}
+
+/// One sentence for each file of the standards that the run wrote or
+/// compared, such as "STANDARDS.md is up to date.".
+pub fn format_documents(run: RunResult) -> List(String) {
+  get_document_states(run)
+  |> filter(is_file_state)
+  |> map(format_document)
+}
+
+/// The note of a run whose rules that read types were not compared with
+/// the start of the branch, on a line of its own.
+pub fn format_types_note(run: RunResult) -> List(String) {
+  get_document_states(run)
+  |> filter(is_types_state)
+  |> map(format_document)
+}
+
+fn is_file_state(state: DocumentState) -> Bool {
+  !is_types_state(state)
+}
+
+fn is_types_state(state: DocumentState) -> Bool {
+  case state {
+    DocumentTypesNotCompared(..) -> True
+    _ -> False
+  }
+}
+
+/// The line with the number of problems that the baseline has, or none.
+pub fn format_recorded(run: RunResult) -> List(String) {
+  case get_recorded_problems(run) {
+    [] -> []
+    recorded -> [
+      "Baseline: "
+      <> format_count(length(recorded), singular: "problem", plural: "problems")
+      <> " in "
+      <> format_count(
+        length(unique(map(recorded, get_problem_path))),
+        singular: "file",
+        plural: "files",
+      ),
+    ]
+  }
+}
+
+/// A strict check says why each problem and each line must match.
+pub fn format_strict(run: RunResult) -> List(String) {
+  case is_strict(run) {
+    True -> [
+      "This branch changes the rules, so each problem must have its line, each line its problem, and each file of the standards the text of the rules.",
+    ]
+    False -> []
+  }
+}
+
+/// The count of the problems that were there before the branch began,
+/// with no line in the baseline, and their rules. They do not fail.
+pub fn format_old_problems(run: RunResult) -> List(String) {
+  case get_old_problems(run) {
+    [] -> []
+    old -> [
+      "Before this branch: "
+      <> format_count(length(old), singular: "problem", plural: "problems")
+      <> " of "
+      <> join(unique(sort(map(old, get_problem_rule), compare)), ", ")
+      <> " with no line in the baseline. They do not fail this branch.",
+    ]
+  }
+}
+
+/// One line for each place where the baseline has more lines than
+/// problems. Lines that the branch made old fail the check.
+pub fn format_stale_lines(run: RunResult) -> List(String) {
+  map(get_stale_lines(run), format_stale)
+}
+
+/// One line for each place of the baseline that is gone, with the
+/// arguments that carry its lines to a new name.
+pub fn format_gone_places(run: RunResult) -> List(String) {
+  map(get_gone_places(run), format_gone_place)
 }
 
 /// The time block: a header, then one line for each rule that ran, or
@@ -213,12 +306,14 @@ fn get_rule_why(rule_result: RuleResult) -> Option(String) {
   get_why(rule_result.rule)
 }
 
+/// The path, the line and the column. A problem about a whole file, such
+/// as a file that does not exist, has only its path.
 fn format_place(problem: Problem) -> String {
-  problem.path
-  <> ":"
-  <> to_string(problem.line)
-  <> ":"
-  <> to_string(problem.column)
+  case problem.line {
+    0 -> problem.path
+    line ->
+      problem.path <> ":" <> to_string(line) <> ":" <> to_string(problem.column)
+  }
 }
 
 fn format_exception_count(exceptions: List(Exception)) -> String {
@@ -284,4 +379,88 @@ fn format_milliseconds(microseconds: Int) -> String {
   <> "."
   <> to_string(microseconds % 1000 / 100)
   <> " ms"
+}
+
+fn format_document(state: DocumentState) -> String {
+  case state {
+    DocumentWritten(path:) -> path <> " was updated."
+    DocumentCreated(path:) -> path <> " was written."
+    DocumentUpToDate(path:) -> path <> " is up to date."
+    DocumentKept(path:) ->
+      path
+      <> " was not changed, because the run found a problem that it does not have."
+    DocumentOutOfDate(path:) -> path <> " is out of date. A full run writes it."
+    DocumentConflicted(path:, caused: True) ->
+      path
+      <> " has the conflict signs of Git. A full run reads both sides and writes it."
+    DocumentConflicted(path:, caused: False) ->
+      path
+      <> " has the conflict signs of Git, as it had at the start of this branch. A full run reads both sides and writes it."
+    DocumentNotCompared(path: _, reason:) ->
+      reason <> ". So each problem with no line fails, as on the base branch."
+    DocumentTypesNotCompared(path: _, reason:) -> reason <> "."
+    DocumentUnread(path:, problems: _) ->
+      path
+      <> " could not be read, so the run does not show these problems: correct the baseline, and run again."
+  }
+}
+
+fn format_stale(stale: StaleLines) -> String {
+  stale.path
+  <> ": the baseline has "
+  <> format_count(stale.lines, singular: "line", plural: "lines")
+  <> " of "
+  <> stale.rule
+  <> " in "
+  <> stale.place
+  <> " with no problem. "
+  <> format_stale_cause(stale.caused, lines: stale.lines)
+}
+
+fn format_stale_cause(caused: Bool, lines lines: Int) -> String {
+  case caused, lines {
+    True, 1 -> "This branch made it old: a full run removes it."
+    True, _ -> "This branch made them old: a full run removes them."
+    False, 1 -> "The next full run removes it."
+    False, _ -> "The next full run removes them."
+  }
+}
+
+fn format_gone_place(gone: GonePlace) -> String {
+  case gone {
+    GoneFile(path:, lines:) ->
+      format_gone(path, lines:, old: path, new: "<new path>")
+    GoneItem(path:, lines:, place:) ->
+      format_gone(
+        place <> " in " <> path,
+        lines:,
+        old: path <> ":" <> place,
+        new: path <> ":" <> get_kind(place) <> " <new name>",
+      )
+  }
+}
+
+fn format_gone(
+  what: String,
+  lines lines: Int,
+  old old: String,
+  new new: String,
+) -> String {
+  what
+  <> " is gone, and the baseline has "
+  <> format_count(lines, singular: "line", plural: "lines")
+  <> " for it. If it has a new name, carry its lines with the arguments: baseline rename \""
+  <> old
+  <> "\" \""
+  <> new
+  <> "\""
+}
+
+/// The kind of a definition, such as `fn` for `fn load_cart`.
+fn get_kind(place: String) -> String {
+  split(place, " ") |> first |> from_result |> unwrap(place)
+}
+
+fn get_problem_path(problem: Problem) -> String {
+  problem.path
 }

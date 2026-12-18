@@ -2,18 +2,19 @@
 //// in test/snippets. These tests run those files, so a block that stops
 //// working fails here.
 
-import dream_quality.{
-  type LintReport, type Problem, type Rule, byte_to_position, run_rules_on_file,
-  run_rules_on_file_at, validate_rules,
-}
-import dream_quality/internal/cli/command_line.{CliOutcome, run_with}
+import dream_quality.{run_rules_on_file, validate_rules}
 import dream_quality/rules/code.{few_parameters}
 import dream_quality/severity.{Warn}
+import dream_quality/standards.{set_root}
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/commands.{Printed}
 import fixtures/packages.{create_package_with}
-import fixtures/rule_sets.{get_core_rules}
+import fixtures/snippet_lines.{
+  get_messages, get_rules_and_lines, get_rules_and_lines_with,
+}
+import fixtures/standards_runs.{run_with_terminal}
 import gleam/list.{map}
 import gleam/result
 import snippets/lint_one_file.{get_rule_names_in_file}
@@ -325,16 +326,18 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let result = run_with([root], get_standards_with_copies())
+        let result =
+          run_with_terminal(get_standards_with_copies() |> set_root(root))
 
         // Assert
         result
         |> should
-        |> be_equal(CliOutcome(
+        |> be_equal(Printed(
           exit_code: 1,
           output: "Functions.FewParameters, 1 error\n"
             <> root
             <> "/src/math.gleam:1:1: [Functions.FewParameters] add has 3 parameters without a label, the most is 2: label them, or take a record\n\n1 problem.",
+          errors: "",
         ))
         |> or_fail_with("Expected only the source file to offend")
       }),
@@ -358,12 +361,12 @@ pub fn tests() -> TestSuite {
             ])
 
           // Act
-          let result = run_with([root], get_team_standards())
+          let result = run_with_terminal(get_team_standards() |> set_root(root))
 
           // Assert
           result
           |> should
-          |> be_equal(CliOutcome(
+          |> be_equal(Printed(
             exit_code: 1,
             output: "Functions.FewParameters, 1 error\n"
               <> root
@@ -372,6 +375,7 @@ pub fn tests() -> TestSuite {
               <> root
               <> "/src/app.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name app: remove it, or name the module after its subject\n\n"
               <> "2 problems.",
+            errors: "",
           ))
           |> or_fail_with(
             "Expected the rules, the warning, and the fixture left out",
@@ -380,35 +384,4 @@ pub fn tests() -> TestSuite {
       ),
     ]),
   ])
-}
-
-fn get_rules_and_lines(name: String) -> List(#(String, Int)) {
-  get_rules_and_lines_with(name, get_core_rules())
-}
-
-fn get_rules_and_lines_with(
-  name: String,
-  rules: List(Rule),
-) -> List(#(String, Int)) {
-  // Read as source, as a file of src would be: some rules skip tests.
-  let assert Ok(report) =
-    run_rules_on_file_at(
-      "test/snippets/rules/" <> name <> ".gleam",
-      "src/" <> name <> ".gleam",
-      rules,
-    )
-  map(report.problems, get_rule_and_line(_, report.source))
-}
-
-fn get_rule_and_line(problem: Problem, source: String) -> #(String, Int) {
-  let #(line, _column) = byte_to_position(source, problem.span.start)
-  #(problem.rule, line)
-}
-
-fn get_messages(report: LintReport) -> List(String) {
-  map(report.problems, get_message)
-}
-
-fn get_message(problem: Problem) -> String {
-  problem.message
 }

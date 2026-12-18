@@ -20,8 +20,8 @@ simplifile = ">= 2.7.0 and < 3.0.0"
 tom = ">= 2.1.0 and < 3.0.0"
 
 [dev-dependencies]
-dream_test = ">= 3.0.0 and < 4.0.0"
 dream_snippets = ">= 1.0.0 and < 2.0.0"
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "b528c64e5d31a8e42974ed6f297059e8258b51cd" }
 gleam_regexp = ">= 1.1.0 and < 2.0.0"
 
 [documentation]
@@ -34,6 +34,9 @@ pages = [
   { title = "Make a rule package", path = "rule-packages.html", source = "./docs/guides/rule-packages.md" },
   { title = "Configuration", path = "configuration.html", source = "./docs/guides/configuration.md" },
   { title = "Exceptions", path = "exceptions.html", source = "./docs/guides/exceptions.md" },
+  { title = "The baseline", path = "baseline.html", source = "./docs/guides/baseline.md" },
+  { title = "The Git hooks", path = "git-hooks.html", source = "./docs/guides/git-hooks.md" },
+  { title = "Editors", path = "editors.html", source = "./docs/guides/editors.md" },
 ]
 
 [tools.dream_snippets]

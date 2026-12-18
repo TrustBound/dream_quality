@@ -4,16 +4,37 @@
 %%% the definitions.
 
 -module(dream_quality_fix).
--export([run_program/3, get_temp_folder/0, get_compiled_code/1]).
+-export([run_program/3, get_temp_folder/0, get_compiled_code/1,
+         keep_slug_characters/1]).
 
 %% Runs a program found on the PATH in the folder, and gives its exit code
 %% and its output, with the errors in the output. env finds the program, and
 %% exits with 127 when the PATH has none.
+%%
+%% The program runs without the variables that tell Git which repository
+%% to use, such as GIT_DIR and GIT_INDEX_FILE. Git sets them for a hook,
+%% and with GIT_DIR and no GIT_WORK_TREE, Git takes the current folder as
+%% the root of the repository. Without them, Git finds the repository of
+%% the folder, as it does when a person runs the command. `gleam` runs Git
+%% too, for a dependency with a Git address.
 run_program(Program, Arguments, Folder) ->
     Port = open_port({spawn_executable, "/usr/bin/env"},
-                     [{args, [Program | Arguments]}, {cd, Folder}, exit_status,
+                     [{args, [Program | Arguments]}, {cd, Folder},
+                      {env, without_git_variables()}, exit_status,
                       binary, stderr_to_stdout, hide]),
     collect(Port, []).
+
+%% The variables that `git rev-parse --local-env-vars` lists, each one
+%% set to be removed. With no Git, the list is empty.
+without_git_variables() ->
+    Output = os:cmd("git rev-parse --local-env-vars 2>/dev/null"),
+    [{Name, false} || Name <- string:lexemes(Output, "\n"), is_git_variable(Name)].
+
+is_git_variable(Name) ->
+    lists:prefix("GIT_", Name) andalso lists:all(fun is_variable_character/1, Name).
+
+is_variable_character(Character) ->
+    (Character >= $A andalso Character =< $Z) orelse Character =:= $_.
 
 collect(Port, Parts) ->
     receive
@@ -107,3 +128,14 @@ drop_places(List, In) when is_list(List) ->
     [drop_places(Item, In) || Item <- List];
 drop_places(Other, _) ->
     Other.
+
+%% Removes each character that is not a letter, a combining mark, a decimal
+%% digit, an underscore, a space or a hyphen, in any script: the rule of the
+%% anchors that GitHub makes for headings.
+keep_slug_characters(Text) ->
+    re:replace(
+        Text,
+        <<"[^\\p{L}\\p{M}\\p{Nd}_ -]">>,
+        <<>>,
+        [global, unicode, ucp, {return, binary}]
+    ).

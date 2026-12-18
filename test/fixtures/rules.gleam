@@ -4,15 +4,16 @@
 //// two settings, which the settings suite runs.
 
 import dream_quality.{
-  type File, type Files, type Finding, type IntSetting, type Rule, type Settings,
-  AllFiles, Dev, OnModules, Source, Test, create_finding, create_int_setting,
-  create_line_finding, create_rule, get_files, get_int, get_kind,
-  get_module_name, get_path, get_source, get_syntax, set_input,
+  type File, type Files, type Finding, type IntSetting, type ModuleKind,
+  type Rule, type Settings, AllFiles, Dev, OnModules, Source, Test,
+  create_finding, create_int_setting, create_line_finding, create_rule,
+  get_files, get_int, get_kind, get_module_name, get_path, get_source,
+  get_syntax, set_input,
 }
-import glance
-import gleam/int
-import gleam/list
-import gleam/string
+import glance.{type Definition, type Import, type Span, Span}
+import gleam/int.{to_string}
+import gleam/list.{filter, flat_map, length, map}
+import gleam/string.{join, split, trim_end}
 
 /// The trivial rule with one finding, whatever the snapshot: the engine
 /// suite runs it beside NoNestedCase to prove several rules can run over one
@@ -47,43 +48,6 @@ pub fn every_module_rule() -> Rule {
   |> set_input(AllFiles)
 }
 
-fn get_always_file_findings(
-  files: Files,
-  _settings: Settings,
-) -> List(Finding) {
-  list.map(get_files(files), create_finding(
-    _,
-    at: glance.Span(start: 0, end: 1),
-    message: "always",
-  ))
-}
-
-fn get_host_file_findings(files: Files, _settings: Settings) -> List(Finding) {
-  list.map(get_files(files), create_finding(
-    _,
-    at: glance.Span(start: 20, end: 21),
-    message: "the host found something",
-  ))
-}
-
-fn get_every_module_findings(
-  files: Files,
-  _settings: Settings,
-) -> List(Finding) {
-  let modules = get_files(files)
-  let message =
-    "seen: " <> string.join(list.map(modules, get_module_path), ", ")
-  list.map(modules, create_every_module_finding(_, message))
-}
-
-fn get_module_path(module: File) -> String {
-  get_path(module)
-}
-
-fn create_every_module_finding(module: File, message: String) -> Finding {
-  create_finding(module, at: glance.Span(start: 0, end: 1), message: message)
-}
-
 /// The first setting of `limit_rule`. Its minimum is below 0, so a test can
 /// prove that a negative value passes when the setting allows it.
 pub fn limit_setting() -> IntSetting {
@@ -116,15 +80,6 @@ pub fn limit_rule() -> Rule {
   )
 }
 
-fn get_limit_findings(files: Files, settings: Settings) -> List(Finding) {
-  let message =
-    "limit "
-    <> int.to_string(get_int(settings, limit_setting()))
-    <> ", size "
-    <> int.to_string(get_int(settings, size_setting()))
-  list.map(get_files(files), create_every_module_finding(_, message))
-}
-
 /// A rule that sees all files and reports each one with its module name and
 /// kind, so a test reads what a rule author gets.
 pub fn module_names_rule() -> Rule {
@@ -134,22 +89,6 @@ pub fn module_names_rule() -> Rule {
     check: OnModules(get_module_name_findings),
   )
   |> set_input(AllFiles)
-}
-
-fn get_module_name_findings(
-  files: Files,
-  _settings: Settings,
-) -> List(Finding) {
-  list.map(get_files(files), create_module_name_finding)
-}
-
-fn create_module_name_finding(module: File) -> Finding {
-  let kind = case get_kind(module) {
-    Source -> "source"
-    Test -> "test"
-    Dev -> "dev"
-  }
-  create_every_module_finding(module, get_module_name(module) <> " " <> kind)
 }
 
 /// A rule that sees all files: a source module that no other module
@@ -163,27 +102,6 @@ pub fn unimported_module_rule() -> Rule {
   |> set_input(AllFiles)
 }
 
-fn get_unimported_findings(files: Files, _settings: Settings) -> List(Finding) {
-  let modules = get_files(files)
-  let imported = list.flat_map(modules, get_imported_names)
-  modules
-  |> list.filter(is_unimported_source(_, imported))
-  |> list.map(create_every_module_finding(_, "nothing imports this module"))
-}
-
-fn get_imported_names(module: File) -> List(String) {
-  list.map(get_syntax(module).imports, get_import_name)
-}
-
-fn get_import_name(definition: glance.Definition(glance.Import)) -> String {
-  definition.definition.module
-}
-
-fn is_unimported_source(module: File, imported: List(String)) -> Bool {
-  get_kind(module) == Source
-  && !list.contains(imported, get_module_name(module))
-}
-
 /// A rule that reports the given bytes in each file, so a test can name a
 /// place that is in the file or outside it.
 pub fn span_rule(start start: Int, end end: Int) -> Rule {
@@ -191,13 +109,9 @@ pub fn span_rule(start start: Int, end end: Int) -> Rule {
     name: "Test.Span",
     description: "Reports the given bytes.",
     check: OnModules(fn(files, _settings) {
-      find_span(files, glance.Span(start: start, end: end))
+      find_span(files, Span(start: start, end: end))
     }),
   )
-}
-
-fn find_span(files: Files, span: glance.Span) -> List(Finding) {
-  list.map(get_files(files), create_finding(_, at: span, message: "span"))
 }
 
 /// A rule that reports the given line in each file.
@@ -207,10 +121,6 @@ pub fn line_rule(line: Int) -> Rule {
     description: "Reports the given line.",
     check: OnModules(fn(files, _settings) { find_line(files, line) }),
   )
-}
-
-fn find_line(files: Files, line: Int) -> List(Finding) {
-  list.map(get_files(files), create_line_finding(_, line: line, message: "line"))
 }
 
 /// A rule that reports each file whose source holds the word `bad`, so the
@@ -223,16 +133,6 @@ pub fn bad_word_rule() -> Rule {
   )
 }
 
-fn find_bad_word(files: Files, _settings: Settings) -> List(Finding) {
-  get_files(files)
-  |> list.filter(has_bad_word)
-  |> list.map(create_line_finding(_, line: 1, message: "bad"))
-}
-
-fn has_bad_word(file: File) -> Bool {
-  string.contains(get_source(file), "bad")
-}
-
 /// A rule that reports line 1 of each file with the given message, so a
 /// test chooses the text of the problem.
 pub fn message_rule(message: String) -> Rule {
@@ -241,10 +141,6 @@ pub fn message_rule(message: String) -> Rule {
     description: "Reports line 1 with the given message.",
     check: OnModules(fn(files, _settings) { find_message(files, message) }),
   )
-}
-
-fn find_message(files: Files, message: String) -> List(Finding) {
-  list.map(get_files(files), create_line_finding(_, line: 1, message: message))
 }
 
 /// A rule that reports every line of each file, so a test chooses how many
@@ -257,12 +153,120 @@ pub fn every_line_rule() -> Rule {
   )
 }
 
+fn get_always_file_findings(
+  files: Files,
+  _settings: Settings,
+) -> List(Finding) {
+  map(get_files(files), create_finding(
+    _,
+    at: Span(start: 0, end: 1),
+    message: "always",
+  ))
+}
+
+fn get_host_file_findings(files: Files, _settings: Settings) -> List(Finding) {
+  map(get_files(files), create_finding(
+    _,
+    at: Span(start: 20, end: 21),
+    message: "the host found something",
+  ))
+}
+
+fn get_every_module_findings(
+  files: Files,
+  _settings: Settings,
+) -> List(Finding) {
+  let modules = get_files(files)
+  let message = "seen: " <> join(map(modules, get_module_path), ", ")
+  map(modules, create_every_module_finding(_, message))
+}
+
+fn get_module_path(module: File) -> String {
+  get_path(module)
+}
+
+fn create_every_module_finding(module: File, message: String) -> Finding {
+  create_finding(module, at: Span(start: 0, end: 1), message: message)
+}
+
+fn get_limit_findings(files: Files, settings: Settings) -> List(Finding) {
+  let message =
+    "limit "
+    <> to_string(get_int(settings, limit_setting()))
+    <> ", size "
+    <> to_string(get_int(settings, size_setting()))
+  map(get_files(files), create_every_module_finding(_, message))
+}
+
+fn get_module_name_findings(
+  files: Files,
+  _settings: Settings,
+) -> List(Finding) {
+  map(get_files(files), create_module_name_finding)
+}
+
+fn create_module_name_finding(module: File) -> Finding {
+  let kind = get_kind_word(get_kind(module))
+  create_every_module_finding(module, get_module_name(module) <> " " <> kind)
+}
+
+fn get_kind_word(kind: ModuleKind) -> String {
+  case kind {
+    Source -> "source"
+    Test -> "test"
+    Dev -> "dev"
+  }
+}
+
+fn get_unimported_findings(files: Files, _settings: Settings) -> List(Finding) {
+  let modules = get_files(files)
+  let imported = flat_map(modules, get_imported_names)
+  modules
+  |> filter(is_unimported_source(_, imported))
+  |> map(create_every_module_finding(_, "nothing imports this module"))
+}
+
+fn get_imported_names(module: File) -> List(String) {
+  map(get_syntax(module).imports, get_import_name)
+}
+
+fn get_import_name(definition: Definition(Import)) -> String {
+  definition.definition.module
+}
+
+fn is_unimported_source(module: File, imported: List(String)) -> Bool {
+  get_kind(module) == Source
+  && !list.contains(imported, get_module_name(module))
+}
+
+fn find_span(files: Files, span: Span) -> List(Finding) {
+  map(get_files(files), create_finding(_, at: span, message: "span"))
+}
+
+fn find_line(files: Files, line: Int) -> List(Finding) {
+  map(get_files(files), create_line_finding(_, line: line, message: "line"))
+}
+
+fn find_bad_word(files: Files, _settings: Settings) -> List(Finding) {
+  get_files(files)
+  |> filter(has_bad_word)
+  |> map(create_line_finding(_, line: 1, message: "bad"))
+}
+
+fn has_bad_word(file: File) -> Bool {
+  string.contains(get_source(file), "bad")
+}
+
+fn find_message(files: Files, message: String) -> List(Finding) {
+  map(get_files(files), create_line_finding(_, line: 1, message: message))
+}
+
 fn find_every_line(files: Files, _settings: Settings) -> List(Finding) {
-  list.flat_map(get_files(files), find_lines_of_file)
+  flat_map(get_files(files), find_lines_of_file)
 }
 
 fn find_lines_of_file(file: File) -> List(Finding) {
-  let count = list.length(string.split(string.trim_end(get_source(file)), "\n"))
+  let count = length(split(trim_end(get_source(file)), "\n"))
   create_line_findings(file, count)
 }
 

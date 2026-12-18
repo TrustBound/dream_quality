@@ -1,0 +1,4 @@
+Api.NoNilError, 1 error
+src/no_nil_error.gleam:4:1: [Api.NoNilError] find_price returns a Result with a Nil error: give an Option when nothing is found, or an error type
+
+1 problem.

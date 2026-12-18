@@ -2,21 +2,20 @@
 //// run, the files it covers, the values of its settings, and where its
 //// standard is written.
 
-import dream_quality.{set_exclude, set_include, set_severity}
-import dream_quality/rules/code.{no_nested_case}
-import dream_quality/rules/names.{no_module_prefix}
-import dream_quality/severity.{Off}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
+import fixtures/commands.{
+  MissingFilesRule, NoModulePrefixOff, NoNestedCase, RulesStandards, SharedError,
+  TestedModule,
+}
 import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{create_package_with}
 import matchers/exit_code.{exit_code}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
-import matchers/run_cli_with.{run_cli_with}
+import matchers/run_cli_in.{run_cli_in}
 import matchers/sarif_value.{sarif_value}
-import snippets/all_files_rule.{tested_module}
 
 pub fn tests() -> TestSuite {
   describe("explaining a rule", [
@@ -37,7 +36,7 @@ pub fn tests() -> TestSuite {
         |> output()
         |> be_equal(
           "Lint.NoNestedCase: error, each file\n"
-          <> "Factor a nested case into a helper.\n"
+          <> "Cases are nested at most `max_depth` levels deep.\n"
           <> "max_depth = 1: The most levels of case inside one another.",
         )
         |> or_fail_with("Expected the explanation of the rule")
@@ -65,38 +64,55 @@ pub fn tests() -> TestSuite {
     }),
     it("shows the value that the run's rule was given", fn() {
       // Arrange
-      let rules = [no_nested_case(max_depth: 3)]
+      let rules = [NoNestedCase(max_depth: 3)]
 
       // Act
       let result =
         ["explain", "Lint.NoNestedCase"]
         |> should
-        |> run_cli_with(rules)
+        |> run_cli_in(RulesStandards(rules:))
 
       // Assert
       result
       |> output()
       |> be_equal(
         "Lint.NoNestedCase: error, each file\n"
-        <> "Factor a nested case into a helper.\n"
+        <> "Cases are nested at most `max_depth` levels deep.\n"
         <> "max_depth = 3: The most levels of case inside one another.",
       )
       |> or_fail_with("Expected the explanation to show max_depth 3")
     }),
+    it("says that a check of texts with no path reads only the paths", fn() {
+      // Arrange
+      let rules = [MissingFilesRule(wanted: ["LICENSE"])]
+
+      // Act
+      let result =
+        ["explain", "Test.Missing"]
+        |> should
+        |> run_cli_in(RulesStandards(rules:))
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(
+        "Test.Missing: error, reads only the paths of the files of the package\nReports the files that are not there.",
+      )
+      |> or_fail_with("Expected the input of a check with no path")
+    }),
     it("shows a rule that is off, with the files it covers and skips", fn() {
       // Arrange
       let rules = [
-        no_module_prefix()
-        |> set_severity(Off)
-        |> set_include(["src/**"])
-        |> set_exclude(["src/legacy/**", "src/gen/**"]),
+        NoModulePrefixOff(include: ["src/**"], exclude: [
+          "src/legacy/**", "src/gen/**",
+        ]),
       ]
 
       // Act
       let result =
         ["explain", "Naming.NoModulePrefix"]
         |> should
-        |> run_cli_with(rules)
+        |> run_cli_in(RulesStandards(rules:))
 
       // Assert
       result
@@ -111,13 +127,13 @@ pub fn tests() -> TestSuite {
     }),
     it("shows a rule that sees all files as a warning", fn() {
       // Arrange
-      let rules = [tested_module()]
+      let rules = [TestedModule]
 
       // Act
       let result =
         ["explain", "Team.TestedModule"]
         |> should
-        |> run_cli_with(rules)
+        |> run_cli_in(RulesStandards(rules:))
 
       // Assert
       result
@@ -127,6 +143,27 @@ pub fn tests() -> TestSuite {
         <> "Every module under src has a test module under test.",
       )
       |> or_fail_with("Expected the warning and the input of all files")
+    }),
+    it("says that a rule reads the types, and shows an empty list", fn() {
+      // Arrange
+      let rules = [SharedError]
+
+      // Act
+      let result =
+        ["explain", "Api.SharedError"]
+        |> should
+        |> run_cli_in(RulesStandards(rules:))
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(
+        "Api.SharedError: error, each file, with the types of the public API from the compiler\n"
+        <> "Each error type of a package reaches the shared error type.\n"
+        <> "shared_type = errors.Problem: The shared error type, as module.Name.\n"
+        <> "packages = (an empty list): The packages that must share it. Empty means each package.",
+      )
+      |> or_fail_with("Expected the input of the types and the empty list")
     }),
     it("does not know a rule that is not in the run", fn() {
       // Arrange: the parameter rule is not one of the core rules of the run.

@@ -1,0 +1,10 @@
+Numbers:
+  Exceptions.NoReason       no change: 0 problems, 100%
+  Exceptions.UnknownRule    no change: 0 problems, 100%
+  Exceptions.Repeated       no change: 0 problems, 100%
+  Exceptions.Unused         no change: 0 problems, 100%
+  Lint.NoNestedCase         1 -> 2 problems   50.0% -> 0.0% of files have none
+  Docs.ModuleDoc            no change: 0 problems, 100%
+  Docs.FenceLanguage        no change: 0 problems, 100%
+  Docs.LinkText             no change: 0 problems, 100%
+  Functions.FewParameters   no change: 0 problems, 100%

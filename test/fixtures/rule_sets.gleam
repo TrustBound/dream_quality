@@ -3,10 +3,10 @@
 
 import dream_quality.{type Rule}
 import dream_quality/rules/code.{no_error_discard, no_nested_case}
-import dream_quality/rules/exceptions
+import dream_quality/rules/exceptions.{get_exception_rules}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/standards.{type Standards, add_rule, create_standards}
-import gleam/list
+import gleam/list.{append, fold}
 
 /// No nested case, no dropped error reason, and no module name in a
 /// function name, each with the settings that most tests use.
@@ -17,10 +17,10 @@ pub fn get_core_rules() -> List(Rule) {
 /// The core rules, then the four rules of the exceptions, which report the
 /// problems of the `nolint` comments.
 pub fn get_checked_rules() -> List(Rule) {
-  list.append(get_core_rules(), exceptions.get_exception_rules())
+  append(get_core_rules(), get_exception_rules())
 }
 
 /// Standards that hold these rules, in this order.
 pub fn create_standards_with(rules: List(Rule)) -> Standards {
-  list.fold(rules, create_standards(), add_rule)
+  fold(rules, create_standards(), add_rule)
 }

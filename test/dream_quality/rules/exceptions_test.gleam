@@ -1,20 +1,26 @@
-//// The nolint exceptions: a comment at the end of a line, the honesty rules, and the
-//// token-based scan that keeps string content and doc comments out.
+//// The nolint exceptions at three levels, a line, a definition and a file,
+//// the honesty rules, and the token-based scan that keeps string content
+//// and doc comments out.
 
-import dream_quality.{Source, run_rules_on_file, set_severity}
-import dream_quality/rules/code.{no_nested_case}
-import dream_quality/rules/exceptions.{no_reason, unknown_rule, unused}
+import dream_quality.{
+  Source, run_rules_on_file, set_exceptions_allowed, set_severity,
+}
+import dream_quality/rules/code.{no_error_discard, no_nested_case}
+import dream_quality/rules/exceptions.{
+  get_exception_rules, no_reason, unknown_rule, unused,
+}
 import dream_quality/severity.{Off, Warn}
 import dream_test/matchers.{be_empty, be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
+import fixtures/definition_sources.{get_discard_function, get_nested_function}
 import fixtures/golden.{
   discard_message, get_nolint_fixture_report, nested_message,
 }
 import fixtures/rule_sets.{get_checked_rules, get_core_rules}
 import fixtures/rules.{host_no_todo_rule}
 import fixtures/snapshots.{create_snapshot, create_snapshot_with}
-import gleam/list.{append}
+import gleam/list.{append, drop, flatten, take}
 import matchers/problem_messages.{problem_messages}
 import matchers/problem_rules.{problem_rules}
 import matchers/problem_severities.{problem_severities}
@@ -936,6 +942,930 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(get_nolint_fixture_report())
       |> or_fail_with("Expected the fixture's nolint to cover its finding")
+    }),
+    it(
+      "covers each problem of its rule in the function below a definition exception",
+      fn() {
+        // Arrange
+        let snapshot =
+          flatten([
+            ["// nolint-definition:Lint.NoNestedCase -- the old parser"],
+            get_nested_function("parse"),
+          ])
+          |> create_snapshot()
+
+        // Act
+        let problems =
+          snapshot
+          |> should
+          |> with_exceptions(get_checked_rules())
+
+        // Assert
+        problems
+        |> problem_messages()
+        |> be_equal([])
+        |> or_fail_with(
+          "Expected the nested case in the function to be covered",
+        )
+      },
+    ),
+    it("does not cover a problem in the next function", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          ["// nolint-definition:Lint.NoNestedCase -- the old parser"],
+          get_nested_function("parse"),
+          [""],
+          get_nested_function("grade"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([nested_message])
+      |> or_fail_with("Expected the next function to keep its problem")
+    }),
+    it("does not cover a problem in the function above", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          get_nested_function("grade"),
+          ["", "// nolint-definition:Lint.NoNestedCase -- the old parser"],
+          get_nested_function("parse"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([nested_message])
+      |> or_fail_with("Expected the function above to keep its problem")
+    }),
+    it("does not cover a problem of another rule in its function", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          ["// nolint-definition:Lint.NoErrorDiscard -- the old reader"],
+          get_discard_function("read"),
+          [""],
+          get_nested_function("grade"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([nested_message])
+      |> or_fail_with("Expected only the rule of the exception to be covered")
+    }),
+    it("covers a function from above its doc comment and its attribute", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          [
+            "// nolint-definition:Lint.NoNestedCase -- the old parser",
+            "/// Parses.",
+            "@deprecated(\"use grade\")",
+          ],
+          get_nested_function("parse"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([])
+      |> or_fail_with(
+        "Expected the exception to reach the function past the doc comment and the attribute",
+      )
+    }),
+    it("covers the function when it follows the name of the function", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          [
+            "pub fn parse(x: Int) -> Int { // nolint-definition:Lint.NoNestedCase -- the old parser",
+          ],
+          drop(get_nested_function("parse"), 1),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([])
+      |> or_fail_with(
+        "Expected a comment on the first line to cover the function",
+      )
+    }),
+    it("covers nothing from inside a function", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          take(get_nested_function("parse"), 2),
+          ["    // nolint-definition:Lint.NoNestedCase -- inside"],
+          drop(get_nested_function("parse"), 2),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([
+        nested_message,
+        "this exception for Lint.NoNestedCase is not before a function, type or constant, so it covers nothing: put it on the line before the definition, or use nolint: for one line",
+      ])
+      |> or_fail_with(
+        "Expected an exception inside a function to cover nothing",
+      )
+    }),
+    it("covers nothing from the last line of a function", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          take(get_nested_function("parse"), 7),
+          ["} // nolint-definition:Lint.NoNestedCase -- after"],
+          ["", "pub fn grade() -> Int {", "  1", "}"],
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([
+        nested_message,
+        "this exception for Lint.NoNestedCase is not before a function, type or constant, so it covers nothing: put it on the line before the definition, or use nolint: for one line",
+      ])
+      |> or_fail_with(
+        "Expected a comment on the closing brace not to cover the next function",
+      )
+    }),
+    it("covers nothing before an import", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          [
+            "// nolint-definition:Lint.NoNestedCase -- the import",
+            "import gleam/int",
+            "",
+          ],
+          get_nested_function("parse"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([
+        nested_message,
+        "this exception for Lint.NoNestedCase is not before a function, type or constant, so it covers nothing: put it on the line before the definition, or use nolint: for one line",
+      ])
+      |> or_fail_with("Expected an exception before an import to cover nothing")
+    }),
+    it("covers nothing at the end of the file", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          get_nested_function("parse"),
+          ["", "// nolint-definition:Lint.NoNestedCase -- the end"],
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([
+        nested_message,
+        "this exception for Lint.NoNestedCase is not before a function, type or constant, so it covers nothing: put it on the line before the definition, or use nolint: for one line",
+      ])
+      |> or_fail_with(
+        "Expected an exception with no definition after it to cover nothing",
+      )
+    }),
+    it("names the lines of a definition exception that covers no problem", fn() {
+      // Arrange
+      let snapshot =
+        [
+          "// nolint-definition:Lint.NoNestedCase -- a type",
+          "pub type Grade {",
+          "  High",
+          "  Low",
+          "}",
+        ]
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([
+        "this exception covers no problem of Lint.NoNestedCase on lines 2 to 5: remove it",
+      ])
+      |> or_fail_with("Expected the lines of the type")
+    }),
+    it("names the line of a constant that a definition exception covers", fn() {
+      // Arrange
+      let snapshot =
+        [
+          "// nolint-definition:Lint.NoNestedCase -- a constant",
+          "pub const most = 3",
+        ]
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([
+        "this exception covers no problem of Lint.NoNestedCase on lines 2 to 2: remove it",
+      ])
+      |> or_fail_with("Expected the line of the constant")
+    }),
+    it(
+      "covers each problem of its rule in the file with a file exception",
+      fn() {
+        // Arrange
+        let snapshot =
+          flatten([
+            ["// nolint-file:Lint.NoNestedCase -- generated code", ""],
+            get_nested_function("parse"),
+            [""],
+            get_nested_function("grade"),
+          ])
+          |> create_snapshot()
+
+        // Act
+        let problems =
+          snapshot
+          |> should
+          |> with_exceptions(get_checked_rules())
+
+        // Assert
+        problems
+        |> problem_messages()
+        |> be_equal([])
+        |> or_fail_with("Expected every nested case of the file to be covered")
+      },
+    ),
+    it("does not cover a problem of another rule in the file", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          ["// nolint-file:Lint.NoNestedCase -- generated code", ""],
+          get_nested_function("parse"),
+          [""],
+          get_discard_function("read"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([discard_message])
+      |> or_fail_with("Expected the other rule to keep its problem")
+    }),
+    it(
+      "covers the problems above a file exception at the end of the file",
+      fn() {
+        // Arrange
+        let snapshot =
+          flatten([
+            get_nested_function("parse"),
+            ["", "// nolint-file:Lint.NoNestedCase -- generated code"],
+          ])
+          |> create_snapshot()
+
+        // Act
+        let problems =
+          snapshot
+          |> should
+          |> with_exceptions(get_checked_rules())
+
+        // Assert
+        problems
+        |> problem_messages()
+        |> be_equal([])
+        |> or_fail_with(
+          "Expected a file exception to cover the whole file from any place",
+        )
+      },
+    ),
+    it("names the lines of a file exception that covers no problem", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          ["// nolint-file:Lint.NoErrorDiscard -- generated code"],
+          get_nested_function("parse"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([
+        nested_message,
+        "this exception covers no problem of Lint.NoErrorDiscard on lines 1 to 9: remove it",
+      ])
+      |> or_fail_with("Expected the lines of the whole file")
+    }),
+    it(
+      "reports a line exception inside a file exception of the same rule",
+      fn() {
+        // Arrange
+        let snapshot =
+          flatten([
+            ["// nolint-file:Lint.NoNestedCase -- generated code"],
+            take(get_nested_function("parse"), 2),
+            ["    1 -> case x { // nolint:Lint.NoNestedCase -- again"],
+            drop(get_nested_function("parse"), 3),
+          ])
+          |> create_snapshot()
+
+        // Act
+        let problems =
+          snapshot
+          |> should
+          |> with_exceptions(get_checked_rules())
+
+        // Assert
+        problems
+        |> problem_messages()
+        |> be_equal([
+          "this exception repeats one for Lint.NoNestedCase on line 1: remove one of them",
+        ])
+        |> or_fail_with(
+          "Expected the second exception of the rule to be repeated",
+        )
+      },
+    ),
+    it(
+      "reports a definition exception inside a file exception of the same rule",
+      fn() {
+        // Arrange
+        let snapshot =
+          flatten([
+            [
+              "// nolint-file:Lint.NoNestedCase -- generated code",
+              "// nolint-definition:Lint.NoNestedCase -- again",
+            ],
+            get_nested_function("parse"),
+          ])
+          |> create_snapshot()
+
+        // Act
+        let problems =
+          snapshot
+          |> should
+          |> with_exceptions(get_checked_rules())
+
+        // Assert
+        problems
+        |> problem_messages()
+        |> be_equal([
+          "this exception repeats one for Lint.NoNestedCase on line 1: remove one of them",
+        ])
+        |> or_fail_with("Expected the definition exception to be repeated")
+      },
+    ),
+    it("keeps a definition exception and a file exception of two rules", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          [
+            "// nolint-file:Lint.NoErrorDiscard -- generated code",
+            "// nolint-definition:Lint.NoNestedCase -- the old parser",
+          ],
+          get_nested_function("parse"),
+          [""],
+          get_discard_function("read"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([])
+      |> or_fail_with("Expected each exception to cover its own rule")
+    }),
+    it("keeps a definition exception for each of two functions", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          ["// nolint-definition:Lint.NoNestedCase -- the old parser"],
+          get_nested_function("parse"),
+          ["", "// nolint-definition:Lint.NoNestedCase -- the old grader"],
+          get_nested_function("grade"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([])
+      |> or_fail_with("Expected two exceptions for two functions not to repeat")
+    }),
+    it("asks for the reason with the word of a file exception", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          ["// nolint-file:Lint.NoNestedCase"],
+          get_nested_function("parse"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([
+        nested_message,
+        "this exception for Lint.NoNestedCase has no reason: write why after --, such as // nolint-file:Lint.NoNestedCase -- the reason",
+      ])
+      |> or_fail_with("Expected the example to use nolint-file:")
+    }),
+    it("reports an unknown rule in a definition exception", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          ["// nolint-definition:Lint.NoSuchRule -- typo"],
+          get_nested_function("parse"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([
+        nested_message,
+        "this exception names Lint.NoSuchRule, which is not a rule of the run: correct the name, or remove the exception",
+      ])
+      |> or_fail_with("Expected the unknown rule")
+    }),
+    it("does not read a level with a wrong word as an exception", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          ["// nolint-files:Lint.NoNestedCase -- typo"],
+          get_nested_function("parse"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([nested_message])
+      |> or_fail_with("Expected nolint-files: to cover nothing")
+    }),
+    it("keeps the word nolint inside a reason", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          ["// nolint-definition:Lint.NoNestedCase -- the nolint docs say so"],
+          get_nested_function("parse"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([])
+      |> or_fail_with(
+        "Expected the reason to keep the word and the exception to cover the function",
+      )
+    }),
+    it(
+      "names the line of a type alias that a definition exception covers",
+      fn() {
+        // Arrange
+        let snapshot =
+          [
+            "// nolint-definition:Lint.NoNestedCase -- an alias",
+            "pub type Grades =",
+            "  List(Int)",
+          ]
+          |> create_snapshot()
+
+        // Act
+        let problems =
+          snapshot
+          |> should
+          |> with_exceptions(get_checked_rules())
+
+        // Assert
+        problems
+        |> problem_messages()
+        |> be_equal([
+          "this exception covers no problem of Lint.NoNestedCase on lines 2 to 3: remove it",
+        ])
+        |> or_fail_with("Expected the lines of the type alias")
+      },
+    ),
+    it("asks for the reason with the word of a definition exception", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          ["// nolint-definition:Lint.NoNestedCase"],
+          get_nested_function("parse"),
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([
+        nested_message,
+        "this exception for Lint.NoNestedCase has no reason: write why after --, such as // nolint-definition:Lint.NoNestedCase -- the reason",
+      ])
+      |> or_fail_with("Expected the example to use nolint-definition:")
+    }),
+    it("covers only the first function after an attribute", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          [
+            "// nolint-definition:Lint.NoNestedCase -- the old parser",
+            "@deprecated(\"use grade\")",
+          ],
+          get_nested_function("parse"),
+          [""],
+          get_nested_function("grade"),
+          ["", "pub const most = 3"],
+        ])
+        |> create_snapshot()
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(get_checked_rules())
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([nested_message])
+      |> or_fail_with(
+        "Expected the function after the attribute, and no later one, to be covered",
+      )
+    }),
+    it(
+      "keeps the problem under an exception that its rule does not allow",
+      fn() {
+        // Arrange
+        let snapshot =
+          flatten([
+            take(get_nested_function("parse"), 2),
+            ["    1 -> case x { // nolint:Lint.NoNestedCase -- please"],
+            drop(get_nested_function("parse"), 3),
+          ])
+          |> create_snapshot()
+        let rules = [
+          no_nested_case(max_depth: 1) |> set_exceptions_allowed(False),
+          no_error_discard(),
+          ..get_exception_rules()
+        ]
+
+        // Act
+        let problems =
+          snapshot
+          |> should
+          |> with_exceptions(rules)
+
+        // Assert
+        problems
+        |> problem_messages()
+        |> be_equal([
+          nested_message,
+          "Lint.NoNestedCase allows no exception in these standards, so this comment hides nothing: remove it, and change the code",
+        ])
+        |> or_fail_with(
+          "Expected the problem to stay and the comment to be a problem of the rule",
+        )
+      },
+    ),
+    it(
+      "keeps the problems under a file exception that its rule does not allow",
+      fn() {
+        // Arrange
+        let snapshot =
+          flatten([
+            ["// nolint-file:Lint.NoNestedCase -- generated"],
+            get_nested_function("parse"),
+            [""],
+            get_nested_function("grade"),
+          ])
+          |> create_snapshot()
+        let rules = [
+          no_nested_case(max_depth: 1) |> set_exceptions_allowed(False),
+          no_error_discard(),
+          ..get_exception_rules()
+        ]
+
+        // Act
+        let problems =
+          snapshot
+          |> should
+          |> with_exceptions(rules)
+
+        // Assert
+        problems
+        |> problem_messages()
+        |> be_equal([
+          nested_message,
+          nested_message,
+          "Lint.NoNestedCase allows no exception in these standards, so this comment hides nothing: remove it, and change the code",
+        ])
+        |> or_fail_with("Expected a file exception to hide nothing")
+      },
+    ),
+    it(
+      "reports a forbidden exception with the rules of the exceptions off",
+      fn() {
+        // Arrange
+        let snapshot =
+          flatten([
+            ["// nolint-definition:Lint.NoNestedCase -- please"],
+            get_nested_function("parse"),
+          ])
+          |> create_snapshot()
+        let rules = [
+          no_nested_case(max_depth: 1) |> set_exceptions_allowed(False),
+        ]
+
+        // Act
+        let problems =
+          snapshot
+          |> should
+          |> with_exceptions(rules)
+
+        // Assert
+        problems
+        |> problem_messages()
+        |> be_equal([
+          nested_message,
+          "Lint.NoNestedCase allows no exception in these standards, so this comment hides nothing: remove it, and change the code",
+        ])
+        |> or_fail_with("Expected the rule itself to report the comment")
+      },
+    ),
+    it(
+      "reports each comment of a strict rule, also one inside a file exception",
+      fn() {
+        // Arrange
+        let snapshot =
+          create_snapshot([
+            "// nolint-file:Lint.NoNestedCase -- please",
+            "",
+            "// nolint-definition:Lint.NoNestedCase -- please",
+            ..get_nested_function("parse")
+          ])
+        let rules = [
+          no_nested_case(max_depth: 1) |> set_exceptions_allowed(False),
+          ..get_exception_rules()
+        ]
+
+        // Act
+        let problems =
+          snapshot
+          |> should
+          |> with_exceptions(rules)
+
+        // Assert
+        problems
+        |> problem_rules()
+        |> be_equal([
+          "Lint.NoNestedCase",
+          "Lint.NoNestedCase",
+          "Lint.NoNestedCase",
+        ])
+        |> or_fail_with(
+          "Expected the rule to report the code and both comments, and no repeat",
+        )
+      },
+    ),
+    it("still reports a repeat for a rule that allows exceptions", fn() {
+      // Arrange
+      let snapshot =
+        create_snapshot([
+          "// nolint-file:Lint.NoNestedCase -- please",
+          "",
+          "// nolint-definition:Lint.NoNestedCase -- please",
+          ..get_nested_function("parse")
+        ])
+      let rules = [no_nested_case(max_depth: 1), ..get_exception_rules()]
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(rules)
+
+      // Assert
+      problems
+      |> problem_rules()
+      |> be_equal(["Exceptions.Repeated"])
+      |> or_fail_with("Expected an allowed rule to still report the repeat")
+    }),
+    it("reports a forbidden exception at the severity of its rule", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          ["// nolint-definition:Lint.NoNestedCase -- please"],
+          get_nested_function("parse"),
+        ])
+        |> create_snapshot()
+      let rules = [
+        no_nested_case(max_depth: 1)
+        |> set_exceptions_allowed(False)
+        |> set_severity(Warn),
+      ]
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(rules)
+
+      // Assert
+      problems
+      |> problem_severities()
+      |> be_equal([Warn, Warn])
+      |> or_fail_with("Expected the severity of the rule for both problems")
+    }),
+    it("still covers the problems of a rule that allows exceptions", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          ["// nolint-definition:Lint.NoErrorDiscard -- the old reader"],
+          get_discard_function("read"),
+          ["", "// nolint-definition:Lint.NoNestedCase -- please"],
+          get_nested_function("parse"),
+        ])
+        |> create_snapshot()
+      let rules = [
+        no_nested_case(max_depth: 1) |> set_exceptions_allowed(False),
+        no_error_discard(),
+        ..get_exception_rules()
+      ]
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(rules)
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([
+        nested_message,
+        "Lint.NoNestedCase allows no exception in these standards, so this comment hides nothing: remove it, and change the code",
+      ])
+      |> or_fail_with("Expected only the strict rule to refuse its exception")
+    }),
+    it("reports nothing for a forbidden exception of a rule that is off", fn() {
+      // Arrange
+      let snapshot =
+        flatten([
+          ["// nolint-definition:Lint.NoNestedCase -- please"],
+          get_nested_function("parse"),
+        ])
+        |> create_snapshot()
+      let rules = [
+        no_nested_case(max_depth: 1)
+          |> set_exceptions_allowed(False)
+          |> set_severity(Off),
+        ..get_exception_rules()
+      ]
+
+      // Act
+      let problems =
+        snapshot
+        |> should
+        |> with_exceptions(rules)
+
+      // Assert
+      problems
+      |> problem_messages()
+      |> be_equal([])
+      |> or_fail_with("Expected no problem from a rule that skipped the file")
     }),
   ])
 }

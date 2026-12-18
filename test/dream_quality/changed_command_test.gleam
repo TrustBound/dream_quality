@@ -1,0 +1,564 @@
+//// The word `changed`: a run on the files of the package that differ from
+//// the commit where the branch began on the base branch. Each test makes
+//// a Git repository, changes it as a person does, and names the files
+//// that the run checks. The rule reports line 1 of each file it reads, so
+//// the output names each checked file.
+
+import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, it}
+import fixtures/commands.{
+  type Printed, ExcludedLineRule, LineOneTextRule, LineRule, Printed,
+  RootedStandards, ScopedStandards, run_in_vm,
+}
+import fixtures/git_branches.{
+  commit_all, run_git, start_branch, start_repository,
+}
+import fixtures/init_folders.{get_command_arguments, save_nested}
+import fixtures/packages.{create_empty_directory, create_package_with}
+import gleam/list.{filter, map}
+import gleam/string.{contains, split, trim}
+import simplifile.{delete, write}
+
+const cart_source = "pub fn get_count() -> Int {\n  1\n}\n"
+
+const price_source = "pub fn get_price() -> Int {\n  2\n}\n"
+
+const tax_source = "pub fn get_tax() -> Int {\n  3\n}\n"
+
+pub fn tests() -> TestSuite {
+  describe("changed", [
+    it("checks a file with a change that is not staged", fn() {
+      // Arrange
+      let root = create_branch_package("ch-unstaged")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/cart.gleam"])
+      |> or_fail_with("Expected only the unstaged file")
+    }),
+    it("leaves out a changed file outside the paths of the standards", fn() {
+      // Arrange
+      let root = create_branch_package("ch-scope")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+      save_nested(root <> "/fixtures/old.gleam", tax_source)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: get_command_arguments("changed"),
+          standards: ScopedStandards(
+            rules: [LineRule(line: 1)],
+            root:,
+            paths: ["src"],
+            exclude: [],
+          ),
+        )
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/cart.gleam"])
+      |> or_fail_with("Expected only the file under src")
+    }),
+    it("leaves out a changed file that the run excludes", fn() {
+      // Arrange
+      let root = create_branch_package("ch-excluded")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+      save_nested(root <> "/src/shop/price.gleam", price_source <> "\n")
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: get_command_arguments("changed"),
+          standards: ScopedStandards(
+            rules: [LineRule(line: 1)],
+            root:,
+            paths: [],
+            exclude: ["src/shop/price.gleam"],
+          ),
+        )
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/cart.gleam"])
+      |> or_fail_with("Expected the excluded file to stay out")
+    }),
+    it("leaves out a changed file that the rule excludes", fn() {
+      // Arrange
+      let root = create_branch_package("ch-rule-excluded")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+      save_nested(root <> "/src/shop/price.gleam", price_source <> "\n")
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: get_command_arguments("changed"),
+          standards: RootedStandards(
+            rules: [ExcludedLineRule(exclude: ["src/shop/price.gleam"])],
+            root:,
+          ),
+        )
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/cart.gleam"])
+      |> or_fail_with("Expected no problem in the file that the rule excludes")
+    }),
+    it("leaves out a changed file of a path that leaves the package", fn() {
+      // Arrange
+      let repository = "build/test-cli-ch-shared"
+      create_empty_directory(repository)
+      let root = repository <> "/packages/shop"
+      save_package(root)
+      save_nested(repository <> "/packages/shared/src/rate.gleam", tax_source)
+      start_repository(repository)
+      start_branch(repository, "feature")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+      save_nested(
+        repository <> "/packages/shared/src/rate.gleam",
+        tax_source <> "\n",
+      )
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: get_command_arguments("changed"),
+          standards: ScopedStandards(
+            rules: [LineRule(line: 1)],
+            root:,
+            paths: ["src", "../shared/src"],
+            exclude: [],
+          ),
+        )
+
+      // Assert
+      #(outcome.exit_code, get_checked_files(outcome.output, root))
+      |> should
+      |> be_equal(#(1, ["src/shop/cart.gleam"]))
+      |> or_fail_with("Expected only the file of this package")
+    }),
+    it("checks a file with a staged change", fn() {
+      // Arrange
+      let root = create_branch_package("ch-staged")
+      save_nested(root <> "/src/shop/price.gleam", price_source <> "\n")
+      run_git(root, ["add", "src/shop/price.gleam"])
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/price.gleam"])
+      |> or_fail_with("Expected only the staged file")
+    }),
+    it("checks the files that the branch committed", fn() {
+      // Arrange
+      let root = create_branch_package("ch-committed")
+      save_nested(root <> "/src/shop/tax.gleam", tax_source <> "\n")
+      commit_all(root)
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/tax.gleam"])
+      |> or_fail_with("Expected the committed file of the branch")
+    }),
+    it("checks a new file that Git does not track yet", fn() {
+      // Arrange
+      let root = create_branch_package("ch-new")
+      save_nested(root <> "/src/shop/fee.gleam", tax_source)
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/fee.gleam"])
+      |> or_fail_with("Expected the new file")
+    }),
+    it("leaves out a new file that Git ignores", fn() {
+      // Arrange
+      let root = create_branch_package("ch-ignored")
+      save_nested(root <> "/.gitignore", "src/shop/local.gleam\n")
+      save_nested(root <> "/src/shop/local.gleam", tax_source)
+      commit_all(root)
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal([])
+      |> or_fail_with("Expected no file, because Git ignores the new one")
+    }),
+    it("leaves out a deleted file", fn() {
+      // Arrange
+      let root = create_branch_package("ch-deleted")
+      let _ = delete(root <> "/src/shop/tax.gleam")
+      run_git(root, ["rm", "--quiet", "--cached", "src/shop/price.gleam"])
+      let _ = delete(root <> "/src/shop/price.gleam")
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      #(outcome.exit_code, get_checked_files(outcome.output, root))
+      |> should
+      |> be_equal(#(0, []))
+      |> or_fail_with("Expected no file and no error for deleted files")
+    }),
+    it("checks a moved file at its new path", fn() {
+      // Arrange
+      let root = create_branch_package("ch-moved")
+      run_git(root, ["mv", "src/shop/tax.gleam", "src/shop/duty.gleam"])
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/duty.gleam"])
+      |> or_fail_with("Expected the new path of the moved file")
+    }),
+    it("checks a path with a space and a bracket", fn() {
+      // Arrange
+      let root = create_branch_package("ch-space")
+      save_nested(root <> "/src/shop/[old] cart.gleam", cart_source)
+      commit_all(root)
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/[old] cart.gleam"])
+      |> or_fail_with("Expected the path with a space and a bracket")
+    }),
+    it("checks a package in a folder of the repository", fn() {
+      // Arrange
+      let repository = "build/test-cli-ch-folder"
+      create_empty_directory(repository)
+      save_nested(repository <> "/README.md", "# Shops\n")
+      let root = repository <> "/packages/shop"
+      save_package(root)
+      let other = repository <> "/packages/other"
+      save_package(other)
+      start_repository(repository)
+      start_branch(repository, "feature")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+      save_nested(other <> "/src/shop/cart.gleam", cart_source <> "\n")
+      save_nested(repository <> "/README.md", "# All shops\n")
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/cart.gleam"])
+      |> or_fail_with("Expected only the file of this package")
+    }),
+    it("leaves out a change that the base branch made after the start", fn() {
+      // Arrange
+      let root = create_branch_package("ch-base-later")
+      run_git(root, ["checkout", "--quiet", "main"])
+      save_nested(root <> "/src/shop/price.gleam", price_source <> "\n")
+      commit_all(root)
+      run_git(root, ["checkout", "--quiet", "feature"])
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/cart.gleam"])
+      |> or_fail_with("Expected only the change of this branch")
+    }),
+    it("leaves out the changes of the base branch after a merge of it", fn() {
+      // Arrange
+      let root = create_branch_package("ch-merged")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+      commit_all(root)
+      run_git(root, ["checkout", "--quiet", "main"])
+      save_nested(root <> "/src/shop/price.gleam", price_source <> "\n")
+      commit_all(root)
+      run_git(root, ["checkout", "--quiet", "feature"])
+      run_git(root, ["merge", "--quiet", "--no-edit", "main"])
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/cart.gleam"])
+      |> or_fail_with("Expected the merge to leave out the files of main")
+    }),
+    it("compares with the start of the branch on a detached HEAD", fn() {
+      // Arrange
+      let root = create_branch_package("ch-detached")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+      commit_all(root)
+      run_git(root, ["checkout", "--quiet", "--detach"])
+      save_nested(root <> "/src/shop/tax.gleam", tax_source <> "\n")
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/cart.gleam", "src/shop/tax.gleam"])
+      |> or_fail_with("Expected the commit and the change after the detach")
+    }),
+    it("checks the uncommitted changes on the base branch", fn() {
+      // Arrange
+      let root = create_main_package("ch-on-main")
+      save_nested(root <> "/src/shop/price.gleam", price_source <> "\n")
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["src/shop/price.gleam"])
+      |> or_fail_with("Expected the uncommitted change on main")
+    }),
+    it("checks each file of a repository with no commit", fn() {
+      // Arrange
+      let root = create_files("ch-no-commit")
+      run_git(root, ["init", "--quiet", "--initial-branch=main"])
+      run_git(root, ["add", "src/shop/cart.gleam"])
+      save_nested(root <> "/src/shop/fee.gleam", tax_source)
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal([
+        "src/shop/cart.gleam", "src/shop/fee.gleam", "src/shop/price.gleam",
+        "src/shop/tax.gleam",
+      ])
+      |> or_fail_with("Expected each file that Git knows or would add")
+    }),
+    it("passes with no problem when no file changed", fn() {
+      // Arrange
+      let root = create_branch_package("ch-nothing")
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Printed(exit_code: 0, output: "No problems.", errors: ""))
+      |> or_fail_with("Expected a clean run")
+    }),
+    it("gives the same output as a run with the path", fn() {
+      // Arrange
+      let root = create_branch_package("ch-same")
+      save_nested(root <> "/src/shop/cart.gleam", cart_source <> "\n")
+      let standards = RootedStandards(rules: [LineRule(line: 1)], root:)
+      let given = run_in_vm(arguments: ["src/shop/cart.gleam"], standards:)
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(given)
+      |> or_fail_with("Expected the output of a run with the changed path")
+    }),
+    it("checks a changed text that a rule reads", fn() {
+      // Arrange
+      let root = create_branch_package("ch-text")
+      save_nested(root <> "/gleam.toml", "name = \"shop\"\n\n")
+      let standards =
+        RootedStandards(
+          rules: [LineRule(line: 1), LineOneTextRule(paths: ["gleam.toml"])],
+          root:,
+        )
+
+      // Act
+      let outcome = run_in_vm(arguments: ["changed"], standards:)
+
+      // Assert
+      get_checked_files(outcome.output, root)
+      |> should
+      |> be_equal(["gleam.toml"])
+      |> or_fail_with("Expected the changed gleam.toml that the rule reads")
+    }),
+    it("leaves out a changed text that no rule reads", fn() {
+      // Arrange
+      let root = create_branch_package("ch-other-text")
+      save_nested(root <> "/README.md", "# Shop\n\nMore.\n")
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Printed(exit_code: 0, output: "No problems.", errors: ""))
+      |> or_fail_with("Expected no diagnostic for a text that no rule reads")
+    }),
+    it("stops with exit code 2 outside Git", fn() {
+      // Arrange
+      let root = create_files("ch-no-git")
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      #(
+        outcome.exit_code,
+        contains(outcome.output, "is not in a Git repository"),
+      )
+      |> should
+      |> be_equal(#(2, True))
+      |> or_fail_with("Expected exit code 2 and the reason")
+    }),
+    it("stops with exit code 2 when there is no base branch", fn() {
+      // Arrange
+      let root = create_branch_package("ch-no-base")
+      run_git(root, ["branch", "--quiet", "--delete", "--force", "main"])
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      #(outcome.exit_code, contains(outcome.output, "finds no branch main"))
+      |> should
+      |> be_equal(#(2, True))
+      |> or_fail_with("Expected exit code 2 and the missing branch")
+    }),
+    it("stops with exit code 2 when Git cannot read its index", fn() {
+      // Arrange
+      let root = create_branch_package("ch-broken-index")
+      let _ = write(to: root <> "/.git/index", contents: "broken")
+
+      // Act
+      let outcome = run_changed(root)
+
+      // Assert
+      #(
+        outcome.exit_code,
+        contains(outcome.output, "changed cannot read the changed files"),
+      )
+      |> should
+      |> be_equal(#(2, True))
+      |> or_fail_with("Expected exit code 2 and what Git said")
+    }),
+    it("refuses a path, and says what to run in its place", fn() {
+      // Arrange
+      let root = create_branch_package("ch-path")
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["changed", "src/shop/cart.gleam"],
+          standards: RootedStandards(rules: [LineRule(line: 1)], root:),
+        )
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string(
+        "changed asks Git which files differ from the base branch, so it takes no path",
+      )
+      |> or_fail_with("Expected the refusal of a path")
+    }),
+    it("refuses a flag of the Git hooks", fn() {
+      // Arrange
+      let root = create_branch_package("ch-hook-flag")
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["changed", "--save-result=build/result.txt"],
+          standards: RootedStandards(rules: [LineRule(line: 1)], root:),
+        )
+
+      // Assert
+      #(outcome.exit_code, contains(outcome.output, "changed takes no"))
+      |> should
+      |> be_equal(#(2, True))
+      |> or_fail_with("Expected the refusal of --save-result")
+    }),
+  ])
+}
+
+/// The package `shop` with three modules, outside Git.
+fn create_files(name: String) -> String {
+  let root = create_package_with(name, [])
+  save_package(root)
+  root
+}
+
+fn save_package(root: String) -> Nil {
+  save_nested(root <> "/gleam.toml", "name = \"shop\"\n")
+  save_nested(root <> "/src/shop/cart.gleam", cart_source)
+  save_nested(root <> "/src/shop/price.gleam", price_source)
+  save_nested(root <> "/src/shop/tax.gleam", tax_source)
+}
+
+/// The package with one commit on main.
+fn create_main_package(name: String) -> String {
+  let root = create_files(name)
+  start_repository(root)
+  root
+}
+
+/// The package on the branch `feature`, which starts at the commit of main.
+fn create_branch_package(name: String) -> String {
+  let root = create_main_package(name)
+  start_branch(root, "feature")
+  root
+}
+
+/// Runs the command of test/snippets/commands/changed.sh, which the guide
+/// shows.
+fn run_changed(root: String) -> Printed {
+  run_in_vm(
+    arguments: get_command_arguments("changed"),
+    standards: RootedStandards(rules: [LineRule(line: 1)], root:),
+  )
+}
+
+/// The paths of the lines of the output that name a place, as
+/// `src/shop/cart.gleam:1:1`, each once, from the root of the package.
+fn get_checked_files(output: String, root: String) -> List(String) {
+  split(output, "\n")
+  |> filter(contains(_, ":1:"))
+  |> map(get_path(_, root))
+  |> list.unique
+}
+
+/// The path of the place from the root of the package: the output names
+/// it from the folder of the command.
+fn get_path(line: String, root: String) -> String {
+  let assert [path, ..] = split(trim(line), ":1:")
+  string.replace(path, root <> "/", "")
+}

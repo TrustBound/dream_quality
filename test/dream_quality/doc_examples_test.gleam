@@ -3,13 +3,15 @@
 //// stops working fails here.
 
 import dream_quality.{
-  type FileOutcome, type PackageFile, type Problem, type Rule, AllFiles,
-  CheckedFile, DuplicateRule, EachFile, InputNotAllowed, NoRuleToSet,
+  AllFiles, CheckedFile, DuplicateRule, EachFile, InputNotAllowed, NoRuleToSet,
   UncheckedFile, ValueChange, format_setting_value, get_name, get_setting_values,
-  run_rules_on_file, run_rules_on_package, set_input, validate_rules,
+  run_rules_on_file, set_input, set_texts, validate_rules,
 }
-import dream_quality/internal/cli/command_line.{run_with}
 import dream_quality/reporter
+import dream_quality/result.{create_run_result} as _
+import dream_quality/rules/code.{no_error_discard, no_nested_case}
+import dream_quality/rules/docs.{readme_section_order}
+import dream_quality/rules/modules.{Imports, Types, order_in_file}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{get_problems, run_rule, validate_problems}
 import dream_quality/severity.{Warn}
@@ -17,13 +19,19 @@ import dream_quality/standards
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/commands.{CountedStandards, run_in_vm}
 import fixtures/packages.{create_package_with}
-import fixtures/rule_sets.{get_core_rules}
+import fixtures/rule_names.{
+  get_outcome_rule_names, get_package_rule_names, get_rule_names,
+  get_rules_default,
+}
 import gleam/list.{flat_map, length, map, repeat, take}
 import gleam/result
-import gleam/string.{inspect}
 import matchers/have_problems.{have_problems}
-import snippets/doc/allowed_words_rule.{banned_words}
+import snippets/doc/allowed_words_rule.{
+  banned_words, words_setting as banned_words_setting,
+}
+import snippets/doc/check_requests.{get_check_requests}
 import snippets/doc/check_rules.{check_twin_rules}
 import snippets/doc/check_standards.{check_missing_rule}
 import snippets/doc/count_reporter.{count_reporter}
@@ -39,30 +47,46 @@ import snippets/doc/lint_copy.{get_problem_paths}
 import snippets/doc/lint_package.{lint_with_unchecked}
 import snippets/doc/lint_sources.{lint_unsaved}
 import snippets/doc/list_settings.{list_settings}
+import snippets/doc/markdown_fences.{get_example_lines}
+import snippets/doc/markdown_links.{get_example_targets}
 import snippets/doc/max_lines.{max_lines}
+import snippets/doc/necessary_file.{is_necessary_files_text_check}
 import snippets/doc/no_dev_modules.{no_dev_modules}
 import snippets/doc/no_space_in_path.{no_space_in_path}
+import snippets/doc/ordered_setting.{describe_setting, levels_setting}
+import snippets/doc/package_folder.{create_shop_run, get_repository_path}
 import snippets/doc/package_rule_changes.{get_changes_of_the_team}
 import snippets/doc/package_rule_names.{describe_package}
 import snippets/doc/pick_rules.{get_rules}
 import snippets/doc/positions.{get_positions}
+import snippets/doc/public_api_size.{public_api_size}
 import snippets/doc/rule_copy.{get_parameter_rules}
 import snippets/doc/rule_run_settings.{get_rule_run_settings}
 import snippets/doc/sample_assert.{reports_a_name_that_repeats_the_module_test}
+import snippets/doc/sample_missing_file.{validate_missing_files}
 import snippets/doc/sample_one_file.{create_cart_sample}
 import snippets/doc/sample_problems.{show_nested_case}
 import snippets/doc/sample_run.{validate_cart_total}
 import snippets/doc/sample_two_files.{
   create_cart_and_test_sample, expect_source_problem,
 }
+import snippets/doc/sample_types.{
+  create_cart_api_sample, create_untyped_total_sample, expect_cart_api_problems,
+  expect_untyped_total_problem,
+}
 import snippets/doc/standards_root.{get_checked_folder}
 import snippets/doc/standards_settings.{get_standards_settings}
+import snippets/doc/start_numbers.{create_compared_run, describe_comparison}
+import snippets/doc/strict_rule.{can_have_exceptions, get_strict_discard_rule}
 import snippets/doc/strict_standards.{get_strict_standards}
 import snippets/doc/team_reporter.{
   get_counted_standards, get_team_reporter_names,
 }
 import snippets/doc/team_with_package.{get_package_names, get_team_standards}
 import snippets/doc/try_reporter.{try_count_reporter}
+import snippets/doc/typed_rule.{
+  is_float_total_types_check, no_float_total_result,
+}
 
 const nested_source =
   "pub fn grade(score: Int) -> String {
@@ -274,7 +298,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Lint.NoNestedCase: Factor a nested case into a helper. A named function says what the inner choice is about. See https://example.com/standards#nested-case",
+          "Lint.NoNestedCase: Cases are nested at most `max_depth` levels deep. A named function says what the inner choice is about. See https://example.com/standards#nested-case",
         )
         |> or_fail_with("Expected the why and the link after the description")
       }),
@@ -306,6 +330,32 @@ pub fn tests() -> TestSuite {
           #(Warn, EachFile, ["test/**"], []),
         ])
         |> or_fail_with("Expected each copy with its own files")
+      }),
+      it("allows exceptions for a rule until a team forbids them", fn() {
+        // Arrange
+        let rule = no_error_discard()
+
+        // Act
+        let allowed = can_have_exceptions(rule)
+
+        // Assert
+        allowed
+        |> should
+        |> be_equal(True)
+        |> or_fail_with("Expected a rule to allow exceptions")
+      }),
+      it("allows no exception for the strict rule of the example", fn() {
+        // Arrange
+        let rule = get_strict_discard_rule()
+
+        // Act
+        let allowed = can_have_exceptions(rule)
+
+        // Assert
+        allowed
+        |> should
+        |> be_equal(False)
+        |> or_fail_with("Expected the strict rule to allow no exception")
       }),
       it("gives each copy of the parameter rule its own name", fn() {
         // Arrange
@@ -519,9 +569,50 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "ran Lint.NoNestedCase on 4 files; off Lint.NoErrorDiscard; not run Functions.FewParameters; 0 problems; 1 diagnostics; 1 exceptions; exceptions listed yes; quiet no; timed yes; checked yes; exit code 2",
+          "ran Lint.NoNestedCase on 4 files; off Lint.NoErrorDiscard; not run Functions.FewParameters; 1 notes; 0 problems; 1 diagnostics; 1 exceptions; exceptions listed yes; quiet no; timed yes; warn fails yes; checked yes; exit code 2",
         )
         |> or_fail_with("Expected the description of the stopped run")
+      }),
+      it("gives one completed request for a run with no problem", fn() {
+        // Arrange
+        let run = create_run_result(rules: [], problems: [], diagnostics: [])
+
+        // Act
+        let requests = get_check_requests(run)
+
+        // Assert
+        requests
+        |> should
+        |> be_equal(
+          "[{\"name\":\"Standards\",\"status\":\"completed\",\"conclusion\":\"success\",\"output\":{\"title\":\"No problems\",\"summary\":\"**No problems**\",\"annotations\":[]}}]",
+        )
+        |> or_fail_with("Expected one completed request")
+      }),
+      it("describes the numbers of a branch", fn() {
+        // Arrange
+        let run = create_compared_run()
+
+        // Act
+        let description = describe_comparison(run)
+
+        // Assert
+        description
+        |> should
+        |> be_equal("numbers shown, 1 rule compared")
+        |> or_fail_with("Expected the numbers of one rule")
+      }),
+      it("gives a path from the root of the repository", fn() {
+        // Arrange
+        let run = create_shop_run()
+
+        // Act
+        let path = get_repository_path(run, "src/cart.gleam")
+
+        // Assert
+        path
+        |> should
+        |> be_equal("shop/src/cart.gleam")
+        |> or_fail_with("Expected the path with the folder of the package")
       }),
       it("lists the reporter that the example standards add", fn() {
         // Arrange
@@ -542,10 +633,11 @@ pub fn tests() -> TestSuite {
           create_package_with("doc-count-reporter", [
             #("src/grade.gleam", nested_source),
           ])
-        let standards = get_counted_standards()
+        let standards = CountedStandards
 
         // Act
-        let outcome = run_with(["--reporter=count", root], standards)
+        let outcome =
+          run_in_vm(arguments: ["--reporter=count", root], standards:)
 
         // Assert
         outcome.output
@@ -610,6 +702,83 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(Ok(Nil))
         |> or_fail_with("Expected the problem of the source module only")
+      }),
+      it("passes the problem of a rule that reads types", fn() {
+        // Arrange
+        let sample = create_untyped_total_sample()
+
+        // Act
+        let outcome =
+          sample
+          |> run_rule(no_float_total_result())
+          |> validate_problems([expect_untyped_total_problem()])
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected the problem of the typed total")
+      }),
+      it("tells the size of each public module, and not of a hidden one", fn() {
+        // Arrange
+        let sample = create_cart_api_sample()
+
+        // Act
+        let outcome =
+          sample
+          |> run_rule(public_api_size())
+          |> validate_problems(expect_cart_api_problems())
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected the size of shop/cart and shop/price")
+      }),
+      it(
+        "names an ordered setting with its order, and a plain one or a number without",
+        fn() {
+          // Arrange
+          let rule =
+            no_nested_case(max_depth: 1)
+            |> set_texts(levels_setting(), ["a", "b"])
+            |> set_texts(banned_words_setting(), ["ctx"])
+
+          // Act
+          let names = map(get_setting_values(rule), describe_setting)
+
+          // Assert
+          names
+          |> should
+          |> be_equal(["max_depth", "levels, in order", "words"])
+          |> or_fail_with("Expected only the levels to be in order")
+        },
+      ),
+      it("names the order of the parts of a file and of the sections", fn() {
+        // Arrange
+        let rules = [
+          order_in_file(order: [Imports, Types]),
+          readme_section_order(["Install", "Use"]),
+        ]
+
+        // Act
+        let names = flat_map(rules, get_setting_values) |> map(describe_setting)
+
+        // Assert
+        names
+        |> should
+        |> be_equal(["order, in order", "sections, in order"])
+        |> or_fail_with("Expected both settings to be in order")
+      }),
+      it("says that a rule reads types", fn() {
+        // Act
+        let is_types = is_float_total_types_check()
+
+        // Assert
+        is_types
+        |> should
+        |> be_equal(True)
+        |> or_fail_with("Expected a rule with OnTypes to read types")
       }),
       it("shows the problems of a run", fn() {
         // Arrange
@@ -703,6 +872,58 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(expected)
         |> or_fail_with("Expected LICENCE")
+      }),
+      it("reads the targets of the links of a line", fn() {
+        // Arrange
+        let expected = ["logo.png", "docs/guides/start.md", "#install"]
+
+        // Act
+        let targets = get_example_targets()
+
+        // Assert
+        targets
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the image, the guide and the heading")
+      }),
+      it("finds the fence of a guide that names no language", fn() {
+        // Arrange
+        let expected = [7]
+
+        // Act
+        let lines = get_example_lines()
+
+        // Assert
+        lines
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the fence on line 7")
+      }),
+      it("calls a check with no path a check of texts", fn() {
+        // Arrange
+        let expected = True
+
+        // Act
+        let is_text = is_necessary_files_text_check()
+
+        // Assert
+        is_text
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected a check of texts")
+      }),
+      it("passes the missing files of a sample with only a README", fn() {
+        // Arrange
+        let expected = Ok(Nil)
+
+        // Act
+        let checked = validate_missing_files()
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the missing CHANGELOG.md and LICENSE")
       }),
       it("reports each banned word with its line", fn() {
         // Arrange
@@ -806,33 +1027,4 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
-}
-
-fn get_rules_default() -> List(Rule) {
-  get_core_rules()
-}
-
-fn get_rule(problem: Problem) -> String {
-  problem.rule
-}
-
-fn get_rule_names(path: String, rules: List(Rule)) -> List(String) {
-  case run_rules_on_file(path, rules) {
-    Ok(report) -> map(report.problems, get_rule)
-    Error(error) -> [inspect(error)]
-  }
-}
-
-fn get_package_rule_names(
-  files: List(PackageFile),
-  rules: List(Rule),
-) -> List(List(String)) {
-  map(run_rules_on_package(files, rules).files, get_outcome_rule_names)
-}
-
-fn get_outcome_rule_names(outcome: FileOutcome) -> List(String) {
-  case outcome.report {
-    Ok(report) -> map(report.problems, get_rule)
-    Error(error) -> [inspect(error)]
-  }
 }

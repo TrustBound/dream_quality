@@ -3,13 +3,14 @@
 
 import dream_errors.{Failed, Unavailable}
 import dream_quality.{
-  type LintReport, FileUnreadable, LintReport, SourceUnparseable,
+  type LintReport, Exception, FileUnreadable, LintReport, Problem,
+  SourceUnparseable,
 }
 import dream_quality/severity
-import glance
-import glexer
-import glexer/token
-import simplifile
+import glance.{type Span, Span, UnexpectedToken}
+import glexer.{Position}
+import glexer/token.{Let}
+import simplifile.{Enoent, read}
 
 /// The problem message the nested case rule always carries.
 pub const nested_message = "case nested inside case, factor it into a helper"
@@ -79,15 +80,14 @@ pub const cli_walk =
 /// file, however the targets were given.
 pub const diagnostics_sorted =
   "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
-  <> "fixtures/cli/notes.txt: not a Gleam file"
+  <> "fixtures/cli/notes.txt: not a Gleam file, and no rule of the run reads it as text"
 
 /// The doubly-targeted locked directory: the walk from the parent and the
 /// walk of the target each report the unreadable directory.
 pub const create_double_locked =
   "build/double-locked/sub/inner: could not read: Permission denied\n"
-  <> "build/double-locked/sub/inner: could not read: Permission denied\n"
   <> "\n"
-  <> "The run stopped with 2 diagnostics, so it is not complete. In the part that it checked: no problems."
+  <> "The run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems."
 
 /// The warning-only run with warn_fails off: the warning in the human form,
 /// exit 0. The package directory names the run.
@@ -169,7 +169,8 @@ pub const single_dash_option =
 pub const root_target = "/: no gleam.toml in this folder or in a folder above it"
 
 /// The explicit non-Gleam file target as a diagnostic.
-pub const non_gleam_file = "fixtures/cli/notes.txt: not a Gleam file"
+pub const non_gleam_file =
+  "fixtures/cli/notes.txt: not a Gleam file, and no rule of the run reads it as text"
 
 /// The two unused exceptions of the twin fixture, at the same spot: the
 /// sort falls through to the rule.
@@ -223,8 +224,8 @@ pub const create_locked_tree =
 /// The stat failure inside the locked directory: the gen/ entry is treated
 /// as source, and its own stat fails.
 pub const pkgmix_stat_failure =
-  "build/pkgmix/locked444/gen: could not read: Permission denied\n"
-  <> "build/pkgmix/locked444/gleam.toml: could not read: Permission denied"
+  "build/pkgmix/locked444/gleam.toml: could not read: Permission denied\n"
+  <> "build/pkgmix/locked444/src: could not read: Permission denied"
 
 /// The symlink cycle: the file offends once, the cycle contributes nothing.
 pub const cycle_skipped =
@@ -293,8 +294,8 @@ pub const good_source =
 
 /// The inner case of the plan's example: byte 61, line 3 column 5, to the
 /// closing brace of the inner case on line 4.
-pub fn get_inner_case_span() -> glance.Span {
-  glance.Span(start: 61, end: 96)
+pub fn get_inner_case_span() -> Span {
+  Span(start: 61, end: 96)
 }
 
 /// The report of the plan's example: one problem, the nested case.
@@ -303,11 +304,11 @@ pub const good_report =
     LintReport(
       source: good_source,
       problems: [
-        dream_quality.Problem(
+        Problem(
           path: "fixtures/good.gleam",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
-          span: glance.Span(start: 61, end: 96),
+          span: Span(start: 61, end: 96),
           line: 3,
           column: 10,
           message: nested_message,
@@ -336,11 +337,11 @@ pub const valid_test_report =
     LintReport(
       source: valid_test_source,
       problems: [
-        dream_quality.Problem(
+        Problem(
           path: "test/fixtures/valid.gleam",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
-          span: glance.Span(start: 69, end: 104),
+          span: Span(start: 69, end: 104),
           line: 4,
           column: 7,
           message: nested_message,
@@ -384,11 +385,11 @@ pub const noext_report =
     LintReport(
       source: noext_source,
       problems: [
-        dream_quality.Problem(
+        Problem(
           path: "fixtures/noext",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
-          span: glance.Span(start: 57, end: 88),
+          span: Span(start: 57, end: 88),
           line: 3,
           column: 10,
           message: nested_message,
@@ -406,7 +407,7 @@ pub const missing_file_error =
   Error(
     Unavailable(
       "could not read no_such_file.gleam",
-      FileUnreadable(path: "no_such_file.gleam", cause: simplifile.Enoent),
+      FileUnreadable(path: "no_such_file.gleam", cause: Enoent),
     ),
   )
 
@@ -420,7 +421,7 @@ pub const unparseable_file_error =
         path: "fixtures/bad.gleam",
         line: 1,
         column: 1,
-        cause: glance.UnexpectedToken(token.Let, glexer.Position(0)),
+        cause: UnexpectedToken(Let, Position(0)),
       ),
     ),
   )
@@ -434,7 +435,7 @@ pub const unparseable_noext_error =
         path: "fixtures/bad",
         line: 1,
         column: 1,
-        cause: glance.UnexpectedToken(token.Let, glexer.Position(0)),
+        cause: UnexpectedToken(Let, Position(0)),
       ),
     ),
   )
@@ -443,18 +444,18 @@ pub const unparseable_noext_error =
 /// holds, so there is no problem, and the problem that it covers is an
 /// exception with its reason.
 pub fn get_nolint_fixture_report() -> Result(LintReport, a) {
-  let assert Ok(source) = simplifile.read("fixtures/nolint.gleam")
+  let assert Ok(source) = read("fixtures/nolint.gleam")
   Ok(
     LintReport(
       source: source,
       problems: [],
       exceptions: [
-        dream_quality.Exception(
-          problem: dream_quality.Problem(
+        Exception(
+          problem: Problem(
             path: "fixtures/nolint.gleam",
             rule: "Naming.NoModulePrefix",
             severity: severity.Error,
-            span: glance.Span(start: 65, end: 116),
+            span: Span(start: 65, end: 116),
             line: 2,
             column: 1,
             message: "the function name starts with the module name nolint: remove it, or name the module after its subject",

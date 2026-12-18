@@ -3,14 +3,31 @@
 //// and every builder makes its own directory under build/, so tests running
 //// in parallel never share a file.
 
-import gleam/list
-import gleam/string
-import simplifile
+import gleam/list.{length, take}
+import gleam/string.{join, repeat, split}
+import simplifile.{
+  create_directory_all, create_symlink, delete_all, describe_error,
+  set_permissions_octal, write, write_bits,
+}
 
 /// The process's current directory, from the Erlang file module: the tests
 /// run from the repo root, so an absolute target can be built from it.
 @external(erlang, "dream_quality_main", "get_cwd")
 pub fn get_current_directory() -> String
+
+/// Stops Git at `build/`, where each package of the tests is. Without it,
+/// Git finds the repository of this tool around a package that has no
+/// repository of its own, and a full run compares with its branch. Git
+/// also reads no settings of this computer, and has a fixed author.
+pub fn keep_git_inside_build() -> Nil {
+  set_env("GIT_CEILING_DIRECTORIES", get_current_directory() <> "/build")
+  set_env("GIT_CONFIG_GLOBAL", "/dev/null")
+  set_env("GIT_CONFIG_NOSYSTEM", "1")
+  set_env("GIT_AUTHOR_NAME", "Test")
+  set_env("GIT_AUTHOR_EMAIL", "test@example.com")
+  set_env("GIT_COMMITTER_NAME", "Test")
+  set_env("GIT_COMMITTER_EMAIL", "test@example.com")
+}
 
 /// The directory the discovery fixtures live under.
 pub const fixture_root = "build/test-config"
@@ -19,33 +36,62 @@ pub const fixture_root = "build/test-config"
 /// that already exist. Tests run in parallel and in any order, so a test
 /// can run first in a new clone, before any other test made its parent.
 pub fn create_directory_if_missing(path: String) -> Nil {
-  case simplifile.create_directory_all(path) {
+  case create_directory_all(path) {
     Ok(Nil) -> Nil
-    Error(cause) -> panic as { simplifile.describe_error(cause) }
+    Error(cause) -> panic as { describe_error(cause) }
   }
 }
 
 /// Writes a file, failing the test when the write does not land.
 pub fn save_file(path: String, content: String) -> Nil {
-  let assert Ok(Nil) = simplifile.write(path, content)
+  let assert Ok(Nil) = write(path, content)
+  Nil
+}
+
+/// Writes the bytes to a file, failing the test when the write does not
+/// land.
+pub fn save_bytes(path: String, bytes: BitArray) -> Nil {
+  let assert Ok(Nil) = write_bits(path, bytes)
+  Nil
+}
+
+/// Makes an empty folder that a run can read and cannot write in. Its
+/// parent can still delete it.
+pub fn create_read_only_folder(path: String) -> Nil {
+  let assert Ok(Nil) = create_directory_all(path)
+  let assert Ok(Nil) = set_permissions_octal(path, 0o555)
+  Nil
+}
+
+/// Makes a link at `at` to `target`, which is relative to the folder of
+/// the link.
+pub fn create_link(target target: String, at at: String) -> Nil {
+  let assert Ok(Nil) = create_symlink(to: target, from: at)
+  Nil
+}
+
+/// Makes a FIFO at `path`, an entry that is not a file, a folder or a
+/// link.
+pub fn create_fifo(path: String) -> Nil {
+  let assert #(0, _) = run_program("mkfifo", [path], ".")
   Nil
 }
 
 /// Removes the paths, tolerating ones that do not exist.
 pub fn remove_paths(paths: List(String)) -> Nil {
-  let assert Ok(Nil) = simplifile.delete_all(paths)
+  let assert Ok(Nil) = delete_all(paths)
   Nil
 }
 
 /// Locks a directory: every stat and read inside it fails.
 pub fn set_no_permissions(path: String) -> Nil {
-  let assert Ok(Nil) = simplifile.set_permissions_octal(path, 0o000)
+  let assert Ok(Nil) = set_permissions_octal(path, 0o000)
   Nil
 }
 
 /// Unlocks a directory again.
 pub fn set_full_permissions(path: String) -> Nil {
-  let assert Ok(Nil) = simplifile.set_permissions_octal(path, 0o755)
+  let assert Ok(Nil) = set_permissions_octal(path, 0o755)
   Nil
 }
 
@@ -204,10 +250,7 @@ pub fn create_locked_tree() -> String {
   create_directory_if_missing(dir <> "/locked")
   save_file(dir <> "/locked/inner.gleam", "pub fn inner() -> Int {\n  1\n}\n")
   let assert Ok(Nil) =
-    simplifile.create_symlink(
-      to: "locked/inner.gleam",
-      from: dir <> "/deeplink.gleam",
-    )
+    create_symlink(to: "locked/inner.gleam", from: dir <> "/deeplink.gleam")
   set_no_permissions(dir <> "/locked")
   dir
 }
@@ -219,17 +262,18 @@ pub fn remove_locked_tree() -> Nil {
   Nil
 }
 
-/// The package with a readable but not traversable directory: its gen/ entry
-/// is checked against the package-root rule, the stat fails, and the entry
-/// is treated as source like any other — which then fails its own stat.
+/// The package with a readable but not traversable directory: its src/
+/// entry asks whether the directory is a package root, that stat fails,
+/// and the entry is walked as a folder like any other, which then fails
+/// its own stat.
 pub fn create_pkgmix() -> String {
   let dir = "build/pkgmix"
   create_empty_directory(dir)
   save_file(dir <> "/gleam.toml", "name = \"pkgmix\"\n")
   create_directory_if_missing(dir <> "/locked444")
-  create_directory_if_missing(dir <> "/locked444/gen")
+  create_directory_if_missing(dir <> "/locked444/src")
   save_file(
-    dir <> "/locked444/gen/y.gleam",
+    dir <> "/locked444/src/y.gleam",
     "pub fn y(x: Int) -> Int {\n"
       <> "  case x {\n"
       <> "    1 -> case x {\n"
@@ -239,21 +283,19 @@ pub fn create_pkgmix() -> String {
       <> "  }\n"
       <> "}\n",
   )
-  let assert Ok(Nil) =
-    simplifile.set_permissions_octal(dir <> "/locked444", 0o444)
+  let assert Ok(Nil) = set_permissions_octal(dir <> "/locked444", 0o444)
   dir
 }
 
 /// Restores and removes the pkgmix tree.
 pub fn remove_pkgmix() -> Nil {
-  let assert Ok(Nil) =
-    simplifile.set_permissions_octal("build/pkgmix/locked444", 0o755)
+  let assert Ok(Nil) = set_permissions_octal("build/pkgmix/locked444", 0o755)
   remove_paths(["build/pkgmix"])
   Nil
 }
 
-/// The directory whose symlink points back at itself: the walk records each
-/// directory's fingerprint and skips the cycle instead of following it.
+/// The directory whose symlink points back at itself: the walk never
+/// follows a link to a directory, so the circle gives nothing.
 pub fn create_cycle() -> String {
   let dir = "build/cycle"
   create_empty_directory(dir)
@@ -269,8 +311,7 @@ pub fn create_cycle() -> String {
       <> "  }\n"
       <> "}\n",
   )
-  let assert Ok(Nil) =
-    simplifile.create_symlink(to: "..", from: dir <> "/dir/loop")
+  let assert Ok(Nil) = create_symlink(to: "..", from: dir <> "/dir/loop")
   dir
 }
 
@@ -289,10 +330,7 @@ pub fn create_expand_target(name: String) -> String {
   create_directory_if_missing(locked)
   save_file(locked <> "/inner.gleam", "pub fn inner() -> Int {\n  1\n}\n")
   let assert Ok(Nil) =
-    simplifile.create_symlink(
-      to: "locked-expand-" <> name <> "/inner.gleam",
-      from: link,
-    )
+    create_symlink(to: "locked-expand-" <> name <> "/inner.gleam", from: link)
   set_no_permissions(locked)
   link
 }
@@ -311,7 +349,7 @@ pub fn remove_expand_target(name: String) -> Nil {
 /// fails with too-long-name, while the ancestor stats for discovery stay
 /// short and succeed.
 pub fn create_long_name_target() -> String {
-  let target = "build/long/" <> string.repeat("a", 300)
+  let target = "build/long/" <> repeat("a", 300)
   create_empty_directory("build/long")
   target
 }
@@ -340,9 +378,7 @@ fn save_files(root: String, files: List(#(String, String))) -> Nil {
     [] -> Nil
     [#(path, content), ..rest] -> {
       let assert Ok(Nil) =
-        simplifile.create_directory_all(get_parent_directory(
-          root <> "/" <> path,
-        ))
+        create_directory_all(get_parent_directory(root <> "/" <> path))
       save_file(root <> "/" <> path, content)
       save_files(root, rest)
     }
@@ -350,8 +386,8 @@ fn save_files(root: String, files: List(#(String, String))) -> Nil {
 }
 
 fn get_parent_directory(path: String) -> String {
-  let segments = string.split(path, "/")
-  string.join(list.take(segments, list.length(segments) - 1), "/")
+  let segments = split(path, "/")
+  join(take(segments, length(segments) - 1), "/")
 }
 
 /// A module whose only problem is a recovered Error(_) discard on line 3.
@@ -362,3 +398,13 @@ pub const discard_source =
   <> "    Ok(value) -> value\n"
   <> "  }\n"
   <> "}\n"
+
+@external(erlang, "dream_quality_fix", "run_program")
+fn run_program(
+  program: String,
+  arguments arguments: List(String),
+  folder folder: String,
+) -> #(Int, String)
+
+@external(erlang, "dream_quality_test_ffi", "set_env")
+fn set_env(name: String, value: String) -> Nil

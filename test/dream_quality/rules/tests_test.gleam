@@ -681,6 +681,84 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Tests.TestFileForModule: each public module with a public function has a test file.
     group("Tests.TestFileForModule", [
+      it("accepts a Gleam file in no src folder, which is no module", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "examples/snippets/compile_errors/old_api.gleam",
+            source: "pub fn get_total() -> Int {\n  0\n}\n",
+          )
+          |> add_file(
+            path: "scripts/release.gleam",
+            source: "pub fn main() -> Int {\n  0\n}\n",
+          )
+          |> add_file(
+            path: "build.gleam",
+            source: "pub fn main() -> Int {\n  0\n}\n",
+          )
+          |> add_file(
+            path: "tools/test/fake.gleam",
+            source: "pub fn main() -> Int {\n  0\n}\n",
+          )
+          |> add_file(
+            path: "tools/dev/fake.gleam",
+            source: "pub fn main() -> Int {\n  0\n}\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, test_file_for_module())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected no module outside src to need a test file")
+      }),
+      it(
+        "reports a module in the src folder of a package inside the package",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "examples/shop/src/shop/cart.gleam",
+              source: "pub fn get_total() -> Int {\n  0\n}\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, test_file_for_module())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "pub fn get_total",
+              message: "this module has a public function, and no test file test/shop/cart_test.gleam: add the tests of the module there",
+            )
+            |> set_path("examples/shop/src/shop/cart.gleam"),
+          ])
+          |> or_fail_with(
+            "Expected the module of the inner package to be reported",
+          )
+        },
+      ),
+      it("accepts a file named src in a folder of test", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "test/src/helpers.gleam",
+            source: "pub fn get_total() -> Int {\n  0\n}\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, test_file_for_module())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected a module of test to need no test file")
+      }),
       it("reports a module with no test file", fn() {
         // Arrange
         let sample =

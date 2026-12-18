@@ -4,7 +4,8 @@
 
 import dream_quality.{create_texts_setting, set_texts}
 import dream_quality/rules/imports.{
-  dependency_levels, forbidden_development_dependencies,
+  allowed_dependencies, dependency_levels, forbidden_development_dependencies,
+  no_git_dependencies, no_path_dependencies,
 }
 import dream_quality/sample.{create_expected_problem, create_sample, run_rule}
 import dream_test/matchers.{or_fail_with, should}
@@ -14,6 +15,443 @@ import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
   describe("the rules of the dependencies", [
+    it("reports a dependency with a path", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dependencies]\nshop_money = { path = \"../shop_money\" }\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "shop_money = { path",
+          message: "shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("reports a development dependency with a path", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dev-dependencies]\nshop_checks = { path = \"../shop_checks\" }\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "shop_checks = { path",
+          message: "shop_checks in [dev-dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("reports a path in the table with an underscore", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dev_dependencies]\nshop_checks = { path = \"../shop_checks\" }\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "shop_checks = { path",
+          message: "shop_checks in [dev_dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("reports a path under a header of its own", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dependencies.shop_money]\npath = \"../shop_money\"\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "[dependencies.shop_money]",
+          message: "shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("passes a dependency with a version", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dependencies]\nshop_money = \">= 1.0.0 and < 2.0.0\"\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("reports a path in an inline table of dependencies on line 1", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\ndependencies = { shop_money = { path = \"../shop_money\" } }\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "name = \"shop_web\"",
+          message: "shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("reports a path in a dotted key at the header of the table", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dependencies]\nshop_money.path = \"../shop_money\"\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "[dependencies]",
+          message: "shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("reports a path in a dotted key with no header on line 1", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\ndependencies.shop_money.path = \"../shop_money\"\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "name = \"shop_web\"",
+          message: "shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it(
+      "reports the real line of a path after a header in a multi-line string",
+      fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "gleam.toml",
+            source: "name = \"shop_web\"\ndescription = \"\"\"\n[dependencies]\nshop_money = 1\n\"\"\"\n\n[dependencies]\nshop_money = { path = \"../shop_money\" }\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, no_path_dependencies())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "shop_money = { path",
+            message: "shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the dependencies")
+      },
+    ),
+    it(
+      "reports the real line of a path after a key in a multi-line string",
+      fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "gleam.toml",
+            source: "name = \"shop_web\"\n\n[dependencies]\nnote = '''\nshop_money = 1\n'''\nshop_money = { path = \"../shop_money\" }\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, no_path_dependencies())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "shop_money = { path",
+            message: "shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+          ),
+        ])
+        |> or_fail_with("Expected the problems of the dependencies")
+      },
+    ),
+    it("passes a dependency whose name holds the word path", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dependencies]\nfilepath = \">= 1.0.0 and < 2.0.0\"\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("passes a path that is not in a table of dependencies", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[tools.shop_money]\npath = \"../shop_money\"\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("does not call a Git dependency a path dependency", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dependencies]\nshop_money = { git = \"https://example.com/shop_money.git\", ref = \"1a2b3c\" }\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_path_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("reports a dependency with a Git address", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dependencies]\nshop_money = { git = \"https://example.com/shop_money.git\", ref = \"1a2b3c\" }\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_git_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "shop_money = { git",
+          message: "shop_money in [dependencies] has a Git address: a package on Hex depends only on Hex packages, so depend on a version from Hex",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("does not call a path dependency a Git dependency", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dependencies]\nshop_money = { path = \"../shop_money\" }\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, no_git_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("reports a gleam.toml that it cannot read on line 1", fn() {
+      // Arrange
+      let sample =
+        create_sample(path: "gleam.toml", source: "name = \"shop_web\n")
+
+      // Act
+      let problems = run_rule(sample, no_git_dependencies())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "name",
+          message: "the rule cannot read gleam.toml, so it cannot check it: found \n where \" must be",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("reports a gleam.toml that the list rule cannot read on line 1", fn() {
+      // Arrange
+      let sample =
+        create_sample(path: "gleam.toml", source: "name = \"shop_web\n")
+
+      // Act
+      let problems = run_rule(sample, allowed_dependencies([]))
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "name",
+          message: "the rule cannot read gleam.toml, so it cannot check it: found \n where \" must be",
+        ),
+      ])
+      |> or_fail_with("Expected the reason on line 1")
+    }),
+    it("reports a dependency that is not on the list", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dependencies]\ngleam_stdlib = \">= 0.44.0 and < 2.0.0\"\nshop_tax = \">= 1.0.0 and < 2.0.0\"\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, allowed_dependencies(["gleam_stdlib"]))
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "shop_tax =",
+          message: "shop_tax in [dependencies] is not on the list of allowed dependencies: remove it, or add it to the list of the rule",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("reports a development dependency that is not on the list", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dev-dependencies]\ngleeunit = \">= 1.0.0 and < 2.0.0\"\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, allowed_dependencies(["gleam_stdlib"]))
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "gleeunit =",
+          message: "gleeunit in [dev-dependencies] is not on the list of allowed dependencies: remove it, or add it to the list of the rule",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("passes the dependencies on the list", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dependencies]\ngleam_stdlib = \">= 0.44.0 and < 2.0.0\"\n\n[dev-dependencies]\ngleeunit = \">= 1.0.0 and < 2.0.0\"\n",
+        )
+
+      // Act
+      let problems =
+        run_rule(sample, allowed_dependencies(["gleam_stdlib", "gleeunit"]))
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
+    it("reports each dependency for an empty list", fn() {
+      // Arrange
+      let sample =
+        create_sample(
+          path: "gleam.toml",
+          source: "name = \"shop_web\"\n\n[dependencies]\ngleam_stdlib = \">= 0.44.0 and < 2.0.0\"\nshop_tax = \">= 1.0.0 and < 2.0.0\"\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, allowed_dependencies([]))
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "gleam_stdlib =",
+          message: "gleam_stdlib in [dependencies] is not on the list of allowed dependencies: remove it, or add it to the list of the rule",
+        ),
+        create_expected_problem(
+          at: "shop_tax =",
+          message: "shop_tax in [dependencies] is not on the list of allowed dependencies: remove it, or add it to the list of the rule",
+        ),
+      ])
+      |> or_fail_with("Expected the problems of the dependencies")
+    }),
     it("passes a dependency at a lower level", fn() {
       // Arrange
       let sample =
@@ -50,7 +488,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "shop_tax = \">= 1.0.0 and < 2.0.0\"",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected the same level to be reported")
@@ -73,7 +511,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "shop_web =",
-          message: "shop_money is at level 0 and ships with shop_web at level 2: a package ships only with packages at a lower level",
+          message: "shop_money is at level 0 and depends on shop_web at level 2: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected a higher level to be reported")
@@ -96,11 +534,11 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "shop_web =",
-          message: "shop_cart is at level 1 and ships with shop_web at level 2: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_web at level 2: a package depends only on packages at a lower level",
         ),
         create_expected_problem(
           at: "shop_tax =",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected both high dependencies")
@@ -201,7 +639,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "[dependencies.shop_tax]",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected the header of the dotted table")
@@ -224,7 +662,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "\"shop_tax\" =",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected the line of the quoted key")
@@ -247,7 +685,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "  shop_tax   =",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected the line of the key")
@@ -270,7 +708,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "shop_tax = {",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected the line in the table of dependencies")
@@ -293,7 +731,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "name = \"shop_cart\"",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected line 1 when no line names the key")
@@ -316,7 +754,7 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "[dependencies]",
-          message: "shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level",
+          message: "shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level",
         ),
       ])
       |> or_fail_with("Expected the header when no line names the key alone")

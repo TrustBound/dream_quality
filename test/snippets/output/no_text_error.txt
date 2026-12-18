@@ -1,0 +1,4 @@
+Api.NoTextError, 1 error
+src/no_text_error.gleam:2:1: [Api.NoTextError] parse_amount returns a Result with a String error: give the error a type with one constructor for each case
+
+1 problem.

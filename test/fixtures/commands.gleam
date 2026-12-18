@@ -1,0 +1,688 @@
+//// The command in a new BEAM, as a team runs it: `run_command` reads the
+//// arguments, prints the report and ends the program with its exit code.
+//// A function cannot go to the new BEAM, so a test names its standards
+//// with a `TestStandards` value, and the new BEAM makes them.
+
+import dream_quality.{
+  type Files, type Finding, type Rule, type Safety, type Settings, AllFiles,
+  ByReader, OnModules, create_rule, main, set_exclude, set_include, set_input,
+  set_int, set_link, set_name, set_severity, set_why,
+}
+import dream_quality/command.{run_command, run_standards}
+import dream_quality/reporter.{type Reporter, create_reporter}
+import dream_quality/rules/api.{no_hidden_type, no_text_error, shared_error}
+import dream_quality/rules/code.{
+  few_parameters, no_error_discard, no_nested_case, no_panic,
+}
+import dream_quality/rules/docs.{guide_contents, readme_section_order}
+import dream_quality/rules/git.{pull_request_labels}
+import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
+import dream_quality/rules/modules.{
+  type FilePart, no_needless_qualification, order_in_file,
+}
+import dream_quality/rules/names.{
+  banned_first_words, banned_words, no_module_prefix,
+}
+import dream_quality/severity.{Off, Warn}
+import dream_quality/standards.{
+  type ChecklistMoment, type Standards, AtEachCommit, add_exception, add_package,
+  add_reporter, add_rule, create_standards, set_agent_document, set_base_branch,
+  set_baseline, set_checklist_moment, set_checklist_template, set_document,
+  set_exclude as set_run_exclude, set_paths, set_root, set_rule,
+}
+import dream_test/vm.{
+  type VmError, type VmOutcome, arguments, directory, environment, format_error,
+  new, run, timeout_ms,
+}
+import fixtures/fix_rules.{
+  both_one_to_two, both_overlap, first_one_to_two, missing_file, no_new, no_note,
+  old_to_new, one_to_one, one_to_two, one_to_two_or_three, one_to_unknown,
+  one_to_unused, outside_file, price_one_to_two, rate_to_factor, text_file,
+  touched_one_to_two, twice_one, unsafe_one_to_two, unsafe_rate_to_factor,
+}
+import fixtures/message_rules.{every_kind, title_form}
+import fixtures/reporters.{create_line_reporter}
+import fixtures/rule_sets.{create_standards_with, get_core_rules}
+import fixtures/rules.{
+  every_line_rule, every_module_rule, limit_rule, limit_setting, line_rule,
+  message_rule, size_setting,
+}
+import fixtures/standards_sets.{
+  get_kitchen_sink_standards, get_warning_standards,
+}
+import fixtures/team_reporters.{
+  exceptions_standards, exit_reporter, format_count, groups_standards,
+  line_five_rule, listed_reporter, reasons_reporter,
+}
+import fixtures/text_fix_rules.{text_one_to_two}
+import fixtures/text_rules.{line_one_text_rule, missing_file_rule}
+import gleam/list.{fold, map}
+import gleam/string.{drop_end, ends_with}
+import our_standards.{get_standards}
+import shop_standards.{create_shop_standards}
+import snippets/all_files_rule.{tested_module}
+import snippets/doc/branch_name_rule.{branch_name}
+import snippets/doc/explained_rule.{no_nested_case_of_the_team}
+import snippets/doc/print_report.{print_report}
+import snippets/doc/reader_rule.{comments_are_true}
+import snippets/doc/team_reporter.{get_counted_standards}
+import snippets/one_rule
+import snippets/rules/baseline_standards.{get_baseline_standards}
+import snippets/rules/documented_standards.{get_documented_standards}
+import snippets/rules/git_rules.{get_message_standards}
+
+/// What the command printed, and its exit code. `output` is stdout without
+/// the line break that the command adds after the report, and `errors` is
+/// stderr.
+pub type Printed {
+  Printed(exit_code: Int, output: String, errors: String)
+}
+
+/// The standards of a test in the new BEAM.
+pub type TestStandards {
+  /// The standards of `create_standards`, with no rule that checks the
+  /// code.
+  BlankStandards
+  /// The core rules of the tests.
+  CoreStandards
+  /// The standards of the snippet `team_reporter`, with the reporter
+  /// `count`.
+  CountedStandards
+  /// The standards of the snippet `one_rule`.
+  OneRuleStandards
+  /// The standards of `groups_standards`.
+  GroupsStandards
+  /// The standards of `exceptions_standards`.
+  ExceptionsStandards
+  /// The standards of `base`, then these rules and these reporters.
+  BuiltStandards(
+    base: TestStandards,
+    rules: List(TestRule),
+    reporters: List(TestReporter),
+  )
+  /// The standards of `create_standards`, with the rule package
+  /// `shop_standards`.
+  ShopPackageStandards
+  /// The standards of `ShopPackageStandards` at `root`, where the team
+  /// changes the severity and the reason of `Lint.NoNestedCase`.
+  ChangedPackageStandards(root: String)
+  /// The standards of `create_lined_standards`.
+  LinedStandards(root: String)
+  /// The standards of the warning package, with `warn_fails`.
+  WarningStandards(warn_fails: Bool)
+  /// The standards of the kitchen-sink package.
+  KitchenSinkStandards
+  /// The standards of the snippet `documented_standards`, which write
+  /// `STANDARDS.md` and `AGENTS.md` in the package at `root`.
+  DocumentedStandards(root: String)
+  /// Standards that write `STANDARDS.md` and `AGENTS.md` in the
+  /// package at `root`, with a group of one rule, a setting with an empty
+  /// list, and no rule that is off.
+  PlainDocumentedStandards(root: String)
+  /// Standards that keep the section for agents of the package at `root`
+  /// in the file at `path`, with a rule that the tool checks, a rule that
+  /// a reader checks, a rule that is off, and the checklist at `moment`.
+  AgentStandards(root: String, path: String, moment: ChecklistMoment)
+  /// Standards that keep the section for agents of the package at `root`
+  /// in `AGENTS.md`, with three rules that a reader checks, whose texts end
+  /// with no mark, with `?` and with `!`.
+  UnstoppedStandards(root: String)
+  /// Standards that keep the section for agents of the package at `root`
+  /// in `AGENTS.md`, with three rules of text settings: the banned
+  /// `words`, the banned `first_words`, and the `levels`, which are
+  /// ordered.
+  SettingStandards(
+    root: String,
+    words: List(String),
+    first_words: List(String),
+    levels: List(List(String)),
+  )
+  /// The standards of the snippet `baseline_standards`, with the baseline
+  /// in `standards_baseline` of the package at `root`.
+  BaselineStandards(root: String)
+  /// The rules `Api.NoTextError` and `Api.NoHiddenType`, with the baseline
+  /// in `standards_baseline` of the package at `root`.
+  TypedBaselineStandards(root: String)
+  /// The standards of `BaselineStandards`, which compare with the branch
+  /// `base_branch` in `check`.
+  BranchStandards(root: String, base_branch: String)
+  /// The standards of `BaselineStandards`, with the rules of messages
+  /// `Git.TitleForm`, `Git.BranchName` and `Git.EveryKind`.
+  MessageStandards(root: String)
+  /// The standards of `BaselineStandards`, with the one rule of messages
+  /// `Git.TitleForm`, which reads commits and pull requests.
+  TitleStandards(root: String)
+  /// The standards of `BaselineStandards`, with the one rule of messages
+  /// `Git.BranchName`, which reads only the name of the branch.
+  BranchNameStandards(root: String)
+  /// The standards of `BaselineStandards`, with the item of the checklist
+  /// `Docs.CommentsAreTrue` for `src`, in the pull request, and
+  /// `STANDARDS.md`.
+  ChecklistStandards(root: String)
+  /// The standards of the messages of a shop in the docs, with the root at
+  /// `root`.
+  GitRulesStandards(root: String)
+  /// The standards of `ChecklistStandards`, with the template of the pull
+  /// request in `docs/github/pr.md`.
+  ChecklistElsewhereStandards(root: String)
+  /// The standards of `ChecklistStandards`, with the checklist at each
+  /// commit, and the rule of messages `Git.TitleForm`.
+  CommitChecklistStandards(root: String)
+  /// The checklist of each commit, with `Lint.NoNestedCase` and no rule
+  /// that is off, so that a clean run says only "No problems.".
+  PlainCommitChecklistStandards(root: String)
+  /// The standards of this repository.
+  OurStandards
+  /// These rules, with the root of the command.
+  RulesStandards(rules: List(TestRule))
+  /// These rules, with the root at `root`.
+  RootedStandards(rules: List(TestRule), root: String)
+  /// The rules at the root, with a baseline in `standards_baseline`.
+  RecordedStandards(rules: List(TestRule), root: String)
+  /// The rules at the root, with a baseline and an exception for each
+  /// pair of a rule and a file.
+  RecordedExceptedStandards(
+    rules: List(TestRule),
+    root: String,
+    exceptions: List(#(String, String)),
+  )
+  /// The rules at the root, with these paths and this exclude of the run.
+  ScopedStandards(
+    rules: List(TestRule),
+    root: String,
+    paths: List(String),
+    exclude: List(String),
+  )
+  /// These rules, with the root at `root`, and an exception of the
+  /// standards for each pair of a rule name and a path.
+  ExceptedStandards(
+    rules: List(TestRule),
+    root: String,
+    exceptions: List(#(String, String)),
+  )
+}
+
+/// A reporter of the team in the tests, by name.
+pub type TestReporter {
+  /// The number of problems, under this name.
+  CountReporter(name: String)
+  /// The exit code of the run, as `exit`.
+  ExitReporter
+  /// Whether the run lists its exceptions, as `listed`.
+  ListedReporter
+  /// The reason of each exception, as `reasons`.
+  ReasonsReporter
+}
+
+/// A setting of the rule `Test.Limit`.
+pub type LimitSetting {
+  Size
+  Limit
+}
+
+/// A rule of the tests, by name.
+pub type TestRule {
+  NoNestedCase(max_depth: Int)
+  /// `Api.NoTextError`, which reads the types of the public API.
+  NoTextError
+  /// `Api.NoTextError` with this include.
+  NoTextErrorIn(include: List(String))
+  /// `Api.SharedError` with the type `errors.Problem` and no package.
+  SharedError
+  /// `Naming.NoModulePrefix`, off, with these files.
+  NoModulePrefixOff(include: List(String), exclude: List(String))
+  TestedModule
+  NoErrorDiscard
+  /// `Test.Line`, which reports this line.
+  LineRule(line: Int)
+  /// `Test.Line` as a warning.
+  WarnLineRule(line: Int)
+  /// `Test.Line` on line 5, as `Test.Every`.
+  LineFiveRule
+  /// `Test.Message` with this message and this why.
+  MessageRule(message: String, why: String)
+  /// `Test.Every` with the input `AllFiles`.
+  EveryModuleAllFiles
+  /// `Test.EveryLine`, which reports every line.
+  EveryLineRule
+  /// `Test.Limit`, with each of these values set in turn.
+  LimitRule(values: List(#(LimitSetting, Int)))
+  /// `Lint.NoNestedCase` of the team, with its why and its link.
+  TeamNoNestedCase
+  /// `Test.Explain`: its description, why and link hold line breaks.
+  LineBreakRule
+  /// `Functions.FewParameters` under another name.
+  NamedFewParameters(max_unlabelled: Int, name: String)
+  NoNeedlessQualification
+  OrderInFile(order: List(FilePart))
+  BothOneToTwo
+  BothOverlap
+  FirstOneToTwo
+  MissingFile
+  /// `Test.Missing`: a check of texts with no path, which reports each of
+  /// these files that the package does not have.
+  MissingFilesRule(wanted: List(String))
+  /// `Test.LineOne`: a check of texts that reports line 1 of each file of
+  /// these paths.
+  LineOneTextRule(paths: List(String))
+  /// `Test.Line` on line 1, which does not report in these files.
+  ExcludedLineRule(exclude: List(String))
+  /// `Docs.GuideContents` on these guides.
+  GuideContentsRule(paths: List(String))
+  /// `Docs.ReadmeSectionOrder` with these sections.
+  SectionOrderRule(sections: List(String))
+  NoNew
+  NoNote
+  OldToNew
+  OneToOne
+  OneToTwo
+  OneToUnknown
+  OneToUnused
+  OutsideFile
+  PriceOneToTwo
+  RateToFactor
+  TextFile
+  TouchedOneToTwo
+  TwiceOne
+  UnsafeOneToTwo
+  UnsafeRateToFactor
+  /// `Fix.TextOneToTwo` on these texts, with fixes of this safety.
+  TextOneToTwo(paths: List(String), safety: Safety)
+  OneToTwoOrThree
+  /// `Git.PullRequestLabel`.
+  PullRequestLabels
+}
+
+/// Runs the command in a new BEAM over `arguments`, with `standards`, and
+/// gives what it printed. When the new BEAM gives no outcome, the exit code
+/// is -1 and the output says why.
+pub fn run_in_vm(
+  arguments command_arguments: List(String),
+  standards standards: TestStandards,
+) -> Printed {
+  new()
+  |> arguments(command_arguments)
+  |> timeout_ms(180_000)
+  |> run(main: run_test_command, input: standards)
+  |> create_printed
+}
+
+/// Runs the command in a new BEAM, as `run_in_vm` does, with these
+/// variables in its environment.
+pub fn run_in_vm_with(
+  arguments command_arguments: List(String),
+  standards standards: TestStandards,
+  environment variables: List(#(String, String)),
+) -> Printed {
+  new()
+  |> arguments(command_arguments)
+  |> environment(variables)
+  |> timeout_ms(180_000)
+  |> run(main: run_test_command, input: standards)
+  |> create_printed
+}
+
+/// Runs the command in a new BEAM in `folder`, as `run_in_vm` does. With
+/// the root `.` in the standards, the run checks that folder.
+pub fn run_in_vm_at(
+  folder folder: String,
+  arguments command_arguments: List(String),
+  standards standards: TestStandards,
+) -> Printed {
+  new()
+  |> arguments(command_arguments)
+  |> directory(folder)
+  |> timeout_ms(180_000)
+  |> run(main: run_test_command, input: standards)
+  |> create_printed
+}
+
+/// Runs the command in a new BEAM in `folder`, as `run_in_vm_at` does,
+/// with these variables in its environment.
+pub fn run_in_vm_at_with(
+  folder folder: String,
+  arguments command_arguments: List(String),
+  standards standards: TestStandards,
+  environment variables: List(#(String, String)),
+) -> Printed {
+  new()
+  |> arguments(command_arguments)
+  |> directory(folder)
+  |> environment(variables)
+  |> timeout_ms(180_000)
+  |> run(main: run_test_command, input: standards)
+  |> create_printed
+}
+
+/// Runs `gleam run -m dream_quality` in a new BEAM over these arguments,
+/// and gives what it printed.
+pub fn run_main_in_vm(arguments main_arguments: List(String)) -> Printed {
+  new()
+  |> arguments(main_arguments)
+  |> run(main: run_dream_quality, input: Nil)
+  |> create_printed
+}
+
+/// Runs `gleam run -m dream_quality -- init` in a new BEAM in `folder`,
+/// with these arguments after the word `init`, and gives what it printed.
+pub fn run_init_in_vm(
+  arguments init_arguments: List(String),
+  folder folder: String,
+) -> Printed {
+  new()
+  |> arguments(["init", ..init_arguments])
+  |> directory(folder)
+  |> run(main: run_dream_quality, input: Nil)
+  |> create_printed
+}
+
+/// The main of the new BEAM for `gleam run -m dream_quality`.
+pub fn run_dream_quality(_input: Nil) -> Nil {
+  main()
+}
+
+/// Runs `run_standards` in a new BEAM with `standards`, and gives what it
+/// printed. The exit code is 0 when the new BEAM ends after it.
+pub fn run_standards_in_vm(standards: TestStandards) -> Printed {
+  new()
+  |> run(main: run_test_standards, input: standards)
+  |> create_printed
+}
+
+/// The main of the new BEAM: `run_standards` with the standards of the test.
+pub fn run_test_standards(standards: TestStandards) -> Nil {
+  let _result = run_standards(create_test_standards(standards))
+  Nil
+}
+
+/// The rule `Lint.NoNestedCase` at depth 1 over the package at `root`, and
+/// the reporter `lines`.
+pub fn create_lined_standards(root: String) -> Standards {
+  create_standards()
+  |> add_rule(no_nested_case(max_depth: 1))
+  |> add_reporter(create_line_reporter())
+  |> set_root(root)
+}
+
+/// Runs the snippet `print_report` in a new BEAM with `standards`, and
+/// gives what it printed. The exit code is 0 when the new BEAM ends after
+/// it.
+pub fn run_print_report_in_vm(standards: TestStandards) -> Printed {
+  new()
+  |> run(main: run_test_print_report, input: standards)
+  |> create_printed
+}
+
+/// The main of the new BEAM: the snippet `print_report` with the standards
+/// of the test.
+pub fn run_test_print_report(standards: TestStandards) -> Nil {
+  let _exit_code = print_report(create_test_standards(standards))
+  Nil
+}
+
+/// The standards of the test, made in this BEAM.
+pub fn create_standards_of(standards: TestStandards) -> Standards {
+  create_test_standards(standards)
+}
+
+/// The main of the new BEAM: the command with the standards of the test.
+pub fn run_test_command(standards: TestStandards) -> Nil {
+  run_command(create_test_standards(standards))
+}
+
+fn create_printed(ran: Result(VmOutcome, VmError)) -> Printed {
+  case ran {
+    Ok(outcome) ->
+      Printed(
+        exit_code: outcome.exit_code,
+        output: drop_line_end(outcome.stdout),
+        errors: outcome.stderr,
+      )
+    Error(error) ->
+      Printed(exit_code: -1, output: format_error(error), errors: "")
+  }
+}
+
+fn create_test_standards(standards: TestStandards) -> Standards {
+  case standards {
+    BlankStandards -> create_standards()
+    CoreStandards -> create_standards_with(get_core_rules())
+    CountedStandards -> get_counted_standards()
+    OneRuleStandards -> one_rule.get_standards()
+    GroupsStandards -> groups_standards()
+    ExceptionsStandards -> exceptions_standards()
+    BuiltStandards(base:, rules:, reporters:) ->
+      map(rules, create_test_rule)
+      |> fold(create_test_standards(base), add_rule)
+      |> fold(map(reporters, create_test_reporter), _, add_reporter)
+    ShopPackageStandards ->
+      create_standards() |> add_package(create_shop_standards())
+    ChangedPackageStandards(root:) ->
+      create_standards()
+      |> add_package(create_shop_standards())
+      |> set_rule(
+        no_nested_case(max_depth: 1)
+        |> set_severity(Warn)
+        |> set_why("Our reason."),
+      )
+      |> set_root(root)
+    LinedStandards(root:) -> create_lined_standards(root)
+    WarningStandards(warn_fails:) -> get_warning_standards(warn_fails)
+    KitchenSinkStandards -> get_kitchen_sink_standards()
+    DocumentedStandards(root:) -> get_documented_standards(root)
+    BaselineStandards(root:) -> get_baseline_standards(root)
+    TypedBaselineStandards(root:) ->
+      create_standards()
+      |> add_rule(no_text_error())
+      |> add_rule(no_hidden_type())
+      |> add_rule(no_nested_case(max_depth: 1))
+      |> standards.set_baseline("standards_baseline")
+      |> standards.set_root(root)
+    BranchStandards(root:, base_branch:) ->
+      get_baseline_standards(root) |> set_base_branch(base_branch)
+    MessageStandards(root:) ->
+      get_baseline_standards(root)
+      |> add_rule(title_form())
+      |> add_rule(branch_name())
+      |> add_rule(every_kind())
+    TitleStandards(root:) ->
+      get_baseline_standards(root) |> add_rule(title_form())
+    BranchNameStandards(root:) ->
+      get_baseline_standards(root) |> add_rule(branch_name())
+    ChecklistStandards(root:) -> get_checklist_standards(root)
+    GitRulesStandards(root:) -> get_message_standards() |> set_root(root)
+    ChecklistElsewhereStandards(root:) ->
+      get_checklist_standards(root)
+      |> set_checklist_template("docs/github/pr.md")
+    PlainCommitChecklistStandards(root:) ->
+      create_standards()
+      |> add_rule(no_nested_case(max_depth: 1))
+      |> add_rule(comments_are_true())
+      |> add_rule(title_form())
+      |> set_checklist_moment(AtEachCommit)
+      |> set_root(root)
+    CommitChecklistStandards(root:) ->
+      get_baseline_standards(root)
+      |> add_rule(comments_are_true())
+      |> add_rule(title_form())
+      |> set_checklist_moment(AtEachCommit)
+    PlainDocumentedStandards(root:) ->
+      create_standards()
+      |> add_rule(allowed_dependencies([]))
+      |> add_rule(no_error_discard() |> set_name("Errors.Discard"))
+      |> set_document("STANDARDS.md")
+      |> set_agent_document("AGENTS.md")
+      |> set_root(root)
+    AgentStandards(root:, path:, moment:) ->
+      create_standards()
+      |> add_rule(no_nested_case(max_depth: 1))
+      |> add_rule(comments_are_true())
+      |> add_rule(no_panic() |> set_severity(Off))
+      |> set_checklist_moment(moment)
+      |> set_agent_document(path)
+      |> set_root(root)
+    UnstoppedStandards(root:) ->
+      create_standards()
+      |> add_rule(
+        create_reader_rule("Docs.NamesAreTrue", "Names say what values hold")
+        |> set_include(["src/**"]),
+      )
+      |> add_rule(create_reader_rule("Docs.AskWhy", "Does each name say why?"))
+      |> add_rule(create_reader_rule("Docs.Loud", "Each name is short!"))
+      |> set_agent_document("AGENTS.md")
+      |> set_root(root)
+    SettingStandards(root:, words:, first_words:, levels:) ->
+      create_standards()
+      |> add_rule(banned_words(words:))
+      |> add_rule(banned_first_words(words: first_words))
+      |> add_rule(dependency_levels(from_lowest: levels))
+      |> set_agent_document("AGENTS.md")
+      |> set_root(root)
+    OurStandards -> get_standards()
+    RulesStandards(rules:) ->
+      create_standards_with(map(rules, create_test_rule))
+    RootedStandards(rules:, root:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+    ScopedStandards(rules:, root:, paths:, exclude:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+      |> set_paths(paths)
+      |> set_run_exclude(exclude)
+    RecordedStandards(rules:, root:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+      |> set_baseline("standards_baseline")
+    ExceptedStandards(rules:, root:, exceptions:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+      |> fold(exceptions, _, add_test_exception)
+    RecordedExceptedStandards(rules:, root:, exceptions:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+      |> set_baseline("standards_baseline")
+      |> fold(exceptions, _, add_test_exception)
+  }
+}
+
+fn create_test_rule(rule: TestRule) -> Rule {
+  case rule {
+    NoNestedCase(max_depth:) -> no_nested_case(max_depth:)
+    NoTextError -> no_text_error()
+    SharedError -> shared_error(module: "errors", name: "Problem", packages: [])
+    NoTextErrorIn(include:) -> no_text_error() |> set_include(include)
+    NoModulePrefixOff(include:, exclude:) ->
+      no_module_prefix()
+      |> set_severity(Off)
+      |> set_include(include)
+      |> set_exclude(exclude)
+    TestedModule -> tested_module()
+    NoErrorDiscard -> no_error_discard()
+    LineRule(line:) -> line_rule(line)
+    ExcludedLineRule(exclude:) -> line_rule(1) |> set_exclude(exclude)
+    GuideContentsRule(paths:) -> guide_contents(paths)
+    SectionOrderRule(sections:) -> readme_section_order(sections)
+    WarnLineRule(line:) -> line_rule(line) |> set_severity(Warn)
+    LineFiveRule -> line_five_rule()
+    MessageRule(message:, why:) -> message_rule(message) |> set_why(why)
+    EveryModuleAllFiles -> every_module_rule() |> set_input(AllFiles)
+    EveryLineRule -> every_line_rule()
+    LimitRule(values:) -> fold(values, limit_rule(), set_limit_value)
+    TeamNoNestedCase -> no_nested_case_of_the_team()
+    LineBreakRule ->
+      create_rule(
+        name: "Test.Explain",
+        description: "Checks\nthings.",
+        check: OnModules(check_nothing),
+      )
+      |> set_why("One\r\ntwo.")
+      |> set_link("https://example.com/a\nb")
+    NamedFewParameters(max_unlabelled:, name:) ->
+      few_parameters(max_unlabelled:) |> set_name(name)
+    NoNeedlessQualification -> no_needless_qualification()
+    PullRequestLabels -> pull_request_labels()
+    OrderInFile(order:) -> order_in_file(order:)
+    BothOneToTwo -> both_one_to_two()
+    BothOverlap -> both_overlap()
+    FirstOneToTwo -> first_one_to_two()
+    MissingFile -> missing_file()
+    MissingFilesRule(wanted:) -> missing_file_rule(wanted)
+    LineOneTextRule(paths:) -> line_one_text_rule(paths)
+    UnsafeRateToFactor -> unsafe_rate_to_factor()
+    TextOneToTwo(paths:, safety:) -> text_one_to_two(paths, safety)
+    OneToTwoOrThree -> one_to_two_or_three()
+    NoNew -> no_new()
+    NoNote -> no_note()
+    OldToNew -> old_to_new()
+    OneToOne -> one_to_one()
+    OneToTwo -> one_to_two()
+    OneToUnknown -> one_to_unknown()
+    OneToUnused -> one_to_unused()
+    OutsideFile -> outside_file()
+    PriceOneToTwo -> price_one_to_two()
+    RateToFactor -> rate_to_factor()
+    TextFile -> text_file()
+    TouchedOneToTwo -> touched_one_to_two()
+    TwiceOne -> twice_one()
+    UnsafeOneToTwo -> unsafe_one_to_two()
+  }
+}
+
+fn check_nothing(_files: Files, _settings: Settings) -> List(Finding) {
+  []
+}
+
+fn create_test_reporter(reporter: TestReporter) -> Reporter {
+  case reporter {
+    CountReporter(name:) -> create_reporter(name:, format: format_count)
+    ExitReporter -> exit_reporter()
+    ListedReporter -> listed_reporter()
+    ReasonsReporter -> reasons_reporter()
+  }
+}
+
+fn set_limit_value(rule: Rule, value: #(LimitSetting, Int)) -> Rule {
+  case value {
+    #(Size, size) -> set_int(rule, size_setting(), size)
+    #(Limit, limit) -> set_int(rule, limit_setting(), limit)
+  }
+}
+
+/// The command prints a line break after a report that is not empty.
+fn drop_line_end(stdout: String) -> String {
+  case ends_with(stdout, "\n") {
+    True -> drop_end(stdout, 1)
+    False -> stdout
+  }
+}
+
+fn add_test_exception(
+  standards: Standards,
+  exception: #(String, String),
+) -> Standards {
+  add_exception(
+    standards,
+    exception.0,
+    file: exception.1,
+    reason: "a tool writes it",
+  )
+}
+
+fn get_checklist_standards(root: String) -> Standards {
+  get_baseline_standards(root)
+  |> add_rule(comments_are_true())
+  |> set_document("STANDARDS.md")
+}
+
+/// A rule that a reader checks, with one step.
+fn create_reader_rule(name: String, description: String) -> Rule {
+  create_rule(
+    name:,
+    description:,
+    check: ByReader(
+      steps: ["Read each name that you changed."],
+      good: "Each name passes.",
+      fix: "Rename it.",
+    ),
+  )
+}

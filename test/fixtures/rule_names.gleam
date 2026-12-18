@@ -1,0 +1,45 @@
+//// The names of the rules that a run reports, file by file.
+
+import dream_quality.{
+  type FileOutcome, type PackageFile, type Problem, type Rule, run_rules_on_file,
+  run_rules_on_package,
+}
+
+import fixtures/rule_sets.{get_core_rules}
+import gleam/list.{map}
+import gleam/string.{inspect}
+
+/// The core rules of the tests.
+pub fn get_rules_default() -> List(Rule) {
+  get_core_rules()
+}
+
+/// The name of the rule of the problem.
+pub fn get_rule(problem: Problem) -> String {
+  problem.rule
+}
+
+/// The rule of each problem of the file, or the error when it cannot be
+/// checked.
+pub fn get_rule_names(path: String, rules: List(Rule)) -> List(String) {
+  case run_rules_on_file(path, rules) {
+    Ok(report) -> map(report.problems, get_rule)
+    Error(error) -> [inspect(error)]
+  }
+}
+
+/// The rule of each problem of each file of the package.
+pub fn get_package_rule_names(
+  files: List(PackageFile),
+  rules: List(Rule),
+) -> List(List(String)) {
+  map(run_rules_on_package(files, rules).files, get_outcome_rule_names)
+}
+
+/// The rule of each problem of the outcome, or its error.
+pub fn get_outcome_rule_names(outcome: FileOutcome) -> List(String) {
+  case outcome.report {
+    Ok(report) -> map(report.problems, get_rule)
+    Error(error) -> [inspect(error)]
+  }
+}

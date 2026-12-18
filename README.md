@@ -54,6 +54,7 @@ You can trust what it reports. The optional rules report only what they can know
 | 🧩 **A rule is a Gleam value** | Your rules run with the same engine, output and exit codes as the optional rules. |
 | ⚙️ **Settings of its own** | A setting is a labelled argument, and the check reads back the same value. |
 | 📦 **Each file, or all files together** | A check gets one file at a time, or every file of the package, for checks such as a module with no test. |
+| 🔬 **The types of the public API** | A check can read the types that the compiler gives, also the ones that the code does not write. The compiler runs only when such a rule is on. |
 | 🧪 **Examples that are checked** | A rule carries a bad and a good source. Before each run, the rule must report the bad one and accept the good one. |
 | 📍 **Places that are checked** | A finding at a place outside its file stops the run for that file, so a broken rule cannot hide. |
 | 💬 **A why and a link** | A rule can say why it exists and link to a page of your team. |
@@ -70,6 +71,7 @@ Dream Quality comes with some rules that are ready to use. Each one is off until
 | 🧯 **Dropped error reasons** | Reports a `case` directly on a call that drops the reason of an `Error`. |
 | 🏷️ **Module names in function names** | Reports a name such as `pool.pool_size`, where `pool.get_size` passes. |
 | 🔢 **Parameters without labels** | Reports a function with more of them than the number that you set. |
+| 🔬 **The public API** | Reports a public function that returns a function, a `String` or `Nil` error, a type that a user cannot import, or an error type that does not reach the shared error of your team. |
 
 ### Exceptions with a reason
 
@@ -150,6 +152,9 @@ Add the rules that your team picks, and run `gleam run -m our_standards` from th
 - [Make a rule package](docs/guides/rule-packages.md): give the same rules to each package of your team, and let each team change them.
 - [Configuration and the command line](docs/guides/configuration.md): write the standards of your package, run them in CI, and read the text and SARIF output.
 - [Exceptions](docs/guides/exceptions.md): turn off one rule on one line, with a reason, and list the exceptions of a run.
+- [The baseline](docs/guides/baseline.md): accept the problems of old code, so that only a new or worse problem fails a run.
+- [Git hooks](docs/guides/git-hooks.md): check each commit with the standards before Git makes it.
+- [Editors](docs/guides/editors.md): put the problems of a run in the quickfix list of Neovim, and check only the files that changed.
 
 ## Requirements
 

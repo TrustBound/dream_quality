@@ -5,13 +5,19 @@
 //// `dev/` makes one and gives it to `command.run_command`.
 
 import dream_quality.{
-  type Rule, type RulePackage, type RuleProblem, NoRuleToSet, get_name,
-  get_package_rules, validate_rules,
+  type Rule, type RulePackage, type RuleProblem, ExceptionForUnknownRule,
+  ExceptionNotAllowed, ExceptionWithoutReason, InvalidExceptionPath, NoRuleToSet,
+  RepeatedException, get_description, get_name, get_package_rules,
+  is_exceptions_allowed, validate_rules,
 }
+import dream_quality/internal/checklist/checklist_text.{get_items}
 import dream_quality/reporter.{type Reporter}
+import dream_quality/rules/checklist.{missing_box, open_box}
 import dream_quality/rules/exceptions.{get_exception_rules}
-import gleam/list.{any, append, map}
+import gleam/list.{any, append, find, flatten, map}
+import gleam/option.{type Option, None, Some}
 import gleam/result.{unwrap_error}
+import gleam/string.{split, trim}
 
 /// The rules and the settings of a run.
 pub opaque type Standards {
@@ -24,6 +30,41 @@ pub opaque type Standards {
     reporters: List(Reporter),
     packages: List(RulePackage),
     root: String,
+    file_exceptions: List(FileException),
+    document: Option(String),
+    agent_document: Option(String),
+    baseline: Option(String),
+    base_branch: String,
+    checklist_moment: ChecklistMoment,
+    checklist_template: String,
+  )
+}
+
+/// When the author does the checklist: the items of the rules that a
+/// reader checks.
+pub type ChecklistMoment {
+  /// In the pull request: a full run writes the checklist into the template
+  /// of the pull request, and the rules `Checklist.MissingBox` and
+  /// `Checklist.OpenBox` fail a box that is missing or open. This is the
+  /// default.
+  InPullRequest
+  /// At each commit: the `commit-msg` hook shows the items that fit the
+  /// staged files, and the message needs the line `Checklist: done`.
+  AtEachCommit
+}
+
+/// An exception for a whole file, in the standards. It is for a file that
+/// cannot hold a `nolint` comment, such as a file in a format with no
+/// comments, or a file that a tool writes again.
+pub type FileException {
+  /// One exception.
+  FileException(
+    /// The name of the rule that the exception covers.
+    rule: String,
+    /// The path of the file, relative to the root of the package.
+    path: String,
+    /// Why the rule does not hold in the file.
+    reason: String,
   )
 }
 
@@ -75,6 +116,13 @@ pub fn create_standards() -> Standards {
     reporters: [],
     packages: [],
     root: ".",
+    file_exceptions: [],
+    document: None,
+    agent_document: None,
+    baseline: None,
+    base_branch: "main",
+    checklist_moment: InPullRequest,
+    checklist_template: ".github/pull_request_template.md",
   )
 }
 
@@ -193,7 +241,11 @@ pub fn set_rule(standards: Standards, rule: Rule) -> Standards {
 pub fn validate_standards(
   standards: Standards,
 ) -> Result(Nil, List(RuleProblem)) {
-  let unset = map(standards.unset_names, NoRuleToSet)
+  let unset =
+    append(
+      map(standards.unset_names, NoRuleToSet),
+      validate_file_exceptions(standards.file_exceptions, standards.rules),
+    )
   case unset, validate_rules(standards.rules) {
     [], checked -> checked
     _, checked -> Error(append(unset, unwrap_error(checked, [])))
@@ -204,6 +256,12 @@ pub fn validate_standards(
 ///
 /// Returns the standards with the new paths, relative to the package root.
 /// Paths on the command line replace them.
+///
+/// The tool never reads the folders of outputs and dependencies: `build`,
+/// `_build`, `ebin`, `gen`, `deps`, `node_modules` and `.git`, except under
+/// the folders `src`, `test` and `dev` beside a `gleam.toml`. A path that
+/// you give here is read, also inside such a folder, but the walk below it
+/// skips them again.
 ///
 /// ### Write the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -319,7 +377,9 @@ pub fn set_warn_fails(standards: Standards, warn_fails: Bool) -> Standards {
 
 /// Gets the rules of the run.
 ///
-/// Returns the rules in the order of the run.
+/// Returns the rules in the order of the run. When a rule that is on is
+/// checked by a reader, and the checklist is in the pull request, the two
+/// rules of its boxes from `dream_quality/rules/checklist` come at the end.
 ///
 /// ### Read back the standards of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -344,7 +404,7 @@ pub fn set_warn_fails(standards: Standards, warn_fails: Bool) -> Standards {
 /// }
 /// ```
 pub fn get_rules(standards: Standards) -> List(Rule) {
-  standards.rules
+  append(standards.rules, get_box_rules(standards))
 }
 
 /// Gets the paths to lint when the command line names none.
@@ -441,8 +501,10 @@ pub fn get_warn_fails(standards: Standards) -> Bool {
 /// tool.
 ///
 /// Returns the standards with the new reporter. `--reporter=<name>` chooses
-/// it. A second reporter with the same name, or a reporter named `terminal`
-/// or `agent`, stops the run with exit code 2.
+/// it. A name that a reporter of the run already has stops the run with
+/// exit code 2: `terminal`, `agent` and `sarif` are the names of the
+/// reporters of the tool, and each of them has a reporter of its own in
+/// `dream_quality/reporter`.
 ///
 /// ### Add a reporter of the team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/team_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -598,12 +660,16 @@ pub fn get_packages(standards: Standards) -> List(RulePackage) {
 ///
 /// ```gleam
 /// import dream_quality/command.{run_command}
-/// import dream_quality/standards.{create_standards, set_exclude, set_root}
+/// import dream_quality/standards.{
+///   create_standards, set_agent_document, set_document, set_exclude, set_root,
+/// }
 ///
 /// pub fn main() -> Nil {
 ///   create_standards()
 ///   |> set_root("..")
 ///   |> set_exclude(["standards/**"])
+///   |> set_document("STANDARDS.md")
+///   |> set_agent_document("AGENTS.md")
 ///   |> run_command
 /// }
 /// ```
@@ -631,6 +697,644 @@ pub fn get_root(standards: Standards) -> String {
   standards.root
 }
 
+/// Sets the file that a full run writes from the rules, such as
+/// `STANDARDS.md`. The path is relative to the root of the package.
+///
+/// Returns the standards with the file. The run writes only the part
+/// between the lines `<!-- dream_quality:start -->` and
+/// `<!-- dream_quality:end -->`, so the text of the team around them stays.
+/// A file with no markers stops the run with exit code 2, and the run says
+/// which two lines to add. The part has a section for each rule that is on:
+/// its description, its why, its examples, its settings and its files. A run
+/// with `--only`, `fix`, a diagnostic or `run_standards` writes nothing.
+///
+/// ### Name the files of the standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_documents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_agent_document, get_document, set_agent_document,
+///   set_document,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The files that a full run keeps up to date from the rules: the full text
+/// /// for people, and the file with the section for agents, as
+/// /// `#(Some("STANDARDS.md"), Some("AGENTS.md"))`.
+/// pub fn get_document_files() -> #(Option(String), Option(String)) {
+///   let standards =
+///     create_standards()
+///     |> set_document("STANDARDS.md")
+///     |> set_agent_document("AGENTS.md")
+///   #(get_document(standards), get_agent_document(standards))
+/// }
+/// ```
+pub fn set_document(standards: Standards, path: String) -> Standards {
+  Standards(..standards, document: Some(path))
+}
+
+/// Gets the file that a full run writes from the rules.
+///
+/// Returns the path that `set_document` got, or `None`.
+///
+/// ### Name the files of the standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_documents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_agent_document, get_document, set_agent_document,
+///   set_document,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The files that a full run keeps up to date from the rules: the full text
+/// /// for people, and the file with the section for agents, as
+/// /// `#(Some("STANDARDS.md"), Some("AGENTS.md"))`.
+/// pub fn get_document_files() -> #(Option(String), Option(String)) {
+///   let standards =
+///     create_standards()
+///     |> set_document("STANDARDS.md")
+///     |> set_agent_document("AGENTS.md")
+///   #(get_document(standards), get_agent_document(standards))
+/// }
+/// ```
+pub fn get_document(standards: Standards) -> Option(String) {
+  standards.document
+}
+
+/// Sets the file that holds the section for agents, such as `AGENTS.md`.
+/// A full run keeps the section up to date between the lines
+/// `<!-- dream_quality:agents:start -->` and
+/// `<!-- dream_quality:agents:end -->`: one line for each rule that the tool
+/// checks, and each rule that a reader checks, with its steps, what is good
+/// and what to do if not. All that an agent must follow is in the section,
+/// so the section names no other file.
+///
+/// Returns the standards with the file. The text of the file outside the
+/// markers stays the same, byte for byte. A file with no markers is not
+/// changed: the run stops with exit code 2 and says which two lines to add.
+/// A file that does not exist is made with the markers. `check` fails when
+/// the section is not up to date.
+///
+/// ### Name the files of the standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_documents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_agent_document, get_document, set_agent_document,
+///   set_document,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The files that a full run keeps up to date from the rules: the full text
+/// /// for people, and the file with the section for agents, as
+/// /// `#(Some("STANDARDS.md"), Some("AGENTS.md"))`.
+/// pub fn get_document_files() -> #(Option(String), Option(String)) {
+///   let standards =
+///     create_standards()
+///     |> set_document("STANDARDS.md")
+///     |> set_agent_document("AGENTS.md")
+///   #(get_document(standards), get_agent_document(standards))
+/// }
+/// ```
+pub fn set_agent_document(standards: Standards, path: String) -> Standards {
+  Standards(..standards, agent_document: Some(path))
+}
+
+/// Gets the file that holds the section for agents.
+///
+/// Returns the path that `set_agent_document` got, or `None`.
+///
+/// ### Name the files of the standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/standards_documents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_agent_document, get_document, set_agent_document,
+///   set_document,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The files that a full run keeps up to date from the rules: the full text
+/// /// for people, and the file with the section for agents, as
+/// /// `#(Some("STANDARDS.md"), Some("AGENTS.md"))`.
+/// pub fn get_document_files() -> #(Option(String), Option(String)) {
+///   let standards =
+///     create_standards()
+///     |> set_document("STANDARDS.md")
+///     |> set_agent_document("AGENTS.md")
+///   #(get_document(standards), get_agent_document(standards))
+/// }
+/// ```
+pub fn get_agent_document(standards: Standards) -> Option(String) {
+  standards.agent_document
+}
+
+/// Sets the folder of the baseline, such as `standards_baseline`, from the
+/// root of the package. The baseline holds the problems that the team
+/// accepted, so that only a new or worse problem fails a run. A full run
+/// writes it, and `check` compares with it.
+///
+/// Returns the standards with the folder.
+///
+/// ### Keep a baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/baseline_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_base_branch, get_baseline, set_base_branch, set_baseline,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The folder of the baseline and the branch that `check` compares with,
+/// /// as `#(Some("standards_baseline"), "develop")`.
+/// pub fn get_baseline_settings() -> #(Option(String), String) {
+///   let standards =
+///     create_standards()
+///     |> set_baseline("standards_baseline")
+///     |> set_base_branch("develop")
+///   #(get_baseline(standards), get_base_branch(standards))
+/// }
+/// ```
+pub fn set_baseline(standards: Standards, folder: String) -> Standards {
+  Standards(..standards, baseline: Some(folder))
+}
+
+/// Gets the folder of the baseline.
+///
+/// Returns `Some(folder)` after `set_baseline`, or `None` when each problem
+/// fails the run.
+///
+/// ### Keep a baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/baseline_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_base_branch, get_baseline, set_base_branch, set_baseline,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The folder of the baseline and the branch that `check` compares with,
+/// /// as `#(Some("standards_baseline"), "develop")`.
+/// pub fn get_baseline_settings() -> #(Option(String), String) {
+///   let standards =
+///     create_standards()
+///     |> set_baseline("standards_baseline")
+///     |> set_base_branch("develop")
+///   #(get_baseline(standards), get_base_branch(standards))
+/// }
+/// ```
+pub fn get_baseline(standards: Standards) -> Option(String) {
+  standards.baseline
+}
+
+/// Sets the branch that `check` compares with, such as `develop`. The
+/// default is `main`. `check` finds the commit where the branch of the
+/// run began, from the branch with this name, or else from the branch of
+/// this name on `origin`.
+///
+/// Returns the standards with the branch.
+///
+/// ### Keep a baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/baseline_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_base_branch, get_baseline, set_base_branch, set_baseline,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The folder of the baseline and the branch that `check` compares with,
+/// /// as `#(Some("standards_baseline"), "develop")`.
+/// pub fn get_baseline_settings() -> #(Option(String), String) {
+///   let standards =
+///     create_standards()
+///     |> set_baseline("standards_baseline")
+///     |> set_base_branch("develop")
+///   #(get_baseline(standards), get_base_branch(standards))
+/// }
+/// ```
+pub fn set_base_branch(standards: Standards, branch: String) -> Standards {
+  Standards(..standards, base_branch: branch)
+}
+
+/// Gets the branch that `check` compares with.
+///
+/// Returns the branch of `set_base_branch`, or `main`.
+///
+/// ### Keep a baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/baseline_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/standards.{
+///   create_standards, get_base_branch, get_baseline, set_base_branch, set_baseline,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The folder of the baseline and the branch that `check` compares with,
+/// /// as `#(Some("standards_baseline"), "develop")`.
+/// pub fn get_baseline_settings() -> #(Option(String), String) {
+///   let standards =
+///     create_standards()
+///     |> set_baseline("standards_baseline")
+///     |> set_base_branch("develop")
+///   #(get_baseline(standards), get_base_branch(standards))
+/// }
+/// ```
+pub fn get_base_branch(standards: Standards) -> String {
+  standards.base_branch
+}
+
+/// Sets when the author does the checklist: `InPullRequest`, the default,
+/// or `AtEachCommit`.
+///
+/// Returns the standards with the moment.
+///
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, ByReader, create_rule, get_reader_fix, get_reader_good,
+///   get_reader_steps, is_reader_check, set_include,
+/// }
+/// import dream_quality/standards.{
+///   type ChecklistMoment, type Standards, AtEachCommit, add_rule, create_standards,
+///   get_checklist_moment, get_checklist_template, set_checklist_moment,
+///   set_checklist_template,
+/// }
+///
+/// /// An item of the checklist. No tool can prove that a comment is true, so
+/// /// a person or an agent does the steps, and ticks the box.
+/// pub fn comments_are_true() -> Rule {
+///   create_rule(
+///     name: "Docs.CommentsAreTrue",
+///     description: "Comments say what the code does.",
+///     check: ByReader(
+///       steps: [
+///         "Open each function that you changed, and read its comment next to its body.",
+///         "For each thing that the comment states, find the line that does it.",
+///       ],
+///       good: "Each statement has a line that does it.",
+///       fix: "Correct the comment. If the code is wrong, correct the code.",
+///     ),
+///   )
+///   |> set_include(["src/**"])
+/// }
+///
+/// /// The team asks for the checklist at each commit, and not in the pull
+/// /// request.
+/// pub fn ask_at_each_commit() -> Standards {
+///   create_standards()
+///   |> add_rule(comments_are_true())
+///   |> set_checklist_moment(AtEachCommit)
+/// }
+///
+/// /// The moment of the checklist of `ask_at_each_commit`: AtEachCommit.
+/// pub fn get_moment() -> ChecklistMoment {
+///   get_checklist_moment(ask_at_each_commit())
+/// }
+///
+/// /// The template of a pull request that holds the checklist:
+/// /// docs/pull_request_template.md.
+/// pub fn get_template() -> String {
+///   create_standards()
+///   |> set_checklist_template("docs/pull_request_template.md")
+///   |> get_checklist_template
+/// }
+///
+/// /// True: a reader checks the rule.
+/// pub fn is_checked_by_reader() -> Bool {
+///   is_reader_check(comments_are_true())
+/// }
+///
+/// /// The two steps of the rule.
+/// pub fn get_steps() -> List(String) {
+///   get_reader_steps(comments_are_true())
+/// }
+///
+/// /// What a reader finds when the code is right, and what to do when it is
+/// /// not.
+/// pub fn get_answers() -> #(String, String) {
+///   #(get_reader_good(comments_are_true()), get_reader_fix(comments_are_true()))
+/// }
+/// ```
+pub fn set_checklist_moment(
+  standards: Standards,
+  moment: ChecklistMoment,
+) -> Standards {
+  Standards(..standards, checklist_moment: moment)
+}
+
+/// Gets when the author does the checklist.
+///
+/// Returns `InPullRequest` unless `set_checklist_moment` changed it.
+///
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, ByReader, create_rule, get_reader_fix, get_reader_good,
+///   get_reader_steps, is_reader_check, set_include,
+/// }
+/// import dream_quality/standards.{
+///   type ChecklistMoment, type Standards, AtEachCommit, add_rule, create_standards,
+///   get_checklist_moment, get_checklist_template, set_checklist_moment,
+///   set_checklist_template,
+/// }
+///
+/// /// An item of the checklist. No tool can prove that a comment is true, so
+/// /// a person or an agent does the steps, and ticks the box.
+/// pub fn comments_are_true() -> Rule {
+///   create_rule(
+///     name: "Docs.CommentsAreTrue",
+///     description: "Comments say what the code does.",
+///     check: ByReader(
+///       steps: [
+///         "Open each function that you changed, and read its comment next to its body.",
+///         "For each thing that the comment states, find the line that does it.",
+///       ],
+///       good: "Each statement has a line that does it.",
+///       fix: "Correct the comment. If the code is wrong, correct the code.",
+///     ),
+///   )
+///   |> set_include(["src/**"])
+/// }
+///
+/// /// The team asks for the checklist at each commit, and not in the pull
+/// /// request.
+/// pub fn ask_at_each_commit() -> Standards {
+///   create_standards()
+///   |> add_rule(comments_are_true())
+///   |> set_checklist_moment(AtEachCommit)
+/// }
+///
+/// /// The moment of the checklist of `ask_at_each_commit`: AtEachCommit.
+/// pub fn get_moment() -> ChecklistMoment {
+///   get_checklist_moment(ask_at_each_commit())
+/// }
+///
+/// /// The template of a pull request that holds the checklist:
+/// /// docs/pull_request_template.md.
+/// pub fn get_template() -> String {
+///   create_standards()
+///   |> set_checklist_template("docs/pull_request_template.md")
+///   |> get_checklist_template
+/// }
+///
+/// /// True: a reader checks the rule.
+/// pub fn is_checked_by_reader() -> Bool {
+///   is_reader_check(comments_are_true())
+/// }
+///
+/// /// The two steps of the rule.
+/// pub fn get_steps() -> List(String) {
+///   get_reader_steps(comments_are_true())
+/// }
+///
+/// /// What a reader finds when the code is right, and what to do when it is
+/// /// not.
+/// pub fn get_answers() -> #(String, String) {
+///   #(get_reader_good(comments_are_true()), get_reader_fix(comments_are_true()))
+/// }
+/// ```
+pub fn get_checklist_moment(standards: Standards) -> ChecklistMoment {
+  standards.checklist_moment
+}
+
+/// Sets the template of a pull request, from the root of the package. When
+/// the checklist is in the pull request, a full run writes it there between
+/// the markers of the tool, as in the file of `set_document`.
+///
+/// Returns the standards with the path.
+///
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, ByReader, create_rule, get_reader_fix, get_reader_good,
+///   get_reader_steps, is_reader_check, set_include,
+/// }
+/// import dream_quality/standards.{
+///   type ChecklistMoment, type Standards, AtEachCommit, add_rule, create_standards,
+///   get_checklist_moment, get_checklist_template, set_checklist_moment,
+///   set_checklist_template,
+/// }
+///
+/// /// An item of the checklist. No tool can prove that a comment is true, so
+/// /// a person or an agent does the steps, and ticks the box.
+/// pub fn comments_are_true() -> Rule {
+///   create_rule(
+///     name: "Docs.CommentsAreTrue",
+///     description: "Comments say what the code does.",
+///     check: ByReader(
+///       steps: [
+///         "Open each function that you changed, and read its comment next to its body.",
+///         "For each thing that the comment states, find the line that does it.",
+///       ],
+///       good: "Each statement has a line that does it.",
+///       fix: "Correct the comment. If the code is wrong, correct the code.",
+///     ),
+///   )
+///   |> set_include(["src/**"])
+/// }
+///
+/// /// The team asks for the checklist at each commit, and not in the pull
+/// /// request.
+/// pub fn ask_at_each_commit() -> Standards {
+///   create_standards()
+///   |> add_rule(comments_are_true())
+///   |> set_checklist_moment(AtEachCommit)
+/// }
+///
+/// /// The moment of the checklist of `ask_at_each_commit`: AtEachCommit.
+/// pub fn get_moment() -> ChecklistMoment {
+///   get_checklist_moment(ask_at_each_commit())
+/// }
+///
+/// /// The template of a pull request that holds the checklist:
+/// /// docs/pull_request_template.md.
+/// pub fn get_template() -> String {
+///   create_standards()
+///   |> set_checklist_template("docs/pull_request_template.md")
+///   |> get_checklist_template
+/// }
+///
+/// /// True: a reader checks the rule.
+/// pub fn is_checked_by_reader() -> Bool {
+///   is_reader_check(comments_are_true())
+/// }
+///
+/// /// The two steps of the rule.
+/// pub fn get_steps() -> List(String) {
+///   get_reader_steps(comments_are_true())
+/// }
+///
+/// /// What a reader finds when the code is right, and what to do when it is
+/// /// not.
+/// pub fn get_answers() -> #(String, String) {
+///   #(get_reader_good(comments_are_true()), get_reader_fix(comments_are_true()))
+/// }
+/// ```
+pub fn set_checklist_template(standards: Standards, path: String) -> Standards {
+  Standards(..standards, checklist_template: path)
+}
+
+/// Gets the template of a pull request that holds the checklist.
+///
+/// Returns `.github/pull_request_template.md`, the place where GitHub reads
+/// it, unless `set_checklist_template` changed it.
+///
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, ByReader, create_rule, get_reader_fix, get_reader_good,
+///   get_reader_steps, is_reader_check, set_include,
+/// }
+/// import dream_quality/standards.{
+///   type ChecklistMoment, type Standards, AtEachCommit, add_rule, create_standards,
+///   get_checklist_moment, get_checklist_template, set_checklist_moment,
+///   set_checklist_template,
+/// }
+///
+/// /// An item of the checklist. No tool can prove that a comment is true, so
+/// /// a person or an agent does the steps, and ticks the box.
+/// pub fn comments_are_true() -> Rule {
+///   create_rule(
+///     name: "Docs.CommentsAreTrue",
+///     description: "Comments say what the code does.",
+///     check: ByReader(
+///       steps: [
+///         "Open each function that you changed, and read its comment next to its body.",
+///         "For each thing that the comment states, find the line that does it.",
+///       ],
+///       good: "Each statement has a line that does it.",
+///       fix: "Correct the comment. If the code is wrong, correct the code.",
+///     ),
+///   )
+///   |> set_include(["src/**"])
+/// }
+///
+/// /// The team asks for the checklist at each commit, and not in the pull
+/// /// request.
+/// pub fn ask_at_each_commit() -> Standards {
+///   create_standards()
+///   |> add_rule(comments_are_true())
+///   |> set_checklist_moment(AtEachCommit)
+/// }
+///
+/// /// The moment of the checklist of `ask_at_each_commit`: AtEachCommit.
+/// pub fn get_moment() -> ChecklistMoment {
+///   get_checklist_moment(ask_at_each_commit())
+/// }
+///
+/// /// The template of a pull request that holds the checklist:
+/// /// docs/pull_request_template.md.
+/// pub fn get_template() -> String {
+///   create_standards()
+///   |> set_checklist_template("docs/pull_request_template.md")
+///   |> get_checklist_template
+/// }
+///
+/// /// True: a reader checks the rule.
+/// pub fn is_checked_by_reader() -> Bool {
+///   is_reader_check(comments_are_true())
+/// }
+///
+/// /// The two steps of the rule.
+/// pub fn get_steps() -> List(String) {
+///   get_reader_steps(comments_are_true())
+/// }
+///
+/// /// What a reader finds when the code is right, and what to do when it is
+/// /// not.
+/// pub fn get_answers() -> #(String, String) {
+///   #(get_reader_good(comments_are_true()), get_reader_fix(comments_are_true()))
+/// }
+/// ```
+pub fn get_checklist_template(standards: Standards) -> String {
+  standards.checklist_template
+}
+
+/// Adds an exception for a whole file, for a file that cannot hold a
+/// `nolint` comment.
+///
+/// Returns the standards with the exception. It covers each problem of the
+/// rule in the file at `file`, relative to the root of the package, and
+/// the run lists each covered problem with the reason, as it does for a
+/// comment. When the rule runs on the file and finds nothing, the
+/// exception is a problem of `Exceptions.Unused` on line 1 of the file.
+/// `validate_standards` refuses an exception for a rule that the standards
+/// do not have, a rule that allows no exception, an empty reason, a path
+/// that is not relative to the root, and a second exception for the same
+/// rule and file.
+///
+/// ### An exception for a file that a tool writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/file_exception.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/standards.{
+///   type FileException, type Standards, add_exception, add_rule, create_standards,
+///   get_file_exceptions,
+/// }
+///
+/// /// Standards with an exception for a file that a tool writes again from a
+/// /// grammar, so a comment in it does not stay.
+/// pub fn get_generated_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_exception(
+///     "Lint.NoNestedCase",
+///     file: "src/shop/generated/parser.gleam",
+///     reason: "a tool writes this file from the grammar",
+///   )
+/// }
+///
+/// /// The exceptions of the standards, for a report of the team.
+/// pub fn get_generated_exceptions() -> List(FileException) {
+///   get_file_exceptions(get_generated_standards())
+/// }
+/// ```
+pub fn add_exception(
+  standards: Standards,
+  rule: String,
+  file path: String,
+  reason reason: String,
+) -> Standards {
+  Standards(
+    ..standards,
+    file_exceptions: append(standards.file_exceptions, [
+      FileException(rule:, path:, reason:),
+    ]),
+  )
+}
+
+/// Gets the exceptions for whole files that `add_exception` added.
+///
+/// Returns them in the order in which they were added, or an empty list.
+///
+/// ### An exception for a file that a tool writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/file_exception.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/standards.{
+///   type FileException, type Standards, add_exception, add_rule, create_standards,
+///   get_file_exceptions,
+/// }
+///
+/// /// Standards with an exception for a file that a tool writes again from a
+/// /// grammar, so a comment in it does not stay.
+/// pub fn get_generated_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_exception(
+///     "Lint.NoNestedCase",
+///     file: "src/shop/generated/parser.gleam",
+///     reason: "a tool writes this file from the grammar",
+///   )
+/// }
+///
+/// /// The exceptions of the standards, for a report of the team.
+/// pub fn get_generated_exceptions() -> List(FileException) {
+///   get_file_exceptions(get_generated_standards())
+/// }
+/// ```
+pub fn get_file_exceptions(standards: Standards) -> List(FileException) {
+  standards.file_exceptions
+}
+
 fn has_name(rule: Rule, name: String) -> Bool {
   get_name(rule) == name
 }
@@ -643,5 +1347,106 @@ fn replace_rule_of_name(
   case has_name(old, name) {
     True -> new
     False -> old
+  }
+}
+
+/// The problems of the exceptions in the standards, each exception
+/// checked against the rules and the exceptions before it.
+fn validate_file_exceptions(
+  exceptions: List(FileException),
+  rules: List(Rule),
+) -> List(RuleProblem) {
+  validate_each_exception(exceptions, [], rules)
+}
+
+fn validate_each_exception(
+  exceptions: List(FileException),
+  earlier earlier: List(FileException),
+  rules rules: List(Rule),
+) -> List(RuleProblem) {
+  case exceptions {
+    [] -> []
+    [exception, ..rest] ->
+      append(
+        validate_file_exception(exception, earlier:, rules:),
+        validate_each_exception(rest, [exception, ..earlier], rules),
+      )
+  }
+}
+
+/// The problems of one exception: its rule, its reason, its path, and an
+/// earlier exception for the same rule and file.
+fn validate_file_exception(
+  exception: FileException,
+  earlier earlier: List(FileException),
+  rules rules: List(Rule),
+) -> List(RuleProblem) {
+  let FileException(rule:, path:, reason:) = exception
+  flatten([
+    validate_exception_rule(rule, path:, rules:),
+    get_problem_if(trim(reason) == "", ExceptionWithoutReason(rule:, path:)),
+    get_problem_if(!is_package_path(path), InvalidExceptionPath(rule:, path:)),
+    get_problem_if(
+      any(earlier, is_same_place(_, exception)),
+      RepeatedException(rule:, path:),
+    ),
+  ])
+}
+
+/// An exception names a rule of the standards that allows exceptions.
+fn validate_exception_rule(
+  rule: String,
+  path path: String,
+  rules rules: List(Rule),
+) -> List(RuleProblem) {
+  case find(rules, has_name(_, rule)) {
+    Ok(found) ->
+      get_problem_if(
+        !is_exceptions_allowed(found),
+        ExceptionNotAllowed(rule:, path:),
+      )
+    Error(Nil) -> [ExceptionForUnknownRule(rule:, path:)]
+  }
+}
+
+fn get_problem_if(condition: Bool, problem: RuleProblem) -> List(RuleProblem) {
+  case condition {
+    True -> [problem]
+    False -> []
+  }
+}
+
+fn is_same_place(earlier: FileException, exception: FileException) -> Bool {
+  earlier.rule == exception.rule && earlier.path == exception.path
+}
+
+/// A path relative to the root of the package: not empty, not from the
+/// root of the file system, and with no empty, `.` or `..` part.
+fn is_package_path(path: String) -> Bool {
+  case path {
+    "" -> False
+    "/" <> _ -> False
+    _ -> has_good_parts(path)
+  }
+}
+
+fn has_good_parts(path: String) -> Bool {
+  !any(split(path, "/"), is_bad_part)
+}
+
+fn is_bad_part(part: String) -> Bool {
+  case part {
+    "" | "." | ".." -> True
+    _ -> False
+  }
+}
+
+/// The rules of the boxes, with the title of each item, when the checklist
+/// is in the pull request and has an item.
+fn get_box_rules(standards: Standards) -> List(Rule) {
+  let items = map(get_items(standards.rules), get_description)
+  case standards.checklist_moment, items {
+    InPullRequest, [_, ..] -> [missing_box(items:), open_box(items:)]
+    InPullRequest, [] | AtEachCommit, _ -> []
   }
 }

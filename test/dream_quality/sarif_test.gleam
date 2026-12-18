@@ -3,23 +3,27 @@
 //// URI of a path, the braces of a message and the version of the tool.
 
 import dream_quality.{set_link}
-import dream_quality/internal/cli/command_line.{run_with}
-import dream_quality/standards.{type Standards, add_rule, create_standards}
+import dream_quality/reporter.{create_sarif_reporter}
+import dream_quality/standards.{add_rule, create_standards, set_paths, set_root}
 import dream_test/matchers.{be_equal, be_true, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/json_schema.{get_sarif_problems}
 import fixtures/packages.{create_package_with}
 import fixtures/rules.{line_rule, message_rule, span_rule}
-import gleam/dynamic.{type Dynamic, nil}
-import gleam/dynamic/decode.{at, int, run}
-import gleam/json.{parse}
-import gleam/list.{filter, find, first, length, sort}
-import gleam/result.{unwrap}
-import gleam/string.{
-  compare, contains, ends_with, replace, split, split_once, starts_with,
+import fixtures/sarif_logs.{
+  create_log_at, get_first, get_first_result, get_golden_problems,
+  get_package_version, get_pointers, get_start_column, get_uri, run_sarif_log,
+  unicode_end, unicode_standards, unicode_start,
 }
-import simplifile.{current_directory, describe_error, read, read_directory}
+import fixtures/standards_runs.{run_with_reporter, run_with_terminal}
+import gleam/dynamic.{nil}
+import gleam/dynamic/decode.{at, run}
+import gleam/json.{parse}
+import gleam/list.{length}
+import gleam/result.{unwrap}
+import gleam/string.{contains, ends_with, replace, starts_with}
+import simplifile.{current_directory}
 
 pub fn tests() -> TestSuite {
   describe("the SARIF reporter", [
@@ -32,7 +36,11 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let outcome = run_with(["--reporter=sarif", root], unicode_standards())
+        let outcome =
+          run_with_reporter(
+            unicode_standards() |> set_root(root),
+            create_sarif_reporter(),
+          )
 
         // Assert
         outcome.output
@@ -55,7 +63,11 @@ pub fn tests() -> TestSuite {
             )
 
           // Act
-          let outcome = run_with(["--reporter=sarif", root], standards)
+          let outcome =
+            run_with_reporter(
+              standards |> set_root(root),
+              create_sarif_reporter(),
+            )
 
           // Assert
           outcome.output
@@ -189,7 +201,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let log = run_sarif([root], unicode_standards())
+        let log = run_sarif_log(unicode_standards() |> set_root(root))
 
         // Assert
         log
@@ -206,7 +218,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let outcome = run_with([root], unicode_standards())
+        let outcome = run_with_terminal(unicode_standards() |> set_root(root))
 
         // Assert
         outcome.output
@@ -226,7 +238,7 @@ pub fn tests() -> TestSuite {
         let standards = create_standards() |> add_rule(message_rule("m"))
 
         // Act
-        let log = run_sarif([root], standards)
+        let log = run_sarif_log(standards |> set_root(root))
 
         // Assert
         log
@@ -243,7 +255,8 @@ pub fn tests() -> TestSuite {
         let standards = create_standards() |> add_rule(message_rule("m"))
 
         // Act
-        let uri = run_sarif([here <> "/" <> root], standards) |> get_uri
+        let uri =
+          run_sarif_log(standards |> set_root(here <> "/" <> root)) |> get_uri
 
         // Assert
         {
@@ -259,7 +272,8 @@ pub fn tests() -> TestSuite {
         let standards = create_standards() |> add_rule(message_rule("m"))
 
         // Act
-        let log = run_sarif(["fixtures/cli/notes.txt"], standards)
+        let log =
+          run_sarif_log(standards |> set_paths(["fixtures/cli/notes.txt"]))
 
         // Assert
         log
@@ -287,7 +301,7 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_rule(message_rule("use {0} or {{x}}"))
 
         // Act
-        let log = run_sarif([root], standards)
+        let log = run_sarif_log(standards |> set_root(root))
 
         // Assert
         log
@@ -309,7 +323,7 @@ pub fn tests() -> TestSuite {
         let standards = create_standards() |> add_rule(line_rule(3))
 
         // Act
-        let log = run_sarif([root], standards)
+        let log = run_sarif_log(standards |> set_root(root))
 
         // Assert
         log
@@ -328,7 +342,7 @@ pub fn tests() -> TestSuite {
         let standards = create_standards() |> add_rule(message_rule("m"))
 
         // Act
-        let log = run_sarif([root], standards)
+        let log = run_sarif_log(standards |> set_root(root))
 
         // Assert
         log
@@ -349,107 +363,4 @@ pub fn tests() -> TestSuite {
 const unicode_source =
   "pub fn get() -> String {\n  \"😀👍🏽e\u{0301}\" <> get_x()\n}\n"
 
-const unicode_start = 48
-
-const unicode_end = 53
-
 const clean = "pub fn get_one() -> Int {\n  1\n}\n"
-
-/// The smallest log that conforms, with one result at the given URI.
-fn create_log_at(uri: String) -> String {
-  "{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"t\"}},"
-  <> "\"results\":[{\"message\":{\"text\":\"m\"},\"locations\":[{\"physicalLocation\":"
-  <> "{\"artifactLocation\":{\"uri\":\""
-  <> uri
-  <> "\"},\"region\":{\"startLine\":1}}}]}]}]}"
-}
-
-fn unicode_standards() -> Standards {
-  create_standards()
-  |> add_rule(span_rule(start: unicode_start, end: unicode_end))
-}
-
-fn run_sarif(arguments: List(String), standards: Standards) -> Dynamic {
-  let outcome = run_with(["--reporter=sarif", ..arguments], standards)
-  outcome.output
-  |> parse(decode.dynamic)
-  |> unwrap(dynamic.string(outcome.output))
-}
-
-/// The first item of the list at a field.
-fn get_first(value: Dynamic, field: String) -> Dynamic {
-  value
-  |> run(at([field], decode.list(decode.dynamic)))
-  |> unwrap([])
-  |> first
-  |> unwrap(nil())
-}
-
-fn get_first_result(log: Dynamic) -> Dynamic {
-  log |> get_first("runs") |> get_first("results")
-}
-
-fn get_first_location(log: Dynamic) -> Dynamic {
-  log |> get_first_result |> get_first("locations")
-}
-
-fn get_uri(log: Dynamic) -> String {
-  log
-  |> get_first_location
-  |> run(at(["physicalLocation", "artifactLocation", "uri"], decode.string))
-  |> unwrap("")
-}
-
-fn get_start_column(log: Dynamic) -> Int {
-  log
-  |> get_first_location
-  |> run(at(["physicalLocation", "region", "startColumn"], int))
-  |> unwrap(0)
-}
-
-/// The JSON pointer of each problem.
-fn get_pointers(problems: List(String)) -> List(String) {
-  list.map(problems, get_pointer)
-}
-
-fn get_pointer(problem: String) -> String {
-  problem
-  |> split_once(": ")
-  |> result.map(get_head)
-  |> unwrap(problem)
-}
-
-fn get_head(parts: #(String, String)) -> String {
-  parts.0
-}
-
-fn get_golden_problems() -> List(#(String, List(String))) {
-  "test/golden"
-  |> read_directory
-  |> unwrap([])
-  |> filter(ends_with(_, ".sarif"))
-  |> sort(compare)
-  |> list.map(check_golden)
-  |> filter(has_problems)
-}
-
-fn check_golden(name: String) -> #(String, List(String)) {
-  case read("test/golden/" <> name) {
-    Ok(text) -> #(name, get_sarif_problems(text))
-    Error(error) -> #(name, [describe_error(error)])
-  }
-}
-
-fn has_problems(entry: #(String, List(String))) -> Bool {
-  entry.1 != []
-}
-
-fn get_package_version() -> String {
-  let text = read("gleam.toml") |> unwrap("")
-  text
-  |> split("\n")
-  |> find(starts_with(_, "version = \""))
-  |> unwrap("")
-  |> replace("version = ", "")
-  |> replace("\"", "")
-}

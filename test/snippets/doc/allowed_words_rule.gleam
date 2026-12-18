@@ -1,7 +1,7 @@
 import dream_quality.{
-  type Finding, type Rule, type Settings, type TextFile, type TextsSetting,
-  OnTexts, create_rule, create_text_finding, create_texts_setting, get_text,
-  get_texts, set_texts,
+  type Finding, type Rule, type Settings, type TextFile, type Texts,
+  type TextsSetting, OnTexts, create_rule, create_text_finding,
+  create_texts_setting, get_text, get_text_files, get_texts, set_texts,
 }
 import gleam/list.{append, filter, flat_map, map}
 import gleam/string.{contains, split}
@@ -25,12 +25,9 @@ pub fn banned_words() -> Rule {
   |> set_texts(setting: words_setting(), value: ["simply", "obviously"])
 }
 
-fn find_banned_words(
-  files: List(TextFile),
-  settings: Settings,
-) -> List(Finding) {
+fn find_banned_words(texts: Texts, settings: Settings) -> List(Finding) {
   let words = get_texts(settings, words_setting())
-  flat_map(files, find_in_file(_, words))
+  flat_map(get_text_files(texts), find_in_file(_, words))
 }
 
 fn find_in_file(file: TextFile, words: List(String)) -> List(Finding) {

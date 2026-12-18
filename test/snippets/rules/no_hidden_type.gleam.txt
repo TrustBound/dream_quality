@@ -1,0 +1,11 @@
+import shop/internal/money.{type Money, Money}
+
+/// Flagged: a user cannot import `Money`, so cannot name what this gives.
+pub fn get_total(cents: Int) -> Money {
+  Money(cents:)
+}
+
+/// Passes: the function gives a type that each user can name.
+pub fn get_total_cents(cents: Int) -> Int {
+  cents
+}

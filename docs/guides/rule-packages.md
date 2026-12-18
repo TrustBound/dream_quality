@@ -122,14 +122,17 @@ pub fn describe_package() -> String {
 
 ## Rules that read other files
 
-A rule of your package can read a file that is not Gleam, such as `gleam.toml`, `README.md` or `LICENCE`. Give it the check `OnTexts`, with the paths of the files from the root of the package. The rule gets only those files. Each file is a `TextFile`: read its path with `get_text_path` and its text with `get_text`. Report a line with `create_text_finding`.
+A rule of your package can read a file that is not Gleam, such as `gleam.toml`, `README.md` or `LICENCE`. Give it the check `OnTexts`, with the paths of the files from the root of the package. A path can be a pattern: `*` stands for one part of a name, and `**` for any number of folders, also none. So `docs/**/*.md` names each Markdown file under `docs`. A pattern never names a Gleam module.
+
+The rule gets the files in a `Texts`. `get_text_files` gives the files that the paths name. Each file is a `TextFile`: read its path with `get_text_path` and its text with `get_text`. Report a line with `create_text_finding`, and bytes of a line, such as one word, with `create_text_span_finding`: the report then shows the column.
 
 ### A rule that reads LICENCE <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{
-  type Finding, type Rule, type Settings, type TextFile, OnTexts, create_rule,
-  create_text_finding, get_text, get_text_path, get_text_paths,
+  type Finding, type Rule, type Settings, type TextFile, type Texts, OnTexts,
+  create_rule, create_text_finding, get_text, get_text_files, get_text_path,
+  get_text_paths,
 }
 import gleam/list.{filter_map}
 import gleam/string.{starts_with}
@@ -148,8 +151,8 @@ pub fn get_licence_paths() -> List(String) {
   get_text_paths(licence_named())
 }
 
-fn find_unnamed(files: List(TextFile), _settings: Settings) -> List(Finding) {
-  filter_map(files, check_first_line)
+fn find_unnamed(texts: Texts, _settings: Settings) -> List(Finding) {
+  filter_map(get_text_files(texts), check_first_line)
 }
 
 fn check_first_line(file: TextFile) -> Result(Finding, Nil) {
@@ -165,7 +168,55 @@ fn check_first_line(file: TextFile) -> Result(Finding, Nil) {
 }
 ```
 
-`explain`, `--times` and the SARIF log name the files of such a rule. When a file of `OnTexts` is not in the package, the run stops with exit code 2 and names the file. A `nolint` comment does not work in a text file. To leave a file out, a team uses `set_exclude` on the rule.
+`explain`, `--times` and the SARIF log name the files of such a rule. When an exact path of `OnTexts` is not in the package, the run stops with exit code 2 and names the file. A pattern that matches no file stops nothing: a package can have no such file, as a package with no Erlang file has none for `**/*.erl`. `--times` then shows the rule with 0 files and its patterns, so you can still see a rule that reads nothing. A Markdown, TOML, YAML or shell file can hold an exception for the rule, as [the exceptions guide](exceptions.md#exceptions-in-markdown-and-other-text-files) shows. To leave a file out, a team uses `set_exclude` on the rule.
+
+The tool reads a text only when it is UTF-8, has no zero byte, and has at most 1,000,000 bytes. For another file, the run stops with exit code 2 and says why. The tool never reads the folders of outputs and dependencies: `build`, `_build`, `ebin`, `gen`, `deps`, `node_modules` and `.git`, at any depth, except under the folders `src`, `test` and `dev` beside a `gleam.toml`, where Gleam compiles each module. A rule that names a file in such a folder gets a diagnostic that names the folder. It reads hidden folders, such as `.github`. It reads a file through a link, but it does not follow a link to a folder.
+
+`get_paths` gives the path of each file of the package, also of files that no rule reads, such as images. A rule with `paths: []` reads no text, and gets only these paths. Report a whole file with `create_file_finding`: the problem has no line, so its line is 0. A file can be missing, as here. The run then reports it when it checks the path of the file.
+
+### A rule about files that are not there <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/necessary_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{
+  type Finding, type Rule, type Settings, type Texts, OnTexts,
+  create_file_finding, create_rule, get_paths, is_text_check,
+}
+import gleam/list.{contains, filter, map}
+
+/// Reports each file of the list that the package does not have.
+pub fn necessary_files() -> Rule {
+  create_rule(
+    name: "Package.NecessaryFiles",
+    description: "The package has a README.md, a LICENSE and a CHANGELOG.md.",
+    check: OnTexts(paths: [], find: find_missing_files),
+  )
+}
+
+/// True: the rule reads no text, but its check is a check of texts, so it
+/// gets the paths of the package.
+pub fn is_necessary_files_text_check() -> Bool {
+  is_text_check(necessary_files())
+}
+
+fn find_missing_files(texts: Texts, _settings: Settings) -> List(Finding) {
+  let there = get_paths(texts)
+  ["README.md", "LICENSE", "CHANGELOG.md"]
+  |> filter(is_missing(_, there))
+  |> map(create_missing_finding)
+}
+
+fn is_missing(path: String, there: List(String)) -> Bool {
+  !contains(there, path)
+}
+
+fn create_missing_finding(path: String) -> Finding {
+  create_file_finding(path, message: path <> " does not exist: add it")
+}
+```
+
+### Read Markdown
+
+`parse_markdown` of `dream_quality/markdown` gives the blocks of a Markdown text with their lines: each `Heading`, `Fence`, `Comment`, `Paragraph`, `Definition` and `OtherBlock`. It follows the block rules of CommonMark, with quotes, list items, underlined headings and HTML blocks. A heading or a comment inside a fence, indented code or an HTML block is not a block. `get_block_links` gives the links of the headings and paragraphs with their lines, and `get_plain_text` gives the text of a heading as a reader sees it. The tool has no reader for TOML or YAML: a rule package that needs one adds it as its own dependency.
 
 A rule with a list setting uses a `TextsSetting`. A team gives its own list with `set_texts`.
 
@@ -173,9 +224,9 @@ A rule with a list setting uses a `TextsSetting`. A team gives its own list with
 
 ```gleam
 import dream_quality.{
-  type Finding, type Rule, type Settings, type TextFile, type TextsSetting,
-  OnTexts, create_rule, create_text_finding, create_texts_setting, get_text,
-  get_texts, set_texts,
+  type Finding, type Rule, type Settings, type TextFile, type Texts,
+  type TextsSetting, OnTexts, create_rule, create_text_finding,
+  create_texts_setting, get_text, get_text_files, get_texts, set_texts,
 }
 import gleam/list.{append, filter, flat_map, map}
 import gleam/string.{contains, split}
@@ -199,12 +250,9 @@ pub fn banned_words() -> Rule {
   |> set_texts(setting: words_setting(), value: ["simply", "obviously"])
 }
 
-fn find_banned_words(
-  files: List(TextFile),
-  settings: Settings,
-) -> List(Finding) {
+fn find_banned_words(texts: Texts, settings: Settings) -> List(Finding) {
   let words = get_texts(settings, words_setting())
-  flat_map(files, find_in_file(_, words))
+  flat_map(get_text_files(texts), find_in_file(_, words))
 }
 
 fn find_in_file(file: TextFile, words: List(String)) -> List(Finding) {
@@ -231,7 +279,7 @@ fn find_in_lines(
 
 ## Test the package
 
-Test each rule with the test kit of Dream Quality, as [the testing guide](testing-rules.md) shows. The kit also runs a rule of `OnTexts`: give the sample the path of the file, such as `create_sample(path: "LICENCE", source: "MIT License\n")`.
+Test each rule with the test kit of Dream Quality, as [the testing guide](testing-rules.md) shows. The kit also runs a rule of `OnTexts`: give the sample the path of the file, such as `create_sample(path: "LICENCE", source: "MIT License\n")`. Expect a problem about a whole file with `create_expected_file_problem(path:, message:)`.
 
 ## Publish the package
 

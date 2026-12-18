@@ -1,5 +1,7 @@
 import dream_quality/command.{run_command}
-import dream_quality/standards.{create_standards, set_exclude, set_root}
+import dream_quality/standards.{
+  create_standards, set_agent_document, set_document, set_exclude, set_root,
+}
 
 pub fn main() -> Nil {
   create_standards()
@@ -7,5 +9,7 @@ pub fn main() -> Nil {
   |> set_exclude([
     "the_standards_of_a_team_in_a_folder_with_a_name_that_goes_on_and_on/**",
   ])
+  |> set_document("STANDARDS.md")
+  |> set_agent_document("AGENTS.md")
   |> run_command
 }

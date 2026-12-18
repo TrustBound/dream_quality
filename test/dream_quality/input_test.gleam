@@ -3,33 +3,35 @@
 //// through the command, and try to make a rule report in the wrong file,
 //// see a part of the package, or slip past the excludes and nolint.
 
-import dream_errors.{type Error as DreamError}
 import dream_quality.{
-  type FileOutcome, type LintReport, type PackageFile, type QualityError,
-  AllFiles, CheckedFile, EachFile, UncheckedFile, run_rules_on_file,
-  run_rules_on_package, set_exclude, set_input, set_severity,
+  AllFiles, CheckedFile, EachFile, run_rules_on_file, run_rules_on_package,
+  set_exclude, set_input, set_severity,
 }
+import dream_quality/standards.{set_paths as set_run_paths, set_root}
+import fixtures/package_files.{
+  create_checked_file, create_checked_files, create_unchecked_file, get_messages,
+  get_report,
+}
+import fixtures/rule_sets.{create_standards_with, get_core_rules}
+import matchers/run_terminal.{run_terminal}
+
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/rules/exceptions.{unused}
 import dream_quality/severity.{Off, Warn}
-import dream_quality/standards
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/commands.{RulesStandards, TestedModule}
 import fixtures/expected.{nested_source}
 import fixtures/outcomes.{format_outcomes}
 import fixtures/packages.{create_package_with}
-import fixtures/rule_sets.{create_standards_with, get_core_rules}
 import fixtures/rules.{
   every_module_rule, module_names_rule, unimported_module_rule,
 }
-import fixtures/snapshots.{problem_messages}
 import gleam/list.{append, map}
-import gleam/result
 import matchers/exit_code.{exit_code}
 import matchers/output.{output}
-import matchers/run_cli_with.{run_cli_with}
-import matchers/run_cli_with_standards.{run_cli_with_standards}
+import matchers/run_cli_in.{run_cli_in}
 import snippets/all_files_rule.{tested_module}
 
 const plain_source = "pub fn get_one() -> Int {\n  1\n}\n"
@@ -507,9 +509,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with([tested_module()])
+          |> set_root(root)
           |> should
-          |> run_cli_with([tested_module()])
+          |> run_terminal()
 
         // Assert
         result
@@ -534,9 +537,11 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root <> "/src/a.gleam"]
+          create_standards_with([tested_module()])
+          |> set_root(root)
+          |> set_run_paths(["src/a.gleam"])
           |> should
-          |> run_cli_with([tested_module()])
+          |> run_terminal()
 
         // Assert
         result
@@ -556,9 +561,11 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root <> "/test"]
+          create_standards_with([every_module_rule()])
+          |> set_root(root)
+          |> set_run_paths(["test"])
           |> should
-          |> run_cli_with([every_module_rule()])
+          |> run_terminal()
 
         // Assert
         result
@@ -580,9 +587,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with([
+            tested_module() |> set_exclude(["src/b.gleam"]),
+          ])
+          |> set_root(root)
           |> should
-          |> run_cli_with([tested_module() |> set_exclude(["src/b.gleam"])])
+          |> run_terminal()
 
         // Assert
         result
@@ -606,12 +616,11 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with([tested_module()])
+          |> standards.set_exclude(["test/**"])
+          |> set_root(root)
           |> should
-          |> run_cli_with_standards(
-            create_standards_with([tested_module()])
-            |> standards.set_exclude(["test/**"]),
-          )
+          |> run_terminal()
 
         // Assert
         result
@@ -641,9 +650,13 @@ pub fn tests() -> TestSuite {
 
           // Act
           let result =
-            [root <> "/src/b.gleam"]
+            create_standards_with([
+              tested_module() |> set_exclude(["src/b.gleam"]),
+            ])
+            |> set_root(root)
+            |> set_run_paths(["src/b.gleam"])
             |> should
-            |> run_cli_with([tested_module() |> set_exclude(["src/b.gleam"])])
+            |> run_terminal()
 
           // Assert
           result
@@ -663,12 +676,13 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
-          |> should
-          |> run_cli_with([
+          create_standards_with([
             tested_module() |> set_severity(Off),
             no_nested_case(max_depth: 1),
           ])
+          |> set_root(root)
+          |> should
+          |> run_terminal()
 
         // Assert
         result
@@ -688,9 +702,11 @@ pub fn tests() -> TestSuite {
 
           // Act
           let result =
-            [root <> "/src/a.gleam"]
+            create_standards_with([tested_module()])
+            |> set_root(root)
+            |> set_run_paths(["src/a.gleam"])
             |> should
-            |> run_cli_with([tested_module()])
+            |> run_terminal()
 
           // Assert
           result
@@ -709,9 +725,11 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root <> "/src/a.gleam"]
+          create_standards_with([tested_module()])
+          |> set_root(root)
+          |> set_run_paths(["src/a.gleam"])
           |> should
-          |> run_cli_with([tested_module()])
+          |> run_terminal()
 
         // Assert
         result
@@ -732,9 +750,11 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root <> "/src/a.gleam"]
+          create_standards_with(get_core_rules())
+          |> set_root(root)
+          |> set_run_paths(["src/a.gleam"])
           |> should
-          |> run_cli_with(get_core_rules())
+          |> run_terminal()
 
         // Assert
         result
@@ -748,9 +768,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with([tested_module()])
+          |> set_root(root)
           |> should
-          |> run_cli_with([tested_module()])
+          |> run_terminal()
 
         // Assert
         result
@@ -770,9 +791,11 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root <> "/src/a.gleam"]
+          create_standards_with([every_module_rule() |> set_input(EachFile)])
+          |> set_root(root)
+          |> set_run_paths(["src/a.gleam"])
           |> should
-          |> run_cli_with([every_module_rule() |> set_input(EachFile)])
+          |> run_terminal()
 
         // Assert
         result
@@ -790,7 +813,7 @@ pub fn tests() -> TestSuite {
         let result =
           ["explain", "Team.TestedModule"]
           |> should
-          |> run_cli_with([tested_module()])
+          |> run_cli_in(RulesStandards(rules: [TestedModule]))
 
         // Assert
         result
@@ -816,9 +839,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with([module_names_rule()])
+          |> set_root(root)
           |> should
-          |> run_cli_with([module_names_rule()])
+          |> run_terminal()
 
         // Assert
         result
@@ -847,9 +871,11 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root <> "/src/shop/cart/item.gleam"]
+          create_standards_with([module_names_rule()])
+          |> set_root(root)
+          |> set_run_paths(["src/shop/cart/item.gleam"])
           |> should
-          |> run_cli_with([module_names_rule()])
+          |> run_terminal()
 
         // Assert
         result
@@ -884,9 +910,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with([unimported_module_rule()])
+          |> set_root(root)
           |> should
-          |> run_cli_with([unimported_module_rule()])
+          |> run_terminal()
 
         // Assert
         result
@@ -907,9 +934,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          [root]
+          create_standards_with([module_names_rule()])
+          |> set_root(root)
           |> should
-          |> run_cli_with([module_names_rule()])
+          |> run_terminal()
 
         // Assert
         result
@@ -923,39 +951,4 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
-}
-
-fn create_checked_files(
-  root: String,
-  paths: List(String),
-) -> List(PackageFile) {
-  map(paths, create_checked_file(root, _))
-}
-
-fn create_checked_file(root: String, path: String) -> PackageFile {
-  CheckedFile(
-    read_path: root <> "/" <> path,
-    report_path: path,
-    skipped_rules: [],
-  )
-}
-
-fn create_unchecked_file(root: String, path: String) -> PackageFile {
-  UncheckedFile(read_path: root <> "/" <> path, report_path: path)
-}
-
-fn get_report(
-  outcome: FileOutcome,
-) -> Result(LintReport, DreamError(QualityError)) {
-  outcome.report
-}
-
-fn get_messages(
-  result: Result(LintReport, DreamError(QualityError)),
-) -> Result(List(String), DreamError(QualityError)) {
-  result.map(result, get_problem_messages)
-}
-
-fn get_problem_messages(report: LintReport) -> List(String) {
-  problem_messages(report.problems)
 }

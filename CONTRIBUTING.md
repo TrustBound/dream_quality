@@ -7,11 +7,16 @@ Teams use Dream Quality to check their code against their standards. A wrong pro
 1. Run `gleam test`.
 2. Make sure that the line coverage is 100%. The test main fails the run below 100%.
 
-The tests use [dream_test](https://github.com/TrustBound/dream_test). Each test has the parts Arrange, Act and Assert, makes one assertion, and compares exact values.
+The tests use [dream_test](https://github.com/TrustBound/dream_test). Until Dream Test 3.1.0 is on Hex, `gleam.toml` names one commit of its `main` branch as a Git development dependency, because the tests need `dream_test/vm` from 3.1.0. At the release of Dream Quality, this becomes the Hex version `>= 3.1.0`. Each test has the parts Arrange, Act and Assert, makes one assertion, and compares exact values.
 
 - Each test is its own `it`, written out. Do not make tests from a list of cases.
 - A test name says what a user of the package gets, not which function runs.
-- Test through the public API: `run_rules_on_file`, `run_rules_on_file_at`, `run_rules_on_package` and `validate_rules`. A test can also call the command line as a function, `run_with` in `dream_quality/internal/cli/command_line`. Nothing is public only for a test.
+- Test through the public API, as a user does. Nothing is public only for a test.
+  - What a rule reports: the test kit, `sample.run_rule`.
+  - Settings, paths, patterns, inputs, text rules, the root and the search for the package: `command.run_standards`.
+  - The text of a reporter, when no flag changes it: `run_standards`, then `reporter.format_result`.
+  - Arguments, flags, `explain`, `init`, `fix`, the printed output and the exit code: the command itself in a new BEAM, through `dream_test/vm`. The command ends the program, so it cannot run in the BEAM of the tests. `test/fixtures/commands.gleam` has the functions that start it.
+- Each public module has one test file, `test/dream_quality/<module>_test.gleam`. Helper functions go in `test/fixtures`, not in a test file.
 - Try to make the code fail. For a rule, test the code it must flag, the code it must accept, and the edges between them.
 - Every assertion is a matcher. A custom matcher goes in its own file in `test/matchers`, and is written so that other tests can use it.
 - Test data goes in `test/fixtures`.

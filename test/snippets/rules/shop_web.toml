@@ -1,0 +1,10 @@
+name = "shop_web"
+version = "1.0.0"
+
+[dependencies]
+gleam_stdlib = ">= 0.44.0 and < 2.0.0"
+shop_money = { path = "../shop_money" }
+shop_tax = { git = "https://example.com/shop_tax.git", ref = "1a2b3c" }
+
+[dev_dependencies]
+dream_test = ">= 2.0.0 and < 3.0.0"

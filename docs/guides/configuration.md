@@ -9,7 +9,10 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 - [Run one rule more than once](#run-one-rule-more-than-once-)
 - [The run](#the-run)
 - [What the run checks first](#what-the-run-checks-first)
+- [Run the standards in a program](#run-the-standards-in-a-program)
+- [The files of the standards](#the-files-of-the-standards)
 - [The command line](#the-command-line)
+- [Check the files that changed](#check-the-files-that-changed)
 - [Fix problems](#fix-problems)
 - [The terminal reporter](#the-terminal-reporter)
 - [The agent reporter](#the-agent-reporter)
@@ -151,6 +154,8 @@ A rule of the exceptions reports only on a file that it covers, and only when it
 
 Patterns are relative to the package root. `*` matches within one folder name, and `**` matches any number of folders, also none.
 
+The tool never reads the folders of outputs and dependencies: `build`, `_build`, `ebin`, `gen`, `deps`, `node_modules` and `.git`, at any depth, except under the folders `src`, `test` and `dev` beside a `gleam.toml`, where Gleam compiles each module. It does not follow a link to a folder. A path that you give to `set_paths` or on the command line is read by each kind of rule, also inside such a folder, but the walk below it skips them again.
+
 ### What the run checks first
 
 The compiler cannot check everything. Before it reads a file, the run checks the rules. Each problem is a diagnostic with exit code 2:
@@ -173,6 +178,128 @@ A run that checks nothing must not look clean. These are diagnostics with exit c
 
 A run on a part of the package, such as `-- src/pool.gleam`, is different. A rule that covers no file of that part, but covers files of the package, is correct, and the run goes on.
 
+### Run the standards in a program
+
+`run_command` ends the program. To use the result in a program, call `run_standards(standards)` from `dream_quality/command`. It runs the same check as the command with no argument, and gives the `RunResult`. It prints nothing, writes no file, and does not end the program. Read the result with the functions of `dream_quality/result`, such as `get_problems`, `get_diagnostics` and `get_exit_code`, or turn it into text with `format_result` from `dream_quality/reporter`. Give it `create_terminal_reporter()`, `create_agent_reporter()`, `create_sarif_reporter()` or a reporter of your team, and it gives the text that the command prints with `--reporter` set to that reporter.
+
+Use it to send the problems to another system, or to check which files your `set_paths` and `set_exclude`, and the include and exclude of each rule, cover. A problem of the standards, such as a wrong rule name, a pattern that matches no file, or no rule that checks the code, is a diagnostic in the result, and `get_exit_code` gives 2, as the command does.
+
+### Find the files with problems <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/problem_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{type Problem}
+import dream_quality/command.{run_standards}
+import dream_quality/result.{get_problems}
+import dream_quality/rules/code.{no_nested_case}
+import dream_quality/standards.{add_rule, create_standards, set_root}
+import gleam/list.{map, unique}
+
+/// The files where the standards of the team find a problem in the package
+/// at `root`, for a dashboard of the team. It runs the same check as the
+/// command, prints nothing and does not end the program.
+pub fn run_problem_files(root root: String) -> List(String) {
+  create_standards()
+  |> add_rule(no_nested_case(max_depth: 1))
+  |> set_root(root)
+  |> run_standards
+  |> get_problems
+  |> map(get_problem_path)
+  |> unique
+}
+
+fn get_problem_path(problem: Problem) -> String {
+  problem.path
+}
+```
+
+## The files of the standards
+
+A full run writes the rules into a Markdown file, such as `STANDARDS.md`, for people to read before they write code. Name the file with `set_document`. A full run also keeps a section for agents up to date in a file that you name with `set_agent_document`, such as `AGENTS.md`. The section holds all that an agent must follow, and names no other file. Both are optional. `init` names both.
+
+### Standards that write both files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/documented_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{
+  create_example, set_examples, set_exclude, set_include, set_link, set_name,
+  set_severity, set_why,
+}
+import dream_quality/rules/code.{few_parameters, no_nested_case, no_panic}
+import dream_quality/severity.{Off, Warn}
+import dream_quality/standards.{
+  type Standards, add_rule, create_standards, set_agent_document, set_document,
+  set_root,
+}
+
+/// The standards of a shop that write STANDARDS.md and AGENTS.md
+/// at each full run in the package at `root`.
+pub fn get_documented_standards(root: String) -> Standards {
+  create_standards()
+  |> add_rule(
+    no_nested_case(max_depth: 1)
+    |> set_why(
+      "Each level adds a condition that the reader must remember. A function gives that condition a name.",
+    )
+    |> set_examples([
+      create_example(
+        path: "src/shop/cart.gleam",
+        bad: "pub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        good: "pub fn get_price(open: Bool, member: Bool) -> Int {\n  case open, member {\n    True, True -> 1\n    True, False -> 2\n    False, _ -> 0\n  }\n}\n\npub fn get_fence() -> String {\n  \"\n```gleam\n\"\n}\n",
+      ),
+    ])
+    |> set_link("https://example.com/shop/nested-case"),
+  )
+  |> add_rule(
+    few_parameters(max_unlabelled: 2)
+    |> set_severity(Warn)
+    |> set_exclude(["test/**"]),
+  )
+  |> add_rule(
+    few_parameters(max_unlabelled: 4)
+    |> set_name("Functions.FewParametersInTests")
+    |> set_include(["test/**"]),
+  )
+  |> add_rule(no_panic() |> set_severity(Off))
+  |> set_document("STANDARDS.md")
+  |> set_agent_document("AGENTS.md")
+  |> set_root(root)
+}
+```
+
+### What the run says <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/document_run.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Off: Lint.NoPanic
+No problems. STANDARDS.md was written. AGENTS.md was written.
+```
+
+### The section for agents that the run writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/agents.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```markdown
+<!-- dream_quality:agents:start doc-agents -->
+
+Follow these rules in each change to the package `doc-agents`. `gleam run -m our_standards` checks the first list.
+
+- `Exceptions.NoReason`: A nolint comment gives its reason after --.
+- `Exceptions.UnknownRule`: A nolint comment names a rule of the run.
+- `Exceptions.Repeated`: A nolint comment does not repeat another for the same rule and line.
+- `Exceptions.Unused`: A nolint comment covers a problem of its rule.
+- `Lint.NoNestedCase`: Cases are nested at most `max_depth` levels deep. `max_depth` is `1`.
+- `Functions.FewParameters`: A function has at most `max_unlabelled` parameters without a label: the others have labels, or are in a record. `max_unlabelled` is `2`. Not in `test/**`. A problem is a warning.
+- `Functions.FewParametersInTests`: A function has at most `max_unlabelled` parameters without a label: the others have labels, or are in a record. `max_unlabelled` is `4`. Only in `test/**`.
+
+<!-- dream_quality:agents:end doc-agents -->
+```
+
+- **The run writes only between two lines:** `<!-- dream_quality:start -->` and `<!-- dream_quality:end -->` in `STANDARDS.md`, and `<!-- dream_quality:agents:start NAME -->` and `<!-- dream_quality:agents:end NAME -->` in `AGENTS.md`, with the name of the package from its `gleam.toml`. Your own text before and after them stays, byte for byte. `init` writes a `STANDARDS.md` and an `AGENTS.md` with their lines. When `AGENTS.md` is there already, `init` does not change it, and prints the two lines to add.
+- **The section for agents** starts with what to do and the command that checks the rules. Then it has one line for each rule that the tool checks, with its settings and its files. A setting longer than 120 characters goes below its rule as a list, one item for each text, numbered when the rule marks the setting with `set_ordered`. Then it has each rule that no tool checks, with its steps, what is good and what to do if not. A rule that is off is not in it. When the checklist is in the pull request, one line says to tick each box, in place of the two rules of the boxes.
+- **Packages can share one file for agents.** `AGENTS.md` is often at the top of a repository, so the path can leave the package, such as `../AGENTS.md`. Each package keeps a section of its own, between markers with its name, and a run changes only that section. The command in the section starts with `cd` to the package when the file is in another folder.
+- **A file that is not there** is made with the two lines and the rules.
+- **A file with no markers stops the run** with exit code 2, also when `check` compares it, and the file stays as it is. The message names the two lines to add. Two start markers, or an end marker before the start marker, stop the run in the same way.
+- **The full file** has a `##` heading for each group of rules, such as `Lint`, in the order in which the standards first name it. Each rule has a `###` heading, its description, its why, its examples, how it runs and its link. An example with a code fence in it gets a longer fence. The rules that are off are a list at the end. [The full file of the example](https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/standards.md) shows all of these.
+- **The text comes from the rules, not from the code.** So two runs give the same bytes, also when the code has problems. The run writes a file only when its text changed, and says "is up to date" when it did not. Line ends do not count: a file that Git on Windows wrote with `\r\n` is up to date when its text is the same.
+- **The template of a pull request** holds the checklist when a rule is checked by a reader, with the same two markers. See [Write an item of the checklist](writing-rules.md#write-an-item-of-the-checklist). The folder of a new template is made too.
+- **These runs write nothing:** a run with `--only`, `fix`, a run that stopped with a diagnostic, and `run_standards`.
+
 ## The command line
 
 The command runs with your own module, with paths after `--`, such as `gleam run -m our_standards -- src`. Each path is a file or a folder, and every path must be in the same package. Paths on the command line replace the paths of the standards.
@@ -180,17 +307,50 @@ The command runs with your own module, with paths after `--`, such as `gleam run
 - `--only=RULE` runs one rule of the standards, with the four rules of the exceptions that are on, so the `nolint` comments for the rule are still checked. The rule must be on. A name tells capitals apart. `--only` with a rule of the exceptions runs that rule alone, except `Exceptions.Unused`: it needs the rule of each comment to run, so the run stops and says so.
 - `--quiet` leaves out the why of each rule.
 - `--times` shows the time of each rule, and the number of files that it looked at. For a rule that reads text files, such as `gleam.toml`, it also names them.
+- `--numbers` shows, for each rule, its problems, the files that have none, and their percentage. `check` on a branch, and a full run of a package with a baseline, also give the numbers of the commit where the branch began, such as `27 -> 24 problems`. When the run cannot know them, it says why in one line, and gives only the numbers of today. A rule that a reader checks has no numbers.
+- `--save-result=FILE` also writes the result of a full run, `check` or `message` to FILE, as a SARIF log. `report FILE` shows that log again with any reporter, such as `report build/standards.sarif --reporter=github`. It runs no rule and reads no source file.
 - `--exceptions` lists each problem that a `nolint` comment covers, with its reason. Without it, the run gives only their count.
-- `--reporter=NAME` chooses the reporter: `terminal`, the default, `agent`, `sarif`, or a reporter of your team.
+- `--reporter=NAME` chooses the reporter: `terminal`, the default, `agent`, `sarif`, `github`, or a reporter of your team. `github` gives the requests of a check run of the Checks API, with at most 50 annotations in each.
 - `--help` or `-h` prints the usage.
 
 Give `--only` and `--reporter` one time each, with `=`. A name that is empty, wrong or given two times stops the run with exit code 2.
 
+On a branch that added a second nested `case`, `check --numbers` ends with these lines:
+
+### The numbers of a branch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/numbers.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Numbers:
+  Exceptions.NoReason       no change: 0 problems, 100%
+  Exceptions.UnknownRule    no change: 0 problems, 100%
+  Exceptions.Repeated       no change: 0 problems, 100%
+  Exceptions.Unused         no change: 0 problems, 100%
+  Lint.NoNestedCase         1 -> 2 problems   50.0% -> 0.0% of files have none
+  Docs.ModuleDoc            no change: 0 problems, 100%
+  Docs.FenceLanguage        no change: 0 problems, 100%
+  Docs.LinkText             no change: 0 problems, 100%
+  Functions.FewParameters   no change: 0 problems, 100%
+```
+
 To read a rule as the run has it, use the word `explain`: `gleam run -m our_standards -- explain Lint.NoNestedCase`. It prints the name, severity and input, then the description and the settings. Then come the include and the exclude patterns, the why and the link, each when the rule has it. Each part is one line. `explain` takes one rule name, and no flag or path.
+
+### Check the files that changed
+
+### Check the changed files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/changed.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```bash
+gleam run -m our_standards -- changed
+```
+
+The word `changed` checks only the Gleam files and the text files of the rules that differ from the commit where your branch began on the base branch, `main` unless the standards set another with `set_base_branch`. It takes the files that the branch committed, the staged and the unstaged changes, and the new files that Git does not ignore. A deleted file is not checked. A moved file is checked at its new path. A file that changed on the base branch after the branch began is not checked. On the base branch itself, it checks the changes that are not committed yet. In a package in a subfolder of the repository, it takes the files of that package only.
+
+The output has the same form as a normal run. When no file changed, it says `No problems.`. `changed` takes no path, because Git chooses the files: to check some files, give their paths with no word. It writes no file, and the baseline compares as in a normal run. With no Git repository, it stops with exit code 2 and says so.
+
+The changed files act as paths of the run: they choose which files report problems. An `AllFiles` rule still reads the whole package, as [What an AllFiles rule sees](writing-rules.md#what-an-allfiles-rule-sees) says, so it does not answer from a part of the package. A problem in a file that did not change is not reported.
 
 ### Fix problems
 
-Some rules give a fix with each problem: `Modules.Order` and `Imports.NoNeedlessQualification` of the optional rules, and each rule of your team that calls `add_fix`. The word `fix` makes these fixes.
+Some rules give a fix with each problem: the optional rules with `Safe` or `Unsafe` in the column Fix of [all rules](../rules.md), and each rule of your team that calls `add_fix`. The word `fix` makes these fixes.
 
 ### Make the fixes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/fix.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -211,7 +371,9 @@ Then the tool builds the copy and compares it with the package before the fixes:
 
 The proofs build the package for Erlang. So the package must have the Erlang target, and the tool holds the fixes of a file when the Erlang build leaves out some of its code: a function or a constant with `@target(javascript)`, or the Gleam body of a function with `@external(erlang, ...)`. A fix there can change the JavaScript code while the Erlang code stays the same.
 
-When each proof passes, the tool writes the changed files. Before it writes, it compares each file of the package with the text that it copied. When one has changed, as when you saved it while `fix` worked, it writes nothing, and says so. When one proof fails, it writes nothing and says why, with exit code 2. A run without the word `fix` never writes a file.
+When each proof passes, the tool writes the changed files. Before it writes, it compares each file of the package with the text that it copied. When one has changed, as when you saved it while `fix` worked, it writes nothing, and says so. A run without the word `fix` never writes a file.
+
+One wrong fix does not stop the others. When a proof fails, the tool puts the files of the fixes in groups: two fixes that change one file are in the same group. It tries half of the groups, then the other half, and splits each half that fails again, until each group that fails is alone. Then it writes the fixes of the groups that pass, and lists each group that fails under `Not fixed:`, with the reason, and the rule, the place and the title of each of its fixes. The output says how many sets of fixes the tool tried. Each try builds the copy and runs the tests again. With 1,000 groups and one wrong group, the tool needs 19 to 21 tries in all, the first try of all the fixes included. A safe fix that fails its proof is a fault of its rule, and the output says so: tell the author of the rule. When each group fails, the tool writes nothing.
 
 In this package, `src/shop.gleam` writes `price.get_price()` on line 4, and no other name of the file is `get_price`. The fix adds `get_price` to `import shop/price`, and writes `get_price()`:
 
@@ -228,10 +390,18 @@ The compiled code and the public interface are the same.
 - `--show` makes the fixes in the copy and proves them, lists them, and writes nothing.
 - `--rule=RULE` makes only the fixes of one rule. `fix` takes it in place of `--only`.
 - `--unsafe` also makes the unsafe fixes. A rule makes a fix unsafe when the fix can change what the code does. Then the tool does not prove that the compiled code and the public interface are the same. The other proofs still run.
+- `--choose=PATH:LINE:NUMBER` makes one suggestion. A rule gives suggestions when a person must decide, such as two names to pick from. `fix` does not make them, and lists each one with its place after the fixes. The number counts the suggestions of that line. After a choice, the next run numbers the suggestions that are left again, so run `fix` to see the places before each choice. A place that has no suggestion writes nothing, and the output gives the places of that file, at most 10. `--choose` goes alone: not with `--unsafe` or `--rule`, and one time only.
+- `--recorded` also fixes the problems that the [baseline](baseline.md) records. Without it, `fix` leaves them, because the team decided to keep them for now.
 - `--allow-uncommitted` also writes to a file that Git has not committed. Without it, the tool writes nothing when a file to change has changes that Git has not committed, or when Git ignores it, or when the package is not in a Git repository. So you can always see the changes of a fix with `git diff`, and undo them. The tool asks Git about the files of the fixes before it copies the package, and about the changed files again before it writes.
 - Paths after `fix` choose the files that get fixes, as for a run.
 
 The tool holds the fixes of a file, and says so, under `Not fixed:`, when the file is not formatted, because the formatter would change other lines too. It also holds them when two fixes change the same place, and when the Erlang build leaves out some code of the file. A fix that changes a held file waits too, whichever file its problem is in.
+
+A fix can change a file that is not a Gleam module, such as a Markdown guide or `gleam.toml`. The proof of the same compiled code does not see such a file, so a safe fix of it must keep the package the same by its kind:
+
+- In Markdown, a safe fix changes only the text outside the code. Each fence, block of indented code, HTML block and comment keeps its text, byte for byte. A fix can move them, as when it moves a section with its code, but it cannot change, add or remove one. Code in a fence can be a tested snippet.
+- A safe fix of `gleam.toml` or `manifest.toml` never runs: they set how the package builds. The rule must make the fix unsafe, and `fix --unsafe` makes it.
+- The tool proves a safe fix of no other kind of file. An unsafe fix of one runs with `--unsafe`.
 
 When the tests fail after the fixes, `fix` writes nothing and prints the output of `gleam test`. Run the tests without the fixes first. When they pass there, a fix changed something that a test reads, such as a fixture whose line numbers a test checks, or a file whose imports a test compares. Leave that file out of the rule with `set_exclude`, and run `fix` again.
 
@@ -267,6 +437,7 @@ The lines under the groups tell you what did not run:
 - `Off:` names the rules that are off in the standards.
 - `Not run:` names the rules that `--only` left out. A run with `--only` is not a full run, and this line says so.
 - `Times:` shows the time and the files of each rule, with `--times`.
+- `Numbers:` shows the problems, the files with none and their percentage of each rule, with `--numbers`.
 - `Exceptions:` counts the problems that a `nolint` comment covers, and the files that they are in. `--exceptions` lists each one with its reason. See [Exceptions](exceptions.md#each-run-counts-its-exceptions).
 - `The run stopped with N diagnostics, so it is not complete. In the part that it checked:` comes before the count when a diagnostic stopped the run after it checked a part of the code. The count is only for that part.
 
@@ -300,7 +471,7 @@ When a diagnostic stops the run after it checked a part of the code, the agent r
 
 ### A reporter of your team
 
-A reporter is a name and a function from the result of the run to text. Make one with `reporter.create_reporter`, add it with `standards.add_reporter`, and choose it with `--reporter=NAME`. The function gets a `result.RunResult`: the rules that ran, with their time, the problems, the exceptions with their reasons, the diagnostics, the rules that are off and the rules that did not run. `result.get_exit_code` gives the exit code of the run.
+A reporter is a name and a function from the result of the run to text. Make one with `reporter.create_reporter`, add it with `standards.add_reporter`, and choose it with `--reporter=NAME`. A name that a reporter of the run already has stops the run with exit code 2: `the reporter name sarif is there already: give the reporter of the team another name`. The function gets a `result.RunResult`: the rules that ran, with their time, the problems, the exceptions with their reasons, the diagnostics, the rules that are off and the rules that did not run. `result.get_exit_code` gives the exit code of the run.
 
 ### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -334,7 +505,7 @@ A name holds only letters, digits, `_` and `-`. The names `terminal`, `agent` an
 | 1 | A problem at error severity, or a warning with `warn_fails` on |
 | 2 | Something did not run: no rule that checks the code, a problem of the rules, a reporter or a pattern, no file to check, a rule that covers no file, a read or parse failure, a place outside a file, or a bad argument |
 
-`fix` exits with 0 when it wrote its fixes, or had none to make, and with 2 when it wrote nothing because a proof failed. It does not give 1, because it does not report the problems: run the rules again to see the problems that are left.
+`fix` exits with 0 when it wrote each fix that it could make, or had none to make. It exits with 1 when it wrote some fixes and a fix failed its proof, so a script sees that a part is not made. It exits with 2 when it wrote nothing because of a failure: each fix failed its proof, or a check before the fixes stopped it. With `--show`, it writes nothing, and the codes say the same about the fixes that it would write. It does not report the problems that are left: run the rules again to see them.
 
 With `--only`, the rules of the run are the one rule and the rules of the exceptions. Exit code 0 tells you that this rule found nothing. It does not tell you that the standards pass, and the `Not run:` line says so.
 
@@ -373,6 +544,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -394,6 +566,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -415,6 +588,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -436,6 +610,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -457,6 +632,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -466,7 +642,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
             {
               "id": "Functions.FewParameters",
               "shortDescription": {
-                "text": "A function with many parameters labels them, or takes a record."
+                "text": "A function has at most `max_unlabelled` parameters without a label: the others have labels, or are in a record."
               },
               "defaultConfiguration": {
                 "enabled": true,
@@ -477,6 +653,13 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [
+                  {
+                    "name": "max_unlabelled",
+                    "description": "The most parameters without a label in one function.",
+                    "int": 2
+                  }
+                ],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -495,6 +678,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -534,7 +718,12 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
             }
           ],
           "properties": {
-            "code": "pub type Cart {"
+            "code": "pub type Cart {",
+            "column": 1,
+            "span": [
+              0,
+              38
+            ]
           }
         },
         {
@@ -558,12 +747,87 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
             }
           ],
           "properties": {
-            "code": "pub fn cart_total(cart: Cart) -> Float {"
+            "code": "pub fn cart_total(cart: Cart) -> Float {",
+            "column": 1,
+            "span": [
+              40,
+              95
+            ]
           }
         }
       ],
       "properties": {
-        "schemaVersion": 1
+        "schemaVersion": 2,
+        "warnFails": false,
+        "quiet": false,
+        "timed": false,
+        "exceptionsListed": false,
+        "strict": false,
+        "packageFolder": "",
+        "numbers": [
+          {
+            "rule": "Exceptions.NoReason",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.UnknownRule",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Repeated",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Unused",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Shop.NoFloatTotal",
+            "problems": 1,
+            "clean": 0,
+            "whole": 1,
+            "percent": "0.0"
+          },
+          {
+            "rule": "Functions.FewParameters",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Naming.NoModulePrefix",
+            "problems": 1,
+            "clean": 0,
+            "whole": 1,
+            "percent": "0.0"
+          }
+        ],
+        "numbered": false,
+        "start": {
+          "reason": "only check, and a full run of a package with a baseline, compare with the commit where the branch began"
+        },
+        "offRules": [],
+        "rulesNotRun": [],
+        "notes": [],
+        "exceptions": [],
+        "documents": [],
+        "recorded": [],
+        "oldProblems": [],
+        "gonePlaces": [],
+        "staleLines": []
       }
     }
   ]
@@ -601,3 +865,4 @@ The log does not have the exceptions yet. A later release adds a saved log file 
 - [All rules](../rules.md): what each one reports, and when a team wants it.
 - [Writing rules](writing-rules.md): write a rule of your team and add it here.
 - [Exceptions](exceptions.md): turn off one rule on one line, with a reason.
+- [The baseline](baseline.md): accept the problems of old code, so that only a new or worse problem fails a run.

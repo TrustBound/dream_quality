@@ -4,10 +4,13 @@
 
 import dream_errors.{type Error as DreamError, cause, message}
 import dream_quality.{
-  type QualityError, type RuleProblem, BadExampleNotReported, DuplicateRule,
-  ExampleUnparseable, FileUnreadable, GoodExampleReported, InputNotAllowed,
-  InvalidLink, InvalidRuleName, InvalidTextPath, NoRuleToSet, NoTextPath,
-  PlaceOutsideFile, SettingBelowMinimum, SourceUnparseable,
+  type QualityError, type ReportedPlace, type RuleProblem, BadExampleNotReported,
+  DuplicateRule, ExampleUnparseable, ExceptionForUnknownRule,
+  ExceptionNotAllowed, ExceptionWithoutReason, FileUnreadable,
+  GoodExampleReported, InputNotAllowed, InvalidExceptionPath, InvalidLink,
+  InvalidRuleName, InvalidTextPath, NoRuleToSet, PlaceOutsideFile,
+  RepeatedException, ReportedBytes, ReportedLine, SettingBelowMinimum,
+  SourceUnparseable,
 }
 import dream_quality/internal/cli/files.{create_read_diagnostic}
 import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
@@ -67,9 +70,6 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       "the rule name \""
       <> name
       <> "\" must have the form Department.Name, with only letters, digits and underscores in each part"
-    NoTextPath(rule:) ->
-      rule
-      <> ": the check OnTexts names no path, so the rule reads nothing: name a file, such as gleam.toml"
     InvalidTextPath(rule:, path:) ->
       rule
       <> ": the path \""
@@ -106,6 +106,34 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       <> " reports the good source of its example "
       <> path
       <> ": correct the check or the example"
+    ExceptionForUnknownRule(rule:, path:) ->
+      "add_exception for "
+      <> path
+      <> " names "
+      <> rule
+      <> ", which is not a rule of the standards: correct the name, or remove the exception"
+    ExceptionNotAllowed(rule:, path:) ->
+      rule
+      <> " allows no exception, so add_exception for "
+      <> path
+      <> " covers nothing: remove it, and change the code"
+    ExceptionWithoutReason(rule:, path:) ->
+      "add_exception for "
+      <> rule
+      <> " in "
+      <> path
+      <> " has no reason: write why the rule does not hold in the file"
+    InvalidExceptionPath(rule:, path:) ->
+      rule
+      <> ": the path \""
+      <> path
+      <> "\" of add_exception is not relative to the root of the package: give a path such as src/shop/parser.gleam, with no empty, . or .. part"
+    RepeatedException(rule:, path:) ->
+      "add_exception repeats an exception for "
+      <> rule
+      <> " in "
+      <> path
+      <> ": remove one of them"
   }
 }
 
@@ -118,12 +146,14 @@ fn format_standards_error(error: QualityError, path: String) -> Diagnostic {
         place: Some(Place(line:, column:)),
         message: "could not parse: " <> format_parse_error(cause),
       )
-    PlaceOutsideFile(rule:, ..) ->
+    PlaceOutsideFile(rule:, place: reported, ..) ->
       Diagnostic(
         path: path,
         place: None,
         message: rule
-          <> " reported a place that is not in the file: correct the check of the rule",
+          <> " reported "
+          <> describe_reported_place(reported)
+          <> ", which is not a place in the file: correct the check of the rule",
       )
   }
 }
@@ -133,5 +163,13 @@ fn format_parse_error(error: glance.Error) -> String {
     UnexpectedToken(token:, ..) ->
       "unexpected token \"" <> token.to_source(token) <> "\""
     UnexpectedEndOfInput -> "unexpected end of file"
+  }
+}
+
+fn describe_reported_place(place: ReportedPlace) -> String {
+  case place {
+    ReportedBytes(start:, end:) ->
+      "the bytes " <> to_string(start) <> " to " <> to_string(end)
+    ReportedLine(line:) -> "the line " <> to_string(line)
   }
 }

@@ -1,11 +1,24 @@
 # Exceptions
 
-Your team turned on a rule. One function breaks it for a good reason, and the rest of the file must still follow it. This guide turns off one rule on one line, writes down the reason, and shows how the tool keeps each exception honest.
+Your team turned on a rule. One function breaks it for a good reason, and the rest of the file must still follow it. This guide turns off one rule on one line, in one function, type or constant, or in one file. It writes down the reason, and shows how the tool keeps each exception honest.
+
+| Level | The comment | What it covers |
+| --- | --- | --- |
+| One line | `// nolint:Rule -- reason` | The next line of code, or the line of the comment |
+| One definition | `// nolint-definition:Rule -- reason` | The function, type or constant after the comment |
+| One file | `// nolint-file:Rule -- reason` | Every line of the file |
+
+Use the smallest level that holds the problem. An exception never covers a problem outside its lines.
 
 ## Contents
 
 - [Turn off one rule on one line](#turn-off-one-rule-on-one-line)
 - [What a comment covers](#what-a-comment-covers)
+- [Turn off one rule in one function, type or constant](#turn-off-one-rule-in-one-function-type-or-constant)
+- [Turn off one rule in one file](#turn-off-one-rule-in-one-file)
+- [Exceptions in Markdown and other text files](#exceptions-in-markdown-and-other-text-files)
+- [A file that cannot hold a comment](#a-file-that-cannot-hold-a-comment)
+- [A rule that allows no exception](#a-rule-that-allows-no-exception)
 - [When an exception is a problem](#when-an-exception-is-a-problem)
 - [Each run counts its exceptions](#each-run-counts-its-exceptions)
 - [Common pitfalls](#common-pitfalls)
@@ -61,16 +74,112 @@ pub fn get_count(text: String) -> Int {
 
 One comment can hold several: `// nolint:Lint.NoErrorDiscard -- first reason nolint:Lint.NoNestedCase -- second reason`.
 
+## Turn off one rule in one function, type or constant
+
+Put `// nolint-definition:Rule -- reason` on its own line above the definition. Doc comments and attributes, such as `@deprecated`, can be between the comment and `pub fn`. The comment can also follow the first line of the definition: `pub fn parse(text: String) -> Int { // nolint-definition:Lint.NoNestedCase -- the old parser`.
+
+- It covers each problem of the rule that starts on a line of that definition, from its first line to its last line. The function after it, and the function before it, still follow the rule.
+- A function, a custom type, a type alias and a constant can have one. An import cannot.
+- A comment inside a function, on the last line of a function, before an import, or at the end of the file covers nothing. `Exceptions.Unused` reports it: `this exception for Lint.NoNestedCase is not before a function, type or constant, so it covers nothing: put it on the line before the definition, or use nolint: for one line`.
+
+## Turn off one rule in one file
+
+Put `// nolint-file:Rule -- reason` anywhere in the file. The top of the file is the place where a reader looks for it. It covers each problem of the rule in the file, and the other rules still check every line.
+
+Use it for a file that a tool writes, or for a file that is a list of test cases. For one function, use `nolint-definition:`, so that a new function in the file still follows the rule.
+
+## Exceptions in Markdown and other text files
+
+A rule that reads texts can have exceptions in the text too, with the comment form of the file:
+
+| File | One line | One part | The whole file |
+| --- | --- | --- | --- |
+| Markdown (`.md`) | `<!-- nolint:Rule -- reason -->` | `<!-- nolint-section:Rule -- reason -->` | `<!-- nolint-file:Rule -- reason -->` |
+| TOML, YAML, shell (`.sh`), `Makefile`, `Dockerfile` | `# nolint:Rule -- reason` | None | `# nolint-file:Rule -- reason` |
+
+- A line exception covers the next line that is not blank and not a comment.
+- A section exception covers the section of the heading above it, down to the next heading of the same level or a higher one. With no heading above it, `Exceptions.Unused` reports it.
+- In Markdown, a comment counts only when it starts a line and is not inside a code fence. So an example of an exception in a fence is not an exception.
+- A `#` comment counts only when `#` is the first character of the line. A `#` later in the line can be in a string. In TOML, a line inside a multi-line string, with `"""` or `'''`, is text of the string, so a `#` at its start is not a comment. In a shell here-document, a line that starts with `#` still counts as a comment, so do not start such a line with `# nolint`.
+- A problem about a whole file, such as a missing section, has no line. Only a file exception covers it.
+- Other files, such as JSON and `LICENSE`, have no exception in the file. Give it in the standards, as the next part shows.
+
+## A file that cannot hold a comment
+
+Some files cannot hold a `nolint` comment: a file in a format with no comments, or a file that a tool writes again, so a comment in it does not stay. Give the exception in the standards with `add_exception(rule, file:, reason:)` from `dream_quality/standards`. The path is relative to the root of the package.
+
+### An exception for a file that a tool writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/file_exception.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/rules/code.{no_nested_case}
+import dream_quality/standards.{
+  type FileException, type Standards, add_exception, add_rule, create_standards,
+  get_file_exceptions,
+}
+
+/// Standards with an exception for a file that a tool writes again from a
+/// grammar, so a comment in it does not stay.
+pub fn get_generated_standards() -> Standards {
+  create_standards()
+  |> add_rule(no_nested_case(max_depth: 1))
+  |> add_exception(
+    "Lint.NoNestedCase",
+    file: "src/shop/generated/parser.gleam",
+    reason: "a tool writes this file from the grammar",
+  )
+}
+
+/// The exceptions of the standards, for a report of the team.
+pub fn get_generated_exceptions() -> List(FileException) {
+  get_file_exceptions(get_generated_standards())
+}
+```
+
+The exception covers each problem of the rule in the file, as `nolint-file:` does. `--exceptions` lists each covered problem with the reason of the standards, and `fix` makes no fix for it.
+
+- When the rule runs on the file and finds nothing, `Exceptions.Unused` reports it on line 1 of the file: `the exception of the standards for Lint.NoNestedCase covers no problem in this file: remove its add_exception`.
+- When the package has no file at the path, `Exceptions.Unused` reports it for the whole file, with no line: `the exception of the standards for Lint.NoNestedCase names a file that the package does not have: correct the path, or remove its add_exception`. A file that was moved, removed or named with a wrong letter gets this report. It needs a run that covers the path, with the rule of the exception and `Exceptions.Unused` both on. A run with other paths, or with `--only` for another rule, gives no report. A file that exists, but that the rule skips, gets no report.
+- A file that the run does not check, or that the rule skips, gives no such problem.
+- The run stops with exit code 2 before it reads a file when an exception names a rule that the standards do not have, has an empty reason, has a path that is not relative to the root, or repeats an exception for the same rule and file. `validate_standards` gives the same problems.
+
+## A rule that allows no exception
+
+A team can decide that nobody hides a problem of a rule. `set_exceptions_allowed(rule, False)` from `dream_quality` does this.
+
+### Forbid the exceptions of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{type Rule, is_exceptions_allowed, set_exceptions_allowed}
+import dream_quality/rules/code.{no_error_discard}
+
+/// The rule for dropped reasons, with no exception: a `nolint` comment for
+/// it is a problem of the rule, and it hides nothing.
+pub fn get_strict_discard_rule() -> Rule {
+  no_error_discard()
+  |> set_exceptions_allowed(False)
+}
+
+/// Checks whether a team can write an exception for the rule.
+pub fn can_have_exceptions(rule: Rule) -> Bool {
+  is_exceptions_allowed(rule)
+}
+```
+
+- A `nolint` comment of any level for the rule hides nothing. The problem stays, and the comment is a problem of the rule itself, at its severity: `Lint.NoErrorDiscard allows no exception in these standards, so this comment hides nothing: remove it, and change the code`.
+- The rule reports each comment, also a line comment inside a file comment. Such a comment covers nothing, so it repeats nothing, and `Exceptions.Repeated` does not report it.
+- The rule itself reports the comment, so a team that turns off the rules of the exceptions still sees it.
+- `add_exception` for the rule stops the run with exit code 2.
+
 ## When an exception is a problem
 
 Four rules check the exceptions. They are on in each new standards, because an exception hides a problem, and a reviewer must be able to trust it. Each message says what to do:
 
 | Rule | It reports | Its message |
 | --- | --- | --- |
-| `Exceptions.Unused` | An exception whose rule ran on the file and found nothing on the covered line | `this exception covers no problem of Lint.NoNestedCase on line 19: remove it` |
+| `Exceptions.Unused` | An exception whose rule ran on the file and found nothing on the covered lines, and a definition exception with no definition | `this exception covers no problem of Lint.NoNestedCase on line 19: remove it`. For a definition or a file, the message names the first and the last line: `on lines 4 to 11` |
 | `Exceptions.UnknownRule` | A rule name that is not a rule of the run | `this exception names Lint.Nope, which is not a rule of the run: correct the name, or remove the exception` |
 | `Exceptions.NoReason` | No reason after `--` | `this exception for Lint.NoNestedCase has no reason: write why after --, such as // nolint:Lint.NoNestedCase -- the reason` |
-| `Exceptions.Repeated` | A second exception for the same rule on the same covered line | `this exception repeats one for Lint.NoNestedCase on line 19: remove one of them` |
+| `Exceptions.Repeated` | A second exception for the same rule that covers a line of the first one, such as a line exception inside a file exception | `this exception repeats one for Lint.NoNestedCase on line 19: remove one of them`. The line is the first line of the first exception |
 
 They are rules like all others, in `dream_quality/rules/exceptions`. To make one a warning or to turn it off, see [the rules of the exceptions](configuration.md#the-rules-of-the-exceptions). A rule of the exceptions that is off reports nothing.
 
@@ -98,6 +207,8 @@ A reporter of your team gets the exceptions from `result.get_exceptions`, each w
 - **The comment is on the wrong line.** For a nested case, the comment goes above the inner `case`, not above the outer one.
 - **The reason is missing.** `// nolint:Lint.NoNestedCase` with no `--` and reason is a problem of its own.
 - **The colon is missing.** `// nolint Lint.NoNestedCase` is not an exception, so the problem stays.
+- **The word of the level is wrong.** `// nolint-files:` or `// nolint-function:` is not an exception. The words are `nolint:`, `nolint-definition:` and `nolint-file:`.
+- **The level is too big.** A file exception for one function hides the problems of each new function in the file. Use the smallest level.
 - **The comment is a doc comment.** A `///` comment never covers anything. Use `//`.
 - **The rule name has a typo.** An unknown rule name is a problem. Copy the name from the report.
 - **A rule that left the run.** Its exceptions now name an unknown rule. To keep them for later, turn the rule off with `set_severity(rule, Off)` instead.

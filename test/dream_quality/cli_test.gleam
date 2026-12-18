@@ -7,6 +7,10 @@ import dream_test/matchers.{
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
+import fixtures/commands.{
+  KitchenSinkStandards, LineOneTextRule, MissingFilesRule, OurStandards,
+  RulesStandards, WarningStandards,
+}
 import fixtures/golden.{
   cli_walk, create_config_package_walk, create_locked_manifest, cycle_skipped,
   diagnostics_sorted, expand_target_follow, format_warn_only_off, help_sarif,
@@ -23,15 +27,11 @@ import fixtures/packages.{
   remove_long_name, remove_notdir, remove_paths, remove_pkgmix,
   set_full_permissions,
 }
-import fixtures/standards_sets.{
-  get_kitchen_sink_standards, get_warning_standards,
-}
 import matchers/exit_code.{exit_code}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
-import matchers/run_cli_with_standards.{run_cli_with_standards}
+import matchers/run_cli_in.{run_cli_in}
 import matchers/sarif_value.{sarif_value}
-import our_standards.{get_standards}
 
 pub fn tests() -> TestSuite {
   describe("cli", [
@@ -277,6 +277,42 @@ pub fn tests() -> TestSuite {
       |> contain_string(usage_line)
       |> or_fail_with("Expected the usage line")
     }),
+    it("names the flags of the Git hooks in the usage", fn() {
+      // Arrange
+      let arguments = ["--help"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> contain_string(
+        "Git hook options, for a full run or check of the whole package, and for\nmessage. The first two go only together:\n  --git-dir=FOLDER",
+      )
+      |> or_fail_with("Expected the Git hook flags in the usage")
+    }),
+    it("names the flags of the rules of messages in the usage", fn() {
+      // Arrange
+      let arguments = ["--help"]
+
+      // Act
+      let result =
+        arguments
+        |> should
+        |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> contain_string(
+        "  --commits=RANGE    Read the commits of this Git range, such as\n                     --commits=main..HEAD.\n  --branch=NAME",
+      )
+      |> or_fail_with("Expected the message flags in the usage")
+    }),
     it("names SARIF, the OASIS standard, in the usage", fn() {
       // Arrange
       let arguments = ["--help"]
@@ -493,10 +529,11 @@ pub fn tests() -> TestSuite {
       |> be_equal(diagnostics_sorted)
       |> or_fail_with("Expected the diagnostics sorted by path")
     }),
-    it("keeps both diagnostics of a doubly-targeted locked directory", fn() {
+    it("reports a doubly-targeted locked directory one time", fn() {
       // Arrange
-      // The locked directory is walked from its parent and targeted itself,
-      // and each route reports it.
+      // The locked directory is walked from its parent and targeted itself.
+      // Both routes meet the same path with the same cause, and the run
+      // shows each diagnostic one time.
       let dir = packages.create_double_locked()
 
       // Act
@@ -507,7 +544,7 @@ pub fn tests() -> TestSuite {
       ran
       |> output()
       |> be_equal(golden.create_double_locked)
-      |> or_fail_with("Expected both routes to report the locked directory")
+      |> or_fail_with("Expected one diagnostic for the locked directory")
     }),
     it("exits 0 for a warning-only run by default", fn() {
       // Arrange
@@ -518,7 +555,7 @@ pub fn tests() -> TestSuite {
       let result =
         [root <> "/src"]
         |> should
-        |> run_cli_with_standards(get_warning_standards(False))
+        |> run_cli_in(WarningStandards(warn_fails: False))
 
       // Assert
       result
@@ -534,7 +571,7 @@ pub fn tests() -> TestSuite {
       let result =
         [root <> "/src"]
         |> should
-        |> run_cli_with_standards(get_warning_standards(False))
+        |> run_cli_in(WarningStandards(warn_fails: False))
 
       // Assert
       result
@@ -551,7 +588,7 @@ pub fn tests() -> TestSuite {
       let result =
         [root <> "/src"]
         |> should
-        |> run_cli_with_standards(get_warning_standards(True))
+        |> run_cli_in(WarningStandards(warn_fails: True))
 
       // Assert
       result
@@ -586,7 +623,7 @@ pub fn tests() -> TestSuite {
       let result =
         ["--reporter=sarif", root <> "/src/mixed.gleam"]
         |> should
-        |> run_cli_with_standards(get_kitchen_sink_standards())
+        |> run_cli_in(KitchenSinkStandards)
 
       // Assert
       result
@@ -605,7 +642,7 @@ pub fn tests() -> TestSuite {
       let result =
         ["--reporter=sarif", root <> "/src/named/pool.gleam"]
         |> should
-        |> run_cli_with_standards(get_kitchen_sink_standards())
+        |> run_cli_in(KitchenSinkStandards)
 
       // Assert
       result
@@ -624,7 +661,7 @@ pub fn tests() -> TestSuite {
       let result =
         [root <> "/src"]
         |> should
-        |> run_cli_with_standards(get_kitchen_sink_standards())
+        |> run_cli_in(KitchenSinkStandards)
 
       // Assert
       result
@@ -640,7 +677,7 @@ pub fn tests() -> TestSuite {
       let result =
         [root <> "/src"]
         |> should
-        |> run_cli_with_standards(get_kitchen_sink_standards())
+        |> run_cli_in(KitchenSinkStandards)
 
       // Assert
       result
@@ -659,7 +696,7 @@ pub fn tests() -> TestSuite {
       let result =
         arguments
         |> should
-        |> run_cli_with_standards(get_standards())
+        |> run_cli_in(OurStandards)
 
       // Assert
       result
@@ -678,7 +715,7 @@ pub fn tests() -> TestSuite {
       let result =
         arguments
         |> should
-        |> run_cli_with_standards(get_standards())
+        |> run_cli_in(OurStandards)
 
       // Assert
       result
@@ -883,9 +920,9 @@ pub fn tests() -> TestSuite {
     it("reports a package root it cannot check, and walks on", fn() {
       // Arrange
       // A readable but not traversable directory: reading it works, statting
-      // anything inside it fails. Its gen/ entry asks whether the directory
+      // anything inside it fails. Its src/ entry asks whether the directory
       // is a package root; that check fails and is reported, and the entry
-      // is walked as source, which then fails its own stat.
+      // is walked as a folder, which then fails its own stat.
       let dir = create_pkgmix()
 
       // Act
@@ -900,9 +937,8 @@ pub fn tests() -> TestSuite {
     }),
     it("skips a symlink cycle instead of following it forever", fn() {
       // Arrange
-      // A directory whose symlink points back at itself. The walk records
-      // each directory's fingerprint and skips a directory it has already
-      // walked.
+      // A directory whose symlink points back at itself. The walk never
+      // follows a link to a directory, so the circle gives nothing.
       let dir = create_cycle()
 
       // Act
@@ -980,6 +1016,84 @@ pub fn tests() -> TestSuite {
       |> output()
       |> contain_string(expand_target_follow)
       |> or_fail_with("Expected the followed stat failure to be a diagnostic")
+    }),
+    it(
+      "reports a text with no ./ before its path, when the command has no paths",
+      fn() {
+        // Arrange
+        let rules = [LineOneTextRule(paths: ["README.md"])]
+
+        // Act
+        let result =
+          []
+          |> should
+          |> run_cli_in(RulesStandards(rules:))
+
+        // Assert
+        result
+        |> output()
+        |> end_with(
+          "\nTest.LineOne, 1 error\nREADME.md:1:1: [Test.LineOne] line of README.md\n\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 7 problems.",
+        )
+        |> or_fail_with("Expected the path of the text with no ./")
+      },
+    ),
+    it(
+      "reports a missing file with no ./ before its path, when the command has no paths",
+      fn() {
+        // Arrange
+        let rules = [MissingFilesRule(wanted: ["NO_SUCH_FILE.md"])]
+
+        // Act
+        let result =
+          []
+          |> should
+          |> run_cli_in(RulesStandards(rules:))
+
+        // Assert
+        result
+        |> output()
+        |> end_with(
+          "\nTest.Missing, 1 error\nNO_SUCH_FILE.md: [Test.Missing] no NO_SUCH_FILE.md\n\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 7 problems.",
+        )
+        |> or_fail_with("Expected the path of the missing file with no ./")
+      },
+    ),
+    it("reads a named text file that a rule of the run reads", fn() {
+      // Arrange
+      let rules = [LineOneTextRule(paths: ["README.md"])]
+
+      // Act
+      let result =
+        ["README.md"]
+        |> should
+        |> run_cli_in(RulesStandards(rules:))
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(
+        "Test.LineOne, 1 error\nREADME.md:1:1: [Test.LineOne] line of README.md\n\n1 problem.",
+      )
+      |> or_fail_with("Expected the report of the text")
+    }),
+    it("refuses a named file that no rule of the run reads", fn() {
+      // Arrange
+      let rules = [LineOneTextRule(paths: ["README.md"])]
+
+      // Act
+      let result =
+        ["CHANGELOG.md"]
+        |> should
+        |> run_cli_in(RulesStandards(rules:))
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(
+        "CHANGELOG.md: not a Gleam file, and no rule of the run reads it as text",
+      )
+      |> or_fail_with("Expected the diagnostic of the file")
     }),
   ])
 }

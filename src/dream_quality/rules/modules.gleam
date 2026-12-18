@@ -5,10 +5,11 @@
 
 import dream_quality.{
   type File, type Files, type Finding, type Fix, type Rule, type Settings,
-  type TextsSetting, AllFiles, OnModules, Source, add_fix, create_finding,
-  create_line_finding, create_rule, create_texts_setting, get_files, get_kind,
-  get_module_name, get_path, get_source, get_syntax, get_texts,
-  set_allowed_inputs, set_input, set_texts,
+  type Texts, type TextsSetting, AllFiles, OnModules, OnTexts, Source, add_fix,
+  create_file_finding, create_finding, create_line_finding, create_rule,
+  create_texts_setting, get_files, get_kind, get_module_name, get_path,
+  get_paths as get_package_paths, get_source, get_syntax, get_texts,
+  set_allowed_inputs, set_input, set_ordered, set_texts,
 }
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/fix/file_order.{
@@ -40,7 +41,9 @@ import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result.{is_ok}
 import gleam/set.{type Set, from_list, insert}
-import gleam/string.{length, split, starts_with}
+import gleam/string.{
+  contains as contains_text, drop_end, ends_with, length, split, starts_with,
+}
 import glexer.{type Position, discard_comments, discard_whitespace, lex}
 import glexer/token.{type Token, Dot, UpperName}
 
@@ -100,7 +103,7 @@ type QualifiedName {
 pub fn order_in_file(order order: List(FilePart)) -> Rule {
   create_rule(
     name: "Modules.Order",
-    description: "The parts of a file come in the agreed order.",
+    description: "The parts of a file are in the order of `order`.",
     check: OnModules(find_order_problems),
   )
   |> set_texts(order_setting(), map(order, format_part_key))
@@ -232,12 +235,63 @@ pub fn forbidden_imports(modules modules: List(String)) -> Rule {
   |> set_texts(modules_setting(), modules)
 }
 
+/// Makes the rule `Files.Necessary`: a file of the list is not in the
+/// package. A path that ends with `/` is a folder, which must hold a file.
+/// A path with `*` is a pattern, which must match a file.
+///
+/// Returns the rule with the setting `paths`: the paths from the root of
+/// the package. The rule reads no file. It gets the paths of the package,
+/// and reports each missing path as a problem of the whole file.
+///
+/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/docs.{
+///   fence_language, guide_contents, guide_example, link_target, link_text,
+///   readme_extra_sections, readme_section_order, readme_sections,
+///   release_note_sections,
+/// }
+/// import dream_quality/rules/modules.{necessary_files}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The sections of the README of each package of the shop, in order.
+/// const readme = ["What is *?", "Features", "Installation", "License"]
+///
+/// /// The standards of the docs of a shop.
+/// pub fn get_docs_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(
+///     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
+///   )
+///   |> add_rule(readme_sections(readme))
+///   |> add_rule(readme_extra_sections(readme))
+///   |> add_rule(readme_section_order(readme))
+///   |> add_rule(
+///     release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+///   )
+///   |> add_rule(fence_language())
+///   |> add_rule(link_text(["click here", "here", "read more"]))
+///   |> add_rule(link_target())
+///   |> add_rule(guide_example(["docs/guides/*.md"]))
+///   |> add_rule(guide_contents(["docs/guides/*.md"]))
+/// }
+/// ```
+pub fn necessary_files(paths: List(String)) -> Rule {
+  create_rule(
+    name: "Files.Necessary",
+    description: "The package has each file of the list.",
+    check: OnTexts(paths: [], find: find_missing_files),
+  )
+  |> set_texts(necessary_setting(), paths)
+}
+
 fn order_setting() -> TextsSetting {
   create_texts_setting(
     name: "order",
     description: "The parts of a file, in their order.",
     default: [],
   )
+  |> set_ordered
 }
 
 fn format_part_key(part: FilePart) -> String {
@@ -795,4 +849,43 @@ fn create_import_finding(
       <> definition.definition.module
       <> ", which your standards forbid here: use a module that it may import",
   )
+}
+
+fn necessary_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "paths",
+    description: "The paths that the package must have. A / at the end is a folder, and a * is a pattern.",
+    default: [],
+  )
+}
+
+fn find_missing_files(texts: Texts, settings: Settings) -> List(Finding) {
+  let paths = get_package_paths(texts)
+  get_texts(settings, necessary_setting())
+  |> filter(is_missing_path(_, paths))
+  |> list.map(create_missing_file_finding)
+}
+
+/// A folder holds no file, a pattern matches no file, or the file is not
+/// there.
+fn is_missing_path(wanted: String, paths: List(String)) -> Bool {
+  case ends_with(wanted, "/"), contains_text(wanted, "*") {
+    True, _ -> !any(paths, starts_with(_, wanted))
+    False, True -> !any(paths, is_match(wanted, _))
+    False, False -> !contains(paths, wanted)
+  }
+}
+
+fn create_missing_file_finding(wanted: String) -> Finding {
+  create_file_finding(
+    drop_folder_end(wanted),
+    message: wanted <> " is not in the package: add it",
+  )
+}
+
+fn drop_folder_end(path: String) -> String {
+  case ends_with(path, "/") {
+    True -> drop_end(path, 1)
+    False -> path
+  }
 }

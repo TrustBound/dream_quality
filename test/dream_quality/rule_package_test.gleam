@@ -5,22 +5,27 @@
 
 import dream_quality.{
   AllFiles, DuplicateRule, EachFile, OtherChange, ValueChange, create_example,
-  create_int_setting, create_package, create_texts_setting, get_name,
-  get_package_name, get_package_rules, get_setting_changes, set_allowed_inputs,
-  set_examples, set_exclude, set_include, set_input, set_int, set_link, set_name,
-  set_severity, set_texts, set_why,
+  create_package, create_texts_setting, get_name, get_package_name,
+  get_package_rules, get_setting_changes, set_allowed_inputs, set_examples,
+  set_exclude, set_include, set_input, set_int, set_link, set_name, set_severity,
+  set_texts, set_why,
 }
-import dream_quality/internal/cli/command_line.{run_with}
+import dream_quality/reporter.{create_agent_reporter, create_sarif_reporter}
 import dream_quality/rules/code.{few_parameters}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
-  add_package, add_rule, create_standards, get_packages, set_rule,
+  add_package, add_rule, create_standards, get_packages, set_root, set_rule,
   validate_standards,
 }
 import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/commands.{ShopPackageStandards, run_in_vm}
+import fixtures/package_cases.{
+  code_limit_setting, create_shop_package, nested_source,
+}
 import fixtures/packages.{create_package_with}
+import fixtures/standards_runs.{run_with_reporter, run_with_terminal}
 import gleam/json.{object, preprocessed_array, string, to_string}
 import gleam/list.{map}
 import shop_standards.{
@@ -38,7 +43,7 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_package(create_shop_standards())
 
         // Act
-        let text = run_text(root, standards)
+        let text = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         text
@@ -51,7 +56,7 @@ pub fn tests() -> TestSuite {
           <> "Imports.DependencyLevels, 1 error\n"
           <> "  If two packages need each other, nobody can release one alone.\n"
           <> root
-          <> "/gleam.toml:4:1: [Imports.DependencyLevels] shop_cart is at level 1 and ships with shop_web at level 2: a package ships only with packages at a lower level\n\n"
+          <> "/gleam.toml:4:1: [Imports.DependencyLevels] shop_cart is at level 1 and depends on shop_web at level 2: a package depends only on packages at a lower level\n\n"
           <> "Lint.NoNestedCase, 1 error\n"
           <> "  A named function says what the inner choice is about.\n"
           <> root
@@ -71,7 +76,7 @@ pub fn tests() -> TestSuite {
           |> set_rule(no_nested_case() |> set_severity(Warn))
 
         // Act
-        let text = run_text(root, standards)
+        let text = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         text
@@ -92,7 +97,7 @@ pub fn tests() -> TestSuite {
             |> set_rule(shop_standards.few_parameters() |> set_severity(Off))
 
           // Act
-          let text = run_text(root, standards)
+          let text = run_with_terminal(standards |> set_root(root)).output
 
           // Assert
           text
@@ -101,7 +106,7 @@ pub fn tests() -> TestSuite {
             "Imports.DependencyLevels, 1 error\n"
             <> "  If two packages need each other, nobody can release one alone.\n"
             <> root
-            <> "/gleam.toml:4:1: [Imports.DependencyLevels] shop_cart is at level 1 and ships with shop_web at level 2: a package ships only with packages at a lower level\n\n"
+            <> "/gleam.toml:4:1: [Imports.DependencyLevels] shop_cart is at level 1 and depends on shop_web at level 2: a package depends only on packages at a lower level\n\n"
             <> "Lint.NoNestedCase, 1 error\n"
             <> "  A named function says what the inner choice is about.\n"
             <> root
@@ -126,7 +131,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let text = run_text(root, standards)
+        let text = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         text
@@ -145,7 +150,7 @@ pub fn tests() -> TestSuite {
           |> set_rule(no_nested_case() |> set_why("Our reason."))
 
         // Act
-        let text = run_text(root, standards)
+        let text = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         text
@@ -155,12 +160,14 @@ pub fn tests() -> TestSuite {
       }),
       it("names the file of a rule of texts in explain", fn() {
         // Arrange
-        let standards =
-          create_standards() |> add_package(create_shop_standards())
+        let standards = ShopPackageStandards
 
         // Act
         let text =
-          run_with(["explain", "Imports.DependencyLevels"], standards).output
+          run_in_vm(
+            arguments: ["explain", "Imports.DependencyLevels"],
+            standards:,
+          ).output
 
         // Assert
         text
@@ -171,11 +178,10 @@ pub fn tests() -> TestSuite {
       it("names the file of a rule of texts in the times", fn() {
         // Arrange
         let root = create_shop_package("package-times")
-        let standards =
-          create_standards() |> add_package(create_shop_standards())
+        let standards = ShopPackageStandards
 
         // Act
-        let text = run_with(["--times", root], standards).output
+        let text = run_in_vm(arguments: ["--times", root], standards:).output
 
         // Assert
         text
@@ -190,7 +196,11 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_package(create_shop_standards())
 
         // Act
-        let text = run_with(["--reporter=sarif", root], standards).output
+        let text =
+          run_with_reporter(
+            standards |> set_root(root),
+            create_sarif_reporter(),
+          ).output
 
         // Assert
         text
@@ -214,7 +224,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let text = run_text(root, standards)
+        let text = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         text
@@ -234,7 +244,7 @@ pub fn tests() -> TestSuite {
           |> set_rule(no_nested_case() |> set_severity(Warn))
 
         // Act
-        let text = run_text(root, standards)
+        let text = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         text
@@ -253,7 +263,11 @@ pub fn tests() -> TestSuite {
           |> set_rule(no_nested_case() |> set_severity(Warn))
 
         // Act
-        let text = run_with(["--reporter=agent", root], standards).output
+        let text =
+          run_with_reporter(
+            standards |> set_root(root),
+            create_agent_reporter(),
+          ).output
 
         // Assert
         text
@@ -274,7 +288,11 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let text = run_with(["--reporter=sarif", root], standards).output
+        let text =
+          run_with_reporter(
+            standards |> set_root(root),
+            create_sarif_reporter(),
+          ).output
 
         // Assert
         text
@@ -381,7 +399,7 @@ pub fn tests() -> TestSuite {
           create_standards() |> add_package(create_shop_standards())
 
         // Act
-        let code = run_with([root], standards).exit_code
+        let code = run_with_terminal(standards |> set_root(root)).exit_code
 
         // Assert
         code
@@ -403,7 +421,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let text = run_text(root, standards)
+        let text = run_with_terminal(standards |> set_root(root)).output
 
         // Assert
         text
@@ -429,7 +447,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let code = run_with([root], standards).exit_code
+        let code = run_with_terminal(standards |> set_root(root)).exit_code
 
         // Assert
         code
@@ -553,46 +571,4 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
-}
-
-const nested_source =
-  "pub fn grade(score: Int) -> String {
-  case score {
-    1 -> case score {
-      _ -> \"low\"
-    }
-    _ -> \"high\"
-  }
-}
-"
-
-const three_source =
-  "pub fn add(a: Int, b: Int, c: Int) -> Int {
-  a + b + c
-}
-"
-
-fn create_shop_package(name: String) -> String {
-  create_package_with(name, [
-    #(
-      "gleam.toml",
-      "name = \"shop_cart\"\n\n[dependencies]\nshop_web = \"1.0.0\"\n",
-    ),
-    #("src/grade.gleam", nested_source),
-    #("src/add.gleam", three_source),
-    #("test/add_test.gleam", three_source),
-  ])
-}
-
-fn run_text(root: String, standards: standards.Standards) -> String {
-  run_with([root], standards).output
-}
-
-fn code_limit_setting() {
-  create_int_setting(
-    name: "max_unlabelled",
-    description: "The most parameters without a label.",
-    default: 0,
-    minimum: 0,
-  )
 }

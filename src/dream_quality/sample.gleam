@@ -9,19 +9,26 @@ import dream_errors.{type Error as DreamError, cause}
 import dream_quality.{
   type Edit, type FileOutcome, type LintReport, type Problem, type ProblemFix,
   type QualityError, type Rule, type RuleProblem, Problem, SourceFile,
-  byte_to_position, get_name, get_severity, get_text_paths, run_rules_on_sources,
+  byte_to_position, get_name, get_severity, get_text_paths, is_text_check,
+  is_types_check, run_rules_on_sources, run_typed_rules_on_sources,
   validate_rules,
 }
 import dream_quality/internal/cli/diagnostics.{
   format_lint_error, format_rule_problem,
 }
+import dream_quality/internal/cli/type_run.{format_types_error}
 import dream_quality/internal/exceptions/exception_rules.{names}
+import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files.{is_skipped}
 import dream_quality/internal/fix/edits.{apply_edits}
 import dream_quality/internal/report/lines.{format_diagnostic, join_lines}
 import dream_quality/internal/syntax/byte.{get_utf8_byte_count}
+import dream_quality/internal/types/sample_package.{
+  SampleText, load_sample_types,
+}
 import dream_quality/rules/exceptions.{get_exception_rules}
 import dream_quality/severity.{Off}
+import dream_quality/types.{type PublicTypes, type TypesError, has_module}
 import glance.{Span}
 import gleam/int.{to_string}
 import gleam/list.{
@@ -75,6 +82,13 @@ pub type SampleError {
   /// A file does not parse, or the rule reported a place that is not in
   /// its file. Each error names its file.
   BrokenFiles(errors: List(DreamError(QualityError)))
+  /// The rule reads types, and the compiler gave none for the sample: its
+  /// code does not compile, it imports a package that the project does
+  /// not have, or the command `gleam` is missing.
+  TypesUnavailable(error: TypesError)
+  /// The rule reads types, and no file of the sample that it covers is a
+  /// public module under `src`, so it looked at nothing.
+  NoPublicFile(rule: String)
   /// `get_fixed_source` names a path that is not a file of the sample.
   NoSuchFile(path: String)
   /// Two edits of the fixes in the file overlap, so no order of them is
@@ -83,9 +97,14 @@ pub type SampleError {
 }
 
 /// A problem that a test expects: the code where it starts, and its
-/// message.
+/// message, or a whole file and its message.
 pub opaque type ExpectedProblem {
-  ExpectedProblem(at: String, path: Option(String), message: String)
+  ExpectedProblem(
+    at: String,
+    path: Option(String),
+    message: String,
+    whole_file: Bool,
+  )
 }
 
 /// A place in a file of the sample where the text of an expected problem
@@ -228,10 +247,13 @@ pub fn run_rule(sample: Sample, rule: Rule) -> Result(SampleRun, SampleError) {
   use _ <- try(map_error(validate_rules([rule]), InvalidRule))
   use _ <- try(validate_rule_on(rule))
   use _ <- try(validate_covered(rule, files))
+  use types <- try(load_types(rule, files))
+  use _ <- try(validate_public(rule, files:, types:))
   let outcomes =
-    run_rules_on_sources(
+    run_sources(
       list.map(files, create_source_file(_, rule)),
       get_run_rules(rule),
+      types:,
     )
   case partition(list.map(outcomes, get_outcome_report)) {
     #(reports, []) ->
@@ -390,7 +412,46 @@ pub fn create_expected_problem(
   at at: String,
   message message: String,
 ) -> ExpectedProblem {
-  ExpectedProblem(at:, path: None, message:)
+  ExpectedProblem(at:, path: None, message:, whole_file: False)
+}
+
+/// Makes a problem that a test expects about a whole file, such as a file
+/// that must exist and does not. It has no code, so `at` is not needed.
+///
+/// Returns the expected problem, which `validate_problems` compares by its
+/// path and its message.
+///
+/// ### Expect a file that does not exist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_missing_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/sample.{
+///   type Mismatch, create_expected_file_problem, create_sample, run_rule,
+///   validate_problems,
+/// }
+/// import snippets/doc/necessary_file.{necessary_files}
+///
+/// /// Checks that the rule reports the files that a package with only a
+/// /// README.md does not have.
+/// pub fn validate_missing_files() -> Result(Nil, Mismatch) {
+///   create_sample(path: "README.md", source: "# Shop\n")
+///   |> run_rule(necessary_files())
+///   |> validate_problems([
+///     create_expected_file_problem(
+///       path: "CHANGELOG.md",
+///       message: "CHANGELOG.md does not exist: add it",
+///     ),
+///     create_expected_file_problem(
+///       path: "LICENSE",
+///       message: "LICENSE does not exist: add it",
+///     ),
+///   ])
+/// }
+/// ```
+pub fn create_expected_file_problem(
+  path path: String,
+  message message: String,
+) -> ExpectedProblem {
+  ExpectedProblem(at: "", path: Some(path), message:, whole_file: True)
 }
 
 /// Says which file of the sample holds the code of an expected problem,
@@ -591,7 +652,15 @@ fn is_edit_of(edit: Edit, path: String) -> Bool {
   edit.path == path
 }
 
+/// A problem about a whole file has only its path and its message.
 fn format_problem(problem: Problem) -> String {
+  case problem.line {
+    0 -> problem.path <> "\n    " <> join_lines(problem.message)
+    _ -> format_line_problem(problem)
+  }
+}
+
+fn format_line_problem(problem: Problem) -> String {
   problem.path
   <> ":"
   <> to_string(problem.line)
@@ -640,6 +709,10 @@ fn format_sample_error(error: SampleError) -> String {
       "two fixes change the same place in "
       <> path
       <> ": make each fix change its own place, or make one fix that does both"
+    TypesUnavailable(error:) -> format_types_error(error)
+    NoPublicFile(rule:) ->
+      rule
+      <> " reads the types of the public API, and no file of the sample that it covers is a public module under src: put the code in a public module"
     BrokenFiles(errors:) ->
       errors
       |> list.map(format_file_error)
@@ -712,10 +785,16 @@ fn validate_covered(
   rule: Rule,
   files: List(SampleFile),
 ) -> Result(Nil, SampleError) {
-  case all(files, is_skipped_file(_, rule)) {
-    True -> Error(NoFileCovered(get_name(rule)))
-    False -> Ok(Nil)
+  case all(files, is_skipped_file(_, rule)), is_paths_only(rule) {
+    True, False -> Error(NoFileCovered(get_name(rule)))
+    _, _ -> Ok(Nil)
   }
+}
+
+/// A check of texts with no path reads no file, and gets only the paths
+/// of the sample.
+fn is_paths_only(rule: Rule) -> Bool {
+  is_text_check(rule) && get_text_paths(rule) == []
 }
 
 /// A file that the rule does not report in: a module for a rule that reads
@@ -728,14 +807,14 @@ fn is_skipped_file(file: SampleFile, rule: Rule) -> Bool {
 /// A file that the input of the rule does not read: not a module for a
 /// rule of modules, and not one of its paths for a rule of texts.
 fn is_other_input(file: SampleFile, rule: Rule) -> Bool {
-  case get_text_paths(rule) {
-    [] -> !is_module_path(file.path)
-    paths -> is_other_text(file.path, paths)
+  case is_text_check(rule) {
+    False -> !is_module_path(file.path)
+    True -> is_other_text(file.path, get_text_paths(rule))
   }
 }
 
 fn is_other_text(path: String, paths: List(String)) -> Bool {
-  !list.contains(paths, path) || is_module_path(path)
+  !any(paths, is_match(_, path)) || is_module_path(path)
 }
 
 fn create_source_file(
@@ -747,6 +826,77 @@ fn create_source_file(
     source: file.source,
     skipped_rules: filter([rule], is_skipped(_, file.path)),
   )
+}
+
+/// The types of the sample, for a rule that reads them. A sample with a
+/// module that does not parse gets none, and the run then stops with the
+/// parse error, as for any rule.
+fn load_types(
+  rule: Rule,
+  files: List(SampleFile),
+) -> Result(Option(PublicTypes), SampleError) {
+  case is_types_check(rule) && all(files, is_parsed) {
+    True ->
+      list.map(files, create_sample_text)
+      |> load_sample_types
+      |> result.map(Some)
+      |> map_error(TypesUnavailable)
+    False -> Ok(None)
+  }
+}
+
+fn is_parsed(file: SampleFile) -> Bool {
+  !ends_with(file.path, ".gleam") || result.is_ok(glance.module(file.source))
+}
+
+fn create_sample_text(file: SampleFile) -> sample_package.SampleText {
+  SampleText(path: file.path, text: file.source)
+}
+
+fn validate_public(
+  rule: Rule,
+  files files: List(SampleFile),
+  types types: Option(PublicTypes),
+) -> Result(Nil, SampleError) {
+  case types {
+    Some(types) -> validate_public_file(rule, files:, types:)
+    None -> Ok(Nil)
+  }
+}
+
+fn validate_public_file(
+  rule: Rule,
+  files files: List(SampleFile),
+  types types: PublicTypes,
+) -> Result(Nil, SampleError) {
+  case any(files, is_covered_public_file(_, rule:, types:)) {
+    True -> Ok(Nil)
+    False -> Error(NoPublicFile(get_name(rule)))
+  }
+}
+
+fn is_covered_public_file(
+  file: SampleFile,
+  rule rule: Rule,
+  types types: PublicTypes,
+) -> Bool {
+  case split(file.path, "/"), ends_with(file.path, ".gleam") {
+    ["src", ..], True ->
+      !is_skipped(rule, file.path)
+      && has_module(types, file.path |> drop_start(4) |> drop_end(6))
+    _, _ -> False
+  }
+}
+
+fn run_sources(
+  files: List(dream_quality.SourceFile),
+  rules: List(Rule),
+  types types: Option(PublicTypes),
+) -> List(FileOutcome) {
+  case types {
+    Some(types) -> run_typed_rules_on_sources(files, rules, types:)
+    None -> run_rules_on_sources(files, rules)
+  }
 }
 
 /// The rule and the four rules of the exceptions, as `--only` runs them.
@@ -791,6 +941,31 @@ fn compare_problems(a: Problem, b: Problem) -> Order {
 /// The expected problem at the one place of its text, as a problem of the
 /// rule of the run.
 fn place_expected(
+  expected: ExpectedProblem,
+  run: SampleRun,
+) -> Result(Problem, Mismatch) {
+  case expected.whole_file {
+    True -> Ok(create_whole_file_problem(expected, run.rule))
+    False -> place_code_expected(expected, run)
+  }
+}
+
+/// A problem about a whole file, as a run makes it: the line 0, and no
+/// code.
+fn create_whole_file_problem(expected: ExpectedProblem, rule: Rule) -> Problem {
+  Problem(
+    path: option.unwrap(expected.path, ""),
+    rule: get_name(rule),
+    severity: get_severity(rule),
+    span: Span(start: 0, end: 0),
+    line: 0,
+    column: 0,
+    message: expected.message,
+    code: "",
+  )
+}
+
+fn place_code_expected(
   expected: ExpectedProblem,
   run: SampleRun,
 ) -> Result(Problem, Mismatch) {
