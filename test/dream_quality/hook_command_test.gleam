@@ -16,7 +16,7 @@ import fixtures/projects.{
 }
 import gleam/string.{contains}
 import simplifile.{
-  create_directory_all, delete, is_directory, is_file, read,
+  append, create_directory_all, delete, is_directory, is_file, read,
   set_permissions_octal,
 }
 
@@ -1220,8 +1220,7 @@ Deleted .git/dream_quality-hooks/%2F/pre-push",
       it("shows the words of Git when it cannot read core.hooksPath", fn() {
         // Arrange
         let root = install_hooks("hk-remove-config")
-        let assert Ok(Nil) =
-          simplifile.append(root <> "/.git/config", "[broken\n")
+        let assert Ok(Nil) = append(root <> "/.git/config", "[broken\n")
 
         // Act
         let outcome =

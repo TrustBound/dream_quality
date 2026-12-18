@@ -15,7 +15,7 @@ import gleam/list.{
 }
 import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order, break_tie}
-import gleam/pair
+import gleam/pair.{new}
 import gleam/result.{map as map_result, map_error, replace, replace_error, try}
 import gleam/string.{
   compare, drop_end, drop_start, ends_with, join, length, split, starts_with,
@@ -48,16 +48,6 @@ pub fn read_baseline(
 ) -> Result(Dict(String, List(BaselineLine)), Diagnostic) {
   use files <- try(list_baseline_files(folder))
   read_line_files(folder, files)
-}
-
-/// The files of the folder of the baseline. A folder that is not there has
-/// none.
-fn list_baseline_files(folder: String) -> Result(List(String), Diagnostic) {
-  case get_files(folder) {
-    Ok(files) -> Ok(files)
-    Error(Enoent) -> Ok([])
-    Error(error) -> Error(create_file_diagnostic(folder, error))
-  }
 }
 
 /// The source path of each small file in `folder` with a conflict sign of
@@ -133,11 +123,21 @@ pub fn format_lines(lines: List(BaselineLine)) -> String {
   |> join("")
 }
 
+/// The files of the folder of the baseline. A folder that is not there has
+/// none.
+fn list_baseline_files(folder: String) -> Result(List(String), Diagnostic) {
+  case get_files(folder) {
+    Ok(files) -> Ok(files)
+    Error(Enoent) -> Ok([])
+    Error(error) -> Error(create_file_diagnostic(folder, error))
+  }
+}
+
 fn pair_conflict_signs(file: String) -> Result(#(String, Bool), Diagnostic) {
   read(file)
   |> map_error(create_file_diagnostic(file, _))
   |> map_result(has_conflict_signs)
-  |> map_result(pair.new(file, _))
+  |> map_result(new(file, _))
 }
 
 fn has_conflict_signs(text: String) -> Bool {
@@ -171,7 +171,7 @@ fn read_line_file(
 ) -> Result(#(String, List(BaselineLine)), Diagnostic) {
   use text <- try(read(file) |> map_error(create_file_diagnostic(file, _)))
   parse_line_file(text, file)
-  |> map_result(pair.new(get_source_path(file, folder), _))
+  |> map_result(new(get_source_path(file, folder), _))
 }
 
 fn parse_line_file(

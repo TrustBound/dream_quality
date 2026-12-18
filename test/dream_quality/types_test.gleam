@@ -20,14 +20,14 @@ import dream_quality/types.{
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
-import dream_test/vm
+import dream_test/vm.{directory, format_error, new, run}
 import fixtures/projects.{create_downloaded_packages}
 import gleam/bool.{to_string}
-import gleam/io
+import gleam/io.{print}
 import gleam/list.{map, unique}
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map_error, replace_error}
-import gleam/string.{join}
+import gleam/string.{join, split_once}
 import simplifile.{describe_error, set_permissions_octal}
 
 pub fn tests() -> TestSuite {
@@ -177,6 +177,20 @@ pub fn tests() -> TestSuite {
       |> or_fail_with("Expected only the Float of the prelude")
     }),
   ])
+}
+
+/// The main of the new BEAM of `run_sample_in`: it prints the mismatch of
+/// a sample that imports `module`, or `no mismatch`.
+pub fn print_sample_outcome(module: String) -> Nil {
+  create_sample(
+    path: "src/shop.gleam",
+    source: "import " <> module <> "\n\npub const total = 1\n",
+  )
+  |> run_rule(create_types_rule())
+  |> validate_problems([])
+  |> map_error(format_mismatch)
+  |> describe_outcome
+  |> print
 }
 
 fn run_types_rule(
@@ -336,7 +350,7 @@ fn describe_unwritten(result: Result(SampleRun, SampleError)) -> String {
 /// The path of a file in the folder of the sample, which has a new name in
 /// each run.
 fn get_sample_path(path: String) -> String {
-  case string.split_once(path, "/src/") {
+  case split_once(path, "/src/") {
     Ok(#(_folder, rest)) -> "src/" <> rest
     Error(Nil) -> path
   }
@@ -349,10 +363,7 @@ fn replace_error_path(result: Result(Nil, String)) -> Result(Nil, String) {
 }
 
 fn replace_sample_folder(message: String) -> String {
-  case
-    string.split_once(message, "write "),
-    string.split_once(message, "/src/")
-  {
+  case split_once(message, "write "), split_once(message, "/src/") {
     Ok(#(before, _)), Ok(#(_, rest)) -> before <> "write <sample>/src/" <> rest
     _, _ -> message
   }
@@ -362,27 +373,13 @@ fn replace_sample_folder(message: String) -> String {
 /// a new BEAM in `folder`, and gives what it prints.
 fn run_sample_in(folder: String, importing module: String) -> String {
   case
-    vm.new()
-    |> vm.directory(path: folder)
-    |> vm.run(main: print_sample_outcome, input: module)
+    new()
+    |> directory(path: folder)
+    |> run(main: print_sample_outcome, input: module)
   {
     Ok(outcome) -> outcome.stdout
-    Error(error) -> vm.format_error(error)
+    Error(error) -> format_error(error)
   }
-}
-
-/// The main of the new BEAM of `run_sample_in`: it prints the mismatch of
-/// a sample that imports `module`, or `no mismatch`.
-pub fn print_sample_outcome(module: String) -> Nil {
-  create_sample(
-    path: "src/shop.gleam",
-    source: "import " <> module <> "\n\npub const total = 1\n",
-  )
-  |> run_rule(create_types_rule())
-  |> validate_problems([])
-  |> map_error(format_mismatch)
-  |> describe_outcome
-  |> io.print
 }
 
 fn create_types_rule() -> Rule {

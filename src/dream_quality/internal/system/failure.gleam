@@ -5,15 +5,18 @@
 //// caller states what that means.
 
 import dream_quality/internal/syntax/toml_strings.{format_parse_error}
-import glance.{type Module, UnexpectedEndOfInput, UnexpectedToken}
+import glance.{type Module, UnexpectedEndOfInput, UnexpectedToken, module}
 import gleam/dict.{type Dict}
-import gleam/int
-import gleam/option.{type Option, None, Some}
+import gleam/int.{to_string}
+import gleam/option.{type Option, None, Some, to_result}
 import gleam/result.{map_error, try}
-import gleam/string.{join}
+import gleam/string.{join, trim}
 import glexer/token
-import simplifile.{type FileError, describe_error}
-import tom.{type GetError, type ParseError, type Toml, NotFound, WrongType}
+import simplifile.{type FileError, describe_error, is_directory, is_file, read}
+import tom.{
+  type GetError, type ParseError, type Toml, NotFound, WrongType, get_string,
+  parse,
+}
 
 /// Why the tool could not read a file, run a program, or parse a text.
 pub type Failure {
@@ -81,17 +84,17 @@ pub type Failure {
 
 /// The text of the file at `path`.
 pub fn load_text(path: String) -> Result(String, Failure) {
-  simplifile.read(path) |> map_error(ReadFailed(path, _))
+  read(path) |> map_error(ReadFailed(path, _))
 }
 
 /// Whether `path` is a file. A link to a file counts as the file.
 pub fn load_file_presence(path: String) -> Result(Bool, Failure) {
-  simplifile.is_file(path) |> map_error(ReadFailed(path, _))
+  is_file(path) |> map_error(ReadFailed(path, _))
 }
 
 /// Whether `path` is a folder. A link to a folder counts as the folder.
 pub fn load_folder_presence(path: String) -> Result(Bool, Failure) {
-  simplifile.is_directory(path) |> map_error(ReadFailed(path, _))
+  is_directory(path) |> map_error(ReadFailed(path, _))
 }
 
 /// The TOML document in `text`, which was read from `path`.
@@ -99,7 +102,7 @@ pub fn parse_toml(
   text: String,
   path path: String,
 ) -> Result(Dict(String, Toml), Failure) {
-  tom.parse(text) |> map_error(TomlUnparseable(path, _))
+  parse(text) |> map_error(TomlUnparseable(path, _))
 }
 
 /// The text at `key` in a TOML document read from `path`, or `None` when
@@ -109,7 +112,7 @@ pub fn get_toml_text(
   key key: List(String),
   path path: String,
 ) -> Result(Option(String), Failure) {
-  case tom.get_string(document, key) {
+  case get_string(document, key) {
     Ok(text) -> Ok(Some(text))
     Error(reason) -> handle_get_error(reason, path)
   }
@@ -123,12 +126,12 @@ pub fn require_toml_text(
   path path: String,
 ) -> Result(String, Failure) {
   use found <- try(get_toml_text(document, key:, path:))
-  option.to_result(found, TomlValueMissing(path:, key:))
+  to_result(found, TomlValueMissing(path:, key:))
 }
 
 /// The Gleam module in `text`, which was read from `path`.
 pub fn parse_gleam(text: String, path path: String) -> Result(Module, Failure) {
-  glance.module(text) |> map_error(GleamUnparseable(path, _))
+  module(text) |> map_error(GleamUnparseable(path, _))
 }
 
 /// Runs `program` with `arguments` in `folder`, and gives what it printed
@@ -157,8 +160,8 @@ pub fn format_failure(failure: Failure) -> String {
       <> " in "
       <> folder
       <> " ended with the exit code "
-      <> int.to_string(exit_code)
-      <> describe_output(string.trim(output))
+      <> to_string(exit_code)
+      <> describe_output(trim(output))
     TomlUnparseable(path:, cause:) ->
       "could not parse " <> path <> ": " <> format_parse_error(cause)
     TomlValueMissing(path:, key:) ->
@@ -191,7 +194,7 @@ fn format_gleam_error(error: glance.Error) -> String {
       "unexpected token \""
       <> token.to_source(token)
       <> "\" at byte "
-      <> int.to_string(position.byte_offset)
+      <> to_string(position.byte_offset)
     UnexpectedEndOfInput -> "unexpected end of file"
   }
 }

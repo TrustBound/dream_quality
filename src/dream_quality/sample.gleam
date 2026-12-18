@@ -353,13 +353,6 @@ pub fn get_fixed_source(
   |> map_error(create_edit_error(_, path))
 }
 
-fn create_edit_error(failure: EditFailure, path: String) -> SampleError {
-  case failure {
-    OverlappingEdits -> EditsOverlap(path)
-    edits.EditOutsideText -> EditOutsideText(path)
-  }
-}
-
 /// Gives the problems of a run on a sample.
 ///
 /// Returns the problems in the order of their paths and places, each with
@@ -650,6 +643,13 @@ pub fn format_problems(problems: List(Problem)) -> String {
   case problems {
     [] -> "no problems"
     _ -> join(list.map(problems, format_problem), "\n")
+  }
+}
+
+fn create_edit_error(failure: EditFailure, path: String) -> SampleError {
+  case failure {
+    OverlappingEdits -> EditsOverlap(path)
+    edits.EditOutsideText -> EditOutsideText(path)
   }
 }
 

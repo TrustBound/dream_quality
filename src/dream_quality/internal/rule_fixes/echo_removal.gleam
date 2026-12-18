@@ -21,7 +21,7 @@ import gleam/bit_array.{from_string, slice, to_string}
 import gleam/bool.{guard}
 import gleam/list.{any, append, drop, filter_map, find, flat_map, map, reverse}
 import gleam/option.{type Option, None, Some}
-import gleam/result.{try}
+import gleam/result.{try, unwrap}
 import gleam/string.{contains}
 
 /// What the fix of each `echo` needs from the rest of the module.
@@ -95,7 +95,7 @@ fn has_comment(span: Span, source: String) -> Bool {
   slice(from_string(source), span.start, span.end - span.start)
   |> result.try(to_string)
   |> result.map(contains(_, "//"))
-  |> result.unwrap(True)
+  |> unwrap(True)
 }
 
 fn create_edit(span: Span, path: String) -> Edit {

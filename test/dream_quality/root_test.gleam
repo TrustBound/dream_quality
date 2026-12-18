@@ -13,7 +13,7 @@ import fixtures/root_packages.{
   create_root_package, create_rooted_standards, get_nested_line,
 }
 import fixtures/standards_runs.{run_with_terminal}
-import simplifile
+import simplifile.{create_directory_all, create_symlink, set_permissions_octal}
 
 pub fn tests() -> TestSuite {
   describe("the root of the standards", [
@@ -61,8 +61,8 @@ pub fn tests() -> TestSuite {
       // Arrange
       let root = create_root_package("root-locked")
       let locked = root <> "/locked"
-      let assert Ok(Nil) = simplifile.create_directory_all(locked <> "/src")
-      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o000)
+      let assert Ok(Nil) = create_directory_all(locked <> "/src")
+      let assert Ok(Nil) = set_permissions_octal(locked, 0o000)
 
       // Act
       let outcome =
@@ -70,7 +70,7 @@ pub fn tests() -> TestSuite {
           arguments: ["locked/src"],
           standards: RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:),
         )
-      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
+      let assert Ok(Nil) = set_permissions_octal(locked, 0o755)
 
       // Assert
       #(outcome.exit_code, outcome.output)
@@ -87,8 +87,8 @@ pub fn tests() -> TestSuite {
         // Arrange
         let root = create_root_package("root-locked-paths")
         let locked = root <> "/locked"
-        let assert Ok(Nil) = simplifile.create_directory_all(locked <> "/src")
-        let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o000)
+        let assert Ok(Nil) = create_directory_all(locked <> "/src")
+        let assert Ok(Nil) = set_permissions_octal(locked, 0o000)
 
         // Act
         let outcome =
@@ -101,7 +101,7 @@ pub fn tests() -> TestSuite {
               exclude: [],
             ),
           )
-        let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
+        let assert Ok(Nil) = set_permissions_octal(locked, 0o755)
 
         // Assert
         #(outcome.exit_code, outcome.output)
@@ -117,10 +117,9 @@ pub fn tests() -> TestSuite {
       // Arrange
       let root = create_root_package("root-locked-link")
       let locked = root <> "/locked"
-      let assert Ok(Nil) = simplifile.create_directory_all(locked <> "/inner")
-      let assert Ok(Nil) =
-        simplifile.create_symlink("locked/inner", root <> "/inner")
-      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o000)
+      let assert Ok(Nil) = create_directory_all(locked <> "/inner")
+      let assert Ok(Nil) = create_symlink("locked/inner", root <> "/inner")
+      let assert Ok(Nil) = set_permissions_octal(locked, 0o000)
 
       // Act
       let outcome =
@@ -128,7 +127,7 @@ pub fn tests() -> TestSuite {
           arguments: ["inner"],
           standards: RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:),
         )
-      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
+      let assert Ok(Nil) = set_permissions_octal(locked, 0o755)
 
       // Assert
       #(outcome.exit_code, outcome.output)

@@ -27,7 +27,7 @@ import dream_quality/internal/system/failure.{
 }
 import gleam/bool.{guard}
 import gleam/dict.{type Dict, get, insert, merge}
-import gleam/int.{to_string}
+import gleam/int.{parse, to_string}
 import gleam/io.{println_error}
 import gleam/list.{
   all, any, append, contains, filter, filter_map, find, flat_map, flatten, fold,
@@ -642,7 +642,7 @@ fn create_choice(
 }
 
 fn parse_positive(text: String) -> Result(Int, Nil) {
-  case int.parse(text) {
+  case parse(text) {
     Ok(value) if value > 0 -> Ok(value)
     Ok(_) | Error(Nil) -> Error(Nil)
   }

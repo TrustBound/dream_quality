@@ -7,7 +7,7 @@
 //// so a folder such as `src/app/gen` is code, not output.
 
 import gleam/list.{any, contains}
-import gleam/pair
+import gleam/pair.{new}
 import gleam/result.{map_error, try}
 import simplifile.{type FileError, exists}
 
@@ -112,7 +112,7 @@ fn load_root_presence(
     False -> Ok(False)
     True ->
       load_gleam_toml_presence(folder)
-      |> map_error(pair.new(folder <> "/gleam.toml", _))
+      |> map_error(new(folder <> "/gleam.toml", _))
   }
 }
 

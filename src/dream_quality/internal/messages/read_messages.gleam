@@ -26,7 +26,7 @@ import gleam/json.{parse}
 import gleam/list.{
   any, append, contains, drop, filter_map, find, flatten, length, map, reverse,
 }
-import gleam/option.{type Option, None, Some, values}
+import gleam/option.{type Option, None, Some, then, values}
 import gleam/result.{map_error, replace_error, try, unwrap}
 import gleam/string.{join, slice, split, starts_with, trim_end}
 import simplifile.{type FileError, Enoent, describe_error, read}
@@ -572,7 +572,7 @@ fn read_rebase_branch(
 ) -> Result(Option(String), String) {
   use path <- try(git_path(repository, folder <> "/head-name"))
   use text <- try(read_text_if_there(path))
-  Ok(option.then(text, drop_heads))
+  Ok(then(text, drop_heads))
 }
 
 fn drop_heads(reference: String) -> Option(String) {

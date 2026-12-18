@@ -37,7 +37,7 @@ import gleam/list.{
   index_map, partition, reverse, sort, take, try_map, unique,
 }
 import gleam/option.{type Option, None, Some}
-import gleam/result.{replace_error, try, unwrap}
+import gleam/result.{map_error, replace_error, try, unwrap}
 import gleam/string.{
   compare, drop_end, ends_with, join, split, split_once, starts_with,
   to_graphemes, trim, trim_end,
@@ -963,6 +963,17 @@ type FileRun {
 /// comments cover, with their reasons.
 type Applied {
   Applied(problems: List(Problem), exceptions: List(Exception))
+}
+
+/// Why no check ran on the source of an example.
+type ExampleUnchecked {
+  /// A reader, the compiler or a repository runs the check of the rule.
+  RunElsewhere
+  /// The source does not parse.
+  ExampleNotParsed(cause: glance.Error)
+  /// A check of messages that reads no kind has no kind for its example:
+  /// `NoMessageKinds` reports the rule.
+  NoKindToRead
 }
 
 /// Makes the comments of a message: the lines that Git takes for
@@ -6586,17 +6597,6 @@ fn get_unchecked_example_problems(
   }
 }
 
-/// Why no check ran on the source of an example.
-type ExampleUnchecked {
-  /// A reader, the compiler or a repository runs the check of the rule.
-  RunElsewhere
-  /// The source does not parse.
-  ExampleNotParsed(cause: glance.Error)
-  /// A check of messages that reads no kind has no kind for its example:
-  /// `NoMessageKinds` reports the rule.
-  NoKindToRead
-}
-
 fn judge_example(
   rule rule: Rule,
   path path: String,
@@ -6689,7 +6689,7 @@ fn parse_example(
   glance.module(source)
   |> result.map(create_snapshot(path:, source:, ast: _))
   |> result.map(File)
-  |> result.map_error(ExampleNotParsed)
+  |> map_error(ExampleNotParsed)
 }
 
 /// One problem for each rule whose name an earlier rule already has.

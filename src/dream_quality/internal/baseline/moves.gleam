@@ -21,7 +21,7 @@ import gleam/dict.{type Dict, delete, get, insert, to_list}
 import gleam/list.{
   any, append, filter, flat_map, flatten, fold, map, partition, try_map, unique,
 }
-import gleam/option.{type Option, None, Some, values}
+import gleam/option.{type Option, None, Some, from_result, values}
 import gleam/result.{map as map_result, try, unwrap}
 import glexer/token.{type Token}
 import simplifile.{Enoent, read}
@@ -101,7 +101,7 @@ fn find_move(
     None -> Ok(None)
     Some(source) ->
       find_item(get_items(path, source), place)
-      |> option.from_result
+      |> from_result
       |> find_moved_item(source:, gone:, lines:, items:, read:)
   }
 }

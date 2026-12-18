@@ -32,18 +32,18 @@ pub fn apply_edits(
   }
 }
 
-/// A span that starts before the text, ends after it, or ends before it
-/// starts.
-fn is_outside(edit: Edit, size: Int) -> Bool {
-  edit.span.start < 0 || edit.span.end < edit.span.start || edit.span.end > size
-}
-
 /// Two of the edits overlap in one file, so `apply_edits` would refuse
 /// them together.
 pub fn has_overlapping_edits(edits: List(Edit)) -> Bool {
   group(unique(edits), get_path)
   |> values
   |> any(has_sorted_overlap)
+}
+
+/// A span that starts before the text, ends after it, or ends before it
+/// starts.
+fn is_outside(edit: Edit, size: Int) -> Bool {
+  edit.span.start < 0 || edit.span.end < edit.span.start || edit.span.end > size
 }
 
 fn get_path(edit: Edit) -> String {

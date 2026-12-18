@@ -24,10 +24,10 @@ import fixtures/golden_files.{parse_sarif, read_golden_sarif}
 import fixtures/projects.{create_package_with}
 import fixtures/rules.{bad_word_rule, line_rule, module_names_rule, span_rule}
 import fixtures/standards_runs.{run_with_reporter, run_with_terminal}
-import glance.{Span}
+import glance.{Span, UnexpectedEndOfInput, UnexpectedToken}
 import gleam/result
-import glexer
-import glexer/token
+import glexer.{Position}
+import glexer/token.{Pub}
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 
 const three_lines = "pub fn a() -> Int {\n  1\n}"
@@ -196,7 +196,7 @@ pub fn tests() -> TestSuite {
             ExampleUnparseable(
               rule: "Test.BadWord",
               path: "src/a.gleam",
-              cause: glance.UnexpectedEndOfInput,
+              cause: UnexpectedEndOfInput,
             ),
           ]),
         )
@@ -221,7 +221,7 @@ pub fn tests() -> TestSuite {
             ExampleUnparseable(
               rule: "Test.BadWord",
               path: "src/a.gleam",
-              cause: glance.UnexpectedToken(token.Pub, glexer.Position(0)),
+              cause: UnexpectedToken(Pub, Position(0)),
             ),
           ]),
         )

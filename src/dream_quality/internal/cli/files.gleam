@@ -89,17 +89,6 @@ pub fn load_files(target: String, root root: String) -> Expansion {
   }
 }
 
-fn load_present_files(target: String, in_source in_source: Bool) -> Expansion {
-  case exists(filepath: target, follow_links: False) {
-    Error(cause) -> Expansion([], [create_read_diagnostic(target, cause)])
-    Ok(False) ->
-      Expansion([], [
-        Diagnostic(path: target, place: None, message: "no such file or folder"),
-      ])
-    Ok(True) -> load_target_kind(target, in_source:)
-  }
-}
-
 pub fn create_read_diagnostic(target: String, cause: FileError) -> Diagnostic {
   Diagnostic(
     path: target,
@@ -117,6 +106,17 @@ pub fn get_repository_relative_path(root: String, path: String) -> String {
   case root {
     "." -> path
     _ -> drop_start(path, length(root) + 1)
+  }
+}
+
+fn load_present_files(target: String, in_source in_source: Bool) -> Expansion {
+  case exists(filepath: target, follow_links: False) {
+    Error(cause) -> Expansion([], [create_read_diagnostic(target, cause)])
+    Ok(False) ->
+      Expansion([], [
+        Diagnostic(path: target, place: None, message: "no such file or folder"),
+      ])
+    Ok(True) -> load_target_kind(target, in_source:)
   }
 }
 

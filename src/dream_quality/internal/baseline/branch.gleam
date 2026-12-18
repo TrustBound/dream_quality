@@ -8,7 +8,7 @@ import dream_quality/internal/system/failure.{
   load_file_presence, load_text, parse_gleam, run_command,
 }
 import glance.{type Module}
-import gleam/int
+import gleam/int.{to_string}
 import gleam/list.{filter, filter_map, flatten, map, try_map, unique}
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map as map_result, map_error, try, unwrap}
@@ -63,6 +63,29 @@ pub type BranchStart {
   )
 }
 
+/// Why Git gave no repository. The run never guesses from the text of Git
+/// which one it is: each case keeps what Git said.
+pub type RepositoryError {
+  /// The program `git` is not on the PATH: `env` ends with the exit code
+  /// 127 then.
+  GitNotStarted(output: String)
+  /// Git ran and gave no repository: the folder is outside any
+  /// repository, or Git refuses the repository there.
+  NoRepository(folder: String, exit_code: Int, output: String)
+}
+
+/// What the comparison of the rules of a branch with its start found.
+pub type RulesComparison {
+  /// The branch has the rules of its start.
+  SameRules
+  /// The branch changed the rules.
+  ChangedRules
+  /// A module of the rules at the start of the branch does not parse. A
+  /// start with no readable rules has no rules that the branch could be
+  /// equal to, so the branch changed the rules.
+  StartRulesUnreadable(cause: Failure)
+}
+
 /// The flags of a run that names no Git folder, commit or branch.
 pub const no_git_flags = GitFlags(place: None, head: None, branch: None)
 
@@ -80,17 +103,6 @@ pub fn find_repository(
 ) -> Result(Repository, String) {
   load_repository(root, given:)
   |> map_error(format_repository_error(_, who:))
-}
-
-/// Why Git gave no repository. The run never guesses from the text of Git
-/// which one it is: each case keeps what Git said.
-pub type RepositoryError {
-  /// The program `git` is not on the PATH: `env` ends with the exit code
-  /// 127 then.
-  GitNotStarted(output: String)
-  /// Git ran and gave no repository: the folder is outside any
-  /// repository, or Git refuses the repository there.
-  NoRepository(folder: String, exit_code: Int, output: String)
 }
 
 /// The repository of the package, or what Git said instead.
@@ -119,7 +131,7 @@ pub fn format_repository_error(
       <> " needs the Git repository of "
       <> folder
       <> ", and Git ended with the exit code "
-      <> int.to_string(exit_code)
+      <> to_string(exit_code)
       <> ": "
       <> trim(output)
   }
@@ -166,35 +178,12 @@ pub fn load_commit_file(
   }
 }
 
-fn run_git_command(
-  repository: Repository,
-  arguments: List(String),
-) -> Result(String, Failure) {
-  run_command(
-    "git",
-    arguments: get_git_arguments(repository, arguments),
-    folder: repository.folder,
-  )
-}
-
 /// Deletes the copy of `copy_commit`. A copy that cannot be deleted stays
 /// in the folder for temporary files, where the system deletes it, so the
 /// run does not wait for it.
 pub fn delete_copy(folder: String) -> Nil {
   let _deleted = delete(folder)
   Nil
-}
-
-/// What the comparison of the rules of a branch with its start found.
-pub type RulesComparison {
-  /// The branch has the rules of its start.
-  SameRules
-  /// The branch changed the rules.
-  ChangedRules
-  /// A module of the rules at the start of the branch does not parse. A
-  /// start with no readable rules has no rules that the branch could be
-  /// equal to, so the branch changed the rules.
-  StartRulesUnreadable(cause: Failure)
 }
 
 /// Compares the rules of the branch with the rules where it began: the
@@ -220,13 +209,6 @@ pub fn compare_rules(
       |> map_result(create_comparison)
     Error(GleamUnparseable(..) as cause) -> Ok(StartRulesUnreadable(cause:))
     Error(failure) -> Error(failure)
-  }
-}
-
-fn create_comparison(changed: Bool) -> RulesComparison {
-  case changed {
-    True -> ChangedRules
-    False -> SameRules
   }
 }
 
@@ -309,6 +291,24 @@ pub fn load_package_file_presence(
   root: String,
 ) -> Result(Bool, Failure) {
   load_file_presence(join_root(root, path))
+}
+
+fn run_git_command(
+  repository: Repository,
+  arguments: List(String),
+) -> Result(String, Failure) {
+  run_command(
+    "git",
+    arguments: get_git_arguments(repository, arguments),
+    folder: repository.folder,
+  )
+}
+
+fn create_comparison(changed: Bool) -> RulesComparison {
+  case changed {
+    True -> ChangedRules
+    False -> SameRules
+  }
 }
 
 fn find_work_tree(root: String) -> Result(Repository, RepositoryError) {

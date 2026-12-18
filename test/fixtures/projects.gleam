@@ -64,7 +64,7 @@ import gleam/list.{
   any, append, drop, each, filter, filter_map, find, flat_map, length, map,
   reverse, take,
 }
-import gleam/regexp
+import gleam/regexp.{from_string, replace}
 import gleam/result.{replace_error, try, unwrap}
 import gleam/set.{type Set, contains, insert, new}
 import gleam/string.{join, split, starts_with, trim}
@@ -443,9 +443,8 @@ pub fn create_comment_repository(
 /// makes in the folder for temporary files, which has a new name in each
 /// run.
 pub fn mask_copy_folder(text: String) -> String {
-  let assert Ok(copy) =
-    regexp.from_string("/[^ ]*/dream_quality_fix_[0-9]+_[0-9]+")
-  regexp.replace(each: copy, in: text, with: "<copy>")
+  let assert Ok(copy) = from_string("/[^ ]*/dream_quality_fix_[0-9]+_[0-9]+")
+  replace(each: copy, in: text, with: "<copy>")
 }
 
 /// A program that fails, for the tests of a world where a program does not
@@ -795,6 +794,31 @@ pub fn run_steps(root: String, steps: String) -> #(Int, String) {
     ],
     folder: root,
   )
+}
+
+/// A folder for the PATH of the run with links to only the programs that
+/// it needs: `dirname` for the script `erl`, and `mkdir` for a stand-in
+/// `gleam`. So no `gleam` and no `git` of the machine is on it, wherever
+/// they are.
+pub fn create_program_folder(root: String) -> String {
+  let folder = get_current_directory() <> "/" <> root <> "-bin"
+  create_empty_directory(folder)
+  link_program(folder, "dirname")
+  link_program(folder, "mkdir")
+  folder
+}
+
+/// A folder whose `build/packages` holds the downloaded packages of
+/// `files`, as #(path under build/packages, text), for a test kit that runs
+/// in that folder. Returns the full path of the folder.
+pub fn create_downloaded_packages(
+  name: String,
+  files files: List(#(String, String)),
+) -> String {
+  let root = "build/test-types-downloaded-" <> name
+  create_project_folder(root)
+  each(files, save_downloaded_file(_, root))
+  get_current_directory() <> "/" <> root
 }
 
 /// Makes the folder of a new project, with `require_new_folder` first.
@@ -1157,18 +1181,6 @@ fn run_program(
 @external(erlang, "stand_in_ps_ffi", "get_path")
 fn get_test_path() -> String
 
-/// A folder for the PATH of the run with links to only the programs that
-/// it needs: `dirname` for the script `erl`, and `mkdir` for a stand-in
-/// `gleam`. So no `gleam` and no `git` of the machine is on it, wherever
-/// they are.
-pub fn create_program_folder(root: String) -> String {
-  let folder = get_current_directory() <> "/" <> root <> "-bin"
-  create_empty_directory(folder)
-  link_program(folder, "dirname")
-  link_program(folder, "mkdir")
-  folder
-}
-
 fn link_program(folder: String, name: String) -> Nil {
   let assert Ok(target) =
     find(["/bin/" <> name, "/usr/bin/" <> name], is_program)
@@ -1178,19 +1190,6 @@ fn link_program(folder: String, name: String) -> Nil {
 
 fn is_program(path: String) -> Bool {
   is_file(path) == Ok(True)
-}
-
-/// A folder whose `build/packages` holds the downloaded packages of
-/// `files`, as #(path under build/packages, text), for a test kit that runs
-/// in that folder. Returns the full path of the folder.
-pub fn create_downloaded_packages(
-  name: String,
-  files files: List(#(String, String)),
-) -> String {
-  let root = "build/test-types-downloaded-" <> name
-  create_project_folder(root)
-  each(files, save_downloaded_file(_, root))
-  get_current_directory() <> "/" <> root
 }
 
 fn save_downloaded_file(file: #(String, String), root: String) -> Nil {

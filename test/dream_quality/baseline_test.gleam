@@ -13,7 +13,7 @@ import fixtures/init_folders.{
 import fixtures/projects.{create_package_with, start_repository}
 import gleam/option.{Some}
 import gleam/string.{contains}
-import simplifile.{delete, is_directory, is_file}
+import simplifile.{create_symlink, delete, is_directory, is_file}
 import snippets/doc/baseline_settings.{get_baseline_settings}
 import snippets/doc/baseline_states.{create_recorded_run, describe_gone}
 
@@ -194,10 +194,7 @@ pub fn tests() -> TestSuite {
               #("README.md", "# Shop\n"),
             ])
           let assert Ok(Nil) =
-            simplifile.create_symlink(
-              "standards_baseline",
-              root <> "/standards_baseline",
-            )
+            create_symlink("standards_baseline", root <> "/standards_baseline")
 
           // Act
           let printed =

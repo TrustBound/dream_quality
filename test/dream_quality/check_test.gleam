@@ -22,8 +22,10 @@ import fixtures/projects.{
   create_package_with, start_empty_repository, start_repository,
 }
 import fixtures/stand_in_git.{load_git_questions, save_git_stand_in}
-import gleam/string.{contains}
-import simplifile.{delete, is_file}
+import gleam/string.{contains, drop_start, slice}
+import simplifile.{
+  create_directory_all, create_symlink, delete, is_file, set_permissions_octal,
+}
 import snippets/doc/check_states.{create_checked_run, describe_check}
 
 pub fn tests() -> TestSuite {
@@ -292,7 +294,7 @@ pub fn tests() -> TestSuite {
         start_branch(root, "feature")
         let rules = root <> "/standards_baseline/rules.jsonl"
         let assert Ok(Nil) = simplifile.delete(rules)
-        let assert Ok(Nil) = simplifile.create_directory_all(rules)
+        let assert Ok(Nil) = create_directory_all(rules)
 
         // Act
         let outcome =
@@ -1275,8 +1277,7 @@ pub fn tests() -> TestSuite {
           let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
           start_repository(root)
           start_branch(root, "feature")
-          let assert Ok(Nil) =
-            simplifile.create_directory_all(root <> "/.git/MERGE_HEAD")
+          let assert Ok(Nil) = create_directory_all(root <> "/.git/MERGE_HEAD")
 
           // Act
           let outcome =
@@ -1307,12 +1308,12 @@ pub fn tests() -> TestSuite {
         start_repository(root)
         start_branch(root, "feature")
         let manifest = root <> "/manifest.toml"
-        let assert Ok(Nil) = simplifile.set_permissions_octal(manifest, 0o000)
+        let assert Ok(Nil) = set_permissions_octal(manifest, 0o000)
 
         // Act
         let outcome =
           run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
-        let assert Ok(Nil) = simplifile.set_permissions_octal(manifest, 0o644)
+        let assert Ok(Nil) = set_permissions_octal(manifest, 0o644)
 
         // Assert
         #(
@@ -1374,7 +1375,7 @@ pub fn tests() -> TestSuite {
           let _ =
             run_in_vm(arguments: [], standards: TypedBaselineStandards(root:))
           let assert Ok(Nil) =
-            simplifile.create_symlink("loop.gleam", root <> "/src/loop.gleam")
+            create_symlink("loop.gleam", root <> "/src/loop.gleam")
           start_repository(root)
           start_branch(root, "feature")
           run_git(root, ["rm", "--quiet", "src/loop.gleam"])
@@ -1512,9 +1513,9 @@ pub fn tests() -> TestSuite {
             #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
             #("README.md", "# Shop\n"),
           ])
-        let assert Ok(Nil) = simplifile.create_directory_all(root <> "/dev")
+        let assert Ok(Nil) = create_directory_all(root <> "/dev")
         let assert Ok(Nil) =
-          simplifile.create_symlink("rules.gleam", root <> "/dev/rules.gleam")
+          create_symlink("rules.gleam", root <> "/dev/rules.gleam")
         start_repository(root)
         start_branch(root, "feature")
         let assert Ok(Nil) = simplifile.delete(root <> "/dev/rules.gleam")
@@ -3345,20 +3346,20 @@ pub fn tests() -> TestSuite {
         let object =
           root
           <> "/.git/objects/"
-          <> string.slice(blob, 0, 2)
+          <> slice(blob, 0, 2)
           <> "/"
-          <> string.drop_start(blob, 2)
+          <> drop_start(blob, 2)
         let _ = delete(root <> "/src/shop.gleam")
         save_nested(
           root <> "/src/cart.gleam",
           "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
         )
-        let assert Ok(Nil) = simplifile.set_permissions_octal(object, 0o000)
+        let assert Ok(Nil) = set_permissions_octal(object, 0o000)
 
         // Act
         let outcome =
           run_in_vm(arguments: [], standards: BaselineStandards(root:))
-        let assert Ok(Nil) = simplifile.set_permissions_octal(object, 0o444)
+        let assert Ok(Nil) = set_permissions_octal(object, 0o444)
 
         // Assert
         #(
