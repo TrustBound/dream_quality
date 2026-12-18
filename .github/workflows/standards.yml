@@ -34,15 +34,18 @@ jobs:
           gleam-version: ${{ env.GLEAM_VERSION }}
           rebar3-version: ${{ env.REBAR3_VERSION }}
 
-      # The name of the branch comes from the person who opened the pull
-      # request, so it goes in a variable and never into the script.
+      # The names of the branch and of its base come from the person who
+      # opened the pull request, so they go in variables and never into the
+      # script. --base compares with the branch that the pull request goes
+      # into, such as main or release/1.0.0.
       - name: Check the standards
         env:
           HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           mkdir -p build
           jq '.pull_request | {title, body}' "$GITHUB_EVENT_PATH" > build/pull_request.json
-          gleam run -m our_standards -- check --pull-request=build/pull_request.json --branch="$HEAD_REF" --save-result=build/standards.sarif
+          gleam run -m our_standards -- check --pull-request=build/pull_request.json --branch="$HEAD_REF" --base="$BASE_REF" --save-result=build/standards.sarif
 
       - name: Keep the result for the report
         if: always()

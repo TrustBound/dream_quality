@@ -21,7 +21,7 @@ import fixtures/commands.{
 import fixtures/git_branches.{
   read_commit, run_git, run_rebase_with_conflict, start_repository,
 }
-import fixtures/init_folders.{save_nested}
+import fixtures/init_folders.{get_command_arguments, save_nested}
 import fixtures/message_rules.{
   far_line, get_message, get_place, get_rule, no_todo_line, title_form,
 }
@@ -29,7 +29,7 @@ import fixtures/packages.{create_package_with, get_current_directory}
 import glance.{Span}
 import gleam/list.{length, map}
 import gleam/option.{None}
-import gleam/string.{slice, split}
+import gleam/string.{contains, slice, split}
 import simplifile.{delete}
 import snippets/doc/branch_name_rule.{check_branch, get_branch_kinds}
 
@@ -906,13 +906,224 @@ pub fn tests() -> TestSuite {
           outcome.output
           |> should
           |> contain_string(
-            "The rules of commits did not run: the rules of commits finds no branch main and no origin/main to compare with. Fetch it first. In CI, fetch the whole history, such as with fetch-depth: 0.",
+            "The rules of commits did not run: the rules of commits finds no branch main and no origin/main to compare with. Fetch it first, or give the base branch with --base=<branch>. In CI, fetch the whole history, such as with fetch-depth: 0.",
           )
           |> or_fail_with(
-            "Expected: The rules of commits did not run: the rules of commits finds no branch main and no origin/main to compare with. Fetch it first. In CI, fetch the whole history, such as with fetch-depth: 0.",
+            "Expected: The rules of commits did not run: the rules of commits finds no branch main and no origin/main to compare with. Fetch it first, or give the base branch with --base=<branch>. In CI, fetch the whole history, such as with fetch-depth: 0.",
           )
         },
       ),
+      it(
+        "runs the rules of commits from the branch of --base in a repository with no main",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-base-run", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["branch", "--move", "release/1.0"])
+          run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "update",
+          ])
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: get_command_arguments("run_in_ci"),
+              standards: MessageStandards(root:),
+            )
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(
+              outcome.output,
+              "[Git.TitleForm] the title does not start with feat, fix or docs",
+            ),
+            contains(outcome.output, "did not run"),
+          )
+          |> should
+          |> be_equal(#(1, True, False))
+          |> or_fail_with(
+            "Expected the title of the commit on feature/cart to fail",
+          )
+        },
+      ),
+      it("refuses --base twice", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-base-twice", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["--base=a", "--base=b"],
+            standards: MessageStandards(root:),
+          )
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "--base can name one branch, and it is given 2 times",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with(
+          "Expected: --base can name one branch, and it is given 2 times",
+        )
+      }),
+      it("refuses an empty --base", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-base-empty", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "--base="],
+            standards: MessageStandards(root:),
+          )
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "--base needs a branch after =, such as --base=release/1.0.0",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with(
+          "Expected: --base needs a branch after =, such as --base=release/1.0.0",
+        )
+      }),
+      it("refuses --base with fix", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-base-fix", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["fix", "--base=main"],
+            standards: MessageStandards(root:),
+          )
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "--base goes only with a full run, check or changed, with no word such as fix, explain, baseline or message",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with(
+          "Expected: --base goes only with a full run, check or changed, with no word such as fix, explain, baseline or message",
+        )
+      }),
+      it("refuses --base with baseline record", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-base-record", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: [
+              "baseline",
+              "record",
+              "Lint.NoNestedCase",
+              "--base=main",
+            ],
+            standards: MessageStandards(root:),
+          )
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "--base goes only with a full run, check or changed",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with(
+          "Expected: --base goes only with a full run, check or changed",
+        )
+      }),
+      it("refuses --base with explain", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-base-explain", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["explain", "Git.TitleForm", "--base=main"],
+            standards: MessageStandards(root:),
+          )
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "--base goes only with a full run, check or changed",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with(
+          "Expected: --base goes only with a full run, check or changed",
+        )
+      }),
       it(
         "passes a full run with no problem when the repository has no base branch",
         fn() {
