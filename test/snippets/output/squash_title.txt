@@ -1,0 +1,5 @@
+Git.CommitTitle, 1 error
+pull request:1:1: [Git.CommitTitle] the type Feat is not one of feat, fix
+  Better: feat(cart): add the coupon
+
+1 problem.

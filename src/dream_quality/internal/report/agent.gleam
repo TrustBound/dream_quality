@@ -2,7 +2,7 @@
 //// its rule, its severity and its why one time, then each problem with its
 //// line of code. Then what did not run, and the exit code.
 
-import dream_quality.{type Problem}
+import dream_quality.{type Problem, get_suggestion}
 import dream_quality/internal/report/fix_lines.{
   format_fix_count, format_problem_fixes,
 }
@@ -83,11 +83,15 @@ fn format_problem(problem: Problem, run: RunResult) -> List(String) {
     0 -> ["- " <> format_problem_message(problem)]
     _ -> ["- " <> format_problem_message(problem), format_code(problem)]
   }
+  let better = case get_suggestion(problem) {
+    Some(text) -> [join_lines("  better: " <> text)]
+    None -> []
+  }
   let guidance = case get_part_guidance(run, problem) {
     Some(text) -> [join_lines("  how: " <> text)]
     None -> []
   }
-  flatten([shown, guidance, format_problem_fixes(run, problem)])
+  flatten([shown, better, guidance, format_problem_fixes(run, problem)])
 }
 
 /// A note of the header of a group, when there is one.

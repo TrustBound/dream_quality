@@ -16,6 +16,7 @@ import dream_quality/cli_test
 import dream_quality/command_test
 import dream_quality/comment_lines_test
 import dream_quality/commit_guide_test
+import dream_quality/commit_rule_commits_test
 import dream_quality/config_flag_test
 import dream_quality/discovery_test
 import dream_quality/doc_examples_test
@@ -157,6 +158,7 @@ pub fn main() {
     local_time_test.tests(),
     comment_lines_test.tests(),
     commit_guide_test.tests(),
+    commit_rule_commits_test.tests(),
     secret_files_test.tests(),
     skipped_folders_test.tests(),
     text_span_finding_test.tests(),
