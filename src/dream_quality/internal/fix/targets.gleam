@@ -8,19 +8,11 @@ import glance.{
   Variable,
 }
 import gleam/list.{any}
-import gleam/result.{map, unwrap}
 
 /// Whether the Erlang build leaves out some code of the module: a function
 /// or a constant for another target, or the Gleam body of a function with
-/// an Erlang external. A module that glance cannot parse counts as one,
-/// because nothing about its code is certain.
-pub fn has_code_outside_erlang(source: String) -> Bool {
-  glance.module(source)
-  |> map(has_outside_definitions)
-  |> unwrap(True)
-}
-
-fn has_outside_definitions(module: Module) -> Bool {
+/// an Erlang external.
+pub fn has_code_outside_erlang(module: Module) -> Bool {
   any(module.functions, is_function_outside_erlang)
   || any(module.constants, is_for_other_target)
 }

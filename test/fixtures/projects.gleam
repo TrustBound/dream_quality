@@ -64,6 +64,7 @@ import gleam/list.{
   any, append, drop, each, filter, filter_map, flat_map, length, map, reverse,
   take,
 }
+import gleam/regexp
 import gleam/result.{replace_error, try, unwrap}
 import gleam/set.{type Set, contains, insert, new}
 import gleam/string.{join, split, starts_with, trim}
@@ -438,6 +439,48 @@ pub fn create_comment_repository(
   full
 }
 
+/// The text with `<copy>` in place of the path of each copy that `fix`
+/// makes in the folder for temporary files, which has a new name in each
+/// run.
+pub fn mask_copy_folder(text: String) -> String {
+  let assert Ok(copy) =
+    regexp.from_string("/[^ ]*/dream_quality_fix_[0-9]+_[0-9]+")
+  regexp.replace(each: copy, in: text, with: "<copy>")
+}
+
+/// A program that fails, for the tests of a world where a program does not
+/// do its job. Saves in `folder` a stand-in for `program` that prints
+/// `output` and exits with `exit_code` when its arguments start with
+/// `failing`, and runs the real program for other arguments. Gives the
+/// variables of a test BEAM: the PATH with the stand-in in front.
+pub fn save_failing_program(
+  folder: String,
+  program program: String,
+  failing failing: String,
+  exit_code exit_code: Int,
+  output output: String,
+) -> List(#(String, String)) {
+  let full = get_current_directory() <> "/" <> folder
+  let path = full <> "/" <> program
+  let assert Ok(Nil) = create_directory_all(full)
+  let assert Ok(Nil) =
+    write(
+      path,
+      "#!/bin/sh\ncase \"$*\" in\n  '"
+        <> failing
+        <> "'*) printf '%s' '"
+        <> output
+        <> "'; exit "
+        <> to_string(exit_code)
+        <> ";;\nesac\n"
+        <> real_program_lines
+        <> program
+        <> " \"$@\"\n",
+    )
+  let assert Ok(Nil) = set_permissions_octal(path, 0o755)
+  [#("PATH", full <> ":" <> get_test_path())]
+}
+
 /// Writes the package `shop` under build/test-fix/<name>, with the files of
 /// `files` as #(path, text), and returns its root.
 pub fn create_fix_package(
@@ -639,6 +682,13 @@ pub fn create_pkgmix() -> String {
 /// The folder of all repositories of the hook tests. Spotlight on macOS
 /// does not index a folder whose name ends in `.noindex`, so it does not
 /// read the many files that each test writes.
+/// The end of a stand-in: it takes its own folder out of the PATH and runs
+/// the real program of the name that follows.
+const real_program_lines =
+  "here=$(cd \"$(dirname \"$0\")\" && pwd)
+rest=$(printf '%s' \"$PATH\" | tr ':' '\\n' | grep -vx \"$here\" | paste -sd: -)
+PATH=$rest exec "
+
 const hook_folder = "build/hooks.noindex"
 
 /// The folder of the template repository.
@@ -1074,3 +1124,6 @@ fn run_program(
   arguments arguments: List(String),
   folder folder: String,
 ) -> #(Int, String)
+
+@external(erlang, "stand_in_ps_ffi", "get_path")
+fn get_test_path() -> String

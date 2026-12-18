@@ -17,6 +17,7 @@ import dream_quality.{
 import dream_quality/internal/cli/files.{create_read_diagnostic}
 import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
 import dream_quality/internal/report/explain.{format_input}
+import dream_quality/internal/system/failure.{type Failure, format_failure}
 import dream_quality/result.{type Diagnostic, Diagnostic, Place}
 import glance.{UnexpectedEndOfInput, UnexpectedToken}
 import gleam/int.{to_string}
@@ -57,6 +58,12 @@ pub fn format_lint_error(
 pub fn format_discovery_error(error: DiscoveryError) -> Diagnostic {
   let #(path, text) = format_error(error)
   Diagnostic(path: path, place: None, message: text)
+}
+
+/// A diagnostic from a file that could not be read or written, a program
+/// that failed, or a text that does not parse.
+pub fn create_failure_diagnostic(failure: Failure) -> Diagnostic {
+  Diagnostic(path: "", place: None, message: format_failure(failure))
 }
 
 fn get_rule_problem_message(problem: RuleProblem) -> String {
