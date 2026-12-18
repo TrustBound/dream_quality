@@ -7,6 +7,7 @@ import dream_quality.{
   type Edit, type FileOutcome, type LintReport, type Problem, type ProblemFix,
   type Safety, Safe, Suggestion, Unsafe,
 }
+import dream_quality/internal/engine/clock.{get_microseconds}
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/internal/fix/edits.{apply_edits, has_overlapping_edits}
 import dream_quality/internal/fix/halves.{
@@ -22,6 +23,7 @@ import dream_quality/internal/fix/texts.{
 import gleam/bool.{guard, negate}
 import gleam/dict.{type Dict, get, insert, merge}
 import gleam/int.{to_string}
+import gleam/io.{println_error}
 import gleam/list.{
   all, any, append, contains, filter, filter_map, find, flat_map, flatten, fold,
   group, length, map, partition, reverse, sort, take, try_each, try_map, unique,
@@ -97,6 +99,10 @@ type FixError {
     fixes: List(ProblemFix),
   )
   TextRefused(path: String, refusal: TextRefusal)
+  /// A build after the fixes failed, and the package with no fix does not
+  /// build now either, though it built when the run began. Something
+  /// outside the fixes changed during the run, such as a path dependency.
+  BuildFailsWithoutFixes(output: String)
 }
 
 /// What `gleam test` does on the package with no fix.
@@ -284,8 +290,10 @@ fn run_in_copy(
   check check: fn(String) -> List(FileOutcome),
   outcomes outcomes: List(FileOutcome),
 ) -> FixOutcome {
+  remove_stale_copies()
   let copy = get_temp_folder()
   let candidates = get_candidates(outcomes, flags)
+  use <- with_copy(copy)
   let result = {
     use Nil <- try(try_each(candidates, check_edit_paths(_, folder: root)))
     use Nil <- try(check_links(root, get_all_fix_paths(candidates)))
@@ -311,7 +319,6 @@ fn run_in_copy(
     use Nil <- try(write_files(run, passed))
     Ok(#(passed, search))
   }
-  let _ = delete(copy)
   case result {
     Ok(#(passed, search)) ->
       FixOutcome(
@@ -350,31 +357,97 @@ fn search_fixes(
   outcomes outcomes: List(FileOutcome),
   candidates candidates: List(ProblemFix),
 ) -> Search(Group, Passed, FixError) {
-  case try_fixes(run, baseline:, outcomes:) {
-    Ok(passed) -> Search(good: [], passed: Ok(passed), bad: [], tries: 1)
-    // With no fix the tests fail too, so each set of fixes fails: a search
-    // would only run the tests again.
-    Error(TestsFailed(without: FailWithoutFixes(..), ..) as error) ->
+  let first =
+    try_and_tell(1, files: length(get_all_fix_paths(candidates)), attempt: fn() {
+      try_fixes(run, baseline:, outcomes:)
+    })
+  case first, result.map_error(first, is_outside_change) {
+    Ok(passed), _ ->
+      Search(good: [], passed: Ok(passed), bad: [], tries: 1, stopped: None)
+    // With no fix the package fails too, so each set of fixes fails: a
+    // search would only run the build or the tests again.
+    Error(error), Error(True) ->
       Search(
         good: [],
         passed: Error(Nil),
-        bad: [#(get_all_fix_paths(candidates), error)],
+        bad: [],
         tries: 1,
+        stopped: Some(error),
       )
-    Error(error) ->
+    Error(error), _ ->
       search_after_failure(
         get_groups(candidates),
         error:,
-        try_groups: fn(groups) {
-          use Nil <- try(refresh_copy(run))
-          try_fixes(
-            FixRun(..run, allowed: Some(from_list(flatten(groups)))),
-            baseline:,
-            outcomes:,
-          )
+        try_groups: fn(groups, number) {
+          try_groups(groups, number, run:, baseline:, outcomes:)
         },
+        stops: is_outside_change,
       )
   }
+}
+
+/// One try of the search: the files of the package again, then the fixes
+/// of the groups.
+fn try_groups(
+  groups: List(Group),
+  number: Int,
+  run run: FixRun,
+  baseline baseline: Baseline,
+  outcomes outcomes: List(FileOutcome),
+) -> Result(Passed, FixError) {
+  let paths = flatten(groups)
+  use <- try_and_tell(number, files: length(paths))
+  use Nil <- try(refresh_copy(run))
+  try_fixes(
+    FixRun(..run, allowed: Some(from_list(paths))),
+    baseline:,
+    outcomes:,
+  )
+}
+
+/// An error that no set of fixes can pass: the package with no fix fails
+/// too. A search stops at it.
+fn is_outside_change(error: FixError) -> Bool {
+  case error {
+    BuildFailsWithoutFixes(..)
+    | TestsFailed(without: FailWithoutFixes(..), ..) -> True
+    _ -> False
+  }
+}
+
+/// Makes one try, then prints to stderr its number, the number of files
+/// that its fixes may change and its time. A run with many tries takes
+/// long, and the line shows that it goes on.
+fn try_and_tell(
+  number: Int,
+  files files: Int,
+  attempt attempt: fn() -> Result(Passed, FixError),
+) -> Result(Passed, FixError) {
+  let started = get_microseconds()
+  let result = attempt()
+  println_error(format_try_line(
+    number,
+    files:,
+    microseconds: get_microseconds() - started,
+  ))
+  result
+}
+
+fn format_try_line(
+  number: Int,
+  files files: Int,
+  microseconds microseconds: Int,
+) -> String {
+  let tenths = microseconds / 100_000
+  "fix: try "
+  <> to_string(number)
+  <> ", "
+  <> format_count(files, one: "file", more: "files")
+  <> ", "
+  <> to_string(tenths / 10)
+  <> "."
+  <> to_string(tenths % 10)
+  <> " s"
 }
 
 /// The try that passed, or why nothing passed. When the fixes are one group,
@@ -383,10 +456,12 @@ fn get_passed(
   search: Search(Group, Passed, FixError),
   fixes fixes: List(ProblemFix),
 ) -> Result(Passed, FixError) {
-  case search.passed, search.bad {
-    Ok(passed), _ -> Ok(passed)
-    Error(Nil), [#(_group, error)] -> Error(error)
-    Error(Nil), bad -> Error(EachFixFailed(bad:, tries: search.tries, fixes:))
+  case search.stopped, search.passed, search.bad {
+    Some(error), _, _ -> Error(error)
+    None, Ok(passed), _ -> Ok(passed)
+    None, Error(Nil), [#(_group, error)] -> Error(error)
+    None, Error(Nil), bad ->
+      Error(EachFixFailed(bad:, tries: search.tries, fixes:))
   }
 }
 
@@ -410,7 +485,10 @@ fn try_fixes(
     ),
     1,
   ))
-  use Nil <- try(check_result(run, baseline, rounds, outcomes))
+  use Nil <- try(
+    check_result(run, baseline, rounds, outcomes)
+    |> result.map_error(check_build_without_fixes(run, _)),
+  )
   use proof <- try(check_tests(run, rounds))
   use texts <- try(
     set.to_list(rounds.changed)
@@ -418,6 +496,21 @@ fn try_fixes(
     |> try_map(read_copy_file(run, _)),
   )
   Ok(Passed(rounds:, proof:, texts:))
+}
+
+/// A build that fails after the fixes, while the package with no fix
+/// builds, comes from the fixes. When the package with no fix does not
+/// build either, the error says so, and the copy has no fix.
+fn check_build_without_fixes(run: FixRun, error: FixError) -> FixError {
+  case error {
+    FixedBuildFailed(..) -> result.unwrap_error(build_without_fixes(run), error)
+    _ -> error
+  }
+}
+
+fn build_without_fixes(run: FixRun) -> Result(String, FixError) {
+  use Nil <- try(refresh_copy(run))
+  build_copy(run, BuildFailsWithoutFixes)
 }
 
 /// The groups of the files that the fixes change, sorted.
@@ -1918,6 +2011,9 @@ fn format_fix_error(error: FixError) -> String {
       <> "\n"
       <> format_tries_line(tries)
     TextRefused(path:, refusal:) -> format_text_refusal(path, refusal)
+    BuildFailsWithoutFixes(output:) ->
+      "the package does not build now even with no fix, though it built when the run began. Something outside the fixes changed during the run, such as a path dependency or a file of the package. Make the package build, then run fix again:\n"
+      <> output
     ChangedAfterCopy(paths:) ->
       "these files changed after the tool copied them: "
       <> join(paths, ", ")
@@ -1975,6 +2071,16 @@ fn run_program(
 
 @external(erlang, "dream_quality_fix", "get_temp_folder")
 fn get_temp_folder() -> String
+
+/// Runs `run`, then removes the copy: also when the run crashes, and when
+/// the system stops the program with TERM.
+@external(erlang, "dream_quality_fix_copy", "with_copy")
+fn with_copy(copy: String, run: fn() -> a) -> a
+
+/// Removes each copy of an earlier run whose program no longer runs. A run
+/// that a signal such as INT ended could not remove its copy.
+@external(erlang, "dream_quality_fix_copy", "remove_stale_copies")
+fn remove_stale_copies() -> Nil
 
 @external(erlang, "dream_quality_fix", "get_compiled_code")
 fn get_compiled_code(folder: String) -> List(#(String, String))

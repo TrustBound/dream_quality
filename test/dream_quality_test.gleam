@@ -29,6 +29,7 @@ import dream_quality/explain_test
 import dream_quality/failure_message_test
 import dream_quality/fix_choices_test
 import dream_quality/fix_command_test
+import dream_quality/fix_copies_test
 import dream_quality/fix_halves_test
 import dream_quality/fix_report_test
 import dream_quality/fix_texts_test
@@ -150,6 +151,7 @@ pub fn main() {
     example_fixes_test.tests(),
     section_order_fix_test.tests(),
     fix_command_test.tests(),
+    fix_copies_test.tests(),
     fix_halves_test.tests(),
     fix_report_test.tests(),
     failure_message_test.tests(),

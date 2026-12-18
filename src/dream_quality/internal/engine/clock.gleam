@@ -1,5 +1,5 @@
-//// The clock that times each rule of a run. Only the engine reads it, and
-//// a check never does.
+//// The clock that times each rule of a run and each try of `fix`. A check
+//// never reads it.
 
 /// The unit of the clock, which Erlang names `microsecond`.
 type TimeUnit {

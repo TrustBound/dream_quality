@@ -7,12 +7,13 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
   NoNeedlessQualification, OneToTwo, OneToUnknown, RootedStandards,
-  UnsafeOneToTwo, run_in_vm,
+  UnsafeOneToTwo, run_in_vm, run_in_vm_with,
 }
-import fixtures/fix_packages.{create_fix_package}
-import gleam/list.{map}
-import gleam/string.{contains}
-import simplifile.{read}
+import fixtures/fix_packages.{create_fix_package, create_linked_package}
+import fixtures/packages.{get_current_directory}
+import gleam/list.{filter, map, reverse}
+import gleam/string.{contains, split}
+import simplifile.{is_file, read}
 
 const price_source = "pub fn get_price() -> Int {\n  0\n}\n"
 
@@ -131,7 +132,201 @@ pub fn tests() -> TestSuite {
       ))
       |> or_fail_with("Expected both groups named, and no write")
     }),
+    it("stops and writes nothing when a dependency stops building", fn() {
+      // Arrange
+      let money =
+        get_current_directory() <> "/build/test-fix/halves-outside/money"
+      let root =
+        create_linked_package(
+          name: "halves-outside",
+          shop_links: "[dependencies]\nmoney = { path = \"" <> money <> "\" }\n",
+          money_links: "",
+          files: [
+            #("src/shop/price.gleam", price_source),
+            #("src/shop/a.gleam", "pub fn get_a() -> Int {\n  1\n}\n"),
+            #(
+              "test/shop_test.gleam",
+              create_writing_test("pub fn get_amount( {"),
+            ),
+            ..map(["b", "c", "d", "e", "f", "g", "h"], create_qualified_module)
+          ],
+        )
+      let standards =
+        RootedStandards(rules: [NoNeedlessQualification, OneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm_with(
+          arguments: ["fix", "--allow-uncommitted"],
+          standards:,
+          environment: [#("SHOP_PATH", money <> "/src/money.gleam")],
+        )
+
+      // Assert
+      #(
+        outcome.exit_code,
+        contains(
+          outcome.output,
+          "fix wrote nothing: the package does not build now even with no fix, though it built when the run began. Something outside the fixes changed during the run, such as a path dependency or a file of the package. Make the package build, then run fix again:\n",
+        ),
+        contains(outcome.output, "money.gleam"),
+        contains(outcome.output, "Not fixed"),
+        get_try_lines(outcome.errors),
+        read(root <> "/src/shop/a.gleam"),
+        read(root <> "/src/shop/b.gleam"),
+      )
+      |> should
+      |> be_equal(#(
+        2,
+        True,
+        True,
+        False,
+        [
+          "fix: try 1, 8 files", "fix: try 2, 4 files", "fix: try 3, 2 files",
+          "fix: try 4, 1 file", "fix: try 5, 1 file", "fix: try 6, 3 files",
+        ],
+        Ok("pub fn get_a() -> Int {\n  1\n}\n"),
+        Ok(
+          "import shop/price\n\npub fn get_b() -> Int {\n  price.get_price()\n}\n",
+        ),
+      ))
+      |> or_fail_with("Expected a stop at the sixth try, and no write")
+    }),
+    it("prints one line for each try, with its number and its files", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "halves-lines", files: [
+          #("src/shop/a.gleam", "pub fn get_a() -> Int {\n  1\n}\n"),
+          #("src/shop/b.gleam", "pub fn get_b() -> Int {\n  1\n}\n"),
+        ])
+      let standards = RootedStandards(rules: [OneToUnknown], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      #(get_try_lines(outcome.errors), has_times(outcome.errors))
+      |> should
+      |> be_equal(#(
+        ["fix: try 1, 2 files", "fix: try 2, 1 file", "fix: try 3, 1 file"],
+        True,
+      ))
+      |> or_fail_with("Expected three lines, each with a time")
+    }),
+    it("prints one line when the first try passes", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "halves-one-line", files: [
+          #("src/shop/price.gleam", price_source),
+          create_qualified_module("a"),
+        ])
+      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      #(outcome.exit_code, get_try_lines(outcome.errors))
+      |> should
+      |> be_equal(#(0, ["fix: try 1, 1 file"]))
+      |> or_fail_with("Expected one line for the one try")
+    }),
+    it("runs no test for a set of fixes that does not build", fn() {
+      // Arrange
+      let marker =
+        get_current_directory() <> "/build/test-fix/halves-no-test-marker"
+      let _ = simplifile.delete(marker)
+      let _ =
+        create_fix_package(name: "halves-no-test", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("test/shop_test.gleam", create_writing_test("ran")),
+        ])
+      let standards =
+        RootedStandards(
+          rules: [OneToUnknown],
+          root: "build/test-fix/halves-no-test",
+        )
+
+      // Act
+      let outcome =
+        run_in_vm_with(
+          arguments: ["fix", "--allow-uncommitted"],
+          standards:,
+          environment: [#("SHOP_PATH", marker)],
+        )
+
+      // Assert
+      #(outcome.exit_code, is_file(marker))
+      |> should
+      |> be_equal(#(2, Ok(False)))
+      |> or_fail_with("Expected no run of the tests")
+    }),
+    it("runs the tests for a set of fixes that builds", fn() {
+      // Arrange
+      let marker =
+        get_current_directory() <> "/build/test-fix/halves-test-marker"
+      let _ = simplifile.delete(marker)
+      let _ =
+        create_fix_package(name: "halves-test", files: [
+          #("src/shop/price.gleam", price_source),
+          create_qualified_module("a"),
+          #("test/shop_test.gleam", create_writing_test("ran")),
+        ])
+      let standards =
+        RootedStandards(
+          rules: [NoNeedlessQualification],
+          root: "build/test-fix/halves-test",
+        )
+
+      // Act
+      let outcome =
+        run_in_vm_with(
+          arguments: ["fix", "--allow-uncommitted"],
+          standards:,
+          environment: [#("SHOP_PATH", marker)],
+        )
+
+      // Assert
+      #(outcome.exit_code, is_file(marker))
+      |> should
+      |> be_equal(#(0, Ok(True)))
+      |> or_fail_with("Expected the tests to run")
+    }),
   ])
+}
+
+/// The lines of the tries that `fix` printed to stderr, each without its
+/// time.
+fn get_try_lines(errors: String) -> List(String) {
+  split(errors, "\n")
+  |> filter(contains(_, "fix: try "))
+  |> map(drop_time)
+}
+
+fn drop_time(line: String) -> String {
+  case reverse(split(line, ", ")) {
+    [_time, ..rest] -> string.join(reverse(rest), ", ")
+    [] -> line
+  }
+}
+
+/// Each line of a try ends with its time in seconds, as 0.4 s.
+fn has_times(errors: String) -> Bool {
+  split(errors, "\n")
+  |> filter(contains(_, "fix: try "))
+  |> list.all(string.ends_with(_, " s"))
+}
+
+/// The test module of a package: its main writes `text` to the file that
+/// the variable SHOP_PATH names. The text of a fix rule of these tests
+/// finds the character 1, which a path can hold, so the module names no
+/// path.
+fn create_writing_test(text: String) -> String {
+  "pub fn main() -> Nil {\n  write_file(getenv(to_list(\"SHOP_PATH\")), \""
+  <> text
+  <> "\")\n}\n\npub type Chars\n\n@external(erlang, \"unicode\", \"characters_to_list\")\nfn to_list(text: String) -> Chars\n\n@external(erlang, \"os\", \"getenv\")\nfn getenv(name: Chars) -> Chars\n\n@external(erlang, \"file\", \"write_file\")\nfn write_file(path: Chars, text: String) -> Nil\n"
 }
 
 /// A module `shop/<name>` that writes `price.get_price()`, which the rule

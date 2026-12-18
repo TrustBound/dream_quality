@@ -2,35 +2,49 @@
 //// them failed. It tries each half, and then each half of a half that
 //// fails, until one group of fixes is alone. A group that fails alone, or
 //// with the groups that passed before it, stays out. So one wrong group
-//// costs about two tries for each halving, and the others are kept.
+//// costs about two tries for each halving, and the others are kept. An
+//// error that says the package changed outside the fixes stops the search:
+//// a later try would fail for the same reason, whatever its groups.
 
 import gleam/list.{append, length, map, split}
+import gleam/option.{type Option, None, Some}
+import gleam/result
 
 /// What the search found: the groups that pass together, the result of
 /// the last try that passed, which is the try of exactly those groups, each
 /// group that stays out with the error of its try, and the number of tries
-/// with the first one.
+/// with the first one. `stopped` holds the error that stopped the search.
 pub type Search(group, passed, error) {
   Search(
     good: List(group),
     passed: Result(passed, Nil),
     bad: List(#(group, error)),
     tries: Int,
+    stopped: Option(error),
   )
 }
 
 /// Searches the groups after a try of all of them failed with `error`.
-/// `try_groups` tries a list of groups together.
+/// `try_groups` tries a list of groups together, as the try with the given
+/// number. An error for which `stops` is true ends the search.
 pub fn search_after_failure(
   groups: List(group),
   error error: error,
-  try_groups try_groups: fn(List(group)) -> Result(passed, error),
+  try_groups try_groups: fn(List(group), Int) -> Result(passed, error),
+  stops stops: fn(error) -> Bool,
 ) -> Search(group, passed, error) {
   split_failed(
     groups,
     error:,
-    search: Search(good: [], passed: Error(Nil), bad: [], tries: 1),
+    search: Search(
+      good: [],
+      passed: Error(Nil),
+      bad: [],
+      tries: 1,
+      stopped: None,
+    ),
     try_groups:,
+    stops:,
   )
 }
 
@@ -40,7 +54,8 @@ fn split_failed(
   groups: List(group),
   error error: error,
   search search: Search(group, passed, error),
-  try_groups try_groups: fn(List(group)) -> Result(passed, error),
+  try_groups try_groups: fn(List(group), Int) -> Result(passed, error),
+  stops stops: fn(error) -> Bool,
 ) -> Search(group, passed, error) {
   case length(groups) > 1 {
     False ->
@@ -50,8 +65,8 @@ fn split_failed(
       )
     True -> {
       let #(first, second) = split(groups, length(groups) / 2)
-      try_part(first, search:, try_groups:)
-      |> try_part(second, search: _, try_groups:)
+      try_part(first, search:, try_groups:, stops:)
+      |> try_part(second, search: _, try_groups:, stops:)
     }
   }
 }
@@ -60,16 +75,38 @@ fn pair_error(group: group, error: error) -> #(group, error) {
   #(group, error)
 }
 
-/// Tries the groups with the groups that passed before them.
+/// Tries the groups with the groups that passed before them. After a
+/// stop, it tries nothing.
 fn try_part(
   groups: List(group),
   search search: Search(group, passed, error),
-  try_groups try_groups: fn(List(group)) -> Result(passed, error),
+  try_groups try_groups: fn(List(group), Int) -> Result(passed, error),
+  stops stops: fn(error) -> Bool,
+) -> Search(group, passed, error) {
+  case search.stopped {
+    Some(_) -> search
+    None ->
+      try_with_good(
+        groups,
+        search: Search(..search, tries: search.tries + 1),
+        try_groups:,
+        stops:,
+      )
+  }
+}
+
+fn try_with_good(
+  groups: List(group),
+  search search: Search(group, passed, error),
+  try_groups try_groups: fn(List(group), Int) -> Result(passed, error),
+  stops stops: fn(error) -> Bool,
 ) -> Search(group, passed, error) {
   let tried = append(search.good, groups)
-  let search = Search(..search, tries: search.tries + 1)
-  case try_groups(tried) {
-    Ok(passed) -> Search(..search, good: tried, passed: Ok(passed))
-    Error(error) -> split_failed(groups, error:, search:, try_groups:)
+  let result = try_groups(tried, search.tries)
+  case result, result.map_error(result, stops) {
+    Ok(passed), _ -> Search(..search, good: tried, passed: Ok(passed))
+    Error(error), Error(True) -> Search(..search, stopped: Some(error))
+    Error(error), _ ->
+      split_failed(groups, error:, search:, try_groups:, stops:)
   }
 }
