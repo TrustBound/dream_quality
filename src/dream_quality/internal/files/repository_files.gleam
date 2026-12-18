@@ -93,15 +93,16 @@ fn read_added(
   }
 }
 
-/// `<id>\u{0}\n<path>\u{0}<path>\u{0}`.
+/// `<id>\u{0}\n<path>\u{0}<path>\u{0}`. The text before the first record
+/// is empty, so it has no id and no file.
 fn read_added_commit(record: String, prefix: String) -> List(AddedFile) {
-  case split(record, "\u{0}") {
-    [commit, ..paths] ->
-      paths
+  case split_once(record, "\u{0}") {
+    Ok(#(commit, paths)) ->
+      split(paths, "\u{0}")
       |> map(drop_line_break)
       |> filter_map(drop_prefix(_, prefix))
       |> map(create_added_file(_, commit))
-    [] -> []
+    Error(Nil) -> []
   }
 }
 
@@ -226,7 +227,8 @@ fn run_git(
 
 /// With a Git folder, the run is in a copy of the package, and the root of
 /// the copy of the repository is above it: one folder up for each folder of
-/// the prefix.
+/// the prefix. Git runs in the folder of the package and reads a relative
+/// work tree from there, so the work tree is only the climb.
 fn get_git_arguments(
   repository: Repository,
   arguments: List(String),
@@ -234,7 +236,7 @@ fn get_git_arguments(
   case repository.git_dir {
     Some(git_dir) -> [
       "--git-dir=" <> git_dir,
-      "--work-tree=" <> repository.folder <> "/" <> get_climb(repository.prefix),
+      "--work-tree=./" <> get_climb(repository.prefix),
       ..arguments
     ]
     None -> arguments

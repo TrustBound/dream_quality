@@ -9,7 +9,8 @@ import dream_quality.{
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/rules/git.{
   type ForbiddenPaths, ExactCase, create_forbidden_paths,
-  forbidden_files_ignored, set_allowed_paths, set_path_case,
+  forbidden_files_ignored, get_allowed_patterns, get_path_case, get_patterns,
+  set_allowed_paths, set_path_case,
 }
 import dream_quality/severity.{Off, Warn}
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -279,6 +280,154 @@ pub fn tests() {
         |> should
         |> be_equal(#(0, [], True))
         |> or_fail_with("Expected exit code 0, no problem and the note")
+      }),
+    ]),
+    group("the ways that the run reads Git", [
+      it("reads the commit of --head, not the staged files", fn() {
+        // Arrange
+        let root = start_secret_package("head", [#(".env", "KEY=1\n")])
+        let head = read_commit(root, "HEAD")
+        run_git(root, ["rm", "--cached", "--quiet", ".env"])
+        // Act
+        let #(code, output) =
+          check_with(root, get_secret_paths(), ["--head=" <> head])
+        // Assert
+        #(code, get_tracked_lines(output))
+        |> should
+        |> be_equal(#(1, [tracked_line(".env", "**/.env")]))
+        |> or_fail_with("Expected the .env of the commit of --head")
+      }),
+      it(
+        "reads a package in a folder of the repository through --git-dir, as a hook does",
+        fn() {
+          // Arrange
+          let repository =
+            create_package_with("secret-nested", [
+              #(".env", "ROOT=1\n"),
+              #(".gitignore", "*.key\n"),
+              #("packages/shop/gleam.toml", "name = \"shop\"\n"),
+              #("packages/shop/README.md", "# Shop\n"),
+              #(
+                "packages/shop/src/shop.gleam",
+                "//// The shop.\n\npub fn get_price() -> Int {\n  1\n}\n",
+              ),
+              #("packages/shop/.env", "KEY=1\n"),
+            ])
+          start_repository(repository)
+          let root = repository <> "/packages/shop"
+          let paths = create_forbidden_paths(patterns: ["**/.env", "*.key"])
+          // Act
+          let #(_code, output) =
+            check_with(root, paths, [
+              "--git-dir=" <> repository <> "/.git",
+              "--package-path=packages/shop",
+            ])
+          // Assert
+          #(get_tracked_lines(output), get_ignored_lines(output))
+          |> should
+          |> be_equal(
+            #([tracked_line(".env", "**/.env")], [
+              unignored_line(".env", "**/.env"),
+            ]),
+          )
+          |> or_fail_with(
+            "Expected the .env of the package only, and *.key ignored by the .gitignore of the repository",
+          )
+        },
+      ),
+      it(
+        "reads a package at the root of the repository through --git-dir",
+        fn() {
+          // Arrange
+          let root =
+            start_secret_package("git-dir-root", [#(".env", "KEY=1\n")])
+          // Act
+          let #(code, output) =
+            check_with(root, get_secret_paths(), [
+              "--git-dir=" <> root <> "/.git",
+              "--package-path=",
+            ])
+          // Assert
+          #(code, get_tracked_lines(output))
+          |> should
+          |> be_equal(#(1, [tracked_line(".env", "**/.env")]))
+          |> or_fail_with("Expected the .env at the root of the package")
+        },
+      ),
+      it("reports each pattern when the package has no .gitignore", fn() {
+        // Arrange
+        let root = start_secret_package("no-gitignore", [])
+        let paths = create_forbidden_paths(patterns: ["**/.env", "secrets/**"])
+        // Act
+        let #(_code, output) = check(root, paths)
+        // Assert
+        get_ignored_lines(output)
+        |> should
+        |> be_equal([
+          unignored_line(".env", "**/.env"),
+          unignored_line("secrets/x", "secrets/**"),
+        ])
+        |> or_fail_with("Expected a problem for each sample path")
+      }),
+      it(
+        "stops the rules of the repository when Git cannot read its index",
+        fn() {
+          // Arrange
+          let root =
+            start_secret_package("broken-index", [#(".env", "KEY=1\n")])
+          let assert Ok(Nil) = write(root <> "/.git/index", "not an index")
+          // Act
+          let #(code, output) = check(root, get_secret_paths())
+          // Assert
+          #(
+            code,
+            get_tracked_lines(output),
+            contains(output, "The rules of the repository could not read Git: "),
+            contains(output, "index"),
+          )
+          |> should
+          |> be_equal(#(2, [], True, True))
+          |> or_fail_with("Expected exit code 2 and the words of Git")
+        },
+      ),
+      it(
+        "stops the rules of the repository when Git refuses to check a path",
+        fn() {
+          // Arrange
+          let root = start_secret_package("outside-path", [])
+          let paths = create_forbidden_paths(patterns: ["../.env"])
+          // Act
+          let #(code, output) = check(root, paths)
+          // Assert
+          #(
+            code,
+            contains(
+              output,
+              "The rules of the repository could not read Git: fatal: ../.env: '../.env' is outside repository",
+            ),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with("Expected exit code 2 and the words of Git")
+        },
+      ),
+      it("gives back the paths, the allowed paths and the case", fn() {
+        // Arrange
+        let paths =
+          create_forbidden_paths(patterns: ["**/.env"])
+          |> set_allowed_paths(patterns: ["**/.env.example"])
+          |> set_path_case(ExactCase)
+        // Act
+        let read = #(
+          get_patterns(paths),
+          get_allowed_patterns(paths),
+          get_path_case(paths),
+        )
+        // Assert
+        read
+        |> should
+        |> be_equal(#(["**/.env"], ["**/.env.example"], ExactCase))
+        |> or_fail_with("Expected the values that the steps set")
       }),
     ]),
     group("the files that the branch added", [
@@ -758,8 +907,16 @@ fn start_secret_package(
 /// Runs `check` with the two rules of secret files, and gives the exit
 /// code and the output, with the root taken out of the paths.
 fn check(root: String, paths: ForbiddenPaths) -> #(Int, String) {
-  let outcome =
-    run_in_vm(arguments: [], standards: SecretStandards(root:, paths:))
+  check_with(root, paths, [])
+}
+
+/// Runs `check` with the two rules of secret files and these arguments.
+fn check_with(
+  root: String,
+  paths: ForbiddenPaths,
+  arguments: List(String),
+) -> #(Int, String) {
+  let outcome = run_in_vm(arguments:, standards: SecretStandards(root:, paths:))
   #(outcome.exit_code, replace(outcome.output, root <> "/", ""))
 }
 
