@@ -694,6 +694,110 @@ git add -A",
           |> or_fail_with("Expected: exit 1")
         },
       ),
+      it(
+        "lets a commit pass when the staged standards have a wrong setting",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s35")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+sed 's/max_depth: 1/max_depth: -1/' dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam
+git add -A",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm loose 2>&1; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 0")
+          |> or_fail_with("Expected: exit 0")
+        },
+      ),
+      it(
+        "says that a commit with a wrong setting in the staged standards is not checked",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s36")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+sed 's/max_depth: 1/max_depth: -1/' dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam
+git add -A",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm loose 2>&1; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string(
+            "the tool could not check the staged files, so this commit is not checked. The tool says: Lint.NoNestedCase: max_depth is -1, the least it can be is 1",
+          )
+          |> or_fail_with(
+            "Expected: the tool could not check the staged files, so this commit is not checked. The tool says: Lint.NoNestedCase: max_depth is -1, the least it can be is 1",
+          )
+        },
+      ),
+      it(
+        "lets a commit pass when the staged standards name a path that is missing",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s37")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+sed 's/set_paths(\\[/set_paths([\"notes\", /' dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam
+git add -A",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm loose 2>&1; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string("exit 0")
+          |> or_fail_with("Expected: exit 0")
+        },
+      ),
+      it(
+        "says that a commit whose staged standards name a missing path is not checked",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("s38")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+sed 's/set_paths(\\[/set_paths([\"notes\", /' dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam
+git add -A",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(root, "git commit -qm loose 2>&1; echo \"exit $?\"")
+
+          // Assert
+          output
+          |> should
+          |> contain_string(
+            "the tool could not check the staged files, so this commit is not checked. The tool says: notes: no such file or folder",
+          )
+          |> or_fail_with(
+            "Expected: the tool could not check the staged files, so this commit is not checked. The tool says: notes: no such file or folder",
+          )
+        },
+      ),
       it("says in one line that the command gleam is missing", fn() {
         // Arrange
         let root = create_hooked_repository("s23b")
