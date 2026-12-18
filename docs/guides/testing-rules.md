@@ -10,6 +10,7 @@ The kit runs one rule on sample code in memory. It runs the rule the same way as
 - [Write the tests](#write-the-tests)
 - [Read a failed test](#read-a-failed-test)
 - [Test a rule that compares files](#test-a-rule-that-compares-files)
+- [Test a rule that reads types](#test-a-rule-that-reads-types)
 - [Test a fix](#test-a-fix)
 - [Test without Dream Test](#test-without-dream-test)
 - [How the kit runs a rule](#how-the-kit-runs-a-rule)
@@ -288,6 +289,79 @@ pub fn expect_source_problem() -> ExpectedProblem {
 
 A rule that forgets `set_input(AllFiles)` fails its test, because each call then gets one file, as in a real run.
 
+## Test a rule that reads types
+
+A rule with the check `OnTypes` needs the types from the compiler, so the kit writes the sample to a new folder as a package, asks the compiler, and deletes the folder. The code of the sample must compile:
+
+### A sample that compiles <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_types.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/sample.{
+  type ExpectedProblem, type Sample, add_file, create_expected_file_problem,
+  create_expected_problem, create_sample,
+}
+
+/// A total with no written type. The kit asks the compiler for the types,
+/// so the code of the sample must compile.
+pub fn create_untyped_total_sample() -> Sample {
+  create_sample(
+    path: "src/shop/cart.gleam",
+    source: "import shop/price\n\npub fn get_total() {\n  price.get_price() *. 2.0\n}\n",
+  )
+  |> add_file(
+    path: "src/shop/price.gleam",
+    source: "pub fn get_price() -> Float {\n  1.5\n}\n",
+  )
+}
+
+/// The problem of the total, which the compiler typed as a Float.
+pub fn expect_untyped_total_problem() -> ExpectedProblem {
+  create_expected_problem(
+    at: "pub fn get_total",
+    message: "get_total returns a Float: give the cents as an Int",
+  )
+}
+
+/// A package with two public modules and a hidden one. The rule of the
+/// size of the public API reports only on the public modules.
+pub fn create_cart_api_sample() -> Sample {
+  create_sample(
+    path: "src/shop/cart.gleam",
+    source: "pub type Cart {\n  Cart(items: List(Int))\n}\n\npub const empty = Cart([])\n\npub fn add(cart: Cart, item: Int) -> Cart {\n  Cart([item, ..cart.items])\n}\n\npub fn get_size(_cart: Cart) -> Int {\n  0\n}\n",
+  )
+  |> add_file(
+    path: "src/shop/price.gleam",
+    source: "pub fn get_price() -> Int {\n  1\n}\n",
+  )
+  |> add_file(
+    path: "src/shop/internal/secret.gleam",
+    source: "pub fn get_secret() -> Int {\n  2\n}\n",
+  )
+}
+
+/// The size of each public module, on the module itself.
+pub fn expect_cart_api_problems() -> List(ExpectedProblem) {
+  [
+    create_expected_file_problem(
+      path: "src/shop/cart.gleam",
+      message: "shop/cart of shop on erlang, 1 of 2 public modules: 2 functions, 1 type, 0 aliases, 1 constant. Its functions use Cart, Int. It has the type Cart.",
+    ),
+    create_expected_file_problem(
+      path: "src/shop/price.gleam",
+      message: "shop/price of shop on erlang, 1 of 2 public modules: 1 function, 0 types, 0 aliases, 0 constants. Its functions use Int.",
+    ),
+  ]
+}
+```
+
+Run it with `run_rule` and `validate_problems`, as the other tests do. The package of the sample:
+
+- **Has the name of the first folder under `src`**, `shop` here. A file `gleam.toml` in the sample gives the name, the `target` and the other settings instead. Write no dependencies in it.
+- **Has the packages that its imports name**, from the `build/packages` folder of your project, and the packages that they need. The kit downloads nothing. So `import gleam/option` works when your project has `gleam_stdlib`.
+- **Shows only its public API.** The problem must be in a public module under `src`. When no file that the rule covers is one, the test fails with `NoPublicFile`.
+
+When the sample does not compile, the test fails with `TypesUnavailable`, which shows the error of the compiler and its place, such as `error: Type mismatch at src/shop.gleam:2:3`.
+
 ## Test a fix
 
 `get_fixed_source` makes the fixes of a run on a file of the sample, as the command `fix` makes them in one round, and gives the new source. It does not format the source, and it does not build it: the command `fix` does that. When two fixes change the same place, it gives the error `EditsOverlap`, because one round can make only one of them: the command `fix` makes the first, and the other in the next round. `get_fixes` gives each fix with its problem.
@@ -386,7 +460,7 @@ One test that passes is never enough. Try each attack that applies to your rule:
 - **A sample that does not parse.** The test fails with the line and the column. A Gleam name has only ASCII letters, digits and `_`.
 - **A double quote in sample code.** Write it as `\"`, because the sample is a Gleam string.
 - **A problem at the very end of a file.** There is no code at that place to write in `at`. Use `get_problems`, and compare the line and the column.
-- **Types.** The kit checks the syntax only, as a real run does. A typo in a name of the sample does not fail the test.
+- **Types.** The kit checks the syntax only, as a real run does. A typo in a name of the sample does not fail the test. A rule that reads types is the exception: its sample must compile.
 - **The end of a problem.** The kit compares only where a problem starts, because the reporters show only the start.
 
 ## Where to go next

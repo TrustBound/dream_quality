@@ -14,10 +14,13 @@ import dream_quality/internal/baseline/branch.{
 import dream_quality/internal/messages/message_text.{
   type Cleanup, Default, clean_message, get_cleanup,
 }
-import gleam/dynamic/decode.{type Decoder, field, optional, success}
+import gleam/dynamic/decode.{
+  type Decoder, field, optional, optional_field, success,
+}
 import gleam/json.{parse}
 import gleam/list.{
-  any, contains, drop, filter_map, find, first, flatten, length, map, reverse,
+  any, append, contains, drop, filter_map, find, first, flatten, length, map,
+  reverse,
 }
 import gleam/option.{type Option, None, Some, from_result}
 import gleam/result.{is_ok, map_error, replace_error, try, unwrap, values}
@@ -55,10 +58,15 @@ pub type MessagesRead {
   )
 }
 
-/// The title and the body of a pull request in its file. GitHub gives
-/// `null` for a pull request with no body.
+/// The title, the body and the labels of a pull request in its file.
+/// GitHub gives `null` for a pull request with no body. A file with no
+/// `labels` gives `None`.
 type PullRequestText {
-  PullRequestText(title: String, body: Option(String))
+  PullRequestText(
+    title: String,
+    body: Option(String),
+    labels: Option(List(String)),
+  )
 }
 
 /// What Git says about a message that it has not committed yet.
@@ -95,11 +103,8 @@ pub fn read_messages(
     _ ->
       read_kinds(
         kinds,
-        repository: find_repository(
-          root,
-          given: git,
-          who: "the rules of messages",
-        ),
+        repository: find_repository(root, given: git, who: "the run")
+          |> map_error(create_no_git_reason),
         base_branch:,
         flags:,
       )
@@ -142,26 +147,74 @@ pub fn create_commit_message(
     title:,
     body: rest |> drop_first_line |> trim_end,
     author:,
+    labels: None,
   )
 }
 
+/// With no repository, a full run reads only the file of a pull request,
+/// and says one time why it read no other message. `check` stops for it.
 fn read_kinds(
   kinds: List(MessageKind),
   repository repository: Result(Repository, String),
   base_branch base_branch: String,
   flags flags: MessageFlags,
 ) -> MessagesRead {
-  let #(branch, notes) =
+  case repository, flags.check {
+    Error(reason), False ->
+      MessagesRead(
+        ..combine_reads([
+          read_pull_request_kind(kinds, file: flags.pull_request),
+        ]),
+        notes: create_no_git_notes(kinds, reason),
+      )
+    Error(reason), True ->
+      MessagesRead(
+        ..combine_reads([
+          read_pull_request_kind(kinds, file: flags.pull_request),
+        ]),
+        reasons: create_no_git_notes(kinds, reason),
+      )
+    Ok(_repository), _ ->
+      read_git_kinds(kinds, repository:, base_branch:, flags:)
+  }
+}
+
+fn create_no_git_reason(reason: String) -> String {
+  "The rules of messages did not read Git: " <> reason <> "."
+}
+
+/// The line about a missing repository, only when a kind needs Git.
+fn create_no_git_notes(
+  kinds: List(MessageKind),
+  reason: String,
+) -> List(String) {
+  case any(kinds, is_git_kind) {
+    True -> [reason]
+    False -> []
+  }
+}
+
+fn is_git_kind(kind: MessageKind) -> Bool {
+  kind != PullRequest
+}
+
+fn read_git_kinds(
+  kinds: List(MessageKind),
+  repository repository: Result(Repository, String),
+  base_branch base_branch: String,
+  flags flags: MessageFlags,
+) -> MessagesRead {
+  let #(branch, branch_notes) =
     read_branch_kind(kinds, repository:, base_branch:, check: flags.check)
-  let commits =
-    read_commit_kinds(kinds, repository:, base_branch:, range: flags.commits)
+  let #(commits, commit_notes) =
+    read_commit_kinds(kinds, repository:, base_branch:, flags:)
   MessagesRead(
     ..combine_reads([
       result.map(commits, map(_, create_commit_source)),
       branch,
       read_pull_request_kind(kinds, file: flags.pull_request),
     ]),
-    notes:,
+    notes: append(commit_notes, branch_notes),
     commits: commits |> unwrap([]) |> map(get_hash),
   )
 }
@@ -207,15 +260,18 @@ fn keep_reason(
   }
 }
 
+/// The commits, and the notes of a full run. A full run that finds no
+/// start of the branch, such as in a repository with no base branch,
+/// reads no commit and says so. `check` stops for it.
 fn read_commit_kinds(
   kinds: List(MessageKind),
   repository repository: Result(Repository, String),
   base_branch base_branch: String,
-  range range: Option(String),
-) -> Result(List(LoggedCommit), String) {
+  flags flags: MessageFlags,
+) -> #(Result(List(LoggedCommit), String), List(String)) {
   case any(kinds, is_commit_kind) {
-    True -> read_commits(repository, base_branch:, range:)
-    False -> Ok([])
+    True -> read_commits(repository, base_branch:, flags:)
+    False -> #(Ok([]), [])
   }
 }
 
@@ -226,11 +282,28 @@ fn is_commit_kind(kind: MessageKind) -> Bool {
 fn read_commits(
   repository: Result(Repository, String),
   base_branch base_branch: String,
-  range range: Option(String),
-) -> Result(List(LoggedCommit), String) {
-  use repository <- try(repository)
-  use range <- try(get_range(repository, base_branch:, range:))
-  read_range(repository, range)
+  flags flags: MessageFlags,
+) -> #(Result(List(LoggedCommit), String), List(String)) {
+  case repository {
+    Ok(repository) -> read_commits_of(repository, base_branch:, flags:)
+    Error(reason) -> #(Error(reason), [])
+  }
+}
+
+fn read_commits_of(
+  repository: Repository,
+  base_branch base_branch: String,
+  flags flags: MessageFlags,
+) -> #(Result(List(LoggedCommit), String), List(String)) {
+  case get_range(repository, base_branch:, range: flags.commits), flags.check {
+    Ok(range), _ -> #(read_range(repository, range), [])
+    Error(reason), True -> #(Error(reason), [])
+    Error(reason), False -> #(Ok([]), [create_no_start_note(reason)])
+  }
+}
+
+fn create_no_start_note(reason: String) -> String {
+  "The rules of commits did not run: " <> reason <> "."
 }
 
 /// The commits of `--commits`, else those that the branch adds. On the base
@@ -470,7 +543,13 @@ fn create_branch_messages(
     False -> [
       SourceMessage(
         place: "branch " <> name,
-        message: Message(kind: BranchName, title: name, body: "", author: ""),
+        message: Message(
+          kind: BranchName,
+          title: name,
+          body: "",
+          author: "",
+          labels: None,
+        ),
       ),
     ]
   }
@@ -510,6 +589,7 @@ fn read_pull_request(file: String) -> Result(List(SourceMessage), String) {
           |> join_line_ends
           |> trim_end,
         author: "",
+        labels: pull_request.labels,
       ),
     ),
   ])
@@ -527,7 +607,17 @@ fn join_line_ends(text: String) -> String {
 fn pull_request_decoder() -> Decoder(PullRequestText) {
   use title <- field("title", decode.string)
   use body <- field("body", optional(decode.string))
-  success(PullRequestText(title:, body:))
+  use labels <- optional_field(
+    "labels",
+    None,
+    optional(decode.list(label_decoder())),
+  )
+  success(PullRequestText(title:, body:, labels:))
+}
+
+fn label_decoder() -> Decoder(String) {
+  use name <- field("name", decode.string)
+  success(name)
 }
 
 fn create_file_reason(error: FileError, path: String) -> String {

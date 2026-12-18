@@ -24,6 +24,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -45,6 +46,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -66,6 +68,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -87,6 +90,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -96,7 +100,7 @@
             {
               "id": "Lint.NoNestedCase",
               "shortDescription": {
-                "text": "Factor a nested case into a helper."
+                "text": "Cases are nested at most `max_depth` levels deep."
               },
               "defaultConfiguration": {
                 "enabled": true,
@@ -107,6 +111,13 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [
+                  {
+                    "name": "max_depth",
+                    "description": "The most levels of case inside one another.",
+                    "int": 1
+                  }
+                ],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -125,6 +136,7 @@
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [
                   "**/named/**"
@@ -172,7 +184,12 @@
             }
           ],
           "properties": {
-            "code": "pub fn mixed_open(text: String) -> Int {"
+            "code": "pub fn mixed_open(text: String) -> Int {",
+            "column": 1,
+            "span": [
+              0,
+              147
+            ]
           }
         },
         {
@@ -196,12 +213,82 @@
             }
           ],
           "properties": {
-            "code": "    Ok(value) -> case value {"
+            "code": "    Ok(value) -> case value {",
+            "column": 18,
+            "span": [
+              97,
+              141
+            ]
           }
         }
       ],
       "properties": {
-        "schemaVersion": 1
+        "schemaVersion": 2,
+        "warnFails": false,
+        "quiet": false,
+        "timed": false,
+        "exceptionsListed": false,
+        "strict": false,
+        "packageFolder": "",
+        "numbers": [
+          {
+            "rule": "Exceptions.NoReason",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.UnknownRule",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Repeated",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Unused",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Lint.NoNestedCase",
+            "problems": 1,
+            "clean": 0,
+            "whole": 1,
+            "percent": "0.0"
+          },
+          {
+            "rule": "Naming.NoModulePrefix",
+            "problems": 1,
+            "clean": 0,
+            "whole": 1,
+            "percent": "0.0"
+          }
+        ],
+        "numbered": false,
+        "start": {
+          "reason": "only check, and a full run of a package with a baseline, compare with the commit where the branch began"
+        },
+        "offRules": [
+          "Lint.NoErrorDiscard"
+        ],
+        "rulesNotRun": [],
+        "notes": [],
+        "exceptions": [],
+        "documents": [],
+        "recorded": [],
+        "oldProblems": [],
+        "gonePlaces": [],
+        "staleLines": []
       }
     }
   ]

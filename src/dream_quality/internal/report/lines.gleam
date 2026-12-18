@@ -9,17 +9,18 @@ import dream_quality.{
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
   type RuleResult, type RunResult, type StaleLines, DocumentConflicted,
-  DocumentKept, DocumentNotCompared, DocumentOutOfDate, DocumentUnread,
-  DocumentUpToDate, DocumentWritten, GoneFile, GoneItem, Place, get_diagnostics,
-  get_document_states, get_exceptions, get_gone_places, get_notes,
-  get_old_problems, get_problems, get_recorded_problems, get_rule_changes,
-  get_rules, get_rules_not_run, get_stale_lines, is_checked,
-  is_exceptions_listed, is_quiet, is_strict, is_timed,
+  DocumentCreated, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
+  DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate, DocumentWritten,
+  GoneFile, GoneItem, Place, get_diagnostics, get_document_states,
+  get_exceptions, get_gone_places, get_notes, get_old_problems, get_problems,
+  get_recorded_problems, get_rule_changes, get_rules, get_rules_not_run,
+  get_stale_lines, is_checked, is_exceptions_listed, is_quiet, is_strict,
+  is_timed,
 }
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
 import gleam/int.{to_string}
-import gleam/list.{any, find, first, length, map, reverse, sort, unique}
+import gleam/list.{any, filter, find, first, length, map, reverse, sort, unique}
 import gleam/option.{type Option, None, Some, from_result, then, unwrap}
 import gleam/order.{type Order}
 import gleam/string.{compare, join, replace, split}
@@ -144,7 +145,28 @@ pub fn format_rules_not_run(run: RunResult) -> List(String) {
 /// One sentence for each file of the standards that the run wrote or
 /// compared, such as "STANDARDS.md is up to date.".
 pub fn format_documents(run: RunResult) -> List(String) {
-  map(get_document_states(run), format_document)
+  get_document_states(run)
+  |> filter(is_file_state)
+  |> map(format_document)
+}
+
+/// The note of a run whose rules that read types were not compared with
+/// the start of the branch, on a line of its own.
+pub fn format_types_note(run: RunResult) -> List(String) {
+  get_document_states(run)
+  |> filter(is_types_state)
+  |> map(format_document)
+}
+
+fn is_file_state(state: DocumentState) -> Bool {
+  !is_types_state(state)
+}
+
+fn is_types_state(state: DocumentState) -> Bool {
+  case state {
+    DocumentTypesNotCompared(..) -> True
+    _ -> False
+  }
 }
 
 /// The line with the number of problems that the baseline has, or none.
@@ -362,6 +384,7 @@ fn format_milliseconds(microseconds: Int) -> String {
 fn format_document(state: DocumentState) -> String {
   case state {
     DocumentWritten(path:) -> path <> " was updated."
+    DocumentCreated(path:) -> path <> " was written."
     DocumentUpToDate(path:) -> path <> " is up to date."
     DocumentKept(path:) ->
       path
@@ -375,6 +398,7 @@ fn format_document(state: DocumentState) -> String {
       <> " has the conflict signs of Git, as it had at the start of this branch. A full run reads both sides and writes it."
     DocumentNotCompared(path: _, reason:) ->
       reason <> ". So each problem with no line fails, as on the base branch."
+    DocumentTypesNotCompared(path: _, reason:) -> reason <> "."
     DocumentUnread(path:, problems: _) ->
       path
       <> " could not be read, so the run does not show these problems: correct the baseline, and run again."

@@ -672,7 +672,7 @@ pub fn tests() -> TestSuite {
         text
         |> should
         |> be_equal(Error(
-          "The rule did not run: src/shop/cart.gleam: Test.Line reported a place that is not in the file: correct the check of the rule",
+          "The rule did not run: src/shop/cart.gleam: Test.Line reported the line 0, which is not a place in the file: correct the check of the rule",
         ))
         |> or_fail_with("Expected a place outside the file to fail")
       }),

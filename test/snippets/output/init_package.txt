@@ -1,5 +1,6 @@
-Wrote dev/our_standards.gleam and STANDARDS.md.
+Wrote dev/our_standards.gleam, STANDARDS.md and AGENTS.md.
 Each full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.
+Each full run writes the rules for agents into AGENTS.md, between its two markers. Your own text around them stays.
 
 All rules of shop_standards are on. Next:
 1. Run the checks: gleam run -m our_standards

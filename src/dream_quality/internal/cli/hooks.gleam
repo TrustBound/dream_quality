@@ -427,15 +427,6 @@ fn quote_shell(text: String) -> String {
   "'" <> replace(text, "'", "'\\''") <> "'"
 }
 
-/// The text of `quote_shell`. A text that it did not write gives another
-/// file than the tool writes, so `hook remove` keeps that file.
-fn unquote_shell(text: String) -> String {
-  case text {
-    "'" <> quoted -> quoted |> drop_end(1) |> replace("'\\''", "'")
-    _ -> text
-  }
-}
-
 fn remove_hooks(root: String) -> HookAnswer {
   case find_hook_place(root, "hook remove") {
     Ok(place) ->
@@ -563,7 +554,7 @@ fn delete_named_script(
     expected: create_script(
       name,
       module: get_value(text, "module="),
-      package: unquote_shell(get_value(text, "package=")),
+      package: place.package,
     ),
     shown: get_shown_path(path, place),
   )
@@ -642,6 +633,13 @@ mkdir -p \"$room\" && rm -f \"$room/result\" \"$room/ready\" \"$room/said\" \"$r
 where=; [ -n \"$package\" ] && where=\" of the package in ${package%/}\"
 # The commit-msg script says nothing more when this script said why it did not check.
 skip() { say \"$*. Git goes on without the check, and CI checks it.\"; : > \"$room/said\"; exit 0; }
+# With more than one package, each report starts with the name of its package.
+show() {
+  if [ -n \"${dream_quality_several:-}\" ]; then
+    if [ -n \"$package\" ]; then printf 'The package in %s:\\n' \"${package%/}\"; else printf 'The package at the root:\\n'; fi
+  fi
+  cat \"$1\"
+} >&2
 command -v gleam > /dev/null || skip \"the command gleam is missing\"
 top=$(git rev-parse --show-toplevel) || skip \"Git finds no work tree\"
 word= head= branch= range= files=yes
@@ -690,7 +688,7 @@ ask() {
     gleam build > \"$room/build.txt\" 2>&1 || exit 3
     [ $files = yes ] || exit 0
     exec gleam run --no-print-progress -m \"$module\" -- $word ${head:+\"$head\"} ${branch:+\"$branch\"} $range \\
-      --git-dir=\"$git_dir\" --package-path=\"$package\" --save-result=\"$room/result\"
+      --git-dir=\"$git_dir\" --package-path=\"$package\" --hook-lines=\"$room/result\"
   ) > \"$room/report.txt\" 2>&1
   code=$?
   why=\"the tool saved no result\"
@@ -701,25 +699,28 @@ ask() {
 if ! ask; then
   # The private folder can be broken when the code is correct.
   rm -rf \"$room\" && mkdir -p \"$room\"
-  ask || { cat \"$room/report.txt\" >&2 2> /dev/null; skip \"$why\"; }
+  ask || { show \"$room/report.txt\" 2> /dev/null; skip \"$why\"; }
 fi
 : > \"$room/ready\"
 [ $files = yes ] || exit 0
 if [ \"$1\" = push ]; then
+  pushed=; [ -n \"$package\" ] && pushed=\", for the package in ${package%/}\"
   if [ $code != 0 ]; then
-    cat \"$room/report.txt\" >&2
+    show \"$room/report.txt\"
     # Only a full run writes a file of the standards. It repairs nothing else.
     if grep -q ' is out of date. A full run writes it.' \"$room/report.txt\"; then
-      say \"CI will fail for this push of $3$where. Run \\\"gleam run -m $module\\\", and commit the files.\"
+      say \"CI will fail for $3$pushed. Run \\\"gleam run -m $module\\\", and commit the files.\"
     else
-      say \"CI will fail for this push of $3$where.\"
+      say \"CI will fail for $3$pushed.\"
     fi
   fi
   grep -qx 'checklist pull-request' \"$room/result\" && say \"if this branch has a pull request, look at its checklist again: this push can touch an item.\"
   exit 0
 fi
-[ $code = 0 ] || { cat \"$room/report.txt\" >&2; say \"the commit stops. The report is about the staged files$where.\"; exit 1; }
-grep -e '^Before this branch' -e '^Git checked out no branch' \"$room/report.txt\" >&2
+# The script of the hooks says one time that the commit stops, for each package that has a problem.
+[ $code = 0 ] || { show \"$room/report.txt\"; printf '%s' \"$where\" > \"$room/stopped\"; exit 1; }
+# A person who commits cannot give --branch, so the hook leaves out that part.
+grep -e '^Before this branch' -e '^Git checked out no branch' \"$room/report.txt\" | sed 's/ Give its name with --branch=<name>\\.$//' >&2
 
 # Puts the files that the tool changed, added or deleted in this commit.
 in_room() { GIT_INDEX_FILE=\"$room/index\" git --git-dir=\"$git_dir\" --work-tree=\"$room/tree\" \"$@\"; }
@@ -822,6 +823,13 @@ git_dir=$(git rev-parse --absolute-git-dir) || exit 0
 room=\"$git_dir/dream_quality/@ROOM@\"
 where=; [ -n \"$package\" ] && where=\" of the package in ${package%/}\"
 [ -f \"$room/said\" ] && exit 0
+# With more than one package, each report starts with the name of its package.
+show() {
+  if [ -n \"${dream_quality_several:-}\" ]; then
+    if [ -n \"$package\" ]; then printf 'The package in %s:\\n' \"${package%/}\"; else printf 'The package at the root:\\n'; fi
+  fi
+  cat \"$1\"
+} >&2
 [ -f \"$room/ready\" ] || { say \"the message was not checked, because the pre-commit hook saved no result. Git goes on, and CI checks it.\"; exit 0; }
 case $1 in
   /*) message=$1 ;;
@@ -835,16 +843,21 @@ tree=$(GIT_INDEX_FILE=\"$room/index\" git --git-dir=\"$git_dir\" write-tree) || 
   unset $(git rev-parse --local-env-vars)
   cd \"$room/tree/$package\" || exit 3
   exec gleam run --no-print-progress -m \"$module\" -- message \"$message\" ${tree:+\"--tree=$tree\"} \\
-    --git-dir=\"$git_dir\" --package-path=\"$package\" --save-result=\"$room/message-result\"
+    --git-dir=\"$git_dir\" --package-path=\"$package\" --hook-lines=\"$room/message-result\"
 ) > \"$room/message.txt\" 2>&1
 code=$?
 [ $code = 0 ] && exit 0
 if [ $code = 1 ] && grep -qx 'checklist commit' \"$room/message-result\" 2> /dev/null; then
   named=\"at the root\"; [ -n \"$package\" ] && named=\"in ${package%/}\"
-  { printf 'The checklist of the package %s:\\n' \"$named\"; cat \"$room/message.txt\"; } > \"$room/checklist.txt\"
+  # The script of the hooks gives one heading, and asks one time at the end.
+  { printf 'The checklist of the package %s:\\n' \"$named\"
+    awk '/^Do these checks\\. Then add the line / { next }
+      { kept[count++] = $0 }
+      END { while (count > 0 && kept[count - 1] == \"\") count--; for (at = 0; at < count; at++) print kept[at] }' \"$room/message.txt\"
+  } > \"$room/checklist.txt\"
   exit 0
 fi
-cat \"$room/message.txt\" >&2
+show \"$room/message.txt\"
 [ $code = 1 ] && { say \"the commit stops for its message$where. Git keeps the message in $message\"; exit 1; }
 say \"the message was not checked. Git goes on, and CI checks it.\"
 exit 0
@@ -866,16 +879,44 @@ git_dir=$(git rev-parse --absolute-git-dir) || exit 0
 rooms=\"$git_dir/dream_quality\"
 case $name in
   pre-push) input=$(cat) ;;
+  pre-commit) rm -f \"$rooms\"/*/stopped ;;
   commit-msg) rm -f \"$rooms\"/*/checklist.txt ;;
 esac
+# With more than one package, the script of each package names its package.
+count=0
+for script in \"$scripts\"/*/\"$name\"; do
+  [ -x \"$script\" ] && count=$((count + 1))
+done
+[ $count -gt 1 ] && export dream_quality_several=yes
+failed=
 for script in \"$scripts\"/*/\"$name\"; do
   [ -x \"$script\" ] || continue
-  if [ \"$name\" = pre-push ]; then
-    printf '%s\\n' \"$input\" | \"$script\" \"$@\" || exit 1
-  else
-    \"$script\" \"$@\" || exit 1
-  fi
+  case $name in
+    pre-push) printf '%s\\n' \"$input\" | \"$script\" \"$@\" || exit 1 ;;
+    # Each package shows its report, so that one commit tells each problem.
+    pre-commit) \"$script\" \"$@\" || failed=yes ;;
+    *) \"$script\" \"$@\" || exit 1 ;;
+  esac
 done
+if [ -n \"$failed\" ]; then
+  stops=0
+  for mark in \"$rooms\"/*/stopped; do
+    [ -f \"$mark\" ] && stops=$((stops + 1))
+  done
+  if [ $stops -le 1 ]; then
+    say \"the commit stops. The report is about the staged files$(cat \"$rooms\"/*/stopped 2> /dev/null).\"
+  else
+    list=
+    for mark in \"$rooms\"/*/stopped; do
+      [ -f \"$mark\" ] || continue
+      where=$(cat \"$mark\")
+      [ -n \"$where\" ] || where=\" of the package at the root\"
+      list=\"$list${list:+ and}$where\"
+    done
+    say \"the commit stops. The reports are about the staged files$list.\"
+  fi
+  exit 1
+fi
 [ \"$name\" = commit-msg ] || exit 0
 count=0
 for list in \"$rooms\"/*/checklist.txt; do
@@ -885,7 +926,13 @@ done
 for list in \"$rooms\"/*/checklist.txt; do
   [ -f \"$list\" ] || continue
   # The name of the package helps only when more than one package asks.
-  if [ $count = 1 ]; then sed 1d \"$list\" >&2; else cat \"$list\" >&2; printf '\\n' >&2; fi
+  if [ $count = 1 ]; then
+    sed 1d \"$list\" >&2
+  else
+    # The heading of the package takes the place of the heading of the commit.
+    awk '!dropped && $0 == \"The checklist of this commit:\" { dropped = 1; next } { print }' \"$list\" >&2
+    printf '\\n' >&2
+  fi
 done
 case $1 in
   /*) message=$1 ;;

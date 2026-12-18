@@ -93,6 +93,9 @@ pub type RuleChange {
 pub type DocumentState {
   /// The run wrote the file, because the rules changed its text.
   DocumentWritten(path: String)
+  /// The run made the file or the folder of the baseline, because it was
+  /// not there. A file can be outside the package, such as `../AGENTS.md`.
+  DocumentCreated(path: String)
   /// The file already had the text of the rules, so the run did not
   /// touch it.
   DocumentUpToDate(path: String)
@@ -119,6 +122,16 @@ pub type DocumentState {
     /// The path of the folder of the baseline.
     path: String,
     /// Why the run could not compare, such as a package that is not in Git.
+    reason: String,
+  )
+  /// The code at the commit where the branch began does not compile, so
+  /// the rules that read types were not compared with it. Each of their
+  /// problems that has its line counts as old. The other rules were
+  /// compared. It does not stop the run.
+  DocumentTypesNotCompared(
+    /// The path of the folder of the baseline.
+    path: String,
+    /// Why, with the first line of the error of the compiler and its place.
     reason: String,
   )
   /// The run could not read the folder of the baseline, so it did not
@@ -187,6 +200,17 @@ pub type RuleNumbers {
   )
 }
 
+/// The numbers of each rule where the branch began, for the change that
+/// a branch makes.
+pub type StartNumbers {
+  /// The numbers of each rule at the commit where the branch began. The
+  /// run computed them with the same rules on the files of that commit.
+  NumbersAtStart(numbers: List(RuleNumbers))
+  /// The run has no numbers of the start of the branch, and says why,
+  /// such as on the base branch or when the branch changes the rules.
+  NoStartNumbers(reason: String)
+}
+
 /// The files that a rule looked at, for its percentage.
 pub type FileCount {
   /// The files that the rule looked at, as `RuleResult` counts them, and
@@ -219,6 +243,9 @@ pub opaque type RunResult {
     old_problems: List(Problem),
     stale_lines: List(StaleLines),
     strict: Bool,
+    package_folder: String,
+    numbered: Bool,
+    start_numbers: StartNumbers,
     fixes: List(ProblemFix),
   )
 }
@@ -287,6 +314,9 @@ pub fn create_run_result(
     old_problems: [],
     stale_lines: [],
     strict: False,
+    package_folder: "",
+    numbered: False,
+    start_numbers: NoStartNumbers("this run made none"),
     fixes: [],
   )
 }
@@ -407,7 +437,7 @@ pub fn get_fixes(run: RunResult) -> List(ProblemFix) {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -472,6 +502,7 @@ pub fn get_fixes(run: RunResult) -> List(ProblemFix) {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -511,7 +542,7 @@ pub fn set_exceptions(
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -576,6 +607,7 @@ pub fn set_exceptions(
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -611,7 +643,7 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -676,6 +708,7 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -710,7 +743,7 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -775,6 +808,7 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -809,7 +843,7 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -874,6 +908,7 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -910,7 +945,7 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -975,6 +1010,7 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -1011,7 +1047,7 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -1076,6 +1112,7 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -1111,7 +1148,7 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -1176,6 +1213,7 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -1196,6 +1234,104 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 /// ```
 pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
   RunResult(..run, warn_fails: warn_fails)
+}
+
+/// Tells whether a warning fails the run, as `warn_fails` asks.
+///
+/// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality/result.{
+///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
+///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
+///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
+///   set_warn_fails,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{Error}
+/// import glance.{Span}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length, map}
+/// import gleam/option.{Some}
+/// import gleam/string.{join}
+///
+/// /// Makes a run that stopped on a file it could not parse, with one rule
+/// /// that ran, one rule that is off, one rule that `--only` left out, one
+/// /// note and one exception that `--exceptions` lists.
+/// pub fn create_stopped_run() -> RunResult {
+///   let ran =
+///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///   let broken =
+///     Diagnostic(
+///       path: "src/broken.gleam",
+///       place: Some(Place(line: 1, column: 16)),
+///       message: "could not parse: unexpected token \"{\"",
+///     )
+///   let kept =
+///     Exception(
+///       problem: Problem(
+///         rule: "Lint.NoNestedCase",
+///         severity: Error,
+///         path: "src/legacy.gleam",
+///         span: Span(start: 70, end: 120),
+///         line: 3,
+///         column: 5,
+///         message: "case nested inside case, factor it into a helper",
+///         code: "    case b {",
+///       ),
+///       reason: "the old parser goes in the next release",
+///     )
+///   create_run_result(rules: [ran], problems: [], diagnostics: [broken])
+///   |> set_exceptions([kept])
+///   |> set_exceptions_listed(True)
+///   |> set_off_rules(["Lint.NoErrorDiscard"])
+///   |> set_rules_not_run(["Functions.FewParameters"])
+///   |> set_notes([
+///     "Git checked out no branch, so the rules of the branch name did not run.",
+///   ])
+///   |> set_warn_fails(True)
+///   |> set_timed(True)
+/// }
+///
+/// /// Describes a run in one line, with every reader of a result.
+/// pub fn describe_run(run: RunResult) -> String {
+///   let ran = map(get_rules(run), get_rule_line)
+///   join(
+///     [
+///       "ran " <> join(ran, ", "),
+///       "off " <> join(get_off_rules(run), ", "),
+///       "not run " <> join(get_rules_not_run(run), ", "),
+///       to_string(length(get_notes(run))) <> " notes",
+///       to_string(length(get_problems(run))) <> " problems",
+///       to_string(length(get_diagnostics(run))) <> " diagnostics",
+///       to_string(length(get_exceptions(run))) <> " exceptions",
+///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
+///       "quiet " <> bool_to_word(is_quiet(run)),
+///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
+///       "checked " <> bool_to_word(is_checked(run)),
+///       "exit code " <> to_string(get_exit_code(run)),
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn get_rule_line(ran: RuleResult) -> String {
+///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+/// }
+///
+/// fn bool_to_word(value: Bool) -> String {
+///   case value {
+///     True -> "yes"
+///     False -> "no"
+///   }
+/// }
+/// ```
+pub fn is_warn_failing(run: RunResult) -> Bool {
+  run.warn_fails
 }
 
 /// Sets whether the run asked for less text, with `--quiet`.
@@ -1251,7 +1387,7 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -1316,6 +1452,7 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -1351,7 +1488,7 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -1416,6 +1553,7 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -1450,7 +1588,7 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -1515,6 +1653,7 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -1551,7 +1690,7 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -1616,6 +1755,7 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -1652,7 +1792,7 @@ pub fn get_rules_not_run(run: RunResult) -> List(String) {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -1717,6 +1857,7 @@ pub fn get_rules_not_run(run: RunResult) -> List(String) {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -1781,7 +1922,7 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -1846,6 +1987,7 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -1883,7 +2025,7 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -1948,6 +2090,7 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -1986,7 +2129,7 @@ pub fn get_exit_code(run: RunResult) -> Int {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -2051,6 +2194,7 @@ pub fn get_exit_code(run: RunResult) -> Int {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -2085,7 +2229,7 @@ pub fn is_quiet(run: RunResult) -> Bool {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -2150,6 +2294,7 @@ pub fn is_quiet(run: RunResult) -> Bool {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -2187,7 +2332,7 @@ pub fn is_timed(run: RunResult) -> Bool {
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
 ///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
 ///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, set_exceptions,
+///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
 ///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
 ///   set_warn_fails,
 /// }
@@ -2252,6 +2397,7 @@ pub fn is_timed(run: RunResult) -> Bool {
 ///       "exceptions listed " <> bool_to_word(is_exceptions_listed(run)),
 ///       "quiet " <> bool_to_word(is_quiet(run)),
 ///       "timed " <> bool_to_word(is_timed(run)),
+///       "warn fails " <> bool_to_word(is_warn_failing(run)),
 ///       "checked " <> bool_to_word(is_checked(run)),
 ///       "exit code " <> to_string(get_exit_code(run)),
 ///     ],
@@ -2378,18 +2524,19 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 ///
 /// ```gleam
 /// import dream_quality/result.{
-///   type DocumentState, type RunResult, DocumentConflicted, DocumentKept,
-///   DocumentNotCompared, DocumentOutOfDate, DocumentUnread, DocumentUpToDate,
-///   DocumentWritten, create_run_result, get_document_states, set_document_states,
+///   type DocumentState, type RunResult, DocumentConflicted, DocumentCreated,
+///   DocumentKept, DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
+///   DocumentUnread, DocumentUpToDate, DocumentWritten, create_run_result,
+///   get_document_states, set_document_states,
 /// }
 /// import gleam/list.{map}
 ///
-/// /// A run that wrote STANDARDS.md, and found STANDARDS_SHORT.md up to date.
+/// /// A run that wrote STANDARDS.md, and found AGENTS.md up to date.
 /// pub fn create_written_run() -> RunResult {
 ///   create_run_result(rules: [], problems: [], diagnostics: [])
 ///   |> set_document_states([
 ///     DocumentWritten(path: "STANDARDS.md"),
-///     DocumentUpToDate(path: "STANDARDS_SHORT.md"),
+///     DocumentUpToDate(path: "AGENTS.md"),
 ///   ])
 /// }
 ///
@@ -2401,11 +2548,14 @@ pub fn get_rule_changes(run: RunResult) -> List(RuleChange) {
 /// fn describe_document(state: DocumentState) -> String {
 ///   case state {
 ///     DocumentWritten(path:) -> path <> " was updated"
+///     DocumentCreated(path:) -> path <> " was written"
 ///     DocumentUpToDate(path:) -> path <> " is up to date"
 ///     DocumentKept(path:) -> path <> " was not changed"
 ///     DocumentOutOfDate(path:) -> path <> " is out of date"
 ///     DocumentConflicted(path:, caused: _) -> path <> " has conflict signs"
 ///     DocumentNotCompared(path:, reason: _) -> path <> " was not compared"
+///     DocumentTypesNotCompared(path:, reason: _) ->
+///       path <> " was not compared for the rules that read types"
 ///     DocumentUnread(path:, problems: _) -> path <> " was not read"
 ///   }
 /// }
@@ -2426,18 +2576,19 @@ pub fn set_document_states(
 ///
 /// ```gleam
 /// import dream_quality/result.{
-///   type DocumentState, type RunResult, DocumentConflicted, DocumentKept,
-///   DocumentNotCompared, DocumentOutOfDate, DocumentUnread, DocumentUpToDate,
-///   DocumentWritten, create_run_result, get_document_states, set_document_states,
+///   type DocumentState, type RunResult, DocumentConflicted, DocumentCreated,
+///   DocumentKept, DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
+///   DocumentUnread, DocumentUpToDate, DocumentWritten, create_run_result,
+///   get_document_states, set_document_states,
 /// }
 /// import gleam/list.{map}
 ///
-/// /// A run that wrote STANDARDS.md, and found STANDARDS_SHORT.md up to date.
+/// /// A run that wrote STANDARDS.md, and found AGENTS.md up to date.
 /// pub fn create_written_run() -> RunResult {
 ///   create_run_result(rules: [], problems: [], diagnostics: [])
 ///   |> set_document_states([
 ///     DocumentWritten(path: "STANDARDS.md"),
-///     DocumentUpToDate(path: "STANDARDS_SHORT.md"),
+///     DocumentUpToDate(path: "AGENTS.md"),
 ///   ])
 /// }
 ///
@@ -2449,11 +2600,14 @@ pub fn set_document_states(
 /// fn describe_document(state: DocumentState) -> String {
 ///   case state {
 ///     DocumentWritten(path:) -> path <> " was updated"
+///     DocumentCreated(path:) -> path <> " was written"
 ///     DocumentUpToDate(path:) -> path <> " is up to date"
 ///     DocumentKept(path:) -> path <> " was not changed"
 ///     DocumentOutOfDate(path:) -> path <> " is out of date"
 ///     DocumentConflicted(path:, caused: _) -> path <> " has conflict signs"
 ///     DocumentNotCompared(path:, reason: _) -> path <> " was not compared"
+///     DocumentTypesNotCompared(path:, reason: _) ->
+///       path <> " was not compared for the rules that read types"
 ///     DocumentUnread(path:, problems: _) -> path <> " was not read"
 ///   }
 /// }
@@ -3058,6 +3212,253 @@ pub fn get_rule_numbers(run: RunResult) -> List(RuleNumbers) {
   let problems = flatten([run.problems, run.recorded, run.old_problems])
   let exceptions = map(run.exceptions, get_exception_problem)
   map(run.rules, create_rule_numbers(_, problems:, exceptions:))
+}
+
+/// Sets whether the reporters show the numbers of each rule, as
+/// `--numbers` asks.
+///
+/// ### Describe the numbers of a branch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/start_numbers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RunResult, FileCount, NoStartNumbers, NumbersAtStart, RuleNumbers,
+///   create_run_result, get_start_numbers, is_numbered, set_numbered,
+///   set_start_numbers,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+///
+/// /// A run of `check --numbers` on a branch, with the numbers of one rule
+/// /// where the branch began.
+/// pub fn create_compared_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_numbered(True)
+///   |> set_start_numbers(
+///     NumbersAtStart([
+///       RuleNumbers(
+///         rule: "Lint.NoNestedCase",
+///         problems: 27,
+///         files: FileCount(clean: 486, whole: 512),
+///       ),
+///     ]),
+///   )
+/// }
+///
+/// /// "numbers shown, 1 rule compared"
+/// pub fn describe_comparison(run: RunResult) -> String {
+///   let shown = case is_numbered(run) {
+///     True -> "numbers shown, "
+///     False -> "numbers not shown, "
+///   }
+///   case get_start_numbers(run) {
+///     NumbersAtStart(numbers) ->
+///       shown <> to_string(length(numbers)) <> " rule compared"
+///     NoStartNumbers(reason) -> shown <> "no comparison: " <> reason
+///   }
+/// }
+/// ```
+pub fn set_numbered(run: RunResult, numbered: Bool) -> RunResult {
+  RunResult(..run, numbered:)
+}
+
+/// Checks whether the reporters show the numbers of each rule.
+///
+/// Returns `True` for a run with `--numbers`.
+///
+/// ### Describe the numbers of a branch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/start_numbers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RunResult, FileCount, NoStartNumbers, NumbersAtStart, RuleNumbers,
+///   create_run_result, get_start_numbers, is_numbered, set_numbered,
+///   set_start_numbers,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+///
+/// /// A run of `check --numbers` on a branch, with the numbers of one rule
+/// /// where the branch began.
+/// pub fn create_compared_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_numbered(True)
+///   |> set_start_numbers(
+///     NumbersAtStart([
+///       RuleNumbers(
+///         rule: "Lint.NoNestedCase",
+///         problems: 27,
+///         files: FileCount(clean: 486, whole: 512),
+///       ),
+///     ]),
+///   )
+/// }
+///
+/// /// "numbers shown, 1 rule compared"
+/// pub fn describe_comparison(run: RunResult) -> String {
+///   let shown = case is_numbered(run) {
+///     True -> "numbers shown, "
+///     False -> "numbers not shown, "
+///   }
+///   case get_start_numbers(run) {
+///     NumbersAtStart(numbers) ->
+///       shown <> to_string(length(numbers)) <> " rule compared"
+///     NoStartNumbers(reason) -> shown <> "no comparison: " <> reason
+///   }
+/// }
+/// ```
+pub fn is_numbered(run: RunResult) -> Bool {
+  run.numbered
+}
+
+/// Sets the numbers of each rule where the branch began, or the reason
+/// that the run has none.
+///
+/// ### Describe the numbers of a branch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/start_numbers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RunResult, FileCount, NoStartNumbers, NumbersAtStart, RuleNumbers,
+///   create_run_result, get_start_numbers, is_numbered, set_numbered,
+///   set_start_numbers,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+///
+/// /// A run of `check --numbers` on a branch, with the numbers of one rule
+/// /// where the branch began.
+/// pub fn create_compared_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_numbered(True)
+///   |> set_start_numbers(
+///     NumbersAtStart([
+///       RuleNumbers(
+///         rule: "Lint.NoNestedCase",
+///         problems: 27,
+///         files: FileCount(clean: 486, whole: 512),
+///       ),
+///     ]),
+///   )
+/// }
+///
+/// /// "numbers shown, 1 rule compared"
+/// pub fn describe_comparison(run: RunResult) -> String {
+///   let shown = case is_numbered(run) {
+///     True -> "numbers shown, "
+///     False -> "numbers not shown, "
+///   }
+///   case get_start_numbers(run) {
+///     NumbersAtStart(numbers) ->
+///       shown <> to_string(length(numbers)) <> " rule compared"
+///     NoStartNumbers(reason) -> shown <> "no comparison: " <> reason
+///   }
+/// }
+/// ```
+pub fn set_start_numbers(run: RunResult, numbers: StartNumbers) -> RunResult {
+  RunResult(..run, start_numbers: numbers)
+}
+
+/// Gets the numbers of each rule where the branch began.
+///
+/// Returns `NoStartNumbers` with the reason, unless `check` or a full run
+/// in a branch computed them, or `set_start_numbers` set them.
+///
+/// ### Describe the numbers of a branch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/start_numbers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RunResult, FileCount, NoStartNumbers, NumbersAtStart, RuleNumbers,
+///   create_run_result, get_start_numbers, is_numbered, set_numbered,
+///   set_start_numbers,
+/// }
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+///
+/// /// A run of `check --numbers` on a branch, with the numbers of one rule
+/// /// where the branch began.
+/// pub fn create_compared_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_numbered(True)
+///   |> set_start_numbers(
+///     NumbersAtStart([
+///       RuleNumbers(
+///         rule: "Lint.NoNestedCase",
+///         problems: 27,
+///         files: FileCount(clean: 486, whole: 512),
+///       ),
+///     ]),
+///   )
+/// }
+///
+/// /// "numbers shown, 1 rule compared"
+/// pub fn describe_comparison(run: RunResult) -> String {
+///   let shown = case is_numbered(run) {
+///     True -> "numbers shown, "
+///     False -> "numbers not shown, "
+///   }
+///   case get_start_numbers(run) {
+///     NumbersAtStart(numbers) ->
+///       shown <> to_string(length(numbers)) <> " rule compared"
+///     NoStartNumbers(reason) -> shown <> "no comparison: " <> reason
+///   }
+/// }
+/// ```
+pub fn get_start_numbers(run: RunResult) -> StartNumbers {
+  run.start_numbers
+}
+
+/// Sets the folder of the package in its Git repository, such as `shop/`,
+/// or an empty text for a package at the root. The run sets it for the
+/// `sarif` and `github` reporters and for `--save-result`, which give
+/// paths from the root of the repository.
+///
+/// ### Give a path from the root of the repository <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/package_folder.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RunResult, create_run_result, get_package_folder, set_package_folder,
+/// }
+///
+/// /// The run of a package in the folder `shop/` of its repository.
+/// pub fn create_shop_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_package_folder("shop/")
+/// }
+///
+/// /// The path of a file of the package from the root of the repository, as
+/// /// GitHub needs it: "shop/src/cart.gleam"
+/// pub fn get_repository_path(run: RunResult, path: String) -> String {
+///   get_package_folder(run) <> path
+/// }
+/// ```
+pub fn set_package_folder(run: RunResult, folder: String) -> RunResult {
+  RunResult(..run, package_folder: folder)
+}
+
+/// Gets the folder of the package in its Git repository.
+///
+/// Returns a folder that ends with `/`, such as `shop/`, or an empty text
+/// for a package at the root or out of a repository.
+///
+/// ### Give a path from the root of the repository <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/package_folder.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RunResult, create_run_result, get_package_folder, set_package_folder,
+/// }
+///
+/// /// The run of a package in the folder `shop/` of its repository.
+/// pub fn create_shop_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_package_folder("shop/")
+/// }
+///
+/// /// The path of a file of the package from the root of the repository, as
+/// /// GitHub needs it: "shop/src/cart.gleam"
+/// pub fn get_repository_path(run: RunResult, path: String) -> String {
+///   get_package_folder(run) <> path
+/// }
+/// ```
+pub fn get_package_folder(run: RunResult) -> String {
+  run.package_folder
 }
 
 /// Gets the percentage of the files with no problem, rounded down to one

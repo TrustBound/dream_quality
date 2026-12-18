@@ -114,6 +114,7 @@ The hook asks only when it can open a terminal. It does not guess whether a pers
 The hooks never stop your work for a problem of the tool. When the command `gleam` is missing, or the staged code does not build, the hook says why in one line, and Git goes on. CI checks the commit.
 
 - **The first commit of a repository** has no base commit. The hooks check all its files and its message.
+- **A repository with no base branch,** such as a new repository, a clone of one branch, or a base branch with another name, has nothing to compare with. The hooks judge as on the base branch: each problem that the baseline does not have stops the commit, and the report says why in one line. Give the base branch its right name with `set_base_branch`, or fetch it.
 - **When Git checked out no branch,** as during a bisect, the hooks check the files and the message. The rules of the branch name do not run, and the hook says so in one line. During a rebase, the hooks read the name of the branch that the rebase changes.
 
 A private build that is broken, such as after a move of the repository or a stopped run, gets one more try from the start.
@@ -131,7 +132,7 @@ Wrote .git/hooks/post-commit
 Wrote .git/hooks/commit-msg
 .git/hooks/pre-push is there already, and hook install did not change it. Add this line at its end, so that it runs after the other checks:
 dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/pre-push"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
-The scripts are in .git/dream_quality-hooks. hook remove deletes them.
+The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.
 ```
 
 When Git has `core.hooksPath`, other people can share that folder. Then `hook install` writes only the scripts, and shows a line for each hook.
@@ -145,7 +146,7 @@ pre-commit: dream_quality_hook="$(git rev-parse --path-format=absolute --git-com
 post-commit: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/post-commit"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
 commit-msg: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/commit-msg"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
 pre-push: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/pre-push"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
-The scripts are in .git/dream_quality-hooks. hook remove deletes them.
+The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.
 ```
 
 ## Standards in another module
@@ -160,9 +161,10 @@ The hooks run `our_standards`, the module of `dev/our_standards.gleam`. For anot
 Run `hook install` in each package. Each package keeps its own check, and a second package does not change the check of the first. A package can be in a folder of another package.
 
 - **A commit checks the files of each package that has a staged file** in its folder. A file in a package in a folder belongs to both packages.
+- **Each package with a problem shows its report,** and the report starts with the name of its package, such as `The package in two:` or `The package at the root:`. Then the commit stops one time, and the last line names each package, such as `the commit stops. The reports are about the staged files of the package at the root and of the package in two.`
 - **The rules of messages of each package** check the message of each commit, also of a commit that changes no file of a package.
 - **The checklist items of all packages show together,** with the name of each package, and one question.
-- **A report names the package** when the package is in a folder.
+- **A report names the package** when the package is in a folder. For a push, the line is such as `CI will fail for feature, for the package in two.`
 - **A package that the branch moved or deleted** is not checked, and the hook says so. Run `hook remove` in its old folder, if it is there, and `hook install` in the new one.
 
 ## Remove the hooks
@@ -198,4 +200,4 @@ Deleted .git/dream_quality-hooks/pre-push
 
 - **A hook as the only check.** A person can skip the hooks. Keep `check` in CI. See [Check a branch in CI](baseline.md#check-a-branch-in-ci).
 - **Your own hook after the line of the tool.** The line of the tool can stop the commit, so the hooks after it do not run. Add the line at the end.
-- **The flags of the hooks in your own scripts.** The hooks give `--git-dir`, `--package-path` and `--save-result` to the run. [Flags for Git hooks](baseline.md#flags-for-git-hooks) tells what they do.
+- **The flags of the hooks in your own scripts.** The hooks give `--git-dir`, `--package-path` and `--hook-lines` to the run. [Flags for Git hooks](baseline.md#flags-for-git-hooks) tells what they do.

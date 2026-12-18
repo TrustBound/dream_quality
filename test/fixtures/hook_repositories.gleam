@@ -55,10 +55,13 @@ pub fn delete_hook_repositories() -> Result(Nil, String) {
 }
 
 /// Copies the template repository to `build/hooks.noindex/test-hook-<name>`, and gives
-/// its folder. On APFS the copy shares the blocks of the template.
+/// its folder. It first deletes that folder and each folder of the test
+/// next to it, `test-hook-<name>-*`. On APFS the copy shares the blocks of the template.
 pub fn create_hooked_repository(name: String) -> String {
   let root = folder <> "/test-hook-" <> name
-  let _ = delete(root)
+  // A run that stopped before its last step can leave the folders of a
+  // test, such as its remote. Git then pushes to an old remote.
+  let assert #(0, _) = run_steps(".", "rm -rf " <> root <> " " <> root <> "-*")
   let assert #(0, _) = run_steps(".", "copy " <> template <> " " <> root)
   let assert #(0, _) = run_steps(root, place_steps)
   get_current_directory() <> "/" <> root
@@ -128,10 +131,16 @@ _, status = os.waitpid(pid, 0)
 sys.exit(os.waitstatus_to_exitcode(status))
 ' \"$1\" \"$2\"; }
 # Copies the package into the folder $1, commits it, and installs its hooks.
+# The package is a copy of the root package, so it starts with a copy of the
+# two builds of the root package: its own, and the one in its private folder.
+# So no test builds the same package from nothing. $1 is a plain name.
 add_package() {
   mkdir -p \"$1\" && cp -R gleam.toml manifest.toml dev src STANDARDS.md standards_baseline .gitignore \"$1/\" || return 1
+  copy build \"$1/build\" || return 1
   git add -A \"$1\" && git commit --no-verify -qm \"fix: the package $1\" || return 1
-  (cd \"$1\" && gleam run --no-print-progress -m our_standards -- hook install > /dev/null 2>&1)
+  (cd \"$1\" && gleam run --no-print-progress -m our_standards -- hook install > /dev/null 2>&1) || return 1
+  seat=\"$(git rev-parse --absolute-git-dir)/dream_quality/%2F$1\"
+  mkdir -p \"$seat/tree/$1\" && copy \"$room/tree/build\" \"$seat/tree/$1/build\" && printf '%s\\n' \"$seat\" > \"$seat/place\"
 }
 # Adds the rule Git.BranchWip, which reports a branch whose name starts with WIP, and commits it.
 ask_branch_rule() {

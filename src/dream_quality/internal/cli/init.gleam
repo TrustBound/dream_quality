@@ -1,11 +1,13 @@
 //// The word `init`: writes the first `dev/our_standards.gleam` of a
-//// package, and a `STANDARDS.md` with the two markers. It starts blank,
-//// or from a rule package. It never changes a file that exists.
+//// package, a `STANDARDS.md` with the two markers, and an `AGENTS.md` with
+//// the two markers of the section of the package. It starts blank, or
+//// from a rule package. It never changes a file that exists.
 
 import dream_quality.{byte_to_position}
 import dream_quality/internal/cli/command_line.{type CliOutcome, CliOutcome}
+import dream_quality/internal/document/agent_place.{get_package_name}
 import dream_quality/internal/document/standards_document.{
-  end_marker, start_marker,
+  type Markers, create_agent_markers, end_marker, start_marker,
 }
 import dream_quality/internal/syntax/byte
 import glance.{
@@ -66,6 +68,14 @@ const target = "dev/our_standards.gleam"
 
 const document = "STANDARDS.md"
 
+const agent_document = "AGENTS.md"
+
+/// Which of the two files of text `init` wrote, and the markers of the
+/// section for agents. A file that exists stays as it is.
+type Written {
+  Written(document: Bool, agents: Bool, markers: Markers)
+}
+
 /// Runs `init` in `folder`, the folder of the package, with the arguments
 /// after the word. Returns exit code 0 and the next steps when it wrote the
 /// file, and exit code 2 and the reason when it wrote nothing.
@@ -90,7 +100,7 @@ fn write_start(
     folder,
     format_source(start:, root: request.root, exclude:),
   ))
-  use written <- try(write_document(join(folder, unwrap(request.root, "."))))
+  use written <- try(write_documents(join(folder, unwrap(request.root, "."))))
   Ok(format_next_steps(start:, root: request.root, exclude:, written:))
 }
 
@@ -401,7 +411,7 @@ fn format_source(
         "dream_quality/standards",
         flatten([
           get_start_names(start),
-          ["create_standards", "set_document"],
+          ["create_standards", "set_agent_document", "set_document"],
           get_option_names(exclude, "set_exclude"),
           get_option_names(root, "set_root"),
         ]),
@@ -422,7 +432,10 @@ fn format_source(
     imports,
     ["", "pub fn main() -> Nil {", "  create_standards()"],
     steps,
-    [format_step("set_document", format_string(document))],
+    [
+      format_step("set_document", format_string(document)),
+      format_step("set_agent_document", format_string(agent_document)),
+    ],
     ["  |> run_command", "}", ""],
   ])
   |> string.join("\n")
@@ -468,8 +481,35 @@ fn format_import(import_: #(String, List(String))) -> String {
   let line = "import " <> module <> ".{" <> string.join(names, ", ") <> "}"
   case length(line) <= 80 {
     True -> line
-    False ->
-      "import " <> module <> ".{\n  " <> string.join(names, ", ") <> ",\n}"
+    False -> "import " <> module <> ".{\n" <> fill_names(names) <> "\n}"
+  }
+}
+
+/// The names, two spaces in and each with a comma, on lines of at most 80
+/// characters, as `gleam format` fills them.
+fn fill_names(names: List(String)) -> String {
+  names
+  |> fold([], add_name)
+  |> reverse
+  |> string.join("\n")
+}
+
+fn add_name(lines: List(String), name: String) -> List(String) {
+  case lines {
+    [line, ..rest] -> add_to_line(line, name:, rest:)
+    [] -> ["  " <> name <> ","]
+  }
+}
+
+fn add_to_line(
+  line: String,
+  name name: String,
+  rest rest: List(String),
+) -> List(String) {
+  let longer = line <> " " <> name <> ","
+  case length(longer) <= 80 {
+    True -> [longer, ..rest]
+    False -> ["  " <> name <> ",", line, ..rest]
   }
 }
 
@@ -515,27 +555,39 @@ fn write_target(folder: String, source: String) -> Result(Nil, InitError) {
   |> map_error(NotWritten(path, _))
 }
 
-/// Writes `STANDARDS.md` in the folder of the package, with a heading and
-/// the two markers. The first full run writes the rules between them. A
-/// file that exists stays as it is.
+/// Writes `STANDARDS.md` and `AGENTS.md` in the folder of the package,
+/// each with a heading and its two markers. The first full run writes the
+/// rules between them. A file that exists stays as it is.
 ///
-/// Returns whether `init` wrote it.
-fn write_document(folder: String) -> Result(Bool, InitError) {
-  write_new_document(join(folder, document))
+/// Returns which files `init` wrote.
+fn write_documents(folder: String) -> Result(Written, InitError) {
+  let markers = create_agent_markers(get_package_name(folder))
+  use document <- try(write_new_file(
+    join(folder, document),
+    contents: "# Standards\n\n" <> start_marker <> "\n\n" <> end_marker <> "\n",
+  ))
+  use agents <- try(write_new_file(
+    join(folder, agent_document),
+    contents: "# Agents\n\n" <> markers.start <> "\n\n" <> markers.end <> "\n",
+  ))
+  Ok(Written(document:, agents:, markers:))
 }
 
-fn write_new_document(path: String) -> Result(Bool, InitError) {
+fn write_new_file(
+  path: String,
+  contents contents: String,
+) -> Result(Bool, InitError) {
   case exists(filepath: path, follow_links: False) |> result.unwrap(False) {
     True -> Ok(False)
-    False -> create_document_file(path)
+    False -> create_file(path, contents:)
   }
 }
 
-fn create_document_file(path: String) -> Result(Bool, InitError) {
-  write(
-    to: path,
-    contents: "# Standards\n\n" <> start_marker <> "\n\n" <> end_marker <> "\n",
-  )
+fn create_file(
+  path: String,
+  contents contents: String,
+) -> Result(Bool, InitError) {
+  write(to: path, contents:)
   |> map_error(NotWritten(path, _))
   |> result.replace(True)
 }
@@ -546,7 +598,7 @@ fn format_next_steps(
   start start: Start,
   root root: Option(String),
   exclude exclude: Option(String),
-  written written: Bool,
+  written written: Written,
 ) -> String {
   flatten([
     format_written(written),
@@ -557,22 +609,54 @@ fn format_next_steps(
   |> string.join("\n")
 }
 
-fn format_written(written: Bool) -> List(String) {
+fn format_written(written: Written) -> List(String) {
+  [
+    ["Wrote " <> format_names(written) <> "."],
+    format_document_lines(written.document),
+    format_agent_lines(written),
+  ]
+  |> flatten
+}
+
+fn format_names(written: Written) -> String {
+  case written.document, written.agents {
+    True, True -> target <> ", " <> document <> " and " <> agent_document
+    True, False -> target <> " and " <> document
+    False, True -> target <> " and " <> agent_document
+    False, False -> target
+  }
+}
+
+fn format_document_lines(written: Bool) -> List(String) {
   case written {
     True -> [
-      "Wrote " <> target <> " and " <> document <> ".",
       "Each full run writes the rules into "
-        <> document
-        <> ", between its two markers. Your own text around them stays.",
+      <> document
+      <> ", between its two markers. Your own text around them stays.",
     ]
     False -> [
-      "Wrote " <> target <> ".",
       document
-        <> " exists, so init did not change it. Each full run writes the rules between the lines "
-        <> start_marker
-        <> " and "
-        <> end_marker
-        <> " in it, so add them if they are not there.",
+      <> " exists, so init did not change it. Each full run writes the rules between the lines "
+      <> start_marker
+      <> " and "
+      <> end_marker
+      <> " in it, so add them if they are not there.",
+    ]
+  }
+}
+
+fn format_agent_lines(written: Written) -> List(String) {
+  case written.agents {
+    True -> [
+      "Each full run writes the rules for agents into "
+      <> agent_document
+      <> ", between its two markers. Your own text around them stays.",
+    ]
+    False -> [
+      agent_document
+        <> " exists, so init did not change it. Each full run writes the rules for agents between these two lines in it, so add them if they are not there:",
+      written.markers.start,
+      written.markers.end,
     ]
   }
 }

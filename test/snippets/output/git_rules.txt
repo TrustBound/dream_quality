@@ -1,0 +1,7 @@
+Git.CommitSections, 1 error
+commit message:1:1: [Git.CommitSections] the text has no line "## What": add the section with that heading
+
+Git.CommitTitle, 1 error
+commit message:1:1: [Git.CommitTitle] the title does not have the form type(scope): text, with a type from feat, fix, docs: write it in that form
+
+2 problems.

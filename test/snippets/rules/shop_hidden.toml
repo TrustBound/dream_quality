@@ -1,0 +1,5 @@
+name = "shop"
+version = "1.0.0"
+
+# Flagged: the second pattern hides shop/web, which is not under shop/internal/.
+internal_modules = ["$PACKAGE/internal/*", "$PACKAGE/web"]

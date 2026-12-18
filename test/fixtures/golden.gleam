@@ -225,8 +225,8 @@ pub const create_locked_tree =
 /// The stat failure inside the locked directory: the gen/ entry is treated
 /// as source, and its own stat fails.
 pub const pkgmix_stat_failure =
-  "build/pkgmix/locked444/gen: could not read: Permission denied\n"
-  <> "build/pkgmix/locked444/gleam.toml: could not read: Permission denied"
+  "build/pkgmix/locked444/gleam.toml: could not read: Permission denied\n"
+  <> "build/pkgmix/locked444/src: could not read: Permission denied"
 
 /// The symlink cycle: the file offends once, the cycle contributes nothing.
 pub const cycle_skipped =

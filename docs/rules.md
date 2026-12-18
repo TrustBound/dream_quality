@@ -63,6 +63,19 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Tests.NoComparedBool`](#testsnocomparedbool) | A matcher of `Bool` that gets a comparison, as `a == b` | `matchers` and `steps`, functions | None |
 | [`Tests.OneMatcherPerFile`](#testsonematcherperfile) | A second matcher in a file | `type_name`, the result type of a matcher | None |
 | [`Tests.TestFileForModule`](#teststestfileformodule) | A public module with a public function and no test file of the same name | None | None |
+| [`Erlang.NoAnonymousFun`](#erlangnoanonymousfun) | An anonymous function in an Erlang file | None | None |
+| [`Modules.HiddenOutsideInternal`](#moduleshiddenoutsideinternal) | A module in `src` that `internal_modules` in `gleam.toml` hides outside `<package>/internal/` | None | None |
+| [`Git.CommitTitle`](#gitcommittitle) | A commit title that is not `type(scope): text` with a type of the list | `types`, and `scope`: needed or optional | None |
+| [`Git.CommitSections`](#gitcommitsections) | A heading line of the list that the text of a commit does not have | `headings`, the lines | None |
+| [`Git.BranchName`](#gitbranchname) | A branch that is no base branch and does not start with a prefix and a name | `prefixes` and `base` | None |
+| [`Git.PullRequestLabel`](#gitpullrequestlabel) | A pull request with no label | None | None |
+| [`Api.NoFunctionResult`](#apinofunctionresult) | A public function that returns a function | None | None |
+| [`Api.NoTextError`](#apinotexterror) | A public function that returns a `Result` with a `String` error | None | None |
+| [`Api.NoNilError`](#apinonilerror) | A public function that returns a `Result` with a `Nil` error | None | None |
+| [`Api.NoHiddenType`](#apinohiddentype) | A public function, constant, type alias or field that names a type of a hidden module | None | None |
+| [`Api.SharedError`](#apisharederror) | An error type of the package that no public function maps to the shared error type | `shared_type` and `packages` | None |
+| [`Lint.NoDroppedError`](#lintnodroppederror) | A function of `gleam/result` or `gleam/option` that drops an error of a known type, which a call to a public function of the package gives | None | None |
+| [`Lint.NoInspectedError`](#lintnoinspectederror) | `string.inspect` of an error of a known type, which a call to a public function of the package gives | None | None |
 
 These four rules are on from the start. Each one reports a `nolint` comment that a reviewer cannot trust:
 
@@ -221,6 +234,8 @@ A `case` on a name gets no report, because the name can still hold the reason. T
 
 A module that declares or imports its own `Error` or `Ok` constructor gets no report for that constructor, because the pattern can be something other than a `Result`.
 
+[`Lint.NoDroppedError`](#lintnodroppederror) is the rule for a function, such as `result.unwrap`, that drops the error.
+
 ## Functions.FewParameters
 
 - **Turn it on when** your team mixed up two arguments of the same type before.
@@ -338,8 +353,8 @@ pub fn main() -> Nil {
   run_command(get_shop_standards())
 }
 
-/// The packages of a shop, from the lowest level. A package ships only
-/// with packages at a lower level. The money package must not use the
+/// The packages of a shop, from the lowest level. A package depends
+/// only on packages at a lower level. The money package must not use the
 /// checks of the shop for its own tests.
 pub fn get_shop_standards() -> Standards {
   create_standards()
@@ -358,7 +373,7 @@ pub fn get_shop_standards() -> Standards {
 }
 ```
 
-### A package that ships with a package at its own level <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_cart.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A package that depends on a package at its own level <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_cart.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
 name = "shop_cart"
@@ -373,12 +388,12 @@ shop_tax = ">= 1.0.0 and < 2.0.0"
 
 ```text
 Imports.DependencyLevels, 1 error
-gleam.toml:6:1: [Imports.DependencyLevels] shop_cart is at level 1 and ships with shop_tax at level 1: a package ships only with packages at a lower level
+gleam.toml:6:1: [Imports.DependencyLevels] shop_cart is at level 1 and depends on shop_tax at level 1: a package depends only on packages at a lower level
 
 1 problem.
 ```
 
-The levels come from your team. The rule has no level of its own. Give the lowest level first. A package ships only with packages at a lower level, so two packages at the same level cannot use each other. When two packages need each other, nobody can release one of them alone.
+The levels come from your team. The rule has no level of its own. Give the lowest level first. A package depends only on packages at a lower level, so two packages at the same level cannot use each other. When two packages need each other, nobody can release one of them alone.
 
 The rule reads the `gleam.toml` at the root of the package, and only its `[dependencies]` table. A development dependency does not ship, so it has no level. A package on no level gets no report, and neither does a dependency on no level, such as `gleam_stdlib`. When a name is on two levels, the lower one counts.
 
@@ -959,6 +974,31 @@ src/banned_calls.gleam:7:14: [Lint.BannedCalls] this code calls gleam/string.ins
 ```
 
 An entry is one function, as `gleam/string.inspect`, or a whole module, as `gleam/io`. The rule finds the call through the module name, an alias, an imported name, and a step of a pipe. For an Erlang or JavaScript function, write the module and the function with a colon, as `persistent_term:put`. Then the rule reports each external function that names it. A local function or a variable with the same name gets no report.
+
+To keep local time in the user interface, list the calls that give local time, give the rule a name of the team, and leave out the folders of the user interface:
+
+### Local time outside the user interface <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/local_time.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{set_exclude, set_name}
+import dream_quality/rules/code.{banned_calls}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The calls that give local time.
+const local_time_calls = [
+  "gleam/time/calendar.local_offset", "calendar:local_time", "erlang:localtime",
+]
+
+/// The standards of a team that uses UTC outside the user interface.
+pub fn get_standards() -> Standards {
+  create_standards()
+  |> add_rule(
+    banned_calls(calls: local_time_calls)
+    |> set_name("Time.NoLocalTime")
+    |> set_exclude(["src/shop/views/**"]),
+  )
+}
+```
 
 ## Lint.NoCopiedFunction
 
@@ -2067,7 +2107,442 @@ src/shop/cart.gleam:1:1: [Tests.TestFileForModule] this module has a public func
 1 problem.
 ```
 
-The rule reads all files at one time, so its input is always all files, and the paths of the run must hold the tests. A module under `<package>/internal/` is hidden, and a module with only types or constants has nothing to call, so they need no test file. A function with `@internal` is not in the docs, so it does not count as a public function.
+The rule reads all files at one time, so its input is always all files, and the paths of the run must hold the tests. A module under `<package>/internal/` is hidden, and a module with only types or constants has nothing to call, so they need no test file. A Gleam file in no `src` folder, as a file kept out of the build on purpose, is no module, so it needs no test file. A function with `@internal` is not in the docs, so it does not count as a public function.
+
+## Erlang.NoAnonymousFun
+
+- **Turn it on when** your team passes named functions in Erlang code too, as `fun name/1`, or uses a list comprehension.
+- **Leave it off when** your team writes small anonymous functions in its Erlang code.
+- **Add it:** `no_anonymous_fun()`, from `dream_quality/rules/erlang`
+
+### An anonymous function in Erlang <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_anonymous_fun.erl.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```erlang
+-module(shop_ffi).
+-export([format_labels/1, format_totals/1]).
+
+%% Passes: a type of a function in a spec is no function.
+-spec format_labels([integer()]) -> [binary()].
+format_labels(Ids) ->
+    %% Passes: a reference to a named function.
+    lists:map(fun format_label/1, Ids).
+
+format_totals(Totals) ->
+    %% Flagged: an anonymous function.
+    lists:map(fun(Total) -> integer_to_binary(Total) end, Totals).
+
+format_label(Id) ->
+    <<"#", (integer_to_binary(Id))/binary>>.
+```
+
+### The report for the anonymous function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_anonymous_fun.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Erlang.NoAnonymousFun, 1 error
+src/shop_ffi.erl:12:15: [Erlang.NoAnonymousFun] this is an anonymous function: write a named function, and pass it with fun name/arity
+
+1 problem.
+```
+
+The rule reads each `.erl` file of the package. It reports `fun` with `(` after it, and `fun` with a variable and `(` after it, as in `fun Loop(N) -> ... end`: a function with a name for itself is anonymous too. The report is at the column of `fun`, and its message says when the function has a name. A reference to a named function, as `fun format_label/1`, `fun lists:map/2` or `fun M:F/A`, is correct. Text in a comment, a string, a quoted atom or a character, as `$(`, is no code. The rule skips each attribute, as `-spec`, `-type` and `-record`, because a type of a function, as `fun((A) -> B)`, is there. So a macro of `-define` that holds an anonymous function gets no report. The rule also stops at the first sigil, as `~"..."`, or triple-quoted string of a file, because their text can hold any character.
+
+## Modules.HiddenOutsideInternal
+
+- **Turn it on when** your team keeps each hidden module under `<package>/internal/`, so that a reader sees from the path that a module is hidden.
+- **Leave it off when** your team hides modules in other places with the line `internal_modules`.
+- **Add it:** `no_hidden_outside_internal()`, from `dream_quality/rules/hidden_modules`
+
+### A pattern that hides a module outside internal <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_hidden.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```toml
+name = "shop"
+version = "1.0.0"
+
+# Flagged: the second pattern hides shop/web, which is not under shop/internal/.
+internal_modules = ["$PACKAGE/internal/*", "$PACKAGE/web"]
+```
+
+### The report for the pattern <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hidden_outside_internal.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Modules.HiddenOutsideInternal, 1 error
+gleam.toml:5:1: [Modules.HiddenOutsideInternal] the pattern "shop/web" of internal_modules hides shop/web, which is not under shop/internal/: move the module under shop/internal/, and remove the pattern
+
+1 problem.
+```
+
+The rule reads `gleam.toml` and the paths of the modules in `src`. It replaces `$PACKAGE` with the name of the package. Without the line, Gleam hides `<package>/internal` and the modules under it, so a package with no line gets no report. A `*` matches only inside one name, and `**` matches any number of folders. A pattern that ends in `/**` does not match the folder itself. Gleam can match more than that, so the rule can miss a module, but each module that it names is hidden. A pattern with `?`, `[`, `{`, `\` or `!` gets no report.
+
+## Git.CommitTitle
+
+- **Turn it on when** your team writes each commit title in one form, so that a reader and a tool can find the kind of each change.
+- **Leave it off when** your titles have no fixed form.
+- **Add it:** `commit_title(types: ["feat", "fix"], scope: NeedsScope)`, from `dream_quality/rules/git`
+
+### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/rules/git.{
+  NeedsScope, branch_prefixes, commit_sections, commit_title,
+  pull_request_labels,
+}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The standards of the messages of a shop.
+pub fn get_message_standards() -> Standards {
+  create_standards()
+  |> add_rule(commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope))
+  |> add_rule(commit_sections(["## Why", "## What"]))
+  |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
+  |> add_rule(pull_request_labels())
+}
+```
+
+The message `update the cart`, with only the section `## Why`, gets this report:
+
+### The report for a commit message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/git_rules.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Git.CommitSections, 1 error
+commit message:1:1: [Git.CommitSections] the text has no line "## What": add the section with that heading
+
+Git.CommitTitle, 1 error
+commit message:1:1: [Git.CommitTitle] the title does not have the form type(scope): text, with a type from feat, fix, docs: write it in that form
+
+2 problems.
+```
+
+The title is `type(scope): text`. With `OptionalScope`, `type: text` is correct too. A `!` for a breaking change can stand before or after the scope, as `feat!(cart):` and `feat(cart)!:`. The scope is any text that is not blank, also with a space, a `/`, a parenthesis or `: ` in it. After the `:` comes a space and a text that is not blank, so a tab in place of the space gets a report. The rule reads commits with one parent. A merge and a fixup are their own kinds, and a title that Git writes for a revert, as `Revert "feat(cart): add it"`, gets no report.
+
+## Git.CommitSections
+
+- **Turn it on when** each commit message of your team has the same sections, as the reason for the change.
+- **Leave it off when** your commit messages have no fixed sections.
+- **Add it:** `commit_sections(["## Why", "## What"])`, from `dream_quality/rules/git`
+
+The rule reports each line of the list that is not a line of the text of the commit. It compares whole lines, with the spaces at their end removed, so `### Why` and ` ## Why` are other lines. It reads commits with one parent, and skips a revert that Git wrote. Whether the text under a heading is good is a question for a reader. The rule reads the text as Git keeps it. When Git cleans a message with `strip`, which is the default when an editor opens, it removes each line that starts with `#`, so a heading such as `## Why` is gone from the commit and gets a report. To keep Markdown headings, set `git config commit.cleanup whitespace`, or commit with `-m` or `-F`. The example of `Git.CommitTitle` shows the report.
+
+## Git.BranchName
+
+- **Turn it on when** your team names each branch after its kind, as `feature/cart`.
+- **Leave it off when** your branches have no fixed names.
+- **Add it:** `branch_prefixes(["feature/", "fix/"], base: ["main"])`, from `dream_quality/rules/git`
+
+The rule reports a branch that is not on the list `base`, and whose name does not start with a prefix of the list with more text after it. So `feature/` alone gets a report. A commit on no branch has no name, so it gets no report.
+
+## Git.PullRequestLabel
+
+- **Turn it on when** each pull request of your team has a label, as the kind of the change.
+- **Leave it off when** your team does not use labels.
+- **Add it:** `pull_request_labels()`, from `dream_quality/rules/git`
+
+The rule reads the `labels` of the file that `--pull-request=FILE` gives, as GitHub writes it. A file with no `labels` gets no report, because nobody knows its labels. Whether a label is the correct one is a question for a reader.
+
+## The rules that read types
+
+These rules read the types of the public API. They ask the compiler for them with `gleam export package-interface`, so the package must compile, and the run ends with exit code 2 and the error of the compiler when it does not. The compiler is asked only when such a rule is on.
+
+The compiler gives the public API only: a function, type or constant of a hidden module, or with `@internal`, is not checked. It gives one target, the `target` of `gleam.toml`, which is `erlang` when there is none. A function with `@target` for the other target is not checked. A rule reports at the definition of the item in its module. The rules cover only the modules of `src`, so a rule with an include of only other files checks nothing, and the run says so.
+
+## Api.NoFunctionResult
+
+- **Turn it on when** a user of your package must get values, and pass what a function needs as its parameters.
+- **Leave it off when** your package builds functions for its users, such as a parser library that gives parsers.
+- **Add it:** `no_function_result()`, from `dream_quality/rules/api`
+
+### A function that returns a function, and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_function_result.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: the caller gets a function, and calls it again for the price.
+pub fn add_tax(rate: Int) -> fn(Int) -> Int {
+  fn(price) { price + price * rate / 100 }
+}
+
+/// Passes: the function takes what it needs, and gives the price.
+pub fn get_taxed_price(price: Int, rate rate: Int) -> Int {
+  price + price * rate / 100
+}
+```
+
+### The report for the function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_function_result.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Api.NoFunctionResult, 1 error
+src/no_function_result.gleam:2:1: [Api.NoFunctionResult] add_tax returns a function: return a value, and take what the function needs as parameters
+
+1 problem.
+```
+
+The rule reads the type that the compiler gives, so it also sees a function type that nobody wrote and a type alias of a function type. A function inside another type, such as `Result(fn() -> Int, Nil)`, is not reported.
+
+## Api.NoTextError
+
+- **Turn it on when** a user of your package must be able to tell the errors apart and act on each one.
+- **Leave it off when** your package only shows errors to a person, such as a script.
+- **Add it:** `no_text_error()`, from `dream_quality/rules/api`
+
+### A text error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_text_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// Flagged: the caller can show the text, but cannot tell the cases apart.
+pub fn parse_amount(text: String) -> Result(Int, String) {
+  case text {
+    "" -> Error("the amount is empty")
+    _ -> Ok(1)
+  }
+}
+
+/// The cases of an amount that cannot be read.
+pub type AmountError {
+  EmptyAmount
+}
+
+/// Passes: the error has a type with one constructor for each case.
+pub fn read_amount(text: String) -> Result(Int, AmountError) {
+  case text {
+    "" -> Error(EmptyAmount)
+    _ -> Ok(1)
+  }
+}
+```
+
+### The report for the text error <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_text_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Api.NoTextError, 1 error
+src/no_text_error.gleam:2:1: [Api.NoTextError] parse_amount returns a Result with a String error: give the error a type with one constructor for each case
+
+1 problem.
+```
+
+Only the `String` of the prelude counts: a type with the name `String` in a module of the package is not reported.
+
+## Api.NoNilError
+
+- **Turn it on when** an error must say what went wrong, and a value that is not there is an `Option`.
+- **Leave it off when** your team uses `Result(a, Nil)` for a value that is not there, as `list.key_find` does.
+- **Add it:** `no_nil_error()`, from `dream_quality/rules/api`
+
+### A Nil error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_nil_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/option.{type Option, None, Some}
+
+/// Flagged: `Error(Nil)` does not say what went wrong.
+pub fn find_price(name: String) -> Result(Int, Nil) {
+  case name {
+    "tea" -> Ok(3)
+    _ -> Error(Nil)
+  }
+}
+
+/// Passes: a price that is not there is not an error, so it is an Option.
+pub fn get_price(name: String) -> Option(Int) {
+  case name {
+    "tea" -> Some(3)
+    _ -> None
+  }
+}
+```
+
+### The report for the Nil error <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_nil_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Api.NoNilError, 1 error
+src/no_nil_error.gleam:4:1: [Api.NoNilError] find_price returns a Result with a Nil error: give an Option when nothing is found, or an error type
+
+1 problem.
+```
+
+Only the `Nil` of the prelude counts.
+
+## Api.NoHiddenType
+
+- **Turn it on when** your package hides modules under `internal`, and a user must be able to name each type of the public API.
+- **Leave it off when** never. A user cannot write the type of a value that the rule reports.
+- **Add it:** `no_hidden_type()`, from `dream_quality/rules/api`
+
+### A hidden type in a public function: `src/shop.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_hidden_type.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import shop/internal/money.{type Money, Money}
+
+/// Flagged: a user cannot import `Money`, so cannot name what this gives.
+pub fn get_total(cents: Int) -> Money {
+  Money(cents:)
+}
+
+/// Passes: the function gives a type that each user can name.
+pub fn get_total_cents(cents: Int) -> Int {
+  cents
+}
+```
+
+### The hidden module: `src/shop/internal/money.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_hidden_type_money.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// An amount of money. The module is hidden, under `internal`.
+pub type Money {
+  Money(cents: Int)
+}
+```
+
+### The report for the hidden type <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_hidden_type.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Api.NoHiddenType, 1 error
+src/shop.gleam:4:1: [Api.NoHiddenType] get_total shows the hidden type shop/internal/money.Money: declare the type in a public module, or keep the item out of the public API
+
+1 problem.
+```
+
+The rule checks the parameters and the return type of each public function, the type of each public constant, the type of each public type alias, and each field of a public constructor. A type of the package is hidden when the public API does not have it: it is in a hidden module, as the `internal_modules` of `gleam.toml` says, or it has `@internal`. A hidden type of another package is not reported. An opaque type shows no constructors, so its fields are not checked. The example imports a hidden module, so it is in a text file.
+
+## Api.SharedError
+
+- **Turn it on when** the packages of your team share one error type, and each package must give a way to reach it.
+- **Leave it off when** each package of your team keeps its own errors.
+- **Add it:** `shared_error(module:, name:, packages:)`, from `dream_quality/rules/api`
+
+### An error type that does not reach the shared type: `src/shop.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shared_error.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// The cases of a cart that cannot be paid.
+pub type PayError {
+  EmptyCart
+}
+
+/// Flagged: no public function of the package maps `PayError` to the
+/// shared error type.
+pub fn pay(items: Int) -> Result(Int, PayError) {
+  case items {
+    0 -> Error(EmptyCart)
+    _ -> Ok(items)
+  }
+}
+```
+
+### The shared error type: `src/errors.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shared_error_problem.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+/// The error type that each package of the team shares.
+pub type Problem {
+  Problem(message: String)
+}
+```
+
+### The report for the error type <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/shared_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Api.SharedError, 1 error
+src/shop.gleam:8:1: [Api.SharedError] pay returns the error type shop.PayError, and no public function of the package gives errors.Problem: add a public function that maps the error to it
+
+1 problem.
+```
+
+The fix is a public function whose return type has the shared type, such as `pub fn to_problem(error: PayError) -> errors.Problem`. A return type has the shared type when it has it anywhere, as in `fn(PayError) -> Problem` or `Result(Int, Problem)`. Whether each case maps to the right constructor is for a reader. `packages` names the packages that must share the type. When it is not empty, the rule finds nothing in another package, so an app can keep its own errors. The example is run with `shared_error(module: "errors", name: "Problem", packages: [])`, and it is in a text file because it imports the module `errors`.
+
+## Lint.NoDroppedError
+
+- **Turn it on when** an error of your package must reach the code that can act on it.
+- **Leave it off when** your package has no public function that returns a `Result` with an error type of its own.
+- **Add it:** `no_dropped_error()`, from `dream_quality/rules/errors`
+
+### A dropped error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_dropped_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/result.{unwrap}
+
+/// The cases of a price that cannot be read.
+pub type PriceError {
+  EmptyPrice
+}
+
+/// Reads a price from its text.
+pub fn read_price(text: String) -> Result(Int, PriceError) {
+  case text {
+    "" -> Error(EmptyPrice)
+    _ -> Ok(1)
+  }
+}
+
+/// Flagged: an empty price and a price of 0 look the same.
+pub fn get_price_or_zero(text: String) -> Int {
+  read_price(text) |> unwrap(0)
+}
+
+/// Passes: the reason goes up to the caller.
+pub fn get_price(text: String) -> Result(Int, PriceError) {
+  read_price(text)
+}
+```
+
+### The report for the dropped error <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_dropped_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoDroppedError, 1 error
+src/no_dropped_error.gleam:18:3: [Lint.NoDroppedError] read_price returns a Result with the error PriceError, and unwrap drops it: handle the reason or pass it up
+
+1 problem.
+```
+
+The functions that drop the error are `result.unwrap`, `result.lazy_unwrap`, `result.or`, `result.lazy_or`, `result.replace_error`, `result.is_ok`, `result.is_error` and `option.from_result`. The rule reads the types of the public API, so it knows the error type only of a direct call to a public function of the package: the first argument, or the step before it in a pipe. A `Result` in a variable, a call two pipe steps back, a private function, a function of a dependency, and an error type of `Nil` or a type variable get no report. [`Lint.NoErrorDiscard`](#lintnoerrordiscard) is the rule for a `case` that writes `Error(_)`.
+
+## Lint.NoInspectedError
+
+- **Turn it on when** a person must read each error of your package in words, and not as a Gleam value.
+- **Leave it off when** your package shows the values of its users, such as a test library.
+- **Add it:** `no_inspected_error()`, from `dream_quality/rules/errors`
+
+### An inspected error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_inspected_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/int.{to_string}
+import gleam/string.{inspect}
+
+/// The cases of a price that cannot be read.
+pub type PriceError {
+  EmptyPrice
+  NegativePrice
+}
+
+/// Reads a price from its text.
+pub fn read_price(text: String) -> Result(Int, PriceError) {
+  case text {
+    "" -> Error(EmptyPrice)
+    "-" <> _ -> Error(NegativePrice)
+    _ -> Ok(1)
+  }
+}
+
+/// Flagged: the user reads the Gleam value EmptyPrice.
+pub fn describe_price(text: String) -> String {
+  case read_price(text) {
+    Ok(price) -> "The price is " <> to_string(price)
+    Error(reason) -> "No price: " <> inspect(reason)
+  }
+}
+
+/// Passes: each case has its own words.
+pub fn tell_price(text: String) -> String {
+  case read_price(text) {
+    Ok(price) -> "The price is " <> to_string(price)
+    Error(EmptyPrice) -> "No price: the text is empty"
+    Error(NegativePrice) -> "No price: it is below zero"
+  }
+}
+```
+
+### The report for the inspected error <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_inspected_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoInspectedError, 1 error
+src/no_inspected_error.gleam:23:38: [Lint.NoInspectedError] read_price returns a Result with the error PriceError, and inspect turns it into text: handle each case of PriceError, or pass it up
+
+1 problem.
+```
+
+The rule reports `string.inspect` of the name that a clause `Error(name) ->` binds, in a `case` on a direct call to a public function of the package. The inspect can be a call, a step of a pipe, or a part of a concatenation. A clause with alternatives, a clause that binds the name again, an inspect inside an anonymous function, and an error type of `Nil` or a type variable get no report. At a boundary, such as `main`, give the line an [exception](guides/exceptions.md) with its reason, or give the rule an `exclude`. [`Lint.NoErrorDiscard`](#lintnoerrordiscard) is the rule for a `case` that writes `Error(_)`.
 
 ## The rules of the exceptions
 

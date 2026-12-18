@@ -106,7 +106,7 @@ type Build {
 pub fn no_nested_case(max_depth max_depth: Int) -> Rule {
   create_rule(
     name: "Lint.NoNestedCase",
-    description: "Factor a nested case into a helper.",
+    description: "Cases are nested at most `max_depth` levels deep.",
     check: OnModules(find_nested_cases),
   )
   |> set_int(max_depth_setting(), max_depth)
@@ -116,7 +116,9 @@ pub fn no_nested_case(max_depth max_depth: Int) -> Rule {
 /// reason of each `Error`, and does not write `Error(_)`. When the call gives
 /// no reason, the code writes `Error(Nil)`.
 ///
-/// Returns the rule. It has no setting.
+/// Returns the rule. It has no setting. `Lint.NoDroppedError`
+/// (`dream_quality/rules/errors.no_dropped_error`) is the rule for a
+/// function, such as `result.unwrap`, that drops the error.
 ///
 /// ### Pick your rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -177,7 +179,7 @@ pub fn no_error_discard() -> Rule {
 pub fn few_parameters(max_unlabelled max_unlabelled: Int) -> Rule {
   create_rule(
     name: "Functions.FewParameters",
-    description: "A function with many parameters labels them, or takes a record.",
+    description: "A function has at most `max_unlabelled` parameters without a label: the others have labels, or are in a record.",
     check: OnModules(find_unlabelled_parameters),
   )
   |> set_int(max_unlabelled_setting(), max_unlabelled)
@@ -399,8 +401,8 @@ pub fn no_hidden_unused_parameter() -> Rule {
   )
 }
 
-/// Makes the rule `Functions.FewPaths`: a function that does more than route
-/// has at most `max_paths` paths.
+/// Makes the rule `Functions.FewPaths`: a function that does more than
+/// route has at most `max_paths` paths.
 ///
 /// Returns the rule with the setting `max_paths`, at least 1. A path is the
 /// function itself, plus one for each extra branch of a `case`, each `&&`
@@ -424,7 +426,7 @@ pub fn no_hidden_unused_parameter() -> Rule {
 pub fn few_paths(max_paths max_paths: Int) -> Rule {
   create_rule(
     name: "Functions.FewPaths",
-    description: "A function that does more than route has few paths.",
+    description: "A function has at most `max_paths` paths, unless its whole body is one case with no branch in its subject, and each branch is one expression with no case and no block.",
     check: OnModules(find_many_paths),
   )
   |> set_int(max_paths_setting(), max_paths)
@@ -452,7 +454,7 @@ pub fn few_paths(max_paths max_paths: Int) -> Rule {
 pub fn function_lines(max_lines max_lines: Int) -> Rule {
   create_rule(
     name: "Functions.MaxLines",
-    description: "A function has few lines.",
+    description: "A function has at most `max_lines` lines.",
     check: OnModules(find_long_functions),
   )
   |> set_int(max_lines_setting(), max_lines)
@@ -479,7 +481,7 @@ pub fn function_lines(max_lines max_lines: Int) -> Rule {
 pub fn file_lines(max_lines max_lines: Int) -> Rule {
   create_rule(
     name: "Files.MaxLines",
-    description: "A file has few lines.",
+    description: "A file has at most `max_lines` lines.",
     check: OnModules(find_long_files),
   )
   |> set_int(max_lines_setting(), max_lines)
@@ -570,7 +572,7 @@ pub fn no_copied_function() -> Rule {
 pub fn bool_fields(max_fields max_fields: Int) -> Rule {
   create_rule(
     name: "Types.MaxBoolFields",
-    description: "A constructor has few Bool fields.",
+    description: "A constructor has at most `max_fields` Bool fields.",
     check: OnModules(find_bool_fields),
   )
   |> set_int(max_fields_setting(), max_fields)
@@ -600,7 +602,7 @@ pub fn bool_fields(max_fields max_fields: Int) -> Rule {
 pub fn no_paired_options() -> Rule {
   create_rule(
     name: "Types.NoPairedOptions",
-    description: "Two Option fields are not always set together.",
+    description: "No two Option fields of a private or opaque type are both set or both empty at each place that builds it.",
     check: OnModules(find_paired_options),
   )
 }

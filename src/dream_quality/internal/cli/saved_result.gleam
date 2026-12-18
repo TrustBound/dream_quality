@@ -1,5 +1,5 @@
 //// The result that a full run or `check` saves for a Git hook, with
-//// `--save-result=<file>`. Only a saved result is an answer: a run that
+//// `--hook-lines=<file>`. Only a saved result is an answer: a run that
 //// stopped, or that crashed, saves nothing, so the hook does not take its
 //// exit code for a judgement of the code.
 ////
@@ -22,7 +22,7 @@
 import dream_quality/internal/checklist/checklist_place.{get_template_path}
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/standards.{
-  type Standards, get_baseline, get_document, get_root, get_short_document,
+  type Standards, get_agent_document, get_baseline, get_document, get_root,
 }
 import gleam/list.{append, filter_map, map}
 import gleam/option.{type Option, None, Some, to_result}
@@ -35,7 +35,7 @@ import simplifile.{type FileError, describe_error, write}
 /// checklist of a commit alone failed the run.
 ///
 /// Returns the message of a file that cannot be written.
-pub fn save_result(
+pub fn save_hook_lines(
   file: Option(String),
   exit_code exit_code: Int,
   standards standards: Standards,
@@ -60,7 +60,7 @@ fn format_result(standards: Standards, asked asked: Bool) -> String {
   let files =
     [
       get_document(standards),
-      get_short_document(standards),
+      get_agent_document(standards),
       get_template_path(standards),
       get_baseline(standards),
     ]
@@ -94,5 +94,5 @@ fn format_file_line(path: String, root root: String) -> String {
 }
 
 fn create_write_message(error: FileError, path: String) -> String {
-  "--save-result cannot write " <> path <> ": " <> describe_error(error)
+  "--hook-lines cannot write " <> path <> ": " <> describe_error(error)
 }

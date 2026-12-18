@@ -38,7 +38,7 @@ A nolint comment covers a problem of its rule.
 
 ### Lint.NoNestedCase
 
-Factor a nested case into a helper.
+Cases are nested at most `max_depth` levels deep.
 
 **Why?** Each level adds a condition that the reader must remember. A function gives that condition a name.
 
@@ -85,13 +85,13 @@ More: <https://example.com/shop/nested-case>
 
 ### Functions.FewParameters
 
-A function with many parameters labels them, or takes a record.
+A function has at most `max_unlabelled` parameters without a label: the others have labels, or are in a record.
 
 *A problem is a warning · `max_unlabelled` is `2` · not in `test/**`*
 
 ### Functions.FewParametersInTests
 
-A function with many parameters labels them, or takes a record.
+A function has at most `max_unlabelled` parameters without a label: the others have labels, or are in a record.
 
 *A problem fails the check · `max_unlabelled` is `4` · only in `test/**`*
 

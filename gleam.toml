@@ -35,6 +35,7 @@ pages = [
   { title = "Configuration", path = "configuration.html", source = "./docs/guides/configuration.md" },
   { title = "Exceptions", path = "exceptions.html", source = "./docs/guides/exceptions.md" },
   { title = "The baseline", path = "baseline.html", source = "./docs/guides/baseline.md" },
+  { title = "The Git hooks", path = "git-hooks.html", source = "./docs/guides/git-hooks.md" },
   { title = "Editors", path = "editors.html", source = "./docs/guides/editors.md" },
 ]
 

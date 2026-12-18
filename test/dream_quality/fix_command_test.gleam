@@ -10,10 +10,10 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
   BothOneToTwo, BothOverlap, EditPathRule, ExceptedStandards, FirstOneToTwo,
-  MissingFile, NoNeedlessQualification, NoNew, NoNote, OldToNew, OneToOne,
-  OneToTwo, OneToUnknown, OneToUnused, OrderInFile, OutsideFile, PeelOne,
-  PriceOneToTwo, RateToFactor, RootedStandards, RulesStandards, TouchedOneToTwo,
-  TwiceOneUnsafe, UnsafeOneToTwo, run_in_vm,
+  MissingFile, NoNeedlessQualification, NoNew, NoNote, NoTextError, OldToNew,
+  OneToOne, OneToTwo, OneToUnknown, OneToUnused, OrderInFile, OutsideFile,
+  PeelOne, PriceOneToTwo, RateToFactor, RootedStandards, RulesStandards,
+  TouchedOneToTwo, TwiceOneUnsafe, UnsafeOneToTwo, run_in_vm,
 }
 import fixtures/fix_packages.{
   commit_package, create_fix_package, create_git_linked_package,
@@ -828,6 +828,34 @@ pub fn tests() -> TestSuite {
       |> or_fail_with(
         "Expected the manifest.toml of the package to stay the same",
       )
+    }),
+    it("fixes a file while a rule that reads types is on", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "typed", files: [
+          #(
+            "src/shop.gleam",
+            "import shop/price\n\npub fn charge() -> Result(Int, String) {\n  Ok(price.get_price())\n}\n",
+          ),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        RootedStandards(rules: [NoNeedlessQualification, NoTextError], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      #(outcome.output, read(root <> "/src/shop.gleam"))
+      |> should
+      |> be_equal(#(
+        "Fixed 1 problem in 1 file:\n  src/shop.gleam:4  Imports.NoNeedlessQualification  Import get_price\n\nIn a copy, the tool proved: the code compiles with no new warning, the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make.\nThe compiled code and the public interface are the same.\nThe tool ran no tests: the package has no test module that gleam test runs.",
+        Ok(
+          "import shop/price.{get_price}\n\npub fn charge() -> Result(Int, String) {\n  Ok(get_price())\n}\n",
+        ),
+      ))
+      |> or_fail_with("Expected the fix, with the problem of the types left")
     }),
     it("holds a file with a function for the JavaScript target", fn() {
       // Arrange

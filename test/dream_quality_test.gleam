@@ -27,6 +27,7 @@ import dream_quality/fix_command_test
 import dream_quality/fix_halves_test
 import dream_quality/fix_report_test
 import dream_quality/fix_texts_test
+import dream_quality/github_test
 import dream_quality/guide_contents_fix_test
 import dream_quality/hook_command_test
 import dream_quality/hooks_test
@@ -34,7 +35,10 @@ import dream_quality/init_test
 import dream_quality/input_test
 import dream_quality/markdown_test
 import dream_quality/messages_test
+import dream_quality/named_types_test
+import dream_quality/numbers_test
 import dream_quality/position_test
+import dream_quality/report_test
 import dream_quality/reporter_test
 import dream_quality/reporters_test
 import dream_quality/result_test
@@ -43,11 +47,17 @@ import dream_quality/rule_api_test
 import dream_quality/rule_examples_test
 import dream_quality/rule_fixes_test
 import dream_quality/rule_package_test
+import dream_quality/rules/api_test
 import dream_quality/rules/checklist_test as checklist_rules_test
 import dream_quality/rules/code_test
 import dream_quality/rules/docs_test
+import dream_quality/rules/erlang_test
+import dream_quality/rules/errors_test
 import dream_quality/rules/exceptions_test
+import dream_quality/rules/git_test
+import dream_quality/rules/hidden_modules_test
 import dream_quality/rules/imports_test
+import dream_quality/rules/local_time_test
 import dream_quality/rules/markdown_rules_test
 import dream_quality/rules/modules_test
 import dream_quality/rules/names_test
@@ -58,11 +68,16 @@ import dream_quality/sample_test
 import dream_quality/sarif_test
 import dream_quality/section_order_fix_test
 import dream_quality/settings_test
+import dream_quality/skipped_folders_test
 import dream_quality/snippets_test
 import dream_quality/standards_document_test
 import dream_quality/standards_test
 import dream_quality/text_exceptions_test
 import dream_quality/text_rule_test
+import dream_quality/text_span_finding_test
+import dream_quality/text_span_places_test
+import dream_quality/types_check_test
+import dream_quality/types_run_test
 import dream_test/coverage.{
   exclude_with_reason, json_path, minimum_percent, show_missing,
 }
@@ -83,6 +98,9 @@ pub fn main() {
     changed_command_test.tests(),
     check_test.tests(),
     hook_command_test.tests(),
+    report_test.tests(),
+    github_test.tests(),
+    numbers_test.tests(),
     hooks_test.tests(),
     messages_test.tests(),
     checklist_test.tests(),
@@ -93,6 +111,7 @@ pub fn main() {
     tests_test.tests(),
     modules_test.tests(),
     docs_test.tests(),
+    erlang_test.tests(),
     names_test.tests(),
     code_test.tests(),
     discovery_test.tests(),
@@ -112,11 +131,18 @@ pub fn main() {
     failure_message_test.tests(),
     exclude_pattern_test.tests(),
     imports_test.tests(),
+    local_time_test.tests(),
+    skipped_folders_test.tests(),
+    text_span_finding_test.tests(),
+    text_span_places_test.tests(),
     init_test.tests(),
     exceptions_test.tests(),
+    git_test.tests(),
+    hidden_modules_test.tests(),
     checklist_rules_test.tests(),
     input_test.tests(),
     position_test.tests(),
+    named_types_test.tests(),
     rule_api_test.tests(),
     rule_package_test.tests(),
     run_promises_test.tests(),
@@ -136,6 +162,10 @@ pub fn main() {
     markdown_test.tests(),
     markdown_rules_test.tests(),
     text_exceptions_test.tests(),
+    api_test.tests(),
+    errors_test.tests(),
+    types_run_test.tests(),
+    types_check_test.tests(),
   ])
   |> max_concurrency(8)
   |> default_timeout_ms(60_000)

@@ -647,7 +647,7 @@ pub fn tests() -> TestSuite {
         )
       }),
     ]),
-    // The rule Modules.Order: the parts of a file come in the agreed order.
+    // The rule Modules.Order: the parts of a file are in the order of `order`.
     group("Modules.Order", [
       it("reports a type after a function", fn() {
         // Arrange

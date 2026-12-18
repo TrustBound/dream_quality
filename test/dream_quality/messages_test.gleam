@@ -26,8 +26,9 @@ import fixtures/message_rules.{
 }
 import fixtures/packages.{create_package_with, get_current_directory}
 import glance.{Span}
-import gleam/list.{map}
-import gleam/string.{slice}
+import gleam/list.{length, map}
+import gleam/option.{None}
+import gleam/string.{slice, split}
 import simplifile.{delete}
 import snippets/doc/branch_name_rule.{check_branch, get_branch_kinds}
 
@@ -107,6 +108,7 @@ pub fn tests() -> TestSuite {
               title: "update",
               body: "",
               author: "",
+              labels: None,
             ),
           )
 
@@ -129,6 +131,7 @@ pub fn tests() -> TestSuite {
               title: "update",
               body: "",
               author: "",
+              labels: None,
             ),
           )
 
@@ -152,6 +155,7 @@ pub fn tests() -> TestSuite {
               title: "fix: the price",
               body: "Why\nTODO later",
               author: "",
+              labels: None,
             ),
           )
 
@@ -175,6 +179,7 @@ pub fn tests() -> TestSuite {
               title: "update",
               body: "",
               author: "",
+              labels: None,
             ),
           )
 
@@ -198,6 +203,7 @@ pub fn tests() -> TestSuite {
               title: "update",
               body: "Nolint: Git.TitleForm -- copied",
               author: "",
+              labels: None,
             ),
           )
 
@@ -227,6 +233,7 @@ pub fn tests() -> TestSuite {
               title: "update",
               body: "Nolint: Git.TitleForm -- copied\nNolint: Git.TitleForm -- again",
               author: "",
+              labels: None,
             ),
           )
 
@@ -251,6 +258,7 @@ pub fn tests() -> TestSuite {
               title: "update",
               body: "See Nolint: Git.TitleForm -- copied",
               author: "",
+              labels: None,
             ),
           )
 
@@ -777,6 +785,106 @@ pub fn tests() -> TestSuite {
           )
         },
       ),
+      it(
+        "leaves out the rules of commits in a full run when the repository has no base branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-nobase-note", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["branch", "--move", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "WIP: the price",
+          ])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string(
+            "The rules of commits did not run: the rules of commits finds no branch main and no origin/main to compare with. Fetch it first. In CI, fetch the whole history, such as with fetch-depth: 0.",
+          )
+          |> or_fail_with(
+            "Expected: The rules of commits did not run: the rules of commits finds no branch main and no origin/main to compare with. Fetch it first. In CI, fetch the whole history, such as with fetch-depth: 0.",
+          )
+        },
+      ),
+      it(
+        "passes a full run with no problem when the repository has no base branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-nobase-pass", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["branch", "--move", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "WIP: the price",
+          ])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.exit_code
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected exit code 0")
+        },
+      ),
+      it("stops check when the repository has no base branch", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-nobase-check", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["branch", "--move", "feature/cart"])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "WIP: the price",
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: MessageStandards(root:))
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected exit code 2")
+      }),
       it(
         "leaves out the rules of the branch name in a full run when Git checked out no branch",
         fn() {
@@ -1307,7 +1415,7 @@ pub fn tests() -> TestSuite {
           "Expected: the rules of commits cannot read the commits nothing..HEAD: ",
         )
       }),
-      it("stops when the package is in no Git repository", fn() {
+      it("goes on when the package is in no Git repository", fn() {
         // Arrange
         let root =
           create_package_with("ms-no-git", [
@@ -1323,10 +1431,53 @@ pub fn tests() -> TestSuite {
           run_in_vm(arguments: [], standards: MessageStandards(root:))
 
         // Assert
-        outcome.output
+        outcome.exit_code
         |> should
-        |> contain_string("the rules of messages")
-        |> or_fail_with("Expected: the rules of messages")
+        |> be_equal(0)
+        |> or_fail_with("Expected exit code 0")
+      }),
+      it("says one time why it read no message with no Git repository", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-no-git-once", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+        // Assert
+        split(outcome.output, "The rules of messages did not read Git: ")
+        |> length
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected the line one time")
+      }),
+      it("stops a check when the package is in no Git repository", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-no-git-check", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: MessageStandards(root:))
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected exit code 2")
       }),
       it("fails a problem of a message after baseline record of its rule", fn() {
         // Arrange
@@ -1856,7 +2007,7 @@ pub fn tests() -> TestSuite {
           "Expected: message checks one commit message, so it takes no path",
         )
       }),
-      it("refuses --save-result with message and --only", fn() {
+      it("refuses --hook-lines with message and --only", fn() {
         // Arrange
         let root =
           create_package_with("ms-flag-message-save", [
@@ -1874,7 +2025,7 @@ pub fn tests() -> TestSuite {
               "message",
               "a.txt",
               "--only=Git.TitleForm",
-              "--save-result=r.txt",
+              "--hook-lines=r.txt",
             ],
             standards: MessageStandards(root:),
           )
@@ -1883,10 +2034,10 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string(
-          "--save-result goes only with a full run, check or message of the whole package",
+          "--hook-lines goes only with a full run, check or message of the whole package",
         )
         |> or_fail_with(
-          "Expected: --save-result goes only with a full run, check or message of the whole package",
+          "Expected: --hook-lines goes only with a full run, check or message of the whole package",
         )
       }),
     ]),

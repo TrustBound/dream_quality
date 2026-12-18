@@ -12,7 +12,7 @@ import dream_quality.{
   create_file_finding, create_finding, create_line_finding, create_rule,
   create_text_finding, create_texts_setting, get_files, get_kind,
   get_module_name, get_paths, get_source, get_syntax, get_text, get_text_files,
-  get_text_path, get_texts, set_texts,
+  get_text_path, get_texts, set_ordered, set_texts,
 }
 import dream_quality/internal/rule_fixes/guide_contents.{get_contents_fix}
 import dream_quality/internal/rule_fixes/section_order.{
@@ -1059,6 +1059,7 @@ fn sections_setting() -> TextsSetting {
     description: "The names of the ## sections, in their order. A * stands for any text.",
     default: [],
   )
+  |> set_ordered
 }
 
 fn link_texts_setting() -> TextsSetting {
