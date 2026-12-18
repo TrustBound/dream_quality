@@ -11,12 +11,11 @@
 
 import dream_quality.{type Edit, type Fix, Edit, Fix, Unsafe}
 import dream_quality/internal/syntax/tree.{
-  get_inner_statements, walk_module_expressions,
+  get_function_body, get_inner_statements, walk_module_expressions,
 }
 import glance.{
-  type Definition, type Expression, type Function, type Module, type Span,
-  type Statement, BinaryOperator, Call, Echo, Expression, Float, Int, Pipe, Span,
-  String, Variable,
+  type Expression, type Module, type Span, type Statement, BinaryOperator, Call,
+  Echo, Expression, Float, Int, Pipe, Span, String, Variable,
 }
 import gleam/bit_array.{from_string, slice, to_string}
 import gleam/bool.{guard}
@@ -175,10 +174,6 @@ fn get_bodies(
 ) -> List(List(Statement)) {
   map(module.functions, get_function_body)
   |> append(map(expressions, get_inner_statements))
-}
-
-fn get_function_body(definition: Definition(Function)) -> List(Statement) {
-  definition.definition.body
 }
 
 /// The places of the expression statements before the last statement of

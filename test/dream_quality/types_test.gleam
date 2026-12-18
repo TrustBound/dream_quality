@@ -96,10 +96,7 @@ fn create_findings(
   types: PublicTypes,
   describe describe: fn(PublicTypes) -> List(String),
 ) -> List(Finding) {
-  map(describe(types), create_file_finding(
-    "src/shop.gleam",
-    message: _,
-  ))
+  map(describe(types), create_file_finding("src/shop.gleam", message: _))
 }
 
 fn get_problem_message(problem: Problem) -> String {
@@ -123,49 +120,21 @@ fn format_package_lines(types: PublicTypes) -> List(String) {
 fn format_item_lines(types: PublicTypes) -> List(String) {
   [
     "function total in shop/cart "
-      <> format_found(get_function(
-      types,
-      module: "shop/cart",
-      name: "total",
-    ))
+      <> format_found(get_function(types, module: "shop/cart", name: "total"))
       <> ", in shop "
-      <> format_found(get_function(
-      types,
-      module: "shop",
-      name: "total",
-    ))
+      <> format_found(get_function(types, module: "shop", name: "total"))
       <> ", Cart "
-      <> format_found(get_function(
-      types,
-      module: "shop/cart",
-      name: "Cart",
-    )),
+      <> format_found(get_function(types, module: "shop/cart", name: "Cart")),
     format_module_items(types, "shop/cart"),
     format_module_items(types, "billing"),
     "public type Line "
-      <> format_type_presence(
-      types,
-      module: "shop/cart",
-      name: "Line",
-    )
+      <> format_type_presence(types, module: "shop/cart", name: "Line")
       <> ", Price "
-      <> format_type_presence(
-      types,
-      module: "shop/cart",
-      name: "Price",
-    )
+      <> format_type_presence(types, module: "shop/cart", name: "Price")
       <> ", total "
-      <> format_type_presence(
-      types,
-      module: "shop/cart",
-      name: "total",
-    )
+      <> format_type_presence(types, module: "shop/cart", name: "total")
       <> ", empty "
-      <> format_type_presence(
-      types,
-      module: "shop/cart",
-      name: "empty",
-    )
+      <> format_type_presence(types, module: "shop/cart", name: "empty")
       <> ", Line in shop "
       <> format_type_presence(types, module: "shop", name: "Line"),
   ]
@@ -241,10 +210,7 @@ fn create_shop_sample() -> Sample {
     path: "gleam.toml",
     source: "name = \"shop\"\nversion = \"1.0.0\"\ntarget = \"javascript\"\n",
   )
-  |> add_file(
-    path: "src/shop.gleam",
-    source: "pub const name = \"shop\"\n",
-  )
+  |> add_file(path: "src/shop.gleam", source: "pub const name = \"shop\"\n")
   |> add_file(
     path: "src/shop/cart.gleam",
     source: "import shop/internal/secret\n\npub type Cart {\n  Cart(lines: List(Line))\n}\n\npub type Line {\n  Line(price: Price)\n}\n\npub type Price =\n  Float\n\npub const empty = Cart([])\n\npub fn total(_cart: Cart) -> Float {\n  0.0\n}\n\npub fn own_total(_cart: Cart) -> secret.Float {\n  secret.Float\n}\n",

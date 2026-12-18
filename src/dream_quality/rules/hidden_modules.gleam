@@ -6,16 +6,17 @@ import dream_quality.{
   create_rule, create_text_finding, get_paths, get_text, get_text_files,
 }
 import dream_quality/internal/files/glob.{is_match}
+import dream_quality/internal/hidden/visibility.{
+  get_strict_pattern, get_text_value,
+}
+import dream_quality/internal/syntax/toml_strings.{format_parse_error}
 import gleam/dict.{type Dict}
 import gleam/list.{any, filter, filter_map, find, flat_map, index_map, map}
 import gleam/result.{map as map_result, unwrap}
 import gleam/string.{
-  contains, drop_end, drop_start, ends_with, join, replace, split, starts_with,
+  contains, drop_end, drop_start, ends_with, replace, split, starts_with,
 }
-import tom.{
-  type ParseError, type Toml, KeyAlreadyInUse, String, Unexpected, get_array,
-  get_string, parse,
-}
+import tom.{type ParseError, type Toml, get_array, get_string, parse}
 
 /// One pattern of the line `internal_modules`, with the line of the file
 /// that holds it.
@@ -104,15 +105,8 @@ fn get_patterns(
 ) -> List(HiddenPattern) {
   get_array(toml, ["internal_modules"])
   |> unwrap([])
-  |> filter_map(get_pattern_text)
+  |> filter_map(get_text_value)
   |> map(create_hidden_pattern(file, _, package:))
-}
-
-fn get_pattern_text(value: Toml) -> Result(String, Nil) {
-  case value {
-    String(text) -> Ok(text)
-    _ -> Error(Nil)
-  }
 }
 
 fn create_hidden_pattern(
@@ -165,15 +159,6 @@ fn create_pattern_findings(
   |> map(create_finding(file, pattern, module: _, package:))
 }
 
-/// A pattern that ends in `/**` needs one more name here. Gleam may not
-/// match the folder itself, so the rule does not count it.
-fn get_strict_pattern(pattern: String) -> String {
-  case ends_with(pattern, "/**") {
-    True -> pattern <> "/*"
-    False -> pattern
-  }
-}
-
 fn is_outside_internal(module: String, package: String) -> Bool {
   module != package <> "/internal"
   && !starts_with(module, package <> "/internal/")
@@ -207,13 +192,4 @@ fn create_unreadable_finding(file: TextFile, error: ParseError) -> Finding {
     message: "the rule cannot read gleam.toml, so it cannot check it: "
       <> format_parse_error(error),
   )
-}
-
-fn format_parse_error(error: ParseError) -> String {
-  case error {
-    Unexpected(got:, expected:) ->
-      "found " <> got <> " where " <> expected <> " must be"
-    KeyAlreadyInUse(key:) ->
-      "the key " <> join(key, ".") <> " is there two times"
-  }
 }

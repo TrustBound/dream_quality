@@ -6,41 +6,44 @@
 //// adds it to its standards.
 
 import dream_quality.{
-  type File, type Files, type Finding, type Rule, type SettingValue,
-  type Settings, type Texts, type TextsSetting, AllFiles, OnModules,
-  OnModulesAndTexts, Source, Test, TextsValue, create_finding,
-  create_line_finding, create_rule, create_texts_setting, get_files, get_kind,
-  get_module_name, get_path, get_setting_values, get_source, get_syntax,
-  get_texts, set_allowed_inputs, set_include, set_input, set_ordered, set_texts,
+  type File, type Files, type Finding, type Rule, type Settings, type Texts,
+  type TextsSetting, AllFiles, OnModules, OnModulesAndTexts, Source, Test,
+  create_finding, create_line_finding, create_rule, create_texts_setting,
+  get_files, get_kind, get_module_name, get_path, get_setting_values, get_source,
+  get_syntax, get_texts, set_allowed_inputs, set_include, set_input, set_ordered,
+  set_texts,
 }
 import dream_quality/internal/hidden/test_uses.{find_hidden_uses}
+import dream_quality/internal/settings/setting_texts.{get_setting_texts}
 import dream_quality/internal/syntax/byte.{
   get_line_number, get_utf8_byte_count, get_utf8_slice,
 }
 import dream_quality/internal/syntax/calls.{
   type FullCall, type ImportTable, type Target, create_import_table,
   get_argument_at, get_full_calls, get_last_segment, get_target,
-  has_internal_attribute, is_listed,
+  has_function_name, has_internal_attribute, is_listed,
 }
+import dream_quality/internal/syntax/copies.{get_statement_span}
 import dream_quality/internal/syntax/names.{
   get_assignment_text, walk_bound_names,
 }
-import dream_quality/internal/syntax/tree.{walk_module_expressions}
+import dream_quality/internal/syntax/tree.{
+  compare_function_places, get_function_body, guard, walk_module_expressions,
+}
 import glance.{
   type Definition, type Expression, type Function, type FunctionParameter,
   type Import, type Module, type Span, type Statement, type Type,
-  type UnqualifiedImport, And, Assert, Assignment, BinaryOperator, Block, Call,
-  Eq, Expression, FieldAccess, Fn, FnCapture, GtEqFloat, GtEqInt, GtFloat, GtInt,
+  type UnqualifiedImport, And, Assignment, BinaryOperator, Block, Call, Eq,
+  Expression, FieldAccess, Fn, FnCapture, GtEqFloat, GtEqInt, GtFloat, GtInt,
   LtEqFloat, LtEqInt, LtFloat, LtInt, NamedType, NotEq, Or, PatternDiscard, Pipe,
-  Public, Use, Variable,
+  Public, Variable,
 }
-import gleam/int.{compare, to_string}
+import gleam/int.{to_string}
 import gleam/list.{
   all, any, append, chunk, contains, filter, filter_map, find, find_map,
   flat_map, length, map, reverse, sort, take_while,
 }
 import gleam/option.{type Option, None, Some}
-import gleam/order.{type Order}
 import gleam/result.{try, unwrap}
 import gleam/string.{join, split, starts_with, trim_start}
 
@@ -476,10 +479,6 @@ fn get_statement_lists(module: Module) -> List(List(Statement)) {
   )
 }
 
-fn get_function_body(definition: Definition(Function)) -> List(Statement) {
-  definition.definition.body
-}
-
 fn get_inner_body(expression: Expression) -> Result(List(Statement), Nil) {
   case expression {
     Block(statements:, ..) -> Ok(statements)
@@ -589,22 +588,12 @@ fn get_matched_comparison(
   case expression {
     BinaryOperator(name: Pipe, left:, right:, location:) -> {
       use target <- try(get_step_target(right, check.table))
-      use <- require(is_listed(target, check.matchers, separator: "."))
+      use <- guard(is_listed(target, check.matchers, separator: "."))
       use start <- try(get_chain_start(left, check))
-      use <- require(is_comparison(start))
+      use <- guard(is_comparison(start))
       Ok(#(location, target.name))
     }
     _ -> Error(Nil)
-  }
-}
-
-fn require(
-  condition: Bool,
-  next: fn() -> Result(#(Span, String), Nil),
-) -> Result(#(Span, String), Nil) {
-  case condition {
-    True -> next()
-    False -> Error(Nil)
   }
 }
 
@@ -626,20 +615,10 @@ fn get_chain_start(
   case expression {
     BinaryOperator(name: Pipe, left:, right:, ..) -> {
       use target <- try(get_step_target(right, check.table))
-      use <- require_step(is_listed(target, check.steps, separator: "."))
+      use <- guard(is_listed(target, check.steps, separator: "."))
       get_chain_start(left, check)
     }
     _ -> Ok(expression)
-  }
-}
-
-fn require_step(
-  condition: Bool,
-  next: fn() -> Result(Expression, Nil),
-) -> Result(Expression, Nil) {
-  case condition {
-    True -> next()
-    False -> Error(Nil)
   }
 }
 
@@ -696,18 +675,11 @@ fn find_extra_matchers_in_file(
   case
     module.functions
     |> filter(is_matcher(_, module.imports, types))
-    |> sort(compare_functions)
+    |> sort(compare_function_places)
   {
     [first, ..rest] -> map(rest, create_matcher_finding(file, _, first))
     [] -> []
   }
-}
-
-fn compare_functions(
-  a: Definition(Function),
-  b: Definition(Function),
-) -> Order {
-  compare(a.definition.location.start, b.definition.location.start)
 }
 
 fn is_matcher(
@@ -928,18 +900,8 @@ fn joined_sections_setting() -> TextsSetting {
 
 fn get_rule_texts(rule: Rule, setting: TextsSetting) -> List(String) {
   get_setting_values(rule)
-  |> find_map(get_texts_of(_, setting))
+  |> find_map(get_setting_texts(_, setting))
   |> unwrap([])
-}
-
-fn get_texts_of(
-  value: SettingValue,
-  setting: TextsSetting,
-) -> Result(List(String), Nil) {
-  case value {
-    TextsValue(setting: found, value:) if found == setting -> Ok(value)
-    _ -> Error(Nil)
-  }
 }
 
 fn find_unsectioned_tests(files: Files, settings: Settings) -> List(Finding) {
@@ -1017,10 +979,6 @@ fn get_run_body(run: Expression, module: Module) -> Result(TestBody, Nil) {
   }
 }
 
-fn has_function_name(definition: Definition(Function), name: String) -> Bool {
-  definition.definition.name == name
-}
-
 fn create_named_body(definition: Definition(Function), at: Span) -> TestBody {
   TestBody(
     at:,
@@ -1072,14 +1030,6 @@ fn is_between_statements(
 fn holds_byte(statement: Statement, byte: Int) -> Bool {
   let span = get_statement_span(statement)
   span.start <= byte && byte < span.end
-}
-
-fn get_statement_span(statement: Statement) -> Span {
-  case statement {
-    Use(location:, ..) | Assignment(location:, ..) | Assert(location:, ..) ->
-      location
-    Expression(expression) -> expression.location
-  }
 }
 
 fn get_statement_start(statement: Statement) -> Int {

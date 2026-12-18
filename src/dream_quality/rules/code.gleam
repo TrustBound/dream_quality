@@ -33,7 +33,8 @@ import dream_quality/internal/syntax/paths.{
   type Part, CasePart, ConditionPart, count_paths, get_largest_part, is_router,
 }
 import dream_quality/internal/syntax/tree.{
-  walk_body_expressions, walk_module_expressions, walk_module_statements,
+  compare_function_places, get_variable_name, guard, walk_body_expressions,
+  walk_module_expressions, walk_module_statements,
 }
 import dream_quality/internal/syntax/walker.{
   get_dropped_reason_spans, get_nested_case_spans, walk_case_sites,
@@ -49,13 +50,12 @@ import glance.{
   RecordUpdate, ShorthandField, String, Todo, Tuple, TupleIndex, UnlabelledField,
   UnlabelledVariantField, Variable,
 }
-import gleam/int.{add, compare, to_string}
+import gleam/int.{add, to_string}
 import gleam/list.{
   all, any, append, contains, drop, filter, filter_map, find_map, flat_map,
   flatten, index_map, key_find, last, length, map, sort, take,
 }
 import gleam/option.{None, Some, to_result, unwrap}
-import gleam/order.{type Order}
 import gleam/result.{try}
 import gleam/string.{lowercase, slice, starts_with, trim_end, uppercase}
 
@@ -913,19 +913,12 @@ fn find_unlabelled_parameters_in_file(
   max_unlabelled: Int,
 ) -> List(Finding) {
   get_syntax(file).functions
-  |> sort(compare_locations)
+  |> sort(compare_function_places)
   |> list.filter_map(find_unlabelled_parameters_in_function(
     file: file,
     definition: _,
     most: max_unlabelled,
   ))
-}
-
-fn compare_locations(
-  a: Definition(Function),
-  b: Definition(Function),
-) -> Order {
-  compare(a.definition.location.start, b.definition.location.start)
 }
 
 fn find_unlabelled_parameters_in_function(
@@ -1281,13 +1274,6 @@ fn create_use_count(module: Module) -> UseCount {
   )
 }
 
-fn get_variable_name(expression: Expression) -> Result(String, Nil) {
-  case expression {
-    Variable(name:, ..) -> Ok(name)
-    _ -> Error(Nil)
-  }
-}
-
 fn get_called_variable_name(call: FullCall) -> Result(String, Nil) {
   get_variable_name(call.function)
 }
@@ -1398,16 +1384,6 @@ fn find_many_paths_in_function(
       <> get_line_text(file, part.at)
       <> " into a function of its own",
   ))
-}
-
-fn guard(
-  condition: Bool,
-  next: fn() -> Result(Finding, Nil),
-) -> Result(Finding, Nil) {
-  case condition {
-    True -> next()
-    False -> Error(Nil)
-  }
 }
 
 fn describe_part(part: Part) -> String {
@@ -1593,7 +1569,7 @@ fn find_copied_functions_in_file(file: File, least: Int) -> List(Finding) {
   let shapes = map(functions, get_shape)
   functions
   |> filter(has_shared_shape(_, shapes))
-  |> sort(compare_locations)
+  |> sort(compare_function_places)
   |> filter_map(get_keyed_function(source, _))
   |> find_copies(file, [], _)
 }
@@ -2380,7 +2356,7 @@ fn find_bool_prefixes_in_file(
   let module = get_syntax(file)
   let names = get_bool_names(module)
   module.functions
-  |> sort(compare_locations)
+  |> sort(compare_function_places)
   |> filter_map(check_bool_return(file, _, prefixes:, names:))
 }
 
@@ -2529,7 +2505,7 @@ fn find_unwritten_returns(files: Files, _settings: Settings) -> List(Finding) {
 
 fn find_unwritten_returns_in_file(file: File) -> List(Finding) {
   get_syntax(file).functions
-  |> sort(compare_locations)
+  |> sort(compare_function_places)
   |> filter_map(check_written_return(file, _))
 }
 

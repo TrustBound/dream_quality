@@ -30,6 +30,13 @@ pub fn walk_function_patterns(
   |> flat_map(walk_pattern)
 }
 
+pub fn get_case_patterns(expression: Expression) -> List(Pattern) {
+  case expression {
+    Case(clauses:, ..) -> flat_map(clauses, get_clause_patterns)
+    _ -> []
+  }
+}
+
 fn get_statement_patterns(statement: Statement) -> List(Pattern) {
   case statement {
     Assignment(pattern:, ..) -> [pattern]
@@ -40,13 +47,6 @@ fn get_statement_patterns(statement: Statement) -> List(Pattern) {
 
 fn get_use_pattern(pattern: UsePattern) -> Pattern {
   pattern.pattern
-}
-
-fn get_case_patterns(expression: Expression) -> List(Pattern) {
-  case expression {
-    Case(clauses:, ..) -> flat_map(clauses, get_clause_patterns)
-    _ -> []
-  }
 }
 
 fn get_clause_patterns(clause: Clause) -> List(Pattern) {

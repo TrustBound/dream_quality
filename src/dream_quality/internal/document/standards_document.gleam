@@ -129,6 +129,10 @@ pub fn create_marked_file(part: String, markers markers: Markers) -> String {
   create_marked_part(part, markers) <> "\n"
 }
 
+pub fn format_agent_step(step: String, index: Int) -> String {
+  "  " <> to_string(index + 1) <> ". " <> step
+}
+
 fn replace_after_start(
   before: String,
   after after: String,
@@ -552,10 +556,6 @@ fn format_read_rule(rule: Rule) -> String {
   ]
   |> flatten
   |> join("\n")
-}
-
-fn format_agent_step(step: String, index: Int) -> String {
-  "  " <> to_string(index + 1) <> ". " <> step
 }
 
 fn format_box_line(boxes: List(Rule), read read: List(Rule)) -> String {

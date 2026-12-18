@@ -49,11 +49,21 @@ pub fn get_order_fix(file: TextFile, sections: List(RankedLine)) -> Fix {
   ])
 }
 
-fn get_line_end(text: String) -> String {
+pub fn get_line_end(text: String) -> String {
   case contains(text, "\r\n") {
     True -> "\r\n"
     False -> "\n"
   }
+}
+
+/// The byte where each line starts, from line 1.
+pub fn get_line_starts(text: String) -> List(Int) {
+  let #(_end, starts) = map_fold(split(text, "\n"), 0, add_line_start)
+  starts
+}
+
+pub fn add_line_start(start: Int, line: String) -> #(Int, Int) {
+  #(start + byte_size(from_string(line)) + 1, start)
 }
 
 /// The line ends at the end of the text, which stay at its end.
@@ -144,14 +154,4 @@ fn get_bytes(text: String, span: #(Int, Int)) -> String {
 
 fn get_section_start(section: RankedLine, starts: List(Int)) -> Int {
   first(drop(starts, section.line - 1)) |> unwrap(0)
-}
-
-/// The byte where each line starts, from line 1.
-fn get_line_starts(text: String) -> List(Int) {
-  let #(_end, starts) = map_fold(split(text, "\n"), 0, add_line_start)
-  starts
-}
-
-fn add_line_start(start: Int, line: String) -> #(Int, Int) {
-  #(start + byte_size(from_string(line)) + 1, start)
 }

@@ -2,7 +2,8 @@
 //// the branch began, and a copy of the package at that commit.
 
 import dream_quality/internal/files/root_paths.{join_root}
-import glance.{type Definition, type Import, type Module}
+import dream_quality/internal/syntax/tree.{get_import_module}
+import glance.{type Module}
 import gleam/list.{any, filter, flat_map, flatten, map, unique}
 import gleam/option.{type Option, None, Some}
 import gleam/result.{
@@ -185,6 +186,14 @@ pub fn run_in_repository(
   )
 }
 
+pub fn normalize_line_ends(text: String) -> String {
+  replace(text, "\r\n", "\n")
+}
+
+pub fn is_package_file(path: String, root: String) -> Bool {
+  is_file(join_root(root, path)) == Ok(True)
+}
+
 fn find_work_tree(root: String, who: String) -> Result(Repository, String) {
   use folder <- try(
     run_git(["rev-parse", "--show-toplevel"], root)
@@ -330,10 +339,6 @@ fn second(pair: #(String, String)) -> String {
   pair.1
 }
 
-fn normalize_line_ends(text: String) -> String {
-  replace(text, "\r\n", "\n")
-}
-
 /// The local branch, or else the branch of the remote `origin`.
 fn find_base_reference(
   repository: Repository,
@@ -413,10 +418,6 @@ fn get_import_modules(parsed: Module) -> List(String) {
   map(parsed.imports, get_import_module)
 }
 
-fn get_import_module(definition: Definition(Import)) -> String {
-  definition.definition.module
-}
-
 fn get_module_paths(module: String, root: String) -> List(String) {
   ["src/", "dev/", "test/"]
   |> map(append_module(_, module))
@@ -425,10 +426,6 @@ fn get_module_paths(module: String, root: String) -> List(String) {
 
 fn append_module(folder: String, module: String) -> String {
   folder <> module <> ".gleam"
-}
-
-fn is_package_file(path: String, root: String) -> Bool {
-  is_file(join_root(root, path)) == Ok(True)
 }
 
 fn split_lines(output: String) -> List(String) {

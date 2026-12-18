@@ -12,25 +12,26 @@ import dream_quality.{
   OtherChange, Problem, ProblemFix, PullRequest, Safe, Suggestion, TextsValue,
   Unsafe, ValueChange, create_int_setting, create_texts_setting,
 }
+import dream_quality/internal/report/history.{create_files}
 
 import dream_quality/internal/report/sarif.{properties_version}
 import dream_quality/result.{
-  type Diagnostic, type DocumentState, type FileCount, type GonePlace,
-  type Place, type RuleChange, type RuleFacts, type RuleInput, type RuleNumbers,
+  type Diagnostic, type DocumentState, type GonePlace, type Place,
+  type RuleChange, type RuleFacts, type RuleInput, type RuleNumbers,
   type RuleResult, type RunResult, type ShownProblems, type StaleLines,
   type StartNumbers, AllModules, AllProblems, Diagnostic, DocumentConflicted,
   DocumentCreated, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
   DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate, DocumentWritten,
-  EachModule, FileCount, GoneFile, GoneItem, Messages, NewProblems,
-  NoStartNumbers, NumbersAtStart, Place, Reader, Repository, RuleChange,
-  RuleNumbers, RuleResult, StaleLines, TextFiles, UnknownFiles,
-  create_rule_facts, create_run_result, set_document_states, set_exceptions,
-  set_exceptions_listed, set_fact_exclude, set_fact_guidance, set_fact_include,
-  set_fact_link, set_fact_package, set_fact_part_guidances, set_fact_settings,
-  set_fact_severity, set_fact_why, set_fixes, set_gone_places, set_notes,
-  set_numbered, set_off_rules, set_old_problems, set_package_folder, set_quiet,
-  set_recorded_problems, set_rule_changes, set_rules_not_run, set_shown_problems,
-  set_stale_lines, set_start_numbers, set_strict, set_timed, set_warn_fails,
+  EachModule, GoneFile, GoneItem, Messages, NewProblems, NoStartNumbers,
+  NumbersAtStart, Place, Reader, Repository, RuleChange, RuleNumbers, RuleResult,
+  StaleLines, TextFiles, create_rule_facts, create_run_result,
+  set_document_states, set_exceptions, set_exceptions_listed, set_fact_exclude,
+  set_fact_guidance, set_fact_include, set_fact_link, set_fact_package,
+  set_fact_part_guidances, set_fact_settings, set_fact_severity, set_fact_why,
+  set_fixes, set_gone_places, set_notes, set_numbered, set_off_rules,
+  set_old_problems, set_package_folder, set_quiet, set_recorded_problems,
+  set_rule_changes, set_rules_not_run, set_shown_problems, set_stale_lines,
+  set_start_numbers, set_strict, set_timed, set_warn_fails,
 }
 import dream_quality/severity.{type Severity, Warn}
 import glance.{type Span, Span}
@@ -816,12 +817,5 @@ fn numbers_decoder() -> Decoder(RuleNumbers) {
   use problems <- field("problems", int)
   use clean <- optional_field("clean", None, decode.map(int, Some))
   use whole <- optional_field("whole", None, decode.map(int, Some))
-  success(RuleNumbers(rule:, problems:, files: create_file_count(clean, whole)))
-}
-
-fn create_file_count(clean: Option(Int), whole: Option(Int)) -> FileCount {
-  case clean, whole {
-    Some(clean), Some(whole) -> FileCount(clean:, whole:)
-    _, _ -> UnknownFiles
-  }
+  success(RuleNumbers(rule:, problems:, files: create_files(clean, whole)))
 }

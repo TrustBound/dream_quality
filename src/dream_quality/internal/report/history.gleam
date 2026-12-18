@@ -98,6 +98,13 @@ pub fn is_measured(line: HistoryLine) -> Bool {
   line.rules != []
 }
 
+pub fn create_files(clean: Option(Int), whole: Option(Int)) -> FileCount {
+  case clean, whole {
+    Some(clean), Some(whole) -> FileCount(clean:, whole:)
+    _, _ -> UnknownFiles
+  }
+}
+
 fn number_line(text: String, index: Int) -> #(Int, String) {
   #(index + 1, trim(text))
 }
@@ -168,13 +175,6 @@ fn rule_decoder() -> Decoder(HistoryRule) {
     files: create_files(clean, whole),
     unit:,
   ))
-}
-
-fn create_files(clean: Option(Int), whole: Option(Int)) -> FileCount {
-  case clean, whole {
-    Some(clean), Some(whole) -> FileCount(clean:, whole:)
-    _, _ -> UnknownFiles
-  }
 }
 
 fn name_rule(pair: #(String, HistoryRule)) -> HistoryRule {

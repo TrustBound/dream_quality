@@ -6,16 +6,18 @@ import dream_quality/internal/baseline/baseline_files.{
   type BaselineLine, ExceptionLine, ProblemLine, read_baseline, set_line_place,
   write_baseline,
 }
+import dream_quality/internal/baseline/branch.{is_package_file}
+import dream_quality/internal/baseline/comparison.{add_line, get_entry_lines}
 import dream_quality/internal/baseline/places.{get_items, is_item_of}
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/result.{type Diagnostic} as _run_result
-import gleam/dict.{type Dict, to_list, upsert, values}
+import gleam/dict.{type Dict, to_list, values}
 import gleam/int.{to_string}
 import gleam/list.{any, contains, count, flat_map, fold, map}
-import gleam/option.{type Option, None}
-import gleam/result.{map_error, try}
+import gleam/option.{None}
+import gleam/result.{map_error, try, unwrap}
 import gleam/string.{split_once}
-import simplifile.{is_file, read}
+import simplifile.{read}
 
 /// What the command carries.
 type Renamed {
@@ -130,8 +132,8 @@ fn check_names(
       ))
     RenamedFile(old:, new:) ->
       check_both(
-        old: is_file_there(root, old),
-        new: is_file_there(root, new),
+        old: is_package_file(root, old),
+        new: is_package_file(root, new),
         names: #(old, new),
       )
   }
@@ -157,14 +159,10 @@ fn check_both(
   }
 }
 
-fn is_file_there(root: String, path: String) -> Bool {
-  is_file(join_root(root, path)) == Ok(True)
-}
-
 fn is_item_there(root: String, path path: String, place place: String) -> Bool {
   read(join_root(root, path))
   |> result.map(get_items(path, _))
-  |> result.unwrap([])
+  |> unwrap([])
   |> is_item_of(place)
 }
 
@@ -182,16 +180,6 @@ fn check_carried(carried: Int, old: String) -> Result(Nil, String) {
     0 -> Error("the baseline has no line for " <> old <> ", so nothing moved")
     _ -> Ok(Nil)
   }
-}
-
-fn get_entry_lines(
-  entry: #(String, List(BaselineLine)),
-) -> List(#(String, BaselineLine)) {
-  map(entry.1, pair_with(entry.0, _))
-}
-
-fn pair_with(path: String, line: BaselineLine) -> #(String, BaselineLine) {
-  #(path, line)
 }
 
 fn is_carried(entry: #(String, BaselineLine), renamed: Renamed) -> Bool {
@@ -243,20 +231,6 @@ fn set_rule(line: BaselineLine, rule: String) -> BaselineLine {
     ProblemLine(..) -> ProblemLine(..line, rule:)
     ExceptionLine(..) -> ExceptionLine(..line, rule:)
   }
-}
-
-fn add_line(
-  lines: Dict(String, List(BaselineLine)),
-  entry: #(String, BaselineLine),
-) -> Dict(String, List(BaselineLine)) {
-  upsert(lines, entry.0, prepend_line(_, entry.1))
-}
-
-fn prepend_line(
-  lines: Option(List(BaselineLine)),
-  line: BaselineLine,
-) -> List(BaselineLine) {
-  [line, ..option.unwrap(lines, [])]
 }
 
 fn format_lines(carried: Int) -> String {

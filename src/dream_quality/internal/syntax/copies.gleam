@@ -7,13 +7,15 @@
 import dream_quality/internal/syntax/byte.{get_utf8_slice}
 import dream_quality/internal/syntax/calls.{is_external}
 import dream_quality/internal/syntax/names.{get_assignment_text}
+import dream_quality/internal/syntax/patterns.{get_case_patterns}
 import dream_quality/internal/syntax/tree.{
   get_inner_statements, walk_body_expressions,
 }
+import dream_quality/internal/syntax/types.{get_parameter_type}
 import glance.{
-  type Clause, type Definition, type Expression, type Field, type Function,
+  type Definition, type Expression, type Field, type Function,
   type FunctionParameter, type Pattern, type RecordUpdateField, type Span,
-  type Statement, type Type, type UsePattern, Assert, Assignment, Call, Case,
+  type Statement, type Type, type UsePattern, Assert, Assignment, Call,
   Expression, FnCapture, LabelledField, PatternAssignment, PatternBitString,
   PatternConcatenate, PatternDiscard, PatternFloat, PatternInt, PatternList,
   PatternString, PatternTuple, PatternVariable, PatternVariant, RecordUpdate,
@@ -21,8 +23,8 @@ import glance.{
 }
 import gleam/int.{sum, to_string}
 import gleam/list.{
-  append, count, filter, filter_map, first, flat_map, flatten, index_map,
-  key_find, last, length, map, try_map,
+  append, count, filter, filter_map, first, flat_map, index_map, key_find, last,
+  length, map, try_map,
 }
 import gleam/option.{is_none, to_result, values}
 import gleam/result.{try}
@@ -99,6 +101,14 @@ pub fn get_copy_key(
   Ok(signature <> " = " <> body_text)
 }
 
+pub fn get_statement_span(statement: Statement) -> Span {
+  case statement {
+    Use(location:, ..) | Assignment(location:, ..) | Assert(location:, ..) ->
+      location
+    Expression(expression) -> expression.location
+  }
+}
+
 /// A `let`, a `use` or an `assert`; an expression on its own line is only
 /// its expression.
 fn is_binding(statement: Statement) -> Bool {
@@ -118,17 +128,6 @@ fn get_statement_patterns(statement: Statement) -> List(Pattern) {
 
 fn get_use_pattern(pattern: UsePattern) -> Pattern {
   pattern.pattern
-}
-
-fn get_case_patterns(expression: Expression) -> List(Pattern) {
-  case expression {
-    Case(clauses:, ..) -> flat_map(clauses, get_clause_patterns)
-    _ -> []
-  }
-}
-
-fn get_clause_patterns(clause: Clause) -> List(Pattern) {
-  flatten(clause.patterns)
 }
 
 /// The pattern and each pattern inside it.
@@ -207,10 +206,6 @@ fn guard_written(
   }
 }
 
-fn get_parameter_type(parameter: FunctionParameter) -> Result(Type, Nil) {
-  to_result(parameter.type_, Nil)
-}
-
 fn get_parameter_text(parameter: FunctionParameter) -> String {
   get_assignment_text(parameter.name)
 }
@@ -230,14 +225,6 @@ fn get_body_span(body: List(Statement)) -> Result(Span, Nil) {
     start: get_statement_span(first_statement).start,
     end: get_statement_span(last_statement).end,
   ))
-}
-
-fn get_statement_span(statement: Statement) -> Span {
-  case statement {
-    Use(location:, ..) | Assignment(location:, ..) | Assert(location:, ..) ->
-      location
-    Expression(expression) -> expression.location
-  }
 }
 
 fn get_span_text(source: String, span: Span) -> String {

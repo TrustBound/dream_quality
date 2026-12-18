@@ -14,19 +14,19 @@ import dream_quality/internal/syntax/calls.{
   get_argument_at, get_full_calls, get_target,
 }
 import dream_quality/internal/syntax/names.{
-  type Name, walk_bound_names, walk_pattern_names,
+  type Name, get_use_pattern_names, walk_bound_names, walk_pattern_names,
 }
 import dream_quality/internal/syntax/tree.{
-  get_children, get_field_item, get_inner_statements, walk_expression,
-  walk_module_expressions,
+  get_children, get_field_item, get_inner_statements, get_variable_name,
+  walk_expression, walk_module_expressions,
 }
 import dream_quality/types.{
   type PublicTypes, type Type, Named, Variable as TypeVariable, get_function,
 }
 import glance.{
   type Clause, type Definition, type Expression, type Function, type Module,
-  type Pattern, type Statement, type UsePattern, Assignment, Call, Case, Fn,
-  PatternVariable, PatternVariant, Use, Variable,
+  type Pattern, type Statement, Assignment, Call, Case, Fn, PatternVariable,
+  PatternVariant, Use, Variable,
 }
 import gleam/list.{
   append, contains, drop, filter, filter_map, first, flat_map, flatten, map,
@@ -281,12 +281,12 @@ fn get_only_alternative(clause: Clause) -> Result(List(Pattern), Nil) {
 fn get_error_name(pattern: Pattern) -> Result(String, Nil) {
   case pattern {
     PatternVariant(constructor: "Error", arguments: [field], ..) ->
-      try(get_field_item(field), get_variable_name)
+      try(get_field_item(field), get_pattern_variable_name)
     _ -> Error(Nil)
   }
 }
 
-fn get_variable_name(pattern: Pattern) -> Result(String, Nil) {
+fn get_pattern_variable_name(pattern: Pattern) -> Result(String, Nil) {
   case pattern {
     PatternVariable(name:, ..) -> Ok(name)
     _ -> Error(Nil)
@@ -320,13 +320,9 @@ fn get_clause_names(clause: Clause) -> List(Name) {
 fn get_statement_names(statement: Statement) -> List(Name) {
   case statement {
     Assignment(pattern:, ..) -> walk_pattern_names(pattern)
-    Use(patterns:, ..) -> flat_map(patterns, get_use_names)
+    Use(patterns:, ..) -> flat_map(patterns, get_use_pattern_names)
     _ -> []
   }
-}
-
-fn get_use_names(pattern: UsePattern) -> List(Name) {
-  walk_pattern_names(pattern.pattern)
 }
 
 fn get_name_text(name: Name) -> String {
@@ -369,14 +365,7 @@ fn is_inspect_of(
 
 fn get_inspected_name(call: FullCall) -> Result(String, Nil) {
   get_argument_at(labels: [""], arguments: call.arguments, index: 0)
-  |> try(get_expression_name)
-}
-
-fn get_expression_name(expression: Expression) -> Result(String, Nil) {
-  case expression {
-    Variable(name:, ..) -> Ok(name)
-    _ -> Error(Nil)
-  }
+  |> try(get_variable_name)
 }
 
 fn create_inspect_finding(

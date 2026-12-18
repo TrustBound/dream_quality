@@ -103,6 +103,10 @@ pub fn split_words(name: String) -> List(String) {
   |> filter(is_word)
 }
 
+pub fn get_use_pattern_names(pattern: UsePattern) -> List(Name) {
+  walk_pattern_names(pattern.pattern)
+}
+
 fn get_body_names(definition: Definition(Function)) -> List(Name) {
   flat_map(definition.definition.body, get_statement_names)
 }
@@ -122,10 +126,6 @@ fn get_statement_names(statement: Statement) -> List(Name) {
     Use(patterns:, ..) -> flat_map(patterns, get_use_pattern_names)
     _ -> []
   }
-}
-
-fn get_use_pattern_names(pattern: UsePattern) -> List(Name) {
-  walk_pattern_names(pattern.pattern)
 }
 
 fn get_expression_names(expression: Expression) -> List(Name) {

@@ -11,7 +11,7 @@ import dream_quality.{
 }
 import dream_quality/internal/baseline/branch.{
   type BranchStart, type GitFlags, type Repository, OnBaseBranch, StartedAt,
-  find_branch_start, find_repository, run_in_repository,
+  find_branch_start, find_repository, normalize_line_ends, run_in_repository,
 }
 import dream_quality/internal/messages/cleanup_flag.{has_no_cleanup_flag}
 import dream_quality/internal/messages/message_text.{
@@ -27,7 +27,7 @@ import gleam/list.{
 }
 import gleam/option.{type Option, None, Some, from_result}
 import gleam/result.{is_ok, map_error, replace_error, try, unwrap, values}
-import gleam/string.{join, replace, slice, split, starts_with, trim_end}
+import gleam/string.{join, slice, split, starts_with, trim_end}
 import simplifile.{type FileError, describe_error, read}
 
 /// What the command line says about the messages.
@@ -608,14 +608,14 @@ fn read_pull_request(file: String) -> Result(List(SourceMessage), String) {
   let body =
     pull_request.body
     |> option.unwrap("")
-    |> join_line_ends
+    |> normalize_line_ends
     |> trim_end
   Ok([
     SourceMessage(
       place: "pull request",
       message: Message(
         kind: PullRequest,
-        title: join_line_ends(pull_request.title),
+        title: normalize_line_ends(pull_request.title),
         body:,
         author: "",
         labels: pull_request.labels,
@@ -628,11 +628,6 @@ fn read_pull_request(file: String) -> Result(List(SourceMessage), String) {
 
 fn create_unread_reason(error: FileError, file: String) -> String {
   "--pull-request=" <> file <> " cannot be read: " <> describe_error(error)
-}
-
-/// A pull request of GitHub ends its lines with `\r\n`.
-fn join_line_ends(text: String) -> String {
-  replace(text, "\r\n", "\n")
 }
 
 fn pull_request_decoder() -> Decoder(PullRequestText) {

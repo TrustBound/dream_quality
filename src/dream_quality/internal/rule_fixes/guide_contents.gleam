@@ -7,6 +7,9 @@ import dream_quality.{
   type Edit, type Fix, type TextFile, Edit, Fix, Safe, get_text, get_text_path,
 }
 import dream_quality/internal/rule_fixes/heading_slug.{get_heading_slug}
+import dream_quality/internal/rule_fixes/section_order.{
+  get_line_end, get_line_starts,
+}
 import dream_quality/markdown.{
   type Block, Comment, Definition, Fence, Heading, OtherBlock, get_plain_text,
   parse_markdown,
@@ -20,7 +23,7 @@ import gleam/list.{
   partition,
 }
 import gleam/result.{try, unwrap}
-import gleam/string.{contains, join, lowercase, replace, split, trim}
+import gleam/string.{join, lowercase, replace, trim}
 
 /// A heading of the guide with the anchor that GitHub gives it.
 type Anchored {
@@ -189,13 +192,6 @@ fn format_item(section: Anchored) -> String {
   "- [" <> name <> "](#" <> section.anchor <> ")"
 }
 
-fn get_line_end(text: String) -> String {
-  case contains(text, "\r\n") {
-    True -> "\r\n"
-    False -> "\n"
-  }
-}
-
 fn create_edit(
   file: TextFile,
   text text: String,
@@ -242,17 +238,6 @@ fn get_list_end(
     Ok(line) -> #(get_line_start(starts, line), line_end)
     Error(Nil) -> #(byte_size(from_string(text)), "")
   }
-}
-
-/// The byte where each line starts, from line 1, and the byte after the
-/// text.
-fn get_line_starts(text: String) -> List(Int) {
-  let #(_end, starts) = map_fold(split(text, "\n"), 0, add_line_start)
-  starts
-}
-
-fn add_line_start(start: Int, line: String) -> #(Int, Int) {
-  #(start + byte_size(from_string(line)) + 1, start)
 }
 
 fn get_line_start(starts: List(Int), line: Int) -> Int {

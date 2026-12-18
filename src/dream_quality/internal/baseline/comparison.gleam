@@ -176,6 +176,26 @@ pub fn create_rules_text(rules: List(Rule)) -> String {
   |> join("")
 }
 
+pub fn add_line(
+  lines: Dict(String, List(BaselineLine)),
+  entry: #(String, BaselineLine),
+) -> Dict(String, List(BaselineLine)) {
+  upsert(lines, entry.0, prepend_line(_, entry.1))
+}
+
+pub fn prepend_line(
+  lines: Option(List(BaselineLine)),
+  line: BaselineLine,
+) -> List(BaselineLine) {
+  [line, ..option.unwrap(lines, [])]
+}
+
+pub fn get_entry_lines(
+  entry: #(String, List(BaselineLine)),
+) -> List(#(String, BaselineLine)) {
+  map(entry.1, pair_with(entry.0, _))
+}
+
 fn create_counts(
   placed: List(Placed),
   lines: Dict(String, List(BaselineLine)),
@@ -457,26 +477,6 @@ fn get_short_code(code: String) -> String {
 
 fn is_word(part: String) -> Bool {
   part != ""
-}
-
-fn add_line(
-  lines: Dict(String, List(BaselineLine)),
-  entry: #(String, BaselineLine),
-) -> Dict(String, List(BaselineLine)) {
-  upsert(lines, entry.0, prepend_line(_, entry.1))
-}
-
-fn prepend_line(
-  lines: Option(List(BaselineLine)),
-  line: BaselineLine,
-) -> List(BaselineLine) {
-  [line, ..option.unwrap(lines, [])]
-}
-
-fn get_entry_lines(
-  entry: #(String, List(BaselineLine)),
-) -> List(#(String, BaselineLine)) {
-  map(entry.1, pair_with(entry.0, _))
 }
 
 fn pair_with(path: String, line: BaselineLine) -> #(String, BaselineLine) {

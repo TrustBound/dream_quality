@@ -4,9 +4,10 @@
 //// test, and asks the compiler as a real run does. So the test needs no
 //// network, and the types always come from the code of the sample.
 
+import dream_quality/internal/syntax/tree.{get_import_module}
 import dream_quality/internal/types/export.{load_public_types}
 import dream_quality/types.{type PublicTypes, type TypesError}
-import glance.{type Definition, type Import, type Module}
+import glance.{type Module}
 import gleam/dict.{keys}
 import gleam/list.{
   contains, drop, filter, filter_map, find, flat_map, map, reverse, try_each,
@@ -128,10 +129,6 @@ fn get_imported_modules(file: SampleText) -> List(String) {
 
 fn get_import_modules(syntax: Module) -> List(String) {
   map(syntax.imports, get_import_module)
-}
-
-fn get_import_module(definition: Definition(Import)) -> String {
-  definition.definition.module
 }
 
 fn find_package(

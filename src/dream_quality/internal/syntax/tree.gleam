@@ -4,15 +4,17 @@
 
 import glance.{
   type BitStringSegmentOption, type Clause, type Constant, type Definition,
-  type Expression, type Field, type Function, type Module,
+  type Expression, type Field, type Function, type Import, type Module,
   type RecordUpdateField, type Statement, Assert, Assignment, BinaryOperator,
   BitString, Block, Call, Case, Echo, Expression, FieldAccess, Float, Fn,
   FnCapture, Int, LabelledField, List, NegateBool, NegateInt, Panic,
   RecordUpdate, ShorthandField, SizeValueOption, String, Todo, Tuple, TupleIndex,
   UnlabelledField, Use, Variable,
 }
+import gleam/int.{compare}
 import gleam/list.{append, filter_map, flat_map}
 import gleam/option.{type Option, None, Some, to_result}
+import gleam/order.{type Order}
 
 /// Every expression in the functions and the constants of the module, with
 /// each expression before the expressions inside it.
@@ -111,6 +113,72 @@ pub fn get_field_item(field: Field(item)) -> Result(item, Nil) {
   }
 }
 
+pub fn get_function_body(definition: Definition(Function)) -> List(Statement) {
+  definition.definition.body
+}
+
+pub fn get_update_item(
+  field: RecordUpdateField(Expression),
+) -> Result(Expression, Nil) {
+  to_result(field.item, Nil)
+}
+
+pub fn get_segment_expressions(
+  segment: #(Expression, List(BitStringSegmentOption(Expression))),
+) -> List(Expression) {
+  let #(value, options) = segment
+  [value, ..filter_map(options, get_size_expression)]
+}
+
+pub fn get_size_expression(
+  option: BitStringSegmentOption(Expression),
+) -> Result(Expression, Nil) {
+  case option {
+    SizeValueOption(value) -> Ok(value)
+    _ -> Error(Nil)
+  }
+}
+
+/// The name of a function.
+pub fn get_function_name(definition: Definition(Function)) -> String {
+  definition.definition.name
+}
+
+/// The name of a constant.
+pub fn get_constant_name(definition: Definition(Constant)) -> String {
+  definition.definition.name
+}
+
+/// The module that an import names, such as `gleam/list`.
+pub fn get_import_module(definition: Definition(Import)) -> String {
+  definition.definition.module
+}
+
+/// Orders two functions by where they start in their file.
+pub fn compare_function_places(
+  a: Definition(Function),
+  b: Definition(Function),
+) -> Order {
+  compare(a.definition.location.start, b.definition.location.start)
+}
+
+pub fn guard(
+  condition: Bool,
+  next: fn() -> Result(value, Nil),
+) -> Result(value, Nil) {
+  case condition {
+    True -> next()
+    False -> Error(Nil)
+  }
+}
+
+pub fn get_variable_name(expression: Expression) -> Result(String, Nil) {
+  case expression {
+    Variable(name:, ..) -> Ok(name)
+    _ -> Error(Nil)
+  }
+}
+
 fn walk_constant_expressions(
   definition: Definition(Constant),
 ) -> List(Expression) {
@@ -121,10 +189,6 @@ fn walk_statement_expressions(statement: Statement) -> List(Expression) {
   flat_map(get_statement_expressions(statement), walk_expression)
 }
 
-fn get_function_body(definition: Definition(Function)) -> List(Statement) {
-  definition.definition.body
-}
-
 fn get_clause_expressions(clause: Clause) -> List(Expression) {
   append(get_optional(clause.guard), [clause.body])
 }
@@ -133,27 +197,5 @@ fn get_optional(expression: Option(Expression)) -> List(Expression) {
   case expression {
     Some(value) -> [value]
     None -> []
-  }
-}
-
-fn get_update_item(
-  field: RecordUpdateField(Expression),
-) -> Result(Expression, Nil) {
-  to_result(field.item, Nil)
-}
-
-fn get_segment_expressions(
-  segment: #(Expression, List(BitStringSegmentOption(Expression))),
-) -> List(Expression) {
-  let #(value, options) = segment
-  [value, ..filter_map(options, get_size_expression)]
-}
-
-fn get_size_expression(
-  option: BitStringSegmentOption(Expression),
-) -> Result(Expression, Nil) {
-  case option {
-    SizeValueOption(value) -> Ok(value)
-    _ -> Error(Nil)
   }
 }

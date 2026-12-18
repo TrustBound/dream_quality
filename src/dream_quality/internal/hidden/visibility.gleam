@@ -69,6 +69,22 @@ pub fn get_visibility(hidden: HiddenModules, module: String) -> Visibility {
   }
 }
 
+pub fn get_text_value(value: Toml) -> Result(String, Nil) {
+  case value {
+    String(text) -> Ok(text)
+    _ -> Error(Nil)
+  }
+}
+
+/// A pattern that ends in `/**` needs one more name here, because Gleam
+/// may not match the folder itself.
+pub fn get_strict_pattern(pattern: String) -> String {
+  case ends_with(pattern, "/**") {
+    True -> pattern <> "/*"
+    False -> pattern
+  }
+}
+
 fn is_gleam_toml(file: TextFile) -> Bool {
   get_text_path(file) == "gleam.toml"
 }
@@ -116,13 +132,6 @@ fn is_text_value(value: Toml) -> Bool {
   is_ok(get_text_value(value))
 }
 
-fn get_text_value(value: Toml) -> Result(String, Nil) {
-  case value {
-    String(text) -> Ok(text)
-    _ -> Error(Nil)
-  }
-}
-
 fn get_pattern_visibility(
   patterns: List(String),
   module module: String,
@@ -160,15 +169,6 @@ fn is_surely_hidden(pattern: String, module: String) -> Bool {
     True, _ -> False
     False, False -> is_star_match(split(pattern, "*"), module)
     False, True -> is_match(get_strict_pattern(pattern), module)
-  }
-}
-
-/// A pattern that ends in `/**` needs one more name here, because Gleam
-/// may not match the folder itself.
-fn get_strict_pattern(pattern: String) -> String {
-  case ends_with(pattern, "/**") {
-    True -> pattern <> "/*"
-    False -> pattern
   }
 }
 

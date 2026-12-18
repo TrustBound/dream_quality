@@ -2,7 +2,8 @@
 //// at the start of such a line is text of the string, not a comment.
 
 import gleam/list.{drop, reverse}
-import gleam/string.{to_graphemes}
+import gleam/string.{join, to_graphemes}
+import tom.{type ParseError, KeyAlreadyInUse, Unexpected}
 
 /// Where the reader is: in a comment, in one of the four kinds of string,
 /// or in none.
@@ -25,6 +26,15 @@ type Place {
 /// multi-line string.
 pub fn get_string_lines(source: String) -> List(Int) {
   read(to_graphemes(source), place: Outside, line: 1, found: [])
+}
+
+pub fn format_parse_error(error: ParseError) -> String {
+  case error {
+    Unexpected(got:, expected:) ->
+      "found " <> got <> " where " <> expected <> " must be"
+    KeyAlreadyInUse(key:) ->
+      "the key " <> join(key, ".") <> " is there two times"
+  }
 }
 
 fn read(
