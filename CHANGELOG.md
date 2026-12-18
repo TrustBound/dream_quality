@@ -8,6 +8,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Added
+- Rules that read types: the check `OnTypes(find)` gets the types of the
+  public API from `gleam export package-interface`, in the module
+  `dream_quality/types`. The run asks the compiler only when such a rule
+  is on, and stops with exit code 2 and the error of the compiler when the
+  package does not compile. `check` asks it for the commit where the
+  branch began only when a problem must be judged. When the code of that
+  commit does not compile, each problem of these rules that has its line
+  counts as old, the other rules compare as before, and the state
+  `DocumentTypesNotCompared` says why; a problem with no line still stops
+  the run with exit code 2. The test kit compiles the sample of such a
+  rule. `is_types_check` says whether a rule reads types.
+- The rules `Api.NoFunctionResult`, `Api.NoTextError`, `Api.NoNilError`,
+  `Api.NoHiddenType` and `Api.SharedError`, in `dream_quality/rules/api`.
+- The rules `Lint.NoDroppedError` and `Lint.NoInspectedError`, in
+  `dream_quality/rules/errors`: a function of `gleam/result` or
+  `gleam/option` that drops an error of a known type, and
+  `string.inspect` of such an error, after a direct call to a public
+  function of the package.
 - `--save-result=<file>` writes the SARIF log of a full run, `check` or
   `message`. `report <file>` shows that log again with any reporter, and
   runs no rule and reads no source file. So a later CI job, which must not
@@ -139,15 +157,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same code as the old one in Git, except for its own name. The code is
   compared as tokens, with no white space and no comments. Each use of
   the own name, also a call of itself, counts as one sign on both sides.
-- The files of the standards: `standards.set_document` and
-  `set_short_document` name a Markdown file that each full run writes
-  from the rules, between `<!-- dream_quality:start -->` and
-  `<!-- dream_quality:end -->`. The text of the team around the markers
-  stays. A file with no markers stops the run with exit code 2. A run with
-  `--only`, `fix` or a diagnostic writes nothing, and `run_standards`
-  writes nothing. `init` writes a `STANDARDS.md` with the markers and the
-  line `set_document`. `result.get_document_states` says what the run
-  wrote, and the terminal and agent reporters say it.
+- The files of the standards: `standards.set_document` names a Markdown
+  file that each full run writes from the rules, between
+  `<!-- dream_quality:start -->` and `<!-- dream_quality:end -->`.
+  `standards.set_agent_document` names a file, such as `AGENTS.md`, where
+  each full run keeps the section for agents of the package, between
+  `<!-- dream_quality:agents:start NAME -->` and
+  `<!-- dream_quality:agents:end NAME -->`: what to do, the command that
+  checks, one line for each rule that the tool checks, and each rule that
+  no tool checks with its steps. A setting longer than 120 characters goes
+  below its rule as a list; `set_ordered` marks a setting of texts whose
+  order is its meaning, and its list is numbered: the levels of
+  `Imports.DependencyLevels`, the parts of `Modules.Order` and the sections
+  of the rules of the README and of the notes of a release. Packages can share one file, such as
+  `../AGENTS.md`, and a run changes only the section of its package. The
+  text of the team around the markers stays. A file with no markers stops
+  the run with exit code 2. `check` tells when a file is out of date, and
+  fails for it only in a branch that changes the rules.
+  A run with `--only`, `fix` or a diagnostic writes nothing, and
+  `run_standards` writes nothing. `init` writes a `STANDARDS.md` and an
+  `AGENTS.md` with their markers, and the lines `set_document` and
+  `set_agent_document`; it does not change an `AGENTS.md` that is there.
+  `result.get_document_states` says what the run
+  wrote, and the terminal and agent reporters say it: "was written" for a
+  file or a folder of the baseline that was not there (`DocumentCreated`),
+  and "was updated" for one whose text changed. The command in the section quotes a folder
+  that has a character a shell reads, such as `cd 'two dir' && ...`.
 - `get_examples` reads the examples of a rule. `Example` is now a record
   with `path`, `bad` and `good`.
 - The engine: the opaque `Rule`, made by `create_rule(name:, description:,
@@ -181,6 +216,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with code that the Erlang build leaves out, and needs the Erlang target.
   It writes nothing when a file changed after the copy.
 - The fixes of `Modules.Order` and `Imports.NoNeedlessQualification`.
+- `fix` keeps each fix that passes when another fails: it tries the groups
+  of files in halves, writes the groups that pass, and lists each group
+  that fails with its reason, its rules, places and titles, and says that
+  a failed fix is a fault of its rule. Then it exits with code 1.
+- `Suggestion`, a fix that a person picks: `fix` lists the suggestions,
+  and `fix --choose=PATH:LINE:NUMBER` makes one. `fix --recorded` also
+  fixes the problems that the baseline records.
+- A fix can change a text file. A safe fix of Markdown changes only the
+  text outside its code, and a fix of `gleam.toml` must be unsafe. A fix
+  of a finding at a line or on a whole file, such as a finding of a text
+  rule, is kept.
+- `RunResult` carries the fixes of its problems: `result.get_fixes`. A run
+  says how many problems have a fix and which command makes it, and the
+  agent reporter shows each fix.
+- The word `changed` checks only the files that differ from the commit
+  where the branch began, inside the paths of the standards.
+- The guide "Editors", for the quickfix list of Neovim.
+- A safe fix of `Docs.GuideContents`: a list of contents with a link to
+  each `##` section, with the anchors that GitHub makes. `dream_snippets`
+  is now a dependency, for those anchors. The list of all rules has the
+  column Fix.
+- An unsafe fix of `Lint.NoEcho`: `echo` goes, and its value stays.
+- A safe fix of `Docs.ReadmeSectionOrder`. The proof of a Markdown fix
+  lets a fence, code, HTML or a comment move, and each stays byte for byte.
 - `get_fixes` and `get_fixed_source` in the test kit, and the sample errors
   `NoSuchFile` and `EditsOverlap`.
 - A link, a why and examples on a rule: `set_link`, `set_why` and
@@ -298,11 +357,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with its reason, in `LintReport` and in `RunResult`. Each run counts
   them, and `--exceptions` lists them with their reasons.
 - `dream_quality/result`: the result of a run as one typed value,
-  `RunResult`, with each `RuleResult` (files and time), each `Problem`
+  `RunResult`, with each `RuleResult` (the facts of the rule, files and
+  time), each `Problem`
   (rule, severity, place, message and line of code), each `Diagnostic`,
   each `Exception` with its reason, the rules that are off and the rules
   that did not run. `get_exit_code`
-  gives the exit code of the run.
+  gives the exit code of the run. `RuleFacts` is what a run keeps of a
+  rule: its name, texts, severity, `RuleInput`, files and settings, with
+  no check. `get_rule_facts` makes it from a rule, `create_rule_facts`
+  and the `set_fact_` steps build it, and the `get_fact_` functions read
+  it. A run that `report` reads back gives the same facts.
 - `dream_quality/reporter`: a reporter is a name and a function of the
   `RunResult`, made by `create_reporter`. `standards.add_reporter` adds a
   reporter of the team. A name holds only letters, digits, `_` and `-`.
@@ -355,8 +419,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gives the files, and `get_paths` gives the path of each file of the
   package. A rule with no path gets only the paths. `create_file_finding`
   reports a whole file, also one that is not there, at line 0.
-  `is_text_check` says if a rule reads texts. A missing exact path, a set
-  of patterns that names no file, and a text that is not UTF-8, has a zero
+  `is_text_check` says if a rule reads texts. A missing exact path, and a
+  text that is not UTF-8, has a zero
   byte or has more than 1,000,000 bytes stop the run with exit code 2.
   `get_text_paths` gives the paths of a rule.
 - Rules for Markdown: `Docs.FenceLanguage`, `Docs.ReadmeMissingSection`,
@@ -416,3 +480,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   package (`--package=NAME`), or for the package in another folder
   (`--root=FOLDER`). It never changes a file, and the file that it writes
   is formatted and runs at once.
+- `Erlang.NoAnonymousFun` reports an anonymous function in an Erlang
+  file, outside comments, strings, characters and attributes.
+- `Modules.HiddenOutsideInternal` reports a module in `src` that a
+  pattern of `internal_modules` hides outside `<package>/internal/`.
+- `Git.CommitTitle`, `Git.CommitSections`, `Git.BranchName` and
+  `Git.PullRequestLabel` check the title and the headings of a commit,
+  the prefix of a branch and the labels of a pull request. `Message` has
+  the new field `labels`, which the file of `--pull-request` fills.
+- Each search for files, of Gleam files, Erlang files and texts, skips
+  the same folders of outputs and dependencies: `build`, `_build`,
+  `ebin`, `gen`, `deps`, `node_modules` and `.git`, at any depth, except
+  under `src`, `test` and `dev` beside a `gleam.toml`. No walk follows a
+  link to a folder.
+- `create_text_span_finding` reports bytes of a text file, so the report
+  shows the column. `Erlang.NoAnonymousFun` reports at the column of
+  `fun`, and says when the function has a name.
+- `PlaceOutsideFile` has the field `place`, a `ReportedPlace`: the bytes
+  or the line that the rule reported. A span that starts or ends inside
+  a UTF-8 character is such a place, and no longer stops the run.
+- A pattern of `OnTexts` that names no file no longer stops the run: a
+  package with no Erlang file passes the Erlang rules. A path with no `*`
+  that names no file still stops it. `--times` shows such a rule with
+  0 files.

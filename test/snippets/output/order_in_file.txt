@@ -1,4 +1,5 @@
 Modules.Order, 1 error
 src/order_in_file.gleam:8:1: [Modules.Order] this is a type, and it comes after a public function at line 4: move it up, to the other parts of its kind
 
+Fixes: 1 problem with a safe fix: run fix.
 1 problem.

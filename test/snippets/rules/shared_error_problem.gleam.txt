@@ -1,0 +1,4 @@
+/// The error type that each package of the team shares.
+pub type Problem {
+  Problem(message: String)
+}

@@ -5,11 +5,13 @@
 import dream_quality.{
   AllFiles, CheckedFile, DuplicateRule, EachFile, InputNotAllowed, NoRuleToSet,
   UncheckedFile, ValueChange, format_setting_value, get_name, get_setting_values,
-  run_rules_on_file, set_input, validate_rules,
+  run_rules_on_file, set_input, set_texts, validate_rules,
 }
 import dream_quality/reporter
-import dream_quality/result.{create_run_result} as _
-import dream_quality/rules/code.{no_error_discard}
+import dream_quality/result.{create_run_result, get_rule_facts} as _
+import dream_quality/rules/code.{no_error_discard, no_nested_case}
+import dream_quality/rules/docs.{readme_section_order}
+import dream_quality/rules/modules.{Imports, Types, order_in_file}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{get_problems, run_rule, validate_problems}
 import dream_quality/severity.{Warn}
@@ -26,7 +28,9 @@ import fixtures/rule_names.{
 import gleam/list.{flat_map, length, map, repeat, take}
 import gleam/result
 import matchers/have_problems.{have_problems}
-import snippets/doc/allowed_words_rule.{banned_words}
+import snippets/doc/allowed_words_rule.{
+  banned_words, words_setting as banned_words_setting,
+}
 import snippets/doc/check_requests.{get_check_requests}
 import snippets/doc/check_rules.{check_twin_rules}
 import snippets/doc/check_standards.{check_missing_rule}
@@ -49,12 +53,15 @@ import snippets/doc/max_lines.{max_lines}
 import snippets/doc/necessary_file.{is_necessary_files_text_check}
 import snippets/doc/no_dev_modules.{no_dev_modules}
 import snippets/doc/no_space_in_path.{no_space_in_path}
+import snippets/doc/ordered_setting.{describe_setting, levels_setting}
 import snippets/doc/package_folder.{create_shop_run, get_repository_path}
 import snippets/doc/package_rule_changes.{get_changes_of_the_team}
 import snippets/doc/package_rule_names.{describe_package}
 import snippets/doc/pick_rules.{get_rules}
 import snippets/doc/positions.{get_positions}
+import snippets/doc/public_api_size.{public_api_size}
 import snippets/doc/rule_copy.{get_parameter_rules}
+import snippets/doc/rule_facts.{create_saved_facts, describe_facts}
 import snippets/doc/rule_run_settings.{get_rule_run_settings}
 import snippets/doc/sample_assert.{reports_a_name_that_repeats_the_module_test}
 import snippets/doc/sample_missing_file.{validate_missing_files}
@@ -63,6 +70,10 @@ import snippets/doc/sample_problems.{show_nested_case}
 import snippets/doc/sample_run.{validate_cart_total}
 import snippets/doc/sample_two_files.{
   create_cart_and_test_sample, expect_source_problem,
+}
+import snippets/doc/sample_types.{
+  create_cart_api_sample, create_untyped_total_sample, expect_cart_api_problems,
+  expect_untyped_total_problem,
 }
 import snippets/doc/standards_root.{get_checked_folder}
 import snippets/doc/standards_settings.{get_standards_settings}
@@ -74,6 +85,9 @@ import snippets/doc/team_reporter.{
 }
 import snippets/doc/team_with_package.{get_package_names, get_team_standards}
 import snippets/doc/try_reporter.{try_count_reporter}
+import snippets/doc/typed_rule.{
+  is_float_total_types_check, no_float_total_result,
+}
 
 const nested_source =
   "pub fn grade(score: Int) -> String {
@@ -285,7 +299,7 @@ pub fn tests() -> TestSuite {
         result
         |> should
         |> be_equal(
-          "Lint.NoNestedCase: Factor a nested case into a helper. A named function says what the inner choice is about. See https://example.com/standards#nested-case",
+          "Lint.NoNestedCase: Cases are nested at most `max_depth` levels deep. A named function says what the inner choice is about. See https://example.com/standards#nested-case",
         )
         |> or_fail_with("Expected the why and the link after the description")
       }),
@@ -545,6 +559,39 @@ pub fn tests() -> TestSuite {
         |> be_equal(#("count", "1"))
         |> or_fail_with("Expected the name and one problem")
       }),
+      it(
+        "describes the facts that a saved run gives back, with every reader",
+        fn() {
+          // Arrange
+          let facts = create_saved_facts()
+
+          // Act
+          let result = describe_facts(facts)
+
+          // Assert
+          result
+          |> should
+          |> be_equal(
+            "Team.ShortNames; Names have at most 20 letters.; texts README.md; warn; A short name fits on one line.; https://example.com/short-names; include src/**; exclude src/generated/**; 1 settings",
+          )
+          |> or_fail_with("Expected each fact of the saved rule")
+        },
+      ),
+      it("gets the facts of a rule of the standards", fn() {
+        // Arrange
+        let rule = no_nested_case(max_depth: 1)
+
+        // Act
+        let result = describe_facts(get_rule_facts(rule))
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Lint.NoNestedCase; Cases are nested at most `max_depth` levels deep.; each module; error; no reason; no link; include ; exclude ; 1 settings",
+        )
+        |> or_fail_with("Expected the facts of Lint.NoNestedCase")
+      }),
       it("describes the stopped run of the example with every reader", fn() {
         // Arrange
         let run = create_stopped_run()
@@ -689,6 +736,83 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(Ok(Nil))
         |> or_fail_with("Expected the problem of the source module only")
+      }),
+      it("passes the problem of a rule that reads types", fn() {
+        // Arrange
+        let sample = create_untyped_total_sample()
+
+        // Act
+        let outcome =
+          sample
+          |> run_rule(no_float_total_result())
+          |> validate_problems([expect_untyped_total_problem()])
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected the problem of the typed total")
+      }),
+      it("tells the size of each public module, and not of a hidden one", fn() {
+        // Arrange
+        let sample = create_cart_api_sample()
+
+        // Act
+        let outcome =
+          sample
+          |> run_rule(public_api_size())
+          |> validate_problems(expect_cart_api_problems())
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Ok(Nil))
+        |> or_fail_with("Expected the size of shop/cart and shop/price")
+      }),
+      it(
+        "names an ordered setting with its order, and a plain one or a number without",
+        fn() {
+          // Arrange
+          let rule =
+            no_nested_case(max_depth: 1)
+            |> set_texts(levels_setting(), ["a", "b"])
+            |> set_texts(banned_words_setting(), ["ctx"])
+
+          // Act
+          let names = map(get_setting_values(rule), describe_setting)
+
+          // Assert
+          names
+          |> should
+          |> be_equal(["max_depth", "levels, in order", "words"])
+          |> or_fail_with("Expected only the levels to be in order")
+        },
+      ),
+      it("names the order of the parts of a file and of the sections", fn() {
+        // Arrange
+        let rules = [
+          order_in_file(order: [Imports, Types]),
+          readme_section_order(["Install", "Use"]),
+        ]
+
+        // Act
+        let names = flat_map(rules, get_setting_values) |> map(describe_setting)
+
+        // Assert
+        names
+        |> should
+        |> be_equal(["order, in order", "sections, in order"])
+        |> or_fail_with("Expected both settings to be in order")
+      }),
+      it("says that a rule reads types", fn() {
+        // Act
+        let is_types = is_float_total_types_check()
+
+        // Assert
+        is_types
+        |> should
+        |> be_equal(True)
+        |> or_fail_with("Expected a rule with OnTypes to read types")
       }),
       it("shows the problems of a run", fn() {
         // Arrange

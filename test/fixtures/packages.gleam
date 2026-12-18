@@ -262,17 +262,18 @@ pub fn remove_locked_tree() -> Nil {
   Nil
 }
 
-/// The package with a readable but not traversable directory: its gen/ entry
-/// is checked against the package-root rule, the stat fails, and the entry
-/// is treated as source like any other — which then fails its own stat.
+/// The package with a readable but not traversable directory: its src/
+/// entry asks whether the directory is a package root, that stat fails,
+/// and the entry is walked as a folder like any other, which then fails
+/// its own stat.
 pub fn create_pkgmix() -> String {
   let dir = "build/pkgmix"
   create_empty_directory(dir)
   save_file(dir <> "/gleam.toml", "name = \"pkgmix\"\n")
   create_directory_if_missing(dir <> "/locked444")
-  create_directory_if_missing(dir <> "/locked444/gen")
+  create_directory_if_missing(dir <> "/locked444/src")
   save_file(
-    dir <> "/locked444/gen/y.gleam",
+    dir <> "/locked444/src/y.gleam",
     "pub fn y(x: Int) -> Int {\n"
       <> "  case x {\n"
       <> "    1 -> case x {\n"
@@ -293,8 +294,8 @@ pub fn remove_pkgmix() -> Nil {
   Nil
 }
 
-/// The directory whose symlink points back at itself: the walk records each
-/// directory's fingerprint and skips the cycle instead of following it.
+/// The directory whose symlink points back at itself: the walk never
+/// follows a link to a directory, so the circle gives nothing.
 pub fn create_cycle() -> String {
   let dir = "build/cycle"
   create_empty_directory(dir)

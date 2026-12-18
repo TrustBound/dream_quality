@@ -22,7 +22,7 @@
 import dream_quality/internal/checklist/checklist_place.{get_template_path}
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/standards.{
-  type Standards, get_baseline, get_document, get_root, get_short_document,
+  type Standards, get_agent_document, get_baseline, get_document, get_root,
 }
 import gleam/list.{append, filter_map, map}
 import gleam/option.{type Option, None, Some, to_result}
@@ -60,7 +60,7 @@ fn format_result(standards: Standards, asked asked: Bool) -> String {
   let files =
     [
       get_document(standards),
-      get_short_document(standards),
+      get_agent_document(standards),
       get_template_path(standards),
       get_baseline(standards),
     ]

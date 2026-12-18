@@ -5,11 +5,11 @@ import dream_quality.{
 import dream_quality/rules/code.{few_parameters, no_nested_case, no_panic}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
-  type Standards, add_rule, create_standards, set_document, set_root,
-  set_short_document,
+  type Standards, add_rule, create_standards, set_agent_document, set_document,
+  set_root,
 }
 
-/// The standards of a shop that write STANDARDS.md and STANDARDS_SHORT.md
+/// The standards of a shop that write STANDARDS.md and AGENTS.md
 /// at each full run in the package at `root`.
 pub fn get_documented_standards(root: String) -> Standards {
   create_standards()
@@ -39,6 +39,6 @@ pub fn get_documented_standards(root: String) -> Standards {
   )
   |> add_rule(no_panic() |> set_severity(Off))
   |> set_document("STANDARDS.md")
-  |> set_short_document("STANDARDS_SHORT.md")
+  |> set_agent_document("AGENTS.md")
   |> set_root(root)
 }

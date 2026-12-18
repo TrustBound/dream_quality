@@ -674,6 +674,49 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("the other outputs", [
+      it("compares a branch with no problem with the start", fn() {
+        // Arrange
+        let root =
+          create_package_with("nb-clean", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/fee.gleam",
+              "//// The fee.\n\npub fn get_fee() -> Int {\n  1\n}\n",
+            ),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        let assert Ok(Nil) =
+          write(
+            root <> "/src/tax.gleam",
+            "//// The tax.\n\npub fn get_tax() -> Int {\n  1\n}\n",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "--numbers"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        #(
+          contains(
+            outcome.output,
+            "Functions.FewParameters   no change: 0 problems, 100%",
+          ),
+          contains(outcome.output, "No comparison"),
+        )
+        |> should
+        |> be_equal(#(True, False))
+        |> or_fail_with("Expected no change, and a comparison")
+      }),
       it("shows the change again from a saved log", fn() {
         // Arrange
         let root =

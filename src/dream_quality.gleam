@@ -22,13 +22,15 @@ import dream_quality/internal/exceptions/text_comments.{parse_text_exceptions}
 import dream_quality/internal/files/glob
 import dream_quality/internal/syntax/byte
 import dream_quality/severity.{type Severity}
+import dream_quality/types.{type PublicTypes, has_module}
 import glance.{
   type Constant, type CustomType, type Definition, type Function, type Import,
   type Module, type Span, type TypeAlias, Span, UnexpectedEndOfInput,
   UnexpectedToken,
 }
+import gleam/bit_array
 import gleam/dict.{type Dict, get}
-import gleam/int.{add, max, to_string}
+import gleam/int.{add, bitwise_and, max, to_string}
 import gleam/list.{
   any, append, drop, filter, filter_map, flat_map, flatten, fold, group,
   partition, reverse, sort, take, try_map, unique,
@@ -106,6 +108,11 @@ pub type Safety {
   /// The fix can change what the code does or what its users see.
   /// `fix --unsafe` makes it after it proves that the code compiles.
   Unsafe(because: String)
+  /// One of the answers that a person picks, as a new name: there can be
+  /// more than one good one, or it can compile and still be wrong. `fix`
+  /// lists each one with its place, and `fix --choose=<place>` makes the
+  /// one that a person picks, after it proves that the code compiles.
+  Suggestion
 }
 
 /// One change of a source: the text in place of the bytes of `span`. An
@@ -160,12 +167,25 @@ pub type Check {
     /// one finding for each problem.
     find: fn(Files, Settings) -> List(Finding),
   )
+  /// The check reads Gleam modules with their syntax, and the types of the
+  /// public API of the package, as `gleam export package-interface` gives
+  /// them. A run calls the compiler one time, and only when a rule with
+  /// this check is on. When the compiler stops, the run is incomplete,
+  /// with exit code 2. The types hold only the public API: private
+  /// functions, items with `@internal`, hidden modules and tests are not
+  /// in them, so the check finds nothing about them.
+  OnTypes(
+    /// Gets the files of one call, the types and the settings of the rule,
+    /// and gives one finding for each problem.
+    find: fn(Files, PublicTypes, Settings) -> List(Finding),
+  )
   /// The check reads files as text, such as `gleam.toml` or `docs/**/*.md`.
   /// The run reads each file that `paths` names, relative to the root of
   /// the package, and gives the check all of them in one call, with the
   /// paths of all files of the package. A path with no `*` that names no
-  /// file, or paths that together name no file, stop the run with exit code
-  /// 2. With no path, the check reads no text and gets only the paths, so
+  /// file stops the run with exit code 2. A pattern that names no file is
+  /// no fault: the package has no such file, as a package with no Erlang
+  /// file for `**/*.erl`. With no path, the check reads no text and gets only the paths, so
   /// that it can report a file that does not exist.
   OnTexts(
     /// The paths or the patterns of the files, such as `README.md` or
@@ -236,6 +256,10 @@ pub type Message {
     /// empty for a branch and a pull request. Anybody can write any name,
     /// so a rule that trusts it says so in its settings.
     author: String,
+    /// The labels of a pull request, as GitHub gives them. It is `None`
+    /// for a commit and a branch, and for a pull request whose file has no
+    /// `labels`.
+    labels: Option(List(String)),
   )
 }
 
@@ -290,7 +314,12 @@ pub opaque type IntSetting {
 /// `create_texts_setting`, give it a value with `set_texts`, and read it in
 /// the check with `get_texts`.
 pub opaque type TextsSetting {
-  TextsSetting(name: String, description: String, default: List(String))
+  TextsSetting(
+    name: String,
+    description: String,
+    default: List(String),
+    ordered: Bool,
+  )
 }
 
 /// The settings that a rule's check gets.
@@ -636,6 +665,25 @@ pub type QualityError {
     path: String,
     /// The name of the rule.
     rule: String,
+    /// The place that the rule reported.
+    place: ReportedPlace,
+  )
+}
+
+/// The place of a finding that is not in its file.
+pub type ReportedPlace {
+  /// Bytes past the end of the file, an end before the start, or a start
+  /// or an end inside a UTF-8 character.
+  ReportedBytes(
+    /// The first byte.
+    start: Int,
+    /// The byte after the last.
+    end: Int,
+  )
+  /// A line that the file does not have.
+  ReportedLine(
+    /// The line, counted from 1.
+    line: Int,
   )
 }
 
@@ -867,7 +915,8 @@ pub fn create_line_finding(
 
 /// Adds a fix to a finding. The command `fix` makes a fix of a finding
 /// that no `nolint` comment covers. A safe fix needs no flag. An unsafe fix
-/// needs `--unsafe`.
+/// needs `--unsafe`. A suggestion runs only when a person picks it with
+/// `fix --choose`.
 ///
 /// Returns the finding with the fix after its other fixes.
 ///
@@ -2016,7 +2065,45 @@ pub fn create_texts_setting(
   description description: String,
   default default: List(String),
 ) -> TextsSetting {
-  TextsSetting(name:, description:, default:)
+  TextsSetting(name:, description:, default:, ordered: False)
+}
+
+/// Marks a setting of texts as ordered: the order of its texts is their
+/// meaning, such as levels from the lowest.
+///
+/// Returns the setting. The section for agents numbers the texts of an
+/// ordered setting when it writes them as a list, and uses bullets for the
+/// texts of any other setting.
+///
+/// ### A setting whose order is its meaning <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/ordered_setting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type SettingValue, type TextsSetting, create_texts_setting, get_setting_name,
+///   is_ordered_setting, set_ordered,
+/// }
+///
+/// /// The package names of each level, from the lowest. The order is the
+/// /// meaning of the list, so the setting is ordered.
+/// pub fn levels_setting() -> TextsSetting {
+///   create_texts_setting(
+///     name: "levels",
+///     description: "The package names of each level, from the lowest.",
+///     default: [],
+///   )
+///   |> set_ordered
+/// }
+///
+/// /// The name of a setting, with "in order" when its order is its meaning.
+/// pub fn describe_setting(value: SettingValue) -> String {
+///   case is_ordered_setting(value) {
+///     True -> get_setting_name(value) <> ", in order"
+///     False -> get_setting_name(value)
+///   }
+/// }
+/// ```
+pub fn set_ordered(setting: TextsSetting) -> TextsSetting {
+  TextsSetting(..setting, ordered: True)
 }
 
 /// Sets a list of texts on a rule.
@@ -2248,6 +2335,45 @@ pub fn get_setting_name(value: SettingValue) -> String {
   case value {
     IntValue(setting:, ..) -> setting.name
     TextsValue(setting:, ..) -> setting.name
+  }
+}
+
+/// Checks whether the order of the texts of a setting is their meaning.
+///
+/// Returns `True` for a setting of texts that `set_ordered` marked, and
+/// `False` for any other setting, also for a whole number.
+///
+/// ### A setting whose order is its meaning <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/ordered_setting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type SettingValue, type TextsSetting, create_texts_setting, get_setting_name,
+///   is_ordered_setting, set_ordered,
+/// }
+///
+/// /// The package names of each level, from the lowest. The order is the
+/// /// meaning of the list, so the setting is ordered.
+/// pub fn levels_setting() -> TextsSetting {
+///   create_texts_setting(
+///     name: "levels",
+///     description: "The package names of each level, from the lowest.",
+///     default: [],
+///   )
+///   |> set_ordered
+/// }
+///
+/// /// The name of a setting, with "in order" when its order is its meaning.
+/// pub fn describe_setting(value: SettingValue) -> String {
+///   case is_ordered_setting(value) {
+///     True -> get_setting_name(value) <> ", in order"
+///     False -> get_setting_name(value)
+///   }
+/// }
+/// ```
+pub fn is_ordered_setting(value: SettingValue) -> Bool {
+  case value {
+    IntValue(..) -> False
+    TextsValue(setting:, ..) -> setting.ordered
   }
 }
 
@@ -2865,6 +2991,71 @@ pub fn create_text_finding(
   Finding(path: file.path, place: AtLine(line), message:, fixes: [])
 }
 
+/// Makes a finding at bytes of a text file, such as one word of a line.
+///
+/// Returns the finding. The span counts the bytes from the start of the
+/// text, and the report shows the line and the column of its first byte.
+/// Use `create_text_finding` for a whole line.
+///
+/// ### Report each TODO at its column <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/todo_text_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Finding, type Rule, type Settings, type TextFile, type Texts, OnTexts,
+///   create_rule, create_text_span_finding, get_text, get_text_files,
+/// }
+/// import glance.{Span}
+/// import gleam/bit_array.{byte_size, from_string}
+/// import gleam/list.{flat_map, map}
+/// import gleam/string.{split}
+///
+/// /// Reports each TODO of README.md at its line and column.
+/// pub fn no_todo_in_readme() -> Rule {
+///   create_rule(
+///     name: "Docs.NoTodo",
+///     description: "README.md has no TODO.",
+///     check: OnTexts(paths: ["README.md"], find: find_todos),
+///   )
+/// }
+///
+/// fn find_todos(texts: Texts, _settings: Settings) -> List(Finding) {
+///   flat_map(get_text_files(texts), find_file_todos)
+/// }
+///
+/// fn find_file_todos(file: TextFile) -> List(Finding) {
+///   get_text(file)
+///   |> split("TODO")
+///   |> get_todo_starts(offset: 0)
+///   |> map(create_todo_finding(file, _))
+/// }
+///
+/// /// The byte of each TODO: the end of each part of the text before it.
+/// fn get_todo_starts(parts: List(String), offset offset: Int) -> List(Int) {
+///   case parts {
+///     [] | [_] -> []
+///     [part, ..rest] -> {
+///       let start = offset + byte_size(from_string(part))
+///       [start, ..get_todo_starts(rest, offset: start + 4)]
+///     }
+///   }
+/// }
+///
+/// fn create_todo_finding(file: TextFile, start: Int) -> Finding {
+///   create_text_span_finding(
+///     file,
+///     at: Span(start:, end: start + 4),
+///     message: "this is a TODO: make it an issue, and remove it",
+///   )
+/// }
+/// ```
+pub fn create_text_span_finding(
+  file: TextFile,
+  at span: Span,
+  message message: String,
+) -> Finding {
+  Finding(path: file.path, place: AtSpan(span), message:, fixes: [])
+}
+
 /// Gets the text files that the paths of the rule name, in the order of
 /// their paths.
 ///
@@ -2920,7 +3111,8 @@ pub fn get_text_files(texts: Texts) -> List(TextFile) {
 /// of files that the check does not read, such as images.
 ///
 /// Returns each path one time, in order. The run never looks in `build`,
-/// `ebin`, `gen`, `_build`, `deps`, `node_modules` or `.git`.
+/// `ebin`, `gen`, `_build`, `deps`, `node_modules` or `.git`, except
+/// under the folders `src`, `test` and `dev` beside a `gleam.toml`.
 ///
 /// ### Report a file that does not exist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/necessary_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -3062,6 +3254,87 @@ pub fn is_text_check(rule: Rule) -> Bool {
   is_text_rule(rule)
 }
 
+/// Checks whether the check of a rule reads the types of the public API,
+/// `OnTypes`.
+///
+/// Returns `True` for a rule with the check `OnTypes`. The command asks the
+/// compiler for the types only when such a rule is on.
+///
+/// ### Write a rule that reads types <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/typed_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type File, type Files, type Finding, type Rule, type Settings, OnTypes,
+///   create_finding, create_rule, get_files, get_module_name, get_syntax,
+///   is_types_check,
+/// }
+/// import dream_quality/types.{type PublicTypes, get_function, is_prelude_type}
+/// import glance.{type Definition, type Function}
+/// import gleam/list.{filter, flat_map, map}
+/// import gleam/option.{None, Some}
+/// import gleam/string.{ends_with}
+///
+/// /// A rule that reads types: a public function whose name ends in `_total`
+/// /// does not return a `Float`. The compiler gives the type that the
+/// /// function returns also when the code does not write it.
+/// pub fn no_float_total_result() -> Rule {
+///   create_rule(
+///     name: "Shop.NoFloatTotalResult",
+///     description: "A function that gives a total does not return a Float.",
+///     check: OnTypes(find_float_results),
+///   )
+/// }
+///
+/// /// True: the command asks the compiler for the types only when such a rule
+/// /// is on.
+/// pub fn is_float_total_types_check() -> Bool {
+///   is_types_check(no_float_total_result())
+/// }
+///
+/// fn find_float_results(
+///   files: Files,
+///   types types: PublicTypes,
+///   settings _settings: Settings,
+/// ) -> List(Finding) {
+///   flat_map(get_files(files), find_in_file(_, types))
+/// }
+///
+/// fn find_in_file(file: File, types: PublicTypes) -> List(Finding) {
+///   get_syntax(file).functions
+///   |> filter(returns_float_total(_, file:, types:))
+///   |> map(create_float_finding(_, file))
+/// }
+///
+/// /// A private function is not in the types, so it is never reported.
+/// fn returns_float_total(
+///   function: Definition(Function),
+///   file file: File,
+///   types types: PublicTypes,
+/// ) -> Bool {
+///   let name = function.definition.name
+///   case get_function(types, module: get_module_name(file), name:) {
+///     Some(public) ->
+///       ends_with(name, "_total") && is_prelude_type(public.return, "Float")
+///     None -> False
+///   }
+/// }
+///
+/// fn create_float_finding(function: Definition(Function), file: File) -> Finding {
+///   create_finding(
+///     file,
+///     at: function.definition.location,
+///     message: function.definition.name
+///       <> " returns a Float: give the cents as an Int",
+///   )
+/// }
+/// ```
+pub fn is_types_check(rule: Rule) -> Bool {
+  case rule.check {
+    OnTypes(..) -> True
+    OnModules(..) | OnTexts(..) | OnMessages(..) | ByReader(..) -> False
+  }
+}
+
 /// Gets the paths that a rule reads as text.
 ///
 /// Returns the paths of a rule with the check `OnTexts`, and an empty list
@@ -3111,7 +3384,7 @@ pub fn is_text_check(rule: Rule) -> Bool {
 pub fn get_text_paths(rule: Rule) -> List(String) {
   case rule.check {
     OnTexts(paths:, ..) -> paths
-    OnModules(..) | OnMessages(..) | ByReader(..) -> []
+    OnModules(..) | OnTypes(..) | OnMessages(..) | ByReader(..) -> []
   }
 }
 
@@ -3131,6 +3404,7 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 ///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
+/// import gleam/option.{None}
 /// import gleam/string.{starts_with}
 ///
 /// /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -3149,7 +3423,8 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 ///
 /// /// The problems of the rule for the name of a branch.
 /// pub fn check_branch(name: String) -> List(Problem) {
-///   let message = Message(kind: BranchName, title: name, body: "", author: "")
+///   let message =
+///     Message(kind: BranchName, title: name, body: "", author: "", labels: None)
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
 ///   ])
@@ -3200,7 +3475,7 @@ pub fn create_message_finding(
 /// pub fn comments_are_true() -> Rule {
 ///   create_rule(
 ///     name: "Docs.CommentsAreTrue",
-///     description: "Comments say what the code does",
+///     description: "Comments say what the code does.",
 ///     check: ByReader(
 ///       steps: [
 ///         "Open each function that you changed, and read its comment next to its body.",
@@ -3253,7 +3528,7 @@ pub fn create_message_finding(
 pub fn is_reader_check(rule: Rule) -> Bool {
   case rule.check {
     ByReader(..) -> True
-    OnModules(..) | OnTexts(..) | OnMessages(..) -> False
+    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) -> False
   }
 }
 
@@ -3280,7 +3555,7 @@ pub fn is_reader_check(rule: Rule) -> Bool {
 /// pub fn comments_are_true() -> Rule {
 ///   create_rule(
 ///     name: "Docs.CommentsAreTrue",
-///     description: "Comments say what the code does",
+///     description: "Comments say what the code does.",
 ///     check: ByReader(
 ///       steps: [
 ///         "Open each function that you changed, and read its comment next to its body.",
@@ -3333,7 +3608,7 @@ pub fn is_reader_check(rule: Rule) -> Bool {
 pub fn get_reader_steps(rule: Rule) -> List(String) {
   case rule.check {
     ByReader(steps:, ..) -> steps
-    OnModules(..) | OnTexts(..) | OnMessages(..) -> []
+    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) -> []
   }
 }
 
@@ -3361,7 +3636,7 @@ pub fn get_reader_steps(rule: Rule) -> List(String) {
 /// pub fn comments_are_true() -> Rule {
 ///   create_rule(
 ///     name: "Docs.CommentsAreTrue",
-///     description: "Comments say what the code does",
+///     description: "Comments say what the code does.",
 ///     check: ByReader(
 ///       steps: [
 ///         "Open each function that you changed, and read its comment next to its body.",
@@ -3414,7 +3689,7 @@ pub fn get_reader_steps(rule: Rule) -> List(String) {
 pub fn get_reader_good(rule: Rule) -> String {
   case rule.check {
     ByReader(good:, ..) -> good
-    OnModules(..) | OnTexts(..) | OnMessages(..) -> ""
+    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) -> ""
   }
 }
 
@@ -3442,7 +3717,7 @@ pub fn get_reader_good(rule: Rule) -> String {
 /// pub fn comments_are_true() -> Rule {
 ///   create_rule(
 ///     name: "Docs.CommentsAreTrue",
-///     description: "Comments say what the code does",
+///     description: "Comments say what the code does.",
 ///     check: ByReader(
 ///       steps: [
 ///         "Open each function that you changed, and read its comment next to its body.",
@@ -3495,7 +3770,7 @@ pub fn get_reader_good(rule: Rule) -> String {
 pub fn get_reader_fix(rule: Rule) -> String {
   case rule.check {
     ByReader(fix:, ..) -> fix
-    OnModules(..) | OnTexts(..) | OnMessages(..) -> ""
+    OnModules(..) | OnTypes(..) | OnTexts(..) | OnMessages(..) -> ""
   }
 }
 
@@ -3513,6 +3788,7 @@ pub fn get_reader_fix(rule: Rule) -> String {
 ///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
+/// import gleam/option.{None}
 /// import gleam/string.{starts_with}
 ///
 /// /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -3531,7 +3807,8 @@ pub fn get_reader_fix(rule: Rule) -> String {
 ///
 /// /// The problems of the rule for the name of a branch.
 /// pub fn check_branch(name: String) -> List(Problem) {
-///   let message = Message(kind: BranchName, title: name, body: "", author: "")
+///   let message =
+///     Message(kind: BranchName, title: name, body: "", author: "", labels: None)
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
 ///   ])
@@ -3555,7 +3832,7 @@ pub fn get_reader_fix(rule: Rule) -> String {
 pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
   case rule.check {
     OnMessages(kinds:, ..) -> kinds
-    OnModules(..) | OnTexts(..) | ByReader(..) -> []
+    OnModules(..) | OnTypes(..) | OnTexts(..) | ByReader(..) -> []
   }
 }
 
@@ -3579,6 +3856,7 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 ///   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
+/// import gleam/option.{None}
 /// import gleam/string.{starts_with}
 ///
 /// /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -3597,7 +3875,8 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 ///
 /// /// The problems of the rule for the name of a branch.
 /// pub fn check_branch(name: String) -> List(Problem) {
-///   let message = Message(kind: BranchName, title: name, body: "", author: "")
+///   let message =
+///     Message(kind: BranchName, title: name, body: "", author: "", labels: None)
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
 ///   ])
@@ -3653,8 +3932,16 @@ pub fn quality_error_to_dream_error(
   case error {
     FileUnreadable(path:, ..) -> Unavailable("could not read " <> path, error)
     SourceUnparseable(path:, ..) -> Failed("could not parse " <> path, error)
-    PlaceOutsideFile(path:, rule:) ->
-      Failed(rule <> " reported a place outside " <> path, error)
+    PlaceOutsideFile(path:, rule:, place:) ->
+      Failed(
+        rule
+          <> " reported "
+          <> describe_reported_place(place)
+          <> " of "
+          <> path
+          <> ", which is not a place in the file",
+        error,
+      )
   }
 }
 
@@ -3770,14 +4057,13 @@ pub fn run_rules_on_file_at(
     snapshot,
     running,
     running
-      |> list.map(
-        run_check(
-          rule: _,
-          all: [file],
-          checked: [#(file, running)],
-          texts: #([], []),
-        ),
-      )
+      |> list.map(run_check(
+        rule: _,
+        all: [file],
+        checked: [#(file, running)],
+        texts: #([], []),
+        types: None,
+      ))
       |> flat_map(get_check_findings),
     get_known_names(rules),
   )
@@ -3829,12 +4115,40 @@ pub fn run_rules_on_package(
   files: List(PackageFile),
   rules: List(Rule),
 ) -> PackageOutcome {
+  run_package_files(files, rules, types: None)
+}
+
+/// Reads and parses every file, then runs the rules over them with the
+/// types of the public API of the package.
+///
+/// Returns the same outcome as `run_rules_on_package`. Only the command and
+/// the test kit can get the types, so it is not in the docs. A rule with
+/// the check `OnTypes` gets the types, and counts as files that it looked at
+/// only the modules under `src` that the types have. `run_rules_on_package`
+/// runs no such rule: it looks at no file and finds nothing. The command
+/// gets the types from `gleam export package-interface`, and the test kit
+/// does the same for a sample.
+@internal
+pub fn run_typed_rules_on_package(
+  files: List(PackageFile),
+  rules: List(Rule),
+  types types: PublicTypes,
+) -> PackageOutcome {
+  run_package_files(files, rules, types: Some(types))
+}
+
+fn run_package_files(
+  files: List(PackageFile),
+  rules: List(Rule),
+  types types: Option(PublicTypes),
+) -> PackageOutcome {
   let read = filter(files, is_read_file)
   run_loaded_files(
     read,
     loaded: list.map(read, load_package_file),
     rules:,
     paths: get_package_paths(files),
+    types:,
   )
 }
 
@@ -3866,6 +4180,32 @@ pub fn run_rules_on_sources(
   files: List(SourceFile),
   rules: List(Rule),
 ) -> List(FileOutcome) {
+  run_source_files(files, rules, types: None)
+}
+
+/// Parses each file of code in memory, then runs the rules over them with
+/// the types of the public API, the same way as
+/// `run_typed_rules_on_package`.
+///
+/// Returns the same outcome as `run_rules_on_sources`. Only the command and
+/// the test kit can get the types, so it is not in the docs. The types must
+/// come from the same code: the test kit writes a sample to a folder and asks
+/// the compiler. With types of other code, a rule can find the wrong
+/// things.
+@internal
+pub fn run_typed_rules_on_sources(
+  files: List(SourceFile),
+  rules: List(Rule),
+  types types: PublicTypes,
+) -> List(FileOutcome) {
+  run_source_files(files, rules, types: Some(types))
+}
+
+fn run_source_files(
+  files: List(SourceFile),
+  rules: List(Rule),
+  types types: Option(PublicTypes),
+) -> List(FileOutcome) {
   let package_files = list.map(files, source_to_package_file)
   let outcome =
     run_loaded_files(
@@ -3873,6 +4213,7 @@ pub fn run_rules_on_sources(
       loaded: list.map(files, parse_source_file),
       rules:,
       paths: get_package_paths(package_files),
+      types:,
     )
   outcome.files
 }
@@ -4000,7 +4341,7 @@ fn get_text_path_problems(rule: Rule) -> List(RuleProblem) {
       paths
       |> filter(is_bad_text_path)
       |> list.map(InvalidTextPath(rule.name, _))
-    OnModules(..) | OnMessages(..) | ByReader(..) -> []
+    OnModules(..) | OnTypes(..) | OnMessages(..) | ByReader(..) -> []
   }
 }
 
@@ -4031,14 +4372,15 @@ fn get_example_problem(rule: Rule, example: Example) -> List(RuleProblem) {
 }
 
 /// No check ran on an example. A reader reads the examples of a rule that
-/// a reader checks, so they are no problem. For another rule, the example
-/// does not parse.
+/// a reader checks, so they are no problem. The examples of a rule that
+/// reads types need the compiler, so the test kit runs them, and they are
+/// no problem here. For another rule, the example does not parse.
 fn get_unchecked_example_problems(
   rule: Rule,
   path: String,
 ) -> List(RuleProblem) {
   case rule.check {
-    ByReader(..) -> []
+    ByReader(..) | OnTypes(..) -> []
     OnModules(..) | OnTexts(..) | OnMessages(..) -> [
       ExampleUnparseable(rule: rule.name, path:),
     ]
@@ -4102,7 +4444,7 @@ fn run_check_on_example(
         find(parse_example_message(source, kinds), rule.settings)
         |> list.map(create_example_finding(_, path)),
       )
-    ByReader(..) -> Error(Nil)
+    OnTypes(..) | ByReader(..) -> Error(Nil)
   }
 }
 
@@ -4339,15 +4681,17 @@ fn is_on(rule: Rule) -> Bool {
 /// `AllFiles`, and one checked file in each call for `EachFile`. `all` is
 /// empty when the package could not be read whole, and then no `AllFiles`
 /// check runs. A check of texts runs once, with each text that it reports
-/// in, and not at all when there is none.
+/// in, and not at all when there is none. A check of types runs as a check
+/// of modules, and not at all when the run has no types.
 fn run_check(
   rule rule: Rule,
   all all: List(File),
   checked checked: List(#(File, List(Rule))),
   texts texts: #(List(#(TextFile, List(Rule))), List(String)),
+  types types: Option(PublicTypes),
 ) -> CheckRun {
   let start = get_microseconds()
-  let #(files, findings) = run_find(rule:, all:, checked:, texts:)
+  let #(files, findings) = run_find(rule:, all:, checked:, texts:, types:)
   let microseconds = get_microseconds() - start
   CheckRun(
     work: RuleRun(name: rule.name, files:, microseconds:),
@@ -4362,19 +4706,59 @@ fn run_find(
   all all: List(File),
   checked checked: List(#(File, List(Rule))),
   texts texts: #(List(#(TextFile, List(Rule))), List(String)),
+  types types: Option(PublicTypes),
 ) -> #(Int, List(Finding)) {
-  case rule.check {
-    OnModules(find:) ->
+  case rule.check, types {
+    OnModules(find:), _ ->
       run_find_on_modules(get_check_batches(rule, all, checked), find:, rule:)
-    OnTexts(find:, ..) ->
+    OnTypes(find:), Some(types) ->
+      run_find_on_types(
+        get_check_batches(rule, all, checked),
+        find:,
+        rule:,
+        types:,
+      )
+    OnTexts(find:, ..), _ ->
       run_find_on_texts(
         filter_map(texts.0, get_text_for(_, rule)),
         find:,
         rule:,
         paths: texts.1,
       )
-    OnMessages(..) | ByReader(..) -> #(0, [])
+    OnTypes(..), None | OnMessages(..), _ | ByReader(..), _ -> #(0, [])
   }
+}
+
+/// A check of types counts only the files that are in the public API, so a
+/// rule that covers only tests or hidden modules looks at nothing.
+fn run_find_on_types(
+  batches: List(List(File)),
+  find find: fn(Files, PublicTypes, Settings) -> List(Finding),
+  rule rule: Rule,
+  types types: PublicTypes,
+) -> #(Int, List(Finding)) {
+  #(
+    batches |> flatten |> filter(is_public_file(_, types)) |> list.length,
+    flat_map(batches, run_find_on_typed_files(
+      _,
+      find:,
+      types:,
+      settings: rule.settings,
+    )),
+  )
+}
+
+fn is_public_file(file: File, types: PublicTypes) -> Bool {
+  file.snapshot.kind == Source && has_module(types, file.snapshot.name)
+}
+
+fn run_find_on_typed_files(
+  files: List(File),
+  find find: fn(Files, PublicTypes, Settings) -> List(Finding),
+  types types: PublicTypes,
+  settings settings: Settings,
+) -> List(Finding) {
+  find(Files(files), types, settings)
 }
 
 fn run_find_on_modules(
@@ -4578,9 +4962,13 @@ fn create_problem(
   let #(path, source) = file
   case get_place_span(finding.place, source) {
     Ok(span) -> Ok(locate_problem(found, path:, span:, lines:))
-    Error(Nil) ->
+    Error(place) ->
       Error(
-        quality_error_to_dream_error(PlaceOutsideFile(path:, rule: rule.name)),
+        quality_error_to_dream_error(PlaceOutsideFile(
+          path:,
+          rule: rule.name,
+          place:,
+        )),
       )
   }
 }
@@ -4620,24 +5008,49 @@ fn locate_problem(
 
 /// The bytes of a place, when the place is in the source. The whole file
 /// starts at its first byte.
-fn get_place_span(place: Place, source: String) -> Result(Span, Nil) {
+fn get_place_span(place: Place, source: String) -> Result(Span, ReportedPlace) {
   case place {
     AtFile -> Ok(Span(start: 0, end: 0))
-    AtSpan(span) -> check_span(span, byte.get_utf8_byte_count(source))
+    AtSpan(span) -> check_span(span, source)
     AtLine(line) ->
       get_line_span(lines: split(source, "\n"), line: line, start: 0)
+      |> replace_error(ReportedLine(line))
   }
 }
 
-fn check_span(span: Span, size: Int) -> Result(Span, Nil) {
-  case is_in_source(span, size) {
+/// A span is a place in the source when it is in order, ends inside the
+/// source, and starts and ends at the first byte of a UTF-8 character.
+fn check_span(span: Span, source: String) -> Result(Span, ReportedPlace) {
+  let bits = bit_array.from_string(source)
+  case is_in_source(span, bits) {
     True -> Ok(span)
-    False -> Error(Nil)
+    False -> Error(ReportedBytes(start: span.start, end: span.end))
   }
 }
 
-fn is_in_source(span: Span, size: Int) -> Bool {
-  is_ordered_span(span) && span.end <= size
+fn is_in_source(span: Span, bits: BitArray) -> Bool {
+  is_ordered_span(span)
+  && span.end <= bit_array.byte_size(bits)
+  && is_character_start(bits, span.start)
+  && is_character_start(bits, span.end)
+}
+
+/// Whether the byte `at` starts a UTF-8 character, or is the end of the
+/// source. A byte of the form 10xxxxxx continues a character.
+fn is_character_start(bits: BitArray, at: Int) -> Bool {
+  case bits {
+    <<_:bytes-size(at), first:int, _:bits>> ->
+      bitwise_and(first, 0b1100_0000) != 0b1000_0000
+    _ -> at == bit_array.byte_size(bits)
+  }
+}
+
+fn describe_reported_place(place: ReportedPlace) -> String {
+  case place {
+    ReportedBytes(start:, end:) ->
+      "the bytes " <> to_string(start) <> " to " <> to_string(end)
+    ReportedLine(line:) -> "the line " <> to_string(line)
+  }
 }
 
 fn is_ordered_span(span: Span) -> Bool {
@@ -4766,6 +5179,7 @@ fn run_loaded_files(
   loaded loaded: List(Result(Loaded, DreamError(QualityError))),
   rules rules: List(Rule),
   paths paths: List(String),
+  types types: Option(PublicTypes),
 ) -> PackageOutcome {
   let modules = filter_map(loaded, get_loaded_module)
   let all = case list.all(loaded, is_text_or_parsed) {
@@ -4776,10 +5190,13 @@ fn run_loaded_files(
   let checked = get_checked_files(files, loaded, running)
   let texts = get_checked_texts(loaded, running)
   let checks =
-    list.map(
-      running,
-      run_check(rule: _, all:, checked:, texts: #(texts, paths)),
-    )
+    list.map(running, run_check(
+      rule: _,
+      all:,
+      checked:,
+      texts: #(texts, paths),
+      types:,
+    ))
   let findings = flat_map(checks, get_check_findings)
   PackageOutcome(
     files: append(
@@ -4988,11 +5405,12 @@ fn create_text_report(
   skipped_rules skipped_rules: List(Rule),
 ) -> Result(LintReport, DreamError(QualityError)) {
   let rules = filter(run.rules, is_text_rule_for(_, skipped_rules))
+  let rule_findings = get_path_findings(run, path:)
   use problems <- result.map(get_problems(
     rules:,
     path:,
     source:,
-    rule_findings: get_path_findings(run, path:),
+    rule_findings:,
   ))
   let covered =
     run_text_exceptions(
@@ -5009,7 +5427,9 @@ fn create_text_report(
     source:,
     problems: covered.problems,
     exceptions: covered.exceptions,
-    fixes: [],
+    fixes: covered.problems
+      |> flat_map(get_problem_fixes(_, rule_findings))
+      |> unique,
   )
 }
 
@@ -5030,7 +5450,7 @@ fn is_text_rule_for(rule: Rule, skipped_rules: List(Rule)) -> Bool {
 fn is_text_rule(rule: Rule) -> Bool {
   case rule.check {
     OnTexts(..) -> True
-    OnModules(..) | OnMessages(..) | ByReader(..) -> False
+    OnModules(..) | OnTypes(..) | OnMessages(..) | ByReader(..) -> False
   }
 }
 
@@ -5083,8 +5503,18 @@ fn is_finding_of_problem(rule_finding: RuleFinding, problem: Problem) -> Bool {
   && is_at_problem(rule_finding.finding, problem)
 }
 
+/// A finding at a line or on a whole file has the place of its problem
+/// by the line, as `place_problem` gives it.
 fn is_at_problem(finding: Finding, problem: Problem) -> Bool {
-  finding.place == AtSpan(problem.span) && finding.message == problem.message
+  is_at_place(finding.place, problem) && finding.message == problem.message
+}
+
+fn is_at_place(place: Place, problem: Problem) -> Bool {
+  case place {
+    AtSpan(span) -> span == problem.span
+    AtLine(line) -> line == problem.line
+    AtFile -> problem.line == 0
+  }
 }
 
 fn get_finding_fixes(rule_finding: RuleFinding) -> List(Fix) {
@@ -5545,7 +5975,7 @@ fn get_message_check(
   case rule.check {
     OnMessages(kinds:, find:) ->
       keep_kind(MessageCheck(rule:, find:), kinds:, kind:)
-    OnModules(..) | OnTexts(..) | ByReader(..) -> Error(Nil)
+    OnModules(..) | OnTypes(..) | OnTexts(..) | ByReader(..) -> Error(Nil)
   }
 }
 
@@ -5658,6 +6088,7 @@ fn parse_example_message(source: String, kinds: List(MessageKind)) -> Message {
     title:,
     body: drop_first_line(rest),
     author: "",
+    labels: None,
   )
 }
 

@@ -10,6 +10,7 @@ Your team has standards that the optional rules do not check. A public function 
 - [Give a finding a fix](#give-a-finding-a-fix)
 - [Write a rule of messages](#write-a-rule-of-messages)
 - [Write an item of the checklist](#write-an-item-of-the-checklist)
+- [Write a rule that reads types](#write-a-rule-that-reads-types)
 - [Add your rules to your standards](#add-your-rules-to-your-standards)
 - [How a rule works](#how-a-rule-works)
 - [What an AllFiles rule sees](#what-an-allfiles-rule-sees)
@@ -269,10 +270,11 @@ pub fn create_float_finding(file: File, type_: Span) -> Finding {
 
 - **`Safe`** says that the fix changes no compiled code and no public interface, as a new place for a definition. `fix` proves this before it writes the fix.
 - **`Unsafe(because:)`** says what the fix can change. `fix` makes it only with `--unsafe`. Then it does not prove that the compiled code and the public interface are the same. The other proofs still run.
+- **`Suggestion`** is one of the choices that a person decides between, such as two names. A finding can carry more than one. `fix` lists them, and makes one only when a person names its place with `fix --choose`. It does not prove that the compiled code is the same.
 
 A fix must remove the problem of its finding. When a run after the fix still finds that problem, `fix` writes nothing. Two fixes of one rule can share an edit, such as the names that they add to one import, and `fix` makes that edit one time.
 
-An edit can change another file than the file of the finding, such as the module that a function moves to. Its path is the path of a Gleam module of the package from the root, as `get_path` gives it, such as `src/shop/price.gleam`. A path to a file that the package does not have, a path with `..`, or a path to a file that is not a module stops `fix`, and the message names the rule. `fix` writes all the edits of one fix, or none.
+An edit can change another file than the file of the finding, such as the module that a function moves to. Its path is the path of a file of the package from the root, as `get_path` gives it, such as `src/shop/price.gleam`. A path to a file that the package does not have, a path with `..`, or a path in the build or the Git folder stops `fix`, and the message names the rule. A safe fix of Markdown can change only its text outside the code, and a fix of `gleam.toml` must be unsafe, as [Fix problems](configuration.md#fix-problems) says. `fix` writes all the edits of one fix, or none.
 
 ## Write a rule of messages
 
@@ -287,6 +289,7 @@ import dream_quality.{
   create_message_finding, create_rule, get_message_kinds, run_rules_on_messages,
 }
 import gleam/list.{any}
+import gleam/option.{None}
 import gleam/string.{starts_with}
 
 /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -305,7 +308,8 @@ pub fn get_branch_kinds() -> List(MessageKind) {
 
 /// The problems of the rule for the name of a branch.
 pub fn check_branch(name: String) -> List(Problem) {
-  let message = Message(kind: BranchName, title: name, body: "", author: "")
+  let message =
+    Message(kind: BranchName, title: name, body: "", author: "", labels: None)
   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
     branch_name(),
   ])
@@ -366,7 +370,7 @@ import dream_quality/standards.{
 pub fn comments_are_true() -> Rule {
   create_rule(
     name: "Docs.CommentsAreTrue",
-    description: "Comments say what the code does",
+    description: "Comments say what the code does.",
     check: ByReader(
       steps: [
         "Open each function that you changed, and read its comment next to its body.",
@@ -425,6 +429,87 @@ pub fn get_answers() -> #(String, String) {
 
 The CI job that reads the pull request must also run when somebody edits the text of the pull request. Else a new tick starts no check. On GitHub, that is the event `edited` of `pull_request`.
 
+## Write a rule that reads types
+
+The syntax tree has only the types that the code writes. A rule that must know a type that the compiler infers, or a type of another module, reads the types of the public API. The compiler gives them, so such a rule sees `pub fn get_total() { price.get_price() *. 2.0 }` as a function that returns a `Float`.
+
+1. Put this module next to the others.
+
+### A rule that reads types <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/typed_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{
+  type File, type Files, type Finding, type Rule, type Settings, OnTypes,
+  create_finding, create_rule, get_files, get_module_name, get_syntax,
+  is_types_check,
+}
+import dream_quality/types.{type PublicTypes, get_function, is_prelude_type}
+import glance.{type Definition, type Function}
+import gleam/list.{filter, flat_map, map}
+import gleam/option.{None, Some}
+import gleam/string.{ends_with}
+
+/// A rule that reads types: a public function whose name ends in `_total`
+/// does not return a `Float`. The compiler gives the type that the
+/// function returns also when the code does not write it.
+pub fn no_float_total_result() -> Rule {
+  create_rule(
+    name: "Shop.NoFloatTotalResult",
+    description: "A function that gives a total does not return a Float.",
+    check: OnTypes(find_float_results),
+  )
+}
+
+/// True: the command asks the compiler for the types only when such a rule
+/// is on.
+pub fn is_float_total_types_check() -> Bool {
+  is_types_check(no_float_total_result())
+}
+
+fn find_float_results(
+  files: Files,
+  types types: PublicTypes,
+  settings _settings: Settings,
+) -> List(Finding) {
+  flat_map(get_files(files), find_in_file(_, types))
+}
+
+fn find_in_file(file: File, types: PublicTypes) -> List(Finding) {
+  get_syntax(file).functions
+  |> filter(returns_float_total(_, file:, types:))
+  |> map(create_float_finding(_, file))
+}
+
+/// A private function is not in the types, so it is never reported.
+fn returns_float_total(
+  function: Definition(Function),
+  file file: File,
+  types types: PublicTypes,
+) -> Bool {
+  let name = function.definition.name
+  case get_function(types, module: get_module_name(file), name:) {
+    Some(public) ->
+      ends_with(name, "_total") && is_prelude_type(public.return, "Float")
+    None -> False
+  }
+}
+
+fn create_float_finding(function: Definition(Function), file: File) -> Finding {
+  create_finding(
+    file,
+    at: function.definition.location,
+    message: function.definition.name
+      <> " returns a Float: give the cents as an Int",
+  )
+}
+```
+
+2. Note the check `OnTypes(find)`. The function `find` gets the `Files`, the `PublicTypes` of the package and the `Settings`. The module `dream_quality/types` reads them: `get_function`, `get_functions`, `get_custom_types`, `get_aliases` and `get_constants` give the items of one module, `has_public_type` says whether the public API has a type, and `walk_named_types` gives each named type inside a type.
+3. Find the place of a finding in the syntax tree, as other rules do. `get_module_name` gives the module, and the module is the key of the types.
+4. Test it with a sample that compiles, as [the testing rules guide](testing-rules.md#test-a-rule-that-reads-types) shows.
+
+The types are only those of the public API. A private function, a hidden module and an item with `@internal` are not in them, so the rule cannot check them. The types are those of one target, the `target` of `gleam.toml`. The run asks the compiler only when a rule that reads types is on. When the package does not compile, the run stops with exit code 2 and the error of the compiler, and such a rule does not run. `validate_rules` does not run the examples of such a rule, because a lone example is not a package.
+
 ## Add your rules to your standards
 
 Give your rules to your standards with `add_rule`, in a module of your own, and run it with `gleam run -m`. The [configuration guide](configuration.md#write-the-standards-of-your-package) shows the whole module. Your rules get the same severities, include and exclude patterns, `nolint` comments, `explain`, reporters, SARIF and exit codes as the optional rules.
@@ -453,7 +538,7 @@ A check always reads a list of files, so it never expects exactly one file. The 
 - **`EachFile`**: one call for each file, with that one file. The optional rules use it.
 - **`AllFiles`**: one call, with every file of the package. Use it for a check that needs them all, such as public code that nothing uses, or a module with no test.
 
-Each `Finding` names the `File` that it belongs to. So the line, the column, the severity, the excludes and the `nolint` comments work the same for both inputs. Only a run makes `Files` or a `File`, so a finding can only name a file that the check got. A finding at a place that is not in its file is an error, `PlaceOutsideFile`, and the command reports it with exit code 2. So a rule with a wrong place cannot hide a problem.
+Each `Finding` names the `File` that it belongs to. So the line, the column, the severity, the excludes and the `nolint` comments work the same for both inputs. Only a run makes `Files` or a `File`, so a finding can only name a file that the check got. A finding at a place that is not in its file is an error, `PlaceOutsideFile`, and the command reports it with exit code 2: a line that the file does not have, or bytes past the end, an end before the start, or a start or an end inside a UTF-8 character. The error names the rule, the file and the place, and the run checks the other files. So a rule with a wrong place cannot hide a problem.
 
 ## What an AllFiles rule sees
 

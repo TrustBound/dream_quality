@@ -11,22 +11,23 @@
 ////   steps of a reader.
 
 import dream_quality.{
-  type Exception, type MessageKind, type Problem, type Rule, type SettingValue,
-  BranchName, Commit, FixupCommit, IntValue, MergeCommit, PullRequest,
-  TextsValue, get_message_kinds, get_reader_fix, get_reader_good,
-  get_reader_steps, get_setting_description, get_setting_name,
-  get_setting_values, is_reader_check,
+  type Exception, type MessageKind, type Problem, type SettingValue, BranchName,
+  Commit, FixupCommit, IntValue, MergeCommit, PullRequest, TextsValue,
+  get_setting_description, get_setting_name,
 }
+
 import dream_quality/result.{
-  type DocumentState, type GonePlace, type RuleNumbers, type RunResult,
-  type StaleLines, type StartNumbers, DocumentConflicted, DocumentKept,
-  DocumentNotCompared, DocumentOutOfDate, DocumentUnread, DocumentUpToDate,
-  DocumentWritten, FileCount, GoneFile, GoneItem, NoStartNumbers, NumbersAtStart,
-  UnknownFiles, get_document_states, get_exceptions, get_gone_places, get_notes,
-  get_off_rules, get_old_problems, get_package_folder, get_percent,
-  get_recorded_problems, get_rule_numbers, get_rules_not_run, get_stale_lines,
-  get_start_numbers, is_exceptions_listed, is_numbered, is_quiet, is_strict,
-  is_timed, is_warn_failing,
+  type DocumentState, type GonePlace, type RuleFacts, type RuleInput,
+  type RuleNumbers, type RunResult, type StaleLines, type StartNumbers,
+  AllModules, DocumentConflicted, DocumentCreated, DocumentKept,
+  DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
+  DocumentUnread, DocumentUpToDate, DocumentWritten, EachModule, FileCount,
+  GoneFile, GoneItem, Messages, NoStartNumbers, NumbersAtStart, Reader,
+  TextFiles, UnknownFiles, get_document_states, get_exceptions, get_fact_input,
+  get_fact_settings, get_gone_places, get_notes, get_off_rules, get_old_problems,
+  get_package_folder, get_percent, get_recorded_problems, get_rule_numbers,
+  get_rules_not_run, get_stale_lines, get_start_numbers, is_exceptions_listed,
+  is_numbered, is_quiet, is_strict, is_timed, is_warn_failing,
 }
 import dream_quality/severity.{type Severity, Error, Off, Warn}
 import gleam/json.{type Json, array, bool, int, object, string}
@@ -69,18 +70,20 @@ pub fn create_result_fields(problem: Problem) -> List(#(String, Json)) {
 /// The fields of the bag of a rule: its settings in their order, which a
 /// JSON object does not keep, and the kinds of messages or the steps of a
 /// reader.
-pub fn create_rule_fields(rule: Rule) -> List(#(String, Json)) {
+pub fn create_rule_fields(facts: RuleFacts) -> List(#(String, Json)) {
   [
-    #("settings", array(get_setting_values(rule), create_setting_json)),
-    ..create_check_fields(rule)
+    #("settings", array(get_fact_settings(facts), create_setting_json)),
+    ..create_check_fields(get_fact_input(facts))
   ]
 }
 
-fn create_check_fields(rule: Rule) -> List(#(String, Json)) {
-  case is_reader_check(rule), get_message_kinds(rule) {
-    True, _ -> [#("reader", create_reader_json(rule))]
-    False, [] -> []
-    False, kinds -> [#("messageKinds", array(kinds, create_kind_json))]
+fn create_check_fields(input: RuleInput) -> List(#(String, Json)) {
+  case input {
+    Reader(steps:, good:, fix:) -> [
+      #("reader", create_reader_json(steps, good:, fix:)),
+    ]
+    Messages(kinds:) -> [#("messageKinds", array(kinds, create_kind_json))]
+    EachModule | AllModules | TextFiles(..) -> []
   }
 }
 
@@ -141,11 +144,15 @@ fn create_kind_json(kind: MessageKind) -> Json {
   string(get_kind_name(kind))
 }
 
-fn create_reader_json(rule: Rule) -> Json {
+fn create_reader_json(
+  steps: List(String),
+  good good: String,
+  fix fix: String,
+) -> Json {
   object([
-    #("steps", array(get_reader_steps(rule), string)),
-    #("good", string(get_reader_good(rule))),
-    #("fix", string(get_reader_fix(rule))),
+    #("steps", array(steps, string)),
+    #("good", string(good)),
+    #("fix", string(fix)),
   ])
 }
 
@@ -159,6 +166,7 @@ fn create_exception_json(exception: Exception) -> Json {
 fn create_document_json(state: DocumentState) -> Json {
   case state {
     DocumentWritten(path:) -> create_state_json("written", path:, more: [])
+    DocumentCreated(path:) -> create_state_json("created", path:, more: [])
     DocumentUpToDate(path:) -> create_state_json("up_to_date", path:, more: [])
     DocumentKept(path:) -> create_state_json("kept", path:, more: [])
     DocumentOutOfDate(path:) ->
@@ -171,6 +179,10 @@ fn create_document_json(state: DocumentState) -> Json {
       ])
     DocumentUnread(path:, problems:) ->
       create_state_json("unread", path:, more: [#("problems", int(problems))])
+    DocumentTypesNotCompared(path:, reason:) ->
+      create_state_json("types_not_compared", path:, more: [
+        #("reason", string(reason)),
+      ])
   }
 }
 

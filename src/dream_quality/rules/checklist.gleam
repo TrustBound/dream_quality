@@ -26,6 +26,7 @@ import gleam/list.{any, filter, filter_map, map}
 ///   type Problem, Message, PullRequest, SourceMessage, run_rules_on_messages,
 /// }
 /// import dream_quality/rules/checklist.{missing_box, open_box}
+/// import gleam/option.{None}
 ///
 /// /// The problems of the boxes in the text of a pull request, for a
 /// /// checklist with one item.
@@ -40,6 +41,7 @@ import gleam/list.{any, filter, filter_map, map}
 ///           title: "fix: the price",
 ///           body:,
 ///           author: "",
+///           labels: None,
 ///         ),
 ///       ),
 ///     ],
@@ -72,6 +74,7 @@ pub fn missing_box(items items: List(String)) -> Rule {
 ///   type Problem, Message, PullRequest, SourceMessage, run_rules_on_messages,
 /// }
 /// import dream_quality/rules/checklist.{missing_box, open_box}
+/// import gleam/option.{None}
 ///
 /// /// The problems of the boxes in the text of a pull request, for a
 /// /// checklist with one item.
@@ -86,6 +89,7 @@ pub fn missing_box(items items: List(String)) -> Rule {
 ///           title: "fix: the price",
 ///           body:,
 ///           author: "",
+///           labels: None,
 ///         ),
 ///       ),
 ///     ],

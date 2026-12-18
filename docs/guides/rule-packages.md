@@ -124,7 +124,7 @@ pub fn describe_package() -> String {
 
 A rule of your package can read a file that is not Gleam, such as `gleam.toml`, `README.md` or `LICENCE`. Give it the check `OnTexts`, with the paths of the files from the root of the package. A path can be a pattern: `*` stands for one part of a name, and `**` for any number of folders, also none. So `docs/**/*.md` names each Markdown file under `docs`. A pattern never names a Gleam module.
 
-The rule gets the files in a `Texts`. `get_text_files` gives the files that the paths name. Each file is a `TextFile`: read its path with `get_text_path` and its text with `get_text`. Report a line with `create_text_finding`.
+The rule gets the files in a `Texts`. `get_text_files` gives the files that the paths name. Each file is a `TextFile`: read its path with `get_text_path` and its text with `get_text`. Report a line with `create_text_finding`, and bytes of a line, such as one word, with `create_text_span_finding`: the report then shows the column.
 
 ### A rule that reads LICENCE <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -168,9 +168,9 @@ fn check_first_line(file: TextFile) -> Result(Finding, Nil) {
 }
 ```
 
-`explain`, `--times` and the SARIF log name the files of such a rule. When an exact path of `OnTexts` is not in the package, the run stops with exit code 2 and names the file. When each path is a pattern and no file matches, the run stops too. A Markdown, TOML, YAML or shell file can hold an exception for the rule, as [the exceptions guide](exceptions.md#exceptions-in-markdown-and-other-text-files) shows. To leave a file out, a team uses `set_exclude` on the rule.
+`explain`, `--times` and the SARIF log name the files of such a rule. When an exact path of `OnTexts` is not in the package, the run stops with exit code 2 and names the file. A pattern that matches no file stops nothing: a package can have no such file, as a package with no Erlang file has none for `**/*.erl`. `--times` then shows the rule with 0 files and its patterns, so you can still see a rule that reads nothing. A Markdown, TOML, YAML or shell file can hold an exception for the rule, as [the exceptions guide](exceptions.md#exceptions-in-markdown-and-other-text-files) shows. To leave a file out, a team uses `set_exclude` on the rule.
 
-The tool reads a text only when it is UTF-8, has no zero byte, and has at most 1,000,000 bytes. For another file, the run stops with exit code 2 and says why. The tool never looks in the folders `build`, `_build`, `ebin`, `gen`, `deps`, `node_modules` and `.git`, at any depth. It reads hidden folders, such as `.github`. It reads a file through a link, but it does not follow a link to a folder.
+The tool reads a text only when it is UTF-8, has no zero byte, and has at most 1,000,000 bytes. For another file, the run stops with exit code 2 and says why. The tool never reads the folders of outputs and dependencies: `build`, `_build`, `ebin`, `gen`, `deps`, `node_modules` and `.git`, at any depth, except under the folders `src`, `test` and `dev` beside a `gleam.toml`, where Gleam compiles each module. A rule that names a file in such a folder gets a diagnostic that names the folder. It reads hidden folders, such as `.github`. It reads a file through a link, but it does not follow a link to a folder.
 
 `get_paths` gives the path of each file of the package, also of files that no rule reads, such as images. A rule with `paths: []` reads no text, and gets only these paths. Report a whole file with `create_file_finding`: the problem has no line, so its line is 0. A file can be missing, as here. The run then reports it when it checks the path of the file.
 

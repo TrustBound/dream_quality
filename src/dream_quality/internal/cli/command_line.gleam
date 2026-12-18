@@ -12,12 +12,14 @@
 //// system, so this module turns typed errors into text.
 
 import dream_quality.{
-  type Exception, type FileOutcome, type PackageFile, type Problem, type Rule,
+  type Edit, type Exception, type FileOutcome, type LintReport, type PackageFile,
+  type PackageOutcome, type Problem, type ProblemFix, type Rule,
   type RulePackage, type RuleRun, type SourceMessage, AllFiles, CheckedFile,
-  CheckedText, Commit, Exception, FileOutcome, ListedFile, Problem,
-  UncheckedFile, get_exclude, get_include, get_input, get_message_kinds,
-  get_package_rules, get_severity, get_text_paths, is_text_check,
-  run_rules_on_messages, run_rules_on_package, set_severity,
+  CheckedText, Commit, Edit, Exception, FileOutcome, Fix, LintReport, ListedFile,
+  Problem, ProblemFix, UncheckedFile, get_exclude, get_include, get_input,
+  get_message_kinds, get_package_rules, get_severity, get_text_paths,
+  is_text_check, is_types_check, run_rules_on_messages, run_rules_on_package,
+  run_typed_rules_on_package, set_severity,
 }
 import dream_quality/internal/baseline/baseline_update.{
   type BaselineMode, CheckBranch, CheckOnBaseBranch, CheckStrict, CompareOnly,
@@ -36,6 +38,7 @@ import dream_quality/internal/checklist/commit_checklist.{check_commit_checklist
 import dream_quality/internal/cli/arguments.{
   type Parsed, RecordCommand, RenameCommand, empty_parsed,
 }
+import dream_quality/internal/cli/changed_files.{find_changed_files}
 import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
 import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
@@ -44,6 +47,10 @@ import dream_quality/internal/cli/hooks.{run_hook_command}
 import dream_quality/internal/cli/numbers_command.{run_numbers_command}
 import dream_quality/internal/cli/report_command.{run_report, save_log}
 import dream_quality/internal/cli/saved_result.{save_hook_lines}
+import dream_quality/internal/cli/type_run.{
+  type RunTypes, NoTypedRule, TypesMissing, TypesReady, copy_dependencies,
+  get_types_diagnostics, has_typed_rule, load_run_types,
+}
 import dream_quality/internal/document/document_files.{
   compare_documents, write_documents,
 }
@@ -54,8 +61,13 @@ import dream_quality/internal/exceptions/file_exceptions.{
 import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/rule_files
-import dream_quality/internal/files/text_walk.{walk_package}
-import dream_quality/internal/fix/runner.{type FixFlags, FixFlags, run_fixes}
+import dream_quality/internal/files/skipped_folders.{Read, Skipped, get_place}
+import dream_quality/internal/files/text_walk.{
+  type Walked, Walked, walk_named, walk_package,
+}
+import dream_quality/internal/fix/runner.{
+  type FixFlags, FixFlags, parse_choice, run_fixes,
+}
 import dream_quality/internal/messages/commit_exceptions.{
   apply_commit_exceptions,
 }
@@ -72,12 +84,13 @@ import dream_quality/reporter.{
 }
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type RuleNumbers, type RuleResult,
-  type RunResult, type StartNumbers, Diagnostic, NoStartNumbers, NumbersAtStart,
-  RuleResult, create_run_result, get_exit_code, get_rule_numbers,
-  set_document_states, set_exceptions, set_exceptions_listed, set_gone_places,
-  set_notes, set_numbered, set_off_rules, set_old_problems, set_package_folder,
-  set_quiet, set_recorded_problems, set_rule_changes, set_rules_not_run,
-  set_stale_lines, set_start_numbers, set_strict, set_timed, set_warn_fails,
+  type RunResult, type StartNumbers, Diagnostic, DocumentTypesNotCompared,
+  NoStartNumbers, NumbersAtStart, RuleResult, create_run_result, get_exit_code,
+  get_rule_facts, get_rule_numbers, set_document_states, set_exceptions,
+  set_exceptions_listed, set_fixes, set_gone_places, set_notes, set_numbered,
+  set_off_rules, set_old_problems, set_package_folder, set_quiet,
+  set_recorded_problems, set_rule_changes, set_rules_not_run, set_stale_lines,
+  set_start_numbers, set_strict, set_timed, set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -87,11 +100,11 @@ import gleam/list.{
   any, append, count, filter, filter_map, find, first, flat_map, flatten, fold,
   reverse, sort, unique,
 }
-import gleam/option.{type Option, None, Some, from_result}
+import gleam/option.{type Option, None, Some, from_result, to_result}
 import gleam/order.{type Order}
 import gleam/result.{map_error, partition, try, unwrap}
 import gleam/string.{
-  compare, concat, drop_start, ends_with, join, length, starts_with,
+  compare, concat, drop_end, drop_start, ends_with, join, length, starts_with,
   to_graphemes,
 }
 import simplifile.{type FileError, is_file, read_bits}
@@ -128,6 +141,9 @@ type Request {
     record: Option(String),
     /// The word `check`.
     check: Bool,
+    /// The word `changed`: the run checks only the files that differ from
+    /// the start of the branch.
+    changed: Bool,
     /// The Git folder and the path of the package in the repository, from
     /// `--git-dir` and `--package-path`, which the Git hooks give, and the
     /// commit and the branch of `--head` and `--branch`.
@@ -158,8 +174,35 @@ type BaselineSetup {
     mode: BaselineMode,
     diagnostics: List(Diagnostic),
     copy: Option(String),
+    /// Why the rules that read types were not compared with the start of
+    /// the branch, when they were not.
+    note: Option(String),
     /// The numbers of each rule where the branch began, or why the run
     /// has none.
+    start: StartNumbers,
+  )
+}
+
+/// What the start of the branch must judge in the problems of this run.
+type Judging {
+  Judging(
+    /// Nothing to judge: no problem, and no line with no problem.
+    unjudged: Bool,
+    /// The problems of the rules that read types that have their line.
+    lined: List(Problem),
+    /// The problems of the rules that read types that have no line.
+    unlined: List(Problem),
+  )
+}
+
+/// The problems of the same rules at the start of the branch, why the
+/// rules that read types were not compared with it, when they were not,
+/// and the numbers of each rule there.
+type OldSide {
+  OldSide(
+    problems: List(Problem),
+    kept: List(Problem),
+    note: Option(String),
     start: StartNumbers,
   )
 }
@@ -170,6 +213,7 @@ type LintRun {
     problems: List(Problem),
     exceptions: List(Exception),
     diagnostics: List(Diagnostic),
+    fixes: List(ProblemFix),
   )
 }
 
@@ -232,7 +276,8 @@ type TextFiles {
 /// The most bytes of a text that a rule reads.
 const max_text_bytes = 1_000_000
 
-const empty_lint = LintRun(problems: [], exceptions: [], diagnostics: [])
+const empty_lint =
+  LintRun(problems: [], exceptions: [], diagnostics: [], fixes: [])
 
 /// Runs the command line over the arguments with the rules, the settings
 /// and the reporters of `standards`, and returns the exit code and the
@@ -311,6 +356,7 @@ fn create_plain_request(chosen: Reporter) -> Request {
     writes: False,
     record: None,
     check: False,
+    changed: False,
     git: no_git_flags,
     hook_lines: None,
     save_result: None,
@@ -644,6 +690,7 @@ fn prepare_run(
       writes: is_writing_run(parsed),
       record: get_record_rule(parsed),
       check: parsed.check,
+      changed: parsed.changed,
       git: get_git_flags(parsed),
       hook_lines: first(parsed.hook_lines_files) |> from_result,
       save_result: first(parsed.save_results) |> from_result,
@@ -809,6 +856,10 @@ fn get_fix_flags(parsed: Parsed) -> Option(FixFlags) {
         show: parsed.show,
         allow_uncommitted: parsed.allow_uncommitted,
         rules: parsed.rules,
+        choose: first(parsed.chooses)
+          |> result.try(parse_choice)
+          |> from_result,
+        recorded: parsed.recorded,
       ))
     False -> None
   }
@@ -991,6 +1042,7 @@ fn create_result(
   )
   |> set_rule_changes(get_rule_changes(standards))
   |> set_exceptions(lint.exceptions)
+  |> set_fixes(lint.fixes)
   |> set_exceptions_listed(request.exceptions)
   |> set_off_rules(get_off_names(all))
   |> set_rules_not_run(get_names_not_run(all, request.only))
@@ -1078,14 +1130,68 @@ fn run_discovered(
     get_package_root(get_discovery_paths(paths, folder))
     |> map_error(diagnostics.format_discovery_error)
   }
-  case found {
-    Error(diagnostic) -> Error(stop_run(request, standards, [diagnostic]))
-    Ok(root) ->
+  case found, request.changed {
+    Error(diagnostic), _ -> Error(stop_run(request, standards, [diagnostic]))
+    Ok(root), False ->
       Ok(Prepared(
         run: PackageRun(root:, standards:, rules:, request:),
         targets: paths,
       ))
+    Ok(root), True ->
+      prepare_changed(PackageRun(root:, standards:, rules:, request:))
   }
+}
+
+/// The word `changed`: the targets are the changed files that a full run
+/// checks, the Gleam modules and the texts that a rule reads. With no such
+/// file, the run reads nothing and finds nothing. When Git cannot say
+/// which files changed, the run stops with exit code 2.
+fn prepare_changed(run: PackageRun) -> Result(Prepared, RunResult) {
+  case
+    find_changed_files(
+      run.root,
+      base_branch: standards.get_base_branch(run.standards),
+    )
+  {
+    Error(message) ->
+      Error(
+        stop_run(run.request, run.standards, [
+          create_message_diagnostic(message),
+        ]),
+      )
+    Ok(changed) -> choose_changed_targets(run, changed)
+  }
+}
+
+fn choose_changed_targets(
+  run: PackageRun,
+  changed: List(String),
+) -> Result(Prepared, RunResult) {
+  let texts = get_text_files(run, [run.root]).shown
+  let scope = get_target_paths(run, [])
+  case filter(changed, is_checked_change(_, root: run.root, scope:, texts:)) {
+    [] -> Error(stop_run(run.request, run.standards, []))
+    targets ->
+      Ok(Prepared(run:, targets: list.map(targets, join_to_root(run.root, _))))
+  }
+}
+
+/// A Gleam module under the paths of the standards, as a run with no path
+/// checks, or a text that a rule of the standards reads.
+fn is_checked_change(
+  path: String,
+  root root: String,
+  scope scope: List(String),
+  texts texts: List(String),
+) -> Bool {
+  let full = join_to_root(root, path)
+  { ends_with(path, ".gleam") && any(scope, is_in_scope(full, _)) }
+  || list.contains(texts, path)
+}
+
+/// The file is the path of the scope, or under its folder.
+fn is_in_scope(file: String, scope: String) -> Bool {
+  file == scope || starts_with(file, scope <> "/")
 }
 
 /// The root of `set_root` must be the folder of a package, with its own
@@ -1150,9 +1256,94 @@ fn run_fix(
   let root = get_absolute_path(run.root)
   let run = PackageRun(..run, root:)
   let targets = list.map(targets, get_absolute_path)
+  let old_files = get_old_files(run, CompareOnly)
   let outcome =
-    run_fixes(root:, flags:, check: get_moved_outcomes(_, run, targets))
+    run_fixes(root:, flags:, check: fn(root) {
+      get_moved_outcomes(root, run, targets)
+      |> keep_open_fixes(root:, run:, flags:, old_files:)
+    })
   CliOutcome(exit_code: outcome.exit_code, output: outcome.output)
+}
+
+/// The fixes of the problems that the baseline records stay out, unless
+/// `--recorded` asks for them: a change then holds only the fixes of its
+/// own problems, and a team fixes the old ones as a change of its own.
+fn keep_open_fixes(
+  outcomes: List(FileOutcome),
+  root root: String,
+  run run: PackageRun,
+  flags flags: FixFlags,
+  old_files old_files: OldFiles,
+) -> List(FileOutcome) {
+  case flags.recorded, standards.get_baseline(run.standards) {
+    True, _ | _, None -> outcomes
+    False, Some(_folder) -> {
+      let reports = filter_map(outcomes, get_outcome_report)
+      let recorded =
+        apply_baseline(
+          run.standards,
+          root:,
+          problems: flat_map(reports, get_report_problems)
+            |> list.map(move_problem_to_root(_, root)),
+          exceptions: flat_map(reports, get_report_exceptions)
+            |> list.map(move_exception_to_root(_, root)),
+          mode: CompareOnly,
+          ran: list.filter(run.rules, is_on) |> list.map(dream_quality.get_name),
+          old_files:,
+        ).recorded
+      list.map(outcomes, drop_recorded_fixes(_, recorded:, root:))
+    }
+  }
+}
+
+/// The baseline reads a problem at its path under the root, as a run
+/// reports it.
+fn move_problem_to_root(problem: Problem, root: String) -> Problem {
+  set_problem_path(problem, join_to_root(root, problem.path))
+}
+
+fn move_exception_to_root(exception: Exception, root: String) -> Exception {
+  Exception(..exception, problem: move_problem_to_root(exception.problem, root))
+}
+
+fn get_outcome_report(outcome: FileOutcome) -> Result(LintReport, Nil) {
+  result.replace_error(outcome.report, Nil)
+}
+
+fn get_report_problems(report: LintReport) -> List(Problem) {
+  report.problems
+}
+
+fn get_report_exceptions(report: LintReport) -> List(Exception) {
+  report.exceptions
+}
+
+fn drop_recorded_fixes(
+  outcome: FileOutcome,
+  recorded recorded: List(Problem),
+  root root: String,
+) -> FileOutcome {
+  case outcome.report {
+    Ok(report) ->
+      FileOutcome(
+        ..outcome,
+        report: Ok(
+          LintReport(
+            ..report,
+            fixes: list.filter(report.fixes, is_open_fix(_, recorded:, root:)),
+          ),
+        ),
+      )
+    Error(_) -> outcome
+  }
+}
+
+fn is_open_fix(
+  candidate: ProblemFix,
+  recorded recorded: List(Problem),
+  root root: String,
+) -> Bool {
+  !list.contains(recorded, move_problem_to_root(candidate.problem, root))
 }
 
 fn get_absolute_path(path: String) -> String {
@@ -1174,7 +1365,7 @@ fn get_moved_outcomes(
   let files =
     get_run_files(moved, list.map(targets, move_target(_, run.root, root)))
 
-  run_rules_on_package(files.files, run.rules).files
+  run_package(files.files, run.rules, types: load_run_types(root, run.rules)).files
   |> apply_file_exceptions(
     files: files.files,
     exceptions: standards.get_file_exceptions(run.standards),
@@ -1215,7 +1406,7 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
     get_target_paths(run, targets)
     |> list.map(get_canonical_path)
     |> unique
-  let expansion = files.get_target_files(resolved)
+  let expansion = files.get_target_files(resolved, root: run.root)
   let walked = get_walked_files(run)
   let package_files =
     walked.files
@@ -1270,7 +1461,7 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
 fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   let found = find_problems(run, targets)
   let written = write_run_documents(run, found.diagnostics)
-  let setup = get_baseline_setup(run, diagnostics: found.diagnostics, targets:)
+  let setup = get_baseline_setup(run, found:, targets:)
   let baseline =
     apply_baseline(
       run.standards,
@@ -1299,7 +1490,9 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
       ]),
     ),
   )
-  |> set_document_states(append(written.0, baseline.states))
+  |> set_document_states(
+    flatten([written.0, baseline.states, create_types_note(run, setup.note)]),
+  )
   |> set_recorded_problems(baseline.recorded)
   |> set_gone_places(baseline.gone)
   |> set_old_problems(baseline.old)
@@ -1307,6 +1500,28 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   |> set_strict(baseline.strict)
   |> set_start_numbers(get_compared_start(setup.start, strict: baseline.strict))
   |> set_notes(messages.notes)
+}
+
+/// The note of a run whose rules that read types were not compared with
+/// the start of the branch.
+fn create_types_note(
+  run: PackageRun,
+  note: Option(String),
+) -> List(DocumentState) {
+  case note {
+    Some(reason) -> [
+      DocumentTypesNotCompared(path: get_baseline_path(run), reason:),
+    ]
+    None -> []
+  }
+}
+
+/// The folder of the baseline. The old side runs only with a baseline, so
+/// the empty path is never written.
+fn get_baseline_path(run: PackageRun) -> String {
+  standards.get_baseline(run.standards)
+  |> to_result(Nil)
+  |> unwrap("")
 }
 
 /// Where the proof of a move reads the old files: the copy of the start of
@@ -1337,7 +1552,8 @@ fn find_problems(run: PackageRun, targets: List(String)) -> Found {
     checked:,
     targets: resolved,
   ) = get_run_files(run, targets)
-  let outcome = run_rules_on_package(files, run.rules)
+  let run_types = load_run_types(run.root, run.rules)
+  let outcome = run_package(files, run.rules, types: run_types)
   let #(found, missing) = partition_outcomes(outcome.files, files)
   let gone =
     get_gone_outcomes(
@@ -1370,6 +1586,7 @@ fn find_problems(run: PackageRun, targets: List(String)) -> Found {
       walked.diagnostics,
       texts.diagnostics,
       get_pattern_diagnostics(run, package_files),
+      get_types_diagnostics(run_types, rules: run.rules, files: package_files),
       get_coverage_diagnostics(
         run:,
         expansion:,
@@ -1377,7 +1594,10 @@ fn find_problems(run: PackageRun, targets: List(String)) -> Found {
         package_files:,
       ),
       lint.diagnostics,
-    ]),
+    ])
+      // The walk of the Gleam files and the walk of the texts can each
+      // meet the same path that they cannot read.
+      |> unique,
     rules: filter_map(outcome.rules, create_rule_result(_, run.rules)),
   )
 }
@@ -1388,24 +1608,167 @@ fn find_problems(run: PackageRun, targets: List(String)) -> Found {
 /// that commit.
 fn get_baseline_setup(
   run: PackageRun,
-  diagnostics diagnostics: List(Diagnostic),
+  found found: Found,
   targets targets: List(String),
 ) -> BaselineSetup {
-  get_baseline_mode(run.request, diagnostics:, targets:)
-  |> choose_baseline_setup(run, diagnostics:, mode: _)
+  get_baseline_mode(run.request, diagnostics: found.diagnostics, targets:)
+  |> choose_baseline_setup(run, found:, mode: _)
 }
 
 fn choose_baseline_setup(
   run: PackageRun,
-  diagnostics diagnostics: List(Diagnostic),
+  found found: Found,
   mode mode: BaselineMode,
 ) -> BaselineSetup {
-  case is_branch_check(run, diagnostics), is_branch_writing(run, mode) {
-    True, _ -> get_check_setup(run)
-    False, True -> get_write_setup(run)
+  case is_branch_check(run, found.diagnostics), is_branch_writing(run, mode) {
+    True, _ -> get_check_setup(run, judging: get_judging(run, found.lint))
+    False, True -> get_write_setup(run, judging: get_judging(run, found.lint))
     False, False ->
-      BaselineSetup(mode:, diagnostics: [], copy: None, start: no_compare)
+      BaselineSetup(
+        mode:,
+        diagnostics: [],
+        copy: None,
+        note: None,
+        start: no_compare,
+      )
   }
+}
+
+/// The start of the branch judges each problem: a problem with a line can
+/// be one that the branch brought back, when the line had no problem at
+/// the start. It also judges each line with no problem. A run with no
+/// problem and no such line has nothing for it to judge, so its result is
+/// the same whatever the start has.
+fn get_judging(run: PackageRun, lint: LintRun) -> Judging {
+  let trial =
+    apply_baseline(
+      run.standards,
+      root: run.root,
+      problems: lint.problems,
+      exceptions: lint.exceptions,
+      mode: CheckOnBaseBranch,
+      ran: list.filter(run.rules, is_on) |> list.map(dream_quality.get_name),
+      old_files: NoOldFiles,
+    )
+  let typed = get_typed_names(run.rules)
+  Judging(
+    unjudged: lint.problems == [] && trial.stale == [] && trial.gone == [],
+    lined: list.filter(trial.recorded, is_problem_of(_, typed)),
+    unlined: list.filter(trial.failing, is_problem_of(_, typed)),
+  )
+}
+
+fn get_typed_names(rules: List(Rule)) -> List(String) {
+  rules
+  |> list.filter(is_types_check)
+  |> list.map(dream_quality.get_name)
+}
+
+fn is_problem_of(problem: Problem, names: List(String)) -> Bool {
+  list.contains(names, problem.rule)
+}
+
+/// The problems of the same rules at the start of the branch. When they
+/// stop there, the rules that read no types run alone. If that works and
+/// each problem of a rule that reads types has its line, those problems
+/// count as old, and the note says why: a run must never stop the repair
+/// of a start that does not compile. A run with nothing to judge does not
+/// need the start, unless it shows or keeps the numbers of the start.
+fn run_old_side(
+  run: PackageRun,
+  root root: String,
+  judging judging: Judging,
+) -> Result(OldSide, String) {
+  case judging.unjudged, needs_start_numbers(run.request) {
+    True, False ->
+      Ok(OldSide(
+        problems: [],
+        kept: [],
+        note: None,
+        start: NoStartNumbers(nothing_to_judge),
+      ))
+    True, True ->
+      run_judged_old_side(run, root:, judging:)
+      |> result.try_recover(create_viewed_side)
+    False, _ -> run_judged_old_side(run, root:, judging:)
+  }
+}
+
+/// The numbers are only a view: a run with nothing to judge passes
+/// whatever the start has, so a start that stops gives no numbers, and
+/// the reason says why.
+fn create_viewed_side(message: String) -> Result(OldSide, String) {
+  Ok(OldSide(problems: [], kept: [], note: None, start: NoStartNumbers(message)))
+}
+
+/// `--numbers` shows the numbers of the start, and a SARIF log keeps them.
+fn needs_start_numbers(request: Request) -> Bool {
+  request.numbered || is_repository_output(request)
+}
+
+fn run_judged_old_side(
+  run: PackageRun,
+  root root: String,
+  judging judging: Judging,
+) -> Result(OldSide, String) {
+  case run_on_copy(run, root:) {
+    Ok(found) ->
+      Ok(OldSide(
+        problems: found.lint.problems,
+        kept: [],
+        note: None,
+        start: NumbersAtStart(get_start_rule_numbers(found)),
+      ))
+    Error(message) ->
+      run_old_side_without_types(run, root:, judging:, message:)
+      |> result.map_error(add_start_words)
+  }
+}
+
+fn run_old_side_without_types(
+  run: PackageRun,
+  root root: String,
+  judging judging: Judging,
+  message message: String,
+) -> Result(OldSide, String) {
+  let untyped =
+    PackageRun(..run, rules: list.filter(run.rules, is_not_types_check))
+  case has_typed_rule(run.rules), judging.unlined {
+    True, [] ->
+      run_on_copy(untyped, root:)
+      |> result.map(add_lined(_, judging:, message:))
+      |> result.replace_error(message)
+    _, _ -> Error(message)
+  }
+}
+
+fn add_start_words(message: String) -> String {
+  "the same rules stop on the commit where the branch began: " <> message
+}
+
+fn is_not_types_check(rule: Rule) -> Bool {
+  !is_types_check(rule)
+}
+
+/// The numbers of the start would leave out the rules that read types, so
+/// the run has none.
+fn add_lined(
+  found: Found,
+  judging judging: Judging,
+  message message: String,
+) -> OldSide {
+  OldSide(
+    problems: found.lint.problems,
+    kept: judging.lined,
+    start: NoStartNumbers(
+      "the rules that read types stop on the commit where the branch began: "
+      <> message,
+    ),
+    note: Some(
+      "The rules that read types were not compared with the commit where the branch began, so each of their problems that has its line counts as old. At that commit, "
+      <> message,
+    ),
+  )
 }
 
 fn is_branch_check(run: PackageRun, diagnostics: List(Diagnostic)) -> Bool {
@@ -1419,14 +1782,20 @@ fn is_branch_writing(run: PackageRun, mode: BaselineMode) -> Bool {
   && standards.get_baseline(run.standards) != None
 }
 
-fn get_check_setup(run: PackageRun) -> BaselineSetup {
+fn get_check_setup(run: PackageRun, judging judging: Judging) -> BaselineSetup {
   case get_branch_start(run, "check") {
     Error(message) -> create_check_stop(message)
     Ok(OnBaseBranch) ->
-      BaselineSetup(CheckOnBaseBranch, [], None, NoStartNumbers(on_base_branch))
+      BaselineSetup(
+        CheckOnBaseBranch,
+        [],
+        None,
+        None,
+        NoStartNumbers(on_base_branch),
+      )
     Ok(StartedAt(commit:, repository:)) ->
       copy_start(commit, repository:, who: "check")
-      |> create_check_branch_setup(run, _)
+      |> create_check_branch_setup(run, copy: _, judging:)
   }
 }
 
@@ -1446,12 +1815,12 @@ fn get_branch_start(
 /// stop: each problem with no line fails, as on the base branch, and the
 /// run says why. A Git folder from the command line must be right, but
 /// it can have no base branch, such as in a new repository.
-fn get_write_setup(run: PackageRun) -> BaselineSetup {
+fn get_write_setup(run: PackageRun, judging judging: Judging) -> BaselineSetup {
   case
     find_repository(run.root, given: run.request.git, who: "The run"),
     run.request.git.place
   {
-    Ok(repository), _ -> get_branch_write_setup(run, repository)
+    Ok(repository), _ -> get_branch_write_setup(run, repository, judging:)
     Error(message), Some(_given) -> create_check_stop(message)
     Error(message), None -> create_noted_setup(message, None)
   }
@@ -1460,6 +1829,7 @@ fn get_write_setup(run: PackageRun) -> BaselineSetup {
 fn get_branch_write_setup(
   run: PackageRun,
   repository: Repository,
+  judging judging: Judging,
 ) -> BaselineSetup {
   case
     find_branch_start(
@@ -1473,11 +1843,12 @@ fn get_branch_write_setup(
         WriteWhenRecorded(None),
         [],
         None,
+        None,
         NoStartNumbers(on_base_branch),
       )
     Ok(StartedAt(commit:, repository:)) ->
       copy_start(commit, repository:, who: "The run")
-      |> create_write_branch_setup(run, _)
+      |> create_write_branch_setup(run, copy: _, judging:)
     Error(message) -> create_noted_setup(message, None)
   }
 }
@@ -1487,6 +1858,7 @@ fn create_noted_setup(message: String, copy: Option(String)) -> BaselineSetup {
     WriteWhenRecorded(Some(message)),
     [],
     copy,
+    None,
     NoStartNumbers(message),
   )
 }
@@ -1506,7 +1878,8 @@ fn copy_start(
 
 fn create_check_branch_setup(
   run: PackageRun,
-  copy: StartCopy,
+  copy copy: StartCopy,
+  judging judging: Judging,
 ) -> BaselineSetup {
   case copy.root {
     Error(message) ->
@@ -1514,9 +1887,10 @@ fn create_check_branch_setup(
         CompareOnly,
         [create_check_diagnostic(message)],
         Some(copy.folder),
+        None,
         NoStartNumbers(message),
       )
-    Ok(root) -> choose_check_mode(run, root:, folder: copy.folder)
+    Ok(root) -> choose_check_mode(run, root:, folder: copy.folder, judging:)
   }
 }
 
@@ -1524,32 +1898,43 @@ fn choose_check_mode(
   run: PackageRun,
   root root: String,
   folder folder: String,
+  judging judging: Judging,
 ) -> BaselineSetup {
   case is_rules_change(run.root, start: root) {
     True ->
-      BaselineSetup(CheckStrict, [], Some(folder), NoStartNumbers(rules_change))
-    False -> run_on_copy(run, root:) |> create_check_mode(root:, folder:)
+      BaselineSetup(
+        CheckStrict,
+        [],
+        Some(folder),
+        None,
+        NoStartNumbers(rules_change),
+      )
+    False ->
+      run_old_side(run, root:, judging:)
+      |> create_check_mode(root:, folder:)
   }
 }
 
 fn create_check_mode(
-  found: Result(Found, String),
+  found: Result(OldSide, String),
   root root: String,
   folder folder: String,
 ) -> BaselineSetup {
   case found {
-    Ok(found) ->
+    Ok(OldSide(problems:, kept:, note:, start:)) ->
       BaselineSetup(
-        CheckBranch(root:, problems: found.lint.problems),
+        CheckBranch(root:, problems:, kept:),
         [],
         Some(folder),
-        NumbersAtStart(get_start_rule_numbers(found)),
+        note,
+        start,
       )
     Error(message) ->
       BaselineSetup(
         CompareOnly,
         [create_check_diagnostic(message)],
         Some(folder),
+        None,
         NoStartNumbers(message),
       )
   }
@@ -1557,11 +1942,12 @@ fn create_check_mode(
 
 fn create_write_branch_setup(
   run: PackageRun,
-  copy: StartCopy,
+  copy copy: StartCopy,
+  judging judging: Judging,
 ) -> BaselineSetup {
   case copy.root {
     Error(message) -> create_noted_setup(message, Some(copy.folder))
-    Ok(root) -> choose_write_mode(run, root:, folder: copy.folder)
+    Ok(root) -> choose_write_mode(run, root:, folder: copy.folder, judging:)
   }
 }
 
@@ -1569,26 +1955,36 @@ fn choose_write_mode(
   run: PackageRun,
   root root: String,
   folder folder: String,
+  judging judging: Judging,
 ) -> BaselineSetup {
   case is_rules_change(run.root, start: root) {
     True ->
-      BaselineSetup(WriteStrict, [], Some(folder), NoStartNumbers(rules_change))
-    False -> run_on_copy(run, root:) |> create_write_mode(root:, folder:)
+      BaselineSetup(
+        WriteStrict,
+        [],
+        Some(folder),
+        None,
+        NoStartNumbers(rules_change),
+      )
+    False ->
+      run_old_side(run, root:, judging:)
+      |> create_write_mode(root:, folder:)
   }
 }
 
 fn create_write_mode(
-  found: Result(Found, String),
+  found: Result(OldSide, String),
   root root: String,
   folder folder: String,
 ) -> BaselineSetup {
   case found {
-    Ok(found) ->
+    Ok(OldSide(problems:, kept:, note:, start:)) ->
       BaselineSetup(
-        WriteInBranch(root:, problems: found.lint.problems),
+        WriteInBranch(root:, problems:, kept:),
         [],
         Some(folder),
-        NumbersAtStart(get_start_rule_numbers(found)),
+        note,
+        start,
       )
     Error(message) -> create_noted_setup(message, Some(folder))
   }
@@ -1601,14 +1997,24 @@ fn create_write_mode(
 fn run_on_copy(run: PackageRun, root root: String) -> Result(Found, String) {
   let request =
     Request(..run.request, writes: False, check: False, record: None)
+  copy_dependencies(run.rules, from: run.root, to: root)
   let found = find_problems(PackageRun(..run, root:, request:), [])
   case found.diagnostics {
     [] -> Ok(found)
-    [first, ..] ->
-      Error(
-        "the same rules stop on the commit where the branch began: "
-        <> first.message,
-      )
+    [first, ..] -> Error(first.message)
+  }
+}
+
+/// The rules with the types, when the run has them. Without them, a rule
+/// that reads types looks at nothing, and the diagnostics say why.
+fn run_package(
+  files: List(PackageFile),
+  rules: List(Rule),
+  types run_types: RunTypes,
+) -> PackageOutcome {
+  case run_types {
+    TypesReady(types) -> run_typed_rules_on_package(files, rules, types)
+    NoTypedRule | TypesMissing(..) -> run_rules_on_package(files, rules)
   }
 }
 
@@ -1645,10 +2051,14 @@ const on_base_branch = "the run is on the base branch"
 
 const rules_change = "the branch changes the rules"
 
+const nothing_to_judge =
+  "the run has no problem to judge, so it did not run the commit where the branch began"
+
 fn create_check_stop(message: String) -> BaselineSetup {
   BaselineSetup(
     CompareOnly,
     [create_check_diagnostic(message)],
+    None,
     None,
     NoStartNumbers(message),
   )
@@ -1765,7 +2175,11 @@ fn create_rule_result(
 }
 
 fn add_rule_work(rule: Rule, work: RuleRun) -> RuleResult {
-  RuleResult(rule: rule, files: work.files, microseconds: work.microseconds)
+  RuleResult(
+    facts: get_rule_facts(rule),
+    files: work.files,
+    microseconds: work.microseconds,
+  )
 }
 
 /// Command line paths replace the paths of the standards, which are
@@ -1788,15 +2202,17 @@ fn join_to_root(root: String, path: String) -> String {
 /// Otherwise the run reads only the files that it reports on.
 fn get_walked_files(run: PackageRun) -> Expansion {
   case needs_walk(run) {
-    True -> files.get_files(run.root)
+    True -> files.get_files(run.root, root: run.root)
     False -> Expansion(files: [], diagnostics: [])
   }
 }
 
-/// Whether the run must walk the package: a rule has patterns, or reads all
-/// files.
+/// Whether the run must walk the package: a rule has patterns, reads all
+/// files, or reads types and must say when it covers no public module.
 fn needs_walk(run: PackageRun) -> Bool {
-  has_patterns(run) || any(run.rules, is_all_files_rule_on)
+  has_patterns(run)
+  || any(run.rules, is_all_files_rule_on)
+  || has_typed_rule(run.rules)
 }
 
 fn has_patterns(run: PackageRun) -> Bool {
@@ -2023,8 +2439,9 @@ fn is_unlisted(
 /// time, and the paths of all files of the package, which those checks
 /// get. The run walks the package only when such a rule is on. A file
 /// outside the paths of the run reports nothing. A path with no `*` that
-/// names no file, patterns that name no file, and a file that no rule can
-/// read are diagnostics.
+/// names no file, and a file that no rule can read, are diagnostics. A
+/// pattern that names no file is none: the package has no such file, and
+/// the rule read each file that it can read.
 fn get_text_files(run: PackageRun, targets: List(String)) -> TextFiles {
   case filter(run.rules, is_on) |> filter(is_text_check) {
     [] -> TextFiles(files: [], diagnostics: [], shown: [], paths: [])
@@ -2037,7 +2454,7 @@ fn find_text_files(
   targets targets: List(String),
   rules rules: List(Rule),
 ) -> TextFiles {
-  let walked = walk_package(run.root)
+  let walked = walk_package_and_targets(run, targets)
   let named =
     rules
     |> flat_map(get_named_texts(_, walked.paths))
@@ -2057,12 +2474,42 @@ fn find_text_files(
         |> unique
         |> filter(is_missing_path(_, walked.paths))
         |> list.map(create_missing_text_diagnostic(_, run)),
-      filter_map(rules, get_unnamed_diagnostic(_, walked.paths)),
       reverse(unreadable),
     ]),
     shown: filter(named, is_shown_text(_, run:, targets:)),
     paths: walked.paths,
   )
+}
+
+/// The walk of the package, with the files of each target in a folder
+/// that the walk skips, so that a named target means the same for a rule
+/// of texts as for a rule of modules.
+fn walk_package_and_targets(run: PackageRun, targets: List(String)) -> Walked {
+  let package = walk_package(run.root)
+  let named =
+    targets
+    |> filter(is_under(_, run.root))
+    |> list.map(get_repo_relative_path(run.root, _))
+    |> filter(is_named_path)
+    |> list.map(walk_named(run.root, _))
+  Walked(
+    paths: list.fold(named, package.paths, add_named_paths)
+      |> unique
+      |> sort(string.compare),
+    unread: append(package.unread, flat_map(named, get_unread)),
+  )
+}
+
+fn is_named_path(path: String) -> Bool {
+  path != "" && path != "."
+}
+
+fn add_named_paths(paths: List(String), walked: Walked) -> List(String) {
+  append(paths, walked.paths)
+}
+
+fn get_unread(walked: Walked) -> List(#(String, FileError)) {
+  walked.unread
 }
 
 fn create_unread_diagnostic(unread: #(String, FileError)) -> Diagnostic {
@@ -2090,26 +2537,6 @@ fn is_exact_path(path: String) -> Bool {
 
 fn is_missing_path(path: String, paths: List(String)) -> Bool {
   !list.contains(paths, path)
-}
-
-/// Patterns of a rule that all have a `*` and together name no file. A
-/// rule with a path with no `*` gets the diagnostic of that path instead.
-fn get_unnamed_diagnostic(
-  rule: Rule,
-  paths: List(String),
-) -> Result(Diagnostic, Nil) {
-  let patterns = get_text_paths(rule)
-  case get_exact_text_paths(rule), get_named_texts(rule, paths) {
-    [], [] if patterns != [] ->
-      Ok(Diagnostic(
-        path: join(patterns, ", "),
-        place: None,
-        message: "the paths of "
-          <> dream_quality.get_name(rule)
-          <> " name no file, so the rule reads nothing: add a file, or change the paths of the rule",
-      ))
-    _, _ -> Error(Nil)
-  }
 }
 
 /// A text that a rule can read: UTF-8, with no zero byte, and at most
@@ -2233,10 +2660,33 @@ fn create_missing_text_diagnostic(path: String, run: PackageRun) -> Diagnostic {
   Diagnostic(
     path: path,
     place: None,
-    message: "no such file, and "
-      <> join(names, ", ")
-      <> " reads it: add the file, or change the paths of the rule",
+    message: get_missing_text_message(path, run:, names: join(names, ", ")),
   )
+}
+
+/// A file in a folder of outputs or dependencies is there, but the tool
+/// never reads it, so the message names the folder.
+fn get_missing_text_message(
+  path: String,
+  run run: PackageRun,
+  names names: String,
+) -> String {
+  case get_place(root: run.root, folders: drop_last(string.split(path, "/"))) {
+    Skipped(folder) ->
+      "the tool never reads the folders of outputs and dependencies, such as "
+      <> folder
+      <> ", and "
+      <> names
+      <> " reads this file: move the file, or change the paths of the rule"
+    Read(_) ->
+      "no such file, and "
+      <> names
+      <> " reads it: add the file, or change the paths of the rule"
+  }
+}
+
+fn drop_last(segments: List(String)) -> List(String) {
+  list.take(segments, list.length(segments) - 1)
 }
 
 fn names_text(rule: Rule, path: String) -> Bool {
@@ -2284,6 +2734,7 @@ fn add_outcome(run: LintRun, outcome: FileOutcome) -> LintRun {
           run.exceptions,
           list.map(report.exceptions, set_exception_path(_, path)),
         ),
+        fixes: append(run.fixes, list.map(report.fixes, set_fix_path(_, path))),
       )
     }
     Error(error) ->
@@ -2299,6 +2750,25 @@ fn add_outcome(run: LintRun, outcome: FileOutcome) -> LintRun {
 /// A problem with the path that the run reports.
 fn set_problem_path(problem: Problem, path: String) -> Problem {
   Problem(..problem, path: path)
+}
+
+/// A fix with the path that the run reports for its problem. Each edit
+/// gets the same folder in front of its path from the root. The problem
+/// has the report path of its file, which is the end of the read path:
+/// get_repo_relative_path cuts it from there.
+fn set_fix_path(fixed: ProblemFix, path: String) -> ProblemFix {
+  let folder = drop_end(path, length(fixed.problem.path))
+  ProblemFix(
+    problem: set_problem_path(fixed.problem, path),
+    fix: Fix(
+      ..fixed.fix,
+      edits: list.map(fixed.fix.edits, add_edit_folder(_, folder)),
+    ),
+  )
+}
+
+fn add_edit_folder(edit: Edit, folder: String) -> Edit {
+  Edit(..edit, path: folder <> edit.path)
 }
 
 /// An exception with the path that the run reports.

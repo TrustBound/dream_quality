@@ -529,10 +529,11 @@ pub fn tests() -> TestSuite {
       |> be_equal(diagnostics_sorted)
       |> or_fail_with("Expected the diagnostics sorted by path")
     }),
-    it("keeps both diagnostics of a doubly-targeted locked directory", fn() {
+    it("reports a doubly-targeted locked directory one time", fn() {
       // Arrange
-      // The locked directory is walked from its parent and targeted itself,
-      // and each route reports it.
+      // The locked directory is walked from its parent and targeted itself.
+      // Both routes meet the same path with the same cause, and the run
+      // shows each diagnostic one time.
       let dir = packages.create_double_locked()
 
       // Act
@@ -543,7 +544,7 @@ pub fn tests() -> TestSuite {
       ran
       |> output()
       |> be_equal(golden.create_double_locked)
-      |> or_fail_with("Expected both routes to report the locked directory")
+      |> or_fail_with("Expected one diagnostic for the locked directory")
     }),
     it("exits 0 for a warning-only run by default", fn() {
       // Arrange
@@ -919,9 +920,9 @@ pub fn tests() -> TestSuite {
     it("reports a package root it cannot check, and walks on", fn() {
       // Arrange
       // A readable but not traversable directory: reading it works, statting
-      // anything inside it fails. Its gen/ entry asks whether the directory
+      // anything inside it fails. Its src/ entry asks whether the directory
       // is a package root; that check fails and is reported, and the entry
-      // is walked as source, which then fails its own stat.
+      // is walked as a folder, which then fails its own stat.
       let dir = create_pkgmix()
 
       // Act
@@ -936,9 +937,8 @@ pub fn tests() -> TestSuite {
     }),
     it("skips a symlink cycle instead of following it forever", fn() {
       // Arrange
-      // A directory whose symlink points back at itself. The walk records
-      // each directory's fingerprint and skips a directory it has already
-      // walked.
+      // A directory whose symlink points back at itself. The walk never
+      // follows a link to a directory, so the circle gives nothing.
       let dir = create_cycle()
 
       // Act

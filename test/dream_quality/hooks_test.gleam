@@ -85,6 +85,32 @@ git add src",
         |> contain_string("exit 1")
         |> or_fail_with("Expected: exit 1")
       }),
+      it("stops a commit with a new problem of a rule that reads types", fn() {
+        // Arrange
+        let root = create_hooked_repository("s2t")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+perl -pi -e 's/^(import dream_quality\\/rules\\/code.*)$/$1\\nimport dream_quality\\/rules\\/api.{no_text_error}/; s/^  \\|> set_baseline/  |> add_rule(no_text_error())\\n  |> set_baseline/' dev/our_standards.gleam
+gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+git add -A && git commit --no-verify -qm 'feat: the types'
+printf 'pub fn charge() -> Result(Int, String) {\\n  Ok(1)\\n}\\n' >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm bad; echo \"exit $?\"")
+
+        // Assert
+        output
+        |> should
+        |> contain_string(
+          "src/shop/page.gleam:4:1: [Api.NoTextError] charge returns a Result with a String error",
+        )
+        |> or_fail_with("Expected the problem of Api.NoTextError")
+      }),
       it("shows the report of the staged files when it stops a commit", fn() {
         // Arrange
         let root = create_hooked_repository("s2b")
@@ -2692,6 +2718,36 @@ git add two",
         |> contain_string("in the commit: TWO.md\n")
         |> or_fail_with("Expected: TWO.md in the commit")
       }),
+      it(
+        "puts the file for agents of the package above its folder into the commit",
+        fn() {
+          // Arrange
+          let root = create_hooked_repository("pk20")
+          let _arranged =
+            run_steps(
+              root,
+              "git checkout -qb feature
+add_package two
+sed -e 's/set_baseline, set_document,/set_agent_document, set_baseline, set_document,/' -e 's/set_document(\"STANDARDS.md\")/set_document(\"STANDARDS.md\") |> set_agent_document(\"..\\/AGENTS.md\")/' two/dev/our_standards.gleam > two.tmp && mv two.tmp two/dev/our_standards.gleam
+git add two",
+            )
+
+          // Act
+          let #(_exit_code, output) =
+            run_steps(
+              root,
+              "git commit -qm 'fix: the file for agents of two' > /dev/null 2>&1; echo \"in the commit: $(git ls-tree --name-only HEAD AGENTS.md two/AGENTS.md | tr '\\n' ' ')\"",
+            )
+
+          // Assert
+          output
+          |> should
+          |> contain_string("in the commit: AGENTS.md \n")
+          |> or_fail_with(
+            "Expected the top-level AGENTS.md in the commit, and no two/AGENTS.md",
+          )
+        },
+      ),
       it(
         "names no package in the report when the repository has one package",
         fn() {

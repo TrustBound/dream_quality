@@ -122,7 +122,7 @@
             {
               "id": "Functions.FewParameters",
               "shortDescription": {
-                "text": "A function with many parameters labels them, or takes a record."
+                "text": "A function has at most `max_unlabelled` parameters without a label: the others have labels, or are in a record."
               },
               "defaultConfiguration": {
                 "enabled": true,

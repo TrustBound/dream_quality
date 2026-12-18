@@ -10,10 +10,10 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
   BothOneToTwo, BothOverlap, ExceptedStandards, FirstOneToTwo, MissingFile,
-  NoNeedlessQualification, NoNew, NoNote, OldToNew, OneToOne, OneToTwo,
-  OneToUnknown, OneToUnused, OrderInFile, OutsideFile, PriceOneToTwo,
-  RateToFactor, RootedStandards, RulesStandards, TextFile, TouchedOneToTwo,
-  TwiceOne, UnsafeOneToTwo, run_in_vm,
+  NoNeedlessQualification, NoNew, NoNote, NoTextError, OldToNew, OneToOne,
+  OneToTwo, OneToUnknown, OneToUnused, OrderInFile, OutsideFile, PriceOneToTwo,
+  RateToFactor, RootedStandards, RulesStandards, TouchedOneToTwo, TwiceOne,
+  UnsafeOneToTwo, run_in_vm,
 }
 import fixtures/fix_packages.{
   commit_package, create_fix_package, create_git_linked_package,
@@ -219,26 +219,29 @@ pub fn tests() -> TestSuite {
       ))
       |> or_fail_with("Expected the parts in order, each with its comments")
     }),
-    it("writes nothing with --show", fn() {
-      // Arrange
-      let source =
-        "import shop/price\n\npub fn get_total() -> Int {\n  price.get_price()\n}\n"
-      let root =
-        create_fix_package(name: "show", files: [
-          #("src/shop.gleam", source),
-          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
-        ])
-      let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
+    it(
+      "writes nothing with --show, and exits with 0 when each fix passes",
+      fn() {
+        // Arrange
+        let source =
+          "import shop/price\n\npub fn get_total() -> Int {\n  price.get_price()\n}\n"
+        let root =
+          create_fix_package(name: "show", files: [
+            #("src/shop.gleam", source),
+            #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+          ])
+        let standards = RootedStandards(rules: [NoNeedlessQualification], root:)
 
-      // Act
-      let _ = run_in_vm(arguments: ["fix", "--show"], standards:)
+        // Act
+        let outcome = run_in_vm(arguments: ["fix", "--show"], standards:)
 
-      // Assert
-      read(root <> "/src/shop.gleam")
-      |> should
-      |> be_equal(Ok(source))
-      |> or_fail_with("Expected the file as it was")
-    }),
+        // Assert
+        #(outcome.exit_code, read(root <> "/src/shop.gleam"))
+        |> should
+        |> be_equal(#(0, Ok(source)))
+        |> or_fail_with("Expected exit code 0, and the file as it was")
+      },
+    ),
     it("says what --show would fix", fn() {
       // Arrange
       let root =
@@ -797,6 +800,34 @@ pub fn tests() -> TestSuite {
         "Expected the manifest.toml of the package to stay the same",
       )
     }),
+    it("fixes a file while a rule that reads types is on", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "typed", files: [
+          #(
+            "src/shop.gleam",
+            "import shop/price\n\npub fn charge() -> Result(Int, String) {\n  Ok(price.get_price())\n}\n",
+          ),
+          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+        ])
+      let standards =
+        RootedStandards(rules: [NoNeedlessQualification, NoTextError], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)
+
+      // Assert
+      #(outcome.output, read(root <> "/src/shop.gleam"))
+      |> should
+      |> be_equal(#(
+        "Fixed 1 problem in 1 file:\n  src/shop.gleam:4  Imports.NoNeedlessQualification  Import get_price\n\nIn a copy, the tool proved: the code compiles with no new warning, the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make.\nThe compiled code and the public interface are the same.\nThe tool ran no tests: the package has no test module that gleam test runs.",
+        Ok(
+          "import shop/price.{get_price}\n\npub fn charge() -> Result(Int, String) {\n  Ok(get_price())\n}\n",
+        ),
+      ))
+      |> or_fail_with("Expected the fix, with the problem of the types left")
+    }),
     it("holds a file with a function for the JavaScript target", fn() {
       // Arrange
       let root =
@@ -1134,7 +1165,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> be_equal(
-          "fix wrote nothing: a fix of Fix.MissingFile names src/shop/missing.gleam, which is not a Gleam module of the package",
+          "fix wrote nothing: a fix of Fix.MissingFile names src/shop/missing.gleam, which is not a file of the package",
         )
         |> or_fail_with("Expected the path of the edit to stop the run")
       },
@@ -1160,32 +1191,7 @@ pub fn tests() -> TestSuite {
       outcome.output
       |> should
       |> be_equal(
-        "fix wrote nothing: a fix of Fix.OutsideFile names src/../../outside.gleam, which is not a Gleam module of the package",
-      )
-      |> or_fail_with("Expected the path of the edit to stop the run")
-    }),
-    it("writes nothing when an edit names a file that is not a module", fn() {
-      // Arrange
-      let root =
-        create_fix_package(name: "text-file", files: [
-          #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
-          #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
-          #("README.md", "1"),
-        ])
-      let standards = RootedStandards(rules: [TextFile], root:)
-
-      // Act
-      let outcome =
-        run_in_vm(
-          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
-          standards:,
-        )
-
-      // Assert
-      outcome.output
-      |> should
-      |> be_equal(
-        "fix wrote nothing: a fix of Fix.TextFile names README.md, which is not a Gleam module of the package",
+        "fix wrote nothing: a fix of Fix.OutsideFile names src/../../outside.gleam, which is not a file of the package",
       )
       |> or_fail_with("Expected the path of the edit to stop the run")
     }),
@@ -1811,7 +1817,7 @@ pub fn tests() -> TestSuite {
       outcome.output
       |> should
       |> contain_string(
-        "--unsafe, --show, --allow-uncommitted and --rule go only with the word fix",
+        "--unsafe, --show, --allow-uncommitted, --rule, --choose and --recorded go only with the word fix",
       )
       |> or_fail_with("Expected --unsafe alone to be refused")
     }),

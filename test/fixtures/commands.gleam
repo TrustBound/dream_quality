@@ -4,25 +4,31 @@
 //// with a `TestStandards` value, and the new BEAM makes them.
 
 import dream_quality.{
-  type Files, type Finding, type Rule, type Settings, AllFiles, OnModules,
-  create_rule, main, set_exclude, set_include, set_input, set_int, set_link,
-  set_name, set_severity, set_why,
+  type Files, type Finding, type Rule, type Safety, type Settings, AllFiles,
+  ByReader, OnModules, create_rule, main, set_exclude, set_include, set_input,
+  set_int, set_link, set_name, set_severity, set_why,
 }
 import dream_quality/command.{run_command, run_standards}
 import dream_quality/reporter.{type Reporter, create_reporter}
+import dream_quality/rules/api.{no_hidden_type, no_text_error, shared_error}
 import dream_quality/rules/code.{
-  few_parameters, no_error_discard, no_nested_case,
+  few_parameters, no_error_discard, no_nested_case, no_panic,
 }
-import dream_quality/rules/imports.{allowed_dependencies}
+import dream_quality/rules/docs.{guide_contents, readme_section_order}
+import dream_quality/rules/git.{pull_request_labels}
+import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
 import dream_quality/rules/modules.{
   type FilePart, no_needless_qualification, order_in_file,
 }
-import dream_quality/rules/names.{no_module_prefix}
+import dream_quality/rules/names.{
+  banned_first_words, banned_words, no_module_prefix,
+}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
-  type Standards, AtEachCommit, add_exception, add_package, add_reporter,
-  add_rule, create_standards, set_base_branch, set_checklist_moment,
-  set_checklist_template, set_document, set_root, set_rule, set_short_document,
+  type ChecklistMoment, type Standards, AtEachCommit, add_exception, add_package,
+  add_reporter, add_rule, create_standards, set_agent_document, set_base_branch,
+  set_baseline, set_checklist_moment, set_checklist_template, set_document,
+  set_exclude as set_run_exclude, set_paths, set_root, set_rule,
 }
 import dream_test/vm.{
   type VmError, type VmOutcome, arguments, directory, environment, format_error,
@@ -30,9 +36,9 @@ import dream_test/vm.{
 }
 import fixtures/fix_rules.{
   both_one_to_two, both_overlap, first_one_to_two, missing_file, no_new, no_note,
-  old_to_new, one_to_one, one_to_two, one_to_unknown, one_to_unused,
-  outside_file, price_one_to_two, rate_to_factor, text_file, touched_one_to_two,
-  twice_one, unsafe_one_to_two,
+  old_to_new, one_to_one, one_to_two, one_to_two_or_three, one_to_unknown,
+  one_to_unused, outside_file, price_one_to_two, rate_to_factor, text_file,
+  touched_one_to_two, twice_one, unsafe_one_to_two, unsafe_rate_to_factor,
 }
 import fixtures/message_rules.{every_kind, title_form}
 import fixtures/reporters.{create_line_reporter}
@@ -48,6 +54,7 @@ import fixtures/team_reporters.{
   exceptions_standards, exit_reporter, format_count, groups_standards,
   line_five_rule, listed_reporter, reasons_reporter,
 }
+import fixtures/text_fix_rules.{text_one_to_two}
 import fixtures/text_rules.{line_one_text_rule, missing_file_rule}
 import gleam/list.{fold, map}
 import gleam/string.{drop_end, ends_with}
@@ -62,6 +69,7 @@ import snippets/doc/team_reporter.{get_counted_standards}
 import snippets/one_rule
 import snippets/rules/baseline_standards.{get_baseline_standards}
 import snippets/rules/documented_standards.{get_documented_standards}
+import snippets/rules/git_rules.{get_message_standards}
 
 /// What the command printed, and its exit code. `output` is stdout without
 /// the line break that the command adds after the report, and `errors` is
@@ -105,15 +113,36 @@ pub type TestStandards {
   /// The standards of the kitchen-sink package.
   KitchenSinkStandards
   /// The standards of the snippet `documented_standards`, which write
-  /// `STANDARDS.md` and `STANDARDS_SHORT.md` in the package at `root`.
+  /// `STANDARDS.md` and `AGENTS.md` in the package at `root`.
   DocumentedStandards(root: String)
-  /// Standards that write `STANDARDS.md` and `STANDARDS_SHORT.md` in the
+  /// Standards that write `STANDARDS.md` and `AGENTS.md` in the
   /// package at `root`, with a group of one rule, a setting with an empty
   /// list, and no rule that is off.
   PlainDocumentedStandards(root: String)
+  /// Standards that keep the section for agents of the package at `root`
+  /// in the file at `path`, with a rule that the tool checks, a rule that
+  /// a reader checks, a rule that is off, and the checklist at `moment`.
+  AgentStandards(root: String, path: String, moment: ChecklistMoment)
+  /// Standards that keep the section for agents of the package at `root`
+  /// in `AGENTS.md`, with three rules that a reader checks, whose texts end
+  /// with no mark, with `?` and with `!`.
+  UnstoppedStandards(root: String)
+  /// Standards that keep the section for agents of the package at `root`
+  /// in `AGENTS.md`, with three rules of text settings: the banned
+  /// `words`, the banned `first_words`, and the `levels`, which are
+  /// ordered.
+  SettingStandards(
+    root: String,
+    words: List(String),
+    first_words: List(String),
+    levels: List(List(String)),
+  )
   /// The standards of the snippet `baseline_standards`, with the baseline
   /// in `standards_baseline` of the package at `root`.
   BaselineStandards(root: String)
+  /// The rules `Api.NoTextError` and `Api.NoHiddenType`, with the baseline
+  /// in `standards_baseline` of the package at `root`.
+  TypedBaselineStandards(root: String)
   /// The standards of `BaselineStandards`, which compare with the branch
   /// `base_branch` in `check`.
   BranchStandards(root: String, base_branch: String)
@@ -130,6 +159,9 @@ pub type TestStandards {
   /// `Docs.CommentsAreTrue` for `src`, in the pull request, and
   /// `STANDARDS.md`.
   ChecklistStandards(root: String)
+  /// The standards of the messages of a shop in the docs, with the root at
+  /// `root`.
+  GitRulesStandards(root: String)
   /// The standards of `ChecklistStandards`, with the template of the pull
   /// request in `docs/github/pr.md`.
   ChecklistElsewhereStandards(root: String)
@@ -145,6 +177,22 @@ pub type TestStandards {
   RulesStandards(rules: List(TestRule))
   /// These rules, with the root at `root`.
   RootedStandards(rules: List(TestRule), root: String)
+  /// The rules at the root, with a baseline in `standards_baseline`.
+  RecordedStandards(rules: List(TestRule), root: String)
+  /// The rules at the root, with a baseline and an exception for each
+  /// pair of a rule and a file.
+  RecordedExceptedStandards(
+    rules: List(TestRule),
+    root: String,
+    exceptions: List(#(String, String)),
+  )
+  /// The rules at the root, with these paths and this exclude of the run.
+  ScopedStandards(
+    rules: List(TestRule),
+    root: String,
+    paths: List(String),
+    exclude: List(String),
+  )
   /// These rules, with the root at `root`, and an exception of the
   /// standards for each pair of a rule name and a path.
   ExceptedStandards(
@@ -175,6 +223,12 @@ pub type LimitSetting {
 /// A rule of the tests, by name.
 pub type TestRule {
   NoNestedCase(max_depth: Int)
+  /// `Api.NoTextError`, which reads the types of the public API.
+  NoTextError
+  /// `Api.NoTextError` with this include.
+  NoTextErrorIn(include: List(String))
+  /// `Api.SharedError` with the type `errors.Problem` and no package.
+  SharedError
   /// `Naming.NoModulePrefix`, off, with these files.
   NoModulePrefixOff(include: List(String), exclude: List(String))
   TestedModule
@@ -211,6 +265,12 @@ pub type TestRule {
   /// `Test.LineOne`: a check of texts that reports line 1 of each file of
   /// these paths.
   LineOneTextRule(paths: List(String))
+  /// `Test.Line` on line 1, which does not report in these files.
+  ExcludedLineRule(exclude: List(String))
+  /// `Docs.GuideContents` on these guides.
+  GuideContentsRule(paths: List(String))
+  /// `Docs.ReadmeSectionOrder` with these sections.
+  SectionOrderRule(sections: List(String))
   NoNew
   NoNote
   OldToNew
@@ -225,6 +285,12 @@ pub type TestRule {
   TouchedOneToTwo
   TwiceOne
   UnsafeOneToTwo
+  UnsafeRateToFactor
+  /// `Fix.TextOneToTwo` on these texts, with fixes of this safety.
+  TextOneToTwo(paths: List(String), safety: Safety)
+  OneToTwoOrThree
+  /// `Git.PullRequestLabel`.
+  PullRequestLabels
 }
 
 /// Runs the command in a new BEAM over `arguments`, with `standards`, and
@@ -266,6 +332,23 @@ pub fn run_in_vm_at(
   new()
   |> arguments(command_arguments)
   |> directory(folder)
+  |> timeout_ms(180_000)
+  |> run(main: run_test_command, input: standards)
+  |> create_printed
+}
+
+/// Runs the command in a new BEAM in `folder`, as `run_in_vm_at` does,
+/// with these variables in its environment.
+pub fn run_in_vm_at_with(
+  folder folder: String,
+  arguments command_arguments: List(String),
+  standards standards: TestStandards,
+  environment variables: List(#(String, String)),
+) -> Printed {
+  new()
+  |> arguments(command_arguments)
+  |> directory(folder)
+  |> environment(variables)
   |> timeout_ms(180_000)
   |> run(main: run_test_command, input: standards)
   |> create_printed
@@ -388,6 +471,13 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     KitchenSinkStandards -> get_kitchen_sink_standards()
     DocumentedStandards(root:) -> get_documented_standards(root)
     BaselineStandards(root:) -> get_baseline_standards(root)
+    TypedBaselineStandards(root:) ->
+      create_standards()
+      |> add_rule(no_text_error())
+      |> add_rule(no_hidden_type())
+      |> add_rule(no_nested_case(max_depth: 1))
+      |> standards.set_baseline("standards_baseline")
+      |> standards.set_root(root)
     BranchStandards(root:, base_branch:) ->
       get_baseline_standards(root) |> set_base_branch(base_branch)
     MessageStandards(root:) ->
@@ -400,6 +490,7 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     BranchNameStandards(root:) ->
       get_baseline_standards(root) |> add_rule(branch_name())
     ChecklistStandards(root:) -> get_checklist_standards(root)
+    GitRulesStandards(root:) -> get_message_standards() |> set_root(root)
     ChecklistElsewhereStandards(root:) ->
       get_checklist_standards(root)
       |> set_checklist_template("docs/github/pr.md")
@@ -420,7 +511,32 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> add_rule(allowed_dependencies([]))
       |> add_rule(no_error_discard() |> set_name("Errors.Discard"))
       |> set_document("STANDARDS.md")
-      |> set_short_document("STANDARDS_SHORT.md")
+      |> set_agent_document("AGENTS.md")
+      |> set_root(root)
+    AgentStandards(root:, path:, moment:) ->
+      create_standards()
+      |> add_rule(no_nested_case(max_depth: 1))
+      |> add_rule(comments_are_true())
+      |> add_rule(no_panic() |> set_severity(Off))
+      |> set_checklist_moment(moment)
+      |> set_agent_document(path)
+      |> set_root(root)
+    UnstoppedStandards(root:) ->
+      create_standards()
+      |> add_rule(
+        create_reader_rule("Docs.NamesAreTrue", "Names say what values hold")
+        |> set_include(["src/**"]),
+      )
+      |> add_rule(create_reader_rule("Docs.AskWhy", "Does each name say why?"))
+      |> add_rule(create_reader_rule("Docs.Loud", "Each name is short!"))
+      |> set_agent_document("AGENTS.md")
+      |> set_root(root)
+    SettingStandards(root:, words:, first_words:, levels:) ->
+      create_standards()
+      |> add_rule(banned_words(words:))
+      |> add_rule(banned_first_words(words: first_words))
+      |> add_rule(dependency_levels(from_lowest: levels))
+      |> set_agent_document("AGENTS.md")
       |> set_root(root)
     OurStandards -> get_standards()
     RulesStandards(rules:) ->
@@ -428,9 +544,23 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     RootedStandards(rules:, root:) ->
       create_standards_with(map(rules, create_test_rule))
       |> set_root(root)
+    ScopedStandards(rules:, root:, paths:, exclude:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+      |> set_paths(paths)
+      |> set_run_exclude(exclude)
+    RecordedStandards(rules:, root:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+      |> set_baseline("standards_baseline")
     ExceptedStandards(rules:, root:, exceptions:) ->
       create_standards_with(map(rules, create_test_rule))
       |> set_root(root)
+      |> fold(exceptions, _, add_test_exception)
+    RecordedExceptedStandards(rules:, root:, exceptions:) ->
+      create_standards_with(map(rules, create_test_rule))
+      |> set_root(root)
+      |> set_baseline("standards_baseline")
       |> fold(exceptions, _, add_test_exception)
   }
 }
@@ -438,6 +568,9 @@ fn create_test_standards(standards: TestStandards) -> Standards {
 fn create_test_rule(rule: TestRule) -> Rule {
   case rule {
     NoNestedCase(max_depth:) -> no_nested_case(max_depth:)
+    NoTextError -> no_text_error()
+    SharedError -> shared_error(module: "errors", name: "Problem", packages: [])
+    NoTextErrorIn(include:) -> no_text_error() |> set_include(include)
     NoModulePrefixOff(include:, exclude:) ->
       no_module_prefix()
       |> set_severity(Off)
@@ -446,6 +579,9 @@ fn create_test_rule(rule: TestRule) -> Rule {
     TestedModule -> tested_module()
     NoErrorDiscard -> no_error_discard()
     LineRule(line:) -> line_rule(line)
+    ExcludedLineRule(exclude:) -> line_rule(1) |> set_exclude(exclude)
+    GuideContentsRule(paths:) -> guide_contents(paths)
+    SectionOrderRule(sections:) -> readme_section_order(sections)
     WarnLineRule(line:) -> line_rule(line) |> set_severity(Warn)
     LineFiveRule -> line_five_rule()
     MessageRule(message:, why:) -> message_rule(message) |> set_why(why)
@@ -464,6 +600,7 @@ fn create_test_rule(rule: TestRule) -> Rule {
     NamedFewParameters(max_unlabelled:, name:) ->
       few_parameters(max_unlabelled:) |> set_name(name)
     NoNeedlessQualification -> no_needless_qualification()
+    PullRequestLabels -> pull_request_labels()
     OrderInFile(order:) -> order_in_file(order:)
     BothOneToTwo -> both_one_to_two()
     BothOverlap -> both_overlap()
@@ -471,6 +608,9 @@ fn create_test_rule(rule: TestRule) -> Rule {
     MissingFile -> missing_file()
     MissingFilesRule(wanted:) -> missing_file_rule(wanted)
     LineOneTextRule(paths:) -> line_one_text_rule(paths)
+    UnsafeRateToFactor -> unsafe_rate_to_factor()
+    TextOneToTwo(paths:, safety:) -> text_one_to_two(paths, safety)
+    OneToTwoOrThree -> one_to_two_or_three()
     NoNew -> no_new()
     NoNote -> no_note()
     OldToNew -> old_to_new()
@@ -532,4 +672,17 @@ fn get_checklist_standards(root: String) -> Standards {
   get_baseline_standards(root)
   |> add_rule(comments_are_true())
   |> set_document("STANDARDS.md")
+}
+
+/// A rule that a reader checks, with one step.
+fn create_reader_rule(name: String, description: String) -> Rule {
+  create_rule(
+    name:,
+    description:,
+    check: ByReader(
+      steps: ["Read each name that you changed."],
+      good: "Each name passes.",
+      fix: "Rename it.",
+    ),
+  )
 }

@@ -3,23 +3,24 @@
 //// times.
 
 import dream_quality.{
-  type Exception, type Problem, type Rule, type SettingChange, OtherChange,
-  ValueChange, get_name, get_text_paths, get_why,
+  type Exception, type Problem, type SettingChange, OtherChange, ValueChange,
 }
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
-  type RuleResult, type RunResult, type StaleLines, DocumentConflicted,
-  DocumentKept, DocumentNotCompared, DocumentOutOfDate, DocumentUnread,
-  DocumentUpToDate, DocumentWritten, GoneFile, GoneItem, Place, get_diagnostics,
-  get_document_states, get_exceptions, get_gone_places, get_notes,
-  get_old_problems, get_problems, get_recorded_problems, get_rule_changes,
-  get_rules, get_rules_not_run, get_stale_lines, is_checked,
-  is_exceptions_listed, is_quiet, is_strict, is_timed,
+  type RuleFacts, type RuleResult, type RunResult, type StaleLines,
+  DocumentConflicted, DocumentCreated, DocumentKept, DocumentNotCompared,
+  DocumentOutOfDate, DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate,
+  DocumentWritten, GoneFile, GoneItem, Place, TextFiles, get_diagnostics,
+  get_document_states, get_exceptions, get_fact_input, get_fact_name,
+  get_fact_why, get_gone_places, get_notes, get_old_problems, get_problems,
+  get_recorded_problems, get_rule_changes, get_rules, get_rules_not_run,
+  get_stale_lines, is_checked, is_exceptions_listed, is_quiet, is_strict,
+  is_timed,
 }
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
 import gleam/int.{to_string}
-import gleam/list.{any, find, first, length, map, reverse, sort, unique}
+import gleam/list.{any, filter, find, first, length, map, reverse, sort, unique}
 import gleam/option.{type Option, None, Some, from_result, then, unwrap}
 import gleam/order.{type Order}
 import gleam/string.{compare, join, replace, split}
@@ -144,7 +145,28 @@ pub fn format_rules_not_run(run: RunResult) -> List(String) {
 /// One sentence for each file of the standards that the run wrote or
 /// compared, such as "STANDARDS.md is up to date.".
 pub fn format_documents(run: RunResult) -> List(String) {
-  map(get_document_states(run), format_document)
+  get_document_states(run)
+  |> filter(is_file_state)
+  |> map(format_document)
+}
+
+/// The note of a run whose rules that read types were not compared with
+/// the start of the branch, on a line of its own.
+pub fn format_types_note(run: RunResult) -> List(String) {
+  get_document_states(run)
+  |> filter(is_types_state)
+  |> map(format_document)
+}
+
+fn is_file_state(state: DocumentState) -> Bool {
+  !is_types_state(state)
+}
+
+fn is_types_state(state: DocumentState) -> Bool {
+  case state {
+    DocumentTypesNotCompared(..) -> True
+    _ -> False
+  }
 }
 
 /// The line with the number of problems that the baseline has, or none.
@@ -277,11 +299,11 @@ fn is_warning(problem: Problem) -> Bool {
 }
 
 fn has_rule_name(rule_result: RuleResult, name: String) -> Bool {
-  get_name(rule_result.rule) == name
+  get_fact_name(rule_result.facts) == name
 }
 
 fn get_rule_why(rule_result: RuleResult) -> Option(String) {
-  get_why(rule_result.rule)
+  get_fact_why(rule_result.facts)
 }
 
 /// The path, the line and the column. A problem about a whole file, such
@@ -334,20 +356,20 @@ fn format_setting_change(change: SettingChange) -> String {
 fn format_rule_time(rule_result: RuleResult) -> String {
   join_lines(
     "  "
-    <> get_name(rule_result.rule)
+    <> get_fact_name(rule_result.facts)
     <> ": "
     <> format_milliseconds(rule_result.microseconds)
     <> ", "
     <> format_count(rule_result.files, "file", "files")
-    <> format_text_paths(rule_result.rule),
+    <> format_text_paths(rule_result.facts),
   )
 }
 
 /// The files that a rule of texts reads, after the count of its files.
-fn format_text_paths(rule: Rule) -> String {
-  case get_text_paths(rule) {
-    [] -> ""
-    paths -> ", reads " <> join(paths, ", ")
+fn format_text_paths(facts: RuleFacts) -> String {
+  case get_fact_input(facts) {
+    TextFiles(paths: [_, ..] as paths) -> ", reads " <> join(paths, ", ")
+    _ -> ""
   }
 }
 
@@ -362,6 +384,7 @@ fn format_milliseconds(microseconds: Int) -> String {
 fn format_document(state: DocumentState) -> String {
   case state {
     DocumentWritten(path:) -> path <> " was updated."
+    DocumentCreated(path:) -> path <> " was written."
     DocumentUpToDate(path:) -> path <> " is up to date."
     DocumentKept(path:) ->
       path
@@ -375,6 +398,7 @@ fn format_document(state: DocumentState) -> String {
       <> " has the conflict signs of Git, as it had at the start of this branch. A full run reads both sides and writes it."
     DocumentNotCompared(path: _, reason:) ->
       reason <> ". So each problem with no line fails, as on the base branch."
+    DocumentTypesNotCompared(path: _, reason:) -> reason <> "."
     DocumentUnread(path:, problems: _) ->
       path
       <> " could not be read, so the run does not show these problems: correct the baseline, and run again."

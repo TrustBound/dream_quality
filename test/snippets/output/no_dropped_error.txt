@@ -1,0 +1,4 @@
+Lint.NoDroppedError, 1 error
+src/no_dropped_error.gleam:18:3: [Lint.NoDroppedError] read_price returns a Result with the error PriceError, and unwrap drops it: handle the reason or pass it up
+
+1 problem.

@@ -15,8 +15,8 @@ import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   BlankStandards, BuiltStandards, CountReporter, EveryModuleAllFiles,
   ExceptedStandards, ExceptionsStandards, ExitReporter, GroupsStandards,
-  LineRule, ListedReporter, MessageRule, NoErrorDiscard, NoNestedCase,
-  ReasonsReporter, run_in_vm,
+  LineOneTextRule, LineRule, ListedReporter, MessageRule, NoErrorDiscard,
+  NoNestedCase, ReasonsReporter, RulesStandards, run_in_vm,
 }
 import fixtures/golden_files.{
   mask_times, parse_sarif, read_golden, read_golden_sarif,
@@ -191,6 +191,29 @@ pub fn tests() -> TestSuite {
         |> be_equal(expected)
         |> or_fail_with("Expected the output in test/golden/terminal_times.txt")
       }),
+      it(
+        "shows 0 files with --times for a rule whose pattern names no file",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("rep-times-none", [#("src/a.gleam", clean)])
+          let standards =
+            RulesStandards(rules: [LineOneTextRule(paths: ["docs/*.md"])])
+
+          // Act
+          let outcome = run_in_vm(arguments: ["--times", root], standards:)
+
+          // Assert
+          mask_times(outcome.output)
+          |> should
+          |> be_equal(
+            "Times:\n  Exceptions.NoReason: # ms, 1 file\n  Exceptions.UnknownRule: # ms, 1 file\n  Exceptions.Repeated: # ms, 1 file\n  Exceptions.Unused: # ms, 1 file\n  Test.LineOne: # ms, 0 files, reads docs/*.md\nNo problems.",
+          )
+          |> or_fail_with(
+            "Expected the rule that reads nothing to show 0 files",
+          )
+        },
+      ),
       it("keeps a path with a space, a quote or a line break on one line", fn() {
         // Arrange
         let root =

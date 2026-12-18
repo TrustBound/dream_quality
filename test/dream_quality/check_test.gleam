@@ -1552,7 +1552,7 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(Printed(
             exit_code: 1,
-            output: "Off: Lint.NoPanic\nThis branch changes the rules, so each problem must have its line, each line its problem, and each file of the standards the text of the rules.\nNo problems, but the check fails. STANDARDS.md is out of date. A full run writes it. STANDARDS_SHORT.md is out of date. A full run writes it.",
+            output: "Off: Lint.NoPanic\nThis branch changes the rules, so each problem must have its line, each line its problem, and each file of the standards the text of the rules.\nNo problems, but the check fails. STANDARDS.md is out of date. A full run writes it. AGENTS.md is out of date. A full run writes it.",
             errors: "",
           ))
           |> or_fail_with("Expected STANDARDS.md to fail")
@@ -1590,7 +1590,7 @@ pub fn tests() -> TestSuite {
           |> should
           |> be_equal(Printed(
             exit_code: 0,
-            output: "Off: Lint.NoPanic\nNo problems. STANDARDS.md is out of date. A full run writes it. STANDARDS_SHORT.md is out of date. A full run writes it.",
+            output: "Off: Lint.NoPanic\nNo problems. STANDARDS.md is out of date. A full run writes it. AGENTS.md is out of date. A full run writes it.",
             errors: "",
           ))
           |> or_fail_with("Expected STANDARDS.md to be told")

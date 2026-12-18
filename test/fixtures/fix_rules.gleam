@@ -5,8 +5,8 @@
 
 import dream_quality.{
   type Edit, type File, type Files, type Finding, type Rule, type Safety,
-  type Settings, AllFiles, EachFile, Edit, Fix, OnModules, Safe, Unsafe, add_fix,
-  create_finding, create_rule, get_files, get_path, get_source,
+  type Settings, AllFiles, EachFile, Edit, Fix, OnModules, Safe, Suggestion,
+  Unsafe, add_fix, create_finding, create_rule, get_files, get_path, get_source,
   set_allowed_inputs, set_input,
 }
 import glance.{type Span, Span}
@@ -90,6 +90,24 @@ pub fn rate_to_factor() -> Rule {
     name: "Fix.RateToFactor",
     description: "No label rate.",
     check: OnModules(find_rate_to_factor),
+  )
+}
+
+/// Gives the label `rate` the name `factor`, as an unsafe fix.
+pub fn unsafe_rate_to_factor() -> Rule {
+  create_rule(
+    name: "Fix.UnsafeRateToFactor",
+    description: "No label rate.",
+    check: OnModules(find_unsafe_rate_to_factor),
+  )
+}
+
+/// Reports each `1`, with two suggestions: `2` and `3`.
+pub fn one_to_two_or_three() -> Rule {
+  create_rule(
+    name: "Fix.OneToTwoOrThree",
+    description: "No 1.",
+    check: OnModules(find_one_to_two_or_three),
   )
 }
 
@@ -304,6 +322,49 @@ fn find_rate_to_factor(files: Files, _settings: Settings) -> List(Finding) {
       safety: Safe,
       fixed: EachFinding,
     ),
+  )
+}
+
+fn find_unsafe_rate_to_factor(
+  files: Files,
+  _settings: Settings,
+) -> List(Finding) {
+  find_text(
+    files,
+    Replace(
+      find: "rate rate:",
+      put: "factor rate:",
+      safety: Unsafe(because: "the label is public"),
+      fixed: EachFinding,
+    ),
+  )
+}
+
+fn find_one_to_two_or_three(
+  files: Files,
+  _settings: Settings,
+) -> List(Finding) {
+  flat_map(get_files(files), find_suggested_in_file)
+}
+
+fn find_suggested_in_file(file: File) -> List(Finding) {
+  get_text_starts(get_source(file), "1")
+  |> list.map(create_suggested_finding(_, file))
+}
+
+/// A finding on the `1` at `start`, with the suggestions `2` and `3`.
+fn create_suggested_finding(start: Int, file: File) -> Finding {
+  let span = Span(start, start + 1)
+  create_finding(file, at: span, message: "this is 1")
+  |> add_fix(
+    Fix(title: "Put 2", safety: Suggestion, edits: [
+      Edit(path: get_path(file), span:, text: "2"),
+    ]),
+  )
+  |> add_fix(
+    Fix(title: "Put 3", safety: Suggestion, edits: [
+      Edit(path: get_path(file), span:, text: "3"),
+    ]),
   )
 }
 
