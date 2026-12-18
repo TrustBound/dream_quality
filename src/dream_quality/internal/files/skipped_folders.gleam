@@ -7,7 +7,8 @@
 //// so a folder such as `src/app/gen` is code, not output.
 
 import gleam/list.{any, contains}
-import gleam/result.{unwrap}
+import gleam/pair
+import gleam/result.{map_error, try}
 import simplifile.{type FileError, exists}
 
 /// Where a folder of the package is: in a folder that the tool never
@@ -57,7 +58,12 @@ pub fn load_gleam_toml_presence(folder: String) -> Result(Bool, FileError) {
 /// Gets the place of the folder at the end of `folders`, the names of the
 /// folders from `root` down to it. A folder whose `gleam.toml` cannot be
 /// checked counts as no package root.
-pub fn get_place(root root: String, folders folders: List(String)) -> Place {
+/// Gives the `gleam.toml` that it could not check, with the cause, when
+/// the place depends on it.
+pub fn get_place(
+  root root: String,
+  folders folders: List(String),
+) -> Result(Place, #(String, FileError)) {
   get_place_from(root, folders:, in_source: False)
 }
 
@@ -65,9 +71,9 @@ fn get_place_from(
   folder: String,
   folders folders: List(String),
   in_source in_source: Bool,
-) -> Place {
+) -> Result(Place, #(String, FileError)) {
   case folders {
-    [] -> Read(in_source:)
+    [] -> Ok(Read(in_source:))
     [name, ..rest] -> get_child_place(folder, name:, rest:, in_source:)
   }
 }
@@ -77,25 +83,37 @@ fn get_child_place(
   name name: String,
   rest rest: List(String),
   in_source in_source: Bool,
-) -> Place {
+) -> Result(Place, #(String, FileError)) {
   case is_skipped_folder(name, in_source:) {
-    True -> Skipped(name)
-    False ->
+    True -> Ok(Skipped(name))
+    False -> {
+      use is_root <- try(load_root_presence(folder, name:, in_source:))
       get_place_from(
         folder <> "/" <> name,
         folders: rest,
         in_source: is_source_folder(
           name,
           parent_in_source: in_source,
-          parent_is_root: needs_root_check([name], in_source)
-            && is_root_folder(folder),
+          parent_is_root: is_root,
         ),
       )
+    }
   }
 }
 
-fn is_root_folder(folder: String) -> Bool {
-  unwrap(load_gleam_toml_presence(folder), False)
+/// Whether the folder is the root of a package, checked only when the
+/// name is one that a root gives a meaning.
+fn load_root_presence(
+  folder: String,
+  name name: String,
+  in_source in_source: Bool,
+) -> Result(Bool, #(String, FileError)) {
+  case needs_root_check([name], in_source) {
+    False -> Ok(False)
+    True ->
+      load_gleam_toml_presence(folder)
+      |> map_error(pair.new(folder <> "/gleam.toml", _))
+  }
 }
 
 fn is_source_name_at_root(

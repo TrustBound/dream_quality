@@ -119,7 +119,7 @@ import gleam/string.{
   compare, concat, drop_end, drop_start, ends_with, join, length, split,
   starts_with, to_graphemes,
 }
-import simplifile.{type FileError, is_file, read_bits}
+import simplifile.{type FileError, describe_error, is_file, read_bits}
 
 /// One run's result: the process exit code and the output to print.
 pub type CliOutcome {
@@ -3039,13 +3039,18 @@ fn get_missing_text_message(
   names names: String,
 ) -> String {
   case get_place(root: run.root, folders: drop_last(split(path, "/"))) {
-    Skipped(folder) ->
+    Error(#(unread, cause)) ->
+      "the tool cannot check "
+      <> unread
+      <> " to tell whether it reads this file: "
+      <> describe_error(cause)
+    Ok(Skipped(folder)) ->
       "the tool never reads the folders of outputs and dependencies, such as "
       <> folder
       <> ", and "
       <> names
       <> " reads this file: move the file, or change the paths of the rule"
-    Read(_) ->
+    Ok(Read(_)) ->
       "no such file, and "
       <> names
       <> " reads it: add the file, or change the paths of the rule"

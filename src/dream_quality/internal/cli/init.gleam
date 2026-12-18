@@ -11,6 +11,7 @@ import dream_quality/internal/document/standards_document.{
 }
 import dream_quality/internal/syntax/byte
 import dream_quality/internal/syntax/calls.{get_last_segment}
+import dream_quality/internal/system/failure.{type Failure, format_failure}
 import glance.{
   type AssignmentName, type Definition, type Function, type Import, type Module,
   type UnqualifiedImport, Discarded, Named, NamedType, Public,
@@ -58,6 +59,7 @@ type InitError {
   ManyPackageFunctions(path: String, names: List(String))
   NotWritten(path: String, cause: FileError)
   NoGleamName(name: String)
+  SystemFailed(failure: Failure)
 }
 
 /// What the file starts from: nothing, or a rule package with the name of
@@ -99,7 +101,8 @@ fn write_start(
 ) -> Result(String, InitError) {
   use request <- try(parse_request(arguments, Request(None, None)))
   use _ <- try(check_package(folder, NoPackageHere))
-  use team <- try(get_team_function(load_package_name(folder)))
+  use name <- try(load_package_name(folder) |> map_error(SystemFailed))
+  use team <- try(get_team_function(name))
   use _ <- try(check_root(folder, request.root))
   use _ <- try(check_target(folder))
   use start <- try(find_start(folder, request.package))
@@ -656,7 +659,8 @@ fn write_target(folder: String, source: String) -> Result(Nil, InitError) {
 ///
 /// Returns which files `init` wrote.
 fn write_documents(folder: String) -> Result(Written, InitError) {
-  let markers = create_agent_markers(load_package_name(folder))
+  use name <- try(load_package_name(folder) |> map_error(SystemFailed))
+  let markers = create_agent_markers(name)
   use document <- try(write_new_file(
     join(folder, document),
     contents: "# Standards\n\n" <> start_marker <> "\n\n" <> end_marker <> "\n",
@@ -864,6 +868,7 @@ fn format_error(error: InitError) -> String {
       <> ", or with gleam add "
       <> package
       <> " in a project of its own, then run init again"
+    SystemFailed(failure:) -> format_failure(failure)
     FileUnreadable(path:, cause:) ->
       "could not read " <> path <> ": " <> describe_error(cause)
     PackageUnparseable(path:, line:, column:) ->

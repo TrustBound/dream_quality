@@ -736,6 +736,31 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the code under the source folder")
         },
       ),
+      it("reports a link to a text that the walk cannot check", fn() {
+        // Arrange
+        let root =
+          create_package_with("skip-locked-link", [
+            #("src/app.gleam", "pub fn f() -> Int {\n  1\n}\n"),
+            #("secret/b.md", "b\n"),
+            #("docs/a.md", "a\n"),
+          ])
+        create_link(target: "../secret/b.md", at: root <> "/docs/b.md")
+        set_permissions(root <> "/secret", 0o000)
+
+        // Act
+        let messages =
+          create_standards_with([whole_text_rule(["**/*.md"])])
+          |> get_diagnostic_messages(root)
+        set_permissions(root <> "/secret", 0o755)
+
+        // Assert
+        messages
+        |> should
+        |> be_equal(["docs/b.md: could not read: Permission denied"])
+        |> or_fail_with(
+          "Expected the link that the walk cannot check, not a link to nothing",
+        )
+      }),
       it(
         "reports a gleam.toml that the walk of texts cannot check, and walks on",
         fn() {

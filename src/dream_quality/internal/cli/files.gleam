@@ -5,8 +5,8 @@
 //// diagnostic, and the walk goes on.
 
 import dream_quality/internal/files/skipped_folders.{
-  Read, get_place, is_skipped_folder, is_source_folder, load_gleam_toml_presence,
-  needs_root_check,
+  type Place, Read, get_place, is_skipped_folder, is_source_folder,
+  load_gleam_toml_presence, needs_root_check,
 }
 import dream_quality/result.{type Diagnostic, Diagnostic}
 import gleam/list.{append, filter, sort}
@@ -246,23 +246,35 @@ fn get_entry_path(directory: String, entry: String) -> String {
 /// A target directory is walked from the place that it has in the
 /// package: a folder under a source folder is code at any depth.
 fn get_directory_files(target: String, root root: String) -> Expansion {
-  let walk =
-    walk_directory(target, in_source: is_target_in_source(target, root:))
-  Expansion(files: walk.files, diagnostics: walk.diagnostics)
+  case load_target_in_source(target, root:) {
+    Ok(in_source) -> {
+      let walk = walk_directory(target, in_source:)
+      Expansion(files: walk.files, diagnostics: walk.diagnostics)
+    }
+    Error(#(path, cause)) ->
+      Expansion(files: [], diagnostics: [create_read_diagnostic(path, cause)])
+  }
 }
 
 /// Whether a target directory is under a source folder of the package. A
 /// target outside the root is not.
-fn is_target_in_source(target: String, root root: String) -> Bool {
+fn load_target_in_source(
+  target: String,
+  root root: String,
+) -> Result(Bool, #(String, FileError)) {
   case is_outside_root(target, root:) {
-    True -> False
+    True -> Ok(False)
     False ->
       get_place(
         root:,
         folders: split(get_repository_relative_path(root, target), "/"),
       )
-      == Read(in_source: True)
+      |> map_result(is_in_source)
   }
+}
+
+fn is_in_source(place: Place) -> Bool {
+  place == Read(in_source: True)
 }
 
 /// One entry of a directory: hidden entries and the folders of outputs

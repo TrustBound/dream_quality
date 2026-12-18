@@ -9,6 +9,7 @@ import dream_quality/internal/checklist/checklist_place.{get_template_path}
 import dream_quality/internal/checklist/checklist_text.{
   create_template_part, get_items,
 }
+import dream_quality/internal/cli/diagnostics.{create_failure_diagnostic}
 import dream_quality/internal/document/agent_place.{
   get_check_command, load_package_name,
 }
@@ -26,6 +27,7 @@ import dream_quality/result.{
 import dream_quality/standards.{type Standards}
 import gleam/list.{filter_map, map}
 import gleam/option.{type Option, None, Some, values}
+import gleam/result.{try} as _
 import simplifile.{
   type FileError, Enoent, create_directory_all, describe_error, read, write,
 }
@@ -70,12 +72,12 @@ fn update_documents(
   let rules = standards.get_rules(standards)
   let written =
     [
-      create_full_document(standards, rules:, writes:),
+      option.map(create_full_document(standards, rules:, writes:), Ok),
       create_agent_document(standards, rules:, root:, writes:),
-      create_template_document(standards, rules:, writes:),
+      option.map(create_template_document(standards, rules:, writes:), Ok),
     ]
     |> values
-    |> map(write_document(_, root))
+    |> map(write_ready_document(_, root))
   #(filter_map(written, get_state), filter_map(written, get_diagnostic))
 }
 
@@ -121,11 +123,24 @@ fn create_agent_document(
   rules rules: List(Rule),
   root root: String,
   writes writes: Bool,
-) -> Option(Document) {
+) -> Option(Result(Document, Diagnostic)) {
   case standards.get_agent_document(standards) {
-    Some(path) -> {
-      let package = load_package_name(root)
-      Some(Document(
+    Some(path) ->
+      Some(create_named_agent_document(rules, path:, root:, writes:))
+    None -> None
+  }
+}
+
+fn create_named_agent_document(
+  rules: List(Rule),
+  path path: String,
+  root root: String,
+  writes writes: Bool,
+) -> Result(Document, Diagnostic) {
+  case load_package_name(root) {
+    Error(failure) -> Error(create_failure_diagnostic(failure))
+    Ok(package) ->
+      Ok(Document(
         path:,
         part: create_agent_part(
           rules,
@@ -135,8 +150,6 @@ fn create_agent_document(
         markers: create_agent_markers(package),
         writes:,
       ))
-    }
-    None -> None
   }
 }
 
@@ -155,6 +168,13 @@ fn create_template_document(
       ))
     None -> None
   }
+}
+
+fn write_ready_document(
+  document: Result(Document, Diagnostic),
+  root: String,
+) -> Result(DocumentState, Diagnostic) {
+  try(document, write_document(_, root))
 }
 
 fn write_document(
