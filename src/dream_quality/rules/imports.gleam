@@ -22,7 +22,7 @@ import gleam/list.{
   map_fold, sort, try_map,
 }
 import gleam/option.{type Option, None, Some}
-import gleam/result.{is_ok, or, try, unwrap}
+import gleam/result.{is_ok, map_error, or, try, unwrap}
 import gleam/string.{
   compare, drop_end, drop_start, ends_with, join, split, split_once, starts_with,
   trim,
@@ -374,7 +374,7 @@ fn get_file_dependencies(
   use toml <- try(parse_toml(file))
   get_all_dependencies(toml, path: get_text_path(file))
   |> result.map(create_file_dependencies(toml, _))
-  |> result.map_error(create_failure_finding(file, _))
+  |> map_error(create_failure_finding(file, _))
 }
 
 fn create_file_dependencies(
@@ -582,7 +582,7 @@ fn create_forbidden_finding(
 fn parse_config(file: TextFile) -> Result(Config, Finding) {
   use toml <- try(parse_toml(file))
   get_config(toml, path: get_text_path(file))
-  |> result.map_error(create_failure_finding(file, _))
+  |> map_error(create_failure_finding(file, _))
 }
 
 fn create_failure_finding(file: TextFile, failure: Failure) -> Finding {
