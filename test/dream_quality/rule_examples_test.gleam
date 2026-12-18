@@ -15,6 +15,7 @@ import dream_quality/rules/docs.{
   constant_doc, constructor_doc, function_doc, function_example, module_doc,
   type_doc,
 }
+import dream_quality/rules/errors.{no_dropped_error, no_inspected_error}
 import dream_quality/rules/modules.{
   Imports, PrivateFunctions, PublicFunctions, Types, forbidden_imports,
   internal_folders, no_module_and_folder, no_needless_qualification,
@@ -807,6 +808,46 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(get_shown_report("no_text_error", 1))
       |> or_fail_with("Expected no_text_error.txt with exit code 1")
+    }),
+    it("shows the report of the example of Lint.NoDroppedError", fn() {
+      // Arrange
+      let rule = no_dropped_error()
+
+      // Act
+      let report =
+        get_typed_example_report(
+          "no_dropped_error",
+          files: [
+            #("src/no_dropped_error.gleam", "no_dropped_error.gleam"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_dropped_error", 1))
+      |> or_fail_with("Expected no_dropped_error.txt with exit code 1")
+    }),
+    it("shows the report of the example of Lint.NoInspectedError", fn() {
+      // Arrange
+      let rule = no_inspected_error()
+
+      // Act
+      let report =
+        get_typed_example_report(
+          "no_inspected_error",
+          files: [
+            #("src/no_inspected_error.gleam", "no_inspected_error.gleam"),
+          ],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(get_shown_report("no_inspected_error", 1))
+      |> or_fail_with("Expected no_inspected_error.txt with exit code 1")
     }),
     it("shows the report of the example of Api.NoNilError", fn() {
       // Arrange

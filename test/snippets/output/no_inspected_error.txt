@@ -1,0 +1,4 @@
+Lint.NoInspectedError, 1 error
+src/no_inspected_error.gleam:23:38: [Lint.NoInspectedError] read_price returns a Result with the error PriceError, and inspect turns it into text: handle each case of PriceError, or pass it up
+
+1 problem.

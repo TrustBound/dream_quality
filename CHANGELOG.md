@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rule. `is_types_check` says whether a rule reads types.
 - The rules `Api.NoFunctionResult`, `Api.NoTextError`, `Api.NoNilError`,
   `Api.NoHiddenType` and `Api.SharedError`, in `dream_quality/rules/api`.
+- The rules `Lint.NoDroppedError` and `Lint.NoInspectedError`, in
+  `dream_quality/rules/errors`: a function of `gleam/result` or
+  `gleam/option` that drops an error of a known type, and
+  `string.inspect` of such an error, after a direct call to a public
+  function of the package.
 - The baseline: `standards.set_baseline` names a folder that holds the
   problems that a team accepts. A run fails only when a file, place and
   rule have more problems than lines. A full run writes the folder when

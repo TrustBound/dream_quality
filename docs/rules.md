@@ -68,6 +68,8 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Api.NoNilError`](#apinonilerror) | A public function that returns a `Result` with a `Nil` error | None |
 | [`Api.NoHiddenType`](#apinohiddentype) | A public function, constant, type alias or field that names a type of a hidden module | None |
 | [`Api.SharedError`](#apisharederror) | An error type of the package that no public function maps to the shared error type | `shared_type` and `packages` |
+| [`Lint.NoDroppedError`](#lintnodroppederror) | A function of `gleam/result` or `gleam/option` that drops an error of a known type, which a call to a public function of the package gives | None |
+| [`Lint.NoInspectedError`](#lintnoinspectederror) | `string.inspect` of an error of a known type, which a call to a public function of the package gives | None |
 
 These four rules are on from the start. Each one reports a `nolint` comment that a reviewer cannot trust:
 
@@ -223,6 +225,8 @@ The rule looks only at a `case` directly on a function call, also through a pipe
 A `case` on a name gets no report, because the name can still hold the reason. To handle the reason first, put the `Result` in a name, as `parse_port_after_log` does. When the error type is `Nil`, as with `int.parse`, write `Error(Nil)`.
 
 A module that declares or imports its own `Error` or `Ok` constructor gets no report for that constructor, because the pattern can be something other than a `Result`.
+
+[`Lint.NoDroppedError`](#lintnodroppederror) is the rule for a function, such as `result.unwrap`, that drops the error.
 
 ## Functions.FewParameters
 
@@ -2265,6 +2269,108 @@ src/shop.gleam:8:1: [Api.SharedError] pay returns the error type shop.PayError, 
 ```
 
 The fix is a public function whose return type has the shared type, such as `pub fn to_problem(error: PayError) -> errors.Problem`. A return type has the shared type when it has it anywhere, as in `fn(PayError) -> Problem` or `Result(Int, Problem)`. Whether each case maps to the right constructor is for a reader. `packages` names the packages that must share the type. When it is not empty, the rule finds nothing in another package, so an app can keep its own errors. The example is run with `shared_error(module: "errors", name: "Problem", packages: [])`, and it is in a text file because it imports the module `errors`.
+
+## Lint.NoDroppedError
+
+- **Turn it on when** an error of your package must reach the code that can act on it.
+- **Leave it off when** your package has no public function that returns a `Result` with an error type of its own.
+- **Add it:** `no_dropped_error()`, from `dream_quality/rules/errors`
+
+### A dropped error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_dropped_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/result.{unwrap}
+
+/// The cases of a price that cannot be read.
+pub type PriceError {
+  EmptyPrice
+}
+
+/// Reads a price from its text.
+pub fn read_price(text: String) -> Result(Int, PriceError) {
+  case text {
+    "" -> Error(EmptyPrice)
+    _ -> Ok(1)
+  }
+}
+
+/// Flagged: an empty price and a price of 0 look the same.
+pub fn get_price_or_zero(text: String) -> Int {
+  read_price(text) |> unwrap(0)
+}
+
+/// Passes: the reason goes up to the caller.
+pub fn get_price(text: String) -> Result(Int, PriceError) {
+  read_price(text)
+}
+```
+
+### The report for the dropped error <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_dropped_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoDroppedError, 1 error
+src/no_dropped_error.gleam:18:3: [Lint.NoDroppedError] read_price returns a Result with the error PriceError, and unwrap drops it: handle the reason or pass it up
+
+1 problem.
+```
+
+The functions that drop the error are `result.unwrap`, `result.lazy_unwrap`, `result.or`, `result.lazy_or`, `result.replace_error`, `result.is_ok`, `result.is_error` and `option.from_result`. The rule reads the types of the public API, so it knows the error type only of a direct call to a public function of the package: the first argument, or the step before it in a pipe. A `Result` in a variable, a call two pipe steps back, a private function, a function of a dependency, and an error type of `Nil` or a type variable get no report. [`Lint.NoErrorDiscard`](#lintnoerrordiscard) is the rule for a `case` that writes `Error(_)`.
+
+## Lint.NoInspectedError
+
+- **Turn it on when** a person must read each error of your package in words, and not as a Gleam value.
+- **Leave it off when** your package shows the values of its users, such as a test library.
+- **Add it:** `no_inspected_error()`, from `dream_quality/rules/errors`
+
+### An inspected error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/no_inspected_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import gleam/int.{to_string}
+import gleam/string.{inspect}
+
+/// The cases of a price that cannot be read.
+pub type PriceError {
+  EmptyPrice
+  NegativePrice
+}
+
+/// Reads a price from its text.
+pub fn read_price(text: String) -> Result(Int, PriceError) {
+  case text {
+    "" -> Error(EmptyPrice)
+    "-" <> _ -> Error(NegativePrice)
+    _ -> Ok(1)
+  }
+}
+
+/// Flagged: the user reads the Gleam value EmptyPrice.
+pub fn describe_price(text: String) -> String {
+  case read_price(text) {
+    Ok(price) -> "The price is " <> to_string(price)
+    Error(reason) -> "No price: " <> inspect(reason)
+  }
+}
+
+/// Passes: each case has its own words.
+pub fn tell_price(text: String) -> String {
+  case read_price(text) {
+    Ok(price) -> "The price is " <> to_string(price)
+    Error(EmptyPrice) -> "No price: the text is empty"
+    Error(NegativePrice) -> "No price: it is below zero"
+  }
+}
+```
+
+### The report for the inspected error <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_inspected_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Lint.NoInspectedError, 1 error
+src/no_inspected_error.gleam:23:38: [Lint.NoInspectedError] read_price returns a Result with the error PriceError, and inspect turns it into text: handle each case of PriceError, or pass it up
+
+1 problem.
+```
+
+The rule reports `string.inspect` of the name that a clause `Error(name) ->` binds, in a `case` on a direct call to a public function of the package. The inspect can be a call, a step of a pipe, or a part of a concatenation. A clause with alternatives, a clause that binds the name again, an inspect inside an anonymous function, and an error type of `Nil` or a type variable get no report. At a boundary, such as `main`, give the line an [exception](guides/exceptions.md) with its reason, or give the rule an `exclude`. [`Lint.NoErrorDiscard`](#lintnoerrordiscard) is the rule for a `case` that writes `Error(_)`.
 
 ## The rules of the exceptions
 

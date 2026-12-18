@@ -112,7 +112,9 @@ pub fn no_nested_case(max_depth max_depth: Int) -> Rule {
 /// reason of each `Error`, and does not write `Error(_)`. When the call gives
 /// no reason, the code writes `Error(Nil)`.
 ///
-/// Returns the rule. It has no setting.
+/// Returns the rule. It has no setting. `Lint.NoDroppedError`
+/// (`dream_quality/rules/errors.no_dropped_error`) is the rule for a
+/// function, such as `result.unwrap`, that drops the error.
 ///
 /// ### Pick your rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///

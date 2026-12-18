@@ -40,6 +40,7 @@ import dream_quality/rules/api_test
 import dream_quality/rules/checklist_test as checklist_rules_test
 import dream_quality/rules/code_test
 import dream_quality/rules/docs_test
+import dream_quality/rules/errors_test
 import dream_quality/rules/exceptions_test
 import dream_quality/rules/imports_test
 import dream_quality/rules/markdown_rules_test
@@ -124,6 +125,7 @@ pub fn main() {
     markdown_rules_test.tests(),
     text_exceptions_test.tests(),
     api_test.tests(),
+    errors_test.tests(),
     types_run_test.tests(),
     types_check_test.tests(),
   ])
