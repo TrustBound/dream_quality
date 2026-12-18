@@ -19,13 +19,13 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   ChecklistElsewhereStandards, ChecklistStandards, CommitChecklistStandards,
-  run_in_vm,
+  PlainCommitChecklistStandards, run_in_vm,
 }
 import fixtures/git_branches.{commit_all, read_commit, run_git, start_repository}
 import fixtures/init_folders.{save_nested}
 import fixtures/packages.{create_package_with, create_read_only_folder}
 import gleam/list.{map}
-import gleam/string.{contains}
+import gleam/string.{contains, starts_with}
 import simplifile.{is_file, read}
 import snippets/doc/reader_rule.{
   ask_at_each_commit, comments_are_true, get_answers, get_moment, get_steps,
@@ -1240,6 +1240,43 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the checklist to follow the tree of --tree")
         },
       ),
+      it("puts the checklist in the place of a report of no problems", fn() {
+        // Arrange
+        let root =
+          create_package_with("cl-commit-tree-plain", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        save_nested(
+          root <> "/" <> "src/shop.gleam",
+          "//// The shop.\n\npub fn price() -> Int {\n  2\n}\n",
+        )
+        run_git(root, ["add", "-A"])
+        commit_all(root)
+        let tree = read_commit(root, "HEAD^{tree}")
+        run_git(root, ["reset", "--quiet", "--soft", "HEAD~1"])
+        run_git(root, ["reset", "--quiet"])
+        save_nested(root <> "/" <> "msg.txt", "fix: the price\n")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["message", root <> "/msg.txt", "--tree=" <> tree],
+            standards: PlainCommitChecklistStandards(root:),
+          )
+
+        // Assert
+        starts_with(outcome.output, "The checklist of this commit:")
+        |> should
+        |> be_equal(True)
+        |> or_fail_with(
+          "Expected the checklist with no line of no problems before it",
+        )
+      }),
       it(
         "shows no item when the tree of --tree is the tree of HEAD, whatever the index has",
         fn() {

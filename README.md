@@ -172,6 +172,8 @@ Dream Quality works on its own. You don't need the rest of Dream to use it.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+The numbers of each rule on `main`, after each merge, are on [the branch standards-reports](https://github.com/TrustBound/dream_quality/blob/standards-reports/README.md).
+
 ## License
 
 [MIT](LICENSE)

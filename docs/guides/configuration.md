@@ -344,6 +344,7 @@ The command runs with your own module, with paths after `--`, such as `gleam run
 - `--times` shows the time of each rule, and the number of files that it looked at. For a rule that reads text files, such as `gleam.toml`, it also names them.
 - `--numbers` shows, for each rule, its problems, the files that have none, and their percentage. `check` on a branch, and a full run of a package with a baseline, also give the numbers of the commit where the branch began, such as `27 -> 24 problems`. When the run cannot know them, it says why in one line, and gives only the numbers of today. A rule that a reader checks has no numbers.
 - `--save-result=FILE` also writes the result of a full run, `check` or `message` to FILE, as a SARIF log. `report FILE` shows that log again with any reporter, such as `report build/standards.sarif --reporter=github`. It runs no rule and reads no source file.
+- `numbers FOLDER` adds the numbers of the commit that Git checked out to `FOLDER/history.jsonl`, and writes the page `FOLDER/README.md` again. A workflow runs it after each merge, as [CI and pull requests](pull-requests.md#keep-the-numbers-of-main) shows.
 - `--exceptions` lists each problem that a `nolint` comment covers, with its reason. Without it, the run gives only their count.
 - `--reporter=NAME` chooses the reporter: `terminal`, the default, `agent`, `sarif`, `github`, or a reporter of your team. `github` gives the requests of a check run of the Checks API, with at most 50 annotations in each.
 - `--help` or `-h` prints the usage.
@@ -393,7 +394,7 @@ Some rules give a fix with each problem: the optional rules with `Safe` or `Unsa
 gleam run -m our_standards -- fix
 ```
 
-The tool does not change your files until it has proof. It copies the package to a temporary folder, and makes the fixes there, in rounds. In the copy only, each path dependency of `gleam.toml` and `manifest.toml` names its real folder, so the copy builds as the package does. In each round, each file gets the fixes of one rule. A fix can change more than one file: each edit goes to the file that it names, and the tool writes all the edits of a fix or none. Then the tool formats the changed files and runs the rules again. Each fix must remove its problem. The rounds stop when a run finds no fix to make, or after 20 rounds.
+The tool does not change your files until it has proof. It copies the package to a temporary folder, and makes the fixes there, in rounds. In the copy only, each path dependency of `gleam.toml` and `manifest.toml` names its real folder, so the copy builds as the package does. In each round, each file gets the fixes of one rule. A fix can change more than one file: each edit goes to the file that it names, and the tool writes all the edits of a fix or none. Then the tool formats the changed files and runs the rules again. Each fix must remove its problem. When two fixes of a file change the same place, the tool makes the first one, and the other waits: the next round finds it at its new place, or finds its problem gone. The rounds stop when a run finds no fix to make. Each fix removes a problem, so the rounds end. As a guard, the tool also stops after 20 rounds, writes nothing, and names the rules whose fixes ran in the last two rounds.
 
 Then the tool builds the copy and compares it with the package before the fixes:
 
@@ -404,7 +405,7 @@ Then the tool builds the copy and compares it with the package before the fixes:
 - Each changed file has the same comment lines.
 - The tests pass: the tool runs `gleam test` in the copy. A test can read a line number or the text of a file, so the same compiled code is not enough. When the package has no `test/<package>_test.gleam`, Gleam has no tests to run, and the output says so.
 
-The proofs build the package for Erlang. So the package must have the Erlang target, and the tool holds the fixes of a file when the Erlang build leaves out some of its code: a function or a constant with `@target(javascript)`, or the Gleam body of a function with `@external(erlang, ...)`. A fix there can change the JavaScript code while the Erlang code stays the same.
+The proofs build the package for Erlang. So the package must have the Erlang target: a package for the JavaScript target gets no fix. The tool also holds the fixes of a file when the Erlang build leaves out some of its code: a function or a constant with `@target(javascript)`, or the Gleam body of a function with `@external(erlang, ...)`. A fix there can change the JavaScript code while the Erlang code stays the same.
 
 When each proof passes, the tool writes the changed files. Before it writes, it compares each file of the package with the text that it copied. When one has changed, as when you saved it while `fix` worked, it writes nothing, and says so. A run without the word `fix` never writes a file.
 
@@ -430,7 +431,7 @@ The compiled code and the public interface are the same.
 - `--allow-uncommitted` also writes to a file that Git has not committed. Without it, the tool writes nothing when a file to change has changes that Git has not committed, or when Git ignores it, or when the package is not in a Git repository. So you can always see the changes of a fix with `git diff`, and undo them. The tool asks Git about the files of the fixes before it copies the package, and about the changed files again before it writes.
 - Paths after `fix` choose the files that get fixes, as for a run.
 
-The tool holds the fixes of a file, and says so, under `Not fixed:`, when the file is not formatted, because the formatter would change other lines too. It also holds them when two fixes change the same place, and when the Erlang build leaves out some code of the file. A fix that changes a held file waits too, whichever file its problem is in.
+The tool holds the fixes of a file, and says so, under `Not fixed:`, when the file is not formatted, because the formatter would change other lines too. This is stricter than formatting the file: you see only the lines of the fixes in `git diff`. It also holds them when the same two fixes meet at one place again in the next round, because each one brings back the place of the other, and when the Erlang build leaves out some code of the file. A fix that changes a held file waits too, whichever file its problem is in.
 
 A fix can change a file that is not a Gleam module, such as a Markdown guide or `gleam.toml`. The proof of the same compiled code does not see such a file, so a safe fix of it must keep the package the same by its kind:
 

@@ -45,6 +45,7 @@ import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repo_relative_path,
 }
 import dream_quality/internal/cli/hooks.{run_hook_command}
+import dream_quality/internal/cli/numbers_command.{run_numbers_command}
 import dream_quality/internal/cli/report_command.{run_report, save_log}
 import dream_quality/internal/cli/saved_result.{save_hook_lines}
 import dream_quality/internal/cli/type_run.{
@@ -85,13 +86,15 @@ import dream_quality/reporter.{
 }
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type RuleNumbers, type RuleResult,
-  type RunResult, type StartNumbers, Diagnostic, DocumentTypesNotCompared,
-  NoStartNumbers, NumbersAtStart, RuleResult, create_run_result, get_exit_code,
-  get_rule_numbers, set_document_states, set_exceptions, set_exceptions_listed,
-  set_fixes, set_gone_places, set_notes, set_numbered, set_off_rules,
-  set_old_problems, set_package_folder, set_quiet, set_recorded_problems,
-  set_rule_changes, set_rules_not_run, set_stale_lines, set_start_numbers,
-  set_strict, set_timed, set_warn_fails,
+  type RunResult, type StartNumbers, AllModules, Diagnostic,
+  DocumentTypesNotCompared, EachModule, Messages, NoStartNumbers, NumbersAtStart,
+  Reader, Repository as RepositoryFacts, RuleResult, TextFiles as TextFileFacts,
+  create_run_result, get_exit_code, get_fact_input, get_fact_name,
+  get_rule_facts, get_rule_numbers, set_document_states, set_exceptions,
+  set_exceptions_listed, set_fixes, set_gone_places, set_notes, set_numbered,
+  set_off_rules, set_old_problems, set_package_folder, set_quiet,
+  set_recorded_problems, set_rule_changes, set_rules_not_run, set_stale_lines,
+  set_start_numbers, set_strict, set_timed, set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -307,6 +310,7 @@ pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
   case arguments {
     ["hook", ..words] -> run_hooks(words, standards)
     ["report", ..words] -> run_saved_report(words, standards)
+    ["numbers", ..words] -> run_numbers(words, standards)
     _ -> run_line(arguments, standards)
   }
 }
@@ -329,6 +333,13 @@ fn run_hooks(words: List(String), standards: Standards) -> CliOutcome {
 /// `report <file>`: shows a saved result with a reporter of the run.
 fn run_saved_report(words: List(String), standards: Standards) -> CliOutcome {
   let answer = run_report(words, find: find_reporter(_, standards))
+  CliOutcome(exit_code: answer.exit_code, output: answer.output)
+}
+
+/// `numbers <folder>`: adds the numbers of the commit to the history of the
+/// branch `standards-reports`.
+fn run_numbers(words: List(String), standards: Standards) -> CliOutcome {
+  let answer = run_numbers_command(words, standards, measure: run_standards)
   CliOutcome(exit_code: answer.exit_code, output: answer.output)
 }
 
@@ -1621,11 +1632,15 @@ fn count_repository_rules(
 /// The run of the files counts a rule of the repository with no file, so
 /// that count gives way to the count of the files of Git.
 fn is_not_repository_result(ran: RuleResult) -> Bool {
-  !is_repository_check(ran.rule)
+  case get_fact_input(ran.facts) {
+    RepositoryFacts(..) -> False
+    EachModule | AllModules | TextFileFacts(..) | Messages(..) | Reader(..) ->
+      True
+  }
 }
 
 fn create_repository_rule_result(rule: Rule, files: Int) -> RuleResult {
-  RuleResult(rule:, files:, microseconds: 0)
+  RuleResult(facts: get_rule_facts(rule), files:, microseconds: 0)
 }
 
 /// The note of a run whose rules that read types were not compared with
@@ -2313,16 +2328,28 @@ fn count_message_rules(
 
 /// A rule of messages ran when it read a message.
 fn has_read_something(ran: RuleResult) -> Bool {
-  !is_message_rule(ran.rule) || ran.files > 0
+  case get_fact_input(ran.facts) {
+    Messages(..) -> ran.files > 0
+    EachModule
+    | AllModules
+    | TextFileFacts(..)
+    | Reader(..)
+    | RepositoryFacts(..) -> True
+  }
 }
 
 fn recount_messages(
   ran: RuleResult,
   messages: List(SourceMessage),
 ) -> RuleResult {
-  case is_message_rule(ran.rule) {
-    True -> RuleResult(..ran, files: count_rule_messages(ran.rule, messages))
-    False -> ran
+  case get_fact_input(ran.facts) {
+    Messages(kinds:) ->
+      RuleResult(..ran, files: count_kind_messages(kinds, messages))
+    EachModule
+    | AllModules
+    | TextFileFacts(..)
+    | Reader(..)
+    | RepositoryFacts(..) -> ran
   }
 }
 
@@ -2330,12 +2357,19 @@ fn create_message_rule_result(
   rule: Rule,
   messages: List(SourceMessage),
 ) -> RuleResult {
-  RuleResult(rule:, files: count_rule_messages(rule, messages), microseconds: 0)
+  RuleResult(
+    facts: get_rule_facts(rule),
+    files: count_kind_messages(get_message_kinds(rule), messages),
+    microseconds: 0,
+  )
 }
 
-/// The count of messages of the kinds that the rule reads.
-fn count_rule_messages(rule: Rule, messages: List(SourceMessage)) -> Int {
-  list.count(messages, is_message_of(_, get_message_kinds(rule)))
+/// The count of messages of the kinds that a rule reads.
+fn count_kind_messages(
+  kinds: List(MessageKind),
+  messages: List(SourceMessage),
+) -> Int {
+  list.count(messages, is_message_of(_, kinds))
 }
 
 fn is_message_of(source: SourceMessage, kinds: List(MessageKind)) -> Bool {
@@ -2351,7 +2385,7 @@ fn is_not_named(rule: Rule, names: List(String)) -> Bool {
 }
 
 fn get_ran_name(ran: RuleResult) -> String {
-  dream_quality.get_name(ran.rule)
+  get_fact_name(ran.facts)
 }
 
 /// The rule of a rule run, with its files and its time.
@@ -2365,7 +2399,11 @@ fn create_rule_result(
 }
 
 fn add_rule_work(rule: Rule, work: RuleRun) -> RuleResult {
-  RuleResult(rule: rule, files: work.files, microseconds: work.microseconds)
+  RuleResult(
+    facts: get_rule_facts(rule),
+    files: work.files,
+    microseconds: work.microseconds,
+  )
 }
 
 /// Command line paths replace the paths of the standards, which are

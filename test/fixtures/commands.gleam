@@ -31,17 +31,18 @@ import dream_quality/standards.{
   type ChecklistMoment, type Standards, AtEachCommit, add_exception, add_package,
   add_reporter, add_rule, create_standards, set_agent_document, set_base_branch,
   set_baseline, set_checklist_moment, set_checklist_template, set_document,
-  set_exclude as set_run_exclude, set_paths, set_root,
+  set_exclude as set_run_exclude, set_paths, set_root, set_rule,
 }
 import dream_test/vm.{
   type VmError, type VmOutcome, arguments, directory, environment, format_error,
   new, run, timeout_ms,
 }
 import fixtures/fix_rules.{
-  both_one_to_two, both_overlap, first_one_to_two, missing_file, no_new, no_note,
-  old_to_new, one_to_one, one_to_two, one_to_two_or_three, one_to_unknown,
-  one_to_unused, outside_file, price_one_to_two, rate_to_factor, text_file,
-  touched_one_to_two, twice_one, unsafe_one_to_two, unsafe_rate_to_factor,
+  both_one_to_two, both_overlap, edit_path, first_one_to_two, missing_file,
+  no_new, no_note, old_to_new, one_to_one, one_to_two, one_to_two_or_three,
+  one_to_unknown, one_to_unused, outside_file, peel_one, price_one_to_two,
+  rate_to_factor, text_file, touched_one_to_two, twice_one_unsafe,
+  unsafe_one_to_two, unsafe_rate_to_factor,
 }
 import fixtures/message_rules.{every_kind, title_form}
 import fixtures/reporters.{create_line_reporter}
@@ -120,6 +121,9 @@ pub type TestStandards {
   /// The standards of `create_standards`, with the rule package
   /// `shop_standards`.
   ShopPackageStandards
+  /// The standards of `ShopPackageStandards` at `root`, where the team
+  /// changes the severity and the reason of `Lint.NoNestedCase`.
+  ChangedPackageStandards(root: String)
   /// The standards of `create_lined_standards`.
   LinedStandards(root: String)
   /// The standards of the warning package, with `warn_fails`.
@@ -190,6 +194,9 @@ pub type TestStandards {
   SecretStandards(root: String, paths: ForbiddenPaths)
   /// The standards of secret files in the docs, with the root at `root`.
   SecretDocStandards(root: String)
+  /// The checklist of each commit, with `Lint.NoNestedCase` and no rule
+  /// that is off, so that a clean run says only "No problems.".
+  PlainCommitChecklistStandards(root: String)
   /// The standards of this repository.
   OurStandards
   /// These rules, with the root of the command.
@@ -298,11 +305,16 @@ pub type TestRule {
   OneToUnknown
   OneToUnused
   OutsideFile
+  /// `Fix.EditPath`, whose fix edits this path.
+  EditPathRule(path: String)
   PriceOneToTwo
   RateToFactor
   TextFile
   TouchedOneToTwo
-  TwiceOne
+  /// `Fix.TwiceOneUnsafe`.
+  TwiceOneUnsafe
+  /// `Fix.PeelOne`.
+  PeelOne
   UnsafeOneToTwo
   UnsafeRateToFactor
   /// `Fix.TextOneToTwo` on these texts, with fixes of this safety.
@@ -476,6 +488,15 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> fold(map(reporters, create_test_reporter), _, add_reporter)
     ShopPackageStandards ->
       create_standards() |> add_package(create_shop_standards())
+    ChangedPackageStandards(root:) ->
+      create_standards()
+      |> add_package(create_shop_standards())
+      |> set_rule(
+        no_nested_case(max_depth: 1)
+        |> set_severity(Warn)
+        |> set_why("Our reason."),
+      )
+      |> set_root(root)
     LinedStandards(root:) -> create_lined_standards(root)
     WarningStandards(warn_fails:) -> get_warning_standards(warn_fails)
     KitchenSinkStandards -> get_kitchen_sink_standards()
@@ -510,6 +531,13 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     ChecklistElsewhereStandards(root:) ->
       get_checklist_standards(root)
       |> set_checklist_template("docs/github/pr.md")
+    PlainCommitChecklistStandards(root:) ->
+      create_standards()
+      |> add_rule(no_nested_case(max_depth: 1))
+      |> add_rule(comments_are_true())
+      |> add_rule(title_form())
+      |> set_checklist_moment(AtEachCommit)
+      |> set_root(root)
     CommitChecklistStandards(root:) ->
       get_baseline_standards(root)
       |> add_rule(comments_are_true())
@@ -634,11 +662,13 @@ fn create_test_rule(rule: TestRule) -> Rule {
     OneToUnknown -> one_to_unknown()
     OneToUnused -> one_to_unused()
     OutsideFile -> outside_file()
+    EditPathRule(path:) -> edit_path(path)
     PriceOneToTwo -> price_one_to_two()
     RateToFactor -> rate_to_factor()
     TextFile -> text_file()
     TouchedOneToTwo -> touched_one_to_two()
-    TwiceOne -> twice_one()
+    TwiceOneUnsafe -> twice_one_unsafe()
+    PeelOne -> peel_one()
     UnsafeOneToTwo -> unsafe_one_to_two()
   }
 }

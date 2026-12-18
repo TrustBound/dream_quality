@@ -543,9 +543,11 @@ sed 's/max_depth: 1/max_depth: 2/' dev/our_standards.gleam > rules.tmp && mv rul
         let _arranged =
           run_steps(
             root,
-            "rm -rf .git
+            "copy $room/tree/build ../test-hook-s22-build
+rm -rf .git
 git init -q -b main
 gleam run --no-print-progress -m our_standards -- hook install > /dev/null
+seed_seat \"$PWD/.git\" %2F '' ../test-hook-s22-build
 git add -A",
           )
 
@@ -2510,10 +2512,12 @@ git add -A
 git commit -qm move --no-verify
 rm -rf .git/dream_quality-hooks .git/hooks/pre-commit .git/hooks/post-commit .git/hooks/commit-msg .git/hooks/pre-push
 (cd one && gleam run --no-print-progress -m our_standards -- hook install > /dev/null)
+seed_seat \"$PWD/.git\" %2Fone one/
 cp -R one two
 git add -A
 git commit -qm two --no-verify
 (cd two && gleam run --no-print-progress -m our_standards -- hook install > /dev/null)
+seed_seat \"$PWD/.git\" %2Ftwo two/
 git checkout -qb feature
 echo notes > NOTES.md
 git add NOTES.md",
@@ -2621,6 +2625,7 @@ git add src",
             run_steps(
               root,
               "git worktree add -q ../test-hook-m8-tree -b tree
+seed_seat \"$PWD/.git/worktrees/test-hook-m8-tree\" %2F ''
 (cd ../test-hook-m8-tree && good w >> src/shop/page.gleam && git commit -qam 'fix: the page' > /dev/null 2>&1)
 gleam run --no-print-progress -m our_standards -- hook remove > /dev/null",
             )
@@ -3145,6 +3150,7 @@ git add src",
           run_steps(
             root,
             "git worktree add -q ../test-hook-r21-tree -b tree
+seed_seat \"$PWD/.git/worktrees/test-hook-r21-tree\" %2F ''
 cd ../test-hook-r21-tree
 good load > src/shop/cart.gleam; good save >> src/shop/cart.gleam
 git commit -qam fix > /dev/null 2>&1",
@@ -3178,6 +3184,7 @@ git add -A
 git commit -qm move --no-verify
 rm -rf .git/dream_quality-hooks .git/hooks/pre-commit .git/hooks/post-commit .git/hooks/commit-msg .git/hooks/pre-push
 (cd 'pkg one' && gleam run --no-print-progress -m our_standards -- hook install > /dev/null)
+seed_seat \"$PWD/.git\" %2Fpkg%20one 'pkg one/'
 git checkout -qb feature
 { good load; good save; } > 'pkg one/src/shop/cart.gleam'
 cd 'pkg one/src'

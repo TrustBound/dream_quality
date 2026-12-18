@@ -8,9 +8,10 @@ import dream_quality.{
   run_rules_on_file, set_input, set_texts, validate_rules,
 }
 import dream_quality/reporter
-import dream_quality/result.{create_run_result} as _
+import dream_quality/result.{create_run_result, get_rule_facts} as _
 import dream_quality/rules/code.{no_error_discard, no_nested_case}
 import dream_quality/rules/docs.{readme_section_order}
+import dream_quality/rules/git.{create_forbidden_paths, forbidden_files_ignored}
 import dream_quality/rules/modules.{Imports, Types, order_in_file}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{get_problems, run_rule, validate_problems}
@@ -65,6 +66,7 @@ import snippets/doc/repository_files.{
   is_no_logs_repository_check,
 }
 import snippets/doc/rule_copy.{get_parameter_rules}
+import snippets/doc/rule_facts.{create_saved_facts, describe_facts}
 import snippets/doc/rule_run_settings.{get_rule_run_settings}
 import snippets/doc/sample_assert.{reports_a_name_that_repeats_the_module_test}
 import snippets/doc/sample_missing_file.{validate_missing_files}
@@ -561,6 +563,57 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(#("count", "1"))
         |> or_fail_with("Expected the name and one problem")
+      }),
+      it(
+        "describes the facts that a saved run gives back, with every reader",
+        fn() {
+          // Arrange
+          let facts = create_saved_facts()
+
+          // Act
+          let result = describe_facts(facts)
+
+          // Assert
+          result
+          |> should
+          |> be_equal(
+            "Team.ShortNames; Names have at most 20 letters.; texts README.md; warn; A short name fits on one line.; https://example.com/short-names; include src/**; exclude src/generated/**; Name the thing, not its type.; 1 part guidances; 1 settings",
+          )
+          |> or_fail_with("Expected each fact of the saved rule")
+        },
+      ),
+      it("gets the paths that a rule of the repository asks Git about", fn() {
+        // Arrange
+        let rule =
+          forbidden_files_ignored(
+            create_forbidden_paths(patterns: ["**/*.key"]),
+          )
+
+        // Act
+        let result = describe_facts(get_rule_facts(rule))
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Git.ForbiddenFilesIgnored; Git ignores secret files.; the files of Git, asks x.key x/x.key; error; no reason; no link; include ; exclude ; no guidance; 0 part guidances; 3 settings",
+        )
+        |> or_fail_with("Expected the facts of Git.ForbiddenFilesIgnored")
+      }),
+      it("gets the facts of a rule of the standards", fn() {
+        // Arrange
+        let rule = no_nested_case(max_depth: 1)
+
+        // Act
+        let result = describe_facts(get_rule_facts(rule))
+
+        // Assert
+        result
+        |> should
+        |> be_equal(
+          "Lint.NoNestedCase; Cases are nested at most `max_depth` levels deep.; each module; error; no reason; no link; include ; exclude ; no guidance; 0 part guidances; 1 settings",
+        )
+        |> or_fail_with("Expected the facts of Lint.NoNestedCase")
       }),
       it("describes the stopped run of the example with every reader", fn() {
         // Arrange

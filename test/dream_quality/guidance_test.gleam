@@ -12,7 +12,9 @@ import dream_quality.{
 import dream_quality/reporter.{
   type Reporter, create_agent_reporter, create_terminal_reporter, format_result,
 }
-import dream_quality/result.{RuleResult, create_run_result, set_quiet}
+import dream_quality/result.{
+  type RuleResult, RuleResult, create_run_result, get_rule_facts, set_quiet,
+}
 import dream_quality/rules/code.{no_panic}
 import dream_quality/rules/git.{
   commit_section_order, commit_sections, create_template, empty_commit_sections,
@@ -424,11 +426,14 @@ fn report(reporter: Reporter, quiet quiet: Bool) -> String {
     create_message(kind: Commit, text: "fix: keep the total\n\n## Why\n- a")
   let problems =
     run_rules_on_messages([SourceMessage(place: "message", message:)], rules)
-  let rule_results =
-    map(rules, fn(rule) { RuleResult(rule:, files: 1, microseconds: 0) })
+  let rule_results = map(rules, create_one_file_result)
   create_run_result(rules: rule_results, problems:, diagnostics: [])
   |> set_quiet(quiet)
   |> format_result(reporter, _)
+}
+
+fn create_one_file_result(rule: dream_quality.Rule) -> RuleResult {
+  RuleResult(facts: get_rule_facts(rule), files: 1, microseconds: 0)
 }
 
 fn part_message(rule: dream_quality.Rule) -> Result(Nil, String) {

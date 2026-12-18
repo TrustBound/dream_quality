@@ -47,6 +47,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   API, with at most 50 annotations in each. A workflow sends them. The
   summary lists each problem as escaped text, and says how many it left
   out at the limit of 65,535 characters.
+- `numbers <folder>` adds the numbers of the commit to `history.jsonl`
+  and writes the page `README.md`, for the branch `standards-reports`. A
+  commit that already has a line changes nothing, and a run that stops
+  gives a line "Not measured".
+- Three workflows: `Standards` checks each pull request and saves the
+  result, `Standards report` shows it as a check run, and `Standards
+  numbers` saves the numbers of each merge to `main`. The guide "CI and
+  pull requests" shows them.
+- `report` refuses a log with an absolute path, or a path that leaves the
+  repository.
 - `--numbers` shows the problems of each rule, the files with none and
   their percentage. `check` on a branch also gives the numbers of the
   commit where the branch began, such as `27 -> 24 problems`, and says why
@@ -241,6 +251,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is now a dependency, for those anchors. The list of all rules has the
   column Fix.
 - An unsafe fix of `Lint.NoEcho`: `echo` goes, and its value stays.
+- When two fixes change one place, `fix` makes the first, and the next
+  round takes the other. It holds the file only when the same two fixes
+  meet again.
+- When `fix` stops after 20 rounds, it names the rules of the last two
+  rounds.
 - A safe fix of `Docs.ReadmeSectionOrder`. The proof of a Markdown fix
   lets a fence, code, HTML or a comment move, and each stays byte for byte.
 - `get_fixes` and `get_fixed_source` in the test kit, and the sample errors
@@ -360,11 +375,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with its reason, in `LintReport` and in `RunResult`. Each run counts
   them, and `--exceptions` lists them with their reasons.
 - `dream_quality/result`: the result of a run as one typed value,
-  `RunResult`, with each `RuleResult` (files and time), each `Problem`
+  `RunResult`, with each `RuleResult` (the facts of the rule, files and
+  time), each `Problem`
   (rule, severity, place, message and line of code), each `Diagnostic`,
   each `Exception` with its reason, the rules that are off and the rules
   that did not run. `get_exit_code`
-  gives the exit code of the run.
+  gives the exit code of the run. `RuleFacts` is what a run keeps of a
+  rule: its name, texts, severity, `RuleInput`, files and settings, with
+  no check. `get_rule_facts` makes it from a rule, `create_rule_facts`
+  and the `set_fact_` steps build it, and the `get_fact_` functions read
+  it. A run that `report` reads back gives the same facts.
 - `dream_quality/reporter`: a reporter is a name and a function of the
   `RunResult`, made by `create_reporter`. `standards.add_reporter` adds a
   reporter of the team. A name holds only letters, digits, `_` and `-`.
@@ -398,7 +418,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `--only`, a `nolint` comment for a rule that the run left out is
   neither unknown nor unused.
 - `QualityError`, with `FileUnreadable`, `SourceUnparseable` and
-  `PlaceOutsideFile`, mapped to `dream_errors.Error` by `quality_error_to_dream_error`.
+  `PlaceOutsideFile`, mapped to `dream_errors.Error` of Dream Errors 2.0.0
+  by `quality_error_to_dream_error`. Each error of the engine has its cause,
+  which `get_cause` gives, and `get_message` gives its message.
 - Rule packages: `create_package(name:, rules:)` makes a `RulePackage`,
   and `add_package` adds all its rules to the standards. A team changes a
   rule of a package with `set_rule`, or turns it off. Nothing is locked.

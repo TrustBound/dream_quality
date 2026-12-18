@@ -2,7 +2,7 @@
 
 import dream_quality.{type Problem, Problem}
 import dream_quality/result.{
-  type Diagnostic, type RuleResult, Diagnostic, RuleResult,
+  type Diagnostic, type RuleResult, Diagnostic, RuleResult, get_rule_facts,
 }
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{type Severity, Error}
@@ -37,5 +37,9 @@ pub fn create_diagnostic() -> Diagnostic {
 
 /// The result of `Lint.NoNestedCase` on this many files.
 pub fn create_rule_result(files: Int) -> RuleResult {
-  RuleResult(rule: no_nested_case(max_depth: 1), files:, microseconds: 10)
+  RuleResult(
+    facts: get_rule_facts(no_nested_case(max_depth: 1)),
+    files:,
+    microseconds: 10,
+  )
 }

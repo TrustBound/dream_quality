@@ -20,6 +20,7 @@ import dream_quality/doc_examples_test
 import dream_quality/doc_output_test
 import dream_quality/echo_fix_test
 import dream_quality/engine_test
+import dream_quality/example_fixes_test
 import dream_quality/exclude_pattern_test
 import dream_quality/explain_test
 import dream_quality/failure_message_test
@@ -38,6 +39,7 @@ import dream_quality/input_test
 import dream_quality/markdown_test
 import dream_quality/messages_test
 import dream_quality/named_types_test
+import dream_quality/numbers_history_test
 import dream_quality/numbers_test
 import dream_quality/position_test
 import dream_quality/report_test
@@ -45,6 +47,7 @@ import dream_quality/reporter_test
 import dream_quality/reporters_test
 import dream_quality/result_test
 import dream_quality/root_test
+import dream_quality/round_trip_test
 import dream_quality/rule_api_test
 import dream_quality/rule_examples_test
 import dream_quality/rule_fixes_test
@@ -90,11 +93,20 @@ import dream_test/coverage.{
 import dream_test/reporters/bdd
 import dream_test/reporters/progress
 import dream_test/runner.{
-  default_timeout_ms, exit_on_failure, max_concurrency, progress_reporter,
-  results_reporters, run,
+  add_suites_with_config, default_timeout_ms, exit_on_failure, max_concurrency,
+  progress_reporter, results_reporters, run,
 }
+import dream_test/types.{ParallelConfig}
 import fixtures/packages.{keep_git_inside_build}
 import team/long_function_name_test
+
+/// The limit of a test, and of the set-up and the clean-up, of the Git
+/// hooks. Many of these tests build the whole tool in a private folder, and
+/// the clean-up deletes every repository of the tests. On the runner of
+/// GitHub such a build took up to 60 seconds, the default limit, so a
+/// correct run could fail for time alone. The limit is no claim of a test:
+/// it is five times the slowest build there.
+const hook_limit_ms = 300_000
 
 pub fn main() {
   keep_git_inside_build()
@@ -105,9 +117,10 @@ pub fn main() {
     check_test.tests(),
     hook_command_test.tests(),
     report_test.tests(),
+    round_trip_test.tests(),
     github_test.tests(),
     numbers_test.tests(),
-    hooks_test.tests(),
+    numbers_history_test.tests(),
     messages_test.tests(),
     checklist_test.tests(),
     guidance_test.tests(),
@@ -130,6 +143,7 @@ pub fn main() {
     fix_texts_test.tests(),
     guide_contents_fix_test.tests(),
     echo_fix_test.tests(),
+    example_fixes_test.tests(),
     section_order_fix_test.tests(),
     fix_command_test.tests(),
     fix_halves_test.tests(),
@@ -179,6 +193,13 @@ pub fn main() {
     types_run_test.tests(),
     types_check_test.tests(),
   ])
+  |> add_suites_with_config(
+    config: ParallelConfig(
+      max_concurrency: 8,
+      default_timeout_ms: hook_limit_ms,
+    ),
+    suites: [hooks_test.tests()],
+  )
   |> max_concurrency(8)
   |> default_timeout_ms(60_000)
   |> progress_reporter(progress.new())

@@ -3,20 +3,20 @@
 //// times.
 
 import dream_quality.{
-  type Exception, type Problem, type Rule, type SettingChange, OtherChange,
-  ValueChange, get_guidance, get_name, get_part, get_part_guidances,
-  get_text_paths, get_why,
+  type Exception, type Problem, type SettingChange, OtherChange, ValueChange,
+  get_part,
 }
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
-  type RuleResult, type RunResult, type StaleLines, DocumentConflicted,
-  DocumentCreated, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
-  DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate, DocumentWritten,
-  GoneFile, GoneItem, Place, get_diagnostics, get_document_states,
-  get_exceptions, get_gone_places, get_notes, get_old_problems, get_problems,
-  get_recorded_problems, get_rule_changes, get_rules, get_rules_not_run,
-  get_stale_lines, is_checked, is_exceptions_listed, is_quiet, is_strict,
-  is_timed,
+  type RuleFacts, type RuleResult, type RunResult, type StaleLines,
+  DocumentConflicted, DocumentCreated, DocumentKept, DocumentNotCompared,
+  DocumentOutOfDate, DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate,
+  DocumentWritten, GoneFile, GoneItem, Place, TextFiles, get_diagnostics,
+  get_document_states, get_exceptions, get_fact_guidance, get_fact_input,
+  get_fact_name, get_fact_part_guidances, get_fact_why, get_gone_places,
+  get_notes, get_old_problems, get_problems, get_recorded_problems,
+  get_rule_changes, get_rules, get_rules_not_run, get_stale_lines, is_checked,
+  is_exceptions_listed, is_quiet, is_strict, is_timed,
 }
 import dream_quality/severity.{Warn}
 import gleam/dict.{type Dict, to_list}
@@ -91,7 +91,7 @@ pub fn get_shown_guidance(run: RunResult, rule: String) -> Option(String) {
 pub fn get_part_guidance(run: RunResult, problem: Problem) -> Option(String) {
   case get_part(problem), find_rule(run, problem.rule) {
     Some(part), Some(rule_result) ->
-      get_part_guidances(rule_result.rule)
+      get_fact_part_guidances(rule_result.facts)
       |> find(is_guidance_of(_, part))
       |> from_result
       |> option.map(get_guidance_text)
@@ -107,7 +107,7 @@ fn find_rule(run: RunResult, rule: String) -> Option(RuleResult) {
 }
 
 fn get_rule_guidance(rule_result: RuleResult) -> Option(String) {
-  get_guidance(rule_result.rule)
+  get_fact_guidance(rule_result.facts)
 }
 
 fn is_guidance_of(guidance: #(String, String), part: String) -> Bool {
@@ -343,11 +343,11 @@ fn is_warning(problem: Problem) -> Bool {
 }
 
 fn has_rule_name(rule_result: RuleResult, name: String) -> Bool {
-  get_name(rule_result.rule) == name
+  get_fact_name(rule_result.facts) == name
 }
 
 fn get_rule_why(rule_result: RuleResult) -> Option(String) {
-  get_why(rule_result.rule)
+  get_fact_why(rule_result.facts)
 }
 
 /// The path, the line and the column. A problem about a whole file, such
@@ -400,20 +400,20 @@ fn format_setting_change(change: SettingChange) -> String {
 fn format_rule_time(rule_result: RuleResult) -> String {
   join_lines(
     "  "
-    <> get_name(rule_result.rule)
+    <> get_fact_name(rule_result.facts)
     <> ": "
     <> format_milliseconds(rule_result.microseconds)
     <> ", "
     <> format_count(rule_result.files, "file", "files")
-    <> format_text_paths(rule_result.rule),
+    <> format_text_paths(rule_result.facts),
   )
 }
 
 /// The files that a rule of texts reads, after the count of its files.
-fn format_text_paths(rule: Rule) -> String {
-  case get_text_paths(rule) {
-    [] -> ""
-    paths -> ", reads " <> join(paths, ", ")
+fn format_text_paths(facts: RuleFacts) -> String {
+  case get_fact_input(facts) {
+    TextFiles(paths: [_, ..] as paths) -> ", reads " <> join(paths, ", ")
+    _ -> ""
   }
 }
 

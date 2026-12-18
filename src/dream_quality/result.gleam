@@ -25,10 +25,14 @@
 //// ```
 
 import dream_quality.{
-  type Exception, type Problem, type ProblemFix, type Rule, type SettingChange,
-  get_name, get_text_paths, is_text_check,
+  type Exception, type MessageKind, type Problem, type ProblemFix, type Rule,
+  type SettingChange, type SettingValue, AllFiles, EachFile, get_description,
+  get_exclude, get_guidance, get_ignore_paths, get_include, get_input, get_link,
+  get_message_kinds, get_name, get_part_guidances, get_reader_fix,
+  get_reader_good, get_reader_steps, get_setting_values, get_severity,
+  get_text_paths, get_why, is_reader_check, is_repository_check, is_text_check,
 }
-import dream_quality/severity.{Warn}
+import dream_quality/severity.{type Severity, Warn}
 import gleam/int.{to_string}
 import gleam/list.{any, append, filter, flatten, length, map, sort, unique}
 import gleam/option.{type Option, None, Some}
@@ -65,13 +69,53 @@ pub type Diagnostic {
 pub type RuleResult {
   /// One rule that ran.
   RuleResult(
-    /// The rule, with the settings that the run gave it.
-    rule: Rule,
-    /// The number of files that the check looked at.
+    /// What the run knows about the rule, with the settings that the run
+    /// gave it.
+    facts: RuleFacts,
+    /// The number of files, or of messages, that the check looked at.
     files: Int,
     /// The time that the check took, in microseconds.
     microseconds: Int,
   )
+}
+
+/// What a run knows about a rule: its name, its texts, its severity, what
+/// its check reads, its files and its settings. It holds no check, so a
+/// saved run gives the same facts back. Build it with `create_rule_facts`
+/// or `get_rule_facts`, and read it with the `get_fact_` functions.
+pub opaque type RuleFacts {
+  RuleFacts(
+    name: String,
+    description: String,
+    input: RuleInput,
+    severity: Severity,
+    why: Option(String),
+    link: Option(String),
+    include: List(String),
+    exclude: List(String),
+    settings: List(SettingValue),
+    guidance: Option(String),
+    part_guidances: List(#(String, String)),
+  )
+}
+
+/// What the check of a rule reads.
+pub type RuleInput {
+  /// The check reads each Gleam module of the package on its own.
+  EachModule
+  /// The check reads every Gleam module of the package at once.
+  AllModules
+  /// The check reads these text files, or each text file when the list is
+  /// empty.
+  TextFiles(paths: List(String))
+  /// The check reads the messages of these kinds.
+  Messages(kinds: List(MessageKind))
+  /// A person checks the rule: the steps, what good looks like, and the
+  /// fix.
+  Reader(steps: List(String), good: String, fix: String)
+  /// The check reads the files that Git holds for the package, and asks
+  /// Git whether it ignores these paths.
+  Repository(paths: List(String))
 }
 
 /// A rule of a rule package that the standards changed, with what changed.
@@ -441,14 +485,14 @@ pub fn get_fixes(run: RunResult) -> List(ProblemFix) {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -463,7 +507,11 @@ pub fn get_fixes(run: RunResult) -> List(ProblemFix) {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -522,7 +570,7 @@ pub fn get_fixes(run: RunResult) -> List(ProblemFix) {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -548,14 +596,14 @@ pub fn set_exceptions(
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -570,7 +618,11 @@ pub fn set_exceptions(
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -629,7 +681,7 @@ pub fn set_exceptions(
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -651,14 +703,14 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -673,7 +725,11 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -732,7 +788,7 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -753,14 +809,14 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -775,7 +831,11 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -834,7 +894,7 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -855,14 +915,14 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -877,7 +937,11 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -936,7 +1000,7 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -959,14 +1023,14 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -981,7 +1045,11 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -1040,7 +1108,7 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1063,14 +1131,14 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -1085,7 +1153,11 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -1144,7 +1216,7 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1166,14 +1238,14 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -1188,7 +1260,11 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -1247,7 +1323,7 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1266,14 +1342,14 @@ pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -1288,7 +1364,11 @@ pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -1347,7 +1427,7 @@ pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1412,14 +1492,14 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -1434,7 +1514,11 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -1493,7 +1577,7 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1515,14 +1599,14 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -1537,7 +1621,11 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -1596,7 +1684,7 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1617,14 +1705,14 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -1639,7 +1727,11 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -1698,7 +1790,7 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1721,14 +1813,14 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -1743,7 +1835,11 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -1802,7 +1898,7 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1825,14 +1921,14 @@ pub fn get_rules_not_run(run: RunResult) -> List(String) {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -1847,7 +1943,11 @@ pub fn get_rules_not_run(run: RunResult) -> List(String) {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -1906,7 +2006,7 @@ pub fn get_rules_not_run(run: RunResult) -> List(String) {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -1957,14 +2057,14 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -1979,7 +2079,11 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -2038,7 +2142,7 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -2062,14 +2166,14 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -2084,7 +2188,11 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -2143,7 +2251,7 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -2168,14 +2276,14 @@ pub fn get_exit_code(run: RunResult) -> Int {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -2190,7 +2298,11 @@ pub fn get_exit_code(run: RunResult) -> Int {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -2249,7 +2361,7 @@ pub fn get_exit_code(run: RunResult) -> Int {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -2270,14 +2382,14 @@ pub fn is_quiet(run: RunResult) -> Bool {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -2292,7 +2404,11 @@ pub fn is_quiet(run: RunResult) -> Bool {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -2351,7 +2467,7 @@ pub fn is_quiet(run: RunResult) -> Bool {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -2375,14 +2491,14 @@ pub fn is_timed(run: RunResult) -> Bool {
 /// ### Describe a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{Exception, Problem, get_name}
+/// import dream_quality.{Exception, Problem}
 /// import dream_quality/result.{
 ///   type RuleResult, type RunResult, Diagnostic, Place, RuleResult,
-///   create_run_result, get_diagnostics, get_exceptions, get_exit_code, get_notes,
-///   get_off_rules, get_problems, get_rules, get_rules_not_run, is_checked,
-///   is_exceptions_listed, is_quiet, is_timed, is_warn_failing, set_exceptions,
-///   set_exceptions_listed, set_notes, set_off_rules, set_rules_not_run, set_timed,
-///   set_warn_fails,
+///   create_run_result, get_diagnostics, get_exceptions, get_exit_code,
+///   get_fact_name, get_notes, get_off_rules, get_problems, get_rule_facts,
+///   get_rules, get_rules_not_run, is_checked, is_exceptions_listed, is_quiet,
+///   is_timed, is_warn_failing, set_exceptions, set_exceptions_listed, set_notes,
+///   set_off_rules, set_rules_not_run, set_timed, set_warn_fails,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{Error}
@@ -2397,7 +2513,11 @@ pub fn is_timed(run: RunResult) -> Bool {
 /// /// note and one exception that `--exceptions` lists.
 /// pub fn create_stopped_run() -> RunResult {
 ///   let ran =
-///     RuleResult(rule: no_nested_case(max_depth: 1), files: 4, microseconds: 1200)
+///     RuleResult(
+///       facts: get_rule_facts(no_nested_case(max_depth: 1)),
+///       files: 4,
+///       microseconds: 1200,
+///     )
 ///   let broken =
 ///     Diagnostic(
 ///       path: "src/broken.gleam",
@@ -2456,7 +2576,7 @@ pub fn is_timed(run: RunResult) -> Bool {
 /// }
 ///
 /// fn get_rule_line(ran: RuleResult) -> String {
-///   get_name(ran.rule) <> " on " <> to_string(ran.files) <> " files"
+///   get_fact_name(ran.facts) <> " on " <> to_string(ran.files) <> " files"
 /// }
 ///
 /// fn bool_to_word(value: Bool) -> String {
@@ -3573,6 +3693,1837 @@ pub fn get_percent(numbers: RuleNumbers) -> Option(String) {
   }
 }
 
+/// Creates the facts of a rule from its name, its short description and
+/// what its check reads. The rule is an error, with no reason, no link, no
+/// file patterns and no settings, until the pipe steps set them.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn create_rule_facts(
+  name name: String,
+  description description: String,
+  input input: RuleInput,
+) -> RuleFacts {
+  RuleFacts(
+    name:,
+    description:,
+    input:,
+    severity: severity.Error,
+    why: None,
+    link: None,
+    include: [],
+    exclude: [],
+    settings: [],
+    guidance: None,
+    part_guidances: [],
+  )
+}
+
+/// Gets the facts of a rule: what a run keeps of it.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_rule_facts(rule: Rule) -> RuleFacts {
+  RuleFacts(
+    name: get_name(rule),
+    description: get_description(rule),
+    input: get_rule_input(rule),
+    severity: get_severity(rule),
+    why: get_why(rule),
+    link: get_link(rule),
+    include: get_include(rule),
+    exclude: get_exclude(rule),
+    settings: get_setting_values(rule),
+    guidance: get_guidance(rule),
+    part_guidances: get_part_guidances(rule),
+  )
+}
+
+/// Sets the severity of the rule.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn set_fact_severity(facts: RuleFacts, severity: Severity) -> RuleFacts {
+  RuleFacts(..facts, severity:)
+}
+
+/// Sets the reason that the rule exists.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn set_fact_why(facts: RuleFacts, why: String) -> RuleFacts {
+  RuleFacts(..facts, why: Some(why))
+}
+
+/// Sets the address of the page that explains the rule.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn set_fact_link(facts: RuleFacts, link: String) -> RuleFacts {
+  RuleFacts(..facts, link: Some(link))
+}
+
+/// Sets the file patterns that the rule reads.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn set_fact_include(facts: RuleFacts, include: List(String)) -> RuleFacts {
+  RuleFacts(..facts, include:)
+}
+
+/// Sets the file patterns that the rule leaves out.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn set_fact_exclude(facts: RuleFacts, exclude: List(String)) -> RuleFacts {
+  RuleFacts(..facts, exclude:)
+}
+
+/// Sets the settings of the rule, with their values in the run.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn set_fact_settings(
+  facts: RuleFacts,
+  settings: List(SettingValue),
+) -> RuleFacts {
+  RuleFacts(..facts, settings:)
+}
+
+/// Gets the name of the rule, such as `Lint.NoNestedCase`.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_fact_name(facts: RuleFacts) -> String {
+  facts.name
+}
+
+/// Gets the short description of the rule.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_fact_description(facts: RuleFacts) -> String {
+  facts.description
+}
+
+/// Gets what the check of the rule reads.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_fact_input(facts: RuleFacts) -> RuleInput {
+  facts.input
+}
+
+/// Gets the severity of the rule in the run.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_fact_severity(facts: RuleFacts) -> Severity {
+  facts.severity
+}
+
+/// Gets the reason that the rule exists, or `None` when it gives none.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_fact_why(facts: RuleFacts) -> Option(String) {
+  facts.why
+}
+
+/// Gets the address of the page that explains the rule, or `None`.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_fact_link(facts: RuleFacts) -> Option(String) {
+  facts.link
+}
+
+/// Gets the file patterns that the rule reads, or `[]` for each file.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_fact_include(facts: RuleFacts) -> List(String) {
+  facts.include
+}
+
+/// Gets the file patterns that the rule leaves out, or `[]`.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_fact_exclude(facts: RuleFacts) -> List(String) {
+  facts.exclude
+}
+
+/// Gets the settings of the rule, with their values in the run.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_fact_settings(facts: RuleFacts) -> List(SettingValue) {
+  facts.settings
+}
+
+/// Sets the guidance of the team for the rule: what the team does about
+/// a problem of it, which the reporters print below the problems.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn set_fact_guidance(facts: RuleFacts, guidance: String) -> RuleFacts {
+  RuleFacts(..facts, guidance: Some(guidance))
+}
+
+/// Sets the guidance of the team for each part of the rule, such as a
+/// heading of `Git.CommitSections`: the part, then its guidance.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn set_fact_part_guidances(
+  facts: RuleFacts,
+  guidances: List(#(String, String)),
+) -> RuleFacts {
+  RuleFacts(..facts, part_guidances: guidances)
+}
+
+/// Gets the guidance of the team for the rule, or `None`.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_fact_guidance(facts: RuleFacts) -> Option(String) {
+  facts.guidance
+}
+
+/// Gets the guidance of the team for each part of the rule: the part,
+/// then its guidance.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_fact_part_guidances(facts: RuleFacts) -> List(#(String, String)) {
+  facts.part_guidances
+}
+
+fn get_rule_input(rule: Rule) -> RuleInput {
+  case is_repository_check(rule) {
+    True -> Repository(paths: get_ignore_paths(rule))
+    False -> get_other_input(rule)
+  }
+}
+
+fn get_other_input(rule: Rule) -> RuleInput {
+  case is_reader_check(rule), is_text_check(rule), get_message_kinds(rule) {
+    True, _, _ ->
+      Reader(
+        steps: get_reader_steps(rule),
+        good: get_reader_good(rule),
+        fix: get_reader_fix(rule),
+      )
+    False, True, _ -> TextFiles(paths: get_text_paths(rule))
+    False, False, [] -> get_module_input(rule)
+    False, False, kinds -> Messages(kinds:)
+  }
+}
+
+fn get_module_input(rule: Rule) -> RuleInput {
+  case get_input(rule) {
+    EachFile -> EachModule
+    AllFiles -> AllModules
+  }
+}
+
 fn compare_exceptions(a: Exception, b: Exception) -> Order {
   compare_problems(a.problem, b.problem)
   |> break_tie(string.compare(a.reason, b.reason))
@@ -3651,7 +5602,7 @@ fn create_rule_numbers(
   problems problems: List(Problem),
   exceptions exceptions: List(Problem),
 ) -> RuleNumbers {
-  let name = get_name(ran.rule)
+  let name = ran.facts.name
   let own = filter(problems, is_of_rule(_, name))
   let paths =
     append(own, filter(exceptions, is_of_rule(_, name)))
@@ -3667,9 +5618,9 @@ fn create_rule_numbers(
 /// The files of a rule with this many files with a problem or an
 /// exception.
 fn count_files(ran: RuleResult, unclean: Int) -> FileCount {
-  case is_text_check(ran.rule), get_text_paths(ran.rule) {
-    True, [] -> UnknownFiles
-    _, _ -> FileCount(clean: ran.files - unclean, whole: ran.files)
+  case ran.facts.input {
+    TextFiles(paths: []) -> UnknownFiles
+    _ -> FileCount(clean: ran.files - unclean, whole: ran.files)
   }
 }
 

@@ -5086,7 +5086,7 @@ pub fn run_rules_on_messages(
 /// ### Read the message of a tool error <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/dream_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_errors.{message}
+/// import dream_errors.{get_message}
 /// import dream_quality.{FileUnreadable, quality_error_to_dream_error}
 /// import simplifile.{Enoent}
 ///
@@ -5094,7 +5094,7 @@ pub fn run_rules_on_messages(
 /// pub fn describe_missing_file() -> String {
 ///   FileUnreadable(path: "src/app.gleam", cause: Enoent)
 ///   |> quality_error_to_dream_error
-///   |> message
+///   |> get_message
 /// }
 /// ```
 pub fn quality_error_to_dream_error(
@@ -6513,8 +6513,8 @@ fn is_text_or_parsed(loaded: Result(Loaded, DreamError(QualityError))) -> Bool {
 }
 
 fn is_text_error(error: DreamError(QualityError)) -> Bool {
-  case dream_errors.cause(error) {
-    Some(FileUnreadable(path:, ..)) -> !is_module_path(path)
+  case dream_errors.get_cause(error) {
+    FileUnreadable(path:, ..) -> !is_module_path(path)
     _ -> False
   }
 }
