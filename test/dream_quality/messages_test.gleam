@@ -31,7 +31,7 @@ import glance.{Span}
 import gleam/list.{length, map}
 import gleam/option.{None}
 import gleam/string.{contains, slice, split}
-import simplifile.{create_directory_all, delete}
+import simplifile.{create_directory_all, delete, set_permissions_octal}
 import snippets/doc/branch_name_rule.{check_branch, get_branch_kinds}
 
 pub fn tests() -> TestSuite {
@@ -2597,6 +2597,41 @@ pub fn tests() -> TestSuite {
         )
         |> or_fail_with(
           "Expected: commit message:1:1: [Git.TitleForm] the title does not start",
+        )
+      }),
+      it("names the words of Git when it cannot read the branch", fn() {
+        // Arrange
+        let root =
+          create_package_with("mw-branch-locked", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        let branch = root <> "/.git/refs/heads/main"
+        let assert Ok(Nil) = set_permissions_octal(branch, 0o000)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: MessageStandards(root:))
+        let assert Ok(Nil) = set_permissions_octal(branch, 0o644)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "/"
+              <> root
+              <> " ended with the exit code 128: fatal: No such ref: HEAD\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with(
+          "Expected the words of Git, not a branch that is not there",
         )
       }),
       it("names the cause when it cannot read the branch of a rebase", fn() {

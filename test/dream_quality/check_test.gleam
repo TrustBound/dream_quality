@@ -1222,6 +1222,138 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the problem of develop to be told")
       }),
       it(
+        "names the words of Git when Git cannot look for the base branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-base-log", [
+              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check"],
+              standards: BranchStandards(root:, base_branch: "main@{99}"),
+            )
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(
+              outcome.output,
+              "check cannot ask Git for main@{99}: git rev-parse --verify --quiet main@{99}^{commit} in /",
+            )
+              && contains(
+              outcome.output,
+              "/"
+                <> root
+                <> " ended with the exit code 128, and printed nothing\n",
+            ),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with(
+            "Expected the words of Git, not a base that is not there",
+          )
+        },
+      ),
+      it(
+        "names the cause when it cannot read the merge that is not committed",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-merge-head-folder", [
+              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          let assert Ok(Nil) =
+            simplifile.create_directory_all(root <> "/.git/MERGE_HEAD")
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(
+              outcome.output,
+              "/" <> root <> "/.git/MERGE_HEAD: Is a directory\n",
+            ),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with("Expected the cause")
+        },
+      ),
+      it("names the cause when it cannot read a file that sets the rules", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-manifest-locked", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("manifest.toml", "packages = []\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        let manifest = root <> "/manifest.toml"
+        let assert Ok(Nil) = simplifile.set_permissions_octal(manifest, 0o000)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+        let assert Ok(Nil) = simplifile.set_permissions_octal(manifest, 0o644)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "could not read " <> root <> "/manifest.toml: Permission denied\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause")
+      }),
+      it("names the cause when dev is a file and not a folder", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-dev-file", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+            #("dev", "a file\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "could not read " <> root <> "/dev: Not a directory\n",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the cause, not a package with no rules")
+      }),
+      it(
         "compares with the branch of --base in a repository with no main",
         fn() {
           // Arrange
@@ -2742,6 +2874,182 @@ pub fn tests() -> TestSuite {
         |> be_equal(Ok(False))
         |> or_fail_with("Expected no small file of src/shop.gleam")
       }),
+      it("follows no move of a file that the last commit does not have", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-not-committed", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        run_git(root, ["rm", "--cached", "--quiet", "src/shop.gleam"])
+        run_git(root, ["commit", "--quiet", "--message", "Leave out the shop"])
+        let _ = delete(root <> "/src/shop.gleam")
+        save_nested(
+          root <> "/src/cart.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Lint.NoNestedCase, 1 error\n"
+            <> root
+            <> "/src/cart.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam\" \"<new path>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have.",
+          errors: "",
+        ))
+        |> or_fail_with("Expected the problem in cart.gleam to fail")
+      }),
+      it("follows no move of a place that the old file does not have", fn() {
+        // Arrange
+        let root =
+          create_package_with("mv-no-old-place", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+          ])
+        start_repository(root)
+        save_nested(
+          root <> "/src/shop.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Lint.NoNestedCase"],
+            standards: BaselineStandards(root:),
+          )
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        let _ = delete(root <> "/src/shop.gleam")
+        save_nested(
+          root <> "/src/cart.gleam",
+          "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+        )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(Printed(
+          exit_code: 1,
+          output: "Lint.NoNestedCase, 1 error\n"
+            <> root
+            <> "/src/cart.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam\" \"<new path>\"\n1 problem. standards_baseline was not written, because the run found a problem that it does not have.",
+          errors: "",
+        ))
+        |> or_fail_with(
+          "Expected no move of a place the old file does not have",
+        )
+      }),
+      it(
+        "names the cause when it cannot read the old file at the start of the branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("mv-start-folder", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          let _ = delete(root <> "/src/shop.gleam")
+          save_nested(root <> "/src/shop.gleam/note.txt", "A note.\n")
+          start_repository(root)
+          start_branch(root, "feature")
+          let _ = delete(root <> "/src/shop.gleam")
+          save_nested(
+            root <> "/src/cart.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(outcome.output, "/src/shop.gleam: Is a directory\n"),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with("Expected the cause, not a file that was not there")
+        },
+      ),
+      it(
+        "follows no move of a file that the start of the branch does not have",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("mv-start-absent", [
+              #("src/start.gleam", "//// The start.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/src/shop.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = delete(root <> "/src/shop.gleam")
+          save_nested(
+            root <> "/src/cart.gleam",
+            "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(Printed(
+            exit_code: 1,
+            output: "Lint.NoNestedCase, 1 error\n"
+              <> root
+              <> "/src/cart.gleam:6:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n\nOff: Lint.NoPanic\nsrc/shop.gleam: the baseline has 1 line of Lint.NoNestedCase in fn get_price with no problem. This branch made it old: a full run removes it.\nsrc/shop.gleam is gone, and the baseline has 1 line for it. If it has a new name, carry its lines with the arguments: baseline rename \"src/shop.gleam\" \"<new path>\"\n1 problem. standards_baseline/rules.jsonl is up to date.",
+            errors: "",
+          ))
+          |> or_fail_with(
+            "Expected no move of a file that the start does not have",
+          )
+        },
+      ),
       it("names the cause when it cannot read the old file of a move", fn() {
         // Arrange
         let root =
