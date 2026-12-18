@@ -12,7 +12,9 @@ import dream_quality.{
   get_comment_lines, get_int, get_texts, is_removed_by_git, set_int, set_part,
   set_parts, set_suggestion, set_texts,
 }
-import dream_quality/internal/messages/footers.{type Footer, get_footers}
+import dream_quality/internal/messages/footers.{
+  type Footer, get_footers, get_last_paragraph, read_footer,
+}
 import dream_quality/internal/messages/text_pattern.{
   is_pattern_match, parse_pattern,
 }
@@ -26,8 +28,8 @@ import gleam/list.{
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string.{
-  drop_end, ends_with, join, length, lowercase, split, starts_with, trim,
-  trim_end, uppercase,
+  drop_end, drop_start, ends_with, join, length, lowercase, split, starts_with,
+  trim, trim_end, uppercase,
 }
 
 /// Whether the title of a commit has a scope in parentheses.
@@ -332,10 +334,14 @@ pub fn body_line_length(max max: Int) -> Rule {
 /// Makes the rule `Git.RequiredFooter`: a commit has a footer for each
 /// token of the list, such as `Refs` or `Signed-off-by`.
 ///
-/// Returns the rule with the setting `tokens`. A footer is a line of the
-/// last paragraph, as Conventional Commits 1.0.0 defines it: the token,
-/// then `: ` or ` #`, then a value. The token must be the same, case and
-/// all. A line `Refs: 12` in the middle of the body is no footer.
+/// Returns the rule with the settings `tokens` and `token_case`. A footer
+/// is a line of the last paragraph, as Conventional Commits 1.0.0 defines
+/// it: the token, then `: ` or ` #`, then a value. The case of the token
+/// does not matter (item 16 of the spec), so `refs: 12` is the footer
+/// `Refs`; `set_token_case` with `ExactCase` makes it matter. When the line
+/// is there but is no footer, the problem says why: no space after the
+/// colon, a line above the last paragraph, or a last paragraph that does
+/// not start with a footer.
 pub fn required_footers(tokens tokens: List(String)) -> Rule {
   create_rule(
     name: "Git.RequiredFooter",
@@ -343,6 +349,15 @@ pub fn required_footers(tokens tokens: List(String)) -> Rule {
     check: OnMessages([Commit], find_missing_footers),
   )
   |> set_texts(setting: get_tokens_setting(), value: tokens)
+}
+
+/// Sets whether the case of a token of `required_footers` matters.
+///
+/// Returns the rule. With `ExactCase`, `refs: 12` is not the footer `Refs`.
+pub fn set_token_case(rule: Rule, token_case: TypeCase) -> Rule {
+  set_texts(rule, setting: get_token_case_setting(), value: [
+    format_type_case(token_case),
+  ])
 }
 
 /// Makes the rule `Git.BreakingChangeFooter`: the footer of a breaking
@@ -688,6 +703,14 @@ fn get_tokens_setting() -> TextsSetting {
   )
 }
 
+fn get_token_case_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "token_case",
+    description: "Whether the case of a footer token matters: exact or any.",
+    default: ["any"],
+  )
+}
+
 fn get_footer_setting() -> TextsSetting {
   create_texts_setting(
     name: "footer",
@@ -872,23 +895,135 @@ fn find_missing_footers(
   message: Message,
   settings: Settings,
 ) -> List(MessageFinding) {
-  let tokens = map(get_footers(get_body_lines(message)), get_token)
-  get_texts(settings, get_tokens_setting())
-  |> filter(fn(token) { !contains(tokens, token) })
-  |> map(fn(token) {
-    create_message_finding(
-      line: 1,
-      message: "the message has no footer "
-        <> token
-        <> ": write "
-        <> token
-        <> ": and its value in the last paragraph",
+  let lines = get_body_lines(message)
+  let exact = get_texts(settings, get_token_case_setting()) == ["exact"]
+  let found =
+    FooterLines(
+      lines:,
+      last: get_last_paragraph(lines),
+      footers: get_footers(lines),
+      exact:,
     )
-  })
+  filter_map(get_texts(settings, get_tokens_setting()), find_missing_footer(
+    _,
+    found,
+  ))
 }
 
-fn get_token(footer: Footer) -> String {
-  footer.token
+/// The lines of a body, read for its footers.
+type FooterLines {
+  FooterLines(
+    lines: List(BodyLine),
+    last: List(BodyLine),
+    footers: List(Footer),
+    exact: Bool,
+  )
+}
+
+/// The problem of a token that has no footer: why the line that is there
+/// is no footer, when that is certain, or else that there is none.
+fn find_missing_footer(
+  token: String,
+  found: FooterLines,
+) -> Result(MessageFinding, Nil) {
+  let same = is_same_token(_, token, found.exact)
+  case any(found.footers, fn(footer) { same(footer.token) }) {
+    True -> Error(Nil)
+    False ->
+      Ok(
+        list.find(found.last, is_spaceless_footer(_, token, found.exact))
+        |> result.map(create_spaceless_finding(_, token))
+        |> result.lazy_unwrap(fn() { find_placed_footer(token, found) }),
+      )
+  }
+}
+
+fn find_placed_footer(token: String, found: FooterLines) -> MessageFinding {
+  let lines = filter(found.lines, is_footer_of(_, token, found.exact))
+  case lines {
+    [line, ..] -> create_placed_finding(line, token:, last: found.last)
+    [] ->
+      create_message_finding(
+        line: 1,
+        message: "the message has no footer "
+          <> token
+          <> ": write "
+          <> token
+          <> ": and its value in the last paragraph",
+      )
+  }
+}
+
+/// A footer line of the token that is no footer, because of where it is.
+fn create_placed_finding(
+  line: BodyLine,
+  token token: String,
+  last last: List(BodyLine),
+) -> MessageFinding {
+  case contains(last, line) {
+    True ->
+      create_message_finding(
+        line: line.line,
+        message: "the footer "
+          <> token
+          <> " is in a last paragraph that does not start with a footer: put an empty line above the footers",
+      )
+    False ->
+      create_message_finding(
+        line: line.line,
+        message: "the footer "
+          <> token
+          <> " is not in the last paragraph: move it to the last paragraph",
+      )
+  }
+}
+
+fn is_same_token(
+  found: String,
+  token token: String,
+  exact exact: Bool,
+) -> Bool {
+  case exact {
+    True -> found == token
+    False -> lowercase(found) == lowercase(token)
+  }
+}
+
+/// A line that starts with the token and a colon, with text after the
+/// colon that does not start with a space.
+fn is_spaceless_footer(
+  line: BodyLine,
+  token token: String,
+  exact exact: Bool,
+) -> Bool {
+  let size = length(token)
+  let after = drop_start(line.text, size)
+  is_same_token(string.slice(line.text, 0, size), token, exact)
+  && starts_with(after, ":")
+  && !starts_with(after, ": ")
+  && trim(drop_start(after, 1)) != ""
+}
+
+fn create_spaceless_finding(line: BodyLine, token: String) -> MessageFinding {
+  create_message_finding(
+    line: line.line,
+    message: "the footer "
+      <> token
+      <> " has no space after the colon: write "
+      <> token
+      <> ": and its value",
+  )
+}
+
+fn is_footer_of(
+  line: BodyLine,
+  token token: String,
+  exact exact: Bool,
+) -> Bool {
+  case read_footer(line.text, line.line) {
+    Ok(footer) -> is_same_token(footer.token, token, exact)
+    Error(Nil) -> False
+  }
 }
 
 fn find_breaking_footer_problems(
@@ -896,10 +1031,10 @@ fn find_breaking_footer_problems(
   settings: Settings,
 ) -> List(MessageFinding) {
   let footers = get_footers(get_body_lines(message))
-  list.append(
-    find_missing_breaking_footer(message, footers, settings),
-    filter_map(footers, create_breaking_case_finding),
-  )
+  case filter_map(footers, create_breaking_case_finding) {
+    [] -> find_missing_breaking_footer(message, footers, settings)
+    case_findings -> case_findings
+  }
 }
 
 fn find_missing_breaking_footer(

@@ -547,3 +547,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The terminal and agent reporters print the guidance of a rule one time
   for its group, which `--quiet` hides, and the guidance of a part below
   the problem of that part.
+- `Git.RequiredFooter` reads tokens in any case, as Conventional Commits
+  1.0.0 says; `set_token_case(ExactCase)` makes the case matter. It says
+  when a footer line has no space after the colon, is above the last
+  paragraph, or is in a last paragraph that starts with prose.
+  `Git.BreakingChangeFooter` gives one problem for a footer in lower case.

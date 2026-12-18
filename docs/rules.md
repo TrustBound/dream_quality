@@ -71,7 +71,7 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Git.TitlePattern`](#gittitlepattern) | A commit title that matches no pattern of the list | `patterns`, the patterns | None |
 | [`Git.BlankLineAfterTitle`](#gitblanklineaftertitle) | A commit body that starts on the line below the title | none | None |
 | [`Git.BodyLineLength`](#gitbodylinelength) | A line of a commit body of more characters than the most | `max`, the most characters | None |
-| [`Git.RequiredFooter`](#gitrequiredfooter) | A commit with no footer of a token of the list | `tokens`, the tokens | None |
+| [`Git.RequiredFooter`](#gitrequiredfooter) | A commit with no footer of a token of the list | `tokens`, the tokens, and `token_case` | None |
 | [`Git.BreakingChangeFooter`](#gitbreakingchangefooter) | A breaking-change footer not in capitals, or, when needed, a title with `!` and no such footer | `footer`, needed or optional | None |
 | [`Git.CommitSections`](#gitcommitsections) | A heading line of the list that the text of a commit does not have | `headings`, the lines | None |
 | [`Git.CommitSectionOrder`](#gitcommitsectionorder) | A heading of the template before one that the template puts first | the template | None |
@@ -2348,7 +2348,7 @@ The rule counts characters as a reader sees them. A line that has no space after
 - **Leave it off when** your commits need no footer.
 - **Add it:** `required_footers(tokens: ["Refs"])`, from `dream_quality/rules/git`
 
-A footer is a line of the last paragraph of the body, as Conventional Commits 1.0.0 defines it: a token, then `: ` or ` #`, then a value. The token must be the same, case and all. A line `Refs: 12` in the middle of the body is no footer. The example of `Git.BlankLineAfterTitle` shows the rule.
+A footer is a line of the last paragraph of the body, as Conventional Commits 1.0.0 defines it: a token, then `: ` or ` #`, then a value. The case of the token does not matter, as item 16 of the spec says, so `refs: 12` is the footer `Refs`; `set_token_case(ExactCase)` makes it matter. When the line is there but is no footer, the problem says why, on its line: `Refs:12` has no space after the colon, a `Refs: 12` above the last paragraph is not in it, and a `Refs: 12` in a last paragraph that starts with prose needs an empty line above it. The example of `Git.BlankLineAfterTitle` shows the rule.
 
 ## Git.BreakingChangeFooter
 
@@ -2356,7 +2356,7 @@ A footer is a line of the last paragraph of the body, as Conventional Commits 1.
 - **Leave it off when** you do not mark breaking changes.
 - **Add it:** `breaking_change_footer(footer: FooterNeeded)`, from `dream_quality/rules/git`
 
-Only `BREAKING CHANGE` and `BREAKING-CHANGE` in capitals are the footer of a breaking change, so a footer `breaking change: v1 is gone` gets a problem on its line. With `FooterNeeded`, a title with the mark `!` must also have the footer; with `FooterOptional`, the mark is enough. The example of `Git.BlankLineAfterTitle` shows the rule.
+Only `BREAKING CHANGE` and `BREAKING-CHANGE` in capitals are the footer of a breaking change, the one exception to item 16 of the spec, so a footer `breaking change: v1 is gone` gets a problem on its line. That is its only problem: the rule does not also say that the footer is missing. With `FooterNeeded`, a title with the mark `!` must also have the footer; with `FooterOptional`, the mark is enough. The example of `Git.BlankLineAfterTitle` shows the rule.
 
 ## Git.CommitSections
 

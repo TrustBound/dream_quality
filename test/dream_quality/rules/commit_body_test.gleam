@@ -8,8 +8,8 @@ import dream_quality.{
   create_message, get_body_lines, no_comments, run_rules_on_messages,
 }
 import dream_quality/rules/git.{
-  FooterNeeded, FooterOptional, blank_line_after_title, body_line_length,
-  breaking_change_footer, required_footers,
+  ExactCase, FooterNeeded, FooterOptional, blank_line_after_title,
+  body_line_length, breaking_change_footer, required_footers, set_token_case,
 }
 import dream_quality/standards.{get_rules}
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -289,6 +289,121 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("Git.RequiredFooter", [
+      it("reports a token in another case when the case is exact", fn() {
+        // Act
+        let problems =
+          check_message(
+            Commit,
+            "fix(cart): keep",
+            "The sum.\n\nrefs: 12",
+            required_footers(tokens: ["Refs"]) |> set_token_case(ExactCase),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> be_equal([
+          "1: the message has no footer Refs: write Refs: and its value in the last paragraph",
+        ])
+        |> or_fail_with("Expected the lines and problems of the message")
+      }),
+      it("passes the token in its own case when the case is exact", fn() {
+        // Act
+        let problems =
+          check_message(
+            Commit,
+            "fix(cart): keep",
+            "The sum.\n\nRefs: 12",
+            required_footers(tokens: ["Refs"]) |> set_token_case(ExactCase),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected the lines and problems of the message")
+      }),
+      it(
+        "says that the footer is in a last paragraph that starts with prose",
+        fn() {
+          // Act
+          let problems =
+            check_message(
+              Commit,
+              "fix(cart): keep",
+              "The sum.\n\nMore words.\nRefs: 12",
+              required_footers(tokens: ["Refs"]),
+            )
+
+          // Assert
+          problems
+          |> should
+          |> be_equal([
+            "6: the footer Refs is in a last paragraph that does not start with a footer: put an empty line above the footers",
+          ])
+          |> or_fail_with("Expected the lines and problems of the message")
+        },
+      ),
+      it(
+        "says nothing of the space for a token with no value after the colon",
+        fn() {
+          // Act
+          let problems =
+            check_message(
+              Commit,
+              "fix(cart): keep",
+              "The sum.\n\nRefs:",
+              required_footers(tokens: ["Refs"]),
+            )
+
+          // Assert
+          problems
+          |> should
+          |> be_equal([
+            "1: the message has no footer Refs: write Refs: and its value in the last paragraph",
+          ])
+          |> or_fail_with("Expected the lines and problems of the message")
+        },
+      ),
+      it("reads a longer token as another token", fn() {
+        // Act
+        let problems =
+          check_message(
+            Commit,
+            "fix(cart): keep",
+            "The sum.\n\nRefsx:12",
+            required_footers(tokens: ["Refs"]),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> be_equal([
+          "1: the message has no footer Refs: write Refs: and its value in the last paragraph",
+        ])
+        |> or_fail_with("Expected the lines and problems of the message")
+      }),
+      it(
+        "says that a footer in another case has no space after the colon",
+        fn() {
+          // Act
+          let problems =
+            check_message(
+              Commit,
+              "fix(cart): keep",
+              "The sum.\n\nrefs:12",
+              required_footers(tokens: ["Refs"]),
+            )
+
+          // Assert
+          problems
+          |> should
+          |> be_equal([
+            "5: the footer Refs has no space after the colon: write Refs: and its value",
+          ])
+          |> or_fail_with("Expected the lines and problems of the message")
+        },
+      ),
       it("passes a footer with a colon", fn() {
         // Act
         let problems =
@@ -371,27 +486,24 @@ pub fn tests() -> TestSuite {
         ])
         |> or_fail_with("Expected the lines and problems of the message")
       }),
-      it(
-        "reports the token in the middle of the body, which is no footer",
-        fn() {
-          // Act
-          let problems =
-            check_message(
-              Commit,
-              "fix(cart): keep",
-              "Refs: DRM-12\n\nThe sum.",
-              required_footers(tokens: ["Refs"]),
-            )
+      it("says that a footer above the last paragraph is not in it", fn() {
+        // Act
+        let problems =
+          check_message(
+            Commit,
+            "fix(cart): keep",
+            "Refs: DRM-12\n\nThe sum.",
+            required_footers(tokens: ["Refs"]),
+          )
 
-          // Assert
-          problems
-          |> should
-          |> be_equal([
-            "1: the message has no footer Refs: write Refs: and its value in the last paragraph",
-          ])
-          |> or_fail_with("Expected the lines and problems of the message")
-        },
-      ),
+        // Assert
+        problems
+        |> should
+        |> be_equal([
+          "3: the footer Refs is not in the last paragraph: move it to the last paragraph",
+        ])
+        |> or_fail_with("Expected the lines and problems of the message")
+      }),
       it("reports a token with no value", fn() {
         // Act
         let problems =
@@ -410,7 +522,7 @@ pub fn tests() -> TestSuite {
         ])
         |> or_fail_with("Expected the lines and problems of the message")
       }),
-      it("reports a token with no space after the colon", fn() {
+      it("says that the footer has no space after the colon", fn() {
         // Act
         let problems =
           check_message(
@@ -424,11 +536,11 @@ pub fn tests() -> TestSuite {
         problems
         |> should
         |> be_equal([
-          "1: the message has no footer Refs: write Refs: and its value in the last paragraph",
+          "5: the footer Refs has no space after the colon: write Refs: and its value",
         ])
         |> or_fail_with("Expected the lines and problems of the message")
       }),
-      it("reports a token in another case", fn() {
+      it("passes a token in another case, as the spec reads tokens", fn() {
         // Act
         let problems =
           check_message(
@@ -441,9 +553,7 @@ pub fn tests() -> TestSuite {
         // Assert
         problems
         |> should
-        |> be_equal([
-          "1: the message has no footer Refs: write Refs: and its value in the last paragraph",
-        ])
+        |> be_equal([])
         |> or_fail_with("Expected the lines and problems of the message")
       }),
       it("reports a last paragraph of prose that starts like a footer", fn() {
@@ -466,6 +576,24 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("Git.BreakingChangeFooter", [
+      it("gives one problem for a footer in lower case after the mark", fn() {
+        // Act
+        let problems =
+          check_message(
+            Commit,
+            "feat(cart)!: drop v1",
+            "Why.\n\nbreaking change: v1 is gone",
+            breaking_change_footer(footer: FooterNeeded),
+          )
+
+        // Assert
+        problems
+        |> should
+        |> be_equal([
+          "5: the footer token breaking change must be BREAKING CHANGE or BREAKING-CHANGE: write it in capitals",
+        ])
+        |> or_fail_with("Expected only the problem of the capitals")
+      }),
       it("passes a mark with the footer", fn() {
         // Act
         let problems =

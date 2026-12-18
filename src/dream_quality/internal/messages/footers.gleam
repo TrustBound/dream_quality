@@ -37,7 +37,7 @@ fn start_footers(
 }
 
 /// The lines after the last empty line.
-fn get_last_paragraph(lines: List(BodyLine)) -> List(BodyLine) {
+pub fn get_last_paragraph(lines: List(BodyLine)) -> List(BodyLine) {
   lines
   |> reverse
   |> drop_while(is_blank_line)
@@ -75,8 +75,8 @@ fn add_line(
   }
 }
 
-/// A footer with `: `, or else with ` #`.
-fn read_footer(text: String, line: Int) -> Result(Footer, Nil) {
+/// A footer with `: `, or else with ` #`, of one line.
+pub fn read_footer(text: String, line: Int) -> Result(Footer, Nil) {
   read_footer_with(text, ": ", line)
   |> result.lazy_or(fn() { read_footer_with(text, " #", line) })
 }
