@@ -12,6 +12,7 @@ import fixtures/init_folders.{
 }
 import fixtures/packages.{create_package_with}
 import gleam/option.{Some}
+import gleam/string.{contains}
 import simplifile.{delete, is_directory, is_file}
 import snippets/doc/baseline_settings.{get_baseline_settings}
 import snippets/doc/baseline_states.{create_recorded_run, describe_gone}
@@ -47,6 +48,91 @@ pub fn tests() -> TestSuite {
           errors: "",
         ))
         |> or_fail_with("Expected the problem to fail the run")
+      }),
+      it(
+        "names baseline record and the rule when each new problem is a warning, and passes",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("bl-warning", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn add(a: Int, b: Int, c: Int) -> Int {\n  a + b + c\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(
+              outcome.output,
+              "standards_baseline was not written, because the run found a problem that it does not have. Each of them is a warning, which does not fail the run. To accept them, run baseline record with each rule: Functions.FewParameters.",
+            ),
+          )
+          |> should
+          |> be_equal(#(0, True))
+          |> or_fail_with("Expected exit 0 and the command with the rule")
+        },
+      ),
+      it("names no command when an error is new beside the warning", fn() {
+        // Arrange
+        let root =
+          create_package_with("bl-warning-error", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn add(a: Int, b: Int, c: Int) -> Int {\n  a + b + c\n}\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(outcome.output, "does not have. The run compares"),
+          contains(outcome.output, "baseline record"),
+        )
+        |> should
+        |> be_equal(#(1, True, False))
+        |> or_fail_with("Expected exit 1, and no command for an error")
+      }),
+      it("writes the baseline after baseline record of the warning", fn() {
+        // Arrange
+        let root =
+          create_package_with("bl-warning-record", [
+            #(
+              "src/shop.gleam",
+              "//// The prices of the shop.\n\npub fn add(a: Int, b: Int, c: Int) -> Int {\n  a + b + c\n}\n",
+            ),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ =
+          run_in_vm(
+            arguments: ["baseline", "record", "Functions.FewParameters"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: BaselineStandards(root:))
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(outcome.output, "Baseline: 1 problem in 1 file"),
+          contains(outcome.output, "baseline record"),
+        )
+        |> should
+        |> be_equal(#(0, True, False))
+        |> or_fail_with("Expected the recorded warning, and no command")
       }),
       it("writes no baseline while a problem is not recorded", fn() {
         // Arrange
