@@ -16,10 +16,10 @@ import dream_quality/internal/report/numbers.{get_counted_numbers}
 import dream_quality/result.{type Diagnostic, type RunResult, get_diagnostics}
 import dream_quality/standards.{type Standards}
 import gleam/list.{any, append}
-import gleam/result.{map_error, try, unwrap} as _
+import gleam/result.{map_error, try} as _
 import gleam/string.{ends_with, slice, trim}
 import simplifile.{
-  type FileError, describe_error, is_directory, is_file, read, write,
+  type FileError, Enoent, describe_error, is_directory, read, write,
 }
 
 /// The answer of `numbers`: the exit code and the text to print.
@@ -91,9 +91,16 @@ fn parse_request(words: List(String)) -> Result(NumbersRequest, String) {
 }
 
 fn check_folder(folder: String) -> Result(Nil, String) {
-  case is_directory(folder) |> unwrap(False) {
-    True -> Ok(Nil)
-    False ->
+  case is_directory(folder) {
+    Error(error) ->
+      Error(
+        "numbers cannot read the folder "
+        <> folder
+        <> ": "
+        <> describe_error(error),
+      )
+    Ok(True) -> Ok(Nil)
+    Ok(False) ->
       Error(
         "numbers cannot find the folder "
         <> folder
@@ -115,10 +122,12 @@ fn read_commit(root: String) -> Result(Commit, String) {
   Ok(Commit(name: trim(name), date: trim(date)))
 }
 
+/// The history so far, or no text when the file is not there yet.
 fn read_history_text(file: String) -> Result(String, String) {
-  case is_file(file) |> unwrap(False) {
-    True -> read(file) |> map_error(create_read_message(_, file))
-    False -> Ok("")
+  case read(file) {
+    Ok(text) -> Ok(text)
+    Error(Enoent) -> Ok("")
+    Error(error) -> Error(create_read_message(error, file))
   }
 }
 

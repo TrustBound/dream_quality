@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.1.0] - Unreleased
 
+### Changed
+- A failure to read a file, to run a program or to parse a text no longer
+  becomes a default answer. The run names the path or the command and the
+  cause, as a diagnostic, an error of the command, or an exit code of 2.
+  This covers `fix`, the reader of public types and the test kit, the
+  baseline and the comparison with the base branch, `hook install` and
+  `hook remove`, `init`, `numbers`, the documents, the walk of texts, the
+  checklist, `changed`, and the reader of commit messages. A value that
+  is not there (a file, a setting of Git, a commit) is still a stated
+  case, such as "no `MERGE_HEAD`" or "no `core.hooksPath`".
+- `TypesError` has six new constructors: `PackageFileUnreadable`,
+  `ConfigUnparseable`, `TargetNotText`, `DependenciesNotTable`,
+  `SampleUnwritten` and `ManifestLeft`.
+- `ExampleUnparseable` has a third field, `cause: glance.Error`, and its
+  message names the error of the parser.
+- `SampleError` has a new constructor, `EditOutsideText`: a fix with an
+  edit whose span is not in the text of its file. `get_fixed_source`
+  returns it, and `fix` writes nothing and names the file, where before
+  both stopped with a crash.
+- A full run in a branch that cannot read a file of the package to tell
+  whether the branch changed the rules stops with the cause and exit
+  code 2, as `check` does.
+- A run in a branch whose start has a module of the rules that does not
+  parse goes on: it counts the rules of the branch as changed and prints
+  one line with the words of the parser. A module of the rules of the
+  branch that does not parse still stops the run with exit code 2.
+- `fix` looks at each step of the path of a fix once. An edit under a
+  folder that it cannot read stops the run with the cause.
+- `hook remove` ends with the exit code 2 when it could not read or
+  delete a file.
+
 ### Added
 - The code of Dream Quality follows the Dream rule set of
   `dream_standards`. The public functions of the API for rules of messages

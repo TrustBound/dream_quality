@@ -662,7 +662,7 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(Printed(
         exit_code: 2,
-        output: "--git-dir=build/no-such-folder does not name a Git folder: fatal: not a git repository: 'build/no-such-folder'\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+        output: "The run needs the Git repository of build/no-such-folder, and Git ended with the exit code 128: fatal: not a git repository: 'build/no-such-folder'\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         errors: "",
       ))
       |> or_fail_with("Expected a Git folder")
@@ -691,7 +691,7 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(Printed(
         exit_code: 2,
-        output: "--git-dir=build/no-such-folder does not name a Git folder: fatal: not a git repository: 'build/no-such-folder'\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+        output: "check needs the Git repository of build/no-such-folder, and Git ended with the exit code 128: fatal: not a git repository: 'build/no-such-folder'\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
         errors: "",
       ))
       |> or_fail_with("Expected a Git folder for check")

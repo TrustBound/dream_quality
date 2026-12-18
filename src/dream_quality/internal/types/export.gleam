@@ -5,14 +5,14 @@
 import dream_quality/internal/cli/files.{get_canonical_path}
 import dream_quality/internal/types/interface_file.{parse_interface}
 import dream_quality/types.{
-  type PublicTypes, type TypesError, ExportFailed, ExportUnreadable,
-  GleamMissing,
+  type PublicTypes, type TypesError, ConfigUnparseable, ExportFailed,
+  ExportUnreadable, GleamMissing, ManifestLeft, PackageFileUnreadable,
+  TargetNotText,
 }
-import gleam/dict.{type Dict}
-import gleam/result.{map_error, replace_error, try, unwrap}
+import gleam/result.{map_error, try}
 import gleam/string.{replace}
-import simplifile.{delete, is_file, read}
-import tom.{type Toml, get_string, parse}
+import simplifile.{type FileError, Enoent, delete, is_file, read}
+import tom.{type GetError, NotFound, WrongType, get_string, parse}
 
 /// The exit code of `env` when the `PATH` has no such program.
 const program_missing = 127
@@ -29,13 +29,36 @@ const program_missing = 127
 /// temporary folder that is gone when the reader sees the error.
 pub fn load_public_types(root: String) -> Result(PublicTypes, TypesError) {
   let manifest = root <> "/manifest.toml"
-  let had_manifest = is_file(manifest) |> unwrap(False)
+  use had_manifest <- try(
+    is_file(manifest) |> map_error(PackageFileUnreadable(manifest, _)),
+  )
   let types = export_public_types(root)
-  let _removed = case had_manifest {
+  use Nil <- try(remove_new_manifest(manifest, had_manifest:))
+  map_error(types, remove_root(_, get_full_path(root)))
+}
+
+/// Deletes the manifest that the compiler wrote for a package that had
+/// none. The compiler writes none when it stops early, so a manifest that
+/// is not there is already gone.
+fn remove_new_manifest(
+  manifest: String,
+  had_manifest had_manifest: Bool,
+) -> Result(Nil, TypesError) {
+  case had_manifest, delete_new(manifest, had_manifest:) {
+    True, _ -> Ok(Nil)
+    False, Ok(Nil) | False, Error(Enoent) -> Ok(Nil)
+    False, Error(cause) -> Error(ManifestLeft(manifest, cause))
+  }
+}
+
+fn delete_new(
+  manifest: String,
+  had_manifest had_manifest: Bool,
+) -> Result(Nil, FileError) {
+  case had_manifest {
     True -> Ok(Nil)
     False -> delete(manifest)
   }
-  map_error(types, remove_root(_, get_full_path(root)))
 }
 
 /// On macOS the compiler gives the real path of a temporary folder, which
@@ -80,7 +103,7 @@ fn load_exported_types(
   name name: String,
 ) -> Result(PublicTypes, TypesError) {
   case exit_code {
-    0 -> read_interface(root <> "/" <> name, target: read_target(root))
+    0 -> read_exported_interface(root:, name:)
     code if code == program_missing -> Error(GleamMissing)
     code -> Error(ExportFailed(exit_code: code, output:))
   }
@@ -98,21 +121,33 @@ fn read_interface(
   parse_interface(text, target:)
 }
 
-/// The compiler already read `gleam.toml`, so it parses here.
-fn read_target(root: String) -> String {
-  read(root <> "/gleam.toml")
-  |> replace_error(Nil)
-  |> try(parse_toml)
-  |> try(get_target_value)
-  |> unwrap("erlang")
+/// The target that `gleam.toml` names. A file that names none has the
+/// target of Gleam when it names none: Erlang.
+fn read_exported_interface(
+  root root: String,
+  name name: String,
+) -> Result(PublicTypes, TypesError) {
+  use target <- try(read_target(root))
+  read_interface(root <> "/" <> name, target:)
 }
 
-fn parse_toml(text: String) -> Result(Dict(String, Toml), Nil) {
-  parse(text) |> replace_error(Nil)
+fn read_target(root: String) -> Result(String, TypesError) {
+  let path = root <> "/gleam.toml"
+  use text <- try(read(path) |> map_error(PackageFileUnreadable(path, _)))
+  use document <- try(parse(text) |> map_error(ConfigUnparseable(path, _)))
+  get_string(document, ["target"]) |> create_target(path:)
 }
 
-fn get_target_value(toml: Dict(String, Toml)) -> Result(String, Nil) {
-  get_string(toml, ["target"]) |> replace_error(Nil)
+/// No target means Erlang, the target that Gleam uses when none is named.
+fn create_target(
+  found: Result(String, GetError),
+  path path: String,
+) -> Result(String, TypesError) {
+  case found {
+    Ok(target) -> Ok(target)
+    Error(NotFound(..)) -> Ok("erlang")
+    Error(WrongType(got:, ..)) -> Error(TargetNotText(path:, got:))
+  }
 }
 
 @external(erlang, "dream_quality_fix", "run_program")

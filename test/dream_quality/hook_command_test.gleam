@@ -4,17 +4,21 @@
 import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import fixtures/commands.{BaselineStandards, run_in_vm}
+import fixtures/commands.{BaselineStandards, run_in_vm, run_in_vm_with}
 import fixtures/git_branches.{add_worktree, run_git}
 import fixtures/init_folders.{
   get_command_arguments, read_output, read_text, save_nested,
 }
 
 import fixtures/projects.{
-  create_package_with, create_project_folder, start_repository,
+  create_package_with, create_project_folder, save_failing_program,
+  start_repository,
 }
+import gleam/int.{to_string}
+import gleam/list.{length}
+import gleam/string.{contains, split}
 import simplifile.{
-  create_directory_all, delete, is_directory, is_file, read,
+  append, create_directory_all, delete, is_directory, is_file, read,
   set_permissions_octal,
 }
 
@@ -1050,10 +1054,195 @@ Deleted .git/dream_quality-hooks/%2F/pre-push",
         let assert Ok(Nil) = set_permissions_octal(root <> "/.git/hooks", 0o755)
 
         // Assert
-        outcome.output
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "hook remove cannot delete .git/hooks/pre-commit: ",
+          ),
+        )
         |> should
-        |> contain_string("hook remove cannot delete .git/hooks/pre-commit: ")
-        |> or_fail_with("Expected the hook that it cannot delete")
+        |> be_equal(#(2, True))
+        |> or_fail_with(
+          "Expected the hook that it cannot delete, and the exit code 2",
+        )
+      }),
+      it("names the cause when it cannot read a hook", fn() {
+        // Arrange
+        let root =
+          create_package_with("hk-remove-unreadable", [
+            #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+            #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+          ])
+        start_repository(root)
+        let _ =
+          run_in_vm(
+            arguments: ["hook", "install"],
+            standards: BaselineStandards(root:),
+          )
+        let hook = root <> "/.git/hooks/pre-commit"
+        let assert Ok(Nil) = set_permissions_octal(hook, 0o000)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+          )
+        let assert Ok(Nil) = set_permissions_octal(hook, 0o755)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "hook remove cannot read .git/hooks/pre-commit: Permission denied",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with(
+          "Expected the hook that it cannot read, not a hook that is not there",
+        )
+      }),
+      it("names the cause when it cannot read the folder of the scripts", fn() {
+        // Arrange
+        let root = install_hooks("hk-remove-scripts")
+        let locked = root <> "/.git/dream_quality-hooks"
+        let assert Ok(Nil) = set_permissions_octal(locked, 0o000)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+          )
+        let assert Ok(Nil) = set_permissions_octal(locked, 0o755)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "hook remove cannot delete %2F: Permission denied\nhook remove cannot read .git/dream_quality-hooks: Permission denied",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the folder that it cannot read")
+      }),
+      it(
+        "names the cause when it cannot read the folder of the worktrees",
+        fn() {
+          // Arrange
+          let root = install_hooks("hk-remove-worktrees")
+          let locked = root <> "/.git/worktrees"
+          let assert Ok(Nil) = create_directory_all(locked)
+          let assert Ok(Nil) = set_permissions_octal(locked, 0o000)
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["hook", "remove"],
+              standards: BaselineStandards(root:),
+            )
+          let assert Ok(Nil) = set_permissions_octal(locked, 0o755)
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(
+              outcome.output,
+              "hook remove cannot read .git/worktrees: Permission denied",
+            ),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with("Expected the folder that it cannot read")
+        },
+      ),
+      it("names the cause when it cannot read the folder of the rooms", fn() {
+        // Arrange
+        let root = install_hooks("hk-remove-rooms")
+        let locked = root <> "/.git/dream_quality"
+        let assert Ok(Nil) = create_directory_all(locked <> "/%2F")
+        let assert Ok(Nil) = set_permissions_octal(locked, 0o000)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+          )
+        let assert Ok(Nil) = set_permissions_octal(locked, 0o755)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "hook remove cannot read .git/dream_quality/%2F: Permission denied",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the folder that it cannot read")
+      }),
+      it("shows the words of Git when config ends with an unknown code", fn() {
+        // Arrange
+        let root = install_hooks("hk-remove-config-code")
+        let environment =
+          save_failing_program(
+            "build/test-cli-hk-remove-config-code-bin",
+            program: "git",
+            failing: "config --get core.hooksPath",
+            exit_code: 3,
+            output: "the settings are busy",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+            environment:,
+          )
+
+        // Assert
+        #(outcome.exit_code, outcome.output)
+        |> should
+        |> be_equal(#(
+          2,
+          "hook remove works in a Git repository. Git says: the settings are busy",
+        ))
+        |> or_fail_with(
+          "Expected the words of Git, not a setting that is unset",
+        )
+      }),
+      it("shows the words of Git when it cannot read core.hooksPath", fn() {
+        // Arrange
+        let root = install_hooks("hk-remove-config")
+        let assert Ok(config) = read(root <> "/.git/config")
+        let broken_line = length(split(config, "\n"))
+        let assert Ok(Nil) = append(root <> "/.git/config", "[broken\n")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        #(outcome.exit_code, outcome.output)
+        |> should
+        |> be_equal(#(
+          2,
+          "hook remove works in a Git repository. Git says: fatal: bad config line "
+            <> to_string(broken_line)
+            <> " in file .git/config\n",
+        ))
+        |> or_fail_with("Expected the words of Git")
       }),
     ]),
     group("--hook-lines", [
@@ -1260,4 +1449,20 @@ No problems. standards_baseline was written.
       }),
     ]),
   ])
+}
+
+/// A package with scripts and a repository where `hook install` ran.
+fn install_hooks(name: String) -> String {
+  let root =
+    create_package_with(name, [
+      #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+      #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+    ])
+  start_repository(root)
+  let _installed =
+    run_in_vm(
+      arguments: ["hook", "install"],
+      standards: BaselineStandards(root:),
+    )
+  root
 }

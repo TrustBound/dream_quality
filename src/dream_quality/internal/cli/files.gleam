@@ -5,8 +5,8 @@
 //// diagnostic, and the walk goes on.
 
 import dream_quality/internal/files/skipped_folders.{
-  Read, get_place, is_skipped_folder, is_source_folder, load_gleam_toml_presence,
-  needs_root_check,
+  type Place, Read, is_skipped_folder, is_source_folder,
+  load_gleam_toml_presence, load_place, needs_root_check,
 }
 import dream_quality/result.{type Diagnostic, Diagnostic}
 import gleam/list.{append, filter, sort}
@@ -78,15 +78,14 @@ pub fn get_canonical_path(path: String) -> String {
 }
 
 /// Expands one target path into the files it stands for. A file is itself,
-/// a directory is walked, and a path that is neither is a diagnostic.
+/// a directory is walked from the place that it has in the package, and a
+/// path that is neither is a diagnostic. The place comes first: a folder
+/// under a source folder is code at any depth.
 pub fn load_files(target: String, root root: String) -> Expansion {
-  case exists(filepath: target, follow_links: False) {
-    Error(cause) -> Expansion([], [create_read_diagnostic(target, cause)])
-    Ok(False) ->
-      Expansion([], [
-        Diagnostic(path: target, place: None, message: "no such file or folder"),
-      ])
-    Ok(True) -> load_existing_files(target, root:)
+  case load_target_in_source(target, root:) {
+    Ok(in_source) -> load_present_files(target, in_source:)
+    Error(#(path, cause)) ->
+      Expansion(files: [], diagnostics: [create_read_diagnostic(path, cause)])
   }
 }
 
@@ -110,6 +109,17 @@ pub fn get_repository_relative_path(root: String, path: String) -> String {
   }
 }
 
+fn load_present_files(target: String, in_source in_source: Bool) -> Expansion {
+  case exists(filepath: target, follow_links: False) {
+    Error(cause) -> Expansion([], [create_read_diagnostic(target, cause)])
+    Ok(False) ->
+      Expansion([], [
+        Diagnostic(path: target, place: None, message: "no such file or folder"),
+      ])
+    Ok(True) -> load_target_kind(target, in_source:)
+  }
+}
+
 fn is_path_segment(segment: String) -> Bool {
   segment != "" && segment != "."
 }
@@ -128,11 +138,16 @@ fn segments_to_path(absolute: Bool, segments: List(String)) -> String {
   }
 }
 
-/// A path that exists is a directory to walk or a file to lint; a stat that
-/// fails is a diagnostic carrying the path.
-fn load_existing_files(target: String, root root: String) -> Expansion {
+/// A path that is there is a directory to walk or a file to lint. A link
+/// to a place that it cannot see is a diagnostic carrying the path.
+fn walk_target(target: String, in_source in_source: Bool) -> Expansion {
+  let walk = walk_directory(target, in_source:)
+  Expansion(files: walk.files, diagnostics: walk.diagnostics)
+}
+
+fn load_target_kind(target: String, in_source in_source: Bool) -> Expansion {
   case is_directory(target) {
-    Ok(True) -> get_directory_files(target, root:)
+    Ok(True) -> walk_target(target, in_source:)
     Ok(False) -> get_file(target)
     Error(cause) -> Expansion([], [create_read_diagnostic(target, cause)])
   }
@@ -243,26 +258,25 @@ fn get_entry_path(directory: String, entry: String) -> String {
   }
 }
 
-/// A target directory is walked from the place that it has in the
-/// package: a folder under a source folder is code at any depth.
-fn get_directory_files(target: String, root root: String) -> Expansion {
-  let walk =
-    walk_directory(target, in_source: is_target_in_source(target, root:))
-  Expansion(files: walk.files, diagnostics: walk.diagnostics)
-}
-
 /// Whether a target directory is under a source folder of the package. A
 /// target outside the root is not.
-fn is_target_in_source(target: String, root root: String) -> Bool {
+fn load_target_in_source(
+  target: String,
+  root root: String,
+) -> Result(Bool, #(String, FileError)) {
   case is_outside_root(target, root:) {
-    True -> False
+    True -> Ok(False)
     False ->
-      get_place(
+      load_place(
         root:,
         folders: split(get_repository_relative_path(root, target), "/"),
       )
-      == Read(in_source: True)
+      |> map_result(is_in_source)
   }
+}
+
+fn is_in_source(place: Place) -> Bool {
+  place == Read(in_source: True)
 }
 
 /// One entry of a directory: hidden entries and the folders of outputs

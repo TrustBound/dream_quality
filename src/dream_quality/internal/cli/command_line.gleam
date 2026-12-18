@@ -29,9 +29,10 @@ import dream_quality/internal/baseline/baseline_update.{
   WriteWhenRecorded, apply_baseline,
 }
 import dream_quality/internal/baseline/branch.{
-  type BranchStart, type GitFlags, type Repository, GitFlags, OnBaseBranch,
-  StartedAt, copy_commit, delete_copy, find_branch_start, find_repository,
-  is_rules_change, no_git_flags,
+  type BranchStart, type GitFlags, type Repository, ChangedRules, GitFlags,
+  GitNotStarted, NoRepository, OnBaseBranch, SameRules, StartRulesUnreadable,
+  StartedAt, compare_rules, copy_commit, delete_copy, find_branch_start,
+  find_repository, load_repository, no_git_flags,
 }
 import dream_quality/internal/baseline/moves.{
   type OldFiles, CopiedCommit, LastCommit, NoOldFiles,
@@ -65,7 +66,7 @@ import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/repository_files.{read_repository_files}
 import dream_quality/internal/files/rule_files
-import dream_quality/internal/files/skipped_folders.{Read, Skipped, get_place}
+import dream_quality/internal/files/skipped_folders.{Read, Skipped, load_place}
 import dream_quality/internal/files/text_walk.{
   type Walked, Walked, walk_named, walk_package,
 }
@@ -84,6 +85,7 @@ import dream_quality/internal/report/rule_changes.{
   add_rule_package, get_rule_changes,
 }
 import dream_quality/internal/report/usage.{format_usage}
+import dream_quality/internal/system/failure.{type Failure, format_failure}
 import dream_quality/reporter.{
   type Reporter, create_agent_reporter, create_github_reporter,
   create_sarif_reporter, create_terminal_reporter, format_result,
@@ -118,7 +120,7 @@ import gleam/string.{
   compare, concat, drop_end, drop_start, ends_with, join, length, split,
   starts_with, to_graphemes,
 }
-import simplifile.{type FileError, is_file, read_bits}
+import simplifile.{type FileError, describe_error, is_file, read_bits}
 
 /// One run's result: the process exit code and the output to print.
 pub type CliOutcome {
@@ -196,6 +198,8 @@ type BaselineSetup {
     /// The numbers of each rule where the branch began, or why the run
     /// has none.
     start: StartNumbers,
+    /// What the run says about the start of the branch, one line each.
+    notes: List(String),
   )
 }
 
@@ -570,12 +574,13 @@ fn is_repository_output(request: Request) -> Bool {
   || list.contains(["sarif", "github"], reporter.get_name(request.reporter))
 }
 
-/// Out of a Git repository, the paths stay as they are, so the reason
-/// that Git gives does not change the folder.
+/// The folder of the run inside its repository. The paths need no Git:
+/// with no repository, whatever Git said, they stay as they are.
 fn get_start_folder() -> String {
-  find_repository(".", given: no_git_flags, who: "The run")
-  |> result.map(get_prefix)
-  |> unwrap("")
+  case load_repository(".", given: no_git_flags) {
+    Ok(repository) -> get_prefix(repository)
+    Error(GitNotStarted(..)) | Error(NoRepository(..)) -> ""
+  }
 }
 
 fn get_prefix(repository: Repository) -> String {
@@ -1649,7 +1654,7 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   |> set_stale_lines(baseline.stale)
   |> set_strict(baseline.strict)
   |> set_start_numbers(get_compared_start(setup.start, strict: baseline.strict))
-  |> set_notes(append(messages.notes, repository.notes))
+  |> set_notes(flatten([messages.notes, repository.notes, setup.notes]))
 }
 
 /// The problems of the rules that read the files of Git. A run outside Git
@@ -1793,9 +1798,12 @@ fn get_old_files(run: PackageRun, mode: BaselineMode) -> OldFiles {
 }
 
 fn get_last_commit(run: PackageRun) -> OldFiles {
-  find_repository(run.root, given: run.request.git, who: "the run")
-  |> result.map(LastCommit)
-  |> unwrap(NoOldFiles)
+  // Old files are an extra: with no repository, whatever Git said, the
+  // run checks every file as new.
+  case load_repository(run.root, given: run.request.git) {
+    Ok(repository) -> LastCommit(repository)
+    Error(GitNotStarted(..)) | Error(NoRepository(..)) -> NoOldFiles
+  }
 }
 
 /// Runs the rules on the files of the targets, and writes nothing.
@@ -1887,6 +1895,7 @@ fn choose_baseline_setup(
         copy: None,
         note: None,
         start: no_compare,
+        notes: [],
       )
   }
 }
@@ -1999,9 +2008,15 @@ fn run_old_side_without_types(
     True, [] ->
       run_on_copy(untyped, root:)
       |> result.map(add_lined(_, judging:, message:))
-      |> replace_error(message)
+      |> map_error(add_copy_failure(message, _))
     _, _ -> Error(message)
   }
+}
+
+/// The reason that the rules that read types did not run, and the reason
+/// that the other rules did not run either.
+fn add_copy_failure(message: String, failure: String) -> String {
+  message <> ". The other rules did not run on that commit either: " <> failure
 }
 
 fn add_start_words(message: String) -> String {
@@ -2054,6 +2069,7 @@ fn get_check_setup(run: PackageRun, judging judging: Judging) -> BaselineSetup {
         None,
         None,
         NoStartNumbers(on_base_branch),
+        [],
       )
     Ok(StartedAt(commit:, repository:)) ->
       copy_start(commit, repository:, who: "check")
@@ -2107,6 +2123,7 @@ fn get_branch_write_setup(
         None,
         None,
         NoStartNumbers(on_base_branch),
+        [],
       )
     Ok(StartedAt(commit:, repository:)) ->
       copy_start(commit, repository:, who: "The run")
@@ -2122,6 +2139,7 @@ fn create_noted_setup(message: String, copy: Option(String)) -> BaselineSetup {
     copy,
     None,
     NoStartNumbers(message),
+    [],
   )
 }
 
@@ -2151,6 +2169,7 @@ fn create_check_branch_setup(
         Some(copy.folder),
         None,
         NoStartNumbers(message),
+        [],
       )
     Ok(root) -> choose_check_mode(run, root:, folder: copy.folder, judging:)
   }
@@ -2162,16 +2181,21 @@ fn choose_check_mode(
   folder folder: String,
   judging judging: Judging,
 ) -> BaselineSetup {
-  case is_rules_change(run.root, start: root) {
-    True ->
+  case compare_rules(run.root, start: root) {
+    Error(failure) ->
+      create_check_mode(Error(format_failure(failure)), root:, folder:)
+    Ok(ChangedRules) ->
       BaselineSetup(
         CheckStrict,
         [],
         Some(folder),
         None,
         NoStartNumbers(rules_change),
+        [],
       )
-    False ->
+    Ok(StartRulesUnreadable(cause:)) ->
+      create_unreadable_start_setup(CheckStrict, cause:, folder:)
+    Ok(SameRules) ->
       run_old_side(run, root:, judging:)
       |> create_check_mode(root:, folder:)
   }
@@ -2190,6 +2214,7 @@ fn create_check_mode(
         Some(folder),
         note,
         start,
+        [],
       )
     Error(message) ->
       BaselineSetup(
@@ -2198,6 +2223,7 @@ fn create_check_mode(
         Some(folder),
         None,
         NoStartNumbers(message),
+        [],
       )
   }
 }
@@ -2219,16 +2245,20 @@ fn choose_write_mode(
   folder folder: String,
   judging judging: Judging,
 ) -> BaselineSetup {
-  case is_rules_change(run.root, start: root) {
-    True ->
+  case compare_rules(run.root, start: root) {
+    Error(failure) -> create_unread_package_setup(failure, folder:)
+    Ok(ChangedRules) ->
       BaselineSetup(
         WriteStrict,
         [],
         Some(folder),
         None,
         NoStartNumbers(rules_change),
+        [],
       )
-    False ->
+    Ok(StartRulesUnreadable(cause:)) ->
+      create_unreadable_start_setup(WriteStrict, cause:, folder:)
+    Ok(SameRules) ->
       run_old_side(run, root:, judging:)
       |> create_write_mode(root:, folder:)
   }
@@ -2247,6 +2277,7 @@ fn create_write_mode(
         Some(folder),
         note,
         start,
+        [],
       )
     Error(message) -> create_noted_setup(message, Some(folder))
   }
@@ -2259,7 +2290,10 @@ fn create_write_mode(
 fn run_on_copy(run: PackageRun, root root: String) -> Result(Found, String) {
   let request =
     Request(..run.request, writes: False, check: False, record: None)
-  copy_dependencies(run.rules, from: run.root, to: root)
+  use Nil <- try(
+    copy_dependencies(run.rules, from: run.root, to: root)
+    |> map_error(format_failure),
+  )
   let found = find_problems(PackageRun(..run, root:, request:), [])
   case found.diagnostics {
     [] -> Ok(found)
@@ -2313,6 +2347,19 @@ const on_base_branch = "the run is on the base branch"
 
 const rules_change = "the branch changes the rules"
 
+/// A start whose rules do not parse counts as a change of the rules, and
+/// the run says so with the words of the parser.
+fn create_unreadable_start_setup(
+  mode: BaselineMode,
+  cause cause: Failure,
+  folder folder: String,
+) -> BaselineSetup {
+  BaselineSetup(mode, [], Some(folder), None, NoStartNumbers(rules_change), [
+    "The rules at the commit where the branch began do not parse, so the run counts the rules of the branch as changed: "
+    <> format_failure(cause),
+  ])
+}
+
 const nothing_to_judge =
   "the run has no problem to judge, so it did not run the commit where the branch began"
 
@@ -2323,6 +2370,25 @@ fn create_check_stop(message: String) -> BaselineSetup {
     None,
     None,
     NoStartNumbers(message),
+    [],
+  )
+}
+
+/// A file of the package that the comparison with the start of the
+/// branch cannot read stops the run, as in `check`: the run cannot tell
+/// whether the branch changed the rules.
+fn create_unread_package_setup(
+  failure: Failure,
+  folder folder: String,
+) -> BaselineSetup {
+  let message = format_failure(failure)
+  BaselineSetup(
+    CompareOnly,
+    [create_check_diagnostic(message)],
+    Some(folder),
+    None,
+    NoStartNumbers(message),
+    [],
   )
 }
 
@@ -3013,25 +3079,30 @@ fn create_missing_text_diagnostic(path: String, run: PackageRun) -> Diagnostic {
   Diagnostic(
     path: path,
     place: None,
-    message: get_missing_text_message(path, run:, names: join(names, ", ")),
+    message: load_missing_text_message(path, run:, names: join(names, ", ")),
   )
 }
 
 /// A file in a folder of outputs or dependencies is there, but the tool
 /// never reads it, so the message names the folder.
-fn get_missing_text_message(
+fn load_missing_text_message(
   path: String,
   run run: PackageRun,
   names names: String,
 ) -> String {
-  case get_place(root: run.root, folders: drop_last(split(path, "/"))) {
-    Skipped(folder) ->
+  case load_place(root: run.root, folders: drop_last(split(path, "/"))) {
+    Error(#(unread, cause)) ->
+      "the tool cannot check "
+      <> unread
+      <> " to tell whether it reads this file: "
+      <> describe_error(cause)
+    Ok(Skipped(folder)) ->
       "the tool never reads the folders of outputs and dependencies, such as "
       <> folder
       <> ", and "
       <> names
       <> " reads this file: move the file, or change the paths of the rule"
-    Read(_) ->
+    Ok(Read(_)) ->
       "no such file, and "
       <> names
       <> " reads it: add the file, or change the paths of the rule"
