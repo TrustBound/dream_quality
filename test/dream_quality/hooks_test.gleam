@@ -3475,6 +3475,34 @@ git add src",
           |> or_fail_with("Expected: Git checked out no branch")
         },
       ),
+      it("names the cause when it cannot read the branch of a rebase", fn() {
+        // Arrange
+        let root = create_hooked_repository("d4")
+        let _arranged =
+          run_steps(
+            root,
+            "ask_branch_rule
+git checkout -q --detach
+mkdir -p .git/rebase-merge/head-name
+good w >> src/shop/page.gleam
+git add src",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(root, "git commit -qm 'fix: the page' 2>&1")
+
+        // Assert
+        #(
+          contains(output, "/rebase-merge/head-name: Is a directory"),
+          contains(output, "Git checked out no branch"),
+        )
+        |> should
+        |> be_equal(#(True, False))
+        |> or_fail_with(
+          "Expected the file that it cannot read, not a commit with no branch",
+        )
+      }),
     ]),
     group("a repository", [
       it("puts the baseline in a commit in a linked worktree", fn() {

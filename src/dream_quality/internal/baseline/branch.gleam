@@ -206,6 +206,31 @@ pub fn run_in_repository(
   )
 }
 
+/// Asks Git a question whose answer can be "none": the exit code 1, as
+/// `config --get` gives for a setting that is not set, and
+/// `symbolic-ref --quiet` and `rev-parse --verify --quiet` give for a
+/// reference that is not there. Any other failure is an error.
+pub fn run_git_query(
+  repository: Repository,
+  arguments: List(String),
+) -> Result(Option(String), String) {
+  let arguments = get_git_arguments(repository, arguments)
+  case run_program("git", arguments:, folder: repository.folder) {
+    #(0, output) -> Ok(Some(trim(output)))
+    #(1, _output) -> Ok(None)
+    #(exit_code, output) ->
+      Error(
+        format_failure(RunFailed(
+          program: "git",
+          arguments:,
+          folder: repository.folder,
+          exit_code:,
+          output:,
+        )),
+      )
+  }
+}
+
 pub fn normalize_line_ends(text: String) -> String {
   replace(text, "\r\n", "\n")
 }
