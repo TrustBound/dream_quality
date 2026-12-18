@@ -815,7 +815,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
         }
       ],
       "properties": {
-        "schemaVersion": 3,
+        "schemaVersion": 4,
         "warnFails": false,
         "quiet": false,
         "timed": false,
@@ -901,8 +901,9 @@ What the log holds:
 - `invocations`: `executionSuccessful` is `false` when a diagnostic stopped the run. A run that stopped before it checked a file has no `results` and no rules, as the schema allows for a log that is not of a scan, so no reader takes it for a clean run. Each diagnostic is a `toolExecutionNotifications` entry, with its place when it has one. `ruleConfigurationOverrides` turns off each rule that `--only` left out.
 - `columnKind` is `utf16CodeUnits`: a column counts UTF-16 code units, as SARIF tools expect. The terminal counts graphemes, so the two columns differ on a line with an emoji before the problem.
 - A path is a URI: a space is `%20`, and a letter outside ASCII is its UTF-8 bytes, such as `%C3%A9`. An absolute path starts with `file://`.
-- What SARIF has no field for is in `properties`: the input, the patterns, the settings, the files and the time of each rule (`textPaths` names the files of a rule that reads text files), the line of code of each problem, and the version of the format (`schemaVersion`). The properties of the run hold the rest of the run: the exceptions with their reasons, the notes, the numbers, the baseline and the files of the standards.
+- What SARIF has no field for is in `properties`: the input, the patterns, the settings, the files and the time of each rule (`textPaths` names the files of a rule that reads text files), the guidance of a rule and of each of its parts (`guidance`, `partGuidances`), the rule package that gave a rule (`package`), the line of code of each problem, its better text (`suggestion`) and the part of the rule that it is about (`part`), and the version of the format (`schemaVersion`). The properties of the run hold the rest of the run: the exceptions with their reasons, the notes, the numbers, the baseline and the files of the standards.
 - `--save-result=FILE` writes this log during a run, and `report FILE` shows it again with any reporter, as [CI and pull requests](pull-requests.md) does with the `github` reporter.
+- A log keeps the version of its bags in `schemaVersion`, and `report` reads only the version of the dream_quality that runs it. A log from an older or a newer version stops `report` with exit code 2, and the message says both versions, such as "the file has the bags of version 3, and this dream_quality reads version 4". After an upgrade, run `check` again with `--save-result` to write a new log. A saved log is not a record to keep: the baseline and the numbers keep what lasts.
 
 ## Common pitfalls
 

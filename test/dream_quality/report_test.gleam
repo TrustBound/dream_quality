@@ -5,9 +5,11 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
-  ExceptedStandards, MessageRule, NoNestedCase, Printed, RootedStandards,
-  ShowAllStandards, ThreeFixes, WarnLineRule, run_in_vm, run_in_vm_at,
+  ChangedPackageStandards, ExceptedStandards, GuidanceStep, MessageRule,
+  NoNestedCase, Printed, RootedStandards, ShopCommitStandards, ShowAllStandards,
+  ThreeFixes, WarnLineRule, run_in_vm, run_in_vm_at,
 }
+import fixtures/git_branches.{run_git, start_repository}
 import fixtures/json_schema.{get_sarif_problems}
 import fixtures/packages.{create_package_with}
 import fixtures/sarif_logs.{create_log_at}
@@ -152,6 +154,288 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(2)
         |> or_fail_with("Expected exit code 2")
+      }),
+    ]),
+    group("the guidance, the suggestion and the part", [
+      it("writes the better title of a problem as its suggestion", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-v4-suggestion", [
+            #("README.md", "# Shop\n"),
+            #(
+              "msg.txt",
+              "Fix(Cart): Keep the total\n\nThe total was off.\n\n## What\n- round the total one time\n\n## Why\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["config", "commit.cleanup", "scissors"])
+        let standards = ShopCommitStandards(step: GuidanceStep, root:)
+        let message = root <> "/msg.txt"
+
+        // Act
+        let saved =
+          run_in_vm(
+            arguments: ["message", message, "--reporter=sarif"],
+            standards:,
+          )
+
+        // Assert
+        saved.output
+        |> should
+        |> contain_string("\"suggestion\":\"fix(cart): keep the total\"")
+        |> or_fail_with("Expected the better title in the result properties")
+      }),
+      it("writes the heading of a problem about a section as its part", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-v4-part", [
+            #("README.md", "# Shop\n"),
+            #(
+              "msg.txt",
+              "Fix(Cart): Keep the total\n\nThe total was off.\n\n## What\n- round the total one time\n\n## Why\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["config", "commit.cleanup", "scissors"])
+        let standards = ShopCommitStandards(step: GuidanceStep, root:)
+        let message = root <> "/msg.txt"
+
+        // Act
+        let saved =
+          run_in_vm(
+            arguments: ["message", message, "--reporter=sarif"],
+            standards:,
+          )
+
+        // Assert
+        saved.output
+        |> should
+        |> contain_string("\"part\":\"## Why\"")
+        |> or_fail_with("Expected the heading in the result properties")
+      }),
+      it("writes the guidance of each part of a rule", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-v4-parts", [
+            #("README.md", "# Shop\n"),
+            #(
+              "msg.txt",
+              "Fix(Cart): Keep the total\n\nThe total was off.\n\n## What\n- round the total one time\n\n## Why\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["config", "commit.cleanup", "scissors"])
+        let standards = ShopCommitStandards(step: GuidanceStep, root:)
+        let message = root <> "/msg.txt"
+
+        // Act
+        let saved =
+          run_in_vm(
+            arguments: ["message", message, "--reporter=sarif"],
+            standards:,
+          )
+
+        // Assert
+        saved.output
+        |> should
+        |> contain_string(
+          "\"guidance\":\"The reason for the change, which the diff does not show.\"",
+        )
+        |> or_fail_with(
+          "Expected the guidance of the part in the rule properties",
+        )
+      }),
+      it(
+        "gives the same SARIF log again with the suggestion and the part",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("rp-v4-same", [
+              #("README.md", "# Shop\n"),
+              #(
+                "msg.txt",
+                "Fix(Cart): Keep the total\n\nThe total was off.\n\n## What\n- round the total one time\n\n## Why\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["config", "commit.cleanup", "scissors"])
+          let standards = ShopCommitStandards(step: GuidanceStep, root:)
+          let message = root <> "/msg.txt"
+          let file = root <> "/run.sarif"
+          let saved =
+            run_in_vm(
+              arguments: ["message", message, "--reporter=sarif"],
+              standards:,
+            )
+          let assert Ok(Nil) = write(file, saved.output)
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["report", file, "--reporter=sarif"],
+              standards:,
+            )
+
+          // Assert
+          outcome.output
+          |> should
+          |> be_equal(saved.output)
+          |> or_fail_with("Expected the log of the run that saved it")
+        },
+      ),
+      it(
+        "shows the guidance of the agent reporter of the run that saved the log",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("rp-v4-agent", [
+              #("README.md", "# Shop\n"),
+              #(
+                "msg.txt",
+                "Fix(Cart): Keep the total\n\nThe total was off.\n\n## What\n- round the total one time\n\n## Why\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["config", "commit.cleanup", "scissors"])
+          let standards = ShopCommitStandards(step: GuidanceStep, root:)
+          let message = root <> "/msg.txt"
+          let file = root <> "/run.sarif"
+          let saved =
+            run_in_vm(
+              arguments: ["message", message, "--reporter=sarif"],
+              standards:,
+            )
+          let assert Ok(Nil) = write(file, saved.output)
+          let first =
+            run_in_vm(
+              arguments: ["message", message, "--reporter=agent"],
+              standards:,
+            )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["report", file, "--reporter=agent"],
+              standards:,
+            )
+
+          // Assert
+          outcome.output
+          |> should
+          |> be_equal(first.output)
+          |> or_fail_with("Expected the text for agents of the first run")
+        },
+      ),
+      it(
+        "shows the guidance of the terminal of the run that saved the log",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("rp-v4-terminal", [
+              #("README.md", "# Shop\n"),
+              #(
+                "msg.txt",
+                "Fix(Cart): Keep the total\n\nThe total was off.\n\n## What\n- round the total one time\n\n## Why\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["config", "commit.cleanup", "scissors"])
+          let standards = ShopCommitStandards(step: GuidanceStep, root:)
+          let message = root <> "/msg.txt"
+          let file = root <> "/run.sarif"
+          let saved =
+            run_in_vm(
+              arguments: ["message", message, "--reporter=sarif"],
+              standards:,
+            )
+          let assert Ok(Nil) = write(file, saved.output)
+          let first =
+            run_in_vm(
+              arguments: ["message", message, "--reporter=terminal"],
+              standards:,
+            )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["report", file, "--reporter=terminal"],
+              standards:,
+            )
+
+          // Assert
+          outcome.output
+          |> should
+          |> be_equal(first.output)
+          |> or_fail_with("Expected the terminal text of the first run")
+        },
+      ),
+      it("writes the package that gave a rule", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-v4-package", [
+            #("src/shop.gleam", nested_source),
+            #("README.md", "# Shop\n"),
+          ])
+
+        // Act
+        let saved =
+          run_in_vm(
+            arguments: ["--reporter=sarif"],
+            standards: ChangedPackageStandards(root:),
+          )
+
+        // Assert
+        saved.output
+        |> should
+        |> contain_string("\"package\":\"shop_standards\",\"include\":")
+        |> or_fail_with("Expected the package in the rule properties")
+      }),
+      it("gives the same SARIF log again with the package of a rule", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-v4-package-same", [
+            #("src/shop.gleam", nested_source),
+            #("README.md", "# Shop\n"),
+          ])
+        let standards = ChangedPackageStandards(root:)
+        let saved = run_in_vm(arguments: ["--reporter=sarif"], standards:)
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, saved.output)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["report", file, "--reporter=sarif"], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(saved.output)
+        |> or_fail_with("Expected the log with the package of the rule")
+      }),
+      it("writes no package for a rule of the team", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-v4-team", [
+            #("src/shop.gleam", nested_source),
+            #("README.md", "# Shop\n"),
+          ])
+
+        // Act
+        let saved =
+          run_in_vm(
+            arguments: ["--reporter=sarif"],
+            standards: RootedStandards(
+              rules: [NoNestedCase(max_depth: 1)],
+              root:,
+            ),
+          )
+
+        // Assert
+        saved.output
+        |> contains("\"package\"")
+        |> should
+        |> be_equal(False)
+        |> or_fail_with("Expected no package for a rule that the team wrote")
       }),
     ]),
     group("the same run", [
@@ -885,6 +1169,35 @@ pub fn tests() -> TestSuite {
           "Expected: the file is a SARIF log of t, not of dream_quality",
         )
       }),
+      it("stops with exit code 2 for a log of the bags of version 3", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-version-three", [
+            #("src/clean.gleam", clean_source),
+          ])
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) =
+          write(
+            file,
+            "{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"dream_quality\",\"rules\":[]}},\"invocations\":[{\"toolExecutionNotifications\":[]}],\"properties\":{\"schemaVersion\":3}}]}",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", file],
+            standards: RootedStandards(
+              rules: [NoNestedCase(max_depth: 1)],
+              root:,
+            ),
+          )
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected exit code 2 for a log of an older version")
+      }),
       it("refuses a log with bags of another version", fn() {
         // Arrange
         let root =
@@ -910,10 +1223,10 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string(
-          "the file has the bags of version 1, and this dream_quality reads version 3",
+          "the file has the bags of version 1, and this dream_quality reads version 4",
         )
         |> or_fail_with(
-          "Expected: the file has the bags of version 1, and this dream_quality reads version 3",
+          "Expected: the file has the bags of version 1, and this dream_quality reads version 4",
         )
       }),
       it("refuses a file that is not JSON", fn() {

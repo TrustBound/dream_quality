@@ -216,7 +216,7 @@
         }
       ],
       "properties": {
-        "schemaVersion": 3,
+        "schemaVersion": 4,
         "warnFails": false,
         "quiet": false,
         "timed": true,

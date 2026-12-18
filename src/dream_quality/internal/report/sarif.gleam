@@ -70,7 +70,7 @@ pub const tool_version = "0.1.0"
 
 /// The version of the property bags of this tool. It changes when their
 /// shape changes.
-pub const properties_version = 3
+pub const properties_version = 4
 
 const information_uri = "https://github.com/TrustBound/dream_quality"
 
