@@ -219,7 +219,6 @@ fn get_warning_rules(problems: List(Problem)) -> List(String) {
   }
 }
 
-
 /// The note of a run whose rules that read types were not compared with
 /// the start of the branch, on a line of its own.
 pub fn format_types_note(run: RunResult) -> List(String) {
