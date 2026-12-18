@@ -93,8 +93,9 @@ import dream_quality/result.{
   get_rule_facts, get_rule_numbers, set_document_states, set_exceptions,
   set_exceptions_listed, set_fixes, set_gone_places, set_notes, set_numbered,
   set_off_rules, set_old_problems, set_package_folder, set_quiet,
-  set_recorded_problems, set_rule_changes, set_rules_not_run, set_stale_lines,
-  set_start_numbers, set_strict, set_timed, set_warn_fails,
+  set_recorded_problems, set_rule_changes, set_rules_not_run,
+  set_settings_listed, set_stale_lines, set_start_numbers, set_strict, set_timed,
+  set_warn_fails,
 } as _
 import dream_quality/severity.{Off}
 import dream_quality/standards.{type Standards}
@@ -133,6 +134,8 @@ type Request {
     reporter: Reporter,
     quiet: Bool,
     timed: Bool,
+    /// `--config`: the reporters show the final settings of each rule.
+    settings: Bool,
     /// `--numbers`: the reporters show the numbers of each rule.
     numbered: Bool,
     exceptions: Bool,
@@ -366,6 +369,7 @@ fn create_plain_request(chosen: Reporter) -> Request {
     reporter: chosen,
     quiet: False,
     timed: False,
+    settings: False,
     numbered: False,
     exceptions: False,
     only: [],
@@ -705,6 +709,7 @@ fn prepare_run(
       reporter: chosen,
       quiet: parsed.quiet,
       timed: parsed.times,
+      settings: parsed.config,
       numbered: parsed.numbers,
       exceptions: parsed.exceptions,
       only: parsed.only,
@@ -1111,6 +1116,7 @@ fn create_result(
   |> set_warn_fails(standards.get_warn_fails(standards))
   |> set_quiet(request.quiet)
   |> set_timed(request.timed)
+  |> set_settings_listed(request.settings)
   |> set_numbered(request.numbered)
 }
 

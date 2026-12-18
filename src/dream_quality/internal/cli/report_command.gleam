@@ -8,7 +8,7 @@ import dream_quality/internal/report/sarif_read.{read_sarif}
 import dream_quality/reporter.{
   type Reporter, create_sarif_reporter, format_result,
 }
-import dream_quality/result.{type RunResult, get_exit_code}
+import dream_quality/result.{type RunResult, get_exit_code, set_settings_listed}
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map_error, try} as _
 import simplifile.{create_directory_all, describe_error, read, write}
@@ -22,11 +22,17 @@ pub type ReportAnswer {
 
 /// The words after `report`, and the reporter that a name gives.
 type ReportRequest {
-  ReportRequest(file: String, reporter: String)
+  ReportRequest(file: String, reporter: String, settings: Bool)
+}
+
+/// The words after `report` as they are read: each can come one time, in
+/// any order.
+type ReportWords {
+  ReportWords(file: Option(String), reporter: Option(String), settings: Bool)
 }
 
 const usage =
-  "report takes the file of a saved result, and can take --reporter=<name>, such as report build/standards.sarif --reporter=agent"
+  "report takes the file of a saved result, and can take --reporter=<name> and --config, such as report build/standards.sarif --reporter=agent"
 
 /// Shows the log in `words` with the reporter that `find` gives for its
 /// name.
@@ -82,28 +88,46 @@ fn show_report(
     read_sarif(text)
     |> map_error(create_log_message(_, request.file)),
   )
+  let shown = set_settings_listed(run, request.settings)
   Ok(ReportAnswer(
-    exit_code: get_exit_code(run),
-    output: format_result(chosen, run),
+    exit_code: get_exit_code(shown),
+    output: format_result(chosen, shown),
   ))
 }
 
 fn parse_report(words: List(String)) -> Result(ReportRequest, String) {
-  case words {
-    [file] -> check_file(file, reporter: "terminal")
-    [file, "--reporter=" <> name] | ["--reporter=" <> name, file] ->
-      check_file(file, reporter: name)
-    _ -> Error(usage)
+  use read <- try(read_words(
+    words,
+    ReportWords(file: None, reporter: None, settings: False),
+  ))
+  case read.file {
+    Some(file) ->
+      Ok(ReportRequest(
+        file:,
+        reporter: option.unwrap(read.reporter, "terminal"),
+        settings: read.settings,
+      ))
+    None -> Error(usage)
   }
 }
 
-fn check_file(
-  file: String,
-  reporter reporter: String,
-) -> Result(ReportRequest, String) {
-  case file, reporter {
-    "--" <> _, _ | _, "" -> Error(usage)
-    _, _ -> Ok(ReportRequest(file:, reporter:))
+/// Reads each word. A flag or a file that comes two times, a reporter with
+/// no name, and an unknown flag are a wrong use of `report`.
+fn read_words(
+  words: List(String),
+  read: ReportWords,
+) -> Result(ReportWords, String) {
+  case words, read {
+    [], _ -> Ok(read)
+    ["--config", ..rest], ReportWords(settings: False, ..) ->
+      read_words(rest, ReportWords(..read, settings: True))
+    ["--reporter=" <> name, ..rest], ReportWords(reporter: None, ..)
+      if name != ""
+    -> read_words(rest, ReportWords(..read, reporter: Some(name)))
+    ["--" <> _, ..], _ -> Error(usage)
+    [file, ..rest], ReportWords(file: None, ..) ->
+      read_words(rest, ReportWords(..read, file: Some(file)))
+    [_, ..], _ -> Error(usage)
   }
 }
 
