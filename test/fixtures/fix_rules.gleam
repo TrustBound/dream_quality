@@ -5,9 +5,10 @@
 
 import dream_quality.{
   type Edit, type File, type Files, type Finding, type Rule, type Safety,
-  type Settings, AllFiles, EachFile, Edit, Fix, OnModules, Safe, Suggestion,
-  Unsafe, add_fix, create_finding, create_rule, get_files, get_path, get_source,
-  set_allowed_inputs, set_input,
+  type Settings, type TextsSetting, AllFiles, EachFile, Edit, Fix, OnModules,
+  Safe, Suggestion, Unsafe, add_fix, create_finding, create_rule,
+  create_texts_setting, get_files, get_path, get_source, get_texts,
+  set_allowed_inputs, set_input, set_texts,
 }
 import glance.{type Span, Span}
 import gleam/bit_array.{byte_size, from_string}
@@ -156,6 +157,27 @@ pub fn twice_one() -> Rule {
   )
 }
 
+/// As `twice_one`, with unsafe fixes, so the first fix can change the
+/// compiled code.
+pub fn twice_one_unsafe() -> Rule {
+  create_rule(
+    name: "Fix.TwiceOneUnsafe",
+    description: "No 1.",
+    check: OnModules(find_twice_one_unsafe),
+  )
+}
+
+/// A problem on each `1`. The first `1` of a file has two unsafe fixes:
+/// remove it, or make it `2`. Each removal brings the same two fixes to
+/// the next `1`, so they meet again in each round.
+pub fn peel_one() -> Rule {
+  create_rule(
+    name: "Fix.PeelOne",
+    description: "No 1.",
+    check: OnModules(find_peel_one),
+  )
+}
+
 /// Puts `0` before each `1` and makes the `1` a `2`, in one fix: an insert
 /// at the start of the span that the other edit changes.
 pub fn one_to_zero_two() -> Rule {
@@ -232,6 +254,36 @@ pub fn missing_file() -> Rule {
   )
   |> set_allowed_inputs([EachFile, AllFiles])
   |> set_input(AllFiles)
+}
+
+/// A fix that edits the file at `path`, as a run gives it, while
+/// src/shop/price.gleam has a `1`.
+pub fn edit_path(path: String) -> Rule {
+  create_rule(
+    name: "Fix.EditPath",
+    description: "No 1 in the price.",
+    check: OnModules(find_edit_path),
+  )
+  |> set_allowed_inputs([EachFile, AllFiles])
+  |> set_input(AllFiles)
+  |> set_texts(edit_path_setting(), [path])
+}
+
+fn edit_path_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "path",
+    description: "The path that the fix edits.",
+    default: [],
+  )
+}
+
+fn find_edit_path(files: Files, settings: Settings) -> List(Finding) {
+  get_texts(settings, edit_path_setting())
+  |> flat_map(create_edit_path_findings(files, _))
+}
+
+fn create_edit_path_findings(files: Files, path: String) -> List(Finding) {
+  find_price_problem(files, [OtherEdit(path:, find: "1", put: "2")])
 }
 
 /// A fix that names a module outside the package, by a path with `..`.
@@ -407,6 +459,51 @@ fn find_twice_one(files: Files, _settings: Settings) -> List(Finding) {
       Replace(find: "1", put: "3", safety: Safe, fixed: EachFinding),
     ),
   )
+}
+
+fn find_twice_one_unsafe(files: Files, _settings: Settings) -> List(Finding) {
+  let because = "it changes the number"
+  append(
+    find_text(
+      files,
+      Replace(find: "1", put: "2", safety: Unsafe(because:), fixed: EachFinding),
+    ),
+    find_text(
+      files,
+      Replace(find: "1", put: "3", safety: Unsafe(because:), fixed: EachFinding),
+    ),
+  )
+}
+
+fn find_peel_one(files: Files, _settings: Settings) -> List(Finding) {
+  flat_map(get_files(files), find_peel_in_file)
+}
+
+fn find_peel_in_file(file: File) -> List(Finding) {
+  case get_text_starts(get_source(file), "1") {
+    [] -> []
+    [start, ..rest] -> [
+      create_peel_finding(start, file)
+        |> add_fix(create_peel_fix(file, start:, title: "Remove 1", text: ""))
+        |> add_fix(create_peel_fix(file, start:, title: "Put 2", text: "2")),
+      ..list.map(rest, create_peel_finding(_, file))
+    ]
+  }
+}
+
+fn create_peel_finding(start: Int, file: File) -> Finding {
+  create_finding(file, at: Span(start, start + 1), message: "this is 1")
+}
+
+fn create_peel_fix(
+  file: File,
+  start start: Int,
+  title title: String,
+  text text: String,
+) -> dream_quality.Fix {
+  Fix(title:, safety: Unsafe(because: "it changes the number"), edits: [
+    Edit(path: get_path(file), span: Span(start, start + 1), text:),
+  ])
 }
 
 fn find_one_to_zero_two(files: Files, _settings: Settings) -> List(Finding) {
