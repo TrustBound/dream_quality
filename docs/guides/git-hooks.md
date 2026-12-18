@@ -111,7 +111,7 @@ The hook asks only when it can open a terminal. It does not guess whether a pers
 
 ## When the check cannot run
 
-The hooks never stop your work for a problem of the tool. When the command `gleam` is missing, or the staged code does not build, the hook says why in one line, and Git goes on. CI checks the commit.
+The hooks never stop your work for a problem of the tool. When the command `gleam` is missing, or the private copy of the staged files does not build, the hook says why in one line, and Git goes on. CI checks the commit. The hook cannot tell code that does not compile from a copy that cannot build, so the line gives the first error of Gleam.
 
 - **The first commit of a repository** has no base commit. The hooks check all its files and its message.
 - **A repository with no base branch,** such as a new repository, a clone of one branch, or a base branch with another name, has nothing to compare with. The hooks judge as on the base branch: each problem that the baseline does not have stops the commit, and the report says why in one line. Give the base branch its right name with `set_base_branch`, or fetch it.

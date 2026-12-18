@@ -327,7 +327,7 @@ Follow these rules in each change to the package `doc-agents`. `gleam run -m our
 
 - **The run writes only between two lines:** `<!-- dream_quality:start -->` and `<!-- dream_quality:end -->` in `STANDARDS.md`, and `<!-- dream_quality:agents:start NAME -->` and `<!-- dream_quality:agents:end NAME -->` in `AGENTS.md`, with the name of the package from its `gleam.toml`. Your own text before and after them stays, byte for byte. `init` writes a `STANDARDS.md` and an `AGENTS.md` with their lines. When `AGENTS.md` is there already, `init` does not change it, and prints the two lines to add.
 - **The section for agents** starts with what to do and the command that checks the rules. Then it has one line for each rule that the tool checks, with its settings and its files. A setting longer than 120 characters goes below its rule as a list, one item for each text, numbered when the rule marks the setting with `set_ordered`. Then it has each rule that no tool checks, with its steps, what is good and what to do if not. A rule that is off is not in it. When the checklist is in the pull request, one line says to tick each box, in place of the two rules of the boxes.
-- **Packages can share one file for agents.** `AGENTS.md` is often at the top of a repository, so the path can leave the package, such as `../AGENTS.md`. Each package keeps a section of its own, between markers with its name, and a run changes only that section. The command in the section starts with `cd` to the package when the file is in another folder.
+- **Packages can share one file for agents.** `AGENTS.md` is often at the top of a repository, so the path can leave the package, such as `../AGENTS.md`. Each package keeps a section of its own, between markers with its name, and a run changes only that section. The command in the section starts with `cd` to the package when the file is in another folder. The first package makes the file. Before the first run of each further package, add the two lines with its name to the file: a file without them stops the run, as the next items say, and the message gives the two lines.
 - **A file that is not there** is made with the two lines and the rules.
 - **A file with no markers stops the run** with exit code 2, also when `check` compares it, and the file stays as it is. The message names the two lines to add. Two start markers, or an end marker before the start marker, stop the run in the same way.
 - **The full file** has a `##` heading for each group of rules, such as `Lint`, in the order in which the standards first name it. Each rule has a `###` heading, its description, its why, its examples, how it runs and its link. An example with a code fence in it gets a longer fence. The rules that are off are a list at the end. [The full file of the example](https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/standards.md) shows all of these.
@@ -536,7 +536,7 @@ fn format_count(run: RunResult) -> String {
 }
 ```
 
-A name holds only letters, digits, `_` and `-`. The names `terminal`, `agent` and `sarif` belong to the tool. Two reporters with one name stop the run with exit code 2.
+A name holds only letters, digits, `_` and `-`. The names `terminal`, `agent`, `sarif` and `github` belong to the tool. Two reporters with one name stop the run with exit code 2.
 
 ### Exit codes
 
@@ -882,9 +882,8 @@ What the log holds:
 - `invocations`: `executionSuccessful` is `false` when a diagnostic stopped the run. A run that stopped before it checked a file has no `results` and no rules, as the schema allows for a log that is not of a scan, so no reader takes it for a clean run. Each diagnostic is a `toolExecutionNotifications` entry, with its place when it has one. `ruleConfigurationOverrides` turns off each rule that `--only` left out.
 - `columnKind` is `utf16CodeUnits`: a column counts UTF-16 code units, as SARIF tools expect. The terminal counts graphemes, so the two columns differ on a line with an emoji before the problem.
 - A path is a URI: a space is `%20`, and a letter outside ASCII is its UTF-8 bytes, such as `%C3%A9`. An absolute path starts with `file://`.
-- What SARIF has no field for is in `properties`: the input, the patterns, the files and the time of each rule (`textPaths` names the files of a rule that reads text files), the line of code of each problem, and the version of the format (`schemaVersion`).
-
-The log does not have the exceptions yet. A later release adds a saved log file and the GitHub reporter.
+- What SARIF has no field for is in `properties`: the input, the patterns, the settings, the files and the time of each rule (`textPaths` names the files of a rule that reads text files), the line of code of each problem, and the version of the format (`schemaVersion`). The properties of the run hold the rest of the run: the exceptions with their reasons, the notes, the numbers, the baseline and the files of the standards.
+- `--save-result=FILE` writes this log during a run, and `report FILE` shows it again with any reporter, as [CI and pull requests](pull-requests.md) does with the `github` reporter.
 
 ## Common pitfalls
 

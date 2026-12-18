@@ -21,6 +21,8 @@ Your team has standards that the optional rules do not check. A public function 
 
 The first rule reports a public function whose name is longer than `max_length` characters. Each team picks the number, so it is a setting.
 
+A rule reads the syntax tree that the package glance gives, so add it to your package first: `gleam add --dev glance`. Without it, each build warns that glance is not a direct dependency.
+
 1. Put this module in your package, for example as `dev/team/long_function_name.gleam`.
 
 ### A rule of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/team/long_function_name.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>

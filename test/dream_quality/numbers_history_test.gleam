@@ -521,7 +521,7 @@ pub fn tests() -> TestSuite {
           exit_code: 2,
           output: "numbers cannot find the folder "
             <> folder
-            <> ": check out the branch standards-reports there first",
+            <> ": make the folder first, with the files of the branch standards-reports when it has them",
           errors: "",
         ))
         |> or_fail_with("Expected exit code 2")
@@ -936,7 +936,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(Printed(
           exit_code: 2,
-          output: "numbers takes the folder of the branch standards-reports, and can take --branch=<name> for the heading of its page, such as numbers ../numbers --branch=main",
+          output: "numbers takes the folder of history.jsonl and README.md, and can take --branch=<name> for the heading of its page, such as numbers ../numbers --branch=main",
           errors: "",
         ))
         |> or_fail_with("Expected the usage")
