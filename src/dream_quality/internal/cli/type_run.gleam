@@ -5,9 +5,7 @@
 import dream_quality.{type Rule, get_name, get_severity, is_types_check}
 import dream_quality/internal/files/rule_files.{is_skipped}
 import dream_quality/internal/syntax/toml_strings.{format_parse_error}
-import dream_quality/internal/system/failure.{
-  type Failure, WriteFailed, load_folder_presence,
-}
+import dream_quality/internal/system/failure.{type Failure, WriteFailed}
 import dream_quality/internal/types/export.{load_public_types}
 import dream_quality/result.{type Diagnostic, Diagnostic}
 import dream_quality/severity.{Off}
@@ -22,7 +20,7 @@ import gleam/json.{
 }
 import gleam/list.{any, drop_while, filter, map}
 import gleam/option.{None}
-import gleam/result.{map_error, try} as _
+import gleam/result.{map_error} as _
 import gleam/string.{
   drop_end, drop_start, inspect, join, split, split_once, starts_with, trim,
 }
@@ -137,14 +135,12 @@ pub fn format_types_error(error: TypesError) -> String {
   }
 }
 
-/// A package that was never built has no downloaded packages to copy.
+/// The run of the package asked the compiler for its types before the
+/// copy, and the compiler keeps the downloaded packages in
+/// `build/packages`. A run whose compiler gave no types stops before it
+/// copies the start of a branch.
 fn copy_packages(packages: String, to target: String) -> Result(Nil, Failure) {
-  use found <- try(load_folder_presence(packages))
-  case found {
-    True ->
-      copy_directory(packages, target) |> map_error(WriteFailed(target, _))
-    False -> Ok(Nil)
-  }
+  copy_directory(packages, target) |> map_error(WriteFailed(target, _))
 }
 
 fn load_ready_types(root: String) -> RunTypes {
