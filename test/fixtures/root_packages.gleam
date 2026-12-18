@@ -4,7 +4,7 @@ import dream_quality/rules/code.{no_nested_case}
 import dream_quality/standards.{
   type Standards, add_rule, create_standards, set_root,
 }
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 
 /// A function with a case nested inside a case.
 pub const nested_source =

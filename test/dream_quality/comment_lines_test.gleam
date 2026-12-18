@@ -14,13 +14,14 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{GitRulesStandards, run_in_vm_with}
 import fixtures/comment_hooks.{
-  Direct, LoggedPs, OtherPs, ThroughShells, commit_and_show,
-  create_comment_repository, run_steps,
+  Direct, LoggedPs, OtherPs, ThroughShells, commit_and_show, run_steps,
 }
-import fixtures/git_branches.{run_git, start_repository}
+import fixtures/git_branches.{run_git}
 import fixtures/init_folders.{save_nested}
 import fixtures/message_rules.{get_message}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{
+  create_comment_repository, create_package_with, start_repository,
+}
 import fixtures/rule_examples.{get_shown_report}
 import fixtures/stand_in_ps.{
   GitAbove, GitArgumentsFail, GitWithCleanup, GitWithNoArguments, JunkTable,

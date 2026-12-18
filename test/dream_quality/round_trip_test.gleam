@@ -10,10 +10,11 @@ import fixtures/commands.{
   MissingFilesRule, NoNestedCase, RootedStandards, SecretStandards, WarnLineRule,
   run_in_vm, run_in_vm_with,
 }
-import fixtures/git_branches.{commit_all, start_branch, start_repository}
+import fixtures/git_branches.{commit_all, start_branch}
 import fixtures/init_folders.{save_nested}
 import fixtures/package_cases.{create_shop_package}
-import fixtures/packages.{create_package_with, get_current_directory}
+import fixtures/packages.{get_current_directory}
+import fixtures/projects.{create_package_with, start_repository}
 import gleam/string.{contains, replace, starts_with}
 import simplifile.{delete, write}
 import snippets/rules/secret_files.{get_secret_paths}

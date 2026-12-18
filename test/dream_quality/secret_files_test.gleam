@@ -16,8 +16,10 @@ import dream_quality/severity.{Off, Warn}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{SecretDocStandards, SecretStandards, run_in_vm}
-import fixtures/git_branches.{read_commit, run_git, start_repository}
-import fixtures/packages.{create_package_with}
+import fixtures/git_branches.{read_commit, run_git}
+import fixtures/projects.{
+  create_package_toml, create_package_with, start_repository,
+}
 import gleam/int
 import gleam/list.{filter}
 import gleam/string.{contains, replace, slice, split}
@@ -207,14 +209,14 @@ pub fn tests() {
         fn() {
           // Arrange
           let root = start_secret_package("two-packages", [])
-          save(root, path: "one/gleam.toml", text: "name = \"one\"\n")
+          create_package_toml(root <> "/one", name: "one")
           save(
             root,
             path: "one/src/one.gleam",
             text: "pub fn one() -> Int {\n  1\n}\n",
           )
           save(root, path: "one/.env", text: "KEY=1\n")
-          save(root, path: "two/gleam.toml", text: "name = \"two\"\n")
+          create_package_toml(root <> "/two", name: "two")
           save(
             root,
             path: "two/src/two.gleam",
@@ -745,7 +747,7 @@ pub fn tests() {
           // Arrange
           let root =
             start_secret_package("parent-ignore", [#(".gitignore", full_ignore)])
-          save(root, path: "one/gleam.toml", text: "name = \"one\"\n")
+          create_package_toml(root <> "/one", name: "one")
           save(
             root,
             path: "one/src/one.gleam",

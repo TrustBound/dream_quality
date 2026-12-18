@@ -10,7 +10,7 @@ import dream_test/unit.{describe, it}
 import fixtures/expected.{
   format_nested_group, format_unmatched_exclude, nested_source, no_problems,
 }
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/standards_sets.{get_excluding_standards}
 import matchers/output.{output}
 import matchers/run_terminal.{run_terminal}

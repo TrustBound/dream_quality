@@ -10,13 +10,16 @@ import fixtures/commands.{
 }
 import fixtures/git_branches.{
   add_saving_hook, add_worktree, commit_all, read_saved_variables, run_git,
-  start_branch, start_repository,
+  start_branch,
 }
 import fixtures/init_folders.{
   get_command_arguments, read_output, read_text, save_nested,
   set_windows_line_ends,
 }
-import fixtures/packages.{create_package_with, get_current_directory}
+import fixtures/packages.{get_current_directory}
+import fixtures/projects.{
+  create_package_with, start_empty_repository, start_repository,
+}
 import fixtures/stand_in_git.{get_git_questions, get_logged_git_environment}
 import gleam/string.{contains}
 import simplifile.{delete, is_file}
@@ -2027,7 +2030,7 @@ pub fn tests() -> TestSuite {
               standards: BaselineStandards(root:),
             )
           let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
-          run_git(root, ["init", "--quiet", "--initial-branch=main"])
+          start_empty_repository(root, branch: "main")
 
           // Act
           let outcome =
@@ -2058,7 +2061,7 @@ pub fn tests() -> TestSuite {
               standards: BaselineStandards(root:),
             )
           let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
-          run_git(root, ["init", "--quiet", "--initial-branch=main"])
+          start_empty_repository(root, branch: "main")
           save_nested(
             root <> "/src/shop.gleam",
             "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n\npub fn get_fee(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",

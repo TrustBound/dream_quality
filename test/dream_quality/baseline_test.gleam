@@ -10,7 +10,7 @@ import fixtures/commands.{
 import fixtures/init_folders.{
   get_command_arguments, read_output, read_text, save_nested, set_read_only,
 }
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import gleam/option.{Some}
 import gleam/string.{contains}
 import simplifile.{delete, is_directory, is_file}

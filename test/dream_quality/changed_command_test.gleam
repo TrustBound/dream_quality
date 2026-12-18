@@ -13,11 +13,13 @@ import fixtures/commands.{
   PlainDocumentedStandards, Printed, RootedStandards, ScopedStandards,
   TestedModule, run_in_vm, run_in_vm_at,
 }
-import fixtures/git_branches.{
-  commit_all, run_git, start_branch, start_repository,
-}
+import fixtures/git_branches.{commit_all, run_git, start_branch}
 import fixtures/init_folders.{get_command_arguments, save_nested}
-import fixtures/packages.{create_empty_directory, create_package_with}
+
+import fixtures/projects.{
+  create_package_toml, create_package_with, create_project_folder,
+  start_empty_repository, start_repository,
+}
 import gleam/list.{filter, map}
 import gleam/string.{contains, split, trim}
 import simplifile.{delete, is_directory, is_file, write}
@@ -209,7 +211,7 @@ pub fn tests() -> TestSuite {
     it("leaves out a changed file of a path that leaves the package", fn() {
       // Arrange
       let repository = "build/test-cli-ch-shared"
-      create_empty_directory(repository)
+      create_project_folder(repository)
       let root = repository <> "/packages/shop"
       save_package(root)
       save_nested(repository <> "/packages/shared/src/rate.gleam", tax_source)
@@ -347,7 +349,7 @@ pub fn tests() -> TestSuite {
     it("checks a package in a folder of the repository", fn() {
       // Arrange
       let repository = "build/test-cli-ch-folder"
-      create_empty_directory(repository)
+      create_project_folder(repository)
       save_nested(repository <> "/README.md", "# Shops\n")
       let root = repository <> "/packages/shop"
       save_package(root)
@@ -440,7 +442,7 @@ pub fn tests() -> TestSuite {
     it("checks each file of a repository with no commit", fn() {
       // Arrange
       let root = create_files("ch-no-commit")
-      run_git(root, ["init", "--quiet", "--initial-branch=main"])
+      start_empty_repository(root, branch: "main")
       run_git(root, ["add", "src/shop/cart.gleam"])
       save_nested(root <> "/src/shop/fee.gleam", tax_source)
 
@@ -787,7 +789,7 @@ fn create_files(name: String) -> String {
 }
 
 fn save_package(root: String) -> Nil {
-  save_nested(root <> "/gleam.toml", "name = \"shop\"\n")
+  create_package_toml(root, name: "shop")
   save_nested(root <> "/src/shop/cart.gleam", cart_source)
   save_nested(root <> "/src/shop/price.gleam", price_source)
   save_nested(root <> "/src/shop/tax.gleam", tax_source)

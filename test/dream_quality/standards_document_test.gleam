@@ -10,11 +10,12 @@ import fixtures/commands.{
   AgentStandards, DocumentedStandards, GuidedStandards, PlainDocumentedStandards,
   SettingStandards, UnstoppedStandards, run_in_vm,
 }
-import fixtures/git_branches.{start_branch, start_repository}
+import fixtures/git_branches.{start_branch}
 import fixtures/init_folders.{
   read_output, read_text, set_read_only, set_windows_line_ends,
 }
-import fixtures/packages.{create_package_with, save_file}
+import fixtures/packages.{save_file}
+import fixtures/projects.{create_package_with, start_repository}
 import gleam/list.{filter}
 import gleam/option.{None, Some}
 import gleam/string.{contains, repeat, split, split_once, starts_with}

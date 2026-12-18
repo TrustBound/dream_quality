@@ -13,8 +13,8 @@ import fixtures/commands.{
   type TestStandards, BodyRulesStandards, KindsPackageStandards, KindsStandards,
   SquashStandards, StandardCommitStandards, TitleRulesStandards, run_in_vm,
 }
-import fixtures/git_branches.{run_git, start_repository}
-import fixtures/packages.{create_package_with}
+import fixtures/git_branches.{run_git}
+import fixtures/projects.{create_package_with, start_repository}
 import fixtures/rule_examples.{get_shown_report}
 import gleam/list.{each}
 import gleam/string.{contains, replace}

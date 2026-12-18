@@ -5,11 +5,14 @@ import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{BaselineStandards, run_in_vm}
-import fixtures/git_branches.{add_worktree, run_git, start_repository}
+import fixtures/git_branches.{add_worktree, run_git}
 import fixtures/init_folders.{
   get_command_arguments, read_output, read_text, save_nested,
 }
-import fixtures/packages.{create_empty_directory, create_package_with}
+
+import fixtures/projects.{
+  create_package_with, create_project_folder, start_repository,
+}
 import simplifile.{
   create_directory_all, delete, is_directory, is_file, read,
   set_permissions_octal,
@@ -614,7 +617,7 @@ The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.",
       it("writes the folder of the package into the script", fn() {
         // Arrange
         let repository = "build/test-cli-hk-package"
-        create_empty_directory(repository)
+        create_project_folder(repository)
         let root =
           create_package_with("hk-package/pkg it's ü", [
             #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
@@ -646,7 +649,7 @@ The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.",
       it("deletes each script of a package in a folder", fn() {
         // Arrange
         let repository = "build/test-cli-hk-remove-sub"
-        create_empty_directory(repository)
+        create_project_folder(repository)
         let root =
           create_package_with("hk-remove-sub/one", [
             #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
@@ -681,7 +684,7 @@ The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.",
         fn() {
           // Arrange
           let repository = "build/test-cli-hk-remove-quote"
-          create_empty_directory(repository)
+          create_project_folder(repository)
           let root =
             create_package_with("hk-remove-quote/pkg it's ü", [
               #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),

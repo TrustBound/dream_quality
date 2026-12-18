@@ -24,7 +24,7 @@ import dream_test/unit.{describe, group, it}
 import fixtures/commands.{RulesStandards, TestedModule}
 import fixtures/expected.{nested_source}
 import fixtures/outcomes.{format_outcomes}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/rules.{
   every_module_rule, module_names_rule, unimported_module_rule,
 }

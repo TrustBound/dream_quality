@@ -16,7 +16,7 @@ import dream_test/unit.{describe, group, it}
 import fixtures/commands.{LineBreakRule, RulesStandards, run_in_vm}
 import fixtures/golden_files.{parse_sarif, read_golden_sarif}
 import fixtures/linked_rules.{create_link_problem, create_linked_rule}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with}
 import fixtures/rules.{message_rule, span_rule}
 import fixtures/standards_runs.{run_with_reporter, run_with_terminal}
 import gleam/list.{index_map, length}

@@ -21,9 +21,12 @@ import fixtures/commands.{
   ChecklistElsewhereStandards, ChecklistStandards, CommitChecklistStandards,
   PlainCommitChecklistStandards, run_in_vm,
 }
-import fixtures/git_branches.{commit_all, read_commit, run_git, start_repository}
+import fixtures/git_branches.{commit_all, read_commit, run_git}
 import fixtures/init_folders.{save_nested}
-import fixtures/packages.{create_package_with, create_read_only_folder}
+import fixtures/packages.{create_read_only_folder}
+import fixtures/projects.{
+  create_package_with, start_empty_repository, start_repository,
+}
 import gleam/list.{map}
 import gleam/string.{contains, starts_with}
 import simplifile.{is_file, read}
@@ -1879,7 +1882,7 @@ pub fn tests() -> TestSuite {
               ),
               #("msg.txt", "fix: the price\n"),
             ])
-          run_git(top, ["init", "--quiet", "--initial-branch=main"])
+          start_empty_repository(top, branch: "main")
           run_git(top, ["add", "-A"])
 
           // Act
@@ -1910,7 +1913,7 @@ pub fn tests() -> TestSuite {
               ),
               #("msg.txt", "fix: the price\n"),
             ])
-          run_git(top, ["init", "--quiet", "--initial-branch=main"])
+          start_empty_repository(top, branch: "main")
           run_git(top, ["add", "--", "msg.txt", "gleam.toml"])
           save_nested(
             top <> "/lib1/src/other.gleam",

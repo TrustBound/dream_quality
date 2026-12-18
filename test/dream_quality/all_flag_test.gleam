@@ -10,9 +10,9 @@ import fixtures/commands.{
   BaselineStandards, LineRule, Printed, RootedStandards, ShowAllStandards,
   run_in_vm, run_in_vm_at,
 }
-import fixtures/git_branches.{start_branch, start_repository}
+import fixtures/git_branches.{start_branch}
 import fixtures/init_folders.{get_command_arguments, read_output, save_nested}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{create_package_with, start_repository}
 import gleam/list.{map}
 import gleam/string.{contains}
 

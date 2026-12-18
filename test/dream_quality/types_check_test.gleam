@@ -8,9 +8,11 @@ import dream_test/unit.{describe, it}
 import fixtures/commands.{
   BaselineStandards, Printed, TypedBaselineStandards, run_in_vm,
 }
-import fixtures/git_branches.{commit_all, start_branch, start_repository}
+import fixtures/git_branches.{commit_all, start_branch}
 import fixtures/init_folders.{save_nested}
-import fixtures/packages.{create_package_with}
+import fixtures/projects.{
+  create_package_toml, create_package_with, start_repository,
+}
 import gleam/string.{contains}
 import simplifile.{delete, read, write}
 
@@ -47,7 +49,7 @@ const unparsed_source = "pub fn total( -> Int {\n"
 fn create_shop(folder: String, files: List(#(String, String))) -> String {
   let root =
     create_package_with(folder, [#("src/shop.gleam", good_source), ..files])
-  save_nested(root <> "/gleam.toml", "name = \"shop\"\n")
+  create_package_toml(root, name: "shop")
   let _ = run_in_vm(arguments: [], standards: TypedBaselineStandards(root:))
   start_repository(root)
   root
