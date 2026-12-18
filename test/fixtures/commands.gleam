@@ -18,7 +18,8 @@ import dream_quality/rules/code.{
 }
 import dream_quality/rules/docs.{guide_contents, readme_section_order}
 import dream_quality/rules/git.{
-  commit_sections, create_template, pull_request_labels,
+  type ForbiddenPaths, commit_sections, create_template, forbidden_files,
+  forbidden_files_ignored, pull_request_labels,
 }
 import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
 import dream_quality/rules/modules.{
@@ -66,7 +67,9 @@ import gleam/list.{fold, map}
 import gleam/option.{type Option, None, Some}
 import gleam/string.{drop_end, ends_with}
 import our_standards.{get_standards}
-import shop_standards.{create_shop_standards}
+import shop_standards.{
+  create_shop_standards, no_error_discard as shop_no_error_discard,
+}
 import snippets/all_files_rule.{tested_module}
 import snippets/doc/branch_name_rule.{branch_name}
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
@@ -77,6 +80,7 @@ import snippets/one_rule
 import snippets/rules/baseline_standards.{get_baseline_standards}
 import snippets/rules/documented_standards.{get_documented_standards}
 import snippets/rules/git_rules.{get_message_standards}
+import snippets/rules/secret_files.{get_secret_standards}
 import snippets/rules/shop_commit_guidance.{get_shop_guidance_standards}
 import snippets/rules/shop_commit_template.{get_shop_template_standards}
 import snippets/rules/shop_commit_title.{get_shop_title_standards}
@@ -126,6 +130,10 @@ pub type TestStandards {
   /// The standards of `ShopPackageStandards` at `root`, where the team
   /// changes the severity and the reason of `Lint.NoNestedCase`.
   ChangedPackageStandards(root: String)
+  /// The standards of `ShopPackageStandards` at `root`, where the team
+  /// raises the limit of `Functions.FewParameters` to 3, turns off
+  /// `Lint.NoErrorDiscard`, and adds `Lint.NoPanic` of its own for `src/**`.
+  ConfiguredPackageStandards(root: String)
   /// The standards of `create_lined_standards`.
   LinedStandards(root: String)
   /// The standards of the warning package, with `warn_fails`.
@@ -203,6 +211,11 @@ pub type TestStandards {
   /// The standards of `ChecklistStandards`, with the checklist at each
   /// commit, and the rule of messages `Git.TitleForm`.
   CommitChecklistStandards(root: String)
+  /// The two rules of secret files, with these paths, and the root at
+  /// `root`.
+  SecretStandards(root: String, paths: ForbiddenPaths)
+  /// The standards of secret files in the docs, with the root at `root`.
+  SecretDocStandards(root: String)
   /// The checklist of each commit, with `Lint.NoNestedCase` and no rule
   /// that is off, so that a clean run says only "No problems.".
   PlainCommitChecklistStandards(root: String)
@@ -508,6 +521,18 @@ fn create_test_standards(standards: TestStandards) -> Standards {
         |> set_why("Our reason."),
       )
       |> set_root(root)
+    ConfiguredPackageStandards(root:) ->
+      create_standards()
+      |> add_package(create_shop_standards())
+      |> set_rule(
+        few_parameters(max_unlabelled: 3)
+        |> set_exclude(["test/**"])
+        |> set_why("A label says which value goes where.")
+        |> set_link("https://example.com/shop-standards#labels"),
+      )
+      |> set_rule(shop_no_error_discard() |> set_severity(Off))
+      |> add_rule(no_panic() |> set_include(["src/**"]))
+      |> set_root(root)
     LinedStandards(root:) -> create_lined_standards(root)
     WarningStandards(warn_fails:) -> get_warning_standards(warn_fails)
     KitchenSinkStandards -> get_kitchen_sink_standards()
@@ -556,6 +581,12 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> add_rule(comments_are_true())
       |> add_rule(title_form())
       |> set_checklist_moment(AtEachCommit)
+    SecretStandards(root:, paths:) ->
+      create_standards()
+      |> add_rule(forbidden_files(paths))
+      |> add_rule(forbidden_files_ignored(paths))
+      |> set_root(root)
+    SecretDocStandards(root:) -> get_secret_standards() |> set_root(root)
     PlainDocumentedStandards(root:) ->
       create_standards()
       |> add_rule(allowed_dependencies([]))

@@ -7,8 +7,8 @@ import dream_test/unit.{describe, it}
 import fixtures/commands.{
   BaselineStandards, ChangedPackageStandards, CommitChecklistStandards,
   DocumentedStandards, EveryModuleAllFiles, ExceptedStandards, MessageStandards,
-  MissingFilesRule, NoNestedCase, RootedStandards, WarnLineRule, run_in_vm,
-  run_in_vm_with,
+  MissingFilesRule, NoNestedCase, RootedStandards, SecretStandards, WarnLineRule,
+  run_in_vm, run_in_vm_with,
 }
 import fixtures/git_branches.{commit_all, start_branch, start_repository}
 import fixtures/init_folders.{save_nested}
@@ -16,6 +16,7 @@ import fixtures/package_cases.{create_shop_package}
 import fixtures/packages.{create_package_with, get_current_directory}
 import gleam/string.{contains, replace, starts_with}
 import simplifile.{delete, write}
+import snippets/rules/secret_files.{get_secret_paths}
 
 pub fn tests() -> TestSuite {
   describe("the round trip of a saved run", [
@@ -486,6 +487,38 @@ pub fn tests() -> TestSuite {
       |> be_equal(saved.output)
       |> or_fail_with("Expected the SARIF log of the run that saved it")
     }),
+    it(
+      "keeps the paths that a rule of the repository asks Git about, and a rule that asks about none",
+      fn() {
+        // Arrange
+        let root =
+          create_package_with("rt-repository", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn get_price() -> Int {\n  1\n}\n",
+            ),
+            #(".env", "KEY=1\n"),
+          ])
+        start_repository(root)
+        let standards = SecretStandards(root:, paths: get_secret_paths())
+        let saved = run_in_vm(arguments: ["--reporter=sarif"], standards:)
+        let assert True = contains(saved.output, "\"repositoryPaths\"")
+        let assert True = contains(saved.output, "\"repository\"")
+        let file = root <> "-run.sarif"
+        let assert Ok(Nil) = write(file, saved.output)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["report", file, "--reporter=sarif"], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(saved.output)
+        |> or_fail_with("Expected the SARIF log of the run that saved it")
+      },
+    ),
     it("keeps the kinds of message that each rule reads", fn() {
       // Arrange
       let root =

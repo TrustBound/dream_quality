@@ -23,7 +23,7 @@ import dream_quality/result.{
   DocumentCreated, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
   DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate, DocumentWritten,
   EachModule, FileCount, GoneFile, GoneItem, Messages, NewProblems,
-  NoStartNumbers, NumbersAtStart, Reader, TextFiles, UnknownFiles,
+  NoStartNumbers, NumbersAtStart, Reader, Repository, TextFiles, UnknownFiles,
   get_document_states, get_exceptions, get_fact_input, get_fact_settings,
   get_gone_places, get_notes, get_off_rules, get_old_problems,
   get_package_folder, get_percent, get_recorded_problems, get_rule_numbers,
@@ -94,7 +94,7 @@ fn create_check_fields(input: RuleInput) -> List(#(String, Json)) {
       #("reader", create_reader_json(steps, good:, fix:)),
     ]
     Messages(kinds:) -> [#("messageKinds", array(kinds, create_kind_json))]
-    EachModule | AllModules | TextFiles(..) -> []
+    EachModule | AllModules | TextFiles(..) | Repository(..) -> []
   }
 }
 
