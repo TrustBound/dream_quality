@@ -4,13 +4,13 @@
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/internal/syntax/tree.{get_import_module}
 import dream_quality/internal/system/failure.{
-  type Failure, ReadFailed, format_failure, load_file_presence, load_text,
-  parse_gleam, run_command,
+  type Failure, ReadFailed, RunFailed, format_failure, load_file_presence,
+  load_text, parse_gleam, run_command,
 }
 import glance.{type Module}
 import gleam/list.{filter, filter_map, flatten, map, try_map, unique}
 import gleam/option.{type Option, None, Some}
-import gleam/result.{is_ok, map as map_result, map_error, try, unwrap}
+import gleam/result.{map as map_result, map_error, try, unwrap}
 import gleam/set.{type Set, contains, from_list, to_list, union}
 import gleam/string.{
   drop_start, ends_with, join, length, replace, split, split_once, trim,
@@ -102,7 +102,8 @@ pub fn find_branch_start(
   base_branch base_branch: String,
   who who: String,
 ) -> Result(BranchStart, String) {
-  case is_commit(repository, repository.head) {
+  use found <- try(load_commit_presence(repository, repository.head, who:))
+  case found {
     True -> find_named_start(repository, base_branch:, who:)
     False -> Ok(OnBaseBranch)
   }
@@ -407,10 +408,13 @@ fn find_base_reference(
   base_branch base_branch: String,
   who who: String,
 ) -> Result(String, String) {
-  case
-    is_commit(repository, base_branch),
-    is_commit(repository, "origin/" <> base_branch)
-  {
+  use local <- try(load_commit_presence(repository, base_branch, who:))
+  use remote <- try(load_commit_presence(
+    repository,
+    "origin/" <> base_branch,
+    who:,
+  ))
+  case local, remote {
     True, _ -> Ok(base_branch)
     False, True -> Ok("origin/" <> base_branch)
     False, False ->
@@ -425,14 +429,38 @@ fn find_base_reference(
   }
 }
 
-fn is_commit(repository: Repository, reference: String) -> Bool {
-  run_in_repository(repository, [
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    reference <> "^{commit}",
-  ])
-  |> is_ok
+/// Whether Git has the commit. `rev-parse --verify --quiet` ends with the
+/// exit code 1 when it has none; any other failure stops the run.
+fn load_commit_presence(
+  repository: Repository,
+  reference: String,
+  who who: String,
+) -> Result(Bool, String) {
+  let arguments =
+    get_git_arguments(repository, [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      reference <> "^{commit}",
+    ])
+  case run_program("git", arguments:, folder: repository.folder) {
+    #(0, _output) -> Ok(True)
+    #(1, _output) -> Ok(False)
+    #(exit_code, output) ->
+      Error(
+        who
+        <> " cannot ask Git for "
+        <> reference
+        <> ": "
+        <> format_failure(RunFailed(
+          program: "git",
+          arguments:,
+          folder: repository.folder,
+          exit_code:,
+          output:,
+        )),
+      )
+  }
 }
 
 /// The modules that the modules in `dev/` import, by their path from the
