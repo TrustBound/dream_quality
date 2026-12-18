@@ -78,15 +78,25 @@ pub fn get_canonical_path(path: String) -> String {
 }
 
 /// Expands one target path into the files it stands for. A file is itself,
-/// a directory is walked, and a path that is neither is a diagnostic.
+/// a directory is walked from the place that it has in the package, and a
+/// path that is neither is a diagnostic. The place comes first: a folder
+/// under a source folder is code at any depth.
 pub fn load_files(target: String, root root: String) -> Expansion {
+  case load_target_in_source(target, root:) {
+    Ok(in_source) -> load_present_files(target, in_source:)
+    Error(#(path, cause)) ->
+      Expansion(files: [], diagnostics: [create_read_diagnostic(path, cause)])
+  }
+}
+
+fn load_present_files(target: String, in_source in_source: Bool) -> Expansion {
   case exists(filepath: target, follow_links: False) {
     Error(cause) -> Expansion([], [create_read_diagnostic(target, cause)])
     Ok(False) ->
       Expansion([], [
         Diagnostic(path: target, place: None, message: "no such file or folder"),
       ])
-    Ok(True) -> load_existing_files(target, root:)
+    Ok(True) -> load_target_kind(target, in_source:)
   }
 }
 
@@ -128,11 +138,14 @@ fn segments_to_path(absolute: Bool, segments: List(String)) -> String {
   }
 }
 
-/// A path that exists is a directory to walk or a file to lint; a stat that
-/// fails is a diagnostic carrying the path.
-fn load_existing_files(target: String, root root: String) -> Expansion {
+/// A path that is there is a directory to walk or a file to lint. A link
+/// to a place that it cannot see is a diagnostic carrying the path.
+fn load_target_kind(target: String, in_source in_source: Bool) -> Expansion {
   case is_directory(target) {
-    Ok(True) -> get_directory_files(target, root:)
+    Ok(True) -> {
+      let walk = walk_directory(target, in_source:)
+      Expansion(files: walk.files, diagnostics: walk.diagnostics)
+    }
     Ok(False) -> get_file(target)
     Error(cause) -> Expansion([], [create_read_diagnostic(target, cause)])
   }
@@ -240,19 +253,6 @@ fn get_entry_path(directory: String, entry: String) -> String {
   case directory {
     "." -> entry
     _ -> directory <> "/" <> entry
-  }
-}
-
-/// A target directory is walked from the place that it has in the
-/// package: a folder under a source folder is code at any depth.
-fn get_directory_files(target: String, root root: String) -> Expansion {
-  case load_target_in_source(target, root:) {
-    Ok(in_source) -> {
-      let walk = walk_directory(target, in_source:)
-      Expansion(files: walk.files, diagnostics: walk.diagnostics)
-    }
-    Error(#(path, cause)) ->
-      Expansion(files: [], diagnostics: [create_read_diagnostic(path, cause)])
   }
 }
 

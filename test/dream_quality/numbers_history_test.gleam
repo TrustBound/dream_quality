@@ -57,6 +57,36 @@ pub fn tests() -> TestSuite {
           "Expected the cause of the read, not an empty history that is written over",
         )
       }),
+      it("names the cause when it cannot look at the folder", fn() {
+        // Arrange
+        let root =
+          create_package_with("nh-locked-parent", [
+            #("src/fee.gleam", "pub fn get_fee() -> Int {\n  1\n}\n"),
+          ])
+        let locked = root <> "-locked"
+        create_empty_directory(locked)
+        let assert Ok(Nil) = set_permissions_octal(locked, 0o000)
+        start_repository(root)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["numbers", locked <> "/numbers"],
+            standards: BaselineStandards(root:),
+          )
+        let assert Ok(Nil) = set_permissions_octal(locked, 0o755)
+
+        // Assert
+        #(outcome.exit_code, outcome.output)
+        |> should
+        |> be_equal(#(
+          2,
+          "numbers cannot read the folder "
+            <> locked
+            <> "/numbers: Permission denied",
+        ))
+        |> or_fail_with("Expected the cause, not a folder that is not there")
+      }),
       it("adds the line of the commit to history.jsonl", fn() {
         // Arrange
         let root =

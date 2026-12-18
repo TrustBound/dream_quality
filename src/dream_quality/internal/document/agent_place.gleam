@@ -6,9 +6,9 @@
 import dream_quality/internal/system/failure.{
   type Failure, get_toml_text, load_text, parse_toml,
 }
-import gleam/list.{all, append, drop, fold, length, repeat, reverse}
+import gleam/list.{all, append, drop, first, fold, length, repeat, reverse}
 import gleam/option.{None, Some}
-import gleam/result.{try}
+import gleam/result.{try, unwrap}
 import gleam/string.{contains, join, replace, split, to_graphemes}
 
 /// The command of the standards. The run does not know the module that
@@ -65,10 +65,10 @@ fn get_full_path(root: String) -> String {
 /// The last name of the path. The root folder `/` has none, so it is its
 /// own name.
 fn get_last_name(path: String) -> String {
-  case reverse(get_segments(path)) {
-    [name, ..] -> name
-    [] -> path
-  }
+  get_segments(path)
+  |> reverse
+  |> first
+  |> unwrap(path)
 }
 
 /// The names of a full path, with `.` and `..` resolved.
@@ -81,8 +81,7 @@ fn get_segments(path: String) -> List(String) {
 fn add_segment(found: List(String), segment: String) -> List(String) {
   case segment, found {
     "", _ | ".", _ -> found
-    "..", [_, ..rest] -> rest
-    "..", [] -> []
+    "..", _ -> drop(found, 1)
     name, _ -> [name, ..found]
   }
 }

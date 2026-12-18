@@ -26,6 +26,28 @@ import simplifile.{is_directory, is_file}
 
 pub fn tests() -> TestSuite {
   describe("init", [
+    it("names the gleam.toml that it cannot parse", fn() {
+      // Arrange
+      let folder = create_init_folder("toml-broken")
+      save_nested(folder <> "/gleam.toml", "name = \n")
+
+      // Act
+      let outcome = run_init_in_vm(arguments: [], folder:)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Printed(
+        exit_code: 2,
+        output: "could not parse "
+          <> get_current_directory()
+          <> "/"
+          <> folder
+          <> "/./gleam.toml: found \n where value must be",
+        errors: "",
+      ))
+      |> or_fail_with("Expected the file that does not parse, with its cause")
+    }),
     it("writes a blank file that compiles", fn() {
       // Arrange
       let folder = create_init_folder("blank")

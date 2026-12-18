@@ -11,6 +11,7 @@ import fixtures/root_packages.{
   create_root_package, create_rooted_standards, get_nested_line,
 }
 import fixtures/standards_runs.{run_with_terminal}
+import simplifile
 
 pub fn tests() -> TestSuite {
   describe("the root of the standards", [
@@ -53,6 +54,53 @@ pub fn tests() -> TestSuite {
         <> "\n\n1 problem.",
       )
       |> or_fail_with("Expected the path inside the root")
+    }),
+    it("names the folder above a path that it cannot look in", fn() {
+      // Arrange
+      let root = create_root_package("root-locked")
+      let locked = root <> "/locked"
+      let assert Ok(Nil) = simplifile.create_directory_all(locked <> "/src")
+      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o000)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["locked/src"],
+          standards: RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:),
+        )
+      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
+
+      // Assert
+      #(outcome.exit_code, outcome.output)
+      |> should
+      |> be_equal(#(
+        2,
+        root <> "/locked/gleam.toml: could not read: Permission denied",
+      ))
+      |> or_fail_with("Expected the gleam.toml that it cannot look for")
+    }),
+    it("names a path that links to a place that it cannot see", fn() {
+      // Arrange
+      let root = create_root_package("root-locked-link")
+      let locked = root <> "/locked"
+      let assert Ok(Nil) = simplifile.create_directory_all(locked <> "/inner")
+      let assert Ok(Nil) =
+        simplifile.create_symlink("locked/inner", root <> "/inner")
+      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o000)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["inner"],
+          standards: RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:),
+        )
+      let assert Ok(Nil) = simplifile.set_permissions_octal(locked, 0o755)
+
+      // Assert
+      #(outcome.exit_code, outcome.output)
+      |> should
+      |> be_equal(#(2, root <> "/inner: could not read: Permission denied"))
+      |> or_fail_with("Expected the link that it cannot follow")
     }),
     it("keeps a path from the root of the file system as it is", fn() {
       // Arrange
