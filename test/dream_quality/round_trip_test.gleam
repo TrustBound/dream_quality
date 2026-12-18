@@ -942,5 +942,39 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the SARIF log of the run that saved it")
       },
     ),
+    it("refuses a log with an input that it does not know", fn() {
+      // Arrange
+      let root =
+        create_package_with("rt-bad-input", [
+          #(
+            "src/shop.gleam",
+            "pub fn get(a: Int) -> String {\n  case a {\n    1 -> case a {\n      _ -> \"x\"\n    }\n    _ -> \"e\"\n  }\n}\n",
+          ),
+        ])
+      let standards =
+        RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:)
+      let saved = run_in_vm(arguments: ["--reporter=sarif"], standards:)
+      let assert True = contains(saved.output, "\"input\":\"each_file\"")
+      let assert True = starts_with(saved.output, "{")
+      let file = root <> "-run.sarif"
+      let assert Ok(Nil) =
+        write(
+          file,
+          replace(
+            saved.output,
+            "\"input\":\"each_file\"",
+            "\"input\":\"some_files\"",
+          ),
+        )
+
+      // Act
+      let outcome = run_in_vm(arguments: ["report", file], standards:)
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("a part of it has another shape")
+      |> or_fail_with("Expected the changed log to be refused")
+    }),
   ])
 }
