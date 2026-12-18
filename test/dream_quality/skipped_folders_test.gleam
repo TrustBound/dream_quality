@@ -736,6 +736,94 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the code under the source folder")
         },
       ),
+      it("reports a named text in a folder that it cannot read", fn() {
+        // Arrange
+        let root =
+          create_package_with("skip-named-locked", [
+            #("src/app.gleam", "pub fn f() -> Int {\n  1\n}\n"),
+            #("deps/y/m.md", "m\n"),
+          ])
+        set_permissions(root <> "/deps/y", 0o000)
+
+        // Act
+        let messages =
+          create_standards_with([whole_text_rule(["**/*.md"])])
+          |> set_paths(["deps/y/m.md"])
+          |> get_diagnostic_messages(root)
+        set_permissions(root <> "/deps/y", 0o755)
+
+        // Assert
+        messages
+        |> should
+        |> be_equal(["deps/y/m.md: could not read: Permission denied"])
+        |> or_fail_with("Expected the named text that it cannot read")
+      }),
+      it("reads nothing for a named text that is not there", fn() {
+        // Arrange
+        let root =
+          create_package_with("skip-named-absent", [
+            #("src/app.gleam", "pub fn f() -> Int {\n  1\n}\n"),
+            #("deps/y/m.md", "m\n"),
+          ])
+
+        // Act
+        let paths =
+          create_standards_with([whole_text_rule(["**/*.md"])])
+          |> set_paths(["deps/y/none.md"])
+          |> get_problem_paths(root)
+
+        // Assert
+        paths
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected no text for a path that is not there")
+      }),
+      it("reports a named folder whose place it cannot check", fn() {
+        // Arrange
+        let root =
+          create_package_with("skip-named-loop-folder", [
+            #("src/app.gleam", "pub fn f() -> Int {\n  1\n}\n"),
+            #("lib/src/build/a.md", "a\n"),
+          ])
+        create_link(target: "gleam.toml", at: root <> "/lib/gleam.toml")
+
+        // Act
+        let messages =
+          create_standards_with([whole_text_rule(["**/*.md"])])
+          |> set_paths(["lib/src/build"])
+          |> get_diagnostic_messages(root)
+
+        // Assert
+        messages
+        |> should
+        |> be_equal([
+          "lib/gleam.toml: could not read: Too many levels of symbolic links",
+        ])
+        |> or_fail_with("Expected the gleam.toml that it cannot check")
+      }),
+      it("reports a named file whose place it cannot check", fn() {
+        // Arrange
+        let root =
+          create_package_with("skip-named-loop-file", [
+            #("src/app.gleam", "pub fn f() -> Int {\n  1\n}\n"),
+            #("lib/src/build/a.md", "a\n"),
+          ])
+        create_link(target: "gleam.toml", at: root <> "/lib/gleam.toml")
+
+        // Act
+        let messages =
+          create_standards_with([whole_text_rule(["**/*.md"])])
+          |> set_paths(["lib/src/build/a.md"])
+          |> get_diagnostic_messages(root)
+
+        // Assert
+        messages
+        |> should
+        |> be_equal([
+          "lib/gleam.toml: could not read: Too many levels of symbolic links",
+        ])
+        |> or_fail_with("Expected the gleam.toml that it cannot check")
+      }),
       it("reports a link to a text that the walk cannot check", fn() {
         // Arrange
         let root =
@@ -963,7 +1051,13 @@ fn get_diagnostic_message(diagnostic: Diagnostic, root: String) -> String {
 }
 
 fn is_text_diagnostic(message: String) -> Bool {
-  starts_with(message, "node_modules/") || is_docs_or_locked(message)
+  starts_with(message, "node_modules/")
+  || is_docs_or_locked(message)
+  || is_named_folder(message)
+}
+
+fn is_named_folder(message: String) -> Bool {
+  starts_with(message, "deps/") || starts_with(message, "lib/")
 }
 
 fn is_docs_or_locked(message: String) -> Bool {
