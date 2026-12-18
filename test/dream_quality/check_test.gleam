@@ -17,6 +17,7 @@ import fixtures/init_folders.{
   set_windows_line_ends,
 }
 import fixtures/packages.{create_package_with, get_current_directory}
+import gleam/string.{contains}
 import simplifile.{delete, is_file}
 import snippets/doc/check_states.{create_checked_run, describe_check}
 
@@ -1112,6 +1113,132 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("a strict check", [
+      it(
+        "does not count another folder of a local dependency in manifest.toml as a change of the rules",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-manifest-path", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+              #(
+                "manifest.toml",
+                "packages = [\n  { name = \"tiny\", version = \"1.0.0\", build_tools = [\"gleam\"], requirements = [], source = \"local\", path = \"../tiny\" },\n]\n\n[requirements]\ntiny = { path = \"../tiny\" }\n",
+              ),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/manifest.toml",
+            "packages = [\n  { name = \"tiny\", version = \"1.0.0\", build_tools = [\"gleam\"], requirements = [], source = \"local\", path = \"/elsewhere/tiny\" },\n]\n\n[requirements]\ntiny = { path = \"/elsewhere/tiny\" }\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          contains(outcome.output, "This branch changes the rules")
+          |> should
+          |> be_equal(False)
+          |> or_fail_with(
+            "Expected the manifest to decide a change of the rules",
+          )
+        },
+      ),
+      it(
+        "counts another version in manifest.toml as a change of the rules",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-manifest-version", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+              #(
+                "manifest.toml",
+                "packages = [\n  { name = \"tiny\", version = \"1.0.0\", build_tools = [\"gleam\"], requirements = [], source = \"local\", path = \"../tiny\" },\n]\n\n[requirements]\ntiny = { path = \"../tiny\" }\n",
+              ),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/manifest.toml",
+            "packages = [\n  { name = \"tiny\", version = \"1.1.0\", build_tools = [\"gleam\"], requirements = [], source = \"local\", path = \"../tiny\" },\n]\n\n[requirements]\ntiny = { path = \"../tiny\" }\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          contains(outcome.output, "This branch changes the rules")
+          |> should
+          |> be_equal(True)
+          |> or_fail_with(
+            "Expected the manifest to decide a change of the rules",
+          )
+        },
+      ),
+      it(
+        "counts a change after the folder of a local dependency as a change of the rules",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-manifest-after", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+              #(
+                "manifest.toml",
+                "packages = [\n  { name = \"tiny\", version = \"1.0.0\", build_tools = [\"gleam\"], requirements = [], source = \"local\", path = \"../tiny\" },\n]\n\n[requirements]\ntiny = { path = \"../tiny\" }\n",
+              ),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: BaselineStandards(root:),
+            )
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          save_nested(
+            root <> "/manifest.toml",
+            "packages = [\n  { name = \"tiny\", version = \"1.0.0\", build_tools = [\"gleam\"], requirements = [], source = \"local\", path = \"/elsewhere/tiny\" },\n]\n\n[requirements]\ntiny = { path = \"/elsewhere/tiny\", dev = true }\n",
+          )
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: BaselineStandards(root:))
+
+          // Assert
+          contains(outcome.output, "This branch changes the rules")
+          |> should
+          |> be_equal(True)
+          |> or_fail_with(
+            "Expected the manifest to decide a change of the rules",
+          )
+        },
+      ),
       it(
         "passes a strict check when each problem has its line and each line its problem",
         fn() {

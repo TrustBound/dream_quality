@@ -21,10 +21,11 @@ import fixtures/commands.{
   ChecklistElsewhereStandards, ChecklistStandards, CommitChecklistStandards,
   run_in_vm,
 }
-import fixtures/git_branches.{run_git, start_repository}
+import fixtures/git_branches.{commit_all, read_commit, run_git, start_repository}
 import fixtures/init_folders.{save_nested}
 import fixtures/packages.{create_package_with, create_read_only_folder}
 import gleam/list.{map}
+import gleam/string.{contains}
 import simplifile.{is_file, read}
 import snippets/doc/reader_rule.{
   ask_at_each_commit, comments_are_true, get_answers, get_moment, get_steps,
@@ -1201,6 +1202,79 @@ pub fn tests() -> TestSuite {
           "Expected: \n\nThe checklist of this commit:\n\nComments say what the code does.\n  1. Open each function that you changed, and read its comment next to its body.\n  2. For each thing that the comment states, find the line that does it.\n  Good: Each statement has a line that does it.\n  If not: Correct the comment. If the code is wrong, correct the code.\n\nDo these checks. Then add the line Checklist: done to the message.",
         )
       }),
+      it(
+        "shows the items of the files that the tree of --tree changes, not of the index",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("cl-commit-tree", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          save_nested(
+            root <> "/" <> "src/shop.gleam",
+            "//// The shop.\n\npub fn price() -> Int {\n  2\n}\n",
+          )
+          run_git(root, ["add", "-A"])
+          commit_all(root)
+          let tree = read_commit(root, "HEAD^{tree}")
+          run_git(root, ["reset", "--quiet", "--soft", "HEAD~1"])
+          run_git(root, ["reset", "--quiet"])
+          save_nested(root <> "/" <> "msg.txt", "fix: the price\n")
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["message", root <> "/msg.txt", "--tree=" <> tree],
+              standards: CommitChecklistStandards(root:),
+            )
+
+          // Assert
+          contains(outcome.output, "The checklist of this commit:")
+          |> should
+          |> be_equal(True)
+          |> or_fail_with("Expected the checklist to follow the tree of --tree")
+        },
+      ),
+      it(
+        "shows no item when the tree of --tree is the tree of HEAD, whatever the index has",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("cl-commit-tree-same", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          save_nested(
+            root <> "/" <> "src/shop.gleam",
+            "//// The shop.\n\npub fn price() -> Int {\n  2\n}\n",
+          )
+          run_git(root, ["add", "-A"])
+          let tree = read_commit(root, "HEAD^{tree}")
+          save_nested(root <> "/" <> "msg.txt", "fix: the price\n")
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["message", root <> "/msg.txt", "--tree=" <> tree],
+              standards: CommitChecklistStandards(root:),
+            )
+
+          // Assert
+          contains(outcome.output, "The checklist of this commit:")
+          |> should
+          |> be_equal(False)
+          |> or_fail_with("Expected the checklist to follow the tree of --tree")
+        },
+      ),
       it(
         "fails a commit whose message does not say that the checklist is done",
         fn() {

@@ -4,7 +4,8 @@
 %%% the definitions.
 
 -module(dream_quality_fix).
--export([run_program/3, get_temp_folder/0, get_compiled_code/1]).
+-export([run_program/3, get_temp_folder/0, get_compiled_code/1,
+         keep_slug_characters/1]).
 
 %% Runs a program found on the PATH in the folder, and gives its exit code
 %% and its output, with the errors in the output. env finds the program, and
@@ -127,3 +128,14 @@ drop_places(List, In) when is_list(List) ->
     [drop_places(Item, In) || Item <- List];
 drop_places(Other, _) ->
     Other.
+
+%% Removes each character that is not a letter, a combining mark, a decimal
+%% digit, an underscore, a space or a hyphen, in any script: the rule of the
+%% anchors that GitHub makes for headings.
+keep_slug_characters(Text) ->
+    re:replace(
+        Text,
+        <<"[^\\p{L}\\p{M}\\p{Nd}_ -]">>,
+        <<>>,
+        [global, unicode, ucp, {return, binary}]
+    ).

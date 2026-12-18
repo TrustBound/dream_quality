@@ -724,10 +724,30 @@ grep -e '^Before this branch' -e '^Git checked out no branch' \"$room/report.txt
 
 # Puts the files that the tool changed, added or deleted in this commit.
 in_room() { GIT_INDEX_FILE=\"$room/index\" git --git-dir=\"$git_dir\" --work-tree=\"$room/tree\" \"$@\"; }
+# A file of the package can be outside its folder, such as ../AGENTS.md. Git
+# does not resolve .. in a pathspec, so each dir/.. goes here. A path that
+# leaves the repository is false.
+resolve() {
+  out=
+  set -f
+  old_ifs=$IFS
+  IFS=/
+  for part in $1; do
+    case $part in
+      ''|.) ;;
+      ..) [ -n \"$out\" ] || { IFS=$old_ifs; set +f; return 1; }
+        case $out in */*) out=${out%/*} ;; *) out= ;; esac ;;
+      *) out=${out:+$out/}$part ;;
+    esac
+  done
+  IFS=$old_ifs
+  set +f
+  printf '%s' \"$out\"
+}
 while IFS= read -r line; do
   case $line in
     \"file \"*)
-      path=\"$package${line#file }\"
+      path=$(resolve \"$package${line#file }\") || exit 1
       [ -e \"$room/tree/$path\" ] || in_room ls-files --error-unmatch -- \":(top,literal)$path\" > /dev/null 2>&1 || continue
       in_room add -A -- \":(top,literal)$path\" || exit 1 ;;
   esac
