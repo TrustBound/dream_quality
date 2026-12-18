@@ -1678,8 +1678,18 @@ fn run_old_side(
         note: None,
         start: NoStartNumbers(nothing_to_judge),
       ))
-    _, _ -> run_judged_old_side(run, root:, judging:)
+    True, True ->
+      run_judged_old_side(run, root:, judging:)
+      |> result.try_recover(create_viewed_side)
+    False, _ -> run_judged_old_side(run, root:, judging:)
   }
+}
+
+/// The numbers are only a view: a run with nothing to judge passes
+/// whatever the start has, so a start that stops gives no numbers, and
+/// the reason says why.
+fn create_viewed_side(message: String) -> Result(OldSide, String) {
+  Ok(OldSide(problems: [], kept: [], note: None, start: NoStartNumbers(message)))
 }
 
 /// `--numbers` shows the numbers of the start, and a SARIF log keeps them.
@@ -1741,7 +1751,10 @@ fn add_lined(
   OldSide(
     problems: found.lint.problems,
     kept: judging.lined,
-    start: NoStartNumbers(add_start_words(message)),
+    start: NoStartNumbers(
+      "the rules that read types stop on the commit where the branch began: "
+      <> message,
+    ),
     note: Some(
       "The rules that read types were not compared with the commit where the branch began, so each of their problems that has its line counts as old. At that commit, "
       <> message,

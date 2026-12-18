@@ -2,7 +2,7 @@
 //// old side gets its own export of the commit where the branch began, and
 //// only when a problem must be judged.
 
-import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
@@ -12,7 +12,7 @@ import fixtures/git_branches.{commit_all, start_branch, start_repository}
 import fixtures/init_folders.{save_nested}
 import fixtures/packages.{create_package_with}
 import gleam/string.{contains}
-import simplifile.{delete}
+import simplifile.{delete, read}
 
 /// A module with no problem of the rules that read types.
 const good_source = "pub fn charge() -> Int {\n  1\n}\n"
@@ -322,6 +322,82 @@ pub fn tests() -> TestSuite {
           errors: "",
         ))
         |> or_fail_with("Expected the repair to pass")
+      },
+    ),
+    it(
+      "passes a repair of a start that does not parse when the run saves a log, and the log says why it has no numbers",
+      fn() {
+        // Arrange
+        let root =
+          create_package_with("typed_parse_log", [
+            #("src/shop.gleam", "//// The shop.\n\n" <> good_source),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_feature(root, [#("src/total.gleam", unparsed_source)])
+        commit_files(root, [
+          #("src/total.gleam", "//// The total.\n\n" <> good_source),
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "--save-result=" <> root <> "/run.sarif"],
+            standards: BaselineStandards(root:),
+          )
+        let log = read(root <> "/run.sarif")
+        let _ = delete(root)
+
+        // Assert
+        #(outcome.exit_code, case log {
+          Ok(text) ->
+            contains(
+              text,
+              "the same rules stop on the commit where the branch began: ",
+            )
+          Error(_) -> False
+        })
+        |> should
+        |> be_equal(#(0, True))
+        |> or_fail_with(
+          "Expected the repair to pass, and the reason in the log",
+        )
+      },
+    ),
+    it(
+      "says that the rules that read types stop at the start, when --numbers asks for its numbers",
+      fn() {
+        // Arrange
+        let root =
+          create_shop("typed_back_numbers", [
+            #("src/shop.gleam", text_error_source),
+          ])
+        record_rule(root, "Api.NoTextError")
+        start_feature(root, [
+          #("src/shop.gleam", good_source),
+          #("src/total.gleam", mismatch_source),
+        ])
+        commit_files(root, [
+          #("src/total.gleam", good_source),
+          #("src/shop.gleam", text_error_source),
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "--numbers"],
+            standards: TypedBaselineStandards(root:),
+          )
+        let _ = delete(root)
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(
+          "No comparison with the commit where the branch began: the rules that read types stop on the commit where the branch began: gleam export package-interface stopped",
+        )
+        |> or_fail_with("Expected the reason to name the rules that read types")
       },
     ),
     it(
