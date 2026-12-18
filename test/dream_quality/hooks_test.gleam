@@ -2693,6 +2693,31 @@ git add src two",
           |> or_fail_with("Expected: count 2")
         },
       ),
+      it("puts a file of the package above its folder into the commit", fn() {
+        // Arrange
+        let root = create_hooked_repository("pk19")
+        let _arranged =
+          run_steps(
+            root,
+            "git checkout -qb feature
+add_package two
+sed 's/set_document(\"STANDARDS.md\")/set_document(\"..\\/TWO.md\")/' two/dev/our_standards.gleam > two.tmp && mv two.tmp two/dev/our_standards.gleam
+git add two",
+          )
+
+        // Act
+        let #(_exit_code, output) =
+          run_steps(
+            root,
+            "git commit -qm 'fix: the document of two' > /dev/null 2>&1; echo \"in the commit: $(git ls-tree --name-only HEAD TWO.md)\"",
+          )
+
+        // Assert
+        output
+        |> should
+        |> contain_string("in the commit: TWO.md\n")
+        |> or_fail_with("Expected: TWO.md in the commit")
+      }),
       it(
         "names no package in the report when the repository has one package",
         fn() {
