@@ -266,7 +266,6 @@ fn pad_cells(cells: List(String), widths: List(Int)) -> List(String) {
       pad_end(cell, to: width, with: " "),
       ..pad_cells(rest, more)
     ]
-    rest, [] -> rest
-    [], _ -> []
+    _, _ -> cells
   }
 }

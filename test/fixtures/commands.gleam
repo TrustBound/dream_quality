@@ -22,7 +22,7 @@ import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
   type Standards, AtEachCommit, add_exception, add_package, add_reporter,
   add_rule, create_standards, set_base_branch, set_checklist_moment,
-  set_checklist_template, set_document, set_root, set_short_document,
+  set_checklist_template, set_document, set_root, set_rule, set_short_document,
 }
 import dream_test/vm.{
   type VmError, type VmOutcome, arguments, directory, environment, format_error,
@@ -95,6 +95,9 @@ pub type TestStandards {
   /// The standards of `create_standards`, with the rule package
   /// `shop_standards`.
   ShopPackageStandards
+  /// The standards of `ShopPackageStandards` at `root`, where the team
+  /// changes the severity and the reason of `Lint.NoNestedCase`.
+  ChangedPackageStandards(root: String)
   /// The standards of `create_lined_standards`.
   LinedStandards(root: String)
   /// The standards of the warning package, with `warn_fails`.
@@ -133,6 +136,9 @@ pub type TestStandards {
   /// The standards of `ChecklistStandards`, with the checklist at each
   /// commit, and the rule of messages `Git.TitleForm`.
   CommitChecklistStandards(root: String)
+  /// The checklist of each commit, with `Lint.NoNestedCase` and no rule
+  /// that is off, so that a clean run says only "No problems.".
+  PlainCommitChecklistStandards(root: String)
   /// The standards of this repository.
   OurStandards
   /// These rules, with the root of the command.
@@ -368,6 +374,15 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> fold(map(reporters, create_test_reporter), _, add_reporter)
     ShopPackageStandards ->
       create_standards() |> add_package(create_shop_standards())
+    ChangedPackageStandards(root:) ->
+      create_standards()
+      |> add_package(create_shop_standards())
+      |> set_rule(
+        no_nested_case(max_depth: 1)
+        |> set_severity(Warn)
+        |> set_why("Our reason."),
+      )
+      |> set_root(root)
     LinedStandards(root:) -> create_lined_standards(root)
     WarningStandards(warn_fails:) -> get_warning_standards(warn_fails)
     KitchenSinkStandards -> get_kitchen_sink_standards()
@@ -388,6 +403,13 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     ChecklistElsewhereStandards(root:) ->
       get_checklist_standards(root)
       |> set_checklist_template("docs/github/pr.md")
+    PlainCommitChecklistStandards(root:) ->
+      create_standards()
+      |> add_rule(no_nested_case(max_depth: 1))
+      |> add_rule(comments_are_true())
+      |> add_rule(title_form())
+      |> set_checklist_moment(AtEachCommit)
+      |> set_root(root)
     CommitChecklistStandards(root:) ->
       get_baseline_standards(root)
       |> add_rule(comments_are_true())
