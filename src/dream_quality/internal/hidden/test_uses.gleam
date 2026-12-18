@@ -308,7 +308,13 @@ fn find_qualified_use(
 }
 
 fn is_usable_alias(alias: Alias, text text: String, name name: String) -> Bool {
-  alias.text == text && { !alias.is_shadowed || is_capital(name) }
+  alias.text == text && is_alias_seen(alias, name:)
+}
+
+/// Whether the alias is not shadowed, or the name is a type or a
+/// constructor, which a variable cannot shadow.
+fn is_alias_seen(alias: Alias, name name: String) -> Bool {
+  !alias.is_shadowed || is_capital(name)
 }
 
 /// A name that starts with a capital letter, as a constructor does.

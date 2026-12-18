@@ -1227,8 +1227,14 @@ fn find_visible_problems(
 }
 
 /// An item that can move to a hidden module with no import cycle.
+/// Whether the item builds or reads an opaque type of its module, or other
+/// code of the module uses it.
+fn is_kept_in_module(facts: ItemFacts) -> Bool {
+  facts.is_opaque_user || facts.is_used_in_module
+}
+
 fn find_movable_problems(facts: ItemFacts, place: String) -> List(Finding) {
-  case facts.is_opaque_user || facts.is_used_in_module {
+  case is_kept_in_module(facts) {
     True -> []
     False -> [
       create_item_finding(

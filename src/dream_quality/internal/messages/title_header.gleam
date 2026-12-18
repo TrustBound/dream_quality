@@ -68,9 +68,16 @@ fn parse_after_type(
   characters: List(String),
   type_name: String,
 ) -> Option(Header) {
-  let #(marks_before, rest, spaced) = read_marks(characters, Joined)
-  case rest {
-    ["(", ..inside] ->
+  parse_after_marks(read_marks(characters, Joined), type_name:)
+}
+
+/// The header after the marks that follow the type: a scope, or the colon.
+fn parse_after_marks(
+  marked: #(Int, List(String), Spacing),
+  type_name type_name: String,
+) -> Option(Header) {
+  case marked {
+    #(marks_before, ["(", ..inside], spaced) ->
       parse_scope(
         inside,
         type_name: type_name,
@@ -78,7 +85,7 @@ fn parse_after_type(
         spaced: spaced,
         scope: [],
       )
-    [":", ..text] ->
+    #(marks_before, [":", ..text], spaced) ->
       Some(Header(
         type_name:,
         marks_before: 0,
@@ -100,19 +107,22 @@ fn parse_scope(
   spaced spaced: Spacing,
   scope scope: List(String),
 ) -> Option(Header) {
-  let start =
-    Header(
-      type_name:,
-      marks_before:,
-      scope: None,
-      marks_after: 0,
-      spaced:,
-      text: "",
-    )
   case characters {
     [] -> None
     [")", ..rest] ->
-      close_scope(read_marks(rest, spaced), start:, scope:, rest:)
+      close_scope(
+        read_marks(rest, spaced),
+        start: Header(
+          type_name:,
+          marks_before:,
+          scope: None,
+          marks_after: 0,
+          spaced:,
+          text: "",
+        ),
+        scope:,
+        rest:,
+      )
     [character, ..rest] ->
       parse_scope(rest, type_name:, marks_before:, spaced:, scope: [
         character,
@@ -151,15 +161,20 @@ fn close_scope(
 }
 
 /// Counts the marks among spaces at the start, and notes the spaces.
+/// The marks after one mark `!`, with that mark counted.
+fn count_mark(
+  marked: #(Int, List(String), Spacing),
+) -> #(Int, List(String), Spacing) {
+  let #(count, rest, spaced) = marked
+  #(count + 1, rest, spaced)
+}
+
 fn read_marks(
   characters: List(String),
   spaced: Spacing,
 ) -> #(Int, List(String), Spacing) {
   case characters {
-    ["!", ..rest] -> {
-      let #(count, rest, spaced) = read_marks(rest, spaced)
-      #(count + 1, rest, spaced)
-    }
+    ["!", ..rest] -> count_mark(read_marks(rest, spaced))
     [" ", ..rest] | ["\t", ..rest] -> read_marks(rest, Spaced)
     _ -> #(0, characters, spaced)
   }

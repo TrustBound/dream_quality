@@ -314,10 +314,7 @@ fn create_summary(run: RunResult) -> String {
       get_recorded_lines(run),
     ])
     |> join("\n\n")
-  let numbers = case get_numbers_lines(run) {
-    [] -> ""
-    lines -> "\n\n" <> join(lines, "\n\n")
-  }
+  let numbers = format_numbers(run)
   let items =
     flatten([
       map(get_diagnostics(run), format_diagnostic_item(
@@ -387,15 +384,19 @@ fn add_item(fitted: Fitted, item: String) -> Fitted {
   }
 }
 
+/// The numbers of the rules, after an empty line, or nothing.
+fn format_numbers(run: RunResult) -> String {
+  case get_numbers_lines(run) {
+    [] -> ""
+    lines -> "\n\n" <> join(lines, "\n\n")
+  }
+}
+
 fn format_diagnostic_item(
   diagnostic: Diagnostic,
   folder folder: String,
 ) -> String {
-  let place = case diagnostic.place {
-    Some(place) ->
-      ":" <> to_string(place.line) <> ":" <> to_string(place.column)
-    None -> ""
-  }
+  let place = format_diagnostic_place(diagnostic)
   case diagnostic.path {
     "" -> "- The run stopped: " <> code(diagnostic.message)
     path ->
@@ -496,26 +497,44 @@ fn get_repository_path(path: String, folder folder: String) -> String {
 
 /// The numbers of each rule as a list, and why there is no comparison. A
 /// run with no numbers, such as a run of no rule, gives no line.
-fn get_numbers_lines(run: RunResult) -> List(String) {
-  let reason = case get_no_comparison(run) {
-    Some(sentence) -> [sentence]
-    None -> []
+/// The line and the column of the place of the diagnostic, or nothing.
+fn format_diagnostic_place(diagnostic: Diagnostic) -> String {
+  case diagnostic.place {
+    Some(place) ->
+      ":" <> to_string(place.line) <> ":" <> to_string(place.column)
+    None -> ""
   }
+}
+
+fn get_numbers_lines(run: RunResult) -> List(String) {
   case get_number_lines(run) {
     [] -> []
-    lines -> append(format_number_groups(lines), reason)
+    lines -> append(format_number_groups(lines), get_no_comparison_lines(run))
+  }
+}
+
+/// The sentence that tells why the run has no numbers to compare with.
+fn get_no_comparison_lines(run: RunResult) -> List(String) {
+  case get_no_comparison(run) {
+    Some(sentence) -> [sentence]
+    None -> []
   }
 }
 
 /// The rules that changed, or that the run did not compare, as a list. The
 /// rules with no change are inside a `<details>` element, so that a long
 /// list does not push the problems out of sight.
-fn format_number_groups(lines: List(NumberLine)) -> List(String) {
-  let #(unchanged, shown) = partition(lines, is_unchanged_line)
-  let first = case shown {
+/// The lines of the rules whose numbers changed, as one item.
+fn format_shown_numbers(shown: List(NumberLine)) -> List(String) {
+  case shown {
     [] -> []
     _ -> [join(map(shown, format_number_item), "\n")]
   }
+}
+
+fn format_number_groups(lines: List(NumberLine)) -> List(String) {
+  let #(unchanged, shown) = partition(lines, is_unchanged_line)
+  let first = format_shown_numbers(shown)
   case unchanged {
     [] -> first
     _ ->

@@ -843,8 +843,11 @@ fn needs_test(file: File) -> Bool {
 }
 
 fn is_public_source_module(file: File) -> Bool {
-  get_kind(file) == Source
-  && is_under_src(split(get_path(file), "/"))
+  get_kind(file) == Source && is_public_under_src(file)
+}
+
+fn is_public_under_src(file: File) -> Bool {
+  is_under_src(split(get_path(file), "/"))
   && !is_internal(get_module_name(file))
 }
 
@@ -1113,9 +1116,12 @@ fn get_comment_text(line: String) -> Result(String, Nil) {
 
 fn is_named_by(comment: String, words: List(String)) -> Bool {
   let text = format_section_text(words)
-  comment == text
-  || starts_with(comment, text <> " ")
-  || starts_with(comment, text <> ":")
+  comment == text || is_text_start(comment, text)
+}
+
+/// Whether the comment starts with the text, and a space or a colon.
+fn is_text_start(comment: String, text: String) -> Bool {
+  starts_with(comment, text <> " ") || starts_with(comment, text <> ":")
 }
 
 fn create_section_line(words: List(String), byte: Int) -> SectionLine {

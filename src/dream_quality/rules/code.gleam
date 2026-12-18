@@ -1178,7 +1178,12 @@ fn is_constructor(function: Expression) -> Bool {
 
 fn is_capitalized(name: String) -> Bool {
   let first = slice(name, 0, 1)
-  first != "" && first == uppercase(first) && first != lowercase(first)
+  first != "" && is_upper_only(first)
+}
+
+/// Whether the letter is in upper case, and has a lower case.
+fn is_upper_only(letter: String) -> Bool {
+  letter == uppercase(letter) && letter != lowercase(letter)
 }
 
 fn find_kept_captures(files: Files, _settings: Settings) -> List(Finding) {
@@ -2385,7 +2390,17 @@ fn check_bool_return(
   prefixes prefixes: List(String),
   names names: BoolNames,
 ) -> Result(Finding, Nil) {
-  let function = definition.definition
+  check_function_return(file, definition.definition, prefixes:, names:)
+}
+
+/// The problem of a function whose name has a prefix of a Bool, when it
+/// writes no return type or not `Bool`.
+fn check_function_return(
+  file: File,
+  function: Function,
+  prefixes prefixes: List(String),
+  names names: BoolNames,
+) -> Result(Finding, Nil) {
   case any(prefixes, starts_with(function.name, _)), function.return {
     False, _ -> Error(Nil)
     True, None ->
@@ -2454,7 +2469,11 @@ fn get_import(definition: Definition(Import)) -> Import {
 
 fn is_bool_shadowed(module: Module, imports: List(Import)) -> Bool {
   any(module.custom_types, has_custom_type_name(_, "Bool"))
-  || any(module.type_aliases, has_alias_name(_, "Bool"))
+  || is_bool_aliased_or_imported(module, imports)
+}
+
+fn is_bool_aliased_or_imported(module: Module, imports: List(Import)) -> Bool {
+  any(module.type_aliases, has_alias_name(_, "Bool"))
   || any(imports, imports_other_bool)
 }
 

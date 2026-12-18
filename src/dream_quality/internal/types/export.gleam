@@ -68,6 +68,17 @@ fn export_public_types(root: String) -> Result(PublicTypes, TypesError) {
       arguments: ["export", "package-interface", "--out", name],
       folder: root,
     )
+  read_export(exit_code, output:, root:, name:)
+}
+
+/// The public types of the interface that the export wrote, or why the
+/// export failed.
+fn read_export(
+  exit_code: Int,
+  output output: String,
+  root root: String,
+  name name: String,
+) -> Result(PublicTypes, TypesError) {
   case exit_code {
     0 -> read_interface(root <> "/" <> name, target: read_target(root))
     code if code == program_missing -> Error(GleamMissing)

@@ -119,10 +119,16 @@ fn read_dot_before(
   reader: Reader,
   next next: String,
 ) -> List(Token) {
-  case is_space(next) || next == "%" {
+  case is_end_after_dot(next) {
     True -> read_tokens(characters, add_token(reader, End))
     False -> read_tokens(characters, add_token(reader, Mark(".", reader.line)))
   }
+}
+
+/// Whether the character after a dot makes the dot the end of a form: a
+/// space, or the start of a comment.
+fn is_end_after_dot(next: String) -> Bool {
+  is_space(next) || next == "%"
 }
 
 fn read_character(

@@ -185,7 +185,16 @@ fn is_plain_path(path: String) -> Bool {
 
 fn is_plain_codepoint(codepoint: UtfCodepoint) -> Bool {
   let number = utf_codepoint_to_int(codepoint)
-  number >= 32 && number != 127 && number != 34 && number != 92
+  number >= 32 && is_printed_plain(number)
+}
+
+/// Whether the number is not DEL, a quote or a backslash.
+fn is_printed_plain(number: Int) -> Bool {
+  number != 127 && is_unquoted(number)
+}
+
+fn is_unquoted(number: Int) -> Bool {
+  number != 34 && number != 92
 }
 
 /// Git reads a path from the folder where it runs: the root of the
@@ -204,8 +213,13 @@ fn take_path(path: String, repository: Repository) -> String {
   }
 }
 
+/// Whether the path starts with the prefix, and is longer.
+fn is_strict_prefix(prefix: String, of path: String) -> Bool {
+  starts_with(path, prefix) && path != prefix
+}
+
 fn drop_prefix(path: String, prefix: String) -> Result(String, Nil) {
-  case starts_with(path, prefix) && path != prefix {
+  case is_strict_prefix(prefix, of: path) {
     True -> Ok(drop_start(path, string.length(prefix)))
     False -> Error(Nil)
   }

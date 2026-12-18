@@ -353,7 +353,11 @@ fn reader_decoder() -> Decoder(RuleInput) {
 }
 
 fn kind_decoder() -> Decoder(MessageKind) {
-  use name <- then(string)
+  then(string, decode_kind)
+}
+
+/// The kind of message of its name.
+fn decode_kind(name: String) -> Decoder(MessageKind) {
   case name {
     "commit" -> success(Commit)
     "merge_commit" -> success(MergeCommit)
@@ -481,23 +485,34 @@ fn replacement_decoder() -> Decoder(#(Span, String)) {
   use offset <- subfield(["deletedRegion", "byteOffset"], int)
   use length <- subfield(["deletedRegion", "byteLength"], int)
   use text <- subfield(["insertedContent", "text"], string)
-  case offset >= 0 && length >= 0 {
+  case is_region(offset, length) {
     True -> success(#(Span(start: offset, end: offset + length), text))
     False -> failure(#(Span(0, 0), ""), "a region")
   }
 }
 
+/// Whether the offset and the length of a region are not negative.
+fn is_region(offset: Int, length: Int) -> Bool {
+  offset >= 0 && length >= 0
+}
+
 fn safety_decoder() -> Decoder(Safety) {
-  use safety <- field("safety", string)
+  field("safety", string, decode_safety)
+}
+
+/// The safety of its name. An unsafe fix has the reason in `because`.
+fn decode_safety(safety: String) -> Decoder(Safety) {
   case safety {
     "safe" -> success(Safe)
     "suggestion" -> success(Suggestion)
-    "unsafe" -> {
-      use because <- field("because", string)
-      success(Unsafe(because:))
-    }
+    "unsafe" -> unsafe_decoder()
     _ -> failure(Safe, "a safety")
   }
+}
+
+fn unsafe_decoder() -> Decoder(Safety) {
+  use because <- field("because", string)
+  success(Unsafe(because:))
 }
 
 fn get_line(place: Option(#(Int, Int))) -> Int {
@@ -646,7 +661,11 @@ fn problem_decoder() -> Decoder(Problem) {
 }
 
 fn severity_decoder() -> Decoder(Severity) {
-  use name <- then(string)
+  then(string, decode_severity)
+}
+
+/// The severity of its name.
+fn decode_severity(name: String) -> Decoder(Severity) {
   case name {
     "error" -> success(severity.Error)
     "warn" -> success(Warn)
@@ -663,6 +682,11 @@ fn exception_decoder() -> Decoder(Exception) {
 fn document_decoder() -> Decoder(DocumentState) {
   use state <- field("state", string)
   use path <- field("path", string)
+  decode_document(state, path:)
+}
+
+/// The state of the file of its name, with the field that the state has.
+fn decode_document(state: String, path path: String) -> Decoder(DocumentState) {
   case state {
     "written" -> success(DocumentWritten(path:))
     "created" -> success(DocumentCreated(path:))
@@ -754,8 +778,13 @@ fn keep_inside(path: String) -> Result(String, Nil) {
 }
 
 fn is_inside(path: String) -> Bool {
-  let parts = split(replace(path, "\\", "/"), "/")
-  !starts_with(path, "/") && !starts_with(path, "\\") && !contains(parts, "..")
+  !starts_with(path, "/") && is_inside_relative(path)
+}
+
+/// Whether the path does not start with a backslash, and has no part `..`.
+fn is_inside_relative(path: String) -> Bool {
+  !starts_with(path, "\\")
+  && !contains(split(replace(path, "\\", "/"), "/"), "..")
 }
 
 /// The writer puts the package folder before each relative path, so a

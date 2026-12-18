@@ -108,16 +108,15 @@ fn create_counted_line(
   facts facts: RuleFacts,
   start start: List(RuleNumbers),
 ) -> Result(NumberLine, Nil) {
-  let input = get_fact_input(facts)
-  case input, find(start, is_same_rule(_, numbers)) {
+  case get_fact_input(facts), find(start, is_same_rule(_, numbers)) {
     Reader(..), _ -> Error(Nil)
-    _, Ok(before) ->
+    input, Ok(before) ->
       Ok(NumberLine(
         numbers.rule,
         create_change_parts(before, numbers, unit: get_unit(input)),
         unchanged: is_unchanged(before, numbers),
       ))
-    _, Error(Nil) ->
+    input, Error(Nil) ->
       Ok(NumberLine(
         numbers.rule,
         create_plain_parts(numbers, unit: get_unit(input)),

@@ -427,18 +427,7 @@ fn check_check_paths(parsed: Parsed) -> Result(Nil, String) {
 /// `changed` asks Git for its files, so it takes no path. It is a quick
 /// run for a person, so it takes no flag of the Git hooks or of CI.
 fn check_changed(parsed: Parsed) -> Result(Nil, String) {
-  let has_run_flag =
-    flatten([
-      parsed.git_dirs,
-      parsed.package_paths,
-      parsed.save_results,
-      parsed.commits,
-      parsed.branches,
-      parsed.heads,
-      parsed.pull_requests,
-    ])
-    != []
-  case parsed.changed, parsed.paths, has_run_flag {
+  case parsed.changed, parsed.paths, has_run_flag(parsed) {
     True, [_, ..], _ ->
       Error(
         "changed asks Git which files differ from the base branch, so it takes no path. To check some files, give their paths with no word",
@@ -498,13 +487,23 @@ fn check_save_result(parsed: Parsed) -> Result(Nil, String) {
 
 /// `--all` shows more problems of a run, so it goes with a run that
 /// lists problems: a full run, `check` or `changed`.
+/// Whether the arguments give a flag of a full run that `changed` does not
+/// take.
+fn has_run_flag(parsed: Parsed) -> Bool {
+  flatten([
+    parsed.git_dirs,
+    parsed.package_paths,
+    parsed.save_results,
+    parsed.commits,
+    parsed.branches,
+    parsed.heads,
+    parsed.pull_requests,
+  ])
+  != []
+}
+
 fn check_all(parsed: Parsed) -> Result(Nil, String) {
-  let lists_problems =
-    parsed.baseline == NoBaselineCommand
-    && !parsed.explain
-    && !parsed.fix
-    && parsed.message == None
-  case parsed.all, lists_problems {
+  case parsed.all, is_problem_list(parsed) {
     False, _ | _, True -> Ok(Nil)
     True, False ->
       Error(
@@ -558,13 +557,27 @@ fn check_message_run(parsed: Parsed) -> Result(Nil, String) {
 
 /// `--base` names one branch, and goes only with a run that compares
 /// with the base branch: a full run, `check` or `changed`.
+/// Whether the run lists problems: it has no word such as baseline,
+/// explain, fix or message.
+fn is_problem_list(parsed: Parsed) -> Bool {
+  parsed.baseline == NoBaselineCommand && is_without_word(parsed)
+}
+
+fn is_without_word(parsed: Parsed) -> Bool {
+  !parsed.explain && is_without_fix_or_message(parsed)
+}
+
+fn is_without_fix_or_message(parsed: Parsed) -> Bool {
+  !parsed.fix && parsed.message == None
+}
+
 fn check_base(parsed: Parsed) -> Result(Nil, String) {
   use _ <- try(check_values(
     parsed.bases,
     flag: "--base can name one branch",
     empty: "--base needs a branch after =, such as --base=release/1.0.0",
   ))
-  case parsed.bases, is_full_run(parsed) || parsed.changed {
+  case parsed.bases, is_base_run(parsed) {
     [], _ | _, True -> Ok(Nil)
     _, False ->
       Error(
@@ -628,8 +641,18 @@ fn is_run_word(parsed: Parsed) -> Bool {
   parsed.baseline == NoBaselineCommand && !is_other_word(parsed)
 }
 
+/// Whether the run is one that takes --base: a full run, check or
+/// changed.
+fn is_base_run(parsed: Parsed) -> Bool {
+  is_full_run(parsed) || parsed.changed
+}
+
 fn is_other_word(parsed: Parsed) -> Bool {
-  parsed.explain || parsed.fix || parsed.changed
+  parsed.explain || is_fix_or_changed(parsed)
+}
+
+fn is_fix_or_changed(parsed: Parsed) -> Bool {
+  parsed.fix || parsed.changed
 }
 
 fn is_whole_package(parsed: Parsed) -> Bool {
@@ -696,8 +719,14 @@ fn check_fix(parsed: Parsed) -> Result(Nil, String) {
   check_choose(parsed)
 }
 
+/// Whether the run gives --unsafe or --rule, which --choose does not
+/// take.
+fn is_choice_limited(parsed: Parsed) -> Bool {
+  parsed.unsafe || parsed.rules != []
+}
+
 fn check_choose(parsed: Parsed) -> Result(Nil, String) {
-  case parsed.chooses, parsed.unsafe || parsed.rules != [] {
+  case parsed.chooses, is_choice_limited(parsed) {
     [], _ -> Ok(Nil)
     [_], True ->
       Error(

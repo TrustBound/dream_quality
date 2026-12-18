@@ -35,11 +35,17 @@ remove_stale_copies() ->
     Base = os:getenv("TMPDIR", "/tmp"),
     case file:list_dir(Base) of
         {ok, Names} ->
-            lists:foreach(fun(Name) -> remove_if_stale(Base, Name) end, Names);
+            remove_stale_names(Base, Names);
         {error, _} ->
             ok
     end,
     nil.
+
+remove_stale_names(_Base, []) ->
+    ok;
+remove_stale_names(Base, [Name | Rest]) ->
+    remove_if_stale(Base, Name),
+    remove_stale_names(Base, Rest).
 
 remove_if_stale(Base, Name) ->
     Path = filename:join(Base, Name),

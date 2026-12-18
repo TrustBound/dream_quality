@@ -161,7 +161,13 @@ fn read_comments(text: String, settings: MessageSettings) -> Comments {
       edited: settings.edited,
       comment: settings.comment,
     )
-  case lines, settings.picked_comment {
+  create_read_comments(lines, picked: settings.picked_comment)
+}
+
+/// The comments of the lines. When the person picked the comment sign,
+/// Git can keep them; else the tool checks the cleanup when a rule asks.
+fn create_read_comments(lines: List(String), picked picked: Bool) -> Comments {
+  case lines, picked {
     [], _ -> no_comments
     _, True -> create_comments(lines, removed: False)
     _, False -> create_checked_comments(lines, check: has_no_cleanup_flag)

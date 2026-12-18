@@ -5,7 +5,7 @@
 
 import dream_quality.{byte_to_position}
 import dream_quality/internal/cli/command_line.{type CliOutcome, CliOutcome}
-import dream_quality/internal/document/agent_place.{get_package_name}
+import dream_quality/internal/document/agent_place.{load_package_name}
 import dream_quality/internal/document/standards_document.{
   type Markers, create_agent_markers, end_marker, start_marker,
 }
@@ -99,7 +99,7 @@ fn write_start(
 ) -> Result(String, InitError) {
   use request <- try(parse_request(arguments, Request(None, None)))
   use _ <- try(check_package(folder, NoPackageHere))
-  use team <- try(get_team_function(get_package_name(folder)))
+  use team <- try(get_team_function(load_package_name(folder)))
   use _ <- try(check_root(folder, request.root))
   use _ <- try(check_target(folder))
   use start <- try(find_start(folder, request.package))
@@ -525,7 +525,11 @@ fn is_gleam_name(name: String) -> Bool {
 }
 
 fn is_name_character(character: String) -> Bool {
-  is_lower_letter(character) || is_digit(character) || character == "_"
+  is_lower_letter(character) || is_digit_or_underscore(character)
+}
+
+fn is_digit_or_underscore(character: String) -> Bool {
+  is_digit(character) || character == "_"
 }
 
 fn is_lower_letter(character: String) -> Bool {
@@ -644,7 +648,7 @@ fn write_target(folder: String, source: String) -> Result(Nil, InitError) {
 ///
 /// Returns which files `init` wrote.
 fn write_documents(folder: String) -> Result(Written, InitError) {
-  let markers = create_agent_markers(get_package_name(folder))
+  let markers = create_agent_markers(load_package_name(folder))
   use document <- try(write_new_file(
     join(folder, document),
     contents: "# Standards\n\n" <> start_marker <> "\n\n" <> end_marker <> "\n",

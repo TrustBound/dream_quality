@@ -16,7 +16,7 @@ const check_command = "gleam run -m our_standards"
 
 /// The name of the package in its `gleam.toml`. A package that has no
 /// name there has the name of its folder.
-pub fn get_package_name(root: String) -> String {
+pub fn load_package_name(root: String) -> String {
   read(get_full_path(root) <> "/gleam.toml")
   |> replace_error(Nil)
   |> try(read_name)

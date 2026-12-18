@@ -102,7 +102,20 @@ fn try_with_good(
   stops stops: fn(error) -> Bool,
 ) -> Search(group, passed, error) {
   let tried = append(search.good, groups)
-  let result = try_groups(tried, search.tries)
+  try_groups(tried, search.tries)
+  |> continue_with_good(tried:, groups:, search:, try_groups:, stops:)
+}
+
+/// The search after a try of the good groups with more groups: they pass,
+/// the error stops the search, or the groups are split.
+fn continue_with_good(
+  result: Result(passed, error),
+  tried tried: List(group),
+  groups groups: List(group),
+  search search: Search(group, passed, error),
+  try_groups try_groups: fn(List(group), Int) -> Result(passed, error),
+  stops stops: fn(error) -> Bool,
+) -> Search(group, passed, error) {
   case result, result.map_error(result, stops) {
     Ok(passed), _ -> Search(..search, good: tried, passed: Ok(passed))
     Error(error), Error(True) -> Search(..search, stopped: Some(error))

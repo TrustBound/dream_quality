@@ -5,7 +5,7 @@
 //// diagnostic, and the walk goes on.
 
 import dream_quality/internal/files/skipped_folders.{
-  Read, get_place, is_package_root, is_skipped_folder, is_source_folder,
+  Read, get_place, is_skipped_folder, is_source_folder, load_gleam_toml_presence,
   needs_root_check,
 }
 import dream_quality/result.{type Diagnostic, Diagnostic}
@@ -45,12 +45,15 @@ type Followed {
 /// The targets of a run in the package at `root`. A target that you name
 /// is read, also inside a folder of outputs or dependencies; the walk
 /// below it skips those folders, as every walk does.
-pub fn get_target_files(targets: List(String), root root: String) -> Expansion {
+pub fn load_target_files(
+  targets: List(String),
+  root root: String,
+) -> Expansion {
   case targets {
     [] -> Expansion(files: [], diagnostics: [])
     [first, ..rest] -> {
-      let here = get_files(first, root:)
-      let others = get_target_files(rest, root:)
+      let here = load_files(first, root:)
+      let others = load_target_files(rest, root:)
       Expansion(
         files: append(here.files, others.files),
         diagnostics: append(here.diagnostics, others.diagnostics),
@@ -76,14 +79,14 @@ pub fn get_canonical_path(path: String) -> String {
 
 /// Expands one target path into the files it stands for. A file is itself,
 /// a directory is walked, and a path that is neither is a diagnostic.
-pub fn get_files(target: String, root root: String) -> Expansion {
+pub fn load_files(target: String, root root: String) -> Expansion {
   case exists(filepath: target, follow_links: False) {
     Error(cause) -> Expansion([], [create_read_diagnostic(target, cause)])
     Ok(False) ->
       Expansion([], [
         Diagnostic(path: target, place: None, message: "no such file or folder"),
       ])
-    Ok(True) -> get_existing_files(target, root:)
+    Ok(True) -> load_existing_files(target, root:)
   }
 }
 
@@ -127,7 +130,7 @@ fn segments_to_path(absolute: Bool, segments: List(String)) -> String {
 
 /// A path that exists is a directory to walk or a file to lint; a stat that
 /// fails is a diagnostic carrying the path.
-fn get_existing_files(target: String, root root: String) -> Expansion {
+fn load_existing_files(target: String, root root: String) -> Expansion {
   case is_directory(target) {
     Ok(True) -> get_directory_files(target, root:)
     Ok(False) -> get_file(target)
@@ -177,7 +180,7 @@ fn walk_entries(
 }
 
 fn walk_with_root_check(directory: String, entries: List(String)) -> Walk {
-  case is_package_root(directory) {
+  case load_gleam_toml_presence(directory) {
     Ok(is_root) ->
       walk_sorted(
         directory,
@@ -251,7 +254,7 @@ fn get_directory_files(target: String, root root: String) -> Expansion {
 /// Whether a target directory is under a source folder of the package. A
 /// target outside the root is not.
 fn is_target_in_source(target: String, root root: String) -> Bool {
-  case target == root || !starts_with(target, root <> "/") && root != "." {
+  case is_outside_root(target, root:) {
     True -> False
     False ->
       get_place(
@@ -265,6 +268,15 @@ fn is_target_in_source(target: String, root root: String) -> Bool {
 /// One entry of a directory: hidden entries and the folders of outputs
 /// and dependencies are skipped by name, so a walk never reads inside
 /// them; the rest is a directory to walk or a Gleam file to keep.
+/// Whether the target is the root itself, or not under it.
+fn is_outside_root(target: String, root root: String) -> Bool {
+  target == root || is_not_under(target, root:)
+}
+
+fn is_not_under(target: String, root root: String) -> Bool {
+  !starts_with(target, root <> "/") && root != "."
+}
+
 fn add_entry(directory: String, entry: String, parent parent: Parent) -> Walk {
   let in_source =
     is_source_folder(
@@ -272,17 +284,22 @@ fn add_entry(directory: String, entry: String, parent parent: Parent) -> Walk {
       parent_in_source: parent.in_source,
       parent_is_root: parent.is_root,
     )
-  case starts_with(entry, ".") || is_skipped_folder(entry, in_source:) {
+  case is_skipped_entry(entry, in_source:) {
     True -> Walk([], [])
     False -> walk_entry(get_entry_path(directory, entry), entry, in_source:)
   }
+}
+
+/// Whether the walk skips the entry: it is hidden, or a skipped folder.
+fn is_skipped_entry(entry: String, in_source in_source: Bool) -> Bool {
+  starts_with(entry, ".") || is_skipped_folder(entry, in_source:)
 }
 
 /// A kept entry is a directory to walk or a Gleam file to keep. A link to
 /// a directory gives nothing. A stat that fails is a diagnostic carrying
 /// the entry's path, and the walk continues over the entries beside it.
 fn walk_entry(path: String, entry: String, in_source in_source: Bool) -> Walk {
-  case link_info(path) |> try(get_followed_type(_, path)) {
+  case link_info(path) |> try(load_followed_type(_, path)) {
     Error(cause) -> Walk([], [create_read_diagnostic(path, cause)])
     Ok(Followed(Directory, False)) -> walk_directory(path, in_source:)
     Ok(Followed(Directory, True)) -> Walk([], [])
@@ -290,17 +307,17 @@ fn walk_entry(path: String, entry: String, in_source in_source: Bool) -> Walk {
   }
 }
 
-fn get_followed_type(
+fn load_followed_type(
   info: FileInfo,
   path: String,
 ) -> Result(Followed, FileError) {
   case file_info_type(info) {
-    Symlink -> file_info(path) |> map_result(get_link_target)
+    Symlink -> file_info(path) |> map_result(create_link_target)
     kind -> Ok(Followed(kind, False))
   }
 }
 
-fn get_link_target(info: FileInfo) -> Followed {
+fn create_link_target(info: FileInfo) -> Followed {
   Followed(file_info_type(info), True)
 }
 

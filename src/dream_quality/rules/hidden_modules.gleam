@@ -65,8 +65,13 @@ fn find_hidden_modules(texts: Texts, _settings: Settings) -> List(Finding) {
 
 /// The module name of a path in `src`, as `shop/cart` for
 /// `src/shop/cart.gleam`.
+/// Whether the path is a Gleam file in `src`.
+fn is_source_file(path: String) -> Bool {
+  starts_with(path, "src/") && ends_with(path, ".gleam")
+}
+
 fn get_source_module(path: String) -> Result(String, Nil) {
-  case starts_with(path, "src/") && ends_with(path, ".gleam") {
+  case is_source_file(path) {
     True -> Ok(path |> drop_start(4) |> drop_end(6))
     False -> Error(Nil)
   }

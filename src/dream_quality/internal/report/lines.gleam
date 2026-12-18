@@ -325,8 +325,13 @@ fn format_run_document(state: DocumentState, run: RunResult) -> String {
 
 /// The rules of the problems, when each problem is a warning. A run with
 /// an error, or with no problem, has none.
+/// Whether the run has problems, and each one is a warning.
+fn is_all_warnings(problems: List(Problem)) -> Bool {
+  problems != [] && all(problems, is_warning)
+}
+
 fn get_warning_rules(problems: List(Problem)) -> List(String) {
-  case problems != [] && all(problems, is_warning) {
+  case is_all_warnings(problems) {
     True -> problems |> map(get_problem_rule) |> unique |> sort(string.compare)
     False -> []
   }

@@ -126,14 +126,19 @@ fn is_before_end(line: Int, end: Result(Int, Nil)) -> Bool {
 }
 
 fn is_contents_heading(heading: Anchored) -> Bool {
-  heading.level == 2
-  && heading.top
+  is_top_heading(heading)
   && lowercase(trim(get_plain_text(heading.text))) == "contents"
+}
+
+/// Whether the heading is a heading of level 2 at the top of the file,
+/// not in a block.
+fn is_top_heading(heading: Anchored) -> Bool {
+  heading.level == 2 && heading.top
 }
 
 /// A `##` heading at the top of the document, other than the contents.
 fn is_section(heading: Anchored) -> Bool {
-  heading.level == 2 && heading.top && !is_contents_heading(heading)
+  is_top_heading(heading) && !is_contents_heading(heading)
 }
 
 /// The new `## Contents` heading counts for the numbers of the anchors of

@@ -829,11 +829,16 @@ fn create_source_file(
 /// The types of the sample, for a rule that reads them. A sample with a
 /// module that does not parse gets none, and the run then stops with the
 /// parse error, as for any rule.
+/// Whether the rule reads types, and each file of the sample parses.
+fn is_typed_sample(rule: Rule, files: List(SampleFile)) -> Bool {
+  is_types_check(rule) && all(files, is_parsed)
+}
+
 fn load_types(
   rule: Rule,
   files: List(SampleFile),
 ) -> Result(Option(PublicTypes), SampleError) {
-  case is_types_check(rule) && all(files, is_parsed) {
+  case is_typed_sample(rule, files) {
     True ->
       list.map(files, create_sample_text)
       |> load_sample_types

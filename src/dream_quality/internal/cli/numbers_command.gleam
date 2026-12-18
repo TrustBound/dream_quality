@@ -188,10 +188,15 @@ fn write_line(
 }
 
 fn add_line_break(text: String) -> String {
-  case text == "" || ends_with(text, "\n") {
+  case is_line_ended(text) {
     True -> text
     False -> text <> "\n"
   }
+}
+
+/// Whether the text is empty, or ends with a line break.
+fn is_line_ended(text: String) -> Bool {
+  text == "" || ends_with(text, "\n")
 }
 
 fn write_file(path: String, text: String) -> Result(Nil, String) {

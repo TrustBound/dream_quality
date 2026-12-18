@@ -133,8 +133,8 @@ pub fn delete_copy(folder: String) -> Nil {
 pub fn is_rules_change(root: String, start start: String) -> Bool {
   [
     ["gleam.toml", "manifest.toml"],
-    to_list(get_rule_modules(root)),
-    to_list(get_rule_modules(start)),
+    to_list(load_rule_modules(root)),
+    to_list(load_rule_modules(start)),
   ]
   |> flatten
   |> unique
@@ -370,7 +370,7 @@ fn is_commit(repository: Repository, reference: String) -> Bool {
 
 /// The modules that the modules in `dev/` import, by their path from the
 /// root of the package.
-fn get_rule_modules(root: String) -> Set(String) {
+fn load_rule_modules(root: String) -> Set(String) {
   get_files(root <> "/dev")
   |> unwrap([])
   |> filter(ends_with(_, ".gleam"))
@@ -388,7 +388,7 @@ fn add_imported(
     new ->
       add_imported(
         union(seen, from_list(new)),
-        paths: flat_map(new, get_imported_paths(_, root)),
+        paths: flat_map(new, load_imported_paths(_, root)),
         root:,
       )
   }
@@ -400,7 +400,7 @@ fn is_new(path: String, seen: Set(String)) -> Bool {
 
 /// The files of the package that one module imports. A module that does
 /// not parse imports nothing.
-fn get_imported_paths(path: String, root: String) -> List(String) {
+fn load_imported_paths(path: String, root: String) -> List(String) {
   read(join_root(root, path))
   |> unwrap("")
   |> glance.module

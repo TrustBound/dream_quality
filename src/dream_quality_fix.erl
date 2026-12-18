@@ -90,10 +90,14 @@ get_compiled_code(Folder) ->
 
 get_code_hash(File) ->
     {ok, Binary} = file:read_file(File),
-    Forms = [rename_variables(drop_places(erl_parse:map_anno(fun(_) -> erl_anno:new(0) end, Form), false))
+    Forms = [rename_variables(drop_places(erl_parse:map_anno(fun zero_anno/1, Form), false))
              || Form <- binary_to_term(Binary)],
     Grouped = group_forms(Forms, [], []),
     binary:encode_hex(erlang:md5(term_to_binary(lists:sort(Grouped)))).
+
+%% The place of each form is 0, so a moved line gives the same code.
+zero_anno(_Anno) ->
+    erl_anno:new(0).
 
 group_forms([], Waiting, Done) ->
     [{waiting, lists:sort(Waiting)} | Done];

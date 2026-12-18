@@ -65,10 +65,15 @@ fn get_tail(text: String) -> String {
 /// with its last line that has text, and one blank line goes between two
 /// sections.
 fn trim_line_ends(text: String) -> String {
-  case ends_with(text, "\n") || ends_with(text, "\r") {
+  case is_line_end_last(text) {
     True -> trim_line_ends(drop_end(text, 1))
     False -> text
   }
+}
+
+/// Whether the text ends with a line feed or a carriage return.
+fn is_line_end_last(text: String) -> Bool {
+  ends_with(text, "\n") || ends_with(text, "\r")
 }
 
 fn create_edit(

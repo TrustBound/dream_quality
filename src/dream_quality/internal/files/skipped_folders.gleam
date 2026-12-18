@@ -38,7 +38,7 @@ pub fn is_source_folder(
   parent_in_source parent_in_source: Bool,
   parent_is_root parent_is_root: Bool,
 ) -> Bool {
-  parent_in_source || parent_is_root && contains(source_names, name)
+  parent_in_source || is_source_name_at_root(name, parent_is_root:)
 }
 
 /// Tells whether a folder with these entries needs the check for a
@@ -50,7 +50,7 @@ pub fn needs_root_check(entries: List(String), in_source: Bool) -> Bool {
 
 /// Tells whether the folder holds a `gleam.toml`. A check that fails is
 /// passed up, so the walk reports it.
-pub fn is_package_root(folder: String) -> Result(Bool, FileError) {
+pub fn load_gleam_toml_presence(folder: String) -> Result(Bool, FileError) {
   exists(filepath: folder <> "/gleam.toml", follow_links: False)
 }
 
@@ -95,5 +95,12 @@ fn get_child_place(
 }
 
 fn is_root_folder(folder: String) -> Bool {
-  unwrap(is_package_root(folder), False)
+  unwrap(load_gleam_toml_presence(folder), False)
+}
+
+fn is_source_name_at_root(
+  name: String,
+  parent_is_root parent_is_root: Bool,
+) -> Bool {
+  parent_is_root && contains(source_names, name)
 }

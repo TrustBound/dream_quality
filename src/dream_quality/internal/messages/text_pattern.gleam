@@ -102,16 +102,21 @@ fn parse_braces(
   case characters {
     [] -> Error(UnclosedBrace(column))
     ["{", ..] -> Error(NestedBraces(column + 1 + length(inside)))
-    ["}", ..rest] -> {
-      use part <- try(read_braces(concat(reverse(inside)), column))
-      parse_parts(rest, column: column + 2 + length(inside), parts: [
-        part,
-        ..parts
-      ])
-    }
+    ["}", ..rest] -> close_braces(rest, column:, parts:, inside:)
     [character, ..rest] ->
       parse_braces(rest, column:, parts:, inside: [character, ..inside])
   }
+}
+
+/// The part of the text in the braces, then the parts after them.
+fn close_braces(
+  rest: List(String),
+  column column: Int,
+  parts parts: List(Part),
+  inside inside: List(String),
+) -> Result(TextPattern, PatternFault) {
+  use part <- try(read_braces(concat(reverse(inside)), column))
+  parse_parts(rest, column: column + 2 + length(inside), parts: [part, ..parts])
 }
 
 fn read_braces(text: String, column: Int) -> Result(Part, PatternFault) {

@@ -89,6 +89,17 @@ fn find_git(
 ) -> Result(String, Nil) {
   use process <- try(get(table, id))
   use parent <- try(get(table, process.parent))
+  find_git_above(table, process:, parent:, steps:)
+}
+
+/// The parent when it is Git, or else Git further up, at most `steps`
+/// steps.
+fn find_git_above(
+  table: Dict(String, Process),
+  process process: Process,
+  parent parent: Process,
+  steps steps: Int,
+) -> Result(String, Nil) {
   case get_program_name(parent.program) == Ok("git"), steps > 1 {
     True, _ -> Ok(process.parent)
     False, True -> find_git(table, from: process.parent, steps: steps - 1)

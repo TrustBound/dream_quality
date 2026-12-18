@@ -95,16 +95,23 @@ fn create_footer(
   value value: String,
   line line: Int,
 ) -> Result(Footer, Nil) {
-  case is_token(token) && trim(value) != "" {
+  case is_footer_text(token, value:) {
     True -> Ok(Footer(token:, value:, line:))
     False -> Error(Nil)
   }
 }
 
+/// Whether the token is a token, and the value has text.
+fn is_footer_text(token: String, value value: String) -> Bool {
+  is_token(token) && trim(value) != ""
+}
+
 fn is_token(token: String) -> Bool {
-  lowercase(token) == "breaking change"
-  || token != ""
-  && all(to_graphemes(token), is_token_character)
+  lowercase(token) == "breaking change" || is_plain_token(token)
+}
+
+fn is_plain_token(token: String) -> Bool {
+  token != "" && all(to_graphemes(token), is_token_character)
 }
 
 fn is_token_character(character: String) -> Bool {

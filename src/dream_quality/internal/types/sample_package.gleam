@@ -34,7 +34,7 @@ pub fn load_sample_types(
   files: List(SampleText),
 ) -> Result(PublicTypes, TypesError) {
   let folder = get_temp_folder()
-  let packages = get_packages_folder()
+  let packages = load_packages_folder()
   let _written = write_package(files, folder:, packages:)
   let types = load_public_types(folder)
   let _deleted = delete(folder)
@@ -206,7 +206,7 @@ fn format_dependency(package: String, packages: String) -> String {
 }
 
 /// The downloaded packages of the project that runs the test.
-fn get_packages_folder() -> String {
+fn load_packages_folder() -> String {
   current_directory() |> unwrap(".") |> string.append("/build/packages")
 }
 

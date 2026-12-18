@@ -16,6 +16,7 @@ import dream_quality.{
   type TextFile, type Texts, get_text, get_text_files, get_text_path,
 }
 import dream_quality/internal/files/glob.{is_match}
+import gleam/dict.{type Dict}
 import gleam/list.{all, any, filter_map, find, map}
 import gleam/result.{is_ok, replace_error, try, unwrap}
 import gleam/string.{
@@ -75,6 +76,15 @@ fn is_gleam_toml(file: TextFile) -> Bool {
 fn parse_config(file: TextFile) -> Result(HiddenModules, Nil) {
   use toml <- try(parse(get_text(file)) |> replace_error(Nil))
   use package <- try(get_string(toml, ["name"]) |> replace_error(Nil))
+  read_internal_modules(toml, package)
+}
+
+/// The hidden modules of the list `internal_modules`, or the default of
+/// Gleam when the package has no list.
+fn read_internal_modules(
+  toml: Dict(String, Toml),
+  package: String,
+) -> Result(HiddenModules, Nil) {
   case get_array(toml, ["internal_modules"]) {
     Ok(values) -> create_listed_modules(values, package)
     Error(WrongType(..)) -> Error(Nil)
@@ -124,12 +134,17 @@ fn get_pattern_visibility(
   }
 }
 
+/// Whether a pattern does not read, or matches the module only loosely.
+fn is_unsure_match(patterns: List(String), module module: String) -> Bool {
+  any(patterns, is_unread) || any(patterns, is_loose_match(_, module))
+}
+
 fn get_unhidden_visibility(
   patterns: List(String),
   module module: String,
   place place: String,
 ) -> Visibility {
-  case any(patterns, is_unread) || any(patterns, is_loose_match(_, module)) {
+  case is_unsure_match(patterns, module:) {
     True -> Unknown
     False -> Visible(hidden_place: place)
   }

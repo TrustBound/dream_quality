@@ -53,12 +53,12 @@ pub fn format_error(error: DiscoveryError) -> #(String, String) {
 /// itself a package finds its own manifest; a file target starts at its
 /// directory.
 fn get_repo_root(path: String) -> Result(String, DiscoveryError) {
-  get_first_root(get_root_candidates(path), path)
+  get_first_root(load_root_candidates(path), path)
 }
 
 /// The candidate directories, nearest first. A stat that fails on the path
 /// itself leaves the candidates to the ancestors.
-fn get_root_candidates(path: String) -> List(String) {
+fn load_root_candidates(path: String) -> List(String) {
   case is_directory(path) {
     Ok(True) -> [path, ..get_ancestor_directories(path)]
     Ok(False) -> get_ancestor_directories(path)
@@ -85,14 +85,14 @@ fn get_root_or_next(
   rest rest: List(String),
   original original: String,
 ) -> Result(String, DiscoveryError) {
-  case has_gleam_toml(directory) {
+  case load_gleam_toml_presence(directory) {
     Ok(True) -> Ok(directory)
     Ok(False) -> get_first_root(rest, original)
     Error(cause) -> Error(Unreadable(path: directory <> "/gleam.toml", cause:))
   }
 }
 
-fn has_gleam_toml(directory: String) -> Result(Bool, FileError) {
+fn load_gleam_toml_presence(directory: String) -> Result(Bool, FileError) {
   exists(filepath: directory <> "/gleam.toml", follow_links: False)
 }
 

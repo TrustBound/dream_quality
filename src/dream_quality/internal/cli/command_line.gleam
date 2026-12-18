@@ -24,8 +24,9 @@ import dream_quality.{
   run_typed_rules_on_package, set_severity,
 }
 import dream_quality/internal/baseline/baseline_update.{
-  type BaselineMode, CheckBranch, CheckOnBaseBranch, CheckStrict, CompareOnly,
-  RecordRule, WriteInBranch, WriteStrict, WriteWhenRecorded, apply_baseline,
+  type BaselineMode, type BaselineOutcome, CheckBranch, CheckOnBaseBranch,
+  CheckStrict, CompareOnly, RecordRule, WriteInBranch, WriteStrict,
+  WriteWhenRecorded, apply_baseline,
 }
 import dream_quality/internal/baseline/branch.{
   type BranchStart, type GitFlags, type Repository, GitFlags, OnBaseBranch,
@@ -1227,6 +1228,17 @@ fn run_discovered(
     get_package_root(get_discovery_paths(paths, folder))
     |> map_error(diagnostics.format_discovery_error)
   }
+  prepare_found(found, request:, standards:, rules:, paths:)
+}
+
+/// The run of the package that discovery found, or the stop of the run.
+fn prepare_found(
+  found: Result(String, Diagnostic),
+  request request: Request,
+  standards standards: Standards,
+  rules rules: List(Rule),
+  paths paths: List(String),
+) -> Result(Prepared, RunResult) {
   case found, request.changed {
     Error(diagnostic), _ -> Error(stop_run(request, standards, [diagnostic]))
     Ok(root), False ->
@@ -1281,16 +1293,27 @@ fn is_checked_change(
   scope scope: List(String),
   texts texts: List(String),
 ) -> Bool {
-  let full = join_to_root(root, path)
-  { ends_with(path, ".gleam") && any(scope, is_in_scope(full, _)) }
-  || list.contains(texts, path)
+  is_gleam_in_scope(path, root:, scope:) || list.contains(texts, path)
+}
+
+fn is_gleam_in_scope(
+  path: String,
+  root root: String,
+  scope scope: List(String),
+) -> Bool {
+  ends_with(path, ".gleam")
+  && any(scope, is_in_scope(join_to_root(root, path), _))
 }
 
 /// The file is the path of the scope, or under its folder. The scope `.`,
 /// the root of a run in the folder of the package, holds each file:
 /// `join_to_root` writes those paths with no `./` before them.
 fn is_in_scope(file: String, scope: String) -> Bool {
-  scope == "." || file == scope || starts_with(file, scope <> "/")
+  scope == "." || is_inside_scope(file, scope)
+}
+
+fn is_inside_scope(file: String, scope: String) -> Bool {
+  file == scope || starts_with(file, scope <> "/")
 }
 
 /// The root of `set_root` must be the folder of a package, with its own
@@ -1357,16 +1380,32 @@ fn run_fix(
   let targets = list.map(targets, get_absolute_path)
   let old_files = get_old_files(run, CompareOnly)
   let outcome =
-    run_fixes(root:, flags:, check: fn(root) {
-      get_moved_outcomes(root, run, targets)
-      |> keep_open_fixes(root:, run:, flags:, old_files:)
-    })
+    run_fixes(root:, flags:, check: check_open_fixes(
+      _,
+      run:,
+      targets:,
+      flags:,
+      old_files:,
+    ))
   CliOutcome(exit_code: outcome.exit_code, output: outcome.output)
 }
 
 /// The fixes of the problems that the baseline records stay out, unless
 /// `--recorded` asks for them: a change then holds only the fixes of its
 /// own problems, and a team fixes the old ones as a change of its own.
+/// The outcomes of the files in the copy at `root`, with only the fixes
+/// that stay open.
+fn check_open_fixes(
+  root: String,
+  run run: PackageRun,
+  targets targets: List(String),
+  flags flags: FixFlags,
+  old_files old_files: OldFiles,
+) -> List(FileOutcome) {
+  get_moved_outcomes(root, run, targets)
+  |> keep_open_fixes(root:, run:, flags:, old_files:)
+}
+
 fn keep_open_fixes(
   outcomes: List(FileOutcome),
   root root: String,
@@ -1505,7 +1544,7 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
     get_target_paths(run, targets)
     |> list.map(get_canonical_path)
     |> unique
-  let expansion = files.get_target_files(resolved, root: run.root)
+  let expansion = files.load_target_files(resolved, root: run.root)
   let walked = get_walked_files(run)
   let package_files =
     walked.files
@@ -1870,10 +1909,15 @@ fn get_judging(run: PackageRun, lint: LintRun) -> Judging {
     )
   let typed = get_typed_names(run.rules)
   Judging(
-    unjudged: lint.problems == [] && trial.stale == [] && trial.gone == [],
+    unjudged: lint.problems == [] && is_trial_clean(trial),
     lined: list.filter(trial.recorded, is_problem_of(_, typed)),
     unlined: list.filter(trial.failing, is_problem_of(_, typed)),
   )
+}
+
+/// Whether the trial of the baseline found no stale and no gone entry.
+fn is_trial_clean(trial: BaselineOutcome) -> Bool {
+  trial.stale == [] && trial.gone == []
 }
 
 fn get_typed_names(rules: List(Rule)) -> List(String) {
@@ -2503,7 +2547,7 @@ fn join_to_root(root: String, path: String) -> String {
 /// Otherwise the run reads only the files that it reports on.
 fn get_walked_files(run: PackageRun) -> Expansion {
   case needs_walk(run) {
-    True -> files.get_files(run.root, root: run.root)
+    True -> files.load_files(run.root, root: run.root)
     False -> Expansion(files: [], diagnostics: [])
   }
 }
@@ -2511,9 +2555,11 @@ fn get_walked_files(run: PackageRun) -> Expansion {
 /// Whether the run must walk the package: a rule has patterns, reads all
 /// files, or reads types and must say when it covers no public module.
 fn needs_walk(run: PackageRun) -> Bool {
-  has_patterns(run)
-  || any(run.rules, is_all_files_rule_on)
-  || has_typed_rule(run.rules)
+  has_patterns(run) || needs_file_walk(run.rules)
+}
+
+fn needs_file_walk(rules: List(Rule)) -> Bool {
+  any(rules, is_all_files_rule_on) || has_typed_rule(rules)
 }
 
 fn has_patterns(run: PackageRun) -> Bool {
