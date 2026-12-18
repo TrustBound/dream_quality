@@ -17,14 +17,17 @@ import fixtures/commands.{
   BranchNameStandards, MessageStandards, TitleStandards, run_in_vm,
   run_in_vm_with,
 }
-import fixtures/git_branches.{run_git, start_repository}
+import fixtures/git_branches.{
+  read_commit, run_git, run_rebase_with_conflict, start_repository,
+}
 import fixtures/init_folders.{save_nested}
 import fixtures/message_rules.{
   far_line, get_message, get_place, get_rule, no_todo_line, title_form,
 }
 import fixtures/packages.{create_package_with, get_current_directory}
 import glance.{Span}
-import gleam/list.{map}
+import gleam/list.{length, map}
+import gleam/string.{slice, split}
 import simplifile.{delete}
 import snippets/doc/branch_name_rule.{check_branch, get_branch_kinds}
 
@@ -736,10 +739,186 @@ pub fn tests() -> TestSuite {
         |> contain_string("branch cart:1:1: [Git.BranchName]")
         |> or_fail_with("Expected: branch cart:1:1: [Git.BranchName]")
       }),
-      it("stops when Git checked out no branch and no --branch names one", fn() {
+      it(
+        "stops a check when Git checked out no branch and no --branch names one",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-detached", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "fix: the price",
+          ])
+          run_git(root, ["checkout", "--quiet", "--detach"])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: ["check"], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string(
+            "the rules of the branch name have no branch: Git checked out no branch, so give its name with --branch=<name>",
+          )
+          |> or_fail_with(
+            "Expected: the rules of the branch name have no branch: Git checked out no branch, so give its name with --branch=<name>",
+          )
+        },
+      ),
+      it(
+        "leaves out the rules of commits in a full run when the repository has no base branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-nobase-note", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["branch", "--move", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "WIP: the price",
+          ])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string(
+            "The rules of commits did not run: the rules of commits finds no branch main and no origin/main to compare with. Fetch it first. In CI, fetch the whole history, such as with fetch-depth: 0.",
+          )
+          |> or_fail_with(
+            "Expected: The rules of commits did not run: the rules of commits finds no branch main and no origin/main to compare with. Fetch it first. In CI, fetch the whole history, such as with fetch-depth: 0.",
+          )
+        },
+      ),
+      it(
+        "passes a full run with no problem when the repository has no base branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-nobase-pass", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["branch", "--move", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "WIP: the price",
+          ])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.exit_code
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected exit code 0")
+        },
+      ),
+      it("stops check when the repository has no base branch", fn() {
         // Arrange
         let root =
-          create_package_with("ms-detached", [
+          create_package_with("ms-nobase-check", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["branch", "--move", "feature/cart"])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "WIP: the price",
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: MessageStandards(root:))
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected exit code 2")
+      }),
+      it(
+        "leaves out the rules of the branch name in a full run when Git checked out no branch",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-detached-note", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "fix: the price",
+          ])
+          run_git(root, ["checkout", "--quiet", "--detach"])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string(
+            "Git checked out no branch, so the rules of the branch name did not run. Give its name with --branch=<name>.",
+          )
+          |> or_fail_with(
+            "Expected: Git checked out no branch, so the rules of the branch name did not run. Give its name with --branch=<name>.",
+          )
+        },
+      ),
+      it("checks the titles in a full run when Git checked out no branch", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-detached-title", [
             #("README.md", "# Shop\n"),
             #(
               "src/shop.gleam",
@@ -753,9 +932,283 @@ pub fn tests() -> TestSuite {
           "--quiet",
           "--allow-empty",
           "--message",
-          "fix: the price",
+          "update",
         ])
         run_git(root, ["checkout", "--quiet", "--detach"])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(1)
+        |> or_fail_with("Expected exit code 1")
+      }),
+      it("reads the branch of a rebase that stopped", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-rebase-branch", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["checkout", "--quiet", "-b", "wip"])
+        save_nested(root <> "/README.md", "# Cart\n")
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--all",
+          "--message",
+          "fix: the cart",
+        ])
+        run_git(root, ["checkout", "--quiet", "main"])
+        save_nested(root <> "/README.md", "# Shop of things\n")
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--all",
+          "--message",
+          "fix: the shop",
+        ])
+        run_git(root, ["checkout", "--quiet", "wip"])
+        run_rebase_with_conflict(root, "main")
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("branch wip:1:1: [Git.BranchName]")
+        |> or_fail_with("Expected: branch wip: [Git.BranchName]")
+      }),
+      it("checks the first commit of a repository with no commit yet", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-first", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        run_git(root, ["init", "--quiet", "--initial-branch=main"])
+        run_git(root, ["add", "--all"])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(0)
+        |> or_fail_with("Expected exit code 0")
+      }),
+      it("reads the commits of the branch of --head", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-head", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "update",
+        ])
+        let pushed = read_commit(root, "HEAD")
+        run_git(root, ["checkout", "--quiet", "main"])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "--head=" <> pushed, "--branch=feature/cart"],
+            standards: MessageStandards(root:),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(
+          "[Git.TitleForm] the title does not start with feat, fix or docs",
+        )
+        |> or_fail_with(
+          "Expected: [Git.TitleForm] the title does not start with feat, fix or docs",
+        )
+      }),
+      it("reads no commit of the branch of HEAD with --head", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-head-only", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "update",
+        ])
+        run_git(root, ["checkout", "--quiet", "main"])
+        run_git(root, ["checkout", "--quiet", "-b", "feature/other"])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "fix: the other",
+        ])
+        let pushed = read_commit(root, "HEAD")
+        run_git(root, ["checkout", "--quiet", "feature/cart"])
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["check", "--head=" <> pushed, "--branch=feature/other"],
+            standards: MessageStandards(root:),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("No problems, but the check fails.")
+        |> or_fail_with("Expected: No problems, but the check fails.")
+      }),
+      it(
+        "covers a rule for an earlier commit with its short name in a Nolint line",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-nolint-short", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "update",
+          ])
+          let bad = read_commit(root, "HEAD")
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "fix: the price\n\nNolint: Git.TitleForm "
+              <> slice(bad, 0, 7)
+              <> " -- it was pushed",
+          ])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.exit_code
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected exit code 0")
+        },
+      ),
+      it(
+        "covers a rule for an earlier commit with its full name in a Nolint line",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-nolint-full", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "update",
+          ])
+          let bad = read_commit(root, "HEAD")
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "fix: the price\n\nNolint: Git.TitleForm "
+              <> bad
+              <> " -- it was pushed",
+          ])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.exit_code
+          |> should
+          |> be_equal(0)
+          |> or_fail_with("Expected exit code 0")
+        },
+      ),
+      it("covers no other rule than the one that the Nolint line names", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-nolint-other", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "update",
+        ])
+        let bad = read_commit(root, "HEAD")
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "fix: the price\n\nNolint: Git.BranchName "
+            <> slice(bad, 0, 7)
+            <> " -- it was pushed",
+        ])
 
         // Act
         let outcome =
@@ -765,11 +1218,133 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string(
-          "the rules of the branch name have no branch: Git checked out no branch, so give its name with --branch=<name>",
+          "[Git.TitleForm] the title does not start with feat, fix or docs",
         )
         |> or_fail_with(
-          "Expected: the rules of the branch name have no branch: Git checked out no branch, so give its name with --branch=<name>",
+          "Expected: [Git.TitleForm] the title does not start with feat, fix or docs",
         )
+      }),
+      it("reports a Nolint line that names no commit of the branch", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-nolint-unknown", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "update",
+        ])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "fix: the price\n\nNolint: Git.TitleForm 0000000 -- it was pushed",
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(
+          "[Exceptions.UnknownRule] this exception names the commit 0000000, which is not a commit of this run",
+        )
+        |> or_fail_with(
+          "Expected: [Exceptions.UnknownRule] this exception names the commit 0000000, which is not a commit of this run",
+        )
+      }),
+      it(
+        "reports a Nolint line for a commit that has no problem of the rule",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-nolint-unused", [
+              #("README.md", "# Shop\n"),
+              #(
+                "src/shop.gleam",
+                "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+              ),
+            ])
+          start_repository(root)
+          run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "fix: the cart",
+          ])
+          let good = read_commit(root, "HEAD")
+          run_git(root, [
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "--message",
+            "fix: the price\n\nNolint: Git.TitleForm "
+              <> slice(good, 0, 7)
+              <> " -- it was pushed",
+          ])
+
+          // Act
+          let outcome =
+            run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+          // Assert
+          outcome.output
+          |> should
+          |> contain_string("[Exceptions.Unused]")
+          |> or_fail_with("Expected: [Exceptions.Unused]")
+        },
+      ),
+      it("reports a Nolint line for an earlier commit with no reason", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-nolint-reason", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+        start_repository(root)
+        run_git(root, ["checkout", "--quiet", "-b", "feature/cart"])
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "update",
+        ])
+        let bad = read_commit(root, "HEAD")
+        run_git(root, [
+          "commit",
+          "--quiet",
+          "--allow-empty",
+          "--message",
+          "fix: the price\n\nNolint: Git.TitleForm " <> slice(bad, 0, 7),
+        ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("[Exceptions.NoReason]")
+        |> or_fail_with("Expected: [Exceptions.NoReason]")
       }),
       it("reads the commits of --commits", fn() {
         // Arrange
@@ -832,7 +1407,7 @@ pub fn tests() -> TestSuite {
           "Expected: the rules of commits cannot read the commits nothing..HEAD: ",
         )
       }),
-      it("stops when the package is in no Git repository", fn() {
+      it("goes on when the package is in no Git repository", fn() {
         // Arrange
         let root =
           create_package_with("ms-no-git", [
@@ -848,10 +1423,53 @@ pub fn tests() -> TestSuite {
           run_in_vm(arguments: [], standards: MessageStandards(root:))
 
         // Assert
-        outcome.output
+        outcome.exit_code
         |> should
-        |> contain_string("the rules of messages")
-        |> or_fail_with("Expected: the rules of messages")
+        |> be_equal(0)
+        |> or_fail_with("Expected exit code 0")
+      }),
+      it("says one time why it read no message with no Git repository", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-no-git-once", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: [], standards: MessageStandards(root:))
+
+        // Assert
+        split(outcome.output, "The rules of messages did not read Git: ")
+        |> length
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected the line one time")
+      }),
+      it("stops a check when the package is in no Git repository", fn() {
+        // Arrange
+        let root =
+          create_package_with("ms-no-git-check", [
+            #("README.md", "# Shop\n"),
+            #(
+              "src/shop.gleam",
+              "//// The shop.\n\npub fn price() -> Int {\n  1\n}\n",
+            ),
+          ])
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["check"], standards: MessageStandards(root:))
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected exit code 2")
       }),
       it("fails a problem of a message after baseline record of its rule", fn() {
         // Arrange
@@ -1250,7 +1868,7 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string(
-          "--commits, --branch and --pull-request go only with a full run or check",
+          "--commits, --branch, --head and --pull-request go only with a full run or check",
         )
         |> or_fail_with(
           "Expected: --commits, --branch and --pull-request go only with a full run or check",
@@ -1381,7 +1999,7 @@ pub fn tests() -> TestSuite {
           "Expected: message checks one commit message, so it takes no path",
         )
       }),
-      it("refuses --save-result with message and --only", fn() {
+      it("refuses --hook-lines with message and --only", fn() {
         // Arrange
         let root =
           create_package_with("ms-flag-message-save", [
@@ -1399,7 +2017,7 @@ pub fn tests() -> TestSuite {
               "message",
               "a.txt",
               "--only=Git.TitleForm",
-              "--save-result=r.txt",
+              "--hook-lines=r.txt",
             ],
             standards: MessageStandards(root:),
           )
@@ -1408,10 +2026,10 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string(
-          "--save-result goes only with a full run, check or message of the whole package",
+          "--hook-lines goes only with a full run, check or message of the whole package",
         )
         |> or_fail_with(
-          "Expected: --save-result goes only with a full run, check or message of the whole package",
+          "Expected: --hook-lines goes only with a full run, check or message of the whole package",
         )
       }),
     ]),

@@ -33,6 +33,7 @@ pub type Parsed {
     quiet: Bool,
     exceptions: Bool,
     times: Bool,
+    numbers: Bool,
     only: List(String),
     reporters: List(String),
     paths: List(String),
@@ -53,14 +54,23 @@ pub type Parsed {
     /// The values of `--package-path`: the folder of the package in the
     /// repository, or an empty text for the root.
     package_paths: List(String),
-    /// The values of `--save-result`: the file where a full run or
-    /// `check` saves its result, for a Git hook.
+    /// The values of `--hook-lines`: the file where a full run or
+    /// `check` saves its lines for a Git hook.
+    hook_lines_files: List(String),
+    /// The values of `--save-result`: the file where the run saves its
+    /// SARIF log, for `report`.
     save_results: List(String),
     /// The values of `--commits`: the commits that the rules of messages
     /// read, such as `a1b2c3d..HEAD`.
     commits: List(String),
     /// The values of `--branch`: the name of the branch.
     branches: List(String),
+    /// The values of `--head`: the commit that the run judges in place of
+    /// `HEAD`, as the `pre-push` hook gives it.
+    heads: List(String),
+    /// The values of `--tree`: the tree of the staged files, as the
+    /// `commit-msg` hook gives it to the word `message`.
+    trees: List(String),
     /// The values of `--pull-request`: the JSON file of a pull request.
     pull_requests: List(String),
     /// The file of the word `message`: a commit message that the
@@ -112,6 +122,7 @@ pub const empty_parsed =
     quiet: False,
     exceptions: False,
     times: False,
+    numbers: False,
     only: [],
     reporters: [],
     paths: [],
@@ -125,9 +136,12 @@ pub const empty_parsed =
     check: False,
     git_dirs: [],
     package_paths: [],
+    hook_lines_files: [],
     save_results: [],
     commits: [],
     branches: [],
+    heads: [],
+    trees: [],
     pull_requests: [],
     message: None,
   )
@@ -236,6 +250,7 @@ fn parse_flags(
       parse_flags(rest, Parsed(..parsed, exceptions: True))
     ["--quiet", ..rest] -> parse_flags(rest, Parsed(..parsed, quiet: True))
     ["--times", ..rest] -> parse_flags(rest, Parsed(..parsed, times: True))
+    ["--numbers", ..rest] -> parse_flags(rest, Parsed(..parsed, numbers: True))
     ["--unsafe", ..rest] -> parse_flags(rest, Parsed(..parsed, unsafe: True))
     ["--show", ..rest] -> parse_flags(rest, Parsed(..parsed, show: True))
     ["--allow-uncommitted", ..rest] ->
@@ -256,6 +271,12 @@ fn parse_flags(
         rest,
         Parsed(..parsed, package_paths: [path, ..parsed.package_paths]),
       )
+    ["--hook-lines=" <> path, ..rest] ->
+      parse_flags(
+        rest,
+        Parsed(..parsed, hook_lines_files: [path, ..parsed.hook_lines_files]),
+      )
+    ["--hook-lines", ..] -> Error(hook_lines_needs_path)
     ["--save-result=" <> path, ..rest] ->
       parse_flags(
         rest,
@@ -266,6 +287,10 @@ fn parse_flags(
       parse_flags(rest, Parsed(..parsed, commits: [range, ..parsed.commits]))
     ["--branch=" <> name, ..rest] ->
       parse_flags(rest, Parsed(..parsed, branches: [name, ..parsed.branches]))
+    ["--tree=" <> tree, ..rest] ->
+      parse_flags(rest, Parsed(..parsed, trees: [tree, ..parsed.trees]))
+    ["--head=" <> commit, ..rest] ->
+      parse_flags(rest, Parsed(..parsed, heads: [commit, ..parsed.heads]))
     ["--pull-request=" <> file, ..rest] ->
       parse_flags(
         rest,
@@ -280,8 +305,11 @@ fn parse_flags(
 const only_needs_name =
   "--only needs a rule name after =, such as --only=Lint.NoNestedCase"
 
+const hook_lines_needs_path =
+  "--hook-lines needs a file after =, such as --hook-lines=build/lines.txt"
+
 const save_result_needs_path =
-  "--save-result needs a file after =, such as --save-result=build/result.txt"
+  "--save-result needs a file after =, such as --save-result=build/standards.sarif"
 
 const rule_needs_name =
   "--rule needs a rule name after =, such as --rule=Modules.Order"
@@ -313,9 +341,11 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
       use _ <- try(check_baseline(parsed))
       use _ <- try(check_check_paths(parsed))
       use _ <- try(check_git_flags(parsed))
+      use _ <- try(check_hook_lines(parsed))
       use _ <- try(check_save_result(parsed))
       use _ <- try(check_message_flags(parsed))
       use _ <- try(check_message_paths(parsed))
+      use _ <- try(check_tree(parsed))
       use _ <- try(check_values(
         parsed.only,
         flag: "--only can name one rule",
@@ -364,25 +394,42 @@ fn check_git_flags(parsed: Parsed) -> Result(Nil, String) {
   }
 }
 
-/// `--save-result` names one file, and goes only with a full run or
+/// `--hook-lines` names one file, and goes only with a full run or
 /// `check` of the whole package, as the Git hooks run it.
+fn check_hook_lines(parsed: Parsed) -> Result(Nil, String) {
+  use _ <- try(check_values(
+    parsed.hook_lines_files,
+    flag: "--hook-lines can name one file",
+    empty: hook_lines_needs_path,
+  ))
+  case parsed.hook_lines_files, is_saved_run(parsed) {
+    [], _ | _, True -> Ok(Nil)
+    _, False ->
+      Error(
+        "--hook-lines goes only with a full run, check or message of the whole package, with no word such as fix, explain or baseline, no path and no --only",
+      )
+  }
+}
+
+/// `--save-result` names one file, and goes with a run that has a
+/// result: a full run, `check` or `message`.
 fn check_save_result(parsed: Parsed) -> Result(Nil, String) {
   use _ <- try(check_values(
     parsed.save_results,
     flag: "--save-result can name one file",
     empty: save_result_needs_path,
   ))
-  case parsed.save_results, is_saved_run(parsed) {
+  case parsed.save_results, is_run_word(parsed) {
     [], _ | _, True -> Ok(Nil)
     _, False ->
       Error(
-        "--save-result goes only with a full run, check or message of the whole package, with no word such as fix, explain or baseline, no path and no --only",
+        "--save-result goes only with a full run, check or message, with no word such as fix, explain or baseline",
       )
   }
 }
 
-/// `--commits`, `--branch` and `--pull-request` name one value each, and
-/// go only with a full run or `check`.
+/// `--commits`, `--branch`, `--head` and `--pull-request` name one value
+/// each, and go only with a full run or `check`.
 fn check_message_flags(parsed: Parsed) -> Result(Nil, String) {
   use _ <- try(check_values(
     parsed.commits,
@@ -395,6 +442,11 @@ fn check_message_flags(parsed: Parsed) -> Result(Nil, String) {
     empty: "--branch needs a name after =, such as --branch=feature/cart",
   ))
   use _ <- try(check_values(
+    parsed.heads,
+    flag: "--head can name one commit",
+    empty: "--head needs a commit after =, such as --head=a1b2c3d",
+  ))
+  use _ <- try(check_values(
     parsed.pull_requests,
     flag: "--pull-request can name one file",
     empty: "--pull-request needs a file after =, such as --pull-request=pull_request.json",
@@ -403,12 +455,18 @@ fn check_message_flags(parsed: Parsed) -> Result(Nil, String) {
 }
 
 fn check_message_run(parsed: Parsed) -> Result(Nil, String) {
-  let given = flatten([parsed.commits, parsed.branches, parsed.pull_requests])
+  let given =
+    flatten([
+      parsed.commits,
+      parsed.branches,
+      parsed.heads,
+      parsed.pull_requests,
+    ])
   case given, is_full_run(parsed) {
     [], _ | _, True -> Ok(Nil)
     _, False ->
       Error(
-        "--commits, --branch and --pull-request go only with a full run or check, with no word such as fix, explain, baseline or message",
+        "--commits, --branch, --head and --pull-request go only with a full run or check, with no word such as fix, explain, baseline or message",
       )
   }
 }
@@ -420,6 +478,19 @@ fn check_message_paths(parsed: Parsed) -> Result(Nil, String) {
     Some(_file), [_, ..] ->
       Error("message checks one commit message, so it takes no path")
     _, _ -> Ok(Nil)
+  }
+}
+
+/// `--tree` names one tree, and goes only with the word `message`.
+fn check_tree(parsed: Parsed) -> Result(Nil, String) {
+  use _ <- try(check_values(
+    parsed.trees,
+    flag: "--tree can name one tree",
+    empty: "--tree needs a tree after =, such as --tree=a1b2c3d",
+  ))
+  case parsed.trees, parsed.message {
+    [], _ | _, Some(_file) -> Ok(Nil)
+    _, None -> Error("--tree goes only with the word message")
   }
 }
 
@@ -471,6 +542,7 @@ fn check_explain(parsed: Parsed) -> Result(Nil, String) {
         parsed.quiet,
         parsed.exceptions,
         parsed.times,
+        parsed.numbers,
         parsed.only != [],
         parsed.reporters != [],
         parsed.paths != [],

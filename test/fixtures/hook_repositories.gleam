@@ -19,7 +19,7 @@
 
 import fixtures/packages.{get_current_directory, save_file}
 import gleam/string.{join}
-import simplifile.{copy_directory, create_directory_all, delete, describe_error}
+import simplifile.{copy_directory, create_directory_all, delete}
 
 /// The folder of all repositories of the hook tests. Spotlight on macOS
 /// does not index a folder whose name ends in `.noindex`, so it does not
@@ -44,20 +44,24 @@ pub fn create_hook_template() -> Result(Nil, String) {
   }
 }
 
-/// Deletes the repositories of the hook tests, after the last test.
+/// Deletes the repositories of the hook tests, after the last test. The
+/// shell deletes them, because a delete file by file from Erlang takes
+/// longer than the time of a hook of the tests.
 pub fn delete_hook_repositories() -> Result(Nil, String) {
-  case delete(folder) {
-    Ok(Nil) -> Ok(Nil)
-    Error(error) ->
-      Error("the repositories of the hook tests: " <> describe_error(error))
+  case run_steps(".", "rm -rf " <> folder) {
+    #(0, _) -> Ok(Nil)
+    #(_, output) -> Error("the repositories of the hook tests: " <> output)
   }
 }
 
 /// Copies the template repository to `build/hooks.noindex/test-hook-<name>`, and gives
-/// its folder. On APFS the copy shares the blocks of the template.
+/// its folder. It first deletes that folder and each folder of the test
+/// next to it, `test-hook-<name>-*`. On APFS the copy shares the blocks of the template.
 pub fn create_hooked_repository(name: String) -> String {
   let root = folder <> "/test-hook-" <> name
-  let _ = delete(root)
+  // A run that stopped before its last step can leave the folders of a
+  // test, such as its remote. Git then pushes to an old remote.
+  let assert #(0, _) = run_steps(".", "rm -rf " <> root <> " " <> root <> "-*")
   let assert #(0, _) = run_steps(".", "copy " <> template <> " " <> root)
   let assert #(0, _) = run_steps(root, place_steps)
   get_current_directory() <> "/" <> root
@@ -71,7 +75,7 @@ const copy_function =
 
 /// Writes the path of the private folder of a copy into the folder.
 const place_steps =
-  "printf '%s\\n' \"$(git rev-parse --absolute-git-dir)/dream_quality\" > .git/dream_quality/place"
+  "printf '%s\\n' \"$(git rev-parse --absolute-git-dir)/dream_quality/%2F\" > .git/dream_quality/%2F/place"
 
 /// Runs `steps` with `sh` in `root`, with the Git settings of the tests
 /// and the shell functions of `prelude`. Gives the exit code, and the
@@ -93,7 +97,7 @@ const prelude =
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.com GIT_EDITOR=true
 bad() { printf 'pub fn %s(x) {\\n  case x {\\n    1 ->\\n      case x {\\n        2 -> 1\\n        _ -> 2\\n      }\\n    _ -> 3\\n  }\\n}\\n' \"$1\"; }
 good() { printf 'pub fn %s(x) {\\n  x + 1\\n}\\n' \"$1\"; }
-room=.git/dream_quality
+room=.git/dream_quality/%2F
 try_both() {
   bad extra >> src/shop/page.gleam; git commit -qam bad > /dev/null 2>&1; b=$?
   [ $b = 0 ] && git reset -q --soft HEAD~1
@@ -126,6 +130,26 @@ sys.stdout.write(seen.decode(errors=\"replace\"))
 _, status = os.waitpid(pid, 0)
 sys.exit(os.waitstatus_to_exitcode(status))
 ' \"$1\" \"$2\"; }
+# Copies the package into the folder $1, commits it, and installs its hooks.
+# The package is a copy of the root package, so it starts with a copy of the
+# two builds of the root package: its own, and the one in its private folder.
+# So no test builds the same package from nothing. $1 is a plain name.
+add_package() {
+  mkdir -p \"$1\" && cp -R gleam.toml manifest.toml dev src STANDARDS.md standards_baseline .gitignore \"$1/\" || return 1
+  copy build \"$1/build\" || return 1
+  git add -A \"$1\" && git commit --no-verify -qm \"fix: the package $1\" || return 1
+  (cd \"$1\" && gleam run --no-print-progress -m our_standards -- hook install > /dev/null 2>&1) || return 1
+  seat=\"$(git rev-parse --absolute-git-dir)/dream_quality/%2F$1\"
+  mkdir -p \"$seat/tree/$1\" && copy \"$room/tree/build\" \"$seat/tree/$1/build\" && printf '%s\\n' \"$seat\" > \"$seat/place\"
+}
+# Adds the rule Git.BranchWip, which reports a branch whose name starts with WIP, and commits it.
+ask_branch_rule() {
+  sed -e 's/  type Message, type MessageFinding, type Settings, Commit, OnMessages,/  type Message, type MessageFinding, type Settings, BranchName, Commit, OnMessages,/' \\
+    -e \"s/  |> set_baseline(\\\"standards_baseline\\\")/  |> add_rule(create_rule(name: \\\"Git.BranchWip\\\", description: \\\"A branch is finished.\\\", check: OnMessages([BranchName], find_wip))) |> set_baseline(\\\"standards_baseline\\\")/\" \\
+    dev/our_standards.gleam > standards.tmp && mv standards.tmp dev/our_standards.gleam || return 1
+  gleam run --no-print-progress -m our_standards > /dev/null 2>&1
+  git add -A && git commit --no-verify -qm 'fix: the rule of branches' > /dev/null
+}
 # Adds the item Docs.Read for src to the standards, with the checklist at the moment $1, and commits it.
 ask_checklist() {
   sed -e 's/  type Message, type MessageFinding, type Settings, Commit, OnMessages,/  type Message, type MessageFinding, type Settings, ByReader, Commit, OnMessages, set_include,/' \\
@@ -149,7 +173,7 @@ gleam run --no-print-progress -m our_standards > /dev/null || exit 1
 git add -A && git commit -qm first || exit 1
 gleam run --no-print-progress -m our_standards -- hook install > /dev/null || exit 1
 .git/hooks/pre-commit > /dev/null 2>&1 || exit 1
-[ -f .git/dream_quality/tree/build/dev/erlang/shop/ebin/shop.app ] && [ -z \"$(git status --porcelain)\" ]"
+[ -f .git/dream_quality/%2F/tree/build/dev/erlang/shop/ebin/shop.app ] && [ -z \"$(git status --porcelain)\" ]"
 
 const shop_toml =
   "name = \"shop\"

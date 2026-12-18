@@ -20,6 +20,7 @@ import dream_quality/exclude_pattern_test
 import dream_quality/explain_test
 import dream_quality/failure_message_test
 import dream_quality/fix_command_test
+import dream_quality/github_test
 import dream_quality/hook_command_test
 import dream_quality/hooks_test
 import dream_quality/init_test
@@ -27,7 +28,9 @@ import dream_quality/input_test
 import dream_quality/markdown_test
 import dream_quality/messages_test
 import dream_quality/named_types_test
+import dream_quality/numbers_test
 import dream_quality/position_test
+import dream_quality/report_test
 import dream_quality/reporter_test
 import dream_quality/reporters_test
 import dream_quality/result_test
@@ -78,6 +81,9 @@ pub fn main() {
     branch_run_test.tests(),
     check_test.tests(),
     hook_command_test.tests(),
+    report_test.tests(),
+    github_test.tests(),
+    numbers_test.tests(),
     hooks_test.tests(),
     messages_test.tests(),
     checklist_test.tests(),

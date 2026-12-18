@@ -3,4 +3,4 @@ Wrote .git/hooks/pre-commit
 Wrote .git/hooks/post-commit
 Wrote .git/hooks/commit-msg
 Wrote .git/hooks/pre-push
-The scripts are in .git/dream_quality-hooks. hook remove deletes them.
+The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.

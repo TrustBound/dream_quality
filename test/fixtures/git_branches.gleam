@@ -2,7 +2,7 @@
 //// no settings of this computer, and with a test author.
 
 import gleam/list.{append, filter_map}
-import gleam/string.{split, split_once, starts_with}
+import gleam/string.{split, split_once, starts_with, trim}
 import simplifile.{copy_directory, delete, read, set_permissions_octal, write}
 
 /// Makes the package a Git repository on the branch main, with one commit
@@ -28,6 +28,17 @@ pub fn run_git(root: String, arguments: List(String)) -> Nil {
   let assert #(0, _) =
     run_program("env", append(git_environment, ["git", ..arguments]), root)
   Nil
+}
+
+/// Gives the full name of a commit, such as of `HEAD`.
+pub fn read_commit(root: String, reference: String) -> String {
+  let assert #(0, output) =
+    run_program(
+      "env",
+      append(git_environment, ["git", "rev-parse", reference]),
+      root,
+    )
+  trim(output)
 }
 
 /// The settings of each Git command of the tests: no settings of this

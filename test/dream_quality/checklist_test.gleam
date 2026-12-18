@@ -568,7 +568,7 @@ pub fn tests() -> TestSuite {
         |> be_equal(Ok(False))
         |> or_fail_with("Expected no file .github/pull_request_template.md")
       }),
-      it("names the template in the files that --save-result saves", fn() {
+      it("names the template in the files that --hook-lines saves", fn() {
         // Arrange
         let root =
           create_package_with("cl-saved", [
@@ -582,7 +582,7 @@ pub fn tests() -> TestSuite {
         // Act
         let _outcome =
           run_in_vm(
-            arguments: ["--save-result=" <> root <> "/result.txt"],
+            arguments: ["--hook-lines=" <> root <> "/result.txt"],
             standards: ChecklistStandards(root:),
           )
 
@@ -1586,7 +1586,7 @@ pub fn tests() -> TestSuite {
             arguments: [
               "message",
               root <> "/msg.txt",
-              "--save-result=" <> root <> "/result.txt",
+              "--hook-lines=" <> root <> "/result.txt",
             ],
             standards: CommitChecklistStandards(root:),
           )
@@ -1687,7 +1687,7 @@ pub fn tests() -> TestSuite {
               arguments: [
                 "message",
                 root <> "/msg.txt",
-                "--save-result=" <> root <> "/result.txt",
+                "--hook-lines=" <> root <> "/result.txt",
               ],
               standards: CommitChecklistStandards(root:),
             )

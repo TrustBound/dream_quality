@@ -1,0 +1,691 @@
+//// `report <file>`: a saved SARIF log shows the run again, with each
+//// reporter, and a log that is not one of this tool stops with the reason.
+
+import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, group, it}
+import fixtures/commands.{
+  ExceptedStandards, MessageRule, NoNestedCase, RootedStandards, WarnLineRule,
+  run_in_vm, run_in_vm_at,
+}
+import fixtures/json_schema.{get_sarif_problems}
+import fixtures/packages.{create_package_with}
+import fixtures/sarif_logs.{create_log_at}
+import simplifile.{delete, write}
+
+pub fn tests() -> TestSuite {
+  describe("the word report", [
+    group("the same run", [
+      it(
+        "shows the text of the terminal reporter of the run that saved the log",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("rp-terminal", [
+              #("src/a b'c/é.gleam", nested_source),
+              #("src/clean.gleam", clean_source),
+            ])
+          let standards =
+            RootedStandards(
+              rules: [
+                NoNestedCase(max_depth: 1),
+                WarnLineRule(line: 1),
+                MessageRule(message: "a {brace} and %s", why: "it matters"),
+              ],
+              root:,
+            )
+          let saved = run_in_vm(arguments: ["--reporter=sarif"], standards:)
+          let file = root <> "/run.sarif"
+          let assert Ok(Nil) = write(file, saved.output)
+          let shown = run_in_vm(arguments: [], standards:)
+
+          // Act
+          let outcome = run_in_vm(arguments: ["report", file], standards:)
+
+          // Assert
+          outcome.output
+          |> should
+          |> be_equal(shown.output)
+          |> or_fail_with("Expected the text of the run that saved the log")
+        },
+      ),
+      it("gives the same SARIF log again", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-sarif", [
+            #("src/a b'c/é.gleam", nested_source),
+            #("src/clean.gleam", clean_source),
+          ])
+        let standards =
+          RootedStandards(
+            rules: [
+              NoNestedCase(max_depth: 1),
+              WarnLineRule(line: 1),
+              MessageRule(message: "a {brace} and %s", why: "it matters"),
+            ],
+            root:,
+          )
+        let saved = run_in_vm(arguments: ["--reporter=sarif"], standards:)
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, saved.output)
+
+        // Act
+        let outcome =
+          run_in_vm(arguments: ["report", file, "--reporter=sarif"], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(saved.output)
+        |> or_fail_with("Expected the text of the run that saved the log")
+      }),
+      it(
+        "shows the text of the agent reporter of the run that saved the log",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("rp-agent", [
+              #("src/a b'c/é.gleam", nested_source),
+              #("src/clean.gleam", clean_source),
+            ])
+          let standards =
+            RootedStandards(
+              rules: [
+                NoNestedCase(max_depth: 1),
+                WarnLineRule(line: 1),
+                MessageRule(message: "a {brace} and %s", why: "it matters"),
+              ],
+              root:,
+            )
+          let saved = run_in_vm(arguments: ["--reporter=sarif"], standards:)
+          let file = root <> "/run.sarif"
+          let assert Ok(Nil) = write(file, saved.output)
+          let shown = run_in_vm(arguments: ["--reporter=agent"], standards:)
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["report", file, "--reporter=agent"],
+              standards:,
+            )
+
+          // Assert
+          outcome.output
+          |> should
+          |> be_equal(shown.output)
+          |> or_fail_with("Expected the text of the run that saved the log")
+        },
+      ),
+      it("shows the exceptions that the run listed", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-exceptions", [
+            #("src/a b'c/é.gleam", nested_source),
+            #("src/clean.gleam", clean_source),
+          ])
+        let standards =
+          ExceptedStandards(
+            rules: [NoNestedCase(max_depth: 1)],
+            root:,
+            exceptions: [#("Lint.NoNestedCase", "src/clean.gleam")],
+          )
+        let saved =
+          run_in_vm(arguments: ["--exceptions", "--reporter=sarif"], standards:)
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, saved.output)
+        let shown =
+          run_in_vm(
+            arguments: [
+              "--exceptions",
+            ],
+            standards:,
+          )
+
+        // Act
+        let outcome = run_in_vm(arguments: ["report", file], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(shown.output)
+        |> or_fail_with("Expected the text of the run that saved the log")
+      }),
+      it("shows a run that stopped on a file that does not parse", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-stopped", [
+            #("src/broken.gleam", "pub fn {"),
+            #("src/clean.gleam", clean_source),
+          ])
+        let standards =
+          RootedStandards(
+            rules: [
+              NoNestedCase(max_depth: 1),
+              WarnLineRule(line: 1),
+              MessageRule(message: "a {brace} and %s", why: "it matters"),
+            ],
+            root:,
+          )
+        let saved = run_in_vm(arguments: ["--reporter=sarif"], standards:)
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, saved.output)
+        let shown = run_in_vm(arguments: [], standards:)
+
+        // Act
+        let outcome = run_in_vm(arguments: ["report", file], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(shown.output)
+        |> or_fail_with("Expected the text of the run that saved the log")
+      }),
+      it("gives the exit code of the run that saved the log", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-exit", [#("src/a b'c/é.gleam", nested_source)])
+        let standards =
+          RootedStandards(rules: [NoNestedCase(max_depth: 1)], root:)
+        let saved = run_in_vm(arguments: ["--reporter=sarif"], standards:)
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, saved.output)
+
+        // Act
+        let outcome = run_in_vm(arguments: ["report", file], standards:)
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(1)
+        |> or_fail_with("Expected exit code 1")
+      }),
+      it(
+        "writes a log that the schema of OASIS accepts with the bags of report",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("rp-schema", [
+              #("src/a b'c/é.gleam", nested_source),
+            ])
+          let standards =
+            ExceptedStandards(
+              rules: [NoNestedCase(max_depth: 1), WarnLineRule(line: 1)],
+              root:,
+              exceptions: [#("Test.Line", "src/a b'c/é.gleam")],
+            )
+
+          // Act
+          let saved =
+            run_in_vm(
+              arguments: ["--exceptions", "--reporter=sarif"],
+              standards:,
+            )
+
+          // Assert
+          get_sarif_problems(saved.output)
+          |> should
+          |> be_equal([])
+          |> or_fail_with("Expected no problem of the schema")
+        },
+      ),
+    ]),
+    group("--save-result", [
+      it("saves a log that report shows with the text of the run", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-save", [
+            #("src/a b'c/é.gleam", nested_source),
+            #("src/clean.gleam", clean_source),
+          ])
+        let standards =
+          RootedStandards(
+            rules: [NoNestedCase(max_depth: 1), WarnLineRule(line: 1)],
+            root:,
+          )
+        let file = root <> "/build/out/run.sarif"
+        let shown = run_in_vm(arguments: [], standards:)
+        let _saved =
+          run_in_vm(arguments: ["--save-result=" <> file], standards:)
+
+        // Act
+        let outcome = run_in_vm(arguments: ["report", file], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(shown.output)
+        |> or_fail_with("Expected the text of the run that saved the log")
+      }),
+      it("prints the text of the reporter when it saves the log", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-save-print", [
+            #("src/a b'c/é.gleam", nested_source),
+            #("src/clean.gleam", clean_source),
+          ])
+        let standards =
+          RootedStandards(
+            rules: [NoNestedCase(max_depth: 1), WarnLineRule(line: 1)],
+            root:,
+          )
+        let shown = run_in_vm(arguments: [], standards:)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["--save-result=" <> root <> "/run.sarif"],
+            standards:,
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(shown.output)
+        |> or_fail_with("Expected the same text as a run with no --save-result")
+      }),
+      it(
+        "saves the log in the folder of the run when the file has no folder",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("rp-save-here", [
+              #("src/a b'c/é.gleam", nested_source),
+              #("src/clean.gleam", clean_source),
+            ])
+          let standards =
+            RootedStandards(
+              rules: [NoNestedCase(max_depth: 1), WarnLineRule(line: 1)],
+              root: ".",
+            )
+          let shown = run_in_vm_at(folder: root, arguments: [], standards:)
+          let _saved =
+            run_in_vm_at(
+              folder: root,
+              arguments: ["--save-result=run.sarif"],
+              standards:,
+            )
+
+          // Act
+          let outcome =
+            run_in_vm_at(
+              folder: root,
+              arguments: ["report", "run.sarif"],
+              standards:,
+            )
+
+          // Assert
+          outcome.output
+          |> should
+          |> be_equal(shown.output)
+          |> or_fail_with("Expected the log in the folder of the run")
+        },
+      ),
+      it("shows a saved run again after its files are gone", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-gone", [
+            #("src/a b'c/é.gleam", nested_source),
+            #("src/clean.gleam", clean_source),
+          ])
+        let standards =
+          RootedStandards(
+            rules: [NoNestedCase(max_depth: 1), WarnLineRule(line: 1)],
+            root:,
+          )
+        let file = root <> "/run.sarif"
+        let shown = run_in_vm(arguments: [], standards:)
+        let _saved =
+          run_in_vm(arguments: ["--save-result=" <> file], standards:)
+        let assert Ok(Nil) = delete(root <> "/src")
+
+        // Act
+        let outcome = run_in_vm(arguments: ["report", file], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(shown.output)
+        |> or_fail_with(
+          "Expected the text of the saved run, with no source file",
+        )
+      }),
+      it("gives exit code 2 for a saved run that stopped", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-save-stopped", [
+            #("src/broken.gleam", "pub fn {"),
+          ])
+        let standards =
+          RootedStandards(
+            rules: [NoNestedCase(max_depth: 1), WarnLineRule(line: 1)],
+            root:,
+          )
+        let file = root <> "/run.sarif"
+        let _saved =
+          run_in_vm(arguments: ["--save-result=" <> file], standards:)
+
+        // Act
+        let outcome = run_in_vm(arguments: ["report", file], standards:)
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected exit code 2")
+      }),
+      it("refuses --save-result with fix", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-save-fix", [
+            #("src/a b'c/é.gleam", nested_source),
+            #("src/clean.gleam", clean_source),
+          ])
+        let standards =
+          RootedStandards(
+            rules: [NoNestedCase(max_depth: 1), WarnLineRule(line: 1)],
+            root:,
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["fix", "--save-result=" <> root <> "/run.sarif"],
+            standards:,
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(
+          "--save-result goes only with a full run, check or message",
+        )
+        |> or_fail_with("Expected the reason")
+      }),
+      it("asks for the file of --save-result", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-save-empty", [
+            #("src/a b'c/é.gleam", nested_source),
+            #("src/clean.gleam", clean_source),
+          ])
+        let standards =
+          RootedStandards(
+            rules: [NoNestedCase(max_depth: 1), WarnLineRule(line: 1)],
+            root:,
+          )
+
+        // Act
+        let outcome = run_in_vm(arguments: ["--save-result="], standards:)
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("--save-result needs a file after =")
+        |> or_fail_with("Expected the reason")
+      }),
+      it("stops when it cannot write the log", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-save-blocked", [
+            #("src/a b'c/é.gleam", nested_source),
+            #("src/clean.gleam", clean_source),
+          ])
+        let standards =
+          RootedStandards(
+            rules: [NoNestedCase(max_depth: 1), WarnLineRule(line: 1)],
+            root:,
+          )
+        let assert Ok(Nil) = write(root <> "/taken", "a file")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["--save-result=" <> root <> "/taken/run.sarif"],
+            standards:,
+          )
+
+        // Assert
+        outcome.exit_code
+        |> should
+        |> be_equal(2)
+        |> or_fail_with("Expected exit code 2")
+      }),
+    ]),
+    group("a log that it cannot show", [
+      it("says that a log of another tool is not of dream_quality", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-other-name", [
+            #("src/clean.gleam", clean_source),
+          ])
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, create_log_at("src/a.gleam"))
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", file],
+            standards: RootedStandards(
+              rules: [NoNestedCase(max_depth: 1)],
+              root:,
+            ),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("the file is a SARIF log of t, not of dream_quality")
+        |> or_fail_with(
+          "Expected: the file is a SARIF log of t, not of dream_quality",
+        )
+      }),
+      it("refuses a log with bags of another version", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-version", [#("src/clean.gleam", clean_source)])
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) =
+          write(
+            file,
+            "{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"dream_quality\",\"rules\":[]}},\"invocations\":[{\"toolExecutionNotifications\":[]}],\"properties\":{\"schemaVersion\":1}}]}",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", file],
+            standards: RootedStandards(
+              rules: [NoNestedCase(max_depth: 1)],
+              root:,
+            ),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(
+          "the file has the bags of version 1, and this dream_quality reads version 2",
+        )
+        |> or_fail_with(
+          "Expected: the file has the bags of version 1, and this dream_quality reads version 2",
+        )
+      }),
+      it("refuses a file that is not JSON", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-text", [#("src/clean.gleam", clean_source)])
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, "not json")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", file],
+            standards: RootedStandards(
+              rules: [NoNestedCase(max_depth: 1)],
+              root:,
+            ),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("the file is not JSON")
+        |> or_fail_with("Expected: the file is not JSON")
+      }),
+      it("refuses an empty file", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-empty", [#("src/clean.gleam", clean_source)])
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, "")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", file],
+            standards: RootedStandards(
+              rules: [NoNestedCase(max_depth: 1)],
+              root:,
+            ),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("the file is not JSON")
+        |> or_fail_with("Expected: the file is not JSON")
+      }),
+      it("refuses a log with two runs", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-two-runs", [
+            #("src/clean.gleam", clean_source),
+          ])
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) =
+          write(
+            file,
+            "{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"dream_quality\"}}},{\"tool\":{\"driver\":{\"name\":\"dream_quality\"}}}]}",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", file],
+            standards: RootedStandards(
+              rules: [NoNestedCase(max_depth: 1)],
+              root:,
+            ),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("a part of it has another shape")
+        |> or_fail_with("Expected: a part of it has another shape")
+      }),
+      it("says that it cannot read a missing file", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-missing", [#("src/clean.gleam", clean_source)])
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, "x")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", root <> "/missing.sarif"],
+            standards: RootedStandards(
+              rules: [NoNestedCase(max_depth: 1)],
+              root:,
+            ),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("report cannot read")
+        |> or_fail_with("Expected: report cannot read")
+      }),
+      it("says that it knows no reporter of that name", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-reporter", [
+            #("src/clean.gleam", clean_source),
+          ])
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, "x")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", file, "--reporter=nothing"],
+            standards: RootedStandards(
+              rules: [NoNestedCase(max_depth: 1)],
+              root:,
+            ),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("report knows no reporter nothing")
+        |> or_fail_with("Expected: report knows no reporter nothing")
+      }),
+      it("asks for the file when it has none", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-no-file", [#("src/clean.gleam", clean_source)])
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, "x")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report"],
+            standards: RootedStandards(
+              rules: [NoNestedCase(max_depth: 1)],
+              root:,
+            ),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("report takes the file of a saved result")
+        |> or_fail_with("Expected: report takes the file of a saved result")
+      }),
+      it("refuses a second file", fn() {
+        // Arrange
+        let root =
+          create_package_with("rp-two-files", [
+            #("src/clean.gleam", clean_source),
+          ])
+        let file = root <> "/run.sarif"
+        let assert Ok(Nil) = write(file, "x")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["report", file, file],
+            standards: RootedStandards(
+              rules: [NoNestedCase(max_depth: 1)],
+              root:,
+            ),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string("report takes the file of a saved result")
+        |> or_fail_with("Expected: report takes the file of a saved result")
+      }),
+    ]),
+  ])
+}
+
+const nested_source =
+  "pub fn get(a: Int) -> String {\n  case a {\n    1 -> case a {\n      _ -> \"😀{}\"\n    }\n    _ -> \"e\\u{0301}\"\n  }\n}\n"
+
+const clean_source = "pub fn get_one() -> Int {\n  1\n}\n"

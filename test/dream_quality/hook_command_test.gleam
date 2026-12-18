@@ -1,4 +1,4 @@
-//// `hook install`, `hook remove` and `--save-result`, through the command
+//// `hook install`, `hook remove` and `--hook-lines`, through the command
 //// line, in new repositories.
 
 import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
@@ -61,7 +61,7 @@ pub fn tests() -> TestSuite {
           )
 
         // Assert
-        read_text(root <> "/.git/dream_quality-hooks/pre-commit")
+        read_text(root <> "/.git/dream_quality-hooks/%2F/pre-commit")
         |> should
         |> contain_string(
           "module=our_standards
@@ -187,7 +187,7 @@ echo mine
 .git/hooks/post-commit runs the script already.
 .git/hooks/commit-msg runs the script already.
 .git/hooks/pre-push runs the script already.
-The scripts are in .git/dream_quality-hooks. hook remove deletes them.",
+The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.",
         )
         |> or_fail_with(
           "Expected: says that a hook runs the script already on a second install",
@@ -241,7 +241,7 @@ The scripts are in .git/dream_quality-hooks. hook remove deletes them.",
           )
 
         // Assert
-        read_text(root <> "/.git/dream_quality-hooks/pre-commit")
+        read_text(root <> "/.git/dream_quality-hooks/%2F/pre-commit")
         |> should
         |> contain_string(
           "module=tools/standards
@@ -503,7 +503,10 @@ The scripts are in .git/dream_quality-hooks. hook remove deletes them.",
           )
 
         // Assert
-        read_text(repository <> "/.git/dream_quality-hooks/pre-commit")
+        read_text(
+          repository
+          <> "/.git/dream_quality-hooks/%2Fpkg%20it%27s%20%C3%BC/pre-commit",
+        )
         |> should
         |> contain_string(
           "package='pkg it'\\''s ü/'
@@ -513,6 +516,75 @@ The scripts are in .git/dream_quality-hooks. hook remove deletes them.",
           "Expected: writes the folder of the package into the script",
         )
       }),
+      it("deletes each script of a package in a folder", fn() {
+        // Arrange
+        let repository = "build/test-cli-hk-remove-sub"
+        create_empty_directory(repository)
+        let root =
+          create_package_with("hk-remove-sub/one", [
+            #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+            #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+          ])
+        start_repository(repository)
+        let _ =
+          run_in_vm(
+            arguments: ["hook", "install"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "Deleted .git/dream_quality-hooks/%2Fone/pre-commit\nDeleted .git/dream_quality-hooks/%2Fone/post-commit\nDeleted .git/dream_quality-hooks/%2Fone/commit-msg\nDeleted .git/dream_quality-hooks/%2Fone/pre-push\nDeleted .git/hooks/pre-commit\nDeleted .git/hooks/post-commit\nDeleted .git/hooks/commit-msg\nDeleted .git/hooks/pre-push\nDeleted .git/dream_quality-hooks/pre-commit\nDeleted .git/dream_quality-hooks/post-commit\nDeleted .git/dream_quality-hooks/commit-msg\nDeleted .git/dream_quality-hooks/pre-push",
+        )
+        |> or_fail_with(
+          "Expected: deletes each script of a package in a folder",
+        )
+      }),
+      it(
+        "deletes each script of a package in a folder with a quote and a space",
+        fn() {
+          // Arrange
+          let repository = "build/test-cli-hk-remove-quote"
+          create_empty_directory(repository)
+          let root =
+            create_package_with("hk-remove-quote/pkg it's ü", [
+              #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+              #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+            ])
+          start_repository(repository)
+          let _ =
+            run_in_vm(
+              arguments: ["hook", "install"],
+              standards: BaselineStandards(root:),
+            )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["hook", "remove"],
+              standards: BaselineStandards(root:),
+            )
+
+          // Assert
+          outcome.output
+          |> should
+          |> be_equal(
+            "Deleted .git/dream_quality-hooks/%2Fpkg%20it%27s%20%C3%BC/pre-commit\nDeleted .git/dream_quality-hooks/%2Fpkg%20it%27s%20%C3%BC/post-commit\nDeleted .git/dream_quality-hooks/%2Fpkg%20it%27s%20%C3%BC/commit-msg\nDeleted .git/dream_quality-hooks/%2Fpkg%20it%27s%20%C3%BC/pre-push\nDeleted .git/hooks/pre-commit\nDeleted .git/hooks/post-commit\nDeleted .git/hooks/commit-msg\nDeleted .git/hooks/pre-push\nDeleted .git/dream_quality-hooks/pre-commit\nDeleted .git/dream_quality-hooks/post-commit\nDeleted .git/dream_quality-hooks/commit-msg\nDeleted .git/dream_quality-hooks/pre-push",
+          )
+          |> or_fail_with(
+            "Expected: deletes each script of a package in a folder with a quote and a space",
+          )
+        },
+      ),
       it("deletes the hooks that hook install wrote", fn() {
         {
           // Arrange
@@ -598,7 +670,11 @@ The scripts are in .git/dream_quality-hooks. hook remove deletes them.",
         outcome.output
         |> should
         |> be_equal(
-          "Kept .git/hooks/pre-commit, because it is not the file that hook install writes.
+          "Deleted .git/dream_quality-hooks/%2F/pre-commit
+Deleted .git/dream_quality-hooks/%2F/post-commit
+Deleted .git/dream_quality-hooks/%2F/commit-msg
+Deleted .git/dream_quality-hooks/%2F/pre-push
+Kept .git/hooks/pre-commit, because it is not the file that hook install writes.
 Deleted .git/hooks/post-commit
 Deleted .git/hooks/commit-msg
 Deleted .git/hooks/pre-push
@@ -623,9 +699,9 @@ Deleted .git/dream_quality-hooks/pre-push",
             standards: BaselineStandards(root:),
           )
         let assert Ok(script) =
-          read(root <> "/.git/dream_quality-hooks/pre-commit")
+          read(root <> "/.git/dream_quality-hooks/%2F/pre-commit")
         save_nested(
-          root <> "/.git/dream_quality-hooks/pre-commit",
+          root <> "/.git/dream_quality-hooks/%2F/pre-commit",
           script <> "echo mine\n",
         )
 
@@ -640,14 +716,10 @@ Deleted .git/dream_quality-hooks/pre-push",
         outcome.output
         |> should
         |> be_equal(
-          "Deleted .git/hooks/pre-commit
-Deleted .git/hooks/post-commit
-Deleted .git/hooks/commit-msg
-Deleted .git/hooks/pre-push
-Kept .git/dream_quality-hooks/pre-commit, because it is not the file that hook install writes.
-Deleted .git/dream_quality-hooks/post-commit
-Deleted .git/dream_quality-hooks/commit-msg
-Deleted .git/dream_quality-hooks/pre-push",
+          "Kept .git/dream_quality-hooks/%2F/pre-commit, because it is not the file that hook install writes.
+Deleted .git/dream_quality-hooks/%2F/post-commit
+Deleted .git/dream_quality-hooks/%2F/commit-msg
+Deleted .git/dream_quality-hooks/%2F/pre-push",
         )
         |> or_fail_with("Expected: keeps a script that somebody changed")
       }),
@@ -731,7 +803,7 @@ Deleted .git/dream_quality-hooks/pre-push",
         outcome.output
         |> should
         |> contain_string(
-          "/test-cli-hk-linked/.git/dream_quality-hooks. hook remove deletes them.",
+          "/test-cli-hk-linked/.git/dream_quality-hooks/%2F. hook remove deletes them.",
         )
         |> or_fail_with("Expected the full path of the scripts")
       }),
@@ -856,7 +928,7 @@ Deleted .git/dream_quality-hooks/pre-push",
         |> or_fail_with("Expected the hook that it cannot delete")
       }),
     ]),
-    group("--save-result", [
+    group("--hook-lines", [
       it("saves the files of the standards for a hook", fn() {
         // Arrange
         let root =
@@ -873,7 +945,7 @@ Deleted .git/dream_quality-hooks/pre-push",
         // Act
         let _outcome =
           run_in_vm(
-            arguments: ["--save-result=" <> root <> "/result.txt"],
+            arguments: ["--hook-lines=" <> root <> "/result.txt"],
             standards: BaselineStandards(root:),
           )
 
@@ -905,7 +977,7 @@ file build/test-cli-sr-files/standards_baseline
           run_in_vm(
             arguments: [
               "--reporter=nope",
-              "--save-result=" <> root <> "/result.txt",
+              "--hook-lines=" <> root <> "/result.txt",
             ],
             standards: BaselineStandards(root:),
           )
@@ -932,7 +1004,7 @@ file build/test-cli-sr-files/standards_baseline
         // Act
         let outcome =
           run_in_vm(
-            arguments: ["--save-result=" <> root <> "/no/folder/result.txt"],
+            arguments: ["--hook-lines=" <> root <> "/no/folder/result.txt"],
             standards: BaselineStandards(root:),
           )
 
@@ -942,11 +1014,11 @@ file build/test-cli-sr-files/standards_baseline
         |> be_equal(
           "Off: Lint.NoPanic
 No problems. standards_baseline was written.
---save-result cannot write build/test-cli-sr-unwritable/no/folder/result.txt: No such file or directory",
+--hook-lines cannot write build/test-cli-sr-unwritable/no/folder/result.txt: No such file or directory",
         )
         |> or_fail_with("Expected: stops when the result cannot be written")
       }),
-      it("refuses --save-result with fix", fn() {
+      it("refuses --hook-lines with fix", fn() {
         // Arrange
         let root =
           create_package_with("sr-fix", [
@@ -962,7 +1034,7 @@ No problems. standards_baseline was written.
         // Act
         let outcome =
           run_in_vm(
-            arguments: ["fix", "--save-result=result.txt"],
+            arguments: ["fix", "--hook-lines=result.txt"],
             standards: BaselineStandards(root:),
           )
 
@@ -970,11 +1042,11 @@ No problems. standards_baseline was written.
         outcome.output
         |> should
         |> be_equal(
-          "--save-result goes only with a full run, check or message of the whole package, with no word such as fix, explain or baseline, no path and no --only. Add --help to see the options",
+          "--hook-lines goes only with a full run, check or message of the whole package, with no word such as fix, explain or baseline, no path and no --only. Add --help to see the options",
         )
-        |> or_fail_with("Expected: refuses --save-result with fix")
+        |> or_fail_with("Expected: refuses --hook-lines with fix")
       }),
-      it("refuses an empty --save-result", fn() {
+      it("refuses an empty --hook-lines", fn() {
         // Arrange
         let root =
           create_package_with("sr-empty", [
@@ -990,7 +1062,7 @@ No problems. standards_baseline was written.
         // Act
         let outcome =
           run_in_vm(
-            arguments: ["--save-result="],
+            arguments: ["--hook-lines="],
             standards: BaselineStandards(root:),
           )
 
@@ -998,11 +1070,11 @@ No problems. standards_baseline was written.
         outcome.output
         |> should
         |> be_equal(
-          "--save-result needs a file after =, such as --save-result=build/result.txt. Add --help to see the options",
+          "--hook-lines needs a file after =, such as --hook-lines=build/lines.txt. Add --help to see the options",
         )
-        |> or_fail_with("Expected: refuses an empty --save-result")
+        |> or_fail_with("Expected: refuses an empty --hook-lines")
       }),
-      it("refuses --save-result twice", fn() {
+      it("refuses --hook-lines twice", fn() {
         // Arrange
         let root =
           create_package_with("sr-twice", [
@@ -1018,7 +1090,7 @@ No problems. standards_baseline was written.
         // Act
         let outcome =
           run_in_vm(
-            arguments: ["--save-result=a.txt", "--save-result=b.txt"],
+            arguments: ["--hook-lines=a.txt", "--hook-lines=b.txt"],
             standards: BaselineStandards(root:),
           )
 
@@ -1026,11 +1098,11 @@ No problems. standards_baseline was written.
         outcome.output
         |> should
         |> be_equal(
-          "--save-result can name one file, and it is given 2 times. Add --help to see the options",
+          "--hook-lines can name one file, and it is given 2 times. Add --help to see the options",
         )
-        |> or_fail_with("Expected: refuses --save-result twice")
+        |> or_fail_with("Expected: refuses --hook-lines twice")
       }),
-      it("refuses --save-result with no file", fn() {
+      it("refuses --hook-lines with no file", fn() {
         // Arrange
         let root =
           create_package_with("sr-none", [
@@ -1046,7 +1118,7 @@ No problems. standards_baseline was written.
         // Act
         let outcome =
           run_in_vm(
-            arguments: ["--save-result"],
+            arguments: ["--hook-lines"],
             standards: BaselineStandards(root:),
           )
 
@@ -1054,9 +1126,9 @@ No problems. standards_baseline was written.
         outcome.output
         |> should
         |> be_equal(
-          "--save-result needs a file after =, such as --save-result=build/result.txt. Add --help to see the options",
+          "--hook-lines needs a file after =, such as --hook-lines=build/lines.txt. Add --help to see the options",
         )
-        |> or_fail_with("Expected: refuses --save-result with no file")
+        |> or_fail_with("Expected: refuses --hook-lines with no file")
       }),
     ]),
   ])

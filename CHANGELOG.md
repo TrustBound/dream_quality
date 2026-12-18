@@ -26,6 +26,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `gleam/option` that drops an error of a known type, and
   `string.inspect` of such an error, after a direct call to a public
   function of the package.
+- `--save-result=<file>` writes the SARIF log of a full run, `check` or
+  `message`. `report <file>` shows that log again with any reporter, and
+  runs no rule and reads no source file. So a later CI job, which must not
+  run the code of a pull request, can show the result.
+- The reporter `github` gives the requests of a check run of the Checks
+  API, with at most 50 annotations in each. A workflow sends them. The
+  summary lists each problem as escaped text, and says how many it left
+  out at the limit of 65,535 characters.
+- `--numbers` shows the problems of each rule, the files with none and
+  their percentage. `check` on a branch also gives the numbers of the
+  commit where the branch began, such as `27 -> 24 problems`, and says why
+  when it cannot know them. The SARIF log keeps both, and so does the
+  summary of the `github` reporter.
+- The `sarif` and `github` reporters give paths from the root of the Git
+  repository, also for a package in a folder of it. The SARIF log keeps
+  the folder in its properties, so `report` shows the paths of the run.
 - The baseline: `standards.set_baseline` names a folder that holds the
   problems that a team accepts. A run fails only when a file, place and
   rule have more problems than lines. A full run writes the folder when
@@ -75,7 +91,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--module=<name>` names another module of the standards. `hook remove`
   deletes only the files that `hook install` wrote. See the guide
   "Git hooks".
-- `--save-result=<file>` writes the files of the standards that a complete
+- Each package of a repository keeps its own hooks: a commit checks the
+  packages that have a staged file, and the rules of messages of each
+  package. With more than one package, each report starts with the name
+  of its package. The checklists show together, with one question. `pre-push`
+  checks each pushed branch with its name on the remote, from the start of
+  the branch. `hook remove` removes only its package, and the last one
+  removes the hooks and the private folders.
+- `--head=<commit>` judges another commit than `HEAD`, and `message
+  --tree=<id>` reads the staged files from a tree.
+- A later commit can cover a problem of an earlier commit with
+  `Nolint: Rule <commit> -- reason`.
+- A full run and the hooks in a repository with no base branch judge as
+  on the base branch, and say why; only `check` stops with exit code 2.
+  A full run then reads no commit, and a note says so.
+- The first commit of a repository is checked as a run with no base
+  commit. With no branch checked out, a full run leaves out the rules of
+  the branch name, and a note says so: `result.get_notes`.
+- `--hook-lines=<file>`, only for the hooks, writes the files of the standards that a complete
   run wrote, so that a hook knows that the run gave an answer.
 - Rules of messages: `OnMessages(kinds, find)` checks commits, merge
   commits, fixup commits, the name of the branch and pull requests, with

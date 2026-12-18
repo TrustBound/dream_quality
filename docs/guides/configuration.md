@@ -304,11 +304,30 @@ The command runs with your own module, with paths after `--`, such as `gleam run
 - `--only=RULE` runs one rule of the standards, with the four rules of the exceptions that are on, so the `nolint` comments for the rule are still checked. The rule must be on. A name tells capitals apart. `--only` with a rule of the exceptions runs that rule alone, except `Exceptions.Unused`: it needs the rule of each comment to run, so the run stops and says so.
 - `--quiet` leaves out the why of each rule.
 - `--times` shows the time of each rule, and the number of files that it looked at. For a rule that reads text files, such as `gleam.toml`, it also names them.
+- `--numbers` shows, for each rule, its problems, the files that have none, and their percentage. `check` on a branch, and a full run of a package with a baseline, also give the numbers of the commit where the branch began, such as `27 -> 24 problems`. When the run cannot know them, it says why in one line, and gives only the numbers of today. A rule that a reader checks has no numbers.
+- `--save-result=FILE` also writes the result of a full run, `check` or `message` to FILE, as a SARIF log. `report FILE` shows that log again with any reporter, such as `report build/standards.sarif --reporter=github`. It runs no rule and reads no source file.
 - `--exceptions` lists each problem that a `nolint` comment covers, with its reason. Without it, the run gives only their count.
-- `--reporter=NAME` chooses the reporter: `terminal`, the default, `agent`, `sarif`, or a reporter of your team.
+- `--reporter=NAME` chooses the reporter: `terminal`, the default, `agent`, `sarif`, `github`, or a reporter of your team. `github` gives the requests of a check run of the Checks API, with at most 50 annotations in each.
 - `--help` or `-h` prints the usage.
 
 Give `--only` and `--reporter` one time each, with `=`. A name that is empty, wrong or given two times stops the run with exit code 2.
+
+On a branch that added a second nested `case`, `check --numbers` ends with these lines:
+
+### The numbers of a branch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/numbers.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Numbers:
+  Exceptions.NoReason       no change: 0 problems, 100%
+  Exceptions.UnknownRule    no change: 0 problems, 100%
+  Exceptions.Repeated       no change: 0 problems, 100%
+  Exceptions.Unused         no change: 0 problems, 100%
+  Lint.NoNestedCase         1 -> 2 problems   50.0% -> 0.0% of files have none
+  Docs.ModuleDoc            no change: 0 problems, 100%
+  Docs.FenceLanguage        no change: 0 problems, 100%
+  Docs.LinkText             no change: 0 problems, 100%
+  Functions.FewParameters   no change: 0 problems, 100%
+```
 
 To read a rule as the run has it, use the word `explain`: `gleam run -m our_standards -- explain Lint.NoNestedCase`. It prints the name, severity and input, then the description and the settings. Then come the include and the exclude patterns, the why and the link, each when the rule has it. Each part is one line. `explain` takes one rule name, and no flag or path.
 
@@ -391,6 +410,7 @@ The lines under the groups tell you what did not run:
 - `Off:` names the rules that are off in the standards.
 - `Not run:` names the rules that `--only` left out. A run with `--only` is not a full run, and this line says so.
 - `Times:` shows the time and the files of each rule, with `--times`.
+- `Numbers:` shows the problems, the files with none and their percentage of each rule, with `--numbers`.
 - `Exceptions:` counts the problems that a `nolint` comment covers, and the files that they are in. `--exceptions` lists each one with its reason. See [Exceptions](exceptions.md#each-run-counts-its-exceptions).
 - `The run stopped with N diagnostics, so it is not complete. In the part that it checked:` comes before the count when a diagnostic stopped the run after it checked a part of the code. The count is only for that part.
 
@@ -497,6 +517,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -518,6 +539,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -539,6 +561,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -560,6 +583,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -581,6 +605,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -601,6 +626,13 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [
+                  {
+                    "name": "max_unlabelled",
+                    "description": "The most parameters without a label in one function.",
+                    "int": 2
+                  }
+                ],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -619,6 +651,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
               },
               "properties": {
                 "input": "each_file",
+                "settings": [],
                 "include": [],
                 "exclude": [],
                 "files": 1,
@@ -658,7 +691,12 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
             }
           ],
           "properties": {
-            "code": "pub type Cart {"
+            "code": "pub type Cart {",
+            "column": 1,
+            "span": [
+              0,
+              38
+            ]
           }
         },
         {
@@ -682,12 +720,87 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
             }
           ],
           "properties": {
-            "code": "pub fn cart_total(cart: Cart) -> Float {"
+            "code": "pub fn cart_total(cart: Cart) -> Float {",
+            "column": 1,
+            "span": [
+              40,
+              95
+            ]
           }
         }
       ],
       "properties": {
-        "schemaVersion": 1
+        "schemaVersion": 2,
+        "warnFails": false,
+        "quiet": false,
+        "timed": false,
+        "exceptionsListed": false,
+        "strict": false,
+        "packageFolder": "",
+        "numbers": [
+          {
+            "rule": "Exceptions.NoReason",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.UnknownRule",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Repeated",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Unused",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Shop.NoFloatTotal",
+            "problems": 1,
+            "clean": 0,
+            "whole": 1,
+            "percent": "0.0"
+          },
+          {
+            "rule": "Functions.FewParameters",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Naming.NoModulePrefix",
+            "problems": 1,
+            "clean": 0,
+            "whole": 1,
+            "percent": "0.0"
+          }
+        ],
+        "numbered": false,
+        "start": {
+          "reason": "only check, and a full run of a package with a baseline, compare with the commit where the branch began"
+        },
+        "offRules": [],
+        "rulesNotRun": [],
+        "notes": [],
+        "exceptions": [],
+        "documents": [],
+        "recorded": [],
+        "oldProblems": [],
+        "gonePlaces": [],
+        "staleLines": []
       }
     }
   ]

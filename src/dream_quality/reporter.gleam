@@ -28,6 +28,7 @@
 //// ```
 
 import dream_quality/internal/report/agent.{format_agent}
+import dream_quality/internal/report/github.{format_github}
 import dream_quality/internal/report/sarif.{format_sarif}
 import dream_quality/internal/report/terminal.{format_terminal}
 import dream_quality/result.{type RunResult}
@@ -226,4 +227,27 @@ pub fn create_agent_reporter() -> Reporter {
 /// ```
 pub fn create_sarif_reporter() -> Reporter {
   create_reporter(name: "sarif", format: format_sarif)
+}
+
+/// The reporter `github`: the requests of a check run on a pull request,
+/// as one JSON array of the Checks API. Each request has at most 50
+/// annotations, and only the last completes the check. A workflow adds
+/// `head_sha` and sends them; the tool holds no token.
+///
+/// Returns the reporter. `--reporter=github` chooses it in the command.
+///
+/// ### Give the requests of a check run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_requests.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/reporter.{create_github_reporter, format_result}
+/// import dream_quality/result.{type RunResult}
+///
+/// /// The requests of the check run, as JSON text, for a workflow that sends
+/// /// them with `gh api`.
+/// pub fn get_check_requests(run: RunResult) -> String {
+///   format_result(create_github_reporter(), run)
+/// }
+/// ```
+pub fn create_github_reporter() -> Reporter {
+  create_reporter(name: "github", format: format_github)
 }
