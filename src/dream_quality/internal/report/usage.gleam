@@ -16,7 +16,7 @@ pub fn format_usage() -> String {
   <> "       gleam run -m MODULE -- message FILE\n"
   <> "       gleam run -m dream_quality -- init [--package=NAME] [--root=FOLDER]\n"
   <> "\n"
-  <> "MODULE is your module whose main calls run_command, such as\n"
+  <> "MODULE is your module whose main calls run_command_line, such as\n"
   <> "our_standards for dev/our_standards.gleam. The -- after MODULE gives\n"
   <> "the rest of the line to the tool, and not to gleam.\n"
   <> "\n"

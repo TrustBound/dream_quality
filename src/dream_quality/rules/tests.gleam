@@ -64,7 +64,7 @@ type BoolCheck {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Tests.NoLostAssertion`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(
 ///     no_lost_assertion(assertions: ["dream_test/matchers.or_fail_with"]),
@@ -96,7 +96,7 @@ pub fn no_lost_assertion(assertions assertions: List(String)) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Tests.NoComparedBool`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(
 ///     no_compared_bool(matchers: ["dream_test/matchers.be_true"], steps: [
@@ -132,7 +132,7 @@ pub fn no_compared_bool(
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Tests.OneMatcherPerFile`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(one_matcher_per_file(type_name: "dream_test/types.MatchResult"))
 /// }
@@ -165,7 +165,7 @@ pub fn one_matcher_per_file(type_name type_name: String) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Tests.TestFileForModule`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(test_file_for_module())
 /// }
@@ -212,7 +212,7 @@ pub fn test_file_for_module() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team whose tests use only the public API.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_hidden_code())
 /// }
@@ -257,7 +257,7 @@ pub fn no_hidden_code() -> Rule {
 ///
 /// /// The standards of a team with the rule `Tests.ArrangeActAssert`. A
 /// /// test with nothing to set up leaves out `// Arrange`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(
 ///     arrange_act_assert(functions: ["dream_test/unit.it"], sections: [

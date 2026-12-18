@@ -13,7 +13,7 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **Examples that are checked**: a rule carries a bad and a good source, and each run first checks that the rule gets both right
 - **No empty run**: a run with no rule that checks the code stops with exit code 2. So does a run with no Gleam file to check, or with a rule that covers no file
 - **Each file, or all files together**: the input of a rule says whether its check gets one file at a time or every file of the package
-- **Your standards in `dev/`**: `run_command(standards)` gives your own module the whole command
+- **Your standards in `dev/`**: `run_command_line(standards)` gives your own module the whole command
 - **Settings in Gleam**: the settings of a rule are the labelled arguments of its function, such as `no_nested_case(max_depth: 2)`, so a typo does not compile
 - **Exceptions with a reason**: `// nolint:Rule -- reason`. Four rules check them: `Exceptions.Unused`, `Exceptions.UnknownRule`, `Exceptions.NoReason` and `Exceptions.Repeated`. They are rules like all others: on in each new standards, and a team can change or turn off each one.
 - **Exceptions that are counted**: each run counts the problems that a `nolint` comment covers. `--exceptions` lists them with their reasons
@@ -30,7 +30,7 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 - **The baseline**: `standards.set_baseline` keeps the problems that a team accepts, so a package with old problems can start today. A run fails only for a problem that is not recorded. `baseline record` and `baseline rename` change it. See the guide "The baseline"
 - **`check` and `changed` for CI**: `check` writes nothing, and fails only for what the branch added. A problem from before the branch is told, and does not fail. `changed` checks only the files that differ from the commit where the branch began
 - **`--all` and `--config`**: `--all` also lists each problem that the baseline records. `--config` shows the final settings of each rule that ran, what a rule package changed, and the rules that are off
-- **Git hooks**: `hook install` writes hooks that check each commit with the staged files, and the commit message. Each package of a repository keeps its own hooks. A hook that cannot finish its run, or cannot build its copy, says why and lets the commit go on. See the guide "The Git hooks"
+- **Git hooks**: `hook install` writes hooks that check each commit with the staged files, and the commit message. Each package of a repository keeps its own hooks. A hook that cannot finish its run, or cannot build its copy, says why and lets the commit go on. A program that the tool starts gets no variable of Git that points at a repository, and the tool asks Git for that list one time for each run. See the guide "The Git hooks"
 - **Rules of messages**: `OnMessages` checks commit messages, the name of the branch and the pull request. `message FILE` checks one commit message. See the guide "Commit messages"
 - **Rules that read types**: `OnTypes` gets the types of the public API from the compiler. The rules of `dream_quality/rules/api` and `dream_quality/rules/errors` use it
 - **Rules for hidden code**: `Tests.NoHiddenCode` reports a test that uses an item with `@internal`, or calls an Erlang module that Gleam hides. `Api.NoInternalAttribute` keeps `@internal` for an item that must stay in the module of an opaque type. Both read the line `internal_modules` of `gleam.toml`, and the check `OnModulesAndTexts` gives a rule the modules and such texts in one call
@@ -88,7 +88,7 @@ fn get_rule(problem: Problem) -> String {
 - `dream_quality/rules/tests`: `no_lost_assertion`, `no_compared_bool`, `one_matcher_per_file` and `test_file_for_module`
 - `dream_quality/rules/exceptions`: `no_reason`, `unknown_rule`, `repeated`, `unused` and `get_exception_rules`, on in each new standards
 - `dream_quality/standards`: `Standards`, `create_standards`, `add_rule`, `set_rule`, `set_paths`, `set_exclude`, `set_warn_fails`, `add_reporter`, `validate_standards` and the `get_` functions
-- `dream_quality/command`: `run_command`, the whole command for your own module
+- `dream_quality/command`: `run_command_line`, the whole command for your own module
 - `dream_quality/severity`: `Error`, `Warn` and `Off`
 - `dream_quality`: `RulePackage` with `create_package`, `get_package_name` and `get_package_rules`, and `SettingChange` with `get_setting_changes`
 - `dream_quality`: `OnTexts`, `TextFile` with `get_text_path` and `get_text`, `create_text_finding` and `get_text_paths`

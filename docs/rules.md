@@ -362,14 +362,14 @@ A module named after a verb gets many reports. In a module `format`, the functio
 ### The levels of a shop <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/levels.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_quality/command.{run_command}
+import dream_quality/command.{run_command_line}
 import dream_quality/rules/imports.{
   dependency_levels, forbidden_development_dependencies,
 }
 import dream_quality/standards.{type Standards, add_rule, create_standards}
 
 pub fn main() -> Nil {
-  run_command(get_shop_standards())
+  run_command_line(get_shop_standards())
 }
 
 /// The packages of a shop, from the lowest level. A package depends
@@ -1017,7 +1017,7 @@ const local_time_calls = [
 ]
 
 /// The standards of a team that uses UTC outside the user interface.
-pub fn get_standards() -> Standards {
+pub fn create_shop_standards() -> Standards {
   create_standards()
   |> add_rule(
     banned_calls(calls: local_time_calls)
@@ -3130,7 +3130,7 @@ import dream_quality/standards.{type Standards, add_rule, create_standards}
 
 /// The standards of a team that keeps @internal for opaque types, and
 /// whose packages never call the @internal code of another package.
-pub fn get_standards() -> Standards {
+pub fn create_shop_standards() -> Standards {
   create_standards()
   |> add_rule(
     no_internal_attribute(allow: OpaqueTypeAccess)

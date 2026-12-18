@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with their syntax and the texts that `paths` names, such as
   `gleam.toml`, in one call. Its findings are about modules, and its input
   is always all files.
+- Each program that the tool starts, such as Git or `gleam`, runs with
+  no variable of Git that points at a repository, such as `GIT_DIR` from
+  a hook. The tool asks Git for the list of those variables one time for
+  each run, and not one time for each program. A check of a small
+  package asked 6 times before.
 - `Tests.ArrangeActAssert` reports a test with a section line, such as
   `// Act`, missing, two times, out of order, or with no statement under
   it. `set_optional_sections` makes a section optional, and
@@ -396,7 +401,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Standards`. `create_standards()` starts with the four rules of the
   exceptions, and no rule that checks the code. `add_rule`,
   `set_rule`, `set_paths`, `set_exclude` and `set_warn_fails` change it.
-- `dream_quality/command`: `run_command(standards)` is the whole command
+- `dream_quality/command`: `run_command_line(standards)` is the whole command
   for the module of a package in `dev/`. `run_standards(standards)` runs
   the same check in a program and gives the `RunResult`. It prints nothing
   and does not end the program.
@@ -603,7 +608,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `set_baseline("standards_baseline")`, and init says when a run writes
   that folder, how to record the problems of a rule, and how to have no
   baseline. It never changes a file, and the file that it writes is
-  formatted and runs at once.
+  formatted and runs at once. The file has a function
+  `create_<package>_standards`, named after the package in `gleam.toml`,
+  and a `main` that gives it to `run_command_line`. A name that is not a
+  Gleam name stops init with exit code 2. When the rule package has a
+  function of the same name, the file calls that one through its module.
 - `Erlang.NoAnonymousFun` reports an anonymous function in an Erlang
   file, outside comments, strings, characters and attributes.
 - `Modules.HiddenOutsideInternal` reports a module in `src` that a

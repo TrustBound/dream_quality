@@ -68,7 +68,7 @@ type DocFile {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Docs.ModuleDoc`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(module_doc())
 /// }
@@ -96,7 +96,7 @@ pub fn module_doc() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Docs.FunctionDoc`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(function_doc())
 /// }
@@ -123,7 +123,7 @@ pub fn function_doc() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Docs.TypeDoc`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(type_doc())
 /// }
@@ -152,7 +152,7 @@ pub fn type_doc() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Docs.ConstructorDoc`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(constructor_doc())
 /// }
@@ -180,7 +180,7 @@ pub fn constructor_doc() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Docs.ConstantDoc`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(constant_doc())
 /// }
@@ -209,7 +209,7 @@ pub fn constant_doc() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Docs.FunctionExample`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(function_example())
 /// }

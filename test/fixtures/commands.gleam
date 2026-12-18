@@ -1,4 +1,4 @@
-//// The command in a new BEAM, as a team runs it: `run_command` reads the
+//// The command in a new BEAM, as a team runs it: `run_command_line` reads the
 //// arguments, prints the report and ends the program with its exit code.
 //// A function cannot go to the new BEAM, so a test names its standards
 //// with a `TestStandards` value, and the new BEAM makes them.
@@ -9,7 +9,7 @@ import dream_quality.{
   main, set_exclude, set_guidance, set_include, set_input, set_int, set_link,
   set_message_kinds, set_name, set_part_guidance, set_severity, set_why,
 }
-import dream_quality/command.{run_command, run_standards}
+import dream_quality/command.{run_command_line, run_standards}
 import dream_quality/reporter.{type Reporter, create_reporter}
 import dream_quality/result.{AllProblems} as _
 import dream_quality/rules/api.{no_hidden_type, no_text_error, shared_error}
@@ -68,7 +68,7 @@ import fixtures/text_rules.{line_one_text_rule, missing_file_rule}
 import gleam/list.{fold, map}
 import gleam/option.{type Option, None, Some}
 import gleam/string.{drop_end, ends_with}
-import our_standards.{get_standards}
+import our_standards.{create_dream_quality_standards}
 import shop_standards.{
   create_shop_standards, no_error_discard as shop_no_error_discard,
 }
@@ -540,7 +540,7 @@ pub fn create_standards_of(standards: TestStandards) -> Standards {
 
 /// The main of the new BEAM: the command with the standards of the test.
 pub fn run_test_command(standards: TestStandards) -> Nil {
-  run_command(create_test_standards(standards))
+  run_command_line(create_test_standards(standards))
 }
 
 fn create_printed(ran: Result(VmOutcome, VmError)) -> Printed {
@@ -561,7 +561,7 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     BlankStandards -> create_standards()
     CoreStandards -> create_standards_with(get_core_rules())
     CountedStandards -> get_counted_standards()
-    OneRuleStandards -> one_rule.get_standards()
+    OneRuleStandards -> one_rule.create_shop_standards()
     GroupsStandards -> groups_standards()
     ExceptionsStandards -> exceptions_standards()
     BuiltStandards(base:, rules:, reporters:) ->
@@ -706,7 +706,7 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> set_document("STANDARDS.md")
       |> set_agent_document("AGENTS.md")
       |> set_root(root)
-    OurStandards -> get_standards()
+    OurStandards -> create_dream_quality_standards()
     RulesStandards(rules:) ->
       create_standards_with(map(rules, create_test_rule))
     RootedStandards(rules:, root:) ->

@@ -202,7 +202,7 @@ pub fn few_parameters(max_unlabelled max_unlabelled: Int) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Lint.NoPanic`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_panic())
 /// }
@@ -227,7 +227,7 @@ pub fn no_panic() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Lint.NoTodo`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_todo())
 /// }
@@ -257,7 +257,7 @@ pub fn no_todo() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Lint.NoEcho`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_echo())
 /// }
@@ -282,7 +282,7 @@ pub fn no_echo() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Lint.NoLetAssert`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_let_assert())
 /// }
@@ -307,7 +307,7 @@ pub fn no_let_assert() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Lint.NoAssert`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_assert())
 /// }
@@ -341,7 +341,7 @@ pub fn no_assert() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Lint.NoAnonymousLogic`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_anonymous_logic())
 /// }
@@ -369,7 +369,7 @@ pub fn no_anonymous_logic() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Lint.NoKeptCapture`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_kept_capture())
 /// }
@@ -399,7 +399,7 @@ pub fn no_kept_capture() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Lint.NoHiddenUnusedParameter`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_hidden_unused_parameter())
 /// }
@@ -429,7 +429,7 @@ pub fn no_hidden_unused_parameter() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Functions.FewPaths`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(few_paths(max_paths: 3))
 /// }
@@ -457,7 +457,7 @@ pub fn few_paths(max_paths max_paths: Int) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Functions.MaxLines`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(function_lines(max_lines: 5))
 /// }
@@ -484,7 +484,7 @@ pub fn function_lines(max_lines max_lines: Int) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Files.MaxLines`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(file_lines(max_lines: 12))
 /// }
@@ -515,7 +515,7 @@ pub fn file_lines(max_lines max_lines: Int) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Lint.BannedCalls`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(banned_calls(calls: ["gleam/io", "gleam/string.inspect"]))
 /// }
@@ -557,7 +557,7 @@ pub fn banned_calls(calls calls: List(String)) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Lint.NoCopiedFunction`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_copied_function(min_body_nodes: 12))
 /// }
@@ -584,7 +584,7 @@ pub fn no_copied_function(min_body_nodes min_body_nodes: Int) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Types.MaxBoolFields`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(bool_fields(max_fields: 2))
 /// }
@@ -614,7 +614,7 @@ pub fn bool_fields(max_fields max_fields: Int) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Types.NoPairedOptions`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_paired_options())
 /// }
@@ -643,7 +643,7 @@ pub fn no_paired_options() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Functions.NoFixedOption`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_fixed_option())
 /// }
@@ -674,7 +674,7 @@ pub fn no_fixed_option() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Functions.NoFixedText`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_fixed_text())
 /// }
@@ -702,7 +702,7 @@ pub fn no_fixed_text() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Functions.ClientPlace`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(client_place(types: ["Connection"]))
 /// }
@@ -735,7 +735,7 @@ pub fn client_place(types types: List(String)) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Functions.BoolPrefix`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(bool_prefix(prefixes: ["is_", "has_"]))
 /// }
@@ -762,7 +762,7 @@ pub fn bool_prefix(prefixes prefixes: List(String)) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Functions.WrittenReturnType`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(written_return_type())
 /// }

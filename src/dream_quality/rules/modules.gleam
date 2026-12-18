@@ -97,7 +97,7 @@ type QualifiedName {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Modules.Order`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(
 ///     order_in_file(order: [Imports, Types, PublicFunctions, PrivateFunctions]),
@@ -129,7 +129,7 @@ pub fn order_in_file(order order: List(FilePart)) -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Modules.NoModuleAndFolder`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_module_and_folder())
 /// }
@@ -157,7 +157,7 @@ pub fn no_module_and_folder() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Modules.InternalFolders`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(internal_folders())
 /// }
@@ -234,7 +234,7 @@ pub type InternalCallers {
 ///
 /// /// The standards of a team that keeps @internal for opaque types, and
 /// /// whose packages never call the @internal code of another package.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(
 ///     no_internal_attribute(allow: OpaqueTypeAccess)
@@ -406,7 +406,7 @@ pub fn get_internal_callers(rule: Rule) -> InternalCallers {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Imports.NoNeedlessQualification`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(no_needless_qualification())
 /// }
@@ -435,7 +435,7 @@ pub fn no_needless_qualification() -> Rule {
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Imports.Forbidden`.
-/// pub fn get_standards() -> Standards {
+/// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(
 ///     forbidden_imports(modules: ["*/internal/**"]) |> set_include(["test/**"]),

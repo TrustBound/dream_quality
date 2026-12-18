@@ -56,7 +56,10 @@ pub fn tests() -> TestSuite {
           |> split("\n")
           |> filter(fn(line) { !list.contains(added, line) })
           |> join("\n")
-          |> replace("  add_rule, create_standards,", "  create_standards,")
+          |> replace(
+            "  type Standards, add_rule, create_standards, set_agent_document, set_baseline,\n  set_document,",
+            "  type Standards, create_standards, set_agent_document, set_baseline,\n  set_document,",
+          )
 
         // Assert
         without_added
@@ -327,7 +330,7 @@ pub fn tests() -> TestSuite {
       written
       |> should
       |> be_equal(
-        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{\n  create_standards, set_agent_document, set_baseline, set_document, set_root,\n}\n\npub fn main() -> Nil {\n  create_standards()\n  |> set_root(\"../test-init-root-other\")\n  |> set_document(\"STANDARDS.md\")\n  |> set_baseline(\"standards_baseline\")\n  |> set_agent_document(\"AGENTS.md\")\n  |> run_command\n}\n",
+        "import dream_quality/command.{run_command_line}\nimport dream_quality/standards.{\n  type Standards, create_standards, set_agent_document, set_baseline,\n  set_document, set_root,\n}\n\npub fn main() -> Nil {\n  run_command_line(create_shop_standards())\n}\n\n/// The standards of the package, for `main`.\npub fn create_shop_standards() -> Standards {\n  create_standards()\n  |> set_root(\"../test-init-root-other\")\n  |> set_document(\"STANDARDS.md\")\n  |> set_baseline(\"standards_baseline\")\n  |> set_agent_document(\"AGENTS.md\")\n}\n",
       )
       |> or_fail_with("Expected set_root, and no set_exclude")
     }),
@@ -454,6 +457,179 @@ pub fn tests() -> TestSuite {
         errors: "",
       ))
       |> or_fail_with("Expected exit code 2 and the reason")
+    }),
+    it("refuses a package name with a capital letter", fn() {
+      // Arrange
+      let folder = "build/test-init-name-capital"
+      create_empty_directory(folder)
+      save_nested(folder <> "/gleam.toml", "name = \"Shop\"\n")
+
+      // Act
+      let outcome = run_init_in_vm(arguments: [], folder:)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Printed(
+        exit_code: 2,
+        output: "the name of the package, \"Shop\", is not a Gleam name, so init cannot name the function create_<name>_standards: give gleam.toml a name of lower-case letters, digits and _ that starts with a letter, then run init again",
+        errors: "",
+      ))
+      |> or_fail_with("Expected exit code 2 and the reason")
+    }),
+    it("refuses a package name with a hyphen", fn() {
+      // Arrange
+      let folder = "build/test-init-name-hyphen"
+      create_empty_directory(folder)
+      save_nested(folder <> "/gleam.toml", "name = \"my-shop\"\n")
+
+      // Act
+      let outcome = run_init_in_vm(arguments: [], folder:)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Printed(
+        exit_code: 2,
+        output: "the name of the package, \"my-shop\", is not a Gleam name, so init cannot name the function create_<name>_standards: give gleam.toml a name of lower-case letters, digits and _ that starts with a letter, then run init again",
+        errors: "",
+      ))
+      |> or_fail_with("Expected exit code 2 and the reason")
+    }),
+    it("refuses a package name that starts with a digit", fn() {
+      // Arrange
+      let folder = "build/test-init-name-digit"
+      create_empty_directory(folder)
+      save_nested(folder <> "/gleam.toml", "name = \"1shop\"\n")
+
+      // Act
+      let outcome = run_init_in_vm(arguments: [], folder:)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Printed(
+        exit_code: 2,
+        output: "the name of the package, \"1shop\", is not a Gleam name, so init cannot name the function create_<name>_standards: give gleam.toml a name of lower-case letters, digits and _ that starts with a letter, then run init again",
+        errors: "",
+      ))
+      |> or_fail_with("Expected exit code 2 and the reason")
+    }),
+    it("refuses a package name that starts with _", fn() {
+      // Arrange
+      let folder = "build/test-init-name-underscore"
+      create_empty_directory(folder)
+      save_nested(folder <> "/gleam.toml", "name = \"_shop\"\n")
+
+      // Act
+      let outcome = run_init_in_vm(arguments: [], folder:)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Printed(
+        exit_code: 2,
+        output: "the name of the package, \"_shop\", is not a Gleam name, so init cannot name the function create_<name>_standards: give gleam.toml a name of lower-case letters, digits and _ that starts with a letter, then run init again",
+        errors: "",
+      ))
+      |> or_fail_with("Expected exit code 2 and the reason")
+    }),
+    it("refuses an empty package name", fn() {
+      // Arrange
+      let folder = "build/test-init-name-empty"
+      create_empty_directory(folder)
+      save_nested(folder <> "/gleam.toml", "name = \"\"\n")
+
+      // Act
+      let outcome = run_init_in_vm(arguments: [], folder:)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Printed(
+        exit_code: 2,
+        output: "the name of the package, \"\", is not a Gleam name, so init cannot name the function create_<name>_standards: give gleam.toml a name of lower-case letters, digits and _ that starts with a letter, then run init again",
+        errors: "",
+      ))
+      |> or_fail_with("Expected exit code 2 and the reason")
+    }),
+    it("refuses the name of the folder when gleam.toml has no name", fn() {
+      // Arrange
+      let folder = "build/test-init-no-name"
+      create_empty_directory(folder)
+      save_nested(folder <> "/gleam.toml", "version = \"1.0.0\"\n")
+
+      // Act
+      let outcome = run_init_in_vm(arguments: [], folder:)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Printed(
+        exit_code: 2,
+        output: "the name of the package, \"test-init-no-name\", is not a Gleam name, so init cannot name the function create_<name>_standards: give gleam.toml a name of lower-case letters, digits and _ that starts with a letter, then run init again",
+        errors: "",
+      ))
+      |> or_fail_with("Expected exit code 2 and the reason")
+    }),
+    it("writes nothing when it refuses the name of the package", fn() {
+      // Arrange
+      let folder = "build/test-init-name-nothing"
+      create_empty_directory(folder)
+      save_nested(folder <> "/gleam.toml", "name = \"My Shop\"\n")
+
+      // Act
+      let _ = run_init_in_vm(arguments: [], folder:)
+      let written = [
+        is_file(folder <> "/dev/our_standards.gleam"),
+        is_file(folder <> "/STANDARDS.md"),
+        is_file(folder <> "/AGENTS.md"),
+      ]
+
+      // Assert
+      written
+      |> should
+      |> be_equal([Ok(False), Ok(False), Ok(False)])
+      |> or_fail_with("Expected no file")
+    }),
+    it("keeps the digits and the _ of the package name", fn() {
+      // Arrange
+      let folder = "build/test-init-name-digits"
+      create_empty_directory(folder)
+      save_nested(folder <> "/gleam.toml", "name = \"shop_2\"\n")
+
+      // Act
+      let _ = run_init_in_vm(arguments: [], folder:)
+      let written = read_text(folder <> "/dev/our_standards.gleam")
+
+      // Assert
+      written
+      |> should
+      |> contain_string(
+        "  run_command_line(create_shop_2_standards())\n}\n\n/// The standards of the package, for `main`.\npub fn create_shop_2_standards() -> Standards {\n",
+      )
+      |> or_fail_with("Expected create_shop_2_standards")
+    }),
+    it("breaks the call in main as gleam format does", fn() {
+      // Arrange
+      let folder = "build/test-init-name-long"
+      create_empty_directory(folder)
+      save_nested(
+        folder <> "/gleam.toml",
+        "name = \"a_shop_with_a_name_long_enough_to_break_the_call\"\n",
+      )
+
+      // Act
+      let _ = run_init_in_vm(arguments: [], folder:)
+      let written = read_text(folder <> "/dev/our_standards.gleam")
+
+      // Assert
+      written
+      |> should
+      |> contain_string(
+        "pub fn main() -> Nil {\n  run_command_line(\n    create_a_shop_with_a_name_long_enough_to_break_the_call_standards(),\n  )\n}\n",
+      )
+      |> or_fail_with("Expected the call on lines of its own")
     }),
     it("refuses a folder with no gleam.toml", fn() {
       // Arrange
@@ -1001,9 +1177,9 @@ pub fn tests() -> TestSuite {
       written
       |> should
       |> be_equal(
-        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{\n  create_standards, set_agent_document, set_baseline, set_document, set_root,\n}\n\npub fn main() -> Nil {\n  create_standards()\n  |> set_root(\n    \""
+        "import dream_quality/command.{run_command_line}\nimport dream_quality/standards.{\n  type Standards, create_standards, set_agent_document, set_baseline,\n  set_document, set_root,\n}\n\npub fn main() -> Nil {\n  run_command_line(create_shop_standards())\n}\n\n/// The standards of the package, for `main`.\npub fn create_shop_standards() -> Standards {\n  create_standards()\n  |> set_root(\n    \""
         <> root
-        <> "\",\n  )\n  |> set_document(\"STANDARDS.md\")\n  |> set_baseline(\"standards_baseline\")\n  |> set_agent_document(\"AGENTS.md\")\n  |> run_command\n}\n",
+        <> "\",\n  )\n  |> set_document(\"STANDARDS.md\")\n  |> set_baseline(\"standards_baseline\")\n  |> set_agent_document(\"AGENTS.md\")\n}\n",
       )
       |> or_fail_with("Expected the root as given, on its own line")
     }),
@@ -1052,13 +1228,13 @@ pub fn tests() -> TestSuite {
         take(split(written, "\n"), 5)
         |> should
         |> be_equal([
-          "import dream_quality/command.{run_command}",
+          "import dream_quality/command.{run_command_line}",
           "import dream_quality/standards.{",
-          "  add_package, create_standards, set_agent_document, set_baseline, set_document,",
-          "  set_exclude, set_root,",
+          "  type Standards, add_package, create_standards, set_agent_document,",
+          "  set_baseline, set_document, set_exclude, set_root,",
           "}",
         ])
-        |> or_fail_with("Expected set_root on a line of its own")
+        |> or_fail_with("Expected the names filled to 80 characters")
       },
     ),
     it("writes a root and a rule package together", fn() {
@@ -1081,7 +1257,7 @@ pub fn tests() -> TestSuite {
       written
       |> should
       |> be_equal(
-        "import dream_quality/command.{run_command}\nimport dream_quality/standards.{\n  add_package, create_standards, set_agent_document, set_baseline, set_document,\n  set_root,\n}\nimport shop_standards.{create_shop_standards}\n\npub fn main() -> Nil {\n  create_standards()\n  |> add_package(create_shop_standards())\n  |> set_root(\"../test-init-both-root\")\n  |> set_document(\"STANDARDS.md\")\n  |> set_baseline(\"standards_baseline\")\n  |> set_agent_document(\"AGENTS.md\")\n  |> run_command\n}\n",
+        "import dream_quality/command.{run_command_line}\nimport dream_quality/standards.{\n  type Standards, add_package, create_standards, set_agent_document,\n  set_baseline, set_document, set_root,\n}\nimport shop_standards\n\npub fn main() -> Nil {\n  run_command_line(create_shop_standards())\n}\n\n/// The standards of the package, for `main`.\npub fn create_shop_standards() -> Standards {\n  create_standards()\n  |> add_package(shop_standards.create_shop_standards())\n  |> set_root(\"../test-init-both-root\")\n  |> set_document(\"STANDARDS.md\")\n  |> set_baseline(\"standards_baseline\")\n  |> set_agent_document(\"AGENTS.md\")\n}\n",
       )
       |> or_fail_with("Expected the root and the package")
     }),

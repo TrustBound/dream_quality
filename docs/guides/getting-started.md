@@ -62,19 +62,26 @@ A **full run** is `gleam run -m our_standards` with no word such as `check`, `ch
 ### The file that init writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/init/blank.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_quality/command.{run_command}
+import dream_quality/command.{run_command_line}
 import dream_quality/standards.{
-  create_standards, set_agent_document, set_baseline, set_document,
+  type Standards, create_standards, set_agent_document, set_baseline,
+  set_document,
 }
 
 pub fn main() -> Nil {
+  run_command_line(create_shop_standards())
+}
+
+/// The standards of the package, for `main`.
+pub fn create_shop_standards() -> Standards {
   create_standards()
   |> set_document("STANDARDS.md")
   |> set_baseline("standards_baseline")
   |> set_agent_document("AGENTS.md")
-  |> run_command
 }
 ```
+
+`init` names the function after the package in `gleam.toml`, as `create_shop_standards` for the package `shop`: that is the convention, and a team can give it any name. When a rule package gives a function of the same name, the file calls that one through its module.
 
 `set_baseline` turns the baseline on. Each problem fails the run until you repair it or accept the problems of its rule with `baseline record`, and the first full run with no new problem writes the folder `standards_baseline`. To start, read [Baseline](baseline.md#start-a-baseline).
 
@@ -128,19 +135,24 @@ Each run shows what you changed.
 ### The file that init writes for a rule package <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/init/package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_quality/command.{run_command}
+import dream_quality/command.{run_command_line}
 import dream_quality/standards.{
-  add_package, create_standards, set_agent_document, set_baseline, set_document,
+  type Standards, add_package, create_standards, set_agent_document,
+  set_baseline, set_document,
 }
-import shop_standards.{create_shop_standards}
+import shop_standards
 
 pub fn main() -> Nil {
+  run_command_line(create_shop_standards())
+}
+
+/// The standards of the package, for `main`.
+pub fn create_shop_standards() -> Standards {
   create_standards()
-  |> add_package(create_shop_standards())
+  |> add_package(shop_standards.create_shop_standards())
   |> set_document("STANDARDS.md")
   |> set_baseline("standards_baseline")
   |> set_agent_document("AGENTS.md")
-  |> run_command
 }
 ```
 
@@ -164,22 +176,22 @@ Nothing in a rule package is locked. Your team can change each rule, or turn it 
 
 ```gleam
 import dream_quality.{set_severity}
-import dream_quality/command.{run_command}
+import dream_quality/command.{run_command_line}
 import dream_quality/severity.{Off, Warn}
 import dream_quality/standards.{
   type Standards, add_package, create_standards, set_rule,
 }
-import shop_standards.{create_shop_standards, few_parameters, no_nested_case}
+import shop_standards.{few_parameters, no_nested_case}
 
 pub fn main() -> Nil {
-  run_command(get_standards())
+  run_command_line(create_shop_standards())
 }
 
 /// The file that init wrote, with two changes of the team: one rule of
 /// the package is a warning, and one is off.
-pub fn get_standards() -> Standards {
+pub fn create_shop_standards() -> Standards {
   create_standards()
-  |> add_package(create_shop_standards())
+  |> add_package(shop_standards.create_shop_standards())
   |> set_rule(no_nested_case() |> set_severity(Warn))
   |> set_rule(few_parameters() |> set_severity(Off))
 }
@@ -230,20 +242,24 @@ Until you add a rule, the run says that no rule is on, and stops with exit code 
 ### The file that init writes for another root <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/init/root.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_quality/command.{run_command}
+import dream_quality/command.{run_command_line}
 import dream_quality/standards.{
-  create_standards, set_agent_document, set_baseline, set_document, set_exclude,
-  set_root,
+  type Standards, create_standards, set_agent_document, set_baseline,
+  set_document, set_exclude, set_root,
 }
 
 pub fn main() -> Nil {
+  run_command_line(create_standards_standards())
+}
+
+/// The standards of the package, for `main`.
+pub fn create_standards_standards() -> Standards {
   create_standards()
   |> set_root("..")
   |> set_exclude(["standards/**"])
   |> set_document("STANDARDS.md")
   |> set_baseline("standards_baseline")
   |> set_agent_document("AGENTS.md")
-  |> run_command
 }
 ```
 
