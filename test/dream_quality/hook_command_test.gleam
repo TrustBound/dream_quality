@@ -1102,6 +1102,111 @@ Deleted .git/dream_quality-hooks/%2F/pre-push",
           "Expected the hook that it cannot read, not a hook that is not there",
         )
       }),
+      it("names the cause when it cannot read the folder of the scripts", fn() {
+        // Arrange
+        let root = install_hooks("hk-remove-scripts")
+        let locked = root <> "/.git/dream_quality-hooks"
+        let assert Ok(Nil) = set_permissions_octal(locked, 0o000)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+          )
+        let assert Ok(Nil) = set_permissions_octal(locked, 0o755)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "hook remove cannot delete %2F: Permission denied\nhook remove cannot read .git/dream_quality-hooks: Permission denied",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the folder that it cannot read")
+      }),
+      it(
+        "names the cause when it cannot read the folder of the worktrees",
+        fn() {
+          // Arrange
+          let root = install_hooks("hk-remove-worktrees")
+          let locked = root <> "/.git/worktrees"
+          let assert Ok(Nil) = create_directory_all(locked)
+          let assert Ok(Nil) = set_permissions_octal(locked, 0o000)
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["hook", "remove"],
+              standards: BaselineStandards(root:),
+            )
+          let assert Ok(Nil) = set_permissions_octal(locked, 0o755)
+
+          // Assert
+          #(
+            outcome.exit_code,
+            contains(
+              outcome.output,
+              "hook remove cannot read .git/worktrees: Permission denied",
+            ),
+          )
+          |> should
+          |> be_equal(#(2, True))
+          |> or_fail_with("Expected the folder that it cannot read")
+        },
+      ),
+      it("names the cause when it cannot read the folder of the rooms", fn() {
+        // Arrange
+        let root = install_hooks("hk-remove-rooms")
+        let locked = root <> "/.git/dream_quality"
+        let assert Ok(Nil) = create_directory_all(locked <> "/%2F")
+        let assert Ok(Nil) = set_permissions_octal(locked, 0o000)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+          )
+        let assert Ok(Nil) = set_permissions_octal(locked, 0o755)
+
+        // Assert
+        #(
+          outcome.exit_code,
+          contains(
+            outcome.output,
+            "hook remove cannot read .git/dream_quality/%2F: Permission denied",
+          ),
+        )
+        |> should
+        |> be_equal(#(2, True))
+        |> or_fail_with("Expected the folder that it cannot read")
+      }),
+      it("shows the words of Git when it cannot read core.hooksPath", fn() {
+        // Arrange
+        let root = install_hooks("hk-remove-config")
+        let assert Ok(Nil) =
+          simplifile.append(root <> "/.git/config", "[broken\n")
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["hook", "remove"],
+            standards: BaselineStandards(root:),
+          )
+
+        // Assert
+        #(outcome.exit_code, outcome.output)
+        |> should
+        |> be_equal(#(
+          2,
+          "hook remove works in a Git repository. Git says: fatal: bad config line 8 in file .git/config\n",
+        ))
+        |> or_fail_with("Expected the words of Git")
+      }),
     ]),
     group("--hook-lines", [
       it("saves the files of the standards for a hook", fn() {
@@ -1307,4 +1412,20 @@ No problems. standards_baseline was written.
       }),
     ]),
   ])
+}
+
+/// A package with scripts and a repository where `hook install` ran.
+fn install_hooks(name: String) -> String {
+  let root =
+    create_package_with(name, [
+      #("src/shop.gleam", "pub fn price() -> Int {\n  1\n}\n"),
+      #("dev/our_standards.gleam", "pub fn main() -> Nil {\n  Nil\n}\n"),
+    ])
+  start_repository(root)
+  let _installed =
+    run_in_vm(
+      arguments: ["hook", "install"],
+      standards: BaselineStandards(root:),
+    )
+  root
 }
