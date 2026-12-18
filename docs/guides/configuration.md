@@ -496,7 +496,7 @@ fn format_count(run: RunResult) -> String {
 }
 ```
 
-A name holds only letters, digits, `_` and `-`. The names `terminal`, `agent` and `sarif` belong to the tool. Two reporters with one name stop the run with exit code 2.
+A name holds only letters, digits, `_` and `-`. The names `terminal`, `agent`, `sarif` and `github` belong to the tool. Two reporters with one name stop the run with exit code 2.
 
 ### Exit codes
 
@@ -842,9 +842,8 @@ What the log holds:
 - `invocations`: `executionSuccessful` is `false` when a diagnostic stopped the run. A run that stopped before it checked a file has no `results` and no rules, as the schema allows for a log that is not of a scan, so no reader takes it for a clean run. Each diagnostic is a `toolExecutionNotifications` entry, with its place when it has one. `ruleConfigurationOverrides` turns off each rule that `--only` left out.
 - `columnKind` is `utf16CodeUnits`: a column counts UTF-16 code units, as SARIF tools expect. The terminal counts graphemes, so the two columns differ on a line with an emoji before the problem.
 - A path is a URI: a space is `%20`, and a letter outside ASCII is its UTF-8 bytes, such as `%C3%A9`. An absolute path starts with `file://`.
-- What SARIF has no field for is in `properties`: the input, the patterns, the files and the time of each rule (`textPaths` names the files of a rule that reads text files), the line of code of each problem, and the version of the format (`schemaVersion`).
-
-The log does not have the exceptions yet. A later release adds a saved log file and the GitHub reporter.
+- What SARIF has no field for is in `properties`: the input, the patterns, the settings, the files and the time of each rule (`textPaths` names the files of a rule that reads text files), the line of code of each problem, and the version of the format (`schemaVersion`). The properties of the run hold the rest of the run: the exceptions with their reasons, the notes, the numbers, the baseline and the files of the standards.
+- `--save-result=FILE` writes this log during a run, and `report FILE` shows it again with any reporter, as [CI and pull requests](pull-requests.md) does with the `github` reporter.
 
 ## Common pitfalls
 
