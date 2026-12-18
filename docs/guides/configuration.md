@@ -7,6 +7,7 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 - [Write the standards of your package](#write-the-standards-of-your-package)
 - [The rules](#the-rules)
 - [Run one rule more than once](#run-one-rule-more-than-once-)
+- [The guidance of your team](#the-guidance-of-your-team-)
 - [The run](#the-run)
 - [What the run checks first](#what-the-run-checks-first)
 - [Run the standards in a program](#run-the-standards-in-a-program)
@@ -116,6 +117,40 @@ pub fn get_standards_with_copies() -> Standards {
 ```
 
 A package can run the same rule more than once. Each copy has a name of its own, and its own settings, severity, input and files. Add each copy with `add_rule`. A copy that you forget to name has the name of the first rule, and the run stops with exit code 2, so neither copy hides the other. When two copies cover the same file, both run and both report. A `nolint` comment names one copy and leaves the other reporting. A rule with no name of its own keeps the name that its author gave it.
+
+### The guidance of your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/guided_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{set_guidance, set_part_guidance}
+import dream_quality/rules/git.{
+  NeedsScope, commit_sections, commit_title, create_template, create_title_form,
+}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The commit rules of a shop, with the guidance of the team for the scope
+/// and for each heading of the template.
+pub fn get_guided_standards() -> Standards {
+  let title = create_title_form(types: ["feat", "fix"], scope: NeedsScope)
+  let template = create_template(headings: ["## Why", "## What"])
+  create_standards()
+  |> add_rule(
+    commit_title(title)
+    |> set_guidance("The scope is the part of the shop: cart, pay or stock."),
+  )
+  |> add_rule(
+    commit_sections(template)
+    |> set_part_guidance(
+      part: "## Why",
+      text: "The reason for the change, which the diff does not show.",
+    )
+    |> set_part_guidance(part: "## What", text: "Each change, one per line."),
+  )
+}
+```
+
+The why of a rule says why it exists. The guidance says how to do well what it asks, in the words of your team, such as what a scope names. The tool never checks the guidance. The terminal reporter prints it as a line `  How: ...` below the header of the group of the rule, and the agent reporter adds `. How: ...` to that header, so each prints it one time for the rule; `--quiet` hides it. The section for agents holds it too. A text of only spaces is no guidance, and a second `set_guidance` replaces the first.
+
+Some rules have parts, and `get_parts` names them: the headings of the template for `Git.CommitSections`, `Git.CommitSectionOrder`, `Git.EmptyCommitSection` and `Git.TextBeforeSections`. Give the guidance of one part with `set_part_guidance`. A problem about a part names it, and the reporters print the guidance of that part below that problem only: `  How: ...` in the terminal and `  how: ...` for agents. A reporter of your team reads the part with `get_part`. A part with spaces at its end is the part without them. The run stops with exit code 2 before it checks a file when a guidance names a part that the rule does not have, names one part two times, or is on a rule with no parts, so a typo never hides the guidance.
 
 ### The rules of the exceptions
 

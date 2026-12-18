@@ -13,6 +13,8 @@ import dream_quality/check_test
 import dream_quality/checklist_test
 import dream_quality/cli_test
 import dream_quality/command_test
+import dream_quality/comment_lines_test
+import dream_quality/commit_guide_test
 import dream_quality/discovery_test
 import dream_quality/doc_examples_test
 import dream_quality/doc_output_test
@@ -28,6 +30,7 @@ import dream_quality/fix_halves_test
 import dream_quality/fix_report_test
 import dream_quality/fix_texts_test
 import dream_quality/github_test
+import dream_quality/guidance_test
 import dream_quality/guide_contents_fix_test
 import dream_quality/hook_command_test
 import dream_quality/hooks_test
@@ -52,6 +55,9 @@ import dream_quality/rule_package_test
 import dream_quality/rules/api_test
 import dream_quality/rules/checklist_test as checklist_rules_test
 import dream_quality/rules/code_test
+import dream_quality/rules/commit_body_test
+import dream_quality/rules/commit_template_test
+import dream_quality/rules/commit_title_test
 import dream_quality/rules/docs_test
 import dream_quality/rules/erlang_test
 import dream_quality/rules/errors_test
@@ -116,6 +122,7 @@ pub fn main() {
     numbers_history_test.tests(),
     messages_test.tests(),
     checklist_test.tests(),
+    guidance_test.tests(),
     cli_test.tests(),
     command_test.tests(),
     rule_examples_test.tests(),
@@ -144,11 +151,16 @@ pub fn main() {
     exclude_pattern_test.tests(),
     imports_test.tests(),
     local_time_test.tests(),
+    comment_lines_test.tests(),
+    commit_guide_test.tests(),
     skipped_folders_test.tests(),
     text_span_finding_test.tests(),
     text_span_places_test.tests(),
     init_test.tests(),
     exceptions_test.tests(),
+    commit_body_test.tests(),
+    commit_template_test.tests(),
+    commit_title_test.tests(),
     git_test.tests(),
     hidden_modules_test.tests(),
     checklist_rules_test.tests(),

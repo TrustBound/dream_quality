@@ -27,9 +27,10 @@
 import dream_quality.{
   type Exception, type MessageKind, type Problem, type ProblemFix, type Rule,
   type SettingChange, type SettingValue, AllFiles, EachFile, get_description,
-  get_exclude, get_include, get_input, get_link, get_message_kinds, get_name,
-  get_reader_fix, get_reader_good, get_reader_steps, get_setting_values,
-  get_severity, get_text_paths, get_why, is_reader_check, is_text_check,
+  get_exclude, get_guidance, get_include, get_input, get_link, get_message_kinds,
+  get_name, get_part_guidances, get_reader_fix, get_reader_good,
+  get_reader_steps, get_setting_values, get_severity, get_text_paths, get_why,
+  is_reader_check, is_text_check,
 }
 import dream_quality/severity.{type Severity, Warn}
 import gleam/int.{to_string}
@@ -93,6 +94,8 @@ pub opaque type RuleFacts {
     include: List(String),
     exclude: List(String),
     settings: List(SettingValue),
+    guidance: Option(String),
+    part_guidances: List(#(String, String)),
   )
 }
 
@@ -305,6 +308,7 @@ pub opaque type RunResult {
 /// import dream_quality/result.{create_run_result, set_quiet}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
+/// import gleam/option.{None}
 /// import snippets/doc/count_reporter.{count_reporter}
 ///
 /// /// Gives a reporter a result made by hand, as a test of the reporter does,
@@ -312,6 +316,8 @@ pub opaque type RunResult {
 /// pub fn try_count_reporter() -> #(String, String) {
 ///   let problem =
 ///     Problem(
+///       suggestion: None,
+///       part: None,
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",
@@ -375,12 +381,15 @@ pub fn create_run_result(
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
 /// import gleam/list.{map}
+/// import gleam/option.{None}
 ///
 /// /// A run with one problem and a safe fix of it, as a test of a reporter
 /// /// makes it.
 /// pub fn create_fixed_run() -> RunResult {
 ///   let problem =
 ///     Problem(
+///       suggestion: None,
+///       part: None,
 ///       rule: "Shop.NoFloatTotal",
 ///       severity: Error,
 ///       path: "src/cart.gleam",
@@ -426,12 +435,15 @@ pub fn set_fixes(run: RunResult, fixes: List(ProblemFix)) -> RunResult {
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
 /// import gleam/list.{map}
+/// import gleam/option.{None}
 ///
 /// /// A run with one problem and a safe fix of it, as a test of a reporter
 /// /// makes it.
 /// pub fn create_fixed_run() -> RunResult {
 ///   let problem =
 ///     Problem(
+///       suggestion: None,
+///       part: None,
 ///       rule: "Shop.NoFloatTotal",
 ///       severity: Error,
 ///       path: "src/cart.gleam",
@@ -484,7 +496,7 @@ pub fn get_fixes(run: RunResult) -> List(ProblemFix) {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -506,6 +518,8 @@ pub fn get_fixes(run: RunResult) -> List(ProblemFix) {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -593,7 +607,7 @@ pub fn set_exceptions(
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -615,6 +629,8 @@ pub fn set_exceptions(
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -698,7 +714,7 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -720,6 +736,8 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -802,7 +820,7 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -824,6 +842,8 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -906,7 +926,7 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -928,6 +948,8 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1012,7 +1034,7 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1034,6 +1056,8 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1118,7 +1142,7 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1140,6 +1164,8 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1223,7 +1249,7 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1245,6 +1271,8 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1325,7 +1353,7 @@ pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1347,6 +1375,8 @@ pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1421,6 +1451,7 @@ pub fn is_warn_failing(run: RunResult) -> Bool {
 /// import dream_quality/result.{create_run_result, set_quiet}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
+/// import gleam/option.{None}
 /// import snippets/doc/count_reporter.{count_reporter}
 ///
 /// /// Gives a reporter a result made by hand, as a test of the reporter does,
@@ -1428,6 +1459,8 @@ pub fn is_warn_failing(run: RunResult) -> Bool {
 /// pub fn try_count_reporter() -> #(String, String) {
 ///   let problem =
 ///     Problem(
+///       suggestion: None,
+///       part: None,
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",
@@ -1470,7 +1503,7 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1492,6 +1525,8 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1575,7 +1610,7 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1597,6 +1632,8 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1679,7 +1716,7 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1701,6 +1738,8 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1785,7 +1824,7 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1807,6 +1846,8 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1891,7 +1932,7 @@ pub fn get_rules_not_run(run: RunResult) -> List(String) {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1913,6 +1954,8 @@ pub fn get_rules_not_run(run: RunResult) -> List(String) {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -2025,7 +2068,7 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -2047,6 +2090,8 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -2132,7 +2177,7 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -2154,6 +2199,8 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -2240,7 +2287,7 @@ pub fn get_exit_code(run: RunResult) -> Int {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -2262,6 +2309,8 @@ pub fn get_exit_code(run: RunResult) -> Int {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -2344,7 +2393,7 @@ pub fn is_quiet(run: RunResult) -> Bool {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -2366,6 +2415,8 @@ pub fn is_quiet(run: RunResult) -> Bool {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -2451,7 +2502,7 @@ pub fn is_timed(run: RunResult) -> Bool {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -2473,6 +2524,8 @@ pub fn is_timed(run: RunResult) -> Bool {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
+///         part: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -3647,9 +3700,10 @@ pub fn get_percent(numbers: RuleNumbers) -> Option(String) {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -3672,6 +3726,8 @@ pub fn get_percent(numbers: RuleNumbers) -> Option(String) {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -3689,6 +3745,8 @@ pub fn get_percent(numbers: RuleNumbers) -> Option(String) {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -3728,6 +3786,8 @@ pub fn create_rule_facts(
     include: [],
     exclude: [],
     settings: [],
+    guidance: None,
+    part_guidances: [],
   )
 }
 
@@ -3739,9 +3799,10 @@ pub fn create_rule_facts(
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -3764,6 +3825,8 @@ pub fn create_rule_facts(
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -3781,6 +3844,8 @@ pub fn create_rule_facts(
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -3816,6 +3881,8 @@ pub fn get_rule_facts(rule: Rule) -> RuleFacts {
     include: get_include(rule),
     exclude: get_exclude(rule),
     settings: get_setting_values(rule),
+    guidance: get_guidance(rule),
+    part_guidances: get_part_guidances(rule),
   )
 }
 
@@ -3827,9 +3894,10 @@ pub fn get_rule_facts(rule: Rule) -> RuleFacts {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -3852,6 +3920,8 @@ pub fn get_rule_facts(rule: Rule) -> RuleFacts {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -3869,6 +3939,8 @@ pub fn get_rule_facts(rule: Rule) -> RuleFacts {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -3905,9 +3977,10 @@ pub fn set_fact_severity(facts: RuleFacts, severity: Severity) -> RuleFacts {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -3930,6 +4003,8 @@ pub fn set_fact_severity(facts: RuleFacts, severity: Severity) -> RuleFacts {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -3947,6 +4022,8 @@ pub fn set_fact_severity(facts: RuleFacts, severity: Severity) -> RuleFacts {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -3983,9 +4060,10 @@ pub fn set_fact_why(facts: RuleFacts, why: String) -> RuleFacts {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -4008,6 +4086,8 @@ pub fn set_fact_why(facts: RuleFacts, why: String) -> RuleFacts {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -4025,6 +4105,8 @@ pub fn set_fact_why(facts: RuleFacts, why: String) -> RuleFacts {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -4061,9 +4143,10 @@ pub fn set_fact_link(facts: RuleFacts, link: String) -> RuleFacts {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -4086,6 +4169,8 @@ pub fn set_fact_link(facts: RuleFacts, link: String) -> RuleFacts {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -4103,6 +4188,8 @@ pub fn set_fact_link(facts: RuleFacts, link: String) -> RuleFacts {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -4139,9 +4226,10 @@ pub fn set_fact_include(facts: RuleFacts, include: List(String)) -> RuleFacts {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -4164,6 +4252,8 @@ pub fn set_fact_include(facts: RuleFacts, include: List(String)) -> RuleFacts {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -4181,6 +4271,8 @@ pub fn set_fact_include(facts: RuleFacts, include: List(String)) -> RuleFacts {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -4217,9 +4309,10 @@ pub fn set_fact_exclude(facts: RuleFacts, exclude: List(String)) -> RuleFacts {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -4242,6 +4335,8 @@ pub fn set_fact_exclude(facts: RuleFacts, exclude: List(String)) -> RuleFacts {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -4259,6 +4354,8 @@ pub fn set_fact_exclude(facts: RuleFacts, exclude: List(String)) -> RuleFacts {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -4298,9 +4395,10 @@ pub fn set_fact_settings(
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -4323,6 +4421,8 @@ pub fn set_fact_settings(
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -4340,6 +4440,8 @@ pub fn set_fact_settings(
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -4376,9 +4478,10 @@ pub fn get_fact_name(facts: RuleFacts) -> String {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -4401,6 +4504,8 @@ pub fn get_fact_name(facts: RuleFacts) -> String {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -4418,6 +4523,8 @@ pub fn get_fact_name(facts: RuleFacts) -> String {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -4454,9 +4561,10 @@ pub fn get_fact_description(facts: RuleFacts) -> String {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -4479,6 +4587,8 @@ pub fn get_fact_description(facts: RuleFacts) -> String {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -4496,6 +4606,8 @@ pub fn get_fact_description(facts: RuleFacts) -> String {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -4532,9 +4644,10 @@ pub fn get_fact_input(facts: RuleFacts) -> RuleInput {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -4557,6 +4670,8 @@ pub fn get_fact_input(facts: RuleFacts) -> RuleInput {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -4574,6 +4689,8 @@ pub fn get_fact_input(facts: RuleFacts) -> RuleInput {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -4610,9 +4727,10 @@ pub fn get_fact_severity(facts: RuleFacts) -> Severity {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -4635,6 +4753,8 @@ pub fn get_fact_severity(facts: RuleFacts) -> Severity {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -4652,6 +4772,8 @@ pub fn get_fact_severity(facts: RuleFacts) -> Severity {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -4688,9 +4810,10 @@ pub fn get_fact_why(facts: RuleFacts) -> Option(String) {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -4713,6 +4836,8 @@ pub fn get_fact_why(facts: RuleFacts) -> Option(String) {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -4730,6 +4855,8 @@ pub fn get_fact_why(facts: RuleFacts) -> Option(String) {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -4766,9 +4893,10 @@ pub fn get_fact_link(facts: RuleFacts) -> Option(String) {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -4791,6 +4919,8 @@ pub fn get_fact_link(facts: RuleFacts) -> Option(String) {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -4808,6 +4938,8 @@ pub fn get_fact_link(facts: RuleFacts) -> Option(String) {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -4844,9 +4976,10 @@ pub fn get_fact_include(facts: RuleFacts) -> List(String) {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -4869,6 +5002,8 @@ pub fn get_fact_include(facts: RuleFacts) -> List(String) {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -4886,6 +5021,8 @@ pub fn get_fact_include(facts: RuleFacts) -> List(String) {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -4922,9 +5059,10 @@ pub fn get_fact_exclude(facts: RuleFacts) -> List(String) {
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
 ///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_include, get_fact_input, get_fact_link, get_fact_name,
-///   get_fact_settings, get_fact_severity, get_fact_why, get_rule_facts,
-///   set_fact_exclude, set_fact_include, set_fact_link, set_fact_settings,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
 ///   set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
@@ -4947,6 +5085,8 @@ pub fn get_fact_exclude(facts: RuleFacts) -> List(String) {
 ///   |> set_fact_link("https://example.com/short-names")
 ///   |> set_fact_include(["src/**"])
 ///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
 ///   |> set_fact_settings(
 ///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
 ///   )
@@ -4964,6 +5104,8 @@ pub fn get_fact_exclude(facts: RuleFacts) -> List(String) {
 ///       unwrap(get_fact_link(facts), "no link"),
 ///       "include " <> join(get_fact_include(facts), " "),
 ///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
 ///       to_string(length(get_fact_settings(facts))) <> " settings",
 ///     ],
 ///     "; ",
@@ -4990,6 +5132,344 @@ pub fn get_fact_exclude(facts: RuleFacts) -> List(String) {
 /// ```
 pub fn get_fact_settings(facts: RuleFacts) -> List(SettingValue) {
   facts.settings
+}
+
+/// Sets the guidance of the team for the rule: what the team does about
+/// a problem of it, which the reporters print below the problems.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
+///   set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn set_fact_guidance(facts: RuleFacts, guidance: String) -> RuleFacts {
+  RuleFacts(..facts, guidance: Some(guidance))
+}
+
+/// Sets the guidance of the team for each part of the rule, such as a
+/// heading of `Git.CommitSections`: the part, then its guidance.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
+///   set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn set_fact_part_guidances(
+  facts: RuleFacts,
+  guidances: List(#(String, String)),
+) -> RuleFacts {
+  RuleFacts(..facts, part_guidances: guidances)
+}
+
+/// Gets the guidance of the team for the rule, or `None`.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
+///   set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_fact_guidance(facts: RuleFacts) -> Option(String) {
+  facts.guidance
+}
+
+/// Gets the guidance of the team for each part of the rule: the part,
+/// then its guidance.
+///
+/// ### Describe the facts of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_facts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
+///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
+///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
+///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
+///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
+///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
+///   set_fact_severity, set_fact_why,
+/// }
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/severity.{type Severity, Error, Off, Warn}
+/// import gleam/int.{to_string}
+/// import gleam/list.{length}
+/// import gleam/option.{unwrap}
+/// import gleam/string.{join}
+///
+/// /// Builds the facts of a rule that a saved run names, as `report` does,
+/// /// with the settings of a real rule.
+/// pub fn create_saved_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Team.ShortNames",
+///     description: "Names have at most 20 letters.",
+///     input: TextFiles(paths: ["README.md"]),
+///   )
+///   |> set_fact_severity(Warn)
+///   |> set_fact_why("A short name fits on one line.")
+///   |> set_fact_link("https://example.com/short-names")
+///   |> set_fact_include(["src/**"])
+///   |> set_fact_exclude(["src/generated/**"])
+///   |> set_fact_guidance("Name the thing, not its type.")
+///   |> set_fact_part_guidances([#("## Why", "Say what was wrong.")])
+///   |> set_fact_settings(
+///     get_fact_settings(get_rule_facts(no_nested_case(max_depth: 1))),
+///   )
+/// }
+///
+/// /// Describes the facts of a rule in one line, with every reader.
+/// pub fn describe_facts(facts: RuleFacts) -> String {
+///   join(
+///     [
+///       get_fact_name(facts),
+///       get_fact_description(facts),
+///       describe_input(get_fact_input(facts)),
+///       describe_severity(get_fact_severity(facts)),
+///       unwrap(get_fact_why(facts), "no reason"),
+///       unwrap(get_fact_link(facts), "no link"),
+///       "include " <> join(get_fact_include(facts), " "),
+///       "exclude " <> join(get_fact_exclude(facts), " "),
+///       unwrap(get_fact_guidance(facts), "no guidance"),
+///       to_string(length(get_fact_part_guidances(facts))) <> " part guidances",
+///       to_string(length(get_fact_settings(facts))) <> " settings",
+///     ],
+///     "; ",
+///   )
+/// }
+///
+/// fn describe_input(input: RuleInput) -> String {
+///   case input {
+///     EachModule -> "each module"
+///     AllModules -> "all modules"
+///     TextFiles(paths:) -> "texts " <> join(paths, " ")
+///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
+///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///   }
+/// }
+///
+/// fn describe_severity(severity: Severity) -> String {
+///   case severity {
+///     Error -> "error"
+///     Warn -> "warn"
+///     Off -> "off"
+///   }
+/// }
+/// ```
+pub fn get_fact_part_guidances(facts: RuleFacts) -> List(#(String, String)) {
+  facts.part_guidances
 }
 
 fn get_rule_input(rule: Rule) -> RuleInput {

@@ -2,13 +2,15 @@
 //// of each rule one time at the top of its group, then what did not run,
 //// and a last line with the count.
 
+import dream_quality.{type Problem}
 import dream_quality/internal/report/fix_lines.{format_fix_count}
 import dream_quality/internal/report/lines.{
   type Group, format_count, format_diagnostic, format_documents,
   format_exceptions, format_gone_places, format_group_header, format_notes,
   format_old_problems, format_problem, format_recorded, format_rule_changes,
   format_rules_not_run, format_stale_lines, format_strict, format_times,
-  format_types_note, get_groups, get_shown_why, is_stopped_unchecked, join_lines,
+  format_types_note, get_groups, get_part_guidance, get_shown_guidance,
+  get_shown_why, is_stopped_unchecked, join_lines,
 }
 import dream_quality/internal/report/numbers.{format_numbers_block}
 import dream_quality/result.{
@@ -48,12 +50,28 @@ fn is_filled(section: List(String)) -> Bool {
 }
 
 fn format_group(group: Group, run: RunResult) -> List(String) {
-  let why = values([option.map(get_shown_why(run, group.rule), format_why)])
+  let why =
+    values([
+      option.map(get_shown_why(run, group.rule), format_why),
+      option.map(get_shown_guidance(run, group.rule), format_guidance),
+    ])
   flatten([
     [format_group_header(group)],
     why,
-    list.map(group.problems, format_problem),
+    list.flat_map(group.problems, format_guided_problem(_, run)),
   ])
+}
+
+/// A problem, and below it the guidance of the team for its part.
+fn format_guided_problem(problem: Problem, run: RunResult) -> List(String) {
+  [
+    format_problem(problem),
+    ..values([option.map(get_part_guidance(run, problem), format_guidance)])
+  ]
+}
+
+fn format_guidance(guidance: String) -> String {
+  "  How: " <> join_lines(guidance)
 }
 
 fn format_why(why: String) -> String {

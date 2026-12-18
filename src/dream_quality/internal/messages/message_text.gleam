@@ -58,6 +58,25 @@ pub fn clean_message(
   |> join("\n")
 }
 
+/// The lines that the cleanup removes as comments, as the person typed
+/// them. The lines below the scissors line are not among them: Git cuts
+/// them because of the scissors line, which says so.
+pub fn get_comment_lines(
+  text: String,
+  cleanup cleanup: Cleanup,
+  edited edited: Bool,
+  comment comment: String,
+) -> List(String) {
+  let steps = get_steps(cleanup, edited)
+  let lines =
+    split(text, "\n")
+    |> cut_at_scissors(cut: steps.cut, comment:)
+  case steps.strip {
+    True -> filter(lines, starts_with(_, comment))
+    False -> []
+  }
+}
+
 fn get_steps(cleanup: Cleanup, edited: Bool) -> Steps {
   case cleanup {
     Strip -> Steps(cut: edited, strip: True, spaces: True)

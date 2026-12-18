@@ -19,6 +19,7 @@ import gleam/int.{clamp}
 import gleam/list.{
   all, any, append, contains, filter, filter_map, find, flat_map, map, wrap,
 }
+import gleam/option.{None}
 import gleam/result.{try, unwrap}
 import gleam/string.{
   length, lowercase, slice, split, split_once, starts_with, to_graphemes, trim,
@@ -339,6 +340,8 @@ fn create_fault_problem(
 ) -> Result(Problem, Nil) {
   use rule <- result.map(find(rules, has_name(_, fault.0)))
   Problem(
+    suggestion: None,
+    part: None,
     path: exception.carrier,
     rule: fault.0,
     severity: get_severity(rule),

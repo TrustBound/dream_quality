@@ -15,6 +15,7 @@ import glance.{Span}
 import gleam/list.{
   any, append, contains, filter, filter_map, find, map, partition, unique,
 }
+import gleam/option.{None}
 import gleam/result.{try}
 import gleam/string.{split_once}
 
@@ -85,6 +86,8 @@ fn create_gone_problem(
   severity severity: Severity,
 ) -> Problem {
   Problem(
+    suggestion: None,
+    part: None,
     path: exception.path,
     rule: unused,
     severity:,
@@ -221,6 +224,8 @@ fn create_unused_problem(
 ) -> Result(Problem, Nil) {
   use rule <- result.map(get_running_rule(unused, file:, rules:))
   Problem(
+    suggestion: None,
+    part: None,
     path: file.report_path,
     rule: unused,
     severity: get_severity(rule),

@@ -11,14 +11,15 @@ import dream_quality/internal/report/lines.{
   format_gone_places, format_group_header, format_notes, format_old_problems,
   format_problem_message, format_recorded, format_rule_changes,
   format_rules_not_run, format_stale_lines, format_strict, format_times,
-  format_types_note, get_groups, get_shown_why, is_stopped_unchecked, join_lines,
+  format_types_note, get_groups, get_part_guidance, get_shown_guidance,
+  get_shown_why, is_stopped_unchecked, join_lines,
 }
 import dream_quality/result.{
   type Diagnostic, type RunResult, get_diagnostics, get_exit_code, get_problems,
 }
 import gleam/int.{to_string}
 import gleam/list.{append, flat_map, flatten, length, map}
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/string.{join, trim}
 
 /// The text of a run for a coding agent.
@@ -67,10 +68,10 @@ fn format_checked(run: RunResult) -> String {
 }
 
 fn format_group(group: Group, run: RunResult) -> List(String) {
-  let header = case get_shown_why(run, group.rule) {
-    Some(why) -> format_group_header(group) <> ". Why: " <> why
-    None -> format_group_header(group)
-  }
+  let header =
+    format_group_header(group)
+    <> format_note(". Why: ", get_shown_why(run, group.rule))
+    <> format_note(". How: ", get_shown_guidance(run, group.rule))
   [join_lines(header), ..flat_map(group.problems, format_problem(_, run))]
 }
 
@@ -81,7 +82,19 @@ fn format_problem(problem: Problem, run: RunResult) -> List(String) {
     0 -> ["- " <> format_problem_message(problem)]
     _ -> ["- " <> format_problem_message(problem), format_code(problem)]
   }
-  append(shown, format_problem_fixes(run, problem))
+  let guidance = case get_part_guidance(run, problem) {
+    Some(text) -> [join_lines("  how: " <> text)]
+    None -> []
+  }
+  flatten([shown, guidance, format_problem_fixes(run, problem)])
+}
+
+/// A note of the header of a group, when there is one.
+fn format_note(label: String, note: Option(String)) -> String {
+  case note {
+    Some(text) -> label <> text
+    None -> ""
+  }
 }
 
 fn format_code(problem: Problem) -> String {

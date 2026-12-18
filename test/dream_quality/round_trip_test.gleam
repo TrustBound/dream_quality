@@ -497,11 +497,14 @@ pub fn tests() -> TestSuite {
           ),
         ])
       start_repository(root)
+      start_branch(root, "feature")
+      commit_all(root)
       let saved =
         run_in_vm(
           arguments: ["--reporter=sarif"],
           standards: MessageStandards(root:),
         )
+      let assert True = contains(saved.output, "\"merge_commit\"")
       let assert True = starts_with(saved.output, "{")
       let file = root <> "-run.sarif"
       let assert Ok(Nil) = write(file, saved.output)
@@ -676,6 +679,8 @@ pub fn tests() -> TestSuite {
           ),
         ])
       start_repository(root)
+      start_branch(root, "feature")
+      commit_all(root)
       let standards = MessageStandards(root:)
       let saved = run_in_vm(arguments: ["--reporter=sarif"], standards:)
       let assert True = contains(saved.output, "\"merge_commit\"")
