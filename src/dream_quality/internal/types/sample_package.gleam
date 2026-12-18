@@ -20,8 +20,8 @@ import gleam/option.{type Option, None, Some, values}
 import gleam/result.{map_error, try, unwrap}
 import gleam/string.{join, split, split_once}
 import simplifile.{
-  create_directory_all, current_directory, delete, is_file, read, read_directory,
-  write,
+  Enotdir, create_directory_all, current_directory, delete, is_file, read,
+  read_directory, write,
 }
 import tom.{NotFound, WrongType, get_table, parse}
 
@@ -156,11 +156,20 @@ fn find_package(
     [] -> Ok(None)
     [package, ..rest] -> {
       let path = packages <> "/" <> package <> "/src/" <> module <> ".gleam"
-      use found <- try(
-        is_file(path) |> map_error(PackageFileUnreadable(path, _)),
-      )
+      use found <- try(load_module_presence(path))
       choose_package(found, package:, rest:, module:, packages:)
     }
+  }
+}
+
+/// Whether the module file is there. An entry of the folder of packages
+/// that is a file, such as `gleam.lock`, has no module: the path goes
+/// through a file, so the system gives `Enotdir`.
+fn load_module_presence(path: String) -> Result(Bool, TypesError) {
+  case is_file(path) {
+    Ok(found) -> Ok(found)
+    Error(Enotdir) -> Ok(False)
+    Error(cause) -> Error(PackageFileUnreadable(path, cause))
   }
 }
 

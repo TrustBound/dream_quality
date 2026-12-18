@@ -2110,7 +2110,7 @@ pub fn tests() -> TestSuite {
       // Assert
       outcome.output
       |> should
-      |> contain_string("fix wrote nothing: the tool could not copy")
+      |> contain_string("fix wrote nothing: could not copy")
       |> or_fail_with("Expected the locked folder to stop the copy")
     }),
     it("says that it could not write a file", fn() {
