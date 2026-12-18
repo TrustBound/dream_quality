@@ -714,10 +714,13 @@ ask() {
   code=$?
   why=\"the tool saved no result\"
   [ $code = 3 ] && why=\"the private copy of the staged files does not build, so the code or the copy is wrong. Gleam says: $(sed -n '/^error/{p;q;}' \"$room/build.txt\")\"
+  [ $code = 2 ] && why=\"the tool could not check the staged files, so this commit is not checked. The tool says: $(sed -n '/./{p;q;}' \"$room/report.txt\")\"
   [ $code != 3 ] && { [ $files = no ] || [ -f \"$room/result\" ]; }
 }
 
 if ! ask; then
+  # Exit code 2 is an answer: a part of the run did not happen. A new private folder cannot change it.
+  [ $code = 2 ] && { show \"$room/report.txt\"; skip \"$why\"; }
   # The private folder can be broken when the code is correct.
   rm -rf \"$room\" && mkdir -p \"$room\"
   ask || { show \"$room/report.txt\" 2> /dev/null; skip \"$why\"; }
