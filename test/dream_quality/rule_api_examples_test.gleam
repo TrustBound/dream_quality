@@ -1,18 +1,30 @@
-//// The examples of the API for rules of messages, in the doc comments
-//// of `dream_quality`, run and give what their doc comments say.
+//// The examples of the API for rules of messages, and of the rules of
+//// Git, run and give what their doc comments say.
 
-import dream_quality.{BodyLine}
+import dream_quality.{
+  BodyLine, Commit, SourceMessage, create_message, run_rules_on_messages,
+}
+import dream_quality/rules/git.{
+  AnyCase, MarkForbidden, OptionalScope, UpperLetter,
+}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import gleam/list.{length}
 import gleam/option.{Some}
 import snippets/doc/finding_parts.{get_ending_parts, get_ending_suggestions}
+import snippets/doc/footer_token_case.{create_refs_rule}
+import snippets/doc/forbidden_paths_parts.{get_key_path_parts}
 import snippets/doc/message_comments.{get_removed_comments, is_removal_checked}
 import snippets/doc/message_text.{get_commit_body}
 import snippets/doc/rule_guidance.{get_first_word_guidance}
+import snippets/doc/template_parts.{get_team_template_parts}
+import snippets/doc/title_form_parts.{
+  get_team_marks, get_team_scopes, get_team_types,
+}
 
 pub fn tests() -> TestSuite {
-  describe("the examples of the API for rules of messages", [
+  describe("the examples of the API for rules of messages and of Git", [
     group("the body of a message", [
       it("numbers the body from line 3 after an empty line", fn() {
         // Act
@@ -150,5 +162,106 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected no problem")
       }),
     ]),
+    group("the form of a title", [
+      it("holds the types and their case", fn() {
+        // Act
+        let result = get_team_types()
+
+        // Assert
+        result
+        |> should
+        |> be_equal(#(["feat", "fix"], AnyCase))
+        |> or_fail_with("Expected the two types in any case")
+      }),
+      it("holds the scope, its list and its patterns", fn() {
+        // Act
+        let result = get_team_scopes()
+
+        // Assert
+        result
+        |> should
+        |> be_equal(#(OptionalScope, ["cart", "pay"], ["issue-{digits}"]))
+        |> or_fail_with("Expected the scope parts")
+      }),
+      it("holds the mark and the first letter", fn() {
+        // Act
+        let result = get_team_marks()
+
+        // Assert
+        result
+        |> should
+        |> be_equal(#(MarkForbidden, UpperLetter))
+        |> or_fail_with("Expected no mark and a capital")
+      }),
+    ]),
+    group("the case of a footer token", [
+      it("passes the footer in lower case", fn() {
+        // Act
+        let result = check_refs("fix: a\n\nrefs: 12")
+
+        // Assert
+        result
+        |> should
+        |> be_equal(0)
+        |> or_fail_with("Expected no problem")
+      }),
+      it("passes the footer as written", fn() {
+        // Act
+        let result = check_refs("fix: a\n\nRefs: 12")
+
+        // Assert
+        result
+        |> should
+        |> be_equal(0)
+        |> or_fail_with("Expected no problem")
+      }),
+      it("reports a message with no footer", fn() {
+        // Act
+        let result = check_refs("fix: a\n\nThe text.")
+
+        // Assert
+        result
+        |> should
+        |> be_equal(1)
+        |> or_fail_with("Expected one problem")
+      }),
+    ]),
+    group("the parts of a template", [
+      it("holds the headings, the free types and the case of the form", fn() {
+        // Act
+        let result = get_team_template_parts()
+
+        // Assert
+        result
+        |> should
+        |> be_equal(#(["## Why", "## What"], ["docs"], AnyCase))
+        |> or_fail_with("Expected the parts of the template")
+      }),
+    ]),
+    group("the parts of forbidden paths", [
+      it("holds the patterns, the allowed patterns and their case", fn() {
+        // Act
+        let result = get_key_path_parts()
+
+        // Assert
+        result
+        |> should
+        |> be_equal(#(["**/*.pem"], ["test/**/*.pem"], AnyCase))
+        |> or_fail_with("Expected the parts of the paths")
+      }),
+    ]),
   ])
+}
+
+fn check_refs(text: String) -> Int {
+  run_rules_on_messages(
+    [
+      SourceMessage(
+        place: "commit",
+        message: create_message(kind: Commit, text:),
+      ),
+    ],
+    [create_refs_rule()],
+  )
+  |> length
 }
