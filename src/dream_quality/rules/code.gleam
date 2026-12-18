@@ -22,7 +22,9 @@ import dream_quality/internal/syntax/calls.{
   create_import_table, get_argument_at, get_call_site, get_external_targets,
   get_full_calls, get_target, is_external, is_listed, is_only_definition,
 }
-import dream_quality/internal/syntax/copies.{type Shape, get_copy_key, get_shape}
+import dream_quality/internal/syntax/copies.{
+  type Shape, get_copy_key, get_node_count, get_shape,
+}
 import dream_quality/internal/syntax/names.{
   get_assignment_text, walk_bound_names,
 }
@@ -521,15 +523,23 @@ pub fn banned_calls(calls calls: List(String)) -> Rule {
 /// Makes the rule `Lint.NoCopiedFunction`: no two functions of a module have
 /// the same parameter types, the same result type and the same body.
 ///
-/// Returns the rule. It has no setting. Other names for the parameters do
-/// not hide a copy. The rule compares only functions with a type on each
-/// parameter and a result type, and only in one module, because the same
-/// name can mean another function in another module. It reports the
-/// second function. A body of only `todo` holds no code yet, so it is no
-/// copy. Two definitions of one name, each for its own `@target`, are no
-/// copy. Two functions with a small body, such as two defaults that are
-/// both `10`, can state two different facts, so the rule fits a team that
-/// wants a person to look at each such pair.
+/// Returns the rule with the setting `min_body_nodes`, at least 1. The rule
+/// compares two functions only when each body has at least that many nodes
+/// of the syntax tree: each expression, each pattern, each shorthand field
+/// and each `let`, `use` and `assert`, at every level. Other names for the
+/// parameters do not hide a pair. It compares only functions with a type on
+/// each parameter and a result type, and only in one module, because the
+/// same name can mean another function in another module. It reports the
+/// second function, with the count of nodes. A body of only `todo` holds no
+/// code yet, so it is not compared. Two definitions of one name, each for
+/// its own `@target`, are not compared.
+///
+/// Small bodies often state two facts that are the same today, such as two
+/// limits that are both `10`. Pick the count below which your team says
+/// two bodies can be two facts; the section of the rule in docs/rules.md
+/// shows six pairs with their counts. No count makes each report one piece
+/// of logic, so a report says that two functions are the same, and a
+/// person decides.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_copied_function.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -540,15 +550,16 @@ pub fn banned_calls(calls calls: List(String)) -> Rule {
 /// /// The standards of a team with the rule `Lint.NoCopiedFunction`.
 /// pub fn get_standards() -> Standards {
 ///   create_standards()
-///   |> add_rule(no_copied_function())
+///   |> add_rule(no_copied_function(min_body_nodes: 12))
 /// }
 /// ```
-pub fn no_copied_function() -> Rule {
+pub fn no_copied_function(min_body_nodes min_body_nodes: Int) -> Rule {
   create_rule(
     name: "Lint.NoCopiedFunction",
     description: "No two functions have the same types and the same body.",
     check: OnModules(find_copied_functions),
   )
+  |> set_int(min_body_nodes_setting(), min_body_nodes)
 }
 
 /// Makes the rule `Types.MaxBoolFields`: a constructor of a type has at most
@@ -1348,19 +1359,35 @@ fn create_external_finding(
   )
 }
 
-fn find_copied_functions(files: Files, _settings: Settings) -> List(Finding) {
-  flat_map(get_files(files), find_copied_functions_in_file)
+fn min_body_nodes_setting() -> IntSetting {
+  create_int_setting(
+    name: "min_body_nodes",
+    description: "The fewest nodes of the syntax tree in a body that the rule compares.",
+    default: 12,
+    minimum: 1,
+  )
 }
 
-fn find_copied_functions_in_file(file: File) -> List(Finding) {
+fn find_copied_functions(files: Files, settings: Settings) -> List(Finding) {
+  let least = get_int(settings, min_body_nodes_setting())
+  flat_map(get_files(files), find_copied_functions_in_file(_, least))
+}
+
+fn find_copied_functions_in_file(file: File, least: Int) -> List(Finding) {
   let source = get_source(file)
-  let functions = get_syntax(file).functions
+  let functions =
+    get_syntax(file).functions |> filter(has_enough_nodes(_, least))
   let shapes = map(functions, get_shape)
   functions
   |> filter(has_shared_shape(_, shapes))
   |> sort(compare_locations)
   |> filter_map(get_keyed_function(source, _))
   |> find_copies(file, [], _)
+}
+
+/// Whether the body has at least the fewest nodes that the rule compares.
+fn has_enough_nodes(definition: Definition(Function), least: Int) -> Bool {
+  get_node_count(definition.definition) >= least
 }
 
 /// Whether another function has the same shape. Only such a function can
@@ -1427,11 +1454,13 @@ fn create_copy_finding(
     file,
     at: copy.location,
     message: copy.name
-      <> " has the same parameter types, result type and body as "
+      <> " has the same parameter types and result type as "
       <> original.name
       <> " at line "
       <> get_line_text(file, original.location)
-      <> ": keep one of them",
+      <> ", and the same body of "
+      <> to_string(get_node_count(copy))
+      <> " nodes when the parameters have the same names",
   )
 }
 

@@ -1,6 +1,9 @@
 Wrote dev/our_standards.gleam, STANDARDS.md and AGENTS.md.
 Each full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.
 Each full run writes the rules for agents into AGENTS.md, between its two markers. Your own text around them stays.
+A full run with no problem outside the baseline writes it into standards_baseline. Commit that folder with your code.
+To accept the problems that a rule finds now, run: gleam run -m our_standards -- baseline record RULE
+For no baseline, remove the line set_baseline.
 It checks the package in the folder "..". Run it from this folder. It leaves out standards/**, the files of this project.
 
 No rule is on yet. Next:

@@ -389,9 +389,7 @@ Settings:
 
 To read a rule as the run has it, use the word `explain`: `gleam run -m our_standards -- explain Lint.NoNestedCase`. It prints the name, severity and input, then the description and the settings. Then come the include and the exclude patterns, the why and the link, each when the rule has it. Each part is one line. `explain` takes one rule name, and no flag or path.
 
-### Check the files that changed
-
-### Check the changed files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/changed.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Check the files that changed <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/changed.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```bash
 gleam run -m our_standards -- changed

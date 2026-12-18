@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   history, and a pattern of secret files that Git does not ignore. Both
   take the same `ForbiddenPaths`, from `create_forbidden_paths`, with
   allowed patterns and a choice of case.
+- `Lint.NoCopiedFunction` has the setting `min_body_nodes`
+  (`no_copied_function(min_body_nodes: 12)`): it compares two functions
+  only when each body has at least that many nodes of the syntax tree.
+  Its message gives the count and states only that the two functions are
+  the same. docs/rules.md shows six pairs with their counts, and a pair
+  that the rule reports though it is two facts.
 - The run flag `--config`: the terminal and agent reporters show the final
   settings of each rule that ran (severity, include, exclude and each
   setting), the package of a rule that the team changed with the value in
@@ -521,8 +527,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `gleam run -m dream_quality -- init` writes the first
   `dev/our_standards.gleam` of a package: blank, with all rules of a rule
   package (`--package=NAME`), or for the package in another folder
-  (`--root=FOLDER`). It never changes a file, and the file that it writes
-  is formatted and runs at once.
+  (`--root=FOLDER`). The file turns the baseline on with
+  `set_baseline("standards_baseline")`, and init says when a run writes
+  that folder, how to record the problems of a rule, and how to have no
+  baseline. It never changes a file, and the file that it writes is
+  formatted and runs at once.
 - `Erlang.NoAnonymousFun` reports an anonymous function in an Erlang
   file, outside comments, strings, characters and attributes.
 - `Modules.HiddenOutsideInternal` reports a module in `src` that a
