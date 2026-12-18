@@ -347,11 +347,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with its reason, in `LintReport` and in `RunResult`. Each run counts
   them, and `--exceptions` lists them with their reasons.
 - `dream_quality/result`: the result of a run as one typed value,
-  `RunResult`, with each `RuleResult` (files and time), each `Problem`
+  `RunResult`, with each `RuleResult` (the facts of the rule, files and
+  time), each `Problem`
   (rule, severity, place, message and line of code), each `Diagnostic`,
   each `Exception` with its reason, the rules that are off and the rules
   that did not run. `get_exit_code`
-  gives the exit code of the run.
+  gives the exit code of the run. `RuleFacts` is what a run keeps of a
+  rule: its name, texts, severity, `RuleInput`, files and settings, with
+  no check. `get_rule_facts` makes it from a rule, `create_rule_facts`
+  and the `set_fact_` steps build it, and the `get_fact_` functions read
+  it. A run that `report` reads back gives the same facts.
 - `dream_quality/reporter`: a reporter is a name and a function of the
   `RunResult`, made by `create_reporter`. `standards.add_reporter` adds a
   reporter of the team. A name holds only letters, digits, `_` and `-`.
