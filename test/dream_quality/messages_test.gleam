@@ -3,9 +3,10 @@
 //// one commit message with the word `message`.
 
 import dream_quality.{
-  BadExampleNotReported, BranchName, Commit, Message, Problem, SourceMessage,
-  create_example, get_message_kinds, no_comments, run_rules_on_messages,
-  set_examples, set_exceptions_allowed, set_severity, validate_rules,
+  BadExampleNotReported, BranchName, Commit, EmptyLineBelowTitle, Message,
+  NothingBelowTitle, Problem, SourceMessage, create_example, get_message_kinds,
+  no_comments, run_rules_on_messages, set_examples, set_exceptions_allowed,
+  set_severity, validate_rules,
 }
 import dream_quality/rules/code.{no_panic}
 import dream_quality/rules/exceptions.{repeated}
@@ -60,6 +61,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal([
           Problem(
+            suggestion: None,
             path: "branch cart",
             rule: "Git.BranchName",
             severity: severity.Error,
@@ -110,6 +112,7 @@ pub fn tests() -> TestSuite {
               author: "",
               labels: None,
               comments: no_comments,
+              below_title: NothingBelowTitle,
             ),
           )
 
@@ -134,6 +137,7 @@ pub fn tests() -> TestSuite {
               author: "",
               labels: None,
               comments: no_comments,
+              below_title: NothingBelowTitle,
             ),
           )
 
@@ -159,6 +163,7 @@ pub fn tests() -> TestSuite {
               author: "",
               labels: None,
               comments: no_comments,
+              below_title: EmptyLineBelowTitle,
             ),
           )
 
@@ -184,6 +189,7 @@ pub fn tests() -> TestSuite {
               author: "",
               labels: None,
               comments: no_comments,
+              below_title: NothingBelowTitle,
             ),
           )
 
@@ -209,6 +215,7 @@ pub fn tests() -> TestSuite {
               author: "",
               labels: None,
               comments: no_comments,
+              below_title: EmptyLineBelowTitle,
             ),
           )
 
@@ -240,6 +247,7 @@ pub fn tests() -> TestSuite {
               author: "",
               labels: None,
               comments: no_comments,
+              below_title: EmptyLineBelowTitle,
             ),
           )
 
@@ -266,6 +274,7 @@ pub fn tests() -> TestSuite {
               author: "",
               labels: None,
               comments: no_comments,
+              below_title: EmptyLineBelowTitle,
             ),
           )
 

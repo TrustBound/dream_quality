@@ -20,6 +20,7 @@ import dream_quality/internal/exceptions/nolint.{
 }
 import dream_quality/internal/exceptions/text_comments.{parse_text_exceptions}
 import dream_quality/internal/files/glob
+import dream_quality/internal/messages/text_pattern.{parse_pattern}
 import dream_quality/internal/syntax/byte
 import dream_quality/severity.{type Severity}
 import glance.{
@@ -231,9 +232,10 @@ pub type Message {
     kind: MessageKind,
     /// The first line.
     title: String,
-    /// The text after the title, without the empty line below it. When
-    /// the line below the title is not empty, Git keeps it, and the body
-    /// starts with it. It is empty when the message has only a title.
+    /// The text after the title and the empty line below it. When the
+    /// line below the title is not empty, the body starts with it, and
+    /// `below_title` says so. It is empty when the message has only a
+    /// title.
     body: String,
     /// The author as Git gives it, such as `Ada <ada@example.com>`. It is
     /// empty for a branch and a pull request. Anybody can write any name,
@@ -247,6 +249,32 @@ pub type Message {
     /// message that is not committed yet, as the person typed them. A
     /// commit of the log, a branch and a pull request have `no_comments`.
     comments: Comments,
+    /// What the line below the title is. `get_body_lines` reads it to give
+    /// each line of the body its line in the message.
+    below_title: LineBelowTitle,
+  )
+}
+
+/// What the line below the title of a message is. Git keeps a message as
+/// it was written, so the body can start on the line below the title.
+pub type LineBelowTitle {
+  /// An empty line, and the body after it: the first line of the body is
+  /// line 3.
+  EmptyLineBelowTitle
+  /// The first line of the body, on line 2.
+  TextBelowTitle
+  /// No line: the message has only a title.
+  NothingBelowTitle
+}
+
+/// One line of the body of a message, with its line in the message.
+pub type BodyLine {
+  /// One line.
+  BodyLine(
+    /// The line in the message, counted from 1 at the title.
+    line: Int,
+    /// The text of the line, with its spaces, without its line break.
+    text: String,
   )
 }
 
@@ -328,10 +356,25 @@ pub fn is_removed_by_git(comments: Comments) -> Bool {
   }
 }
 
+/// Why a pattern of a setting does not parse, at a column counted in
+/// characters from 1.
+pub type PatternFault {
+  /// A `{` with no `}` after it.
+  UnclosedBrace(column: Int)
+  /// A `}` with no `{` before it. Write `{}}` for a literal `}`.
+  UnopenedBrace(column: Int)
+  /// `{}`, which holds nothing.
+  EmptyBraces(column: Int)
+  /// A name in braces that is not `digits` or `word`, and no list.
+  UnknownName(column: Int, name: String)
+  /// A `{` inside braces.
+  NestedBraces(column: Int)
+}
+
 /// One problem that a check of messages finds: a line of the message, and
 /// what is wrong. Make one with `create_message_finding`.
 pub opaque type MessageFinding {
-  MessageFinding(line: Int, message: String)
+  MessageFinding(line: Int, message: String, suggestion: Option(String))
 }
 
 /// Two sources for one path: a source that the rule must report, and a source
@@ -367,7 +410,19 @@ pub opaque type IntSetting {
 /// `create_texts_setting`, give it a value with `set_texts`, and read it in
 /// the check with `get_texts`.
 pub opaque type TextsSetting {
-  TextsSetting(name: String, description: String, default: List(String))
+  TextsSetting(
+    name: String,
+    description: String,
+    default: List(String),
+    holds: TextsKind,
+  )
+}
+
+/// What the texts of a setting are: plain texts, or patterns that a run
+/// checks before it starts.
+type TextsKind {
+  PlainTexts
+  PatternTexts
 }
 
 /// The settings that a rule's check gets.
@@ -439,6 +494,17 @@ pub type RuleProblem {
     value: Int,
     /// The least value of the setting.
     minimum: Int,
+  )
+  /// A pattern of a setting does not parse.
+  InvalidPattern(
+    /// The name of the rule.
+    rule: String,
+    /// The name of the setting.
+    setting: String,
+    /// The pattern as the rule has it.
+    pattern: String,
+    /// What is wrong, and its column in the pattern.
+    fault: PatternFault,
   )
   /// The rule's input is not one that the rule allows.
   InputNotAllowed(
@@ -684,6 +750,10 @@ pub type Problem {
     /// The text of the line where the problem starts, without its line
     /// break. It is empty for a problem about a whole file.
     code: String,
+    /// A better text that the person can copy, such as the title of a
+    /// commit with each repair that is certain. It is `None` when no
+    /// repair is certain. The tool never changes the text itself.
+    suggestion: Option(String),
   )
 }
 
@@ -2112,7 +2182,25 @@ pub fn create_texts_setting(
   description description: String,
   default default: List(String),
 ) -> TextsSetting {
-  TextsSetting(name:, description:, default:)
+  TextsSetting(name:, description:, default:, holds: PlainTexts)
+}
+
+/// Makes a setting that holds patterns of texts, such as the scopes that a
+/// title can have.
+///
+/// Returns the setting. A pattern is plain text, `*` for any text,
+/// `{a,b}` for one of some texts, `{digits}` for one digit or more, and
+/// `{word}` for letters, digits and `-`. Write `{*}`, `{{}` and `{}}` for
+/// a literal `*`, `{` and `}`. A pattern matches the whole text, and
+/// braces do not nest. A run checks each pattern before it starts, and
+/// stops with exit code 2 at a pattern that does not parse, with its
+/// column.
+pub fn create_pattern_setting(
+  name name: String,
+  description description: String,
+  default default: List(String),
+) -> TextsSetting {
+  TextsSetting(name:, description:, default:, holds: PatternTexts)
 }
 
 /// Sets a list of texts on a rule.
@@ -3289,9 +3377,9 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 /// ```gleam
 /// import dream_quality.{
 ///   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
-///   type Settings, BranchName, Message, OnMessages, SourceMessage,
-///   create_message_finding, create_rule, get_message_kinds, no_comments,
-///   run_rules_on_messages,
+///   type Settings, BranchName, Message, NothingBelowTitle, OnMessages,
+///   SourceMessage, create_message_finding, create_rule, get_message_kinds,
+///   no_comments, run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
 /// import gleam/option.{None}
@@ -3321,6 +3409,7 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 ///       author: "",
 ///       labels: None,
 ///       comments: no_comments,
+///       below_title: NothingBelowTitle,
 ///     )
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
@@ -3346,7 +3435,83 @@ pub fn create_message_finding(
   line line: Int,
   message message: String,
 ) -> MessageFinding {
-  MessageFinding(line:, message:)
+  MessageFinding(line:, message:, suggestion: None)
+}
+
+/// Gives a problem of messages a better text that the person can copy,
+/// such as the title with each repair that is certain.
+///
+/// Returns the finding with the suggestion. The reporters print it on a
+/// line of its own below the problem. The tool never changes the message.
+/// Give a suggestion only when it is certain: check it again with the rule
+/// before you give it.
+pub fn set_suggestion(
+  finding: MessageFinding,
+  suggestion: String,
+) -> MessageFinding {
+  MessageFinding(..finding, suggestion: Some(suggestion))
+}
+
+/// Gets the better text of a problem, as `set_suggestion` gave it.
+///
+/// Returns `None` for a problem with no suggestion.
+pub fn get_suggestion(problem: Problem) -> Option(String) {
+  problem.suggestion
+}
+
+/// Makes a message from its text as Git keeps it: the first line is the
+/// title, and the text after it, without the empty line below the title,
+/// is the body.
+///
+/// Returns the message with no author, no labels and `no_comments`. Its
+/// `below_title` says whether the line below the title is empty, holds the
+/// body, or is not there.
+pub fn create_message(kind kind: MessageKind, text text: String) -> Message {
+  let #(title, body, below_title) = case split_once(text, "\n") {
+    Error(Nil) -> #(text, "", NothingBelowTitle)
+    Ok(#(title, "")) -> #(title, "", NothingBelowTitle)
+    Ok(#(title, rest)) -> split_body(title, rest)
+  }
+  Message(
+    kind:,
+    title:,
+    body:,
+    author: "",
+    labels: None,
+    comments: no_comments,
+    below_title:,
+  )
+}
+
+fn split_body(
+  title: String,
+  rest: String,
+) -> #(String, String, LineBelowTitle) {
+  case split_once(rest, "\n") {
+    Ok(#("", "")) -> #(title, "", NothingBelowTitle)
+    Ok(#("", body)) -> #(title, body, EmptyLineBelowTitle)
+    Ok(#(_line, _body)) -> #(title, rest, TextBelowTitle)
+    Error(Nil) -> #(title, rest, TextBelowTitle)
+  }
+}
+
+/// Gets the lines of the body of a message, each with its line in the
+/// message.
+///
+/// Returns the lines in order. After an empty line below the title, the
+/// first line of the body is line 3; when the body starts below the title,
+/// it is line 2. A message with only a title has no lines.
+pub fn get_body_lines(message: Message) -> List(BodyLine) {
+  let first = case message.below_title {
+    EmptyLineBelowTitle -> 3
+    TextBelowTitle | NothingBelowTitle -> 2
+  }
+  case message.body, message.below_title {
+    _, NothingBelowTitle | "", _ -> []
+    body, _ ->
+      split(body, "\n")
+      |> list.index_map(fn(text, index) { BodyLine(line: first + index, text:) })
+  }
 }
 
 /// Tells whether a reader checks the rule: its check is `ByReader`.
@@ -3681,9 +3846,9 @@ pub fn get_reader_fix(rule: Rule) -> String {
 /// ```gleam
 /// import dream_quality.{
 ///   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
-///   type Settings, BranchName, Message, OnMessages, SourceMessage,
-///   create_message_finding, create_rule, get_message_kinds, no_comments,
-///   run_rules_on_messages,
+///   type Settings, BranchName, Message, NothingBelowTitle, OnMessages,
+///   SourceMessage, create_message_finding, create_rule, get_message_kinds,
+///   no_comments, run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
 /// import gleam/option.{None}
@@ -3713,6 +3878,7 @@ pub fn get_reader_fix(rule: Rule) -> String {
 ///       author: "",
 ///       labels: None,
 ///       comments: no_comments,
+///       below_title: NothingBelowTitle,
 ///     )
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
@@ -3757,9 +3923,9 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 /// ```gleam
 /// import dream_quality.{
 ///   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
-///   type Settings, BranchName, Message, OnMessages, SourceMessage,
-///   create_message_finding, create_rule, get_message_kinds, no_comments,
-///   run_rules_on_messages,
+///   type Settings, BranchName, Message, NothingBelowTitle, OnMessages,
+///   SourceMessage, create_message_finding, create_rule, get_message_kinds,
+///   no_comments, run_rules_on_messages,
 /// }
 /// import gleam/list.{any}
 /// import gleam/option.{None}
@@ -3789,6 +3955,7 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 ///       author: "",
 ///       labels: None,
 ///       comments: no_comments,
+///       below_title: NothingBelowTitle,
 ///     )
 ///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
 ///     branch_name(),
@@ -4435,7 +4602,48 @@ fn is_name_character(character: String) -> Bool {
 }
 
 fn get_setting_problems(rule: Rule) -> List(RuleProblem) {
-  filter_map(get_setting_values(rule), get_setting_problem(_, rule.name))
+  list.append(
+    filter_map(get_setting_values(rule), get_setting_problem(_, rule.name)),
+    flat_map(get_setting_values(rule), get_pattern_problems(_, rule.name)),
+  )
+}
+
+fn get_pattern_problems(
+  value: SettingValue,
+  rule: String,
+) -> List(RuleProblem) {
+  case value {
+    TextsValue(setting: TextsSetting(holds: PatternTexts, name:, ..), value:) ->
+      filter_map(value, get_pattern_problem(_, rule:, setting: name))
+    TextsValue(..) | IntValue(..) -> []
+  }
+}
+
+fn get_pattern_problem(
+  pattern: String,
+  rule rule: String,
+  setting setting: String,
+) -> Result(RuleProblem, Nil) {
+  case parse_pattern(pattern) {
+    Ok(_) -> Error(Nil)
+    Error(fault) ->
+      Ok(InvalidPattern(
+        rule:,
+        setting:,
+        pattern:,
+        fault: get_public_fault(fault),
+      ))
+  }
+}
+
+fn get_public_fault(fault: text_pattern.PatternFault) -> PatternFault {
+  case fault {
+    text_pattern.UnclosedBrace(column) -> UnclosedBrace(column)
+    text_pattern.UnopenedBrace(column) -> UnopenedBrace(column)
+    text_pattern.EmptyBraces(column) -> EmptyBraces(column)
+    text_pattern.UnknownName(column:, name:) -> UnknownName(column:, name:)
+    text_pattern.NestedBraces(column) -> NestedBraces(column)
+  }
 }
 
 fn get_setting_problem(
@@ -4480,6 +4688,7 @@ fn place_problem(
       line: 1,
     )
   Problem(
+    suggestion: None,
     path: path,
     rule: rule,
     severity: severity,
@@ -4801,6 +5010,7 @@ fn locate_problem(
   case finding.place {
     AtFile ->
       Problem(
+        suggestion: None,
         path:,
         rule: rule.name,
         severity: rule.severity,
@@ -5819,13 +6029,16 @@ fn place_message_finding(
     False -> max(finding.line, 1)
   }
   let byte = fold(take(lines, line - 1), 0, add_line_bytes)
-  place_problem(
-    lines,
-    path: place,
-    rule: rule.name,
-    severity: rule.severity,
-    span: Span(start: byte, end: byte),
-    message: finding.message,
+  Problem(
+    ..place_problem(
+      lines,
+      path: place,
+      rule: rule.name,
+      severity: rule.severity,
+      span: Span(start: byte, end: byte),
+      message: finding.message,
+    ),
+    suggestion: finding.suggestion,
   )
 }
 
@@ -5836,9 +6049,10 @@ fn add_line_bytes(total: Int, line: String) -> Int {
 /// The text of a message: the title, then an empty line and the body when
 /// there is a body.
 fn get_message_text(message: Message) -> String {
-  case message.body {
-    "" -> message.title
-    body -> message.title <> "\n\n" <> body
+  case message.body, message.below_title {
+    "", _ | _, NothingBelowTitle -> message.title
+    body, TextBelowTitle -> message.title <> "\n" <> body
+    body, EmptyLineBelowTitle -> message.title <> "\n\n" <> body
   }
 }
 
@@ -5881,25 +6095,7 @@ fn add_trailer(
 /// title, and the text after the next line is the body. Its kind is the
 /// first kind that the check reads.
 fn parse_example_message(source: String, kinds: List(MessageKind)) -> Message {
-  let #(title, rest) = split_once(source, "\n") |> unwrap(#(source, ""))
-  Message(
-    kind: list.first(kinds) |> unwrap(Commit),
-    title:,
-    body: drop_first_line(rest),
-    author: "",
-    labels: None,
-    comments: no_comments,
-  )
-}
-
-/// The text after the title without the empty line below it. Git keeps a
-/// line below the title that is not empty, so the body starts with it.
-fn drop_first_line(text: String) -> String {
-  case split_once(text, "\n") {
-    Ok(#("", body)) -> body
-    Ok(#(_line, _body)) -> text
-    Error(Nil) -> text
-  }
+  create_message(kind: list.first(kinds) |> unwrap(Commit), text: source)
 }
 
 fn create_example_finding(finding: MessageFinding, path: String) -> Finding {

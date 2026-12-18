@@ -8,6 +8,7 @@ import dream_quality.{
 }
 import dream_quality/severity
 import glance.{type Span, Span, UnexpectedToken}
+import gleam/option.{None}
 import glexer.{Position}
 import glexer/token.{Let}
 import simplifile.{Enoent, read}
@@ -306,6 +307,7 @@ pub const good_report =
       source: good_source,
       problems: [
         Problem(
+          suggestion: None,
           path: "fixtures/good.gleam",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
@@ -339,6 +341,7 @@ pub const valid_test_report =
       source: valid_test_source,
       problems: [
         Problem(
+          suggestion: None,
           path: "test/fixtures/valid.gleam",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
@@ -387,6 +390,7 @@ pub const noext_report =
       source: noext_source,
       problems: [
         Problem(
+          suggestion: None,
           path: "fixtures/noext",
           rule: "Lint.NoNestedCase",
           severity: severity.Error,
@@ -453,6 +457,7 @@ pub fn get_nolint_fixture_report() -> Result(LintReport, a) {
       exceptions: [
         Exception(
           problem: Problem(
+            suggestion: None,
             path: "fixtures/nolint.gleam",
             rule: "Naming.NoModulePrefix",
             severity: severity.Error,

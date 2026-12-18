@@ -65,7 +65,14 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Tests.TestFileForModule`](#teststestfileformodule) | A public module with a public function and no test file of the same name | None |
 | [`Erlang.NoAnonymousFun`](#erlangnoanonymousfun) | An anonymous function in an Erlang file | None |
 | [`Modules.HiddenOutsideInternal`](#moduleshiddenoutsideinternal) | A module in `src` that `internal_modules` in `gleam.toml` hides outside `<package>/internal/` | None |
-| [`Git.CommitTitle`](#gitcommittitle) | A commit title that is not `type(scope): text` with a type of the list | `types`, and `scope`: needed or optional |
+| [`Git.CommitTitle`](#gitcommittitle) | A part of a commit title that is not the form of Conventional Commits, or not the choice of the team | `types`, `scope`, `type_case`, `scopes`, `scope_patterns`, `breaking_mark`, `first_letter` |
+| [`Git.TitleLength`](#gittitlelength) | A commit title of more characters than the most | `max`, the most characters |
+| [`Git.TitleEnd`](#gittitleend) | A commit title that ends with a text of the list, such as a full stop | `endings`, the texts |
+| [`Git.TitlePattern`](#gittitlepattern) | A commit title that matches no pattern of the list | `patterns`, the patterns |
+| [`Git.BlankLineAfterTitle`](#gitblanklineaftertitle) | A commit body that starts on the line below the title | none |
+| [`Git.BodyLineLength`](#gitbodylinelength) | A line of a commit body of more characters than the most | `max`, the most characters |
+| [`Git.RequiredFooter`](#gitrequiredfooter) | A commit with no footer of a token of the list | `tokens`, the tokens |
+| [`Git.BreakingChangeFooter`](#gitbreakingchangefooter) | A breaking-change footer not in capitals, or, when needed, a title with `!` and no such footer | `footer`, needed or optional |
 | [`Git.CommitSections`](#gitcommitsections) | A heading line of the list that the text of a commit does not have | `headings`, the lines |
 | [`Git.BranchName`](#gitbranchname) | A branch that is no base branch and does not start with a prefix and a name | `prefixes` and `base` |
 | [`Git.PullRequestLabel`](#gitpullrequestlabel) | A pull request with no label | None |
@@ -2156,21 +2163,23 @@ The rule reads `gleam.toml` and the paths of the modules in `src`. It replaces `
 
 - **Turn it on when** your team writes each commit title in one form, so that a reader and a tool can find the kind of each change.
 - **Leave it off when** your titles have no fixed form.
-- **Add it:** `commit_title(types: ["feat", "fix"], scope: NeedsScope)`, from `dream_quality/rules/git`
+- **Add it:** `commit_title(create_title_form(types: ["feat", "fix"], scope: NeedsScope))`, from `dream_quality/rules/git`
 
 ### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/git.{
-  NeedsScope, branch_prefixes, commit_sections, commit_title,
+  NeedsScope, branch_prefixes, commit_sections, commit_title, create_title_form,
   pull_request_labels,
 }
 import dream_quality/standards.{type Standards, add_rule, create_standards}
 
 /// The standards of the messages of a shop.
 pub fn get_message_standards() -> Standards {
+  let title =
+    create_title_form(types: ["feat", "fix", "docs"], scope: NeedsScope)
   create_standards()
-  |> add_rule(commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope))
+  |> add_rule(commit_title(title))
   |> add_rule(commit_sections(["## Why", "## What"]))
   |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
   |> add_rule(pull_request_labels())
@@ -2191,7 +2200,139 @@ commit message:1:1: [Git.CommitTitle] the title does not have the form type(scop
 2 problems.
 ```
 
-The title is `type(scope): text`. With `OptionalScope`, `type: text` is correct too. A `!` for a breaking change can stand before or after the scope, as `feat!(cart):` and `feat(cart)!:`. The scope is any text that is not blank, also with a space, a `/`, a parenthesis or `: ` in it. After the `:` comes a space and a text that is not blank, so a tab in place of the space gets a report. The rule reads commits with one parent. A merge and a fixup are their own kinds, and a title that Git writes for a revert, as `Revert "feat(cart): add it"`, gets no report.
+The rule checks the form of [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/): a type, a scope in parentheses, the mark `!` right before the colon, then `: ` and a text. Each problem names the one part that is wrong. A title whose form it cannot read, as one with no colon, gets the problem of the whole form above. The scope is any text that is not blank, also with a space, a `/`, a parenthesis or `: ` in it. The rule reads commits with one parent. A merge and a fixup are their own kinds, and a title that Git writes for a revert, as `Revert "feat(cart): add it"`, gets no report.
+
+The choices of a team are steps on the form, with the name that commitlint gives each one:
+
+| Step | Default | Problem | commitlint |
+|---|---|---|---|
+| `create_title_form(types:, scope:)` | | `the type chore is not one of feat, fix` | `type-enum` |
+| `scope:` `NeedsScope`, `OptionalScope`, `NoScope` | | `the title has no scope` / `the title has a scope, which your standards do not allow` | `scope-empty` |
+| `set_type_case(AnyCase)` | `ExactCase` | the case of the type counts only with `ExactCase` | `type-case` |
+| `set_scopes([...])` | any scope | `the scope shop is not one of cart, checkout` | `scope-enum` |
+| `set_scope_patterns([...])` | any scope | `the scope DRM- does not match DRM-{digits}` | none built in |
+| `set_breaking_mark(MarkForbidden)` | `MarkAllowed` | `the title has the mark !, which your standards do not allow` | `subject-exclamation-mark` |
+| `set_first_letter(LowerLetter)` | `AnyLetter` | `the text after the colon starts with "K", and your standards want a lower case letter` | `subject-case`, first letter only |
+
+With a list and patterns, a scope passes when it is on the list or matches a pattern. A pattern is plain text, `*` for any text, `{a,b}` for one of some texts, `{digits}` for one digit or more, and `{word}` for letters, digits and `-`. Write `{*}`, `{{}` and `{}}` for a literal `*`, `{` and `}`. A pattern matches the whole scope, and braces do not nest. A pattern that does not parse stops the run with exit code 2, and names its column. The first letter counts only when it has a case, so `2 totals` passes `LowerLetter`.
+
+The length of a title and its last sign are rules of their own, `Git.TitleLength` and `Git.TitleEnd`, because they hold for each form of title.
+
+When each repair of a title is certain, the first problem ends with the better title on a line of its own, for you to copy: the type in the case of the list, when one type of the list is the same in another case; the mark moved after the scope; a space after the colon; and a scope with no spaces around it. The rule checks the better title again, and gives it only when it has no problem. An unknown type or a missing scope needs a guess, so it gets no better title. The tool never changes the message.
+
+## Git.TitleLength
+
+- **Turn it on when** your team keeps titles short, so that a log of one line a commit stays readable.
+- **Leave it off when** the length of a title does not matter to you.
+- **Add it:** `title_length(max: 50)`, from `dream_quality/rules/git`
+
+### The title rules of a shop <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/title_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/rules/git.{title_end, title_length, title_pattern}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The titles of a shop that writes `[cart] Fix the total`, short, with no
+/// full stop at the end.
+pub fn get_title_standards() -> Standards {
+  create_standards()
+  |> add_rule(title_pattern(patterns: ["[{word}] {Add,Fix,Remove} *"]))
+  |> add_rule(title_length(max: 50))
+  |> add_rule(title_end(endings: ["."]))
+}
+```
+
+The title `cart: fix the total of the cart when a coupon is gone again.` gets a problem of each of the three rules:
+
+```text illustration
+the title does not match [{word}] {Add,Fix,Remove} *: write it in that form
+the title has 60 characters, and the most is 50: make it shorter
+the title ends with ., which your standards do not allow: remove it
+```
+
+The rule counts characters as a reader sees them, so a letter with an accent, or an emoji of more code points, is one. It reads each form of title. A merge, a fixup and a title that Git writes for a revert get no report.
+
+## Git.TitleEnd
+
+- **Turn it on when** your titles end with no full stop, or with no other sign that your team bans.
+- **Leave it off when** a title can end with any sign.
+- **Add it:** `title_end(endings: ["."])`, from `dream_quality/rules/git`
+
+The rule reads the title without the spaces at its end, and names the first text of the list that the title ends with, so `keep the total...` gets the problem of `.`. When the title without its endings still has text, and does not end with a colon, the problem carries it as the better title, for you to copy: `fix(cart): keep it?.` with `["?", "."]` gives `fix(cart): keep it`. A title that Git writes for a revert gets no report. The example of `Git.TitleLength` shows the rule.
+
+## Git.TitlePattern
+
+- **Turn it on when** your team writes titles in a form of its own, not the form of Conventional Commits.
+- **Leave it off when** you use `Git.CommitTitle`, which checks that form part by part.
+- **Add it:** `title_pattern(patterns: ["[{word}] *"])`, from `dream_quality/rules/git`
+
+A title passes when it matches one pattern of the list. A pattern is plain text, `*` for any text, `{a,b}` for one of some texts, `{digits}` for one digit or more, and `{word}` for letters, digits and `-`. Write `{*}`, `{{}` and `{}}` for a literal `*`, `{` and `}`. A pattern matches the whole title, and braces do not nest. A pattern that does not parse stops the run with exit code 2, and names its column. A title that Git writes for a revert gets no report. The example of `Git.TitleLength` shows the rule.
+
+## Git.BlankLineAfterTitle
+
+- **Turn it on when** your commits follow Conventional Commits 1.0.0, which puts one empty line between the title and the body.
+- **Leave it off when** the form of the body does not matter to you.
+- **Add it:** `blank_line_after_title()`, from `dream_quality/rules/git`
+
+### The body rules of a team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/body_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/rules/git.{
+  FooterNeeded, blank_line_after_title, body_line_length, breaking_change_footer,
+  required_footers,
+}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// A body that starts after an empty line, with short lines, a footer
+/// Refs, and the footer BREAKING CHANGE for each title with the mark !.
+pub fn get_body_standards() -> Standards {
+  create_standards()
+  |> add_rule(blank_line_after_title())
+  |> add_rule(body_line_length(max: 72))
+  |> add_rule(required_footers(tokens: ["Refs"]))
+  |> add_rule(breaking_change_footer(footer: FooterNeeded))
+}
+```
+
+This message gets a problem of each of the four rules:
+
+```text illustration
+feat(api)!: drop the v1 routes
+The v1 routes are gone, and each client of them must move to the v2 routes now.
+```
+
+```text illustration
+2: the line below the title is not empty: leave it empty
+2: the line has 79 characters, and the most is 72: break it
+1: the message has no footer Refs: write Refs: and its value in the last paragraph
+1: the title has the mark ! and the message has no footer BREAKING CHANGE: write BREAKING CHANGE: and what breaks
+```
+
+A message with only a title passes. The problem is on line 2, the first line of the body.
+
+## Git.BodyLineLength
+
+- **Turn it on when** your team reads the log in a terminal, where long lines wrap.
+- **Leave it off when** your tools wrap the body for you.
+- **Add it:** `body_line_length(max: 72)`, from `dream_quality/rules/git`
+
+The rule counts characters as a reader sees them. A line that has no space after its leading spaces, such as a link, cannot break, so it gets no report. The example of `Git.BlankLineAfterTitle` shows the rule.
+
+## Git.RequiredFooter
+
+- **Turn it on when** each commit names a footer that your team needs, such as `Refs` or `Signed-off-by`.
+- **Leave it off when** your commits need no footer.
+- **Add it:** `required_footers(tokens: ["Refs"])`, from `dream_quality/rules/git`
+
+A footer is a line of the last paragraph of the body, as Conventional Commits 1.0.0 defines it: a token, then `: ` or ` #`, then a value. The token must be the same, case and all. A line `Refs: 12` in the middle of the body is no footer. The example of `Git.BlankLineAfterTitle` shows the rule.
+
+## Git.BreakingChangeFooter
+
+- **Turn it on when** your team marks breaking changes, and wants the footer that tools read.
+- **Leave it off when** you do not mark breaking changes.
+- **Add it:** `breaking_change_footer(footer: FooterNeeded)`, from `dream_quality/rules/git`
+
+Only `BREAKING CHANGE` and `BREAKING-CHANGE` in capitals are the footer of a breaking change, so a footer `breaking change: v1 is gone` gets a problem on its line. With `FooterNeeded`, a title with the mark `!` must also have the footer; with `FooterOptional`, the mark is enough. The example of `Git.BlankLineAfterTitle` shows the rule.
 
 ## Git.CommitSections
 

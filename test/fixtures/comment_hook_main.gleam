@@ -4,13 +4,20 @@
 //// replaces the headings `## Why` and `## What`.
 
 import dream_quality/command.{run_command}
-import dream_quality/rules/git.{NeedsScope, commit_sections, commit_title}
+import dream_quality/rules/git.{
+  NeedsScope, commit_sections, commit_title, create_title_form,
+}
 import dream_quality/standards.{add_rule, create_standards, set_root}
 
 /// Runs the command over the arguments of the BEAM, as `message <file>`.
 pub fn main() -> Nil {
   create_standards()
-  |> add_rule(commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope))
+  |> add_rule(
+    commit_title(create_title_form(
+      types: ["feat", "fix", "docs"],
+      scope: NeedsScope,
+    )),
+  )
   |> add_rule(commit_sections(get_wanted_headings()))
   |> set_root(".")
   |> run_command

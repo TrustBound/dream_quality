@@ -84,6 +84,7 @@ pub fn create_reporter(
 /// import dream_quality/result.{create_run_result, set_quiet}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
+/// import gleam/option.{None}
 /// import snippets/doc/count_reporter.{count_reporter}
 ///
 /// /// Gives a reporter a result made by hand, as a test of the reporter does,
@@ -91,6 +92,7 @@ pub fn create_reporter(
 /// pub fn try_count_reporter() -> #(String, String) {
 ///   let problem =
 ///     Problem(
+///       suggestion: None,
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",
@@ -123,6 +125,7 @@ pub fn get_name(reporter: Reporter) -> String {
 /// import dream_quality/result.{create_run_result, set_quiet}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
+/// import gleam/option.{None}
 /// import snippets/doc/count_reporter.{count_reporter}
 ///
 /// /// Gives a reporter a result made by hand, as a test of the reporter does,
@@ -130,6 +133,7 @@ pub fn get_name(reporter: Reporter) -> String {
 /// pub fn try_count_reporter() -> #(String, String) {
 ///   let problem =
 ///     Problem(
+///       suggestion: None,
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",

@@ -4,9 +4,10 @@
 //// change, so a run never reads them.
 
 import dream_quality.{
-  type Comments, type Message, type MessageKind, type SourceMessage, BranchName,
-  Commit, FixupCommit, MergeCommit, Message, PullRequest, SourceMessage,
-  create_checked_comments, create_comments, no_comments,
+  type Comments, type LineBelowTitle, type Message, type MessageKind,
+  type SourceMessage, BranchName, Commit, EmptyLineBelowTitle, FixupCommit,
+  MergeCommit, Message, NothingBelowTitle, PullRequest, SourceMessage,
+  create_checked_comments, create_comments, create_message, no_comments,
 }
 import dream_quality/internal/baseline/branch.{
   type BranchStart, type GitFlags, type Repository, OnBaseBranch, StartedAt,
@@ -25,9 +26,7 @@ import gleam/list.{
 }
 import gleam/option.{type Option, None, Some, from_result}
 import gleam/result.{is_ok, map_error, replace_error, try, unwrap, values}
-import gleam/string.{
-  join, replace, slice, split, split_once, starts_with, trim_end,
-}
+import gleam/string.{join, replace, slice, split, starts_with, trim_end}
 import simplifile.{type FileError, describe_error, read}
 
 /// What the command line says about the messages.
@@ -167,15 +166,8 @@ pub fn create_commit_message(
   parents parents: Int,
   author author: String,
 ) -> Message {
-  let #(title, rest) = split_once(text, "\n") |> unwrap(#(text, ""))
-  Message(
-    kind: get_commit_kind(title, parents),
-    title:,
-    body: rest |> drop_first_line |> trim_end,
-    author:,
-    labels: None,
-    comments: no_comments,
-  )
+  let message = create_message(kind: Commit, text: trim_end(text))
+  Message(..message, kind: get_commit_kind(message.title, parents), author:)
 }
 
 fn read_kinds(
@@ -407,13 +399,12 @@ fn is_fixup(title: String) -> Bool {
   any(["fixup!", "squash!", "amend!"], starts_with(title, _))
 }
 
-/// The text after the title without the empty line below it. Git keeps a
-/// line below the title that is not empty, so the body starts with it.
-fn drop_first_line(text: String) -> String {
-  case split_once(text, "\n") {
-    Ok(#("", body)) -> body
-    Ok(#(_line, _body)) -> text
-    Error(Nil) -> text
+/// A pull request has its title apart from its text, so its text reads as
+/// a body after an empty line.
+fn get_line_below_title(body: String) -> LineBelowTitle {
+  case body {
+    "" -> NothingBelowTitle
+    _ -> EmptyLineBelowTitle
   }
 }
 
@@ -514,6 +505,7 @@ fn create_branch_messages(
           author: "",
           labels: None,
           comments: no_comments,
+          below_title: NothingBelowTitle,
         ),
       ),
     ]
@@ -543,19 +535,22 @@ fn read_pull_request(file: String) -> Result(List(SourceMessage), String) {
       <> " is not JSON with a title and a body, such as {\"title\": \"Add the cart\", \"body\": \"Why\"}",
     ),
   )
+  let body =
+    pull_request.body
+    |> option.unwrap("")
+    |> join_line_ends
+    |> trim_end
   Ok([
     SourceMessage(
       place: "pull request",
       message: Message(
         kind: PullRequest,
         title: join_line_ends(pull_request.title),
-        body: pull_request.body
-          |> option.unwrap("")
-          |> join_line_ends
-          |> trim_end,
+        body:,
         author: "",
         labels: pull_request.labels,
         comments: no_comments,
+        below_title: get_line_below_title(body),
       ),
     ),
   ])

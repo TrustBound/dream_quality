@@ -5,8 +5,8 @@
 //// above it.
 
 import dream_quality.{
-  type Comments, Commit, Message, SourceMessage, create_checked_comments,
-  create_comments, no_comments, run_rules_on_messages,
+  type Comments, Commit, EmptyLineBelowTitle, Message, SourceMessage,
+  create_checked_comments, create_comments, no_comments, run_rules_on_messages,
 }
 import dream_quality/rules/git.{commit_sections}
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -124,6 +124,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: create_checked_comments(["## Why"], check: count_ask),
+            below_title: EmptyLineBelowTitle,
           )
 
         // Act
@@ -693,6 +694,7 @@ fn check_sections(body: String, comments: Comments) -> List(String) {
       author: "",
       labels: None,
       comments:,
+      below_title: EmptyLineBelowTitle,
     )
   run_rules_on_messages([SourceMessage(place: "message", message:)], [
     commit_sections(["## Why", "## What"]),

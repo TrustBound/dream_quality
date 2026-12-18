@@ -4,13 +4,14 @@
 
 import dream_errors.{type Error as DreamError, cause, message}
 import dream_quality.{
-  type QualityError, type ReportedPlace, type RuleProblem, BadExampleNotReported,
-  DuplicateRule, ExampleUnparseable, ExceptionForUnknownRule,
-  ExceptionNotAllowed, ExceptionWithoutReason, FileUnreadable,
-  GoodExampleReported, InputNotAllowed, InvalidExceptionPath, InvalidLink,
-  InvalidRuleName, InvalidTextPath, NoRuleToSet, PlaceOutsideFile,
-  RepeatedException, ReportedBytes, ReportedLine, SettingBelowMinimum,
-  SourceUnparseable,
+  type PatternFault, type QualityError, type ReportedPlace, type RuleProblem,
+  BadExampleNotReported, DuplicateRule, EmptyBraces, ExampleUnparseable,
+  ExceptionForUnknownRule, ExceptionNotAllowed, ExceptionWithoutReason,
+  FileUnreadable, GoodExampleReported, InputNotAllowed, InvalidExceptionPath,
+  InvalidLink, InvalidPattern, InvalidRuleName, InvalidTextPath, NestedBraces,
+  NoRuleToSet, PlaceOutsideFile, RepeatedException, ReportedBytes, ReportedLine,
+  SettingBelowMinimum, SourceUnparseable, UnclosedBrace, UnknownName,
+  UnopenedBrace,
 }
 import dream_quality/internal/cli/files.{create_read_diagnostic}
 import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
@@ -88,6 +89,14 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       <> to_string(value)
       <> ", the least it can be is "
       <> to_string(minimum)
+    InvalidPattern(rule:, setting:, pattern:, fault:) ->
+      rule
+      <> ": the pattern \""
+      <> pattern
+      <> "\" of "
+      <> setting
+      <> " does not parse: "
+      <> format_pattern_fault(fault)
     NoRuleToSet(name:) ->
       "set_rule found no rule named "
       <> name
@@ -171,5 +180,28 @@ fn describe_reported_place(place: ReportedPlace) -> String {
     ReportedBytes(start:, end:) ->
       "the bytes " <> to_string(start) <> " to " <> to_string(end)
     ReportedLine(line:) -> "the line " <> to_string(line)
+  }
+}
+
+fn format_pattern_fault(fault: PatternFault) -> String {
+  case fault {
+    UnclosedBrace(column) ->
+      "column "
+      <> to_string(column)
+      <> ": the { does not close: write {{} for a {"
+    UnopenedBrace(column) ->
+      "column " <> to_string(column) <> ": the } has no {: write {}} for a }"
+    EmptyBraces(column) ->
+      "column "
+      <> to_string(column)
+      <> ": the braces are empty: write {}} for a }"
+    UnknownName(column:, name:) ->
+      "column "
+      <> to_string(column)
+      <> ": {"
+      <> name
+      <> "} is no name of a pattern: write {digits}, {word}, {a,b}, {*}, {{} or {}}"
+    NestedBraces(column) ->
+      "column " <> to_string(column) <> ": braces cannot be inside braces"
   }
 }

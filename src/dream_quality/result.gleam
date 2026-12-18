@@ -239,6 +239,7 @@ pub opaque type RunResult {
 /// import dream_quality/result.{create_run_result, set_quiet}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
+/// import gleam/option.{None}
 /// import snippets/doc/count_reporter.{count_reporter}
 ///
 /// /// Gives a reporter a result made by hand, as a test of the reporter does,
@@ -246,6 +247,7 @@ pub opaque type RunResult {
 /// pub fn try_count_reporter() -> #(String, String) {
 ///   let problem =
 ///     Problem(
+///       suggestion: None,
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",
@@ -311,7 +313,7 @@ pub fn create_run_result(
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -329,6 +331,7 @@ pub fn create_run_result(
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -415,7 +418,7 @@ pub fn set_exceptions(
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -433,6 +436,7 @@ pub fn set_exceptions(
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -515,7 +519,7 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -533,6 +537,7 @@ pub fn set_exceptions_listed(run: RunResult, listed: Bool) -> RunResult {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -614,7 +619,7 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -632,6 +637,7 @@ pub fn get_exceptions(run: RunResult) -> List(Exception) {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -713,7 +719,7 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -731,6 +737,7 @@ pub fn is_exceptions_listed(run: RunResult) -> Bool {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -814,7 +821,7 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -832,6 +839,7 @@ pub fn set_off_rules(run: RunResult, names: List(String)) -> RunResult {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -915,7 +923,7 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -933,6 +941,7 @@ pub fn set_rules_not_run(run: RunResult, names: List(String)) -> RunResult {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1015,7 +1024,7 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1033,6 +1042,7 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1106,6 +1116,7 @@ pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
 /// import dream_quality/result.{create_run_result, set_quiet}
 /// import dream_quality/severity.{Error}
 /// import glance.{Span}
+/// import gleam/option.{None}
 /// import snippets/doc/count_reporter.{count_reporter}
 ///
 /// /// Gives a reporter a result made by hand, as a test of the reporter does,
@@ -1113,6 +1124,7 @@ pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
 /// pub fn try_count_reporter() -> #(String, String) {
 ///   let problem =
 ///     Problem(
+///       suggestion: None,
 ///       rule: "Lint.NoNestedCase",
 ///       severity: Error,
 ///       path: "src/grade.gleam",
@@ -1155,7 +1167,7 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1173,6 +1185,7 @@ pub fn set_quiet(run: RunResult, quiet: Bool) -> RunResult {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1255,7 +1268,7 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1273,6 +1286,7 @@ pub fn set_timed(run: RunResult, timed: Bool) -> RunResult {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1354,7 +1368,7 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1372,6 +1386,7 @@ pub fn get_rules(run: RunResult) -> List(RuleResult) {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1455,7 +1470,7 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1473,6 +1488,7 @@ pub fn get_off_rules(run: RunResult) -> List(String) {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1556,7 +1572,7 @@ pub fn get_rules_not_run(run: RunResult) -> List(String) {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1574,6 +1590,7 @@ pub fn get_rules_not_run(run: RunResult) -> List(String) {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1685,7 +1702,7 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1703,6 +1720,7 @@ pub fn get_problems(run: RunResult) -> List(Problem) {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1787,7 +1805,7 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1805,6 +1823,7 @@ pub fn get_diagnostics(run: RunResult) -> List(Diagnostic) {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1890,7 +1909,7 @@ pub fn get_exit_code(run: RunResult) -> Int {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -1908,6 +1927,7 @@ pub fn get_exit_code(run: RunResult) -> Int {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -1989,7 +2009,7 @@ pub fn is_quiet(run: RunResult) -> Bool {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -2007,6 +2027,7 @@ pub fn is_quiet(run: RunResult) -> Bool {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",
@@ -2091,7 +2112,7 @@ pub fn is_timed(run: RunResult) -> Bool {
 /// import glance.{Span}
 /// import gleam/int.{to_string}
 /// import gleam/list.{length, map}
-/// import gleam/option.{Some}
+/// import gleam/option.{None, Some}
 /// import gleam/string.{join}
 ///
 /// /// Makes a run that stopped on a file it could not parse, with one rule
@@ -2109,6 +2130,7 @@ pub fn is_timed(run: RunResult) -> Bool {
 ///   let kept =
 ///     Exception(
 ///       problem: Problem(
+///         suggestion: None,
 ///         rule: "Lint.NoNestedCase",
 ///         severity: Error,
 ///         path: "src/legacy.gleam",

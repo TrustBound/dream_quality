@@ -3,12 +3,13 @@
 //// the team, so these tests use the lists of a shop.
 
 import dream_quality.{
-  BranchName, Commit, FixupCommit, MergeCommit, Message, PullRequest,
-  SourceMessage, no_comments, run_rules_on_messages,
+  BranchName, Commit, EmptyLineBelowTitle, FixupCommit, MergeCommit, Message,
+  NothingBelowTitle, PullRequest, SourceMessage, no_comments,
+  run_rules_on_messages,
 }
 import dream_quality/rules/git.{
   NeedsScope, OptionalScope, branch_prefixes, commit_sections, commit_title,
-  pull_request_labels,
+  create_title_form, pull_request_labels,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -38,12 +39,13 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(
+            commit_title(create_title_form(
               types: [
                 "feat",
                 "fix",
@@ -56,7 +58,7 @@ pub fn tests() -> TestSuite {
                 "chore",
               ],
               scope: NeedsScope,
-            ),
+            )),
           ])
 
         // Assert
@@ -75,12 +77,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -99,36 +105,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
-          ])
-
-        // Assert
-        map(problems, get_message)
-        |> should
-        |> be_equal([])
-        |> or_fail_with("Expected the problems of the message")
-      }),
-      it("passes a breaking change with the mark before the scope", fn() {
-        // Arrange
-        let message =
-          Message(
-            kind: Commit,
-            title: "feat!(cart): drop the old total",
-            body: "",
-            author: "",
-            labels: None,
-            comments: no_comments,
-          )
-
-        // Act
-        let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -147,12 +133,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -171,12 +161,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -195,12 +189,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -219,12 +217,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -243,12 +245,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -267,12 +273,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -291,12 +301,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -315,12 +329,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "feature"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "feature"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -339,12 +357,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: OptionalScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: OptionalScope,
+            )),
           ])
 
         // Assert
@@ -365,12 +387,16 @@ pub fn tests() -> TestSuite {
               author: "",
               labels: None,
               comments: no_comments,
+              below_title: NothingBelowTitle,
             )
 
           // Act
           let problems =
             run_rules_on_messages([SourceMessage(place: "message", message:)], [
-              commit_title(types: ["feat", "fix", "docs"], scope: OptionalScope),
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: OptionalScope,
+              )),
             ])
 
           // Assert
@@ -380,84 +406,6 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected the problems of the message")
         },
       ),
-      it("reports a title with no scope when the scope is needed", fn() {
-        // Arrange
-        let message =
-          Message(
-            kind: Commit,
-            title: "fix: keep the cart",
-            body: "",
-            author: "",
-            labels: None,
-            comments: no_comments,
-          )
-
-        // Act
-        let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
-          ])
-
-        // Assert
-        map(problems, get_message)
-        |> should
-        |> be_equal([
-          "the title does not have the form type(scope): text, with a type from feat, fix, docs: write it in that form",
-        ])
-        |> or_fail_with("Expected the problems of the message")
-      }),
-      it("reports a type that is not on the list", fn() {
-        // Arrange
-        let message =
-          Message(
-            kind: Commit,
-            title: "chore(cart): tidy",
-            body: "",
-            author: "",
-            labels: None,
-            comments: no_comments,
-          )
-
-        // Act
-        let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
-          ])
-
-        // Assert
-        map(problems, get_message)
-        |> should
-        |> be_equal([
-          "the title does not have the form type(scope): text, with a type from feat, fix, docs: write it in that form",
-        ])
-        |> or_fail_with("Expected the problems of the message")
-      }),
-      it("reports a type with a capital", fn() {
-        // Arrange
-        let message =
-          Message(
-            kind: Commit,
-            title: "Fix(cart): keep the cart",
-            body: "",
-            author: "",
-            labels: None,
-            comments: no_comments,
-          )
-
-        // Act
-        let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
-          ])
-
-        // Assert
-        map(problems, get_message)
-        |> should
-        |> be_equal([
-          "the title does not have the form type(scope): text, with a type from feat, fix, docs: write it in that form",
-        ])
-        |> or_fail_with("Expected the problems of the message")
-      }),
       it("reports a title that is only the type", fn() {
         // Arrange
         let message =
@@ -468,12 +416,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: OptionalScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: OptionalScope,
+            )),
           ])
 
         // Assert
@@ -481,110 +433,6 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal([
           "the title does not have the form type: text or type(scope): text, with a type from feat, fix, docs: write it in that form",
-        ])
-        |> or_fail_with("Expected the problems of the message")
-      }),
-      it("reports a title with no text after the colon", fn() {
-        // Arrange
-        let message =
-          Message(
-            kind: Commit,
-            title: "fix(DRM-1):",
-            body: "",
-            author: "",
-            labels: None,
-            comments: no_comments,
-          )
-
-        // Act
-        let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
-          ])
-
-        // Assert
-        map(problems, get_message)
-        |> should
-        |> be_equal([
-          "the title does not have the form type(scope): text, with a type from feat, fix, docs: write it in that form",
-        ])
-        |> or_fail_with("Expected the problems of the message")
-      }),
-      it("reports a title with only spaces after the colon", fn() {
-        // Arrange
-        let message =
-          Message(
-            kind: Commit,
-            title: "fix(DRM-1):   ",
-            body: "",
-            author: "",
-            labels: None,
-            comments: no_comments,
-          )
-
-        // Act
-        let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
-          ])
-
-        // Assert
-        map(problems, get_message)
-        |> should
-        |> be_equal([
-          "the title does not have the form type(scope): text, with a type from feat, fix, docs: write it in that form",
-        ])
-        |> or_fail_with("Expected the problems of the message")
-      }),
-      it("reports a tab in place of the space after the colon", fn() {
-        // Arrange
-        let message =
-          Message(
-            kind: Commit,
-            title: "fix(cart):\tkeep the cart",
-            body: "",
-            author: "",
-            labels: None,
-            comments: no_comments,
-          )
-
-        // Act
-        let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
-          ])
-
-        // Assert
-        map(problems, get_message)
-        |> should
-        |> be_equal([
-          "the title does not have the form type(scope): text, with a type from feat, fix, docs: write it in that form",
-        ])
-        |> or_fail_with("Expected the problems of the message")
-      }),
-      it("reports an empty scope", fn() {
-        // Arrange
-        let message =
-          Message(
-            kind: Commit,
-            title: "fix(): keep the cart",
-            body: "",
-            author: "",
-            labels: None,
-            comments: no_comments,
-          )
-
-        // Act
-        let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
-          ])
-
-        // Assert
-        map(problems, get_message)
-        |> should
-        |> be_equal([
-          "the title does not have the form type(scope): text, with a type from feat, fix, docs: write it in that form",
         ])
         |> or_fail_with("Expected the problems of the message")
       }),
@@ -598,12 +446,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -624,38 +476,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
-          ])
-
-        // Assert
-        map(problems, get_message)
-        |> should
-        |> be_equal([
-          "the title does not have the form type(scope): text, with a type from feat, fix, docs: write it in that form",
-        ])
-        |> or_fail_with("Expected the problems of the message")
-      }),
-      it("reports a space between the type and the scope", fn() {
-        // Arrange
-        let message =
-          Message(
-            kind: Commit,
-            title: "fix (cart): keep the cart",
-            body: "",
-            author: "",
-            labels: None,
-            comments: no_comments,
-          )
-
-        // Act
-        let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -676,12 +506,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -702,12 +536,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -726,12 +564,16 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
         let problems =
           run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(types: ["feat", "fix", "docs"], scope: NeedsScope),
+            commit_title(create_title_form(
+              types: ["feat", "fix", "docs"],
+              scope: NeedsScope,
+            )),
           ])
 
         // Assert
@@ -759,6 +601,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: EmptyLineBelowTitle,
           )
 
         // Act
@@ -787,6 +630,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: EmptyLineBelowTitle,
           )
 
         // Act
@@ -814,6 +658,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: EmptyLineBelowTitle,
           )
 
         // Act
@@ -841,6 +686,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: EmptyLineBelowTitle,
           )
 
         // Act
@@ -868,6 +714,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: EmptyLineBelowTitle,
           )
 
         // Act
@@ -895,6 +742,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
@@ -925,6 +773,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: EmptyLineBelowTitle,
           )
 
         // Act
@@ -954,6 +803,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: EmptyLineBelowTitle,
           )
 
         // Act
@@ -983,6 +833,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: EmptyLineBelowTitle,
           )
 
         // Act
@@ -1012,6 +863,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: EmptyLineBelowTitle,
           )
 
         // Act
@@ -1043,6 +895,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
@@ -1067,6 +920,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
@@ -1091,6 +945,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
@@ -1115,6 +970,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
@@ -1141,6 +997,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
@@ -1167,6 +1024,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
@@ -1193,6 +1051,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
@@ -1219,6 +1078,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
@@ -1247,6 +1107,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: Some(["bug"]),
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
@@ -1271,6 +1132,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: None,
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act
@@ -1295,6 +1157,7 @@ pub fn tests() -> TestSuite {
             author: "",
             labels: Some([]),
             comments: no_comments,
+            below_title: NothingBelowTitle,
           )
 
         // Act

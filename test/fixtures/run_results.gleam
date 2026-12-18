@@ -12,6 +12,7 @@ import gleam/option.{None}
 /// A problem of `Lint.NoNestedCase` in src/grade.gleam, at this severity.
 pub fn create_problem(severity: Severity) -> Problem {
   Problem(
+    suggestion: None,
     path: "src/grade.gleam",
     rule: "Lint.NoNestedCase",
     severity:,

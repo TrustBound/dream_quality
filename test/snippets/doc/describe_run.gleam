@@ -12,7 +12,7 @@ import dream_quality/severity.{Error}
 import glance.{Span}
 import gleam/int.{to_string}
 import gleam/list.{length, map}
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/string.{join}
 
 /// Makes a run that stopped on a file it could not parse, with one rule
@@ -30,6 +30,7 @@ pub fn create_stopped_run() -> RunResult {
   let kept =
     Exception(
       problem: Problem(
+        suggestion: None,
         rule: "Lint.NoNestedCase",
         severity: Error,
         path: "src/legacy.gleam",

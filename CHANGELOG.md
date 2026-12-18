@@ -421,3 +421,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The body of a commit message keeps the line below the title when that
   line is not empty, as Git does. A heading on that line was reported as
   missing.
+- `Message` has the field `below_title`, of the type `LineBelowTitle`:
+  an empty line, the first line of the body, or nothing. `get_body_lines`
+  gives each line of the body with its line in the message, and
+  `create_message` makes a message from its text as Git keeps it.
+- `Problem` has the field `suggestion`, and a rule of messages gives one
+  with `set_suggestion`: a better text that the person can copy. Read it
+  with `get_suggestion`. The tool never changes the message.
+- `Git.CommitTitle` takes a `TitleForm`: `create_title_form(types:,
+  scope:)`, with the steps `set_type_case`, `set_scopes`,
+  `set_scope_patterns`, `set_breaking_mark` and `set_first_letter`, and a
+  reader that starts with `get_` for each. `NoScope` forbids a scope. Each
+  problem names the one part of the title that is wrong, and the first
+  one carries the better title when each repair is certain.
+- `feat!(cart): text` no longer passes `Git.CommitTitle`. Conventional
+  Commits 1.0.0 puts the mark `!` right before the colon, as
+  `feat(cart)!: text`; the earlier rule allowed it before the scope, which
+  was wrong.
+- `create_pattern_setting` makes a setting of patterns, which a run checks
+  before it starts. A pattern that does not parse is the error of the
+  standards `InvalidPattern`, with a `PatternFault` and its column.
+- `Git.TitleLength` reports a commit title of more characters than
+  `max`, counted as a reader sees them. `Git.TitleEnd` reports a title
+  that ends with a text of `endings`, and gives the title without it.
+  `Git.TitlePattern` reports a title that matches no pattern of
+  `patterns`, for a team whose titles are not Conventional Commits.
+- `Git.BlankLineAfterTitle`, `Git.BodyLineLength`, `Git.RequiredFooter`
+  and `Git.BreakingChangeFooter` check the body and the footers of a
+  commit, with footers as Conventional Commits 1.0.0 defines them.

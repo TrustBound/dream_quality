@@ -283,9 +283,9 @@ A rule of messages reads the text that Git and the pull request give, not the fi
 ```gleam
 import dream_quality.{
   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
-  type Settings, BranchName, Message, OnMessages, SourceMessage,
-  create_message_finding, create_rule, get_message_kinds, no_comments,
-  run_rules_on_messages,
+  type Settings, BranchName, Message, NothingBelowTitle, OnMessages,
+  SourceMessage, create_message_finding, create_rule, get_message_kinds,
+  no_comments, run_rules_on_messages,
 }
 import gleam/list.{any}
 import gleam/option.{None}
@@ -315,6 +315,7 @@ pub fn check_branch(name: String) -> List(Problem) {
       author: "",
       labels: None,
       comments: no_comments,
+      below_title: NothingBelowTitle,
     )
   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
     branch_name(),

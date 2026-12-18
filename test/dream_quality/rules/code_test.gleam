@@ -17,6 +17,7 @@ import fixtures/golden.{discard_message, get_inner_case_span, nested_message}
 import fixtures/kitchen_sink.{get_discard_lines, get_nested_case_lines}
 import fixtures/snapshots.{create_kit_sample, create_kit_sample_with}
 import glance.{Span}
+import gleam/option.{None}
 import gleam/result.{map}
 import matchers/have_problems.{have_problems}
 import matchers/problem_spans.{problem_spans}
@@ -4343,6 +4344,7 @@ pub fn tests() -> TestSuite {
         |> be_equal(
           Ok([
             Problem(
+              suggestion: None,
               path: "test.gleam",
               rule: "Lint.NoNestedCase",
               severity: severity.Error,
