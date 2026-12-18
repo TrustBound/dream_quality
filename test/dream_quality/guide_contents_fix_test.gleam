@@ -140,6 +140,20 @@ pub fn tests() -> TestSuite {
       |> be_equal(Ok(0))
       |> or_fail_with("Expected no fix that removes code")
     }),
+    it("gives no fix when a Contents heading at the end holds code", fn() {
+      // Arrange
+      let guide =
+        "# Shop\n\n## Install\n\nRun it.\n\n## Contents\n\n```sh\ngleam add shop\n```\n"
+
+      // Act
+      let count = count_fixes(guide)
+
+      // Assert
+      count
+      |> should
+      |> be_equal(Ok(0))
+      |> or_fail_with("Expected no fix that removes code at the end")
+    }),
     it("gives no fix when the guide has no section", fn() {
       // Arrange
       let guide = "# Shop\n\nOnly text.\n\n### A group\n"
