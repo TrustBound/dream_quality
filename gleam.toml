@@ -2,6 +2,8 @@ name = "dream_quality"
 version = "0.1.0"
 description = "Your team's coding standards, checked by machine."
 licences = ["MIT"]
+# The only version of Gleam that the CI and the publish workflows use.
+gleam = ">= 1.19.2"
 repository = { type = "github", user = "TrustBound", repo = "dream_quality" }
 # The modules that are not part of the public API live under
 # src/dream_quality/internal/, which Gleam treats as internal by default.

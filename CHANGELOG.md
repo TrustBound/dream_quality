@@ -68,8 +68,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `string.inspect` of such an error, after a direct call to a public
   function of the package.
 - The SARIF log lists the fixes of each result, with their safety and
-  their edits, and `report` shows them again. The version of the property
-  bags is now 3.
+  their edits, and `report` shows them again.
+- The version of the property bags of the SARIF log is 4. Each result
+  keeps its `suggestion` and its `part`, each rule keeps its `guidance`,
+  its `partGuidances` and the `package` that it comes from, and the run
+  keeps its `shownProblems`. So `report FILE` shows the same text as the
+  run. `report FILE` stops with exit code 2 for a log of another version:
+  save the log again with the new version.
+- The package of a rule: `result.set_fact_package` and
+  `result.get_fact_package`. The SARIF log keeps it, so `report FILE
+  --config` names it as the run does.
 - `--save-result=<file>` writes the SARIF log of a full run, `check` or
   `message`. `report <file>` shows that log again with any reporter, and
   runs no rule and reads no source file. So a later CI job, which must not
@@ -152,6 +160,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks each pushed branch with its name on the remote, from the start of
   the branch. `hook remove` removes only its package, and the last one
   removes the hooks and the private folders.
+- When the run of the pre-commit hook stops with exit code 2, for example
+  for a wrong setting or a missing path, the hook shows the report, says
+  that the commit is not checked, and lets the commit go on at once.
+- When the private copy of the staged files does not build, the
+  pre-commit hook says so, says that the code or the copy is wrong, and
+  shows the first error of Gleam. The commit goes on, and CI checks it.
 - `--head=<commit>` judges another commit than `HEAD`, and `message
   --tree=<id>` reads the staged files from a tree.
 - A later commit can cover a problem of an earlier commit with
