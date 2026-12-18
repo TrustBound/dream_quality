@@ -265,7 +265,7 @@ pub fn tests() -> TestSuite {
     }),
     it("shows the report of the example of Lint.NoCopiedFunction", fn() {
       // Arrange
-      let rule = no_copied_function()
+      let rule = no_copied_function(min_body_nodes: 12)
 
       // Act
       let report =
