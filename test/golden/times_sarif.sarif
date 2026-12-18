@@ -216,12 +216,13 @@
         }
       ],
       "properties": {
-        "schemaVersion": 3,
+        "schemaVersion": 4,
         "warnFails": false,
         "quiet": false,
         "timed": true,
         "exceptionsListed": false,
         "strict": false,
+        "shownProblems": "new",
         "packageFolder": "",
         "numbers": [
           {

@@ -11,13 +11,15 @@ import dream_quality.{
 }
 import dream_quality/command.{run_command, run_standards}
 import dream_quality/reporter.{type Reporter, create_reporter}
+import dream_quality/result.{AllProblems} as _
 import dream_quality/rules/api.{no_hidden_type, no_text_error, shared_error}
 import dream_quality/rules/code.{
   few_parameters, no_error_discard, no_nested_case, no_panic,
 }
 import dream_quality/rules/docs.{guide_contents, readme_section_order}
 import dream_quality/rules/git.{
-  commit_sections, create_template, pull_request_labels,
+  type ForbiddenPaths, commit_sections, create_template, forbidden_files,
+  forbidden_files_ignored, pull_request_labels,
 }
 import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
 import dream_quality/rules/modules.{
@@ -32,6 +34,7 @@ import dream_quality/standards.{
   add_reporter, add_rule, create_standards, set_agent_document, set_base_branch,
   set_baseline, set_checklist_moment, set_checklist_template, set_document,
   set_exclude as set_run_exclude, set_paths, set_root, set_rule,
+  set_shown_problems,
 }
 import dream_test/vm.{
   type VmError, type VmOutcome, arguments, directory, environment, format_error,
@@ -73,10 +76,13 @@ import snippets/doc/explained_rule.{no_nested_case_of_the_team}
 import snippets/doc/print_report.{print_report}
 import snippets/doc/reader_rule.{comments_are_true}
 import snippets/doc/team_reporter.{get_counted_standards}
+import snippets/init/one_rule as init_one_rule
+import snippets/init/package as init_package
 import snippets/one_rule
 import snippets/rules/baseline_standards.{get_baseline_standards}
 import snippets/rules/documented_standards.{get_documented_standards}
 import snippets/rules/git_rules.{get_message_standards}
+import snippets/rules/secret_files.{get_secret_standards}
 import snippets/rules/shop_commit_guidance.{get_shop_guidance_standards}
 import snippets/rules/shop_commit_template.{get_shop_template_standards}
 import snippets/rules/shop_commit_title.{get_shop_title_standards}
@@ -178,6 +184,9 @@ pub type TestStandards {
   /// The standards of the snippet `baseline_standards`, with the baseline
   /// in `standards_baseline` of the package at `root`.
   BaselineStandards(root: String)
+  /// The standards of `BaselineStandards`, whose report of a pull request
+  /// shows each problem: `set_shown_problems(AllProblems)`.
+  ShowAllStandards(root: String)
   /// The rules `Api.NoTextError` and `Api.NoHiddenType`, with the baseline
   /// in `standards_baseline` of the package at `root`.
   TypedBaselineStandards(root: String)
@@ -209,6 +218,11 @@ pub type TestStandards {
   /// The standards of `ChecklistStandards`, with the checklist at each
   /// commit, and the rule of messages `Git.TitleForm`.
   CommitChecklistStandards(root: String)
+  /// The two rules of secret files, with these paths, and the root at
+  /// `root`.
+  SecretStandards(root: String, paths: ForbiddenPaths)
+  /// The standards of secret files in the docs, with the root at `root`.
+  SecretDocStandards(root: String)
   /// The checklist of each commit, with `Lint.NoNestedCase` and no rule
   /// that is off, so that a clean run says only "No problems.".
   PlainCommitChecklistStandards(root: String)
@@ -411,6 +425,37 @@ pub fn run_main_in_vm(arguments main_arguments: List(String)) -> Printed {
   |> create_printed
 }
 
+/// A file of the guides that a user runs as it is, with its own `main`.
+pub type SnippetMain {
+  /// test/snippets/init/one_rule.gleam: the file that init writes, with
+  /// one rule as a warning.
+  OneRuleMain
+  /// test/snippets/init/package.gleam: the file that init writes for the
+  /// rule package `shop_standards`.
+  PackageMain
+}
+
+/// Runs the `main` of a file of the guides in a new BEAM in `folder`, as
+/// `gleam run -m our_standards` runs it there, and gives what it printed.
+pub fn run_snippet_in_vm(
+  snippet: SnippetMain,
+  folder folder: String,
+) -> Printed {
+  new()
+  |> directory(folder)
+  |> timeout_ms(180_000)
+  |> run(main: run_snippet_main, input: snippet)
+  |> create_printed
+}
+
+/// The main of the new BEAM for `run_snippet_in_vm`.
+pub fn run_snippet_main(snippet: SnippetMain) -> Nil {
+  case snippet {
+    OneRuleMain -> init_one_rule.main()
+    PackageMain -> init_package.main()
+  }
+}
+
 /// Runs `gleam run -m dream_quality -- init` in a new BEAM in `folder`,
 /// with these arguments after the word `init`, and gives what it printed.
 pub fn run_init_in_vm(
@@ -531,6 +576,8 @@ fn create_test_standards(standards: TestStandards) -> Standards {
     KitchenSinkStandards -> get_kitchen_sink_standards()
     DocumentedStandards(root:) -> get_documented_standards(root)
     BaselineStandards(root:) -> get_baseline_standards(root)
+    ShowAllStandards(root:) ->
+      get_baseline_standards(root) |> set_shown_problems(AllProblems)
     TypedBaselineStandards(root:) ->
       create_standards()
       |> add_rule(no_text_error())
@@ -572,6 +619,12 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> add_rule(comments_are_true())
       |> add_rule(title_form())
       |> set_checklist_moment(AtEachCommit)
+    SecretStandards(root:, paths:) ->
+      create_standards()
+      |> add_rule(forbidden_files(paths))
+      |> add_rule(forbidden_files_ignored(paths))
+      |> set_root(root)
+    SecretDocStandards(root:) -> get_secret_standards() |> set_root(root)
     InitStandards(rules:) ->
       fold(rules, create_standards(), add_test_rule)
       |> set_document("STANDARDS.md")

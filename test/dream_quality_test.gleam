@@ -6,6 +6,7 @@
 //// the disk or use the other processor cores. Each test has its own
 //// folder, so the tests do not share files.
 
+import dream_quality/all_flag_test
 import dream_quality/baseline_test
 import dream_quality/branch_run_test
 import dream_quality/changed_command_test
@@ -75,6 +76,7 @@ import dream_quality/run_promises_test
 import dream_quality/sample_parity_test
 import dream_quality/sample_test
 import dream_quality/sarif_test
+import dream_quality/secret_files_test
 import dream_quality/section_order_fix_test
 import dream_quality/settings_test
 import dream_quality/skipped_folders_test
@@ -111,6 +113,7 @@ const hook_limit_ms = 300_000
 pub fn main() {
   keep_git_inside_build()
   runner.new([
+    all_flag_test.tests(),
     baseline_test.tests(),
     branch_run_test.tests(),
     changed_command_test.tests(),
@@ -154,6 +157,7 @@ pub fn main() {
     local_time_test.tests(),
     comment_lines_test.tests(),
     commit_guide_test.tests(),
+    secret_files_test.tests(),
     skipped_folders_test.tests(),
     text_span_finding_test.tests(),
     text_span_places_test.tests(),

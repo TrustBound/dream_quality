@@ -86,28 +86,28 @@ Dream Quality comes with some rules that are ready to use. Each one is off until
 
 This team tries one optional rule, as a warning. No other rule checks the code.
 
-### Start with one rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/one_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#start-with-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+### Start with one rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/init/one_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#start-with-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{set_severity}
 import dream_quality/command.{run_command}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{Warn}
-import dream_quality/standards.{type Standards, add_rule, create_standards}
-
-pub fn main() -> Nil {
-  run_command(get_standards())
+import dream_quality/standards.{
+  add_rule, create_standards, set_agent_document, set_baseline, set_document,
 }
 
-/// One rule that the team tries, as a warning. No other rule checks the
-/// code. The four rules of the exceptions check the `nolint` comments.
-pub fn get_standards() -> Standards {
+pub fn main() -> Nil {
   create_standards()
   |> add_rule(no_nested_case(max_depth: 2) |> set_severity(Warn))
+  |> set_document("STANDARDS.md")
+  |> set_baseline("standards_baseline")
+  |> set_agent_document("AGENTS.md")
+  |> run_command
 }
 ```
 
-Run it with `gleam run -m our_standards`.
+This is the file that `init` writes in `dev/our_standards.gleam` (see [Installation](#installation)), with one `add_rule` line and its imports. Run it with `gleam run -m our_standards`.
 
 ### What you see when the rule finds something <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#a-report-of-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
@@ -115,15 +115,15 @@ Run it with `gleam run -m our_standards`.
 Lint.NoNestedCase, 1 warning
 src/price.gleam:6:11: [Lint.NoNestedCase] case nested inside case, factor it into a helper
 
-1 problem.
+1 problem. STANDARDS.md was updated. AGENTS.md was updated. standards_baseline was not written, because the run found a problem that it does not have. Each of them is a warning, which does not fail the run. To accept them, run baseline record with each rule: Lint.NoNestedCase.
 ```
 
-The first line names the rule, the count and the severity. Then each problem has one line: the file, the line, the column, the rule and what to do. The last line gives the count. This rule is a warning, so the command exits with code 0 and your CI still passes.
+The first line names the rule, the count and the severity. Then each problem has one line: the file, the line, the column, the rule and what to do. The last line gives the count. This rule is a warning, so the command exits with code 0 and your CI still passes. The baseline records warnings too, so a warning that it does not have keeps the baseline from being written, and the last line says how to accept it with `baseline record`. See [the baseline guide](docs/guides/baseline.md#start-a-baseline).
 
 ### What you see when it finds nothing <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/clean.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#a-report-with-nothing-to-fix-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```text
-No problems.
+No problems. STANDARDS.md was updated. AGENTS.md was updated. standards_baseline was written.
 ```
 
 ## Installation
@@ -132,7 +132,15 @@ No problems.
 gleam add --dev dream_quality
 ```
 
-Dream Quality 0.1.0 is not on Hex yet. Until it is, add it from GitHub as a path or Git dependency.
+### Before the release
+
+Dream Quality 0.1.0 is not on Hex yet, so `gleam add` cannot find it. Until it is, add this line under `[dev_dependencies]` in `gleam.toml` in place of the command above:
+
+```toml illustration
+dream_quality = { git = "https://github.com/TrustBound/dream_quality.git", ref = "release/0.1.0" }
+```
+
+Each guide that gives `gleam add dream_quality` means this line until the release.
 
 Then let `init` write the standards of your package in `dev/our_standards.gleam`. It starts blank, or with all rules of a rule package of your team (`--package=NAME`). [Start from an empty folder](docs/guides/getting-started.md) shows both starts and their output.
 

@@ -4,6 +4,8 @@ This page lists every rule that comes with Dream Quality. Four of them check the
 
 A rule on this page is not advice. Teams can disagree about each of them, so each rule says when a team wants it and when a team does not. To try a rule on your code before you decide, read [Choose the rules of your team](guides/choosing-rules.md).
 
+The Fix column says whether the word `fix` repairs a problem of the rule by itself: None, Safe or Unsafe. A heading such as "A nested case and its fix" shows a repair by hand.
+
 | Rule | What it reports | Settings | Fix |
 | --- | --- | --- | --- |
 | [`Lint.NoNestedCase`](#lintnonestedcase) | A `case` more than `max_depth` levels deep | `max_depth`, 1 or more | None |
@@ -81,6 +83,8 @@ A rule on this page is not advice. Teams can disagree about each of them, so eac
 | [`Git.TextBeforeSections`](#gittextbeforesections) | Text in a commit body before the first heading of the template | the template | None |
 | [`Git.BranchName`](#gitbranchname) | A branch that is no base branch and does not start with a prefix and a name | `prefixes` and `base` | None |
 | [`Git.PullRequestLabel`](#gitpullrequestlabel) | A pull request with no label | None | None |
+| [`Git.ForbiddenFiles`](#gitforbiddenfiles) | A file in Git that a pattern names, such as `.env`, or one that the branch added and deleted | `patterns`, `allowed` and `path_case` | None |
+| [`Git.ForbiddenFilesIgnored`](#gitforbiddenfilesignored) | A pattern of secret files that Git does not ignore | `patterns`, `allowed` and `path_case` | None |
 | [`Api.NoFunctionResult`](#apinofunctionresult) | A public function that returns a function | None | None |
 | [`Api.NoTextError`](#apinotexterror) | A public function that returns a `Result` with a `String` error | None | None |
 | [`Api.NoNilError`](#apinonilerror) | A public function that returns a `Result` with a `Nil` error | None | None |
@@ -2701,6 +2705,69 @@ The rule reports a branch that is not on the list `base`, and whose name does no
 - **Add it:** `pull_request_labels()`, from `dream_quality/rules/git`
 
 The rule reads the `labels` of the file that `--pull-request=FILE` gives, as GitHub writes it. A file with no `labels` gets no report, because nobody knows its labels. Whether a label is the correct one is a question for a reader.
+
+## Git.ForbiddenFiles
+
+- **Turn it on when** your team keeps secrets, such as `.env` files and keys, out of Git.
+- **Leave it off when** your package has no secret files.
+- **Add it:** `forbidden_files(create_forbidden_paths(patterns: ["**/.env"]))`, from `dream_quality/rules/git`
+
+The rule reports each file that Git tracks in the package and a pattern names, staged files included, whether Git ignores it or not. A pattern is relative to the root of the package: `*` stands for a part of one name, and `**` for any number of folders, none included, so `**/.env` names `.env` and `config/.env`. The case of a path does not matter, so `**/*.pem` names `CERT.PEM`; `set_path_case(ExactCase)` makes it matter. A path that an allowed pattern names gets no report, such as `**/.env.example`, or a key of the tests under `test/**/*.key`. A submodule is not a file, so it gets no report.
+
+The fix is `git rm --cached` on the file: Git no longer tracks it, and the file stays on the disk. In a branch, the rule also reports a file that a commit of the branch added and a later commit deleted, with the commit, because the file stays in the history. A file that a merge brings in counts as added by the merge, and a file that a move gives a secret name counts as added. Outside Git, the rule does not run, and the run says why.
+
+A key that only the tests use protects nothing, so it may be in Git. The rule cannot know what a key protects, so the allowed patterns, and your guidance, say which keys those are.
+
+## Git.ForbiddenFilesIgnored
+
+- **Turn it on when** you turn on `Git.ForbiddenFiles`, so that `git add .` never adds a secret file.
+- **Leave it off when** your package has no secret files.
+- **Add it:** `forbidden_files_ignored(create_forbidden_paths(patterns: ["**/.env"]))`, from `dream_quality/rules/git`
+
+Git judges paths, not patterns, so the rule asks Git about sample paths of each pattern: each `*` becomes `x`, and each `**` becomes no folder and one folder `x/`, so `**/*.key` gives `x.key` and `x/x.key`. The rule reports the first sample of a pattern that Git does not ignore, and a sample that an allowed pattern names is not asked. Git counts each `.gitignore`, the ones above the package included, `.git/info/exclude` and `core.excludesFile`, with their negations. A tracked file does not change the answer.
+
+Each report is true, but the rule does not prove that Git ignores every name of a pattern: a `.gitignore` that ignores `x.key` and not `secret.key` passes. Write the same patterns in the `.gitignore` as in the rule, and both rules hold.
+
+### The secret files of a team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/secret_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality/rules/git.{
+  type ForbiddenPaths, create_forbidden_paths, forbidden_files,
+  forbidden_files_ignored, set_allowed_paths,
+}
+import dream_quality/standards.{type Standards, add_rule, create_standards}
+
+/// The secret files of a team: environment files and keys. The example of
+/// the environment, and the keys of the tests, may be in Git.
+pub fn get_secret_paths() -> ForbiddenPaths {
+  create_forbidden_paths(patterns: [
+    "**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/*.p12",
+  ])
+  |> set_allowed_paths(patterns: [
+    "**/.env.example", "test/**/*.pem", "test/**/*.key", "test/**/*.p12",
+  ])
+}
+
+/// The standards of the team: no secret file is in Git, and Git ignores
+/// them.
+pub fn get_secret_standards() -> Standards {
+  create_standards()
+  |> add_rule(forbidden_files(get_secret_paths()))
+  |> add_rule(forbidden_files_ignored(get_secret_paths()))
+}
+```
+
+### The report for a package with a .env in Git <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/secret_files.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Git.ForbiddenFiles, 1 error
+.env: [Git.ForbiddenFiles] .env is in Git, and **/.env names files that are never in Git: run git rm --cached .env, which keeps the file on the disk
+
+Git.ForbiddenFilesIgnored, 1 error
+.gitignore: [Git.ForbiddenFilesIgnored] Git does not ignore .env, a path that **/.env names: add **/.env to .gitignore
+
+2 problems.
+```
 
 ## The rules that read types
 

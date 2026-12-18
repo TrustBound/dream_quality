@@ -27,10 +27,10 @@
 import dream_quality.{
   type Exception, type MessageKind, type Problem, type ProblemFix, type Rule,
   type SettingChange, type SettingValue, AllFiles, EachFile, get_description,
-  get_exclude, get_guidance, get_include, get_input, get_link, get_message_kinds,
-  get_name, get_part_guidances, get_reader_fix, get_reader_good,
-  get_reader_steps, get_setting_values, get_severity, get_text_paths, get_why,
-  is_reader_check, is_text_check,
+  get_exclude, get_guidance, get_ignore_paths, get_include, get_input, get_link,
+  get_message_kinds, get_name, get_part_guidances, get_reader_fix,
+  get_reader_good, get_reader_steps, get_setting_values, get_severity,
+  get_text_paths, get_why, is_reader_check, is_repository_check, is_text_check,
 }
 import dream_quality/severity.{type Severity, Warn}
 import gleam/int.{to_string}
@@ -96,6 +96,7 @@ pub opaque type RuleFacts {
     settings: List(SettingValue),
     guidance: Option(String),
     part_guidances: List(#(String, String)),
+    package: Option(String),
   )
 }
 
@@ -113,6 +114,9 @@ pub type RuleInput {
   /// A person checks the rule: the steps, what good looks like, and the
   /// fix.
   Reader(steps: List(String), good: String, fix: String)
+  /// The check reads the files that Git holds for the package, and asks
+  /// Git whether it ignores these paths.
+  Repository(paths: List(String))
 }
 
 /// A rule of a rule package that the standards changed, with what changed.
@@ -263,6 +267,17 @@ pub type FileCount {
   UnknownFiles
 }
 
+/// Which problems the report of a pull request shows.
+pub type ShownProblems {
+  /// Only the problems that this branch must answer for: the new ones and
+  /// the worse ones. The summary counts the others. This is the default.
+  NewProblems
+  /// Also the problems that the baseline holds, and the old problems that
+  /// have no line in the baseline. They do not fail the branch, and the
+  /// report says so for each one.
+  AllProblems
+}
+
 /// The result of one run.
 pub opaque type RunResult {
   RunResult(
@@ -289,6 +304,7 @@ pub opaque type RunResult {
     numbered: Bool,
     start_numbers: StartNumbers,
     fixes: List(ProblemFix),
+    shown_problems: ShownProblems,
   )
 }
 
@@ -364,6 +380,7 @@ pub fn create_run_result(
     numbered: False,
     start_numbers: NoStartNumbers("this run made none"),
     fixes: [],
+    shown_problems: NewProblems,
   )
 }
 
@@ -1358,6 +1375,71 @@ pub fn set_notes(run: RunResult, notes: List(String)) -> RunResult {
 /// ```
 pub fn set_warn_fails(run: RunResult, warn_fails: Bool) -> RunResult {
   RunResult(..run, warn_fails: warn_fails)
+}
+
+/// Sets which problems the report of a pull request shows: `NewProblems`,
+/// the default, or `AllProblems`.
+///
+/// Returns the result with the choice.
+///
+/// ### A run that shows each problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/shown_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RunResult, AllProblems, NewProblems, create_run_result,
+///   get_shown_problems, set_shown_problems,
+/// }
+///
+/// /// A run whose report shows each problem: also the problems that do not
+/// /// fail the branch.
+/// pub fn create_full_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_shown_problems(AllProblems)
+/// }
+///
+/// /// "all problems" for `create_full_run()`, and "new problems" for a run
+/// /// that kept the default.
+/// pub fn describe_shown(run: RunResult) -> String {
+///   case get_shown_problems(run) {
+///     AllProblems -> "all problems"
+///     NewProblems -> "new problems"
+///   }
+/// }
+/// ```
+pub fn set_shown_problems(run: RunResult, shown: ShownProblems) -> RunResult {
+  RunResult(..run, shown_problems: shown)
+}
+
+/// Gets which problems the report of a pull request shows.
+///
+/// Returns `NewProblems`, unless `set_shown_problems` changed it.
+///
+/// ### A run that shows each problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/shown_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RunResult, AllProblems, NewProblems, create_run_result,
+///   get_shown_problems, set_shown_problems,
+/// }
+///
+/// /// A run whose report shows each problem: also the problems that do not
+/// /// fail the branch.
+/// pub fn create_full_run() -> RunResult {
+///   create_run_result(rules: [], problems: [], diagnostics: [])
+///   |> set_shown_problems(AllProblems)
+/// }
+///
+/// /// "all problems" for `create_full_run()`, and "new problems" for a run
+/// /// that kept the default.
+/// pub fn describe_shown(run: RunResult) -> String {
+///   case get_shown_problems(run) {
+///     AllProblems -> "all problems"
+///     NewProblems -> "new problems"
+///   }
+/// }
+/// ```
+pub fn get_shown_problems(run: RunResult) -> ShownProblems {
+  run.shown_problems
 }
 
 /// Tells whether a warning fails the run, as `warn_fails` asks.
@@ -3974,12 +4056,12 @@ pub fn get_percent(numbers: RuleNumbers) -> Option(String) {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -4035,6 +4117,7 @@ pub fn get_percent(numbers: RuleNumbers) -> Option(String) {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -4063,6 +4146,7 @@ pub fn create_rule_facts(
     settings: [],
     guidance: None,
     part_guidances: [],
+    package: None,
   )
 }
 
@@ -4073,12 +4157,12 @@ pub fn create_rule_facts(
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -4134,6 +4218,7 @@ pub fn create_rule_facts(
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -4158,6 +4243,7 @@ pub fn get_rule_facts(rule: Rule) -> RuleFacts {
     settings: get_setting_values(rule),
     guidance: get_guidance(rule),
     part_guidances: get_part_guidances(rule),
+    package: None,
   )
 }
 
@@ -4168,12 +4254,12 @@ pub fn get_rule_facts(rule: Rule) -> RuleFacts {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -4229,6 +4315,7 @@ pub fn get_rule_facts(rule: Rule) -> RuleFacts {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -4251,12 +4338,12 @@ pub fn set_fact_severity(facts: RuleFacts, severity: Severity) -> RuleFacts {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -4312,6 +4399,7 @@ pub fn set_fact_severity(facts: RuleFacts, severity: Severity) -> RuleFacts {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -4334,12 +4422,12 @@ pub fn set_fact_why(facts: RuleFacts, why: String) -> RuleFacts {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -4395,6 +4483,7 @@ pub fn set_fact_why(facts: RuleFacts, why: String) -> RuleFacts {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -4417,12 +4506,12 @@ pub fn set_fact_link(facts: RuleFacts, link: String) -> RuleFacts {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -4478,6 +4567,7 @@ pub fn set_fact_link(facts: RuleFacts, link: String) -> RuleFacts {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -4500,12 +4590,12 @@ pub fn set_fact_include(facts: RuleFacts, include: List(String)) -> RuleFacts {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -4561,6 +4651,7 @@ pub fn set_fact_include(facts: RuleFacts, include: List(String)) -> RuleFacts {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -4583,12 +4674,12 @@ pub fn set_fact_exclude(facts: RuleFacts, exclude: List(String)) -> RuleFacts {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -4644,6 +4735,7 @@ pub fn set_fact_exclude(facts: RuleFacts, exclude: List(String)) -> RuleFacts {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -4669,12 +4761,12 @@ pub fn set_fact_settings(
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -4730,6 +4822,7 @@ pub fn set_fact_settings(
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -4752,12 +4845,12 @@ pub fn get_fact_name(facts: RuleFacts) -> String {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -4813,6 +4906,7 @@ pub fn get_fact_name(facts: RuleFacts) -> String {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -4835,12 +4929,12 @@ pub fn get_fact_description(facts: RuleFacts) -> String {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -4896,6 +4990,7 @@ pub fn get_fact_description(facts: RuleFacts) -> String {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -4918,12 +5013,12 @@ pub fn get_fact_input(facts: RuleFacts) -> RuleInput {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -4979,6 +5074,7 @@ pub fn get_fact_input(facts: RuleFacts) -> RuleInput {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -5001,12 +5097,12 @@ pub fn get_fact_severity(facts: RuleFacts) -> Severity {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -5062,6 +5158,7 @@ pub fn get_fact_severity(facts: RuleFacts) -> Severity {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -5084,12 +5181,12 @@ pub fn get_fact_why(facts: RuleFacts) -> Option(String) {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -5145,6 +5242,7 @@ pub fn get_fact_why(facts: RuleFacts) -> Option(String) {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -5167,12 +5265,12 @@ pub fn get_fact_link(facts: RuleFacts) -> Option(String) {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -5228,6 +5326,7 @@ pub fn get_fact_link(facts: RuleFacts) -> Option(String) {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -5250,12 +5349,12 @@ pub fn get_fact_include(facts: RuleFacts) -> List(String) {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -5311,6 +5410,7 @@ pub fn get_fact_include(facts: RuleFacts) -> List(String) {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -5333,12 +5433,12 @@ pub fn get_fact_exclude(facts: RuleFacts) -> List(String) {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -5394,6 +5494,7 @@ pub fn get_fact_exclude(facts: RuleFacts) -> List(String) {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -5417,12 +5518,12 @@ pub fn get_fact_settings(facts: RuleFacts) -> List(SettingValue) {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -5478,6 +5579,7 @@ pub fn get_fact_settings(facts: RuleFacts) -> List(SettingValue) {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -5501,12 +5603,12 @@ pub fn set_fact_guidance(facts: RuleFacts, guidance: String) -> RuleFacts {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -5562,6 +5664,7 @@ pub fn set_fact_guidance(facts: RuleFacts, guidance: String) -> RuleFacts {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -5587,12 +5690,12 @@ pub fn set_fact_part_guidances(
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -5648,6 +5751,7 @@ pub fn set_fact_part_guidances(
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -5671,12 +5775,12 @@ pub fn get_fact_guidance(facts: RuleFacts) -> Option(String) {
 /// ```gleam
 /// import dream_quality/result.{
 ///   type RuleFacts, type RuleInput, AllModules, EachModule, Messages, Reader,
-///   TextFiles, create_rule_facts, get_fact_description, get_fact_exclude,
-///   get_fact_guidance, get_fact_include, get_fact_input, get_fact_link,
-///   get_fact_name, get_fact_part_guidances, get_fact_settings, get_fact_severity,
-///   get_fact_why, get_rule_facts, set_fact_exclude, set_fact_guidance,
-///   set_fact_include, set_fact_link, set_fact_part_guidances, set_fact_settings,
-///   set_fact_severity, set_fact_why,
+///   Repository, TextFiles, create_rule_facts, get_fact_description,
+///   get_fact_exclude, get_fact_guidance, get_fact_include, get_fact_input,
+///   get_fact_link, get_fact_name, get_fact_part_guidances, get_fact_settings,
+///   get_fact_severity, get_fact_why, get_rule_facts, set_fact_exclude,
+///   set_fact_guidance, set_fact_include, set_fact_link, set_fact_part_guidances,
+///   set_fact_settings, set_fact_severity, set_fact_why,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
 /// import dream_quality/severity.{type Severity, Error, Off, Warn}
@@ -5732,6 +5836,7 @@ pub fn get_fact_guidance(facts: RuleFacts) -> Option(String) {
 ///     TextFiles(paths:) -> "texts " <> join(paths, " ")
 ///     Messages(kinds:) -> to_string(length(kinds)) <> " kinds of message"
 ///     Reader(steps:, ..) -> to_string(length(steps)) <> " steps for a reader"
+///     Repository(paths:) -> "the files of Git, asks " <> join(paths, " ")
 ///   }
 /// }
 ///
@@ -5747,7 +5852,82 @@ pub fn get_fact_part_guidances(facts: RuleFacts) -> List(#(String, String)) {
   facts.part_guidances
 }
 
+/// Sets the name of the rule package that gave the rule. A run sets it for
+/// each rule of a package, also one that the team changed.
+///
+/// Returns the facts with the package.
+///
+/// ### The package of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, EachModule, create_rule_facts, get_fact_package,
+///   set_fact_package,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The facts of a rule that the rule package shop_standards gave.
+/// pub fn create_package_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Shop.NoFloatTotal",
+///     description: "A total is never a Float.",
+///     input: EachModule,
+///   )
+///   |> set_fact_package("shop_standards")
+/// }
+///
+/// /// Some("shop_standards") for `create_package_facts()`, and None for the
+/// /// facts of a rule that the team wrote.
+/// pub fn get_package(facts: RuleFacts) -> Option(String) {
+///   get_fact_package(facts)
+/// }
+/// ```
+pub fn set_fact_package(facts: RuleFacts, package: String) -> RuleFacts {
+  RuleFacts(..facts, package: Some(package))
+}
+
+/// Gets the name of the rule package that gave the rule.
+///
+/// Returns `None` for a rule that the team wrote, unless
+/// `set_fact_package` changed it.
+///
+/// ### The package of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/result.{
+///   type RuleFacts, EachModule, create_rule_facts, get_fact_package,
+///   set_fact_package,
+/// }
+/// import gleam/option.{type Option}
+///
+/// /// The facts of a rule that the rule package shop_standards gave.
+/// pub fn create_package_facts() -> RuleFacts {
+///   create_rule_facts(
+///     name: "Shop.NoFloatTotal",
+///     description: "A total is never a Float.",
+///     input: EachModule,
+///   )
+///   |> set_fact_package("shop_standards")
+/// }
+///
+/// /// Some("shop_standards") for `create_package_facts()`, and None for the
+/// /// facts of a rule that the team wrote.
+/// pub fn get_package(facts: RuleFacts) -> Option(String) {
+///   get_fact_package(facts)
+/// }
+/// ```
+pub fn get_fact_package(facts: RuleFacts) -> Option(String) {
+  facts.package
+}
+
 fn get_rule_input(rule: Rule) -> RuleInput {
+  case is_repository_check(rule) {
+    True -> Repository(paths: get_ignore_paths(rule))
+    False -> get_other_input(rule)
+  }
+}
+
+fn get_other_input(rule: Rule) -> RuleInput {
   case is_reader_check(rule), is_text_check(rule), get_message_kinds(rule) {
     True, _, _ ->
       Reader(

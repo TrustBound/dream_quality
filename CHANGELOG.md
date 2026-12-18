@@ -17,6 +17,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Functions.ClientPlace` has the setting `places`, with
   `set_client_place` and `get_client_place`: `FirstOrLast` (the default),
   `FirstOnly` or `LastOnly`.
+- The run flag `--all`: a full run, `check` and `changed` also list each
+  problem that the baseline records, below the line `Baseline:`. It sets
+  the shown problems of the result to `AllProblems`, the value of
+  `set_shown_problems`, which the terminal and the agent output now read
+  too. It changes no exit code and writes nothing; `fix`, `explain`,
+  `baseline` and `message` refuse it.
+- Checks of the repository: the check `OnRepository(ignore_paths, find)`
+  gets the files that Git tracks in the package, the files that the
+  commits of the branch added, and which of some paths Git ignores, in
+  `RepositoryFiles`. The run reads Git only when such a rule is on, and
+  outside Git it runs none of them and says why. `create_repository_files`
+  makes the files for a test, and `run_rules_on_repository` runs the rules
+  on them.
+- The rules `Git.ForbiddenFiles` and `Git.ForbiddenFilesIgnored`, in
+  `dream_quality/rules/git`: a secret file in Git, such as `.env` or a key,
+  a secret file that the branch added and deleted, since it stays in the
+  history, and a pattern of secret files that Git does not ignore. Both
+  take the same `ForbiddenPaths`, from `create_forbidden_paths`, with
+  allowed patterns and a choice of case.
 - `Lint.NoCopiedFunction` has the setting `min_body_nodes`
   (`no_copied_function(min_body_nodes: 12)`): it compares two functions
   only when each body has at least that many nodes of the syntax tree.

@@ -4,11 +4,11 @@
 import dream_quality.{Exception}
 import dream_quality/command.{run_standards}
 import dream_quality/result.{
-  FileCount, RuleNumbers, UnknownFiles, create_run_result, get_exit_code,
-  get_off_rules, get_percent, get_rule_numbers, get_rules_not_run, is_checked,
-  is_exceptions_listed, is_quiet, is_timed, set_exceptions,
-  set_exceptions_listed, set_off_rules, set_old_problems, set_quiet,
-  set_recorded_problems, set_rules_not_run, set_timed, set_warn_fails,
+  EachModule, FileCount, RuleNumbers, UnknownFiles, create_rule_facts,
+  create_run_result, get_exit_code, get_off_rules, get_percent, get_rule_numbers,
+  get_rules_not_run, is_checked, is_exceptions_listed, is_quiet, is_timed,
+  set_exceptions, set_exceptions_listed, set_off_rules, set_old_problems,
+  set_quiet, set_recorded_problems, set_rules_not_run, set_timed, set_warn_fails,
 }
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{Error, Warn}
@@ -24,9 +24,72 @@ import fixtures/run_results.{
 import fixtures/text_rules.{missing_doc_rule, missing_file_rule}
 import gleam/list.{filter}
 import gleam/option.{None, Some}
+import snippets/doc/rule_package.{create_package_facts, get_package}
+import snippets/doc/shown_run.{create_full_run, describe_shown}
 
 pub fn tests() -> TestSuite {
   describe("result", [
+    group("the problems that a report shows", [
+      it("shows all problems after set_shown_problems with AllProblems", fn() {
+        // Arrange
+        let run = create_full_run()
+
+        // Act
+        let shown = describe_shown(run)
+
+        // Assert
+        shown
+        |> should
+        |> be_equal("all problems")
+        |> or_fail_with("Expected all problems")
+      }),
+      it("shows the new problems of a run that kept the default", fn() {
+        // Arrange
+        let run = create_run_result(rules: [], problems: [], diagnostics: [])
+
+        // Act
+        let shown = describe_shown(run)
+
+        // Assert
+        shown
+        |> should
+        |> be_equal("new problems")
+        |> or_fail_with("Expected new problems")
+      }),
+    ]),
+    group("the package of a rule", [
+      it("gives the package that set_fact_package set", fn() {
+        // Arrange
+        let facts = create_package_facts()
+
+        // Act
+        let package = get_package(facts)
+
+        // Assert
+        package
+        |> should
+        |> be_equal(Some("shop_standards"))
+        |> or_fail_with("Expected the package shop_standards")
+      }),
+      it("gives no package for the facts of a rule of the team", fn() {
+        // Arrange
+        let facts =
+          create_rule_facts(
+            name: "Team.NoTodo",
+            description: "No TODO is left.",
+            input: EachModule,
+          )
+
+        // Act
+        let package = get_package(facts)
+
+        // Assert
+        package
+        |> should
+        |> be_equal(None)
+        |> or_fail_with("Expected no package")
+      }),
+    ]),
     group("the exit code", [
       it("is 0 when the run has no problem and no diagnostic", fn() {
         // Arrange

@@ -15,26 +15,26 @@ Dream Quality has no list of rules that you should use. It runs the rules that y
 ## Try one rule
 
 1. Pick a rule to try from [the list of all rules](../rules.md). Each one says when a team wants it and when a team does not. When your idea is not there, [write the rule](writing-rules.md).
-2. Put this module in your package as `dev/our_standards.gleam`, with your rule in place of `no_nested_case`.
+2. Add the rule to the file that `init` wrote, `dev/our_standards.gleam`: import it, and add one `add_rule` line. This is the whole file after the change, with `no_nested_case` as a warning. Put your rule in its place.
 
-### Start with one rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/one_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start with one rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/init/one_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{set_severity}
 import dream_quality/command.{run_command}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{Warn}
-import dream_quality/standards.{type Standards, add_rule, create_standards}
-
-pub fn main() -> Nil {
-  run_command(get_standards())
+import dream_quality/standards.{
+  add_rule, create_standards, set_agent_document, set_baseline, set_document,
 }
 
-/// One rule that the team tries, as a warning. No other rule checks the
-/// code. The four rules of the exceptions check the `nolint` comments.
-pub fn get_standards() -> Standards {
+pub fn main() -> Nil {
   create_standards()
   |> add_rule(no_nested_case(max_depth: 2) |> set_severity(Warn))
+  |> set_document("STANDARDS.md")
+  |> set_baseline("standards_baseline")
+  |> set_agent_document("AGENTS.md")
+  |> run_command
 }
 ```
 
@@ -46,22 +46,22 @@ pub fn get_standards() -> Standards {
 Lint.NoNestedCase, 1 warning
 src/price.gleam:6:11: [Lint.NoNestedCase] case nested inside case, factor it into a helper
 
-1 problem.
+1 problem. STANDARDS.md was updated. AGENTS.md was updated. standards_baseline was not written, because the run found a problem that it does not have. Each of them is a warning, which does not fail the run. To accept them, run baseline record with each rule: Lint.NoNestedCase.
 ```
 
-The first line names the rule, the count and the severity. Then each place has one line: the file, the line, the column, the rule and what to do. The last line gives the count. The rule is a warning, so the command still exits with code 0. When the rule finds nothing, you see only the count:
+The first line names the rule, the count and the severity. Then each place has one line: the file, the line, the column, the rule and what to do. The last line gives the count. The rule is a warning, so the command still exits with code 0. The rest of the last line is about the files of the standards. The [baseline](baseline.md) records warnings too, so a warning that it does not have keeps it from being written, and the line names `baseline record` with the rule. When the rule finds nothing, you see the count, and the files of the standards are written:
 
 ### A report with nothing to fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/clean.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-No problems.
+No problems. STANDARDS.md was updated. AGENTS.md was updated. standards_baseline was written.
 ```
 
 ## Decide with the results
 
 Read some of the places together. Ask one question: is the code better when we change it?
 
-1. **Yes, nearly always.** Keep the rule. Fix the places, then remove `set_severity(Warn)`. From then on, the rule fails the run.
+1. **Yes, nearly always.** Keep the rule. Fix the places, then remove `set_severity(Warn)`. From then on, the rule fails the run. When the team cannot fix each place now, record them first: `gleam run -m our_standards -- baseline record Lint.NoNestedCase`. Then only a new place fails, as [the baseline guide](baseline.md#accept-the-problems-of-a-rule) shows.
 2. **Yes, but not here.** Keep the rule and leave those files out with `set_exclude`, or write an [exception with a reason](exceptions.md) for one line.
 3. **Only in the bad cases.** Change the setting. For example, a higher `max_depth` reports only the deepest code.
 4. **No.** Remove the line. A rule that your team does not believe in makes people skip the report.
@@ -70,7 +70,7 @@ Then try the next rule, or stop. One rule is a complete set of standards.
 
 ## Try rules from a test
 
-You can also run rules on one file from your own code, for example in a test.
+You can also run rules on one file from your own code, for example in a test. The errors of Dream Quality are of the package `dream_errors`, so add it first to name their type: `gleam add --dev dream_errors`.
 
 ### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 

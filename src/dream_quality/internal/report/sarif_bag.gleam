@@ -18,20 +18,23 @@ import dream_quality.{
 
 import dream_quality/result.{
   type DocumentState, type GonePlace, type RuleFacts, type RuleInput,
-  type RuleNumbers, type RunResult, type StaleLines, type StartNumbers,
-  AllModules, DocumentConflicted, DocumentCreated, DocumentKept,
-  DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
-  DocumentUnread, DocumentUpToDate, DocumentWritten, EachModule, FileCount,
-  GoneFile, GoneItem, Messages, NoStartNumbers, NumbersAtStart, Reader,
-  TextFiles, UnknownFiles, get_document_states, get_exceptions, get_fact_input,
-  get_fact_settings, get_gone_places, get_notes, get_off_rules, get_old_problems,
-  get_package_folder, get_percent, get_recorded_problems, get_rule_numbers,
-  get_rules_not_run, get_stale_lines, get_start_numbers, is_exceptions_listed,
-  is_numbered, is_quiet, is_strict, is_timed, is_warn_failing,
+  type RuleNumbers, type RunResult, type ShownProblems, type StaleLines,
+  type StartNumbers, AllModules, AllProblems, DocumentConflicted,
+  DocumentCreated, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
+  DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate, DocumentWritten,
+  EachModule, FileCount, GoneFile, GoneItem, Messages, NewProblems,
+  NoStartNumbers, NumbersAtStart, Reader, Repository, TextFiles, UnknownFiles,
+  get_document_states, get_exceptions, get_fact_guidance, get_fact_input,
+  get_fact_package, get_fact_part_guidances, get_fact_settings, get_gone_places,
+  get_notes, get_off_rules, get_old_problems, get_package_folder, get_percent,
+  get_recorded_problems, get_rule_numbers, get_rules_not_run, get_shown_problems,
+  get_stale_lines, get_start_numbers, is_exceptions_listed, is_numbered,
+  is_quiet, is_strict, is_timed, is_warn_failing,
 }
 import dream_quality/severity.{type Severity, Error, Off, Warn}
 import gleam/json.{type Json, array, bool, int, object, string}
-import gleam/option.{None, Some}
+import gleam/list
+import gleam/option.{type Option, None, Some}
 
 /// The fields of the bag of the run, after its version.
 pub fn create_run_fields(run: RunResult) -> List(#(String, Json)) {
@@ -41,6 +44,7 @@ pub fn create_run_fields(run: RunResult) -> List(#(String, Json)) {
     #("timed", bool(is_timed(run))),
     #("exceptionsListed", bool(is_exceptions_listed(run))),
     #("strict", bool(is_strict(run))),
+    #("shownProblems", string(get_shown_word(get_shown_problems(run)))),
     #("packageFolder", string(get_package_folder(run))),
     #("numbers", array(get_rule_numbers(run), create_numbers_json)),
     #("numbered", bool(is_numbered(run))),
@@ -57,6 +61,14 @@ pub fn create_run_fields(run: RunResult) -> List(#(String, Json)) {
   ]
 }
 
+/// The word of the choice of `set_shown_problems`: "new" or "all".
+fn get_shown_word(shown: ShownProblems) -> String {
+  case shown {
+    NewProblems -> "new"
+    AllProblems -> "all"
+  }
+}
+
 /// The fields of the bag of a result: the line of code, and the column
 /// and the span as the run counted them.
 pub fn create_result_fields(problem: Problem) -> List(#(String, Json)) {
@@ -64,17 +76,54 @@ pub fn create_result_fields(problem: Problem) -> List(#(String, Json)) {
     #("code", string(problem.code)),
     #("column", int(problem.column)),
     #("span", array([problem.span.start, problem.span.end], int)),
+    ..create_problem_extras(problem)
   ]
+}
+
+/// The better text and the part of a problem, each only when it has one.
+fn create_problem_extras(problem: Problem) -> List(#(String, Json)) {
+  list.flatten([
+    get_optional_string("suggestion", problem.suggestion),
+    get_optional_string("part", problem.part),
+  ])
+}
+
+fn get_optional_string(
+  name: String,
+  value: Option(String),
+) -> List(#(String, Json)) {
+  case value {
+    Some(text) -> [#(name, string(text))]
+    None -> []
+  }
 }
 
 /// The fields of the bag of a rule: its settings in their order, which a
 /// JSON object does not keep, and the kinds of messages or the steps of a
 /// reader.
 pub fn create_rule_fields(facts: RuleFacts) -> List(#(String, Json)) {
-  [
-    #("settings", array(get_fact_settings(facts), create_setting_json)),
-    ..create_check_fields(get_fact_input(facts))
-  ]
+  list.flatten([
+    [#("settings", array(get_fact_settings(facts), create_setting_json))],
+    create_check_fields(get_fact_input(facts)),
+    get_optional_string("guidance", get_fact_guidance(facts)),
+    create_part_guidance_fields(get_fact_part_guidances(facts)),
+    get_optional_string("package", get_fact_package(facts)),
+  ])
+}
+
+/// The guidance of each part of a rule, in its order, or no field when the
+/// rule has none.
+fn create_part_guidance_fields(
+  guidances: List(#(String, String)),
+) -> List(#(String, Json)) {
+  case guidances {
+    [] -> []
+    _ -> [#("partGuidances", array(guidances, create_part_guidance_json))]
+  }
+}
+
+fn create_part_guidance_json(guidance: #(String, String)) -> Json {
+  object([#("part", string(guidance.0)), #("guidance", string(guidance.1))])
 }
 
 fn create_check_fields(input: RuleInput) -> List(#(String, Json)) {
@@ -83,7 +132,7 @@ fn create_check_fields(input: RuleInput) -> List(#(String, Json)) {
       #("reader", create_reader_json(steps, good:, fix:)),
     ]
     Messages(kinds:) -> [#("messageKinds", array(kinds, create_kind_json))]
-    EachModule | AllModules | TextFiles(..) -> []
+    EachModule | AllModules | TextFiles(..) | Repository(..) -> []
   }
 }
 
@@ -99,6 +148,7 @@ pub fn create_problem_json(problem: Problem) -> Json {
     #("column", int(problem.column)),
     #("message", string(problem.message)),
     #("code", string(problem.code)),
+    ..create_problem_extras(problem)
   ])
 }
 

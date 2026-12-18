@@ -17,17 +17,19 @@ import dream_quality/internal/report/sarif.{properties_version}
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type FileCount, type GonePlace,
   type Place, type RuleChange, type RuleFacts, type RuleInput, type RuleNumbers,
-  type RuleResult, type RunResult, type StaleLines, type StartNumbers,
-  AllModules, Diagnostic, DocumentConflicted, DocumentCreated, DocumentKept,
-  DocumentNotCompared, DocumentOutOfDate, DocumentTypesNotCompared,
-  DocumentUnread, DocumentUpToDate, DocumentWritten, EachModule, FileCount,
-  GoneFile, GoneItem, Messages, NoStartNumbers, NumbersAtStart, Place, Reader,
-  RuleChange, RuleNumbers, RuleResult, StaleLines, TextFiles, UnknownFiles,
+  type RuleResult, type RunResult, type ShownProblems, type StaleLines,
+  type StartNumbers, AllModules, AllProblems, Diagnostic, DocumentConflicted,
+  DocumentCreated, DocumentKept, DocumentNotCompared, DocumentOutOfDate,
+  DocumentTypesNotCompared, DocumentUnread, DocumentUpToDate, DocumentWritten,
+  EachModule, FileCount, GoneFile, GoneItem, Messages, NewProblems,
+  NoStartNumbers, NumbersAtStart, Place, Reader, Repository, RuleChange,
+  RuleNumbers, RuleResult, StaleLines, TextFiles, UnknownFiles,
   create_rule_facts, create_run_result, set_document_states, set_exceptions,
-  set_exceptions_listed, set_fact_exclude, set_fact_include, set_fact_link,
-  set_fact_settings, set_fact_severity, set_fact_why, set_fixes, set_gone_places,
-  set_notes, set_numbered, set_off_rules, set_old_problems, set_package_folder,
-  set_quiet, set_recorded_problems, set_rule_changes, set_rules_not_run,
+  set_exceptions_listed, set_fact_exclude, set_fact_guidance, set_fact_include,
+  set_fact_link, set_fact_package, set_fact_part_guidances, set_fact_settings,
+  set_fact_severity, set_fact_why, set_fixes, set_gone_places, set_notes,
+  set_numbered, set_off_rules, set_old_problems, set_package_folder, set_quiet,
+  set_recorded_problems, set_rule_changes, set_rules_not_run, set_shown_problems,
   set_stale_lines, set_start_numbers, set_strict, set_timed, set_warn_fails,
 }
 import dream_quality/severity.{type Severity, Warn}
@@ -75,6 +77,7 @@ type RunBag {
     gone_places: List(GonePlace),
     stale_lines: List(StaleLines),
     rule_changes: List(RuleChange),
+    shown: ShownProblems,
     numbered: Bool,
     start: StartNumbers,
   )
@@ -220,6 +223,7 @@ fn create_result(
   |> set_old_problems(bag.old_problems)
   |> set_stale_lines(bag.stale_lines)
   |> set_strict(bag.switches.strict)
+  |> set_shown_problems(bag.shown)
   |> set_package_folder(folder)
   |> set_numbered(bag.numbered)
   |> set_start_numbers(bag.start)
@@ -251,8 +255,26 @@ fn ran_decoder(input: String) -> Decoder(RuleResult) {
   use settings <- subfield(["properties", "settings"], list(setting_decoder()))
   use files <- subfield(["properties", "files"], int)
   use microseconds <- subfield(["properties", "microseconds"], int)
+  use guidance <- decode.then(decode.optionally_at(
+    ["properties", "guidance"],
+    None,
+    decode.map(string, Some),
+  ))
+  use part_guidances <- decode.then(decode.optionally_at(
+    ["properties", "partGuidances"],
+    [],
+    list(part_guidance_decoder()),
+  ))
+  use package <- decode.then(decode.optionally_at(
+    ["properties", "package"],
+    None,
+    decode.map(string, Some),
+  ))
   let facts =
     create_rule_facts(name:, description:, input: read)
+    |> set_fact_part_guidances(part_guidances)
+    |> set_optional(value: guidance, set: set_fact_guidance)
+    |> set_optional(value: package, set: set_fact_package)
     |> set_fact_severity(get_level_severity(level))
     |> set_fact_include(include)
     |> set_fact_exclude(exclude)
@@ -260,6 +282,13 @@ fn ran_decoder(input: String) -> Decoder(RuleResult) {
     |> set_optional(value: why, set: set_fact_why)
     |> set_optional(value: link, set: set_fact_link)
   success(RuleResult(facts:, files:, microseconds:))
+}
+
+/// The guidance of one part of a rule: the part, then its text.
+fn part_guidance_decoder() -> Decoder(#(String, String)) {
+  use part <- field("part", string)
+  use guidance <- field("guidance", string)
+  success(#(part, guidance))
 }
 
 fn text_decoder() -> Decoder(Option(String)) {
@@ -293,6 +322,7 @@ fn input_decoder(input: String) -> Decoder(RuleInput) {
     "messages" ->
       decode.map(at(["messageKinds"], list(kind_decoder())), create_messages)
     "reader" -> reader_decoder()
+    "repository" -> repository_input_decoder()
     _ -> decode.failure(EachModule, "an input")
   }
 }
@@ -302,6 +332,13 @@ fn input_decoder(input: String) -> Decoder(RuleInput) {
 fn text_input_decoder() -> Decoder(RuleInput) {
   use paths <- optional_field("textPaths", [], list(string))
   success(TextFiles(paths:))
+}
+
+/// The writer leaves out `repositoryPaths` when the rule asks Git about no
+/// path, so a missing list is the empty list.
+fn repository_input_decoder() -> Decoder(RuleInput) {
+  use paths <- optional_field("repositoryPaths", [], list(string))
+  success(Repository(paths:))
 }
 
 fn create_messages(kinds: List(MessageKind)) -> RuleInput {
@@ -387,11 +424,21 @@ fn result_decoder(folder: String) -> Decoder(#(Problem, List(ProblemFix))) {
   use code <- subfield(["properties", "code"], string)
   use column <- subfield(["properties", "column"], int)
   use span <- subfield(["properties", "span"], span_decoder())
+  use suggestion <- decode.then(decode.optionally_at(
+    ["properties", "suggestion"],
+    None,
+    decode.map(string, Some),
+  ))
+  use part <- decode.then(decode.optionally_at(
+    ["properties", "part"],
+    None,
+    decode.map(string, Some),
+  ))
   use fixes <- optional_field("fixes", [], list(fix_decoder(folder)))
   let problem =
     Problem(
-      suggestion: None,
-      part: None,
+      suggestion:,
+      part:,
       path: location.0,
       rule:,
       severity: get_level_severity(level),
@@ -533,6 +580,11 @@ fn bag_decoder() -> Decoder(RunBag) {
   use gone_places <- field("gonePlaces", list(gone_decoder()))
   use stale_lines <- field("staleLines", list(stale_decoder()))
   use rule_changes <- optional_field("ruleChanges", [], list(change_decoder()))
+  use shown <- optional_field(
+    "shownProblems",
+    NewProblems,
+    decode.then(string, decode_shown),
+  )
   use numbered <- field("numbered", bool)
   use start <- field("start", start_decoder())
   success(RunBag(
@@ -547,9 +599,20 @@ fn bag_decoder() -> Decoder(RunBag) {
     gone_places:,
     stale_lines:,
     rule_changes:,
+    shown:,
     numbered:,
     start:,
   ))
+}
+
+/// The choice of `set_shown_problems` from its word. A log with another
+/// word is not one that this version writes.
+fn decode_shown(word: String) -> Decoder(ShownProblems) {
+  case word {
+    "new" -> success(NewProblems)
+    "all" -> success(AllProblems)
+    _ -> decode.failure(NewProblems, "the word new or all")
+  }
 }
 
 fn switches_decoder() -> Decoder(Switches) {
@@ -570,9 +633,11 @@ fn problem_decoder() -> Decoder(Problem) {
   use column <- field("column", int)
   use message <- field("message", string)
   use code <- field("code", string)
+  use suggestion <- optional_field("suggestion", None, decode.map(string, Some))
+  use part <- optional_field("part", None, decode.map(string, Some))
   success(Problem(
-    suggestion: None,
-    part: None,
+    suggestion:,
+    part:,
     path:,
     rule:,
     severity:,
