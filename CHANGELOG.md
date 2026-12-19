@@ -51,6 +51,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   check it", with the key. Before, each rule passed the file.
 
 ### Added
+- `Naming.ListedVerb`, from `listed_verb(verbs:, named_types:)`: each
+  public function starts with a verb of the table of the standards, or is
+  named as the value that it gives. The verbs are patterns from the
+  standards, such as `create_*` and `*_to_*`; the tool has none of its
+  own. A name with no listed verb is reported when the tool is sure that
+  the function gives a `Result`, an `Option`, a `List`, a tuple or a
+  function, that its name does not end with the last word of its type
+  (and the type is not on `named_types`), or that another function of the
+  package gives the same type with a verb. The general maker of the type,
+  a verb with the name of the type as its noun such as `create_rule`, does
+  not count. Type aliases, types of other
+  packages, renamed imports and type variables are left to a reader.
 - The code of Dream Quality follows the Dream rule set of
   `dream_standards`. The public functions of the API for rules of messages
   and of the Git rules have a doc example each, from a tested snippet.

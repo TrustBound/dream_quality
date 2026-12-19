@@ -3,10 +3,12 @@
 
 import dream_quality.{
   type File, type Files, type Finding, type IntSetting, type Rule, type Settings,
-  type TextsSetting, OnModules, Source, create_finding, create_int_setting,
-  create_rule, create_texts_setting, get_files, get_int, get_kind,
-  get_module_name, get_syntax, get_texts, set_int, set_texts,
+  type TextsSetting, AllFiles, OnModules, Source, create_finding,
+  create_int_setting, create_pattern_setting, create_rule, create_texts_setting,
+  get_files, get_int, get_kind, get_module_name, get_syntax, get_texts,
+  set_allowed_inputs, set_input, set_int, set_texts,
 }
+import dream_quality/internal/naming/verb_names.{Table, find_verb_problems}
 import dream_quality/internal/syntax/calls.{
   type CallSite, type ImportTable, type Target, create_import_table,
   get_call_site, get_last_segment, get_target, is_external_attribute, is_listed,
@@ -204,6 +206,63 @@ pub fn name_words(max_words max_words: Int) -> Rule {
     check: OnModules(find_long_names),
   )
   |> set_int(max_words_setting(), max_words)
+}
+
+/// Makes the rule `Naming.ListedVerb`: each public function starts with a
+/// verb of your table, or is named as the value that it gives. The table
+/// comes from your standards: the tool has no verbs of its own.
+///
+/// A function with no listed verb is named as its value when three things
+/// are true, and the rule reports it when the tool is sure that one is not:
+///
+/// 1. It gives one type that is not a `Result`, an `Option` or a `List`.
+/// 2. Its name ends with the last word of that type, as
+///    `max_depth_setting` for `IntSetting`, or the type is on the list
+///    `named_types`: a type whose values hold their own names, such as a
+///    rule named `NoNestedCase` made by `no_nested_case`.
+/// 3. No function of the package gives the same type with a verb, except
+///    the general maker of the type: a verb of the table that ends with `*`,
+///    with the name of the type as its noun, such as `create_rule` for
+///    `Rule` when `create_*` is a verb.
+///
+/// The rule reads all modules under `src`, so its input is always
+/// `AllFiles`. It leaves to a reader what it cannot prove: `main`, a name
+/// of one word, a function with no parameter, a function with no written
+/// return type, and a type alias, a type of another package or a type
+/// variable. A reader also checks that such a function only makes its
+/// value.
+///
+/// Returns the rule with the settings `verbs`, patterns of the whole name
+/// such as `create_*` or `*_to_*`, and `named_types`.
+///
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/listed_verb.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality/rules/names.{listed_verb}
+/// import dream_quality/standards.{type Standards, add_rule, create_standards}
+///
+/// /// The standards of a team with the rule `Naming.ListedVerb`.
+/// pub fn create_shop_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(listed_verb(
+///     verbs: ["create_*", "get_*", "set_*", "*_to_*"],
+///     named_types: ["Rule"],
+///   ))
+/// }
+/// ```
+pub fn listed_verb(
+  verbs verbs: List(String),
+  named_types named_types: List(String),
+) -> Rule {
+  create_rule(
+    name: "Naming.ListedVerb",
+    description: "Each function starts with a listed verb, or is named as its value.",
+    check: OnModules(find_unlisted_verbs),
+  )
+  |> set_input(AllFiles)
+  |> set_allowed_inputs([AllFiles])
+  |> set_texts(verbs_setting(), verbs)
+  |> set_texts(named_types_setting(), named_types)
 }
 
 fn find_module_prefixes(files: Files, _settings: Settings) -> List(Finding) {
@@ -512,4 +571,30 @@ fn find_long_name(
       ))
     False -> Error(Nil)
   }
+}
+
+fn verbs_setting() -> TextsSetting {
+  create_pattern_setting(
+    name: "verbs",
+    description: "The verbs of your table, as patterns of the whole name, such as `create_*` or `*_to_*`.",
+    default: [],
+  )
+}
+
+fn named_types_setting() -> TextsSetting {
+  create_texts_setting(
+    name: "named_types",
+    description: "The types whose values hold their own names, such as `Rule`.",
+    default: [],
+  )
+}
+
+fn find_unlisted_verbs(files: Files, settings: Settings) -> List(Finding) {
+  find_verb_problems(
+    get_files(files),
+    Table(
+      verbs: get_texts(settings, verbs_setting()),
+      named_types: get_texts(settings, named_types_setting()),
+    ),
+  )
 }
