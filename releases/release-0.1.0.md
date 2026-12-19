@@ -90,7 +90,7 @@ fn get_rule(problem: Problem) -> String {
 - `dream_quality/sample`: the test kit, with `Sample`, `create_sample`, `add_file`, `run_rule`, `SampleRun`, `get_problems`, `SampleError`, `ExpectedProblem`, `create_expected_problem`, `set_path`, `validate_problems`, `Mismatch`, `TextPlace`, `format_mismatch` and `format_problems`
 - `dream_quality/reporter`: `Reporter`, `create_reporter`, `get_name` and `format_result`
 - `dream_quality/rules/code`: `no_nested_case`, `no_error_discard`, `few_parameters`, `no_panic`, `no_todo`, `no_echo`, `no_let_assert`, `no_assert`, `no_anonymous_logic`, `no_kept_capture`, `no_hidden_unused_parameter`, `few_paths`, `function_lines`, `file_lines`, `banned_calls`, `no_copied_function`, `bool_fields`, `no_paired_options`, `no_fixed_option`, `no_fixed_text` and `client_place`
-- `dream_quality/rules/names`: `no_module_prefix`, `no_property_without_get`, `banned_words`, `banned_first_words`, `no_get_from_storage` and `name_words`
+- `dream_quality/rules/names`: `no_module_prefix`, `no_property_without_get`, `banned_words`, `banned_first_words`, `no_get_from_storage`, `name_words` and `listed_verb`
 - `dream_quality/rules/docs`: `module_doc`, `function_doc`, `type_doc`, `constructor_doc`, `constant_doc` and `function_example`
 - `dream_quality/rules/modules`: `FilePart`, `order_in_file`, `no_module_and_folder`, `internal_folders`, `no_needless_qualification` and `forbidden_imports`
 - `dream_quality/rules/tests`: `no_lost_assertion`, `no_compared_bool`, `one_matcher_per_file` and `test_file_for_module`

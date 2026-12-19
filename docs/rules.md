@@ -42,6 +42,7 @@ The Fix column says whether the word `fix` repairs a problem of the rule by itse
 | [`Naming.BannedFirstWords`](#namingbannedfirstwords) | A function name that starts with a word on the list `words` | `words`, the words in lower case | None |
 | [`Naming.NoGetFromStorage`](#namingnogetfromstorage) | A `get_` function that calls a function on the list `storage` | `storage`, the functions and the modules | None |
 | [`Naming.MaxWords`](#namingmaxwords) | A name with more than `max_words` words | `max_words`, 1 or more | None |
+| [`Naming.ListedVerb`](#naminglistedverb) | A function with no verb of the list `verbs` that is not named as the value that it gives | `verbs`, patterns of the whole name; `named_types`, the types whose values hold their own names | None |
 | [`Docs.ModuleDoc`](#docsmoduledoc) | A module in `src` with no `////` comment | None | None |
 | [`Docs.FunctionDoc`](#docsfunctiondoc) | A public function in `src` with no doc comment | None | None |
 | [`Docs.TypeDoc`](#docstypedoc) | A public type or type alias in `src` with no doc comment | None | None |
@@ -1658,6 +1659,54 @@ src/name_words.gleam:2:1: [Naming.MaxWords] get_order_total_price has 4 words, t
 The rule splits names into words as `Naming.BannedWords` does, and checks the same names.
 
 Your team picks the number.
+
+## Naming.ListedVerb
+
+- **Turn it on when** your team has a table of verbs, and each function starts with one of them or is named as the value that it gives.
+- **Leave it off when** your team has no fixed list of verbs.
+- **Add it:** `listed_verb(verbs: ["create_*", "get_*", "set_*", "*_to_*"], named_types: ["Rule"])`, from `dream_quality/rules/names`
+
+### A name with no verb <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/listed_verb.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub type IntSetting {
+  IntSetting(value: Int)
+}
+
+/// Flagged: no verb, and it can fail.
+pub fn user_decoder(id: Int) -> Result(Int, Nil) {
+  Ok(id)
+}
+
+/// Flagged: no verb, and the name does not say which thing it gives.
+pub fn strict_depth(value: Int) -> IntSetting {
+  IntSetting(value:)
+}
+
+/// Passes: the name ends with the last word of its type.
+pub fn max_depth_setting(value: Int) -> IntSetting {
+  IntSetting(value:)
+}
+
+/// Passes: the verb names the job.
+pub fn get_depth(setting: IntSetting) -> Int {
+  setting.value
+}
+```
+
+### The report for the names <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/listed_verb.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```text
+Naming.ListedVerb, 2 errors
+src/listed_verb.gleam:6:1: [Naming.ListedVerb] user_decoder has no verb of your table, and it gives a Result, not one value: start the name with the verb of its job
+src/listed_verb.gleam:11:1: [Naming.ListedVerb] strict_depth has no verb of your table, and does not end with the last word of its type IntSetting: start the name with the verb of its job, or end it with that word
+
+2 problems.
+```
+
+Each entry of `verbs` is a pattern of the whole name: `*` stands for any text, so `create_*` matches `create_user` and `*_to_*` matches `status_to_code`. The tool has no verbs of its own. A function with no listed verb is named as its value when it gives one type that is not a `Result`, an `Option` or a `List`, its name ends with the last word of that type (`max_depth_setting` for `IntSetting`), and no function of the package gives the same type with a verb. The one exception is the general maker of the type: a verb of `verbs` that ends with `*`, followed by the name of the type in snake case, such as `create_rule` for `Rule`. A function whose first parameter has the type that it gives, such as `set_why(rule, text)`, gives a value back changed and makes none, so it does not count either. A type on `named_types` holds its own name, as a rule `NoNestedCase` made by `no_nested_case`, so its functions need not end with its last word.
+
+The rule reports a name only when it is sure. It leaves to a reader `main`, a name of one word, a function with no parameter, a function with no written return type, and a type alias, a type of another package, a type imported under another name or a type variable. It checks each function of the modules under `src`, public and private, and reads no test, so its input is always `AllFiles`.
 
 ## Docs.ModuleDoc
 
