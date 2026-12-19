@@ -130,7 +130,7 @@ pub fn tests() {
         |> be_equal(
           #(1, [
             "  Git.TitleForm             0 -> 1 problem    0 of 0 -> 0 of 1 messages have none",
-            "  Git.BranchPrefix            0 -> 0 problems   0 of 0 -> 1 of 1 messages have none",
+            "  Git.BranchPrefix          0 -> 0 problems   0 of 0 -> 1 of 1 messages have none",
             "  Git.EveryKind             0 -> 0 problems   0 of 0 -> 2 of 2 messages have none",
           ]),
         )

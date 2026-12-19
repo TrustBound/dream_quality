@@ -238,7 +238,7 @@ pub fn function_example() -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_section, readme_section_order, readme_missing_section,
+///   readme_extra_section, readme_missing_section, readme_section_order,
 ///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
@@ -286,7 +286,7 @@ pub fn fence_language() -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_section, readme_section_order, readme_missing_section,
+///   readme_extra_section, readme_missing_section, readme_section_order,
 ///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
@@ -335,7 +335,7 @@ pub fn readme_missing_section(sections: List(String)) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_section, readme_section_order, readme_missing_section,
+///   readme_extra_section, readme_missing_section, readme_section_order,
 ///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
@@ -389,7 +389,7 @@ pub fn readme_extra_section(sections: List(String)) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_section, readme_section_order, readme_missing_section,
+///   readme_extra_section, readme_missing_section, readme_section_order,
 ///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
@@ -437,7 +437,7 @@ pub fn readme_section_order(sections: List(String)) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_section, readme_section_order, readme_missing_section,
+///   readme_extra_section, readme_missing_section, readme_section_order,
 ///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
@@ -485,7 +485,7 @@ pub fn release_note_missing_section(sections: List(String)) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_section, readme_section_order, readme_missing_section,
+///   readme_extra_section, readme_missing_section, readme_section_order,
 ///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
@@ -534,7 +534,7 @@ pub fn link_text(texts: List(String)) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_section, readme_section_order, readme_missing_section,
+///   readme_extra_section, readme_missing_section, readme_section_order,
 ///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
@@ -581,7 +581,7 @@ pub fn link_target() -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_section, readme_section_order, readme_missing_section,
+///   readme_extra_section, readme_missing_section, readme_section_order,
 ///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
@@ -636,7 +636,7 @@ pub fn guide_example(paths: List(String)) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_section, readme_section_order, readme_missing_section,
+///   readme_extra_section, readme_missing_section, readme_section_order,
 ///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}

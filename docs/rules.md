@@ -1908,7 +1908,7 @@ The doc comment passes when it holds a line that starts a Gleam block, with thre
 ```gleam
 import dream_quality/rules/docs.{
   fence_language, guide_contents, guide_example, link_target, link_text,
-  readme_extra_section, readme_section_order, readme_missing_section,
+  readme_extra_section, readme_missing_section, readme_section_order,
   release_note_missing_section,
 }
 import dream_quality/rules/modules.{necessary_files}
