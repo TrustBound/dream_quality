@@ -10,13 +10,11 @@ import dream_quality.{
 import dream_quality/internal/engine/clock.{get_microseconds}
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/internal/fix/edits.{apply_edits, has_overlapping_edits}
-import dream_quality/internal/fix/halves.{
-  type Search, Search, search_after_failure,
-}
+import dream_quality/internal/fix/halves.{type Search, Search, run_half_search}
 import dream_quality/internal/fix/paths.{set_config_paths, set_manifest_paths}
 import dream_quality/internal/fix/targets.{has_code_outside_erlang}
 import dream_quality/internal/fix/texts.{
-  type TextRefusal, check_text, format_text_refusal, is_module_path,
+  type TextRefusal, format_text_refusal, is_module_path, validate_text,
 }
 import dream_quality/internal/system/failure.{
   type Failure, ReadFailed, RunFailed, WriteFailed, format_failure,
@@ -33,6 +31,7 @@ import gleam/list.{
 }
 import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order}
+import gleam/pair
 import gleam/result.{try}
 import gleam/set.{type Set, from_list, size, union}
 import gleam/string.{join, split, starts_with, trim}
@@ -267,7 +266,7 @@ fn run_candidates(
         output: "fix wrote nothing: "
           <> format_fix_error(NoSuggestion(
           choice:,
-          suggestions: list_suggestions(outcomes),
+          suggestions: find_suggestions(outcomes),
         )),
       )
     [], None -> format_nothing_to_fix(outcomes, flags)
@@ -325,20 +324,20 @@ fn run_in_copy(
   let candidates = get_candidates(outcomes, flags)
   use <- with_copy(copy)
   let result = {
-    use Nil <- try(try_each(candidates, check_fix_paths(_, root:)))
-    use Nil <- try(check_committed(
+    use Nil <- try(try_each(candidates, validate_fix_paths(_, root:)))
+    use Nil <- try(validate_committed(
       root:,
       flags:,
       paths: get_all_fix_paths(candidates),
     ))
     use Nil <- try(copy_package(root, copy))
-    use Nil <- try(check_target(root))
-    use package <- try(read_package_name(root))
+    use Nil <- try(validate_target(root))
+    use package <- try(load_package_name(root))
     let run = FixRun(root:, copy:, package:, flags:, check:, allowed: None)
     use baseline <- try(get_baseline(run))
-    let search = search_fixes(run, baseline:, outcomes:, candidates:)
+    let search = run_fix_search(run, baseline:, outcomes:, candidates:)
     use passed <- try(get_passed(search, fixes: candidates))
-    use Nil <- try(write_files(run, passed))
+    use Nil <- try(save_fixed_files(run, passed))
     Ok(#(passed, search))
   }
   case result {
@@ -373,7 +372,7 @@ fn get_made_exit_code(search: Search(Group, Passed, FixError)) -> Int {
 
 /// Tries all fixes. When a proof fails, it searches the groups of files in
 /// halves, so one wrong fix does not stop the others.
-fn search_fixes(
+fn run_fix_search(
   run: FixRun,
   baseline baseline: Baseline,
   outcomes outcomes: List(FileOutcome),
@@ -381,7 +380,7 @@ fn search_fixes(
 ) -> Search(Group, Passed, FixError) {
   let started = get_microseconds()
   let first =
-    try_fixes(run, baseline:, outcomes:)
+    run_fix_try(run, baseline:, outcomes:)
     |> run_try_report(1, files: length(get_all_fix_paths(candidates)), started:)
   run_search_after_first(first, run:, baseline:, outcomes:, candidates:)
 }
@@ -408,10 +407,10 @@ fn run_search_after_first(
         stopped: Some(error),
       )
     Error(error), _ ->
-      search_after_failure(
+      run_half_search(
         get_groups(candidates),
         error:,
-        try_groups:,
+        try_groups: run_group_try,
         context: TryContext(run:, baseline:, outcomes:),
         stops: is_outside_change,
       )
@@ -420,7 +419,7 @@ fn run_search_after_first(
 
 /// One try of the search: the files of the package again, then the fixes
 /// of the groups.
-fn try_groups(
+fn run_group_try(
   context: TryContext,
   groups: List(Group),
   number number: Int,
@@ -429,8 +428,8 @@ fn try_groups(
   let paths = flatten(groups)
   let started = get_microseconds()
   {
-    use Nil <- try(refresh_copy(run))
-    try_fixes(
+    use Nil <- try(copy_fresh_package(run))
+    run_fix_try(
       FixRun(..run, allowed: Some(from_list(paths))),
       baseline:,
       outcomes:,
@@ -499,7 +498,7 @@ fn get_passed(
 }
 
 /// One try: the rounds in the copy, then each proof.
-fn try_fixes(
+fn run_fix_try(
   run: FixRun,
   baseline baseline: Baseline,
   outcomes outcomes: List(FileOutcome),
@@ -519,14 +518,14 @@ fn try_fixes(
     1,
   ))
   use Nil <- try(
-    check_result(run, baseline, rounds, outcomes)
-    |> result.map_error(check_build_without_fixes(run, _)),
+    validate_fixed_copy(run, baseline, rounds, outcomes)
+    |> result.map_error(run_unfixed_build_check(run, _)),
   )
-  use proof <- try(check_tests(run, rounds))
+  use proof <- try(load_test_proof(run, rounds))
   use texts <- try(
     set.to_list(rounds.changed)
     |> sort(string.compare)
-    |> try_map(read_copy_file(run, _)),
+    |> try_map(load_copy_file(run, _)),
   )
   Ok(Passed(rounds:, proof:, texts:))
 }
@@ -534,7 +533,7 @@ fn try_fixes(
 /// A build that fails after the fixes, while the package with no fix
 /// builds, comes from the fixes. When the package with no fix does not
 /// build either, the error says so, and the copy has no fix.
-fn check_build_without_fixes(run: FixRun, error: FixError) -> FixError {
+fn run_unfixed_build_check(run: FixRun, error: FixError) -> FixError {
   case error {
     FixedBuildFailed(..) -> result.unwrap_error(build_without_fixes(run), error)
     _ -> error
@@ -542,7 +541,7 @@ fn check_build_without_fixes(run: FixRun, error: FixError) -> FixError {
 }
 
 fn build_without_fixes(run: FixRun) -> Result(String, FixError) {
-  use Nil <- try(refresh_copy(run))
+  use Nil <- try(copy_fresh_package(run))
   build_copy(run, BuildFailsWithoutFixes)
 }
 
@@ -557,11 +556,11 @@ fn get_groups(candidates: List(ProblemFix)) -> List(Group) {
 
 /// Joins the paths with each group that shares one of them.
 fn add_to_groups(groups: List(Group), paths: List(String)) -> List(Group) {
-  let #(joined, apart) = partition(groups, shares_path(_, paths))
+  let #(joined, apart) = partition(groups, has_shared_path(_, paths))
   [unique(flatten([paths, ..joined])), ..apart]
 }
 
-fn shares_path(group: Group, paths: List(String)) -> Bool {
+fn has_shared_path(group: Group, paths: List(String)) -> Bool {
   any(group, contains(paths, _))
 }
 
@@ -571,17 +570,20 @@ fn compare_groups(a: Group, b: Group) -> Order {
 
 /// Puts the files of the package in the copy again, so the next try starts
 /// from the files that the person has.
-fn refresh_copy(run: FixRun) -> Result(Nil, FixError) {
-  use entries <- try(map_file_error(read_directory(run.root), run.root))
+fn copy_fresh_package(run: FixRun) -> Result(Nil, FixError) {
+  use entries <- try(convert_file_error_to_fix_error(
+    read_directory(run.root),
+    run.root,
+  ))
   use _ <- try(
     entries
     |> filter(is_copied_entry)
-    |> try_map(refresh_entry(_, run)),
+    |> try_map(copy_entry_again(_, run)),
   )
   set_copy_paths(run.root, copy: run.copy)
 }
 
-fn refresh_entry(entry: String, run: FixRun) -> Result(Nil, FixError) {
+fn copy_entry_again(entry: String, run: FixRun) -> Result(Nil, FixError) {
   use Nil <- try(delete_if_there(run.copy <> "/" <> entry))
   copy_entry(entry, root: run.root, copy: run.copy)
 }
@@ -596,7 +598,7 @@ fn get_candidates(
   case flags.choose {
     None -> filter(get_all_fixes(outcomes), is_allowed(_, flags))
     Some(choice) ->
-      list_suggestions(outcomes)
+      find_suggestions(outcomes)
       |> filter_map(get_chosen(_, choice))
   }
 }
@@ -640,7 +642,7 @@ fn parse_positive(text: String) -> Result(Int, Nil) {
 /// Each suggestion with its place: the file and the line of its problem,
 /// and its number among the suggestions of that line, in the order of the
 /// report.
-fn list_suggestions(
+fn find_suggestions(
   outcomes: List(FileOutcome),
 ) -> List(#(Choice, ProblemFix)) {
   get_all_fixes(outcomes)
@@ -734,18 +736,18 @@ fn is_dot_part(part: String) -> Bool {
 /// `root`, and has no link on it: a write through a link changes a file
 /// that can be outside the package. One look at each step of a path gives
 /// all three facts, so no second look can disagree with the first.
-fn check_fix_paths(
+fn validate_fix_paths(
   candidate: ProblemFix,
   root root: String,
 ) -> Result(Nil, FixError) {
-  try_each(get_fix_paths(candidate), check_fix_path(
+  try_each(get_fix_paths(candidate), validate_fix_path(
     _,
     rule: candidate.problem.rule,
     root:,
   ))
 }
 
-fn check_fix_path(
+fn validate_fix_path(
   path: String,
   rule rule: String,
   root root: String,
@@ -753,22 +755,22 @@ fn check_fix_path(
   case is_plain_relative(split(path, "/")) {
     False -> Error(EditPathRefused(rule:, path:))
     True ->
-      try_each(get_path_steps(path), check_path_step(_, path:, rule:, root:))
+      try_each(get_path_steps(path), validate_path_step(_, path:, rule:, root:))
   }
 }
 
-fn check_path_step(
+fn validate_path_step(
   step: String,
   path path: String,
   rule rule: String,
   root root: String,
 ) -> Result(Nil, FixError) {
   let full = join_root(root, step)
-  link_info(full) |> check_step_info(full:, step:, path:, rule:)
+  link_info(full) |> validate_step_info(full:, step:, path:, rule:)
 }
 
 /// A step that is not there refuses the path.
-fn check_step_info(
+fn validate_step_info(
   looked: Result(FileInfo, FileError),
   full full: String,
   step step: String,
@@ -776,7 +778,7 @@ fn check_step_info(
   rule rule: String,
 ) -> Result(Nil, FixError) {
   case looked {
-    Ok(info) -> judge_path_step(file_info_type(info), step:, path:, rule:)
+    Ok(info) -> validate_step_kind(file_info_type(info), step:, path:, rule:)
     Error(Enoent) -> Error(EditPathRefused(rule:, path:))
     Error(cause) -> Error(SystemFailed(ReadFailed(full, cause)))
   }
@@ -784,7 +786,7 @@ fn check_step_info(
 
 /// A link refuses the path. Each step before the last is a folder, and the
 /// last is a file.
-fn judge_path_step(
+fn validate_step_kind(
   kind: FileType,
   step step: String,
   path path: String,
@@ -817,8 +819,11 @@ fn add_path_step(steps: List(String), part: String) -> List(String) {
 /// downloaded packages, so the copy builds with no download. Each path
 /// dependency of the copy names its real folder.
 fn copy_package(root: String, copy: String) -> Result(Nil, FixError) {
-  use Nil <- try(map_file_error(create_directory_all(copy), copy))
-  use entries <- try(map_file_error(read_directory(root), root))
+  use Nil <- try(convert_file_error_to_fix_error(
+    create_directory_all(copy),
+    copy,
+  ))
+  use entries <- try(convert_file_error_to_fix_error(read_directory(root), root))
   use _ <- try(
     entries
     |> filter(is_copied_entry)
@@ -845,7 +850,7 @@ fn copy_downloaded(root: String, copy: String) -> Result(Nil, FixError) {
   )
   case found {
     True ->
-      map_file_error(
+      convert_file_error_to_fix_error(
         copy_directory(
           at: root <> "/build/packages",
           to: copy <> "/build/packages",
@@ -861,7 +866,7 @@ fn apply_file_change(
   path: String,
   change: fn(String) -> Result(String, Failure),
 ) -> Result(Nil, FixError) {
-  use found <- try(map_file_error(is_file(path), path))
+  use found <- try(convert_file_error_to_fix_error(is_file(path), path))
   case found {
     True -> save_changed_file(path, change)
     False -> Ok(Nil)
@@ -872,9 +877,9 @@ fn save_changed_file(
   path: String,
   change: fn(String) -> Result(String, Failure),
 ) -> Result(Nil, FixError) {
-  use text <- try(map_file_error(read(path), path))
+  use text <- try(convert_file_error_to_fix_error(read(path), path))
   use changed <- try(change(text) |> result.map_error(SystemFailed))
-  map_file_error(write(to: path, contents: changed), path)
+  convert_file_error_to_fix_error(write(to: path, contents: changed), path)
 }
 
 fn is_copied_entry(entry: String) -> Bool {
@@ -888,26 +893,19 @@ fn copy_entry(
 ) -> Result(Nil, FixError) {
   let from = join_root(root, entry)
   let to = copy <> "/" <> entry
-  use folder <- try(map_file_error(is_directory(from), from))
+  use folder <- try(convert_file_error_to_fix_error(is_directory(from), from))
   let copied = case folder {
     True -> copy_directory(at: from, to:)
     False -> copy_file(at: from, to:)
   }
-  map_file_error(copied, from)
-}
-
-fn map_file_error(
-  result: Result(a, FileError),
-  path: String,
-) -> Result(a, FixError) {
-  result.map_error(result, CopyFailed(path, _))
+  convert_file_error_to_fix_error(copied, from)
 }
 
 /// The proofs build the package for Erlang, so the package must have the
 /// Erlang target. A `gleam.toml` that names no target has the target of
 /// Gleam when it names none: Erlang.
-fn check_target(root: String) -> Result(Nil, FixError) {
-  use target <- try(read_target(root))
+fn validate_target(root: String) -> Result(Nil, FixError) {
+  use target <- try(load_target(root))
   case target {
     None | Some("erlang") -> Ok(Nil)
     Some(other) -> Error(NotErlangTarget(other))
@@ -915,7 +913,7 @@ fn check_target(root: String) -> Result(Nil, FixError) {
 }
 
 /// The target that gleam.toml names, or `None` when it names none.
-fn read_target(root: String) -> Result(Option(String), FixError) {
+fn load_target(root: String) -> Result(Option(String), FixError) {
   let path = join_root(root, "gleam.toml")
   {
     use text <- try(load_text(path))
@@ -925,7 +923,7 @@ fn read_target(root: String) -> Result(Option(String), FixError) {
   |> result.map_error(SystemFailed)
 }
 
-fn read_package_name(root: String) -> Result(String, FixError) {
+fn load_package_name(root: String) -> Result(String, FixError) {
   let path = join_root(root, "gleam.toml")
   {
     use text <- try(load_text(path))
@@ -941,7 +939,7 @@ fn read_package_name(root: String) -> Result(String, FixError) {
 /// before any fix.
 fn get_baseline(run: FixRun) -> Result(Baseline, FixError) {
   use output <- try(build_copy(run, BuildFailed))
-  use interface <- try(export_interface(run, "before"))
+  use interface <- try(run_interface_export(run, "before"))
   Ok(Baseline(
     warnings: count_warnings(output),
     code: get_compiled_code(get_artefacts(run)),
@@ -959,12 +957,12 @@ fn build_copy(
     run.copy <> "/build/dev/erlang/" <> run.package,
   ))
   let #(status, output) = run_gleam(run, ["build"])
-  use <- check_status(status, error(output))
+  use <- require_success(status, error(output))
   Ok(output)
 }
 
 /// Goes on when the program exited with 0.
-fn check_status(
+fn require_success(
   status: Int,
   or error: FixError,
   then next: fn() -> Result(a, FixError),
@@ -979,11 +977,11 @@ fn get_artefacts(run: FixRun) -> String {
   run.copy <> "/build/dev/erlang/" <> run.package <> "/_gleam_artefacts"
 }
 
-fn export_interface(run: FixRun, name: String) -> Result(String, FixError) {
+fn run_interface_export(run: FixRun, name: String) -> Result(String, FixError) {
   let path = run.copy <> "/build/fix_interface_" <> name <> ".json"
   let #(status, output) =
     run_gleam(run, ["export", "package-interface", "--out", path])
-  use <- check_status(status, BuildFailed(output))
+  use <- require_success(status, BuildFailed(output))
   load_text(path) |> result.map_error(SystemFailed)
 }
 
@@ -1041,7 +1039,7 @@ fn count_warnings(output: String) -> Int {
 /// After the rounds: the code compiles with no new warning, and with only
 /// safe fixes the compiled code and the public interface are the same.
 /// In each file no rule has more problems, and the comments are the same.
-fn check_result(
+fn validate_fixed_copy(
   run: FixRun,
   baseline baseline: Baseline,
   rounds rounds: Rounds,
@@ -1049,15 +1047,15 @@ fn check_result(
 ) -> Result(Nil, FixError) {
   use output <- try(build_copy(run, FixedBuildFailed))
   let warnings = count_warnings(output)
-  use Nil <- try(check_warnings(baseline.warnings, warnings))
-  use Nil <- try(check_problems(first, rounds.outcomes))
+  use Nil <- try(validate_warnings(baseline.warnings, warnings))
+  use Nil <- try(validate_problem_counts(first, rounds.outcomes))
   let #(modules, texts) = partition(get_original_files(rounds), is_module_file)
-  use Nil <- try(try_each(modules, check_same_comments(run, _)))
+  use Nil <- try(try_each(modules, validate_same_comments(run, _)))
   case any(rounds.made, is_unproved_made) {
     True -> Ok(Nil)
     False -> {
-      use Nil <- try(try_each(texts, check_changed_text(run, _)))
-      check_same_code(run, baseline)
+      use Nil <- try(try_each(texts, validate_changed_text(run, _)))
+      validate_same_code(run, baseline)
     }
   }
 }
@@ -1065,12 +1063,12 @@ fn check_result(
 /// Runs the tests of the copy after the fixes. The compiled code can be the
 /// same apart from its lines, and a test can still read a line, as a test
 /// of coverage or of a stack trace does. So the tests must pass.
-fn check_tests(run: FixRun, rounds: Rounds) -> Result(TestProof, FixError) {
+fn load_test_proof(run: FixRun, rounds: Rounds) -> Result(TestProof, FixError) {
   let test_module = run.copy <> "/test/" <> run.package <> "_test.gleam"
-  choose_tests(rounds.made, found: load_file_presence(test_module), run:)
+  run_tests_when_made(rounds.made, found: load_file_presence(test_module), run:)
 }
 
-fn choose_tests(
+fn run_tests_when_made(
   made: List(Made),
   found found: Result(Bool, Failure),
   run run: FixRun,
@@ -1092,7 +1090,7 @@ fn run_tests(
 ) -> Result(TestProof, FixError) {
   let #(status, output) = run_gleam(run, ["test"])
   use <- guard(status == 0, Ok(TestsPassed))
-  use Nil <- try(refresh_copy(run))
+  use Nil <- try(copy_fresh_package(run))
   let without = case run_gleam(run, ["test"]) {
     #(0, _) -> PassWithoutFixes
     #(_, without_output) -> FailWithoutFixes(without_output)
@@ -1110,7 +1108,7 @@ fn is_suggestion_made(made: Made) -> Bool {
   made.safety == Suggestion
 }
 
-fn check_warnings(before: Int, after: Int) -> Result(Nil, FixError) {
+fn validate_warnings(before: Int, after: Int) -> Result(Nil, FixError) {
   case after > before {
     True -> Error(NewWarnings(before:, after:))
     False -> Ok(Nil)
@@ -1119,27 +1117,30 @@ fn check_warnings(before: Int, after: Int) -> Result(Nil, FixError) {
 
 /// The proof of the same code does not see a file that is not a module,
 /// so the kind of the file must prove that the safe fixes keep the package.
-fn check_changed_text(
+fn validate_changed_text(
   run: FixRun,
   file: #(String, String),
 ) -> Result(Nil, FixError) {
   let #(path, before) = file
-  use after <- try(read_copy_text(run, path))
-  check_text(path, before:, after:)
+  use after <- try(load_copy_text(run, path))
+  validate_text(path, before:, after:)
   |> result.map_error(TextRefused(path, _))
 }
 
-fn check_same_code(run: FixRun, baseline: Baseline) -> Result(Nil, FixError) {
+fn validate_same_code(
+  run: FixRun,
+  baseline: Baseline,
+) -> Result(Nil, FixError) {
   let code = get_compiled_code(get_artefacts(run))
   let changed =
     code
     |> filter(is_changed_module(_, baseline.code))
     |> map(get_module_name)
-  use interface <- try(export_interface(run, "after"))
-  judge_same_code(changed, same_interface: interface == baseline.interface)
+  use interface <- try(run_interface_export(run, "after"))
+  validate_code_change(changed, same_interface: interface == baseline.interface)
 }
 
-fn judge_same_code(
+fn validate_code_change(
   changed: List(String),
   same_interface same_interface: Bool,
 ) -> Result(Nil, FixError) {
@@ -1162,7 +1163,7 @@ fn get_module_name(module: #(String, String)) -> String {
 }
 
 /// For each file, no rule has more problems after the fixes than before.
-fn check_problems(
+fn validate_problem_counts(
   first: List(FileOutcome),
   last: List(FileOutcome),
 ) -> Result(Nil, FixError) {
@@ -1204,19 +1205,19 @@ fn add_count(
 }
 
 /// Each changed file has the same comment lines as before, in any order.
-fn check_same_comments(
+fn validate_same_comments(
   run: FixRun,
   file: #(String, String),
 ) -> Result(Nil, FixError) {
   let #(path, before) = file
-  use after <- try(read_copy_text(run, path))
+  use after <- try(load_copy_text(run, path))
   case get_comment_lines(before) == get_comment_lines(after) {
     True -> Ok(Nil)
     False -> Error(CommentsChanged(path))
   }
 }
 
-fn read_copy_text(run: FixRun, path: String) -> Result(String, FixError) {
+fn load_copy_text(run: FixRun, path: String) -> Result(String, FixError) {
   load_text(run.copy <> "/" <> path) |> result.map_error(SystemFailed)
 }
 
@@ -1238,9 +1239,9 @@ fn run_rounds(
   round round: Int,
 ) -> Result(Rounds, FixError) {
   let candidates = get_candidates(rounds.outcomes, run.flags)
-  use Nil <- try(try_each(candidates, check_fix_paths(_, root: run.copy)))
-  use rounds <- try(check_new_files(run, rounds:, candidates:))
-  choose_round(
+  use Nil <- try(try_each(candidates, validate_fix_paths(_, root: run.copy)))
+  use rounds <- try(validate_new_files(run, rounds:, candidates:))
+  run_more_rounds(
     filter(candidates, is_open_candidate(_, rounds:, allowed: run.allowed)),
     run:,
     rounds:,
@@ -1251,7 +1252,7 @@ fn run_rounds(
 /// Stops when no fix is left, fails after the last round, else runs the
 /// next round. A suggestion of `--choose` is one fix, so its run has one
 /// round: the next suggestion at the same place is another one.
-fn choose_round(
+fn run_more_rounds(
   candidates: List(ProblemFix),
   run run: FixRun,
   rounds rounds: Rounds,
@@ -1278,7 +1279,7 @@ fn run_next_round(
 /// The formatter would change other lines of a file that is not formatted,
 /// so a file gets fixes only when it was formatted before any fix. Each
 /// file that a fix changes counts, not only the file of its problem.
-fn check_new_files(
+fn validate_new_files(
   run: FixRun,
   rounds rounds: Rounds,
   candidates candidates: List(ProblemFix),
@@ -1288,10 +1289,10 @@ fn check_new_files(
     |> flat_map(get_fix_paths)
     |> unique
     |> filter(is_new_file(_, rounds))
-  use formatted_paths <- try(try_map(paths, pair_formatted(run, _)))
+  use formatted_paths <- try(try_map(paths, run_format_check(run, _)))
   let #(formatted, held) = partition(formatted_paths, is_kept)
   use erlang_paths <- try(
-    try_map(map(formatted, get_kept_path), pair_all_in_erlang(run, _)),
+    try_map(map(formatted, get_kept_path), load_erlang_presence(run, _)),
   )
   let #(provable, outside) = partition(erlang_paths, is_kept)
   Ok(
@@ -1303,8 +1304,8 @@ fn check_new_files(
       ),
       held: flatten([
         rounds.held,
-        map(map(held, get_kept_path), hold_unformatted),
-        map(map(outside, get_kept_path), hold_outside_erlang),
+        map(map(held, get_kept_path), create_unformatted_hold),
+        map(map(outside, get_kept_path), create_outside_erlang_hold),
       ]),
     ),
   )
@@ -1321,11 +1322,11 @@ fn get_kept_path(pair: #(String, Bool)) -> String {
 /// A path with whether the Erlang build has all the code of the file, so
 /// the proofs cover each fix in it. A file that is not a module has no code
 /// for a target.
-fn pair_all_in_erlang(
+fn load_erlang_presence(
   run: FixRun,
   path: String,
 ) -> Result(#(String, Bool), FixError) {
-  use <- guard_module(path)
+  use <- require_module(path)
   let full = run.copy <> "/" <> path
   {
     use text <- try(load_text(full))
@@ -1336,7 +1337,7 @@ fn pair_all_in_erlang(
 }
 
 /// A path that is not a module counts as kept.
-fn guard_module(
+fn require_module(
   path: String,
   next: fn() -> Result(#(String, Bool), FixError),
 ) -> Result(#(String, Bool), FixError) {
@@ -1346,7 +1347,7 @@ fn guard_module(
   }
 }
 
-fn hold_outside_erlang(path: String) -> Held {
+fn create_outside_erlang_hold(path: String) -> Held {
   Held(path:, reason: OutsideErlang)
 }
 
@@ -1362,7 +1363,7 @@ fn has_held_path(held: Held, path: String) -> Bool {
   held.path == path
 }
 
-fn hold_unformatted(path: String) -> Held {
+fn create_unformatted_hold(path: String) -> Held {
   Held(path:, reason: NotFormatted)
 }
 
@@ -1370,17 +1371,17 @@ fn hold_unformatted(path: String) -> Held {
 /// modules, so another file counts as formatted. `gleam format --check`
 /// exits with 1 and says so for a file that is not formatted; any other
 /// failure, such as a syntax error, stops the run.
-fn pair_formatted(
+fn run_format_check(
   run: FixRun,
   path: String,
 ) -> Result(#(String, Bool), FixError) {
-  use <- guard_module(path)
+  use <- require_module(path)
   let arguments = ["format", "--check", path]
-  run_gleam(run, arguments) |> pair_format_check(run:, arguments:, path:)
+  run_gleam(run, arguments) |> validate_format_exit(run:, arguments:, path:)
 }
 
 /// `gleam format --check` ends with 1 when a file is not formatted.
-fn pair_format_check(
+fn validate_format_exit(
   ran: #(Int, String),
   run run: FixRun,
   arguments arguments: List(String),
@@ -1388,7 +1389,7 @@ fn pair_format_check(
 ) -> Result(#(String, Bool), FixError) {
   case ran {
     #(0, _) -> Ok(#(path, True))
-    #(1, output) -> judge_check_output(run, arguments:, output:, path:)
+    #(1, output) -> validate_format_output(run, arguments:, output:, path:)
     #(exit_code, output) ->
       Error(create_gleam_error(run, arguments:, exit_code:, output:))
   }
@@ -1396,7 +1397,7 @@ fn pair_format_check(
 
 /// The output of `gleam format --check` that exited with 1: a file that is
 /// not formatted, or another failure.
-fn judge_check_output(
+fn validate_format_output(
   run: FixRun,
   arguments arguments: List(String),
   output output: String,
@@ -1443,8 +1444,8 @@ fn run_round(
     candidates
     |> group(get_candidate_path)
     |> dict.to_list
-    |> map(choose_file_fixes)
-    |> select_apart
+    |> map(create_chosen)
+    |> omit_overlapping_chosen
     |> try_map(apply_file_fixes(_, run:, waited: rounds.waited)),
   )
   let #(written, overlapping) = partition(applied, is_written)
@@ -1453,14 +1454,16 @@ fn run_round(
   let chosen = map(written, get_applied_chosen)
   use Nil <- try(format_copy_files(run, filter(paths, is_module_path)))
   let outcomes = run.check(run.copy)
-  use Nil <- try(try_each(chosen, check_removed(_, rounds.outcomes, outcomes)))
+  use Nil <- try(
+    try_each(chosen, validate_removed(_, rounds.outcomes, outcomes)),
+  )
   Ok(
     Rounds(
       ..rounds,
       outcomes:,
       made: append(rounds.made, flat_map(chosen, get_made)),
       changed: union(rounds.changed, from_list(paths)),
-      held: append(rounds.held, map(overlapping, hold_overlapping)),
+      held: append(rounds.held, map(overlapping, create_overlapping_hold)),
       originals: merge(dict.from_list(originals), rounds.originals),
       waited: from_list(flat_map(written, get_applied_waited)),
       recent: take([unique(map(chosen, get_chosen_rule)), ..rounds.recent], 2),
@@ -1471,7 +1474,7 @@ fn run_round(
 /// The fixes of files that share no changed file with the fixes before
 /// them. The others wait for the next round, because the places of their
 /// edits are in the text before this round.
-fn select_apart(chosen: List(Chosen)) -> List(Chosen) {
+fn omit_overlapping_chosen(chosen: List(Chosen)) -> List(Chosen) {
   fold(chosen, #(set.new(), []), add_if_apart).1
   |> reverse
 }
@@ -1514,14 +1517,14 @@ fn get_applied_waited(applied: Applied) -> List(#(String, String)) {
   applied.waited
 }
 
-fn hold_overlapping(applied: Applied) -> Held {
+fn create_overlapping_hold(applied: Applied) -> Held {
   Held(path: applied.chosen.path, reason: EditsOverlap)
 }
 
 /// The fixes of the rule of the first problem of the file, in the order
 /// that the rule gave them. `group` gives the fixes of a file in the
 /// reverse order, so this turns them back.
-fn choose_file_fixes(entry: #(String, List(ProblemFix))) -> Chosen {
+fn create_chosen(entry: #(String, List(ProblemFix))) -> Chosen {
   let path = entry.0
   let candidates = reverse(entry.1)
   let rule =
@@ -1559,21 +1562,17 @@ fn apply_file_fixes(
   waited waited: Set(#(String, String)),
 ) -> Result(Applied, FixError) {
   let selected =
-    fold(
-      sort(chosen.fixes, compare_candidates),
-      Selected([], [], []),
-      select_fix,
-    )
+    fold(sort(chosen.fixes, compare_candidates), Selected([], [], []), add_fix)
   let taken = reverse(selected.taken)
   let edits = flat_map(taken, get_fix_edits)
   use originals <- try(
     unique(map(flat_map(chosen.fixes, get_fix_edits), get_edit_path))
-    |> try_map(read_copy_file(run, _)),
+    |> try_map(load_copy_file(run, _)),
   )
   case selected.broken, any(selected.waited, set.contains(waited, _)) {
     [], False -> {
       use fixed <- try(try_map(originals, apply_path_edits(_, edits)))
-      try_each(fixed, write_copy_file(run, _))
+      try_each(fixed, save_copy_file(run, _))
       |> result.replace(Written(
         chosen: Chosen(..chosen, fixes: taken),
         originals:,
@@ -1586,7 +1585,7 @@ fn apply_file_fixes(
 
 /// Takes the fix when its edits overlap neither each other nor a fix taken
 /// before it.
-fn select_fix(selected: Selected, candidate: ProblemFix) -> Selected {
+fn add_fix(selected: Selected, candidate: ProblemFix) -> Selected {
   case
     has_overlapping_edits(candidate.fix.edits),
     find(selected.taken, overlaps(_, candidate.fix.edits))
@@ -1616,12 +1615,12 @@ fn get_fix_key(candidate: ProblemFix) -> String {
   <> candidate.fix.title
 }
 
-fn read_copy_file(
+fn load_copy_file(
   run: FixRun,
   path: String,
 ) -> Result(#(String, String), FixError) {
-  read_copy_text(run, path)
-  |> result.map(pair_with_path(_, path))
+  load_copy_text(run, path)
+  |> result.map(pair.new(path, _))
 }
 
 fn apply_path_edits(
@@ -1629,7 +1628,7 @@ fn apply_path_edits(
   edits: List(Edit),
 ) -> Result(#(String, String), FixError) {
   apply_edits(file.1, filter(edits, has_edit_path(_, file.0)))
-  |> result.map(pair_with_path(_, file.0))
+  |> result.map(pair.new(file.0, _))
   |> result.replace_error(EditsUnfit(file.0))
 }
 
@@ -1637,11 +1636,7 @@ fn has_edit_path(edit: Edit, path: String) -> Bool {
   edit.path == path
 }
 
-fn pair_with_path(text: String, path: String) -> #(String, String) {
-  #(path, text)
-}
-
-fn write_copy_file(
+fn save_copy_file(
   run: FixRun,
   file: #(String, String),
 ) -> Result(Nil, FixError) {
@@ -1651,7 +1646,7 @@ fn write_copy_file(
 }
 
 /// The rule of the fixes has fewer problems in the file than before.
-fn check_removed(
+fn validate_removed(
   chosen: Chosen,
   before before: List(FileOutcome),
   after after: List(FileOutcome),
@@ -1684,26 +1679,26 @@ fn create_made(candidate: ProblemFix) -> Made {
 /// Writes the changed files to the package, unless `--show` asks for none.
 /// A file with changes that Git has not committed stops the write, unless
 /// `--allow-uncommitted`. So does a file that changed after the copy.
-fn write_files(run: FixRun, passed: Passed) -> Result(Nil, FixError) {
+fn save_fixed_files(run: FixRun, passed: Passed) -> Result(Nil, FixError) {
   let paths = map(passed.texts, get_pair_path)
-  use Nil <- try(check_committed(root: run.root, flags: run.flags, paths:))
+  use Nil <- try(validate_committed(root: run.root, flags: run.flags, paths:))
   case run.flags.show {
     True -> Ok(Nil)
-    False -> write_unchanged(run, passed)
+    False -> save_unchanged(run, passed)
   }
 }
 
-fn write_unchanged(run: FixRun, passed: Passed) -> Result(Nil, FixError) {
-  use Nil <- try(check_unchanged(run, passed.rounds))
-  write_all(run, passed.texts)
+fn save_unchanged(run: FixRun, passed: Passed) -> Result(Nil, FixError) {
+  use Nil <- try(validate_unchanged(run, passed.rounds))
+  save_all(run, passed.texts)
 }
 
 /// Each file of the package still has the text that the tool copied, so
 /// the write loses no change made during the run.
-fn check_unchanged(run: FixRun, rounds: Rounds) -> Result(Nil, FixError) {
+fn validate_unchanged(run: FixRun, rounds: Rounds) -> Result(Nil, FixError) {
   use pairs <- try(
     get_original_files(rounds)
-    |> try_map(pair_changed_after_copy(run, _)),
+    |> try_map(load_change_after_copy(run, _)),
   )
   case map(filter(pairs, is_kept), get_kept_path) {
     [] -> Ok(Nil)
@@ -1713,17 +1708,17 @@ fn check_unchanged(run: FixRun, rounds: Rounds) -> Result(Nil, FixError) {
 
 /// A path with whether its file changed after the copy. A file that is
 /// gone changed.
-fn pair_changed_after_copy(
+fn load_change_after_copy(
   run: FixRun,
   file: #(String, String),
 ) -> Result(#(String, Bool), FixError) {
   let #(path, original) = file
   let full = join_root(run.root, path)
-  read(full) |> pair_read_after_copy(path:, original:, full:)
+  read(full) |> compare_read_after_copy(path:, original:, full:)
 }
 
 /// A file that is gone changed.
-fn pair_read_after_copy(
+fn compare_read_after_copy(
   read: Result(String, FileError),
   path path: String,
   original original: String,
@@ -1754,13 +1749,13 @@ fn is_module_file(file: #(String, String)) -> Bool {
 /// Each file goes first to a file beside it. When one of them cannot be
 /// written, the run removes them all, so it writes nothing. Then a rename
 /// puts each one in place.
-fn write_all(
+fn save_all(
   run: FixRun,
   texts: List(#(String, String)),
 ) -> Result(Nil, FixError) {
   let paths = map(texts, get_pair_path)
-  case try_each(texts, write_beside(run, _)) {
-    Ok(Nil) -> try_each(paths, put_in_place(run, _))
+  case try_each(texts, save_beside(run, _)) {
+    Ok(Nil) -> try_each(paths, save_in_place(run, _))
     Error(error) ->
       delete_beside_files(error, map(paths, get_beside_path(run, _)))
   }
@@ -1786,13 +1781,13 @@ fn get_beside_path(run: FixRun, path: String) -> String {
   join_root(run.root, path <> ".fix")
 }
 
-fn write_beside(run: FixRun, file: #(String, String)) -> Result(Nil, FixError) {
+fn save_beside(run: FixRun, file: #(String, String)) -> Result(Nil, FixError) {
   let path = get_beside_path(run, file.0)
   write(to: path, contents: file.1)
   |> result.map_error(create_write_error(path, _))
 }
 
-fn put_in_place(run: FixRun, path: String) -> Result(Nil, FixError) {
+fn save_in_place(run: FixRun, path: String) -> Result(Nil, FixError) {
   rename(at: get_beside_path(run, path), to: join_root(run.root, path))
   |> result.map_error(create_write_error(join_root(run.root, path), _))
 }
@@ -1800,28 +1795,28 @@ fn put_in_place(run: FixRun, path: String) -> Result(Nil, FixError) {
 /// Git has no change to commit in the files. The run checks the files of
 /// the fixes before any work, and the changed files again before it
 /// writes.
-fn check_committed(
+fn validate_committed(
   root root: String,
   flags flags: FixFlags,
   paths paths: List(String),
 ) -> Result(Nil, FixError) {
-  case skips_git_check(flags, paths) {
+  case is_git_check_skipped(flags, paths) {
     True -> Ok(Nil)
-    False -> check_git_status(root, paths)
+    False -> validate_git_status(root, paths)
   }
 }
 
 /// With `--allow-uncommitted`, or when the run writes nothing, Git need
 /// not check the files.
-fn skips_git_check(flags: FixFlags, paths: List(String)) -> Bool {
-  flags.allow_uncommitted || writes_nothing(flags, paths)
+fn is_git_check_skipped(flags: FixFlags, paths: List(String)) -> Bool {
+  flags.allow_uncommitted || is_nothing_written(flags, paths)
 }
 
-fn writes_nothing(flags: FixFlags, paths: List(String)) -> Bool {
+fn is_nothing_written(flags: FixFlags, paths: List(String)) -> Bool {
   flags.show || paths == []
 }
 
-fn check_git_status(
+fn validate_git_status(
   root: String,
   paths: List(String),
 ) -> Result(Nil, FixError) {
@@ -1831,10 +1826,10 @@ fn check_git_status(
       ["status", "--porcelain", "--ignored", "--", ..paths],
       root,
     )
-  judge_git_status(status, output:, paths:)
+  validate_status_output(status, output:, paths:)
 }
 
-fn judge_git_status(
+fn validate_status_output(
   status: Int,
   output output: String,
   paths paths: List(String),
@@ -1929,15 +1924,15 @@ fn format_tests_notes(error: FixError) -> List(String) {
 }
 
 fn format_test_output(output: String) -> List(String) {
-  map(split(trim(drop_colors(output)), "\n"), indent_test_line)
+  map(split(trim(omit_colors(output)), "\n"), format_indented_test_line)
 }
 
 /// The text with no terminal codes: a test runner colors its output, and
 /// the output of `fix` is plain text.
 @external(erlang, "dream_quality_fix", "drop_terminal_codes")
-fn drop_colors(text: String) -> String
+fn omit_colors(text: String) -> String
 
-fn indent_test_line(line: String) -> String {
+fn format_indented_test_line(line: String) -> String {
   "      " <> line
 }
 
@@ -2017,7 +2012,7 @@ fn add_compiler_words(line: String) -> String {
 
 /// Each suggestion that a person can pick, with the flag that picks it.
 fn format_suggestions(outcomes: List(FileOutcome)) -> List(String) {
-  case list_suggestions(outcomes) {
+  case find_suggestions(outcomes) {
     [] -> []
     suggestions -> [
       "",
@@ -2303,3 +2298,10 @@ fn remove_stale_copies() -> Nil
 
 @external(erlang, "dream_quality_fix", "get_compiled_code")
 fn get_compiled_code(folder: String) -> List(#(String, String))
+
+fn convert_file_error_to_fix_error(
+  result: Result(a, FileError),
+  path: String,
+) -> Result(a, FixError) {
+  result.map_error(result, CopyFailed(path, _))
+}

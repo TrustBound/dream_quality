@@ -6,7 +6,7 @@ import dream_quality.{
   create_rule, create_text_span_finding, get_text, get_text_files,
 }
 import dream_quality/internal/syntax/erlang_tokens.{
-  type Token, Mark, Word, get_form_starts, tokenize_erlang,
+  type Token, Mark, Word, get_form_starts, parse_erlang_tokens,
 }
 import glance.{Span}
 import gleam/list.{any, filter_map, flat_map, reverse}
@@ -65,7 +65,7 @@ fn find_anonymous_funs(texts: Texts, _settings: Settings) -> List(Finding) {
 
 fn find_file_funs(file: TextFile) -> List(Finding) {
   get_text(file)
-  |> tokenize_erlang
+  |> parse_erlang_tokens
   |> get_form_starts
   |> flat_map(get_form_funs)
   |> filter_map(create_fun_finding(file, _))

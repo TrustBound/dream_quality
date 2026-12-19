@@ -30,14 +30,14 @@ pub fn is_module_path(path: String) -> Bool {
 
 /// A safe fix that changed `path` from `before` to `after` keeps the
 /// package the same.
-pub fn check_text(
+pub fn validate_text(
   path: String,
   before before: String,
   after after: String,
 ) -> Result(Nil, TextRefusal) {
   case is_build_file(path), ends_with(path, ".md") {
     True, _ -> Error(BuildFile)
-    False, True -> check_markdown(before, after)
+    False, True -> validate_markdown(before, after)
     False, False -> Error(UnknownKind)
   }
 }
@@ -68,7 +68,10 @@ fn is_build_file(path: String) -> Bool {
 /// The fences, indented code, HTML blocks and comments are the same, each
 /// byte for byte. Their order and their lines can change, as when a fix
 /// moves a section with its code.
-fn check_markdown(before: String, after: String) -> Result(Nil, TextRefusal) {
+fn validate_markdown(
+  before: String,
+  after: String,
+) -> Result(Nil, TextRefusal) {
   case get_kept_blocks(before) == get_kept_blocks(after) {
     True -> Ok(Nil)
     False -> Error(CodeChanged)

@@ -46,13 +46,13 @@ fn read(
   case characters {
     [] -> reverse(found)
     ["\n", ..rest] | ["\r\n", ..rest] ->
-      start_line(rest, place: end_line(place), line: line + 1, found:)
-    _ -> read_in(characters, place:, line:, found:)
+      start_line(rest, place: apply_line_end(place), line: line + 1, found:)
+    _ -> find_lines_in(characters, place:, line:, found:)
   }
 }
 
 /// Only a multi-line string goes on after the end of a line.
-fn end_line(place: Place) -> Place {
+fn apply_line_end(place: Place) -> Place {
   case place {
     InLongBasic | InLongLiteral -> place
     _ -> Outside
@@ -72,23 +72,23 @@ fn start_line(
   }
 }
 
-fn read_in(
+fn find_lines_in(
   characters: List(String),
   place place: Place,
   line line: Int,
   found found: List(Int),
 ) -> List(Int) {
   case place {
-    Outside -> read_outside(characters, line:, found:)
+    Outside -> find_lines_outside(characters, line:, found:)
     InComment -> read(drop(characters, 1), place:, line:, found:)
-    InBasic -> read_basic(characters, line:, found:)
-    InLiteral -> read_literal(characters, line:, found:)
-    InLongBasic -> read_long_basic(characters, line:, found:)
-    InLongLiteral -> read_long_literal(characters, line:, found:)
+    InBasic -> find_lines_in_basic(characters, line:, found:)
+    InLiteral -> find_lines_in_literal(characters, line:, found:)
+    InLongBasic -> find_lines_in_long_basic(characters, line:, found:)
+    InLongLiteral -> find_lines_in_long_literal(characters, line:, found:)
   }
 }
 
-fn read_outside(
+fn find_lines_outside(
   characters: List(String),
   line line: Int,
   found found: List(Int),
@@ -104,7 +104,7 @@ fn read_outside(
 }
 
 /// A backslash escapes the next character, but never the end of a line.
-fn read_basic(
+fn find_lines_in_basic(
   characters: List(String),
   line line: Int,
   found found: List(Int),
@@ -117,7 +117,7 @@ fn read_basic(
   }
 }
 
-fn read_literal(
+fn find_lines_in_literal(
   characters: List(String),
   line line: Int,
   found found: List(Int),
@@ -130,7 +130,7 @@ fn read_literal(
 
 /// The string ends at three quotes. One or two more quotes right before
 /// them are text of the string.
-fn read_long_basic(
+fn find_lines_in_long_basic(
   characters: List(String),
   line line: Int,
   found found: List(Int),
@@ -139,25 +139,25 @@ fn read_long_basic(
     ["\\", next, ..rest] if next != "\n" && next != "\r\n" ->
       read(rest, place: InLongBasic, line:, found:)
     ["\"", "\"", "\"", ..rest] ->
-      read(drop_quotes(rest, "\""), place: Outside, line:, found:)
+      read(trim_quotes(rest, "\""), place: Outside, line:, found:)
     [_, ..rest] | [] as rest -> read(rest, place: InLongBasic, line:, found:)
   }
 }
 
-fn read_long_literal(
+fn find_lines_in_long_literal(
   characters: List(String),
   line line: Int,
   found found: List(Int),
 ) -> List(Int) {
   case characters {
     ["'", "'", "'", ..rest] ->
-      read(drop_quotes(rest, "'"), place: Outside, line:, found:)
+      read(trim_quotes(rest, "'"), place: Outside, line:, found:)
     [_, ..rest] | [] as rest -> read(rest, place: InLongLiteral, line:, found:)
   }
 }
 
 /// At most two quotes after the end of a long string.
-fn drop_quotes(characters: List(String), quote: String) -> List(String) {
+fn trim_quotes(characters: List(String), quote: String) -> List(String) {
   case characters {
     [first, second, ..rest] if first == quote && second == quote -> rest
     [first, ..rest] if first == quote -> rest

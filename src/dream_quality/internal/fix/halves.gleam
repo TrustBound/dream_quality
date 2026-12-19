@@ -27,7 +27,7 @@ pub type Search(group, passed, error) {
 /// Searches the groups after a try of all of them failed with `error`.
 /// `try_groups` tries a list of groups together, with `context`, as the
 /// try with the given number. An error for which `stops` is true ends the search.
-pub fn search_after_failure(
+pub fn run_half_search(
   groups: List(group),
   error error: error,
   try_groups try_groups: fn(context, List(group), Int) -> Result(passed, error),
@@ -64,23 +64,23 @@ fn split_failed(
     False ->
       Search(
         ..search,
-        bad: append(search.bad, map(groups, pair_error(_, error))),
+        bad: append(search.bad, map(groups, create_error_pair(_, error))),
       )
     True -> {
       let #(first, second) = split(groups, length(groups) / 2)
-      try_part(first, search:, try_groups:, context:, stops:)
-      |> try_part(second, search: _, try_groups:, context:, stops:)
+      run_part_try(first, search:, try_groups:, context:, stops:)
+      |> run_part_try(second, search: _, try_groups:, context:, stops:)
     }
   }
 }
 
-fn pair_error(group: group, error: error) -> #(group, error) {
+fn create_error_pair(group: group, error: error) -> #(group, error) {
   #(group, error)
 }
 
 /// Tries the groups with the groups that passed before them. After a
 /// stop, it tries nothing.
-fn try_part(
+fn run_part_try(
   groups: List(group),
   search search: Search(group, passed, error),
   try_groups try_groups: fn(context, List(group), Int) -> Result(passed, error),
@@ -90,7 +90,7 @@ fn try_part(
   case search.stopped {
     Some(_) -> search
     None ->
-      try_with_good(
+      run_try_with_good(
         groups,
         search: Search(..search, tries: search.tries + 1),
         try_groups:,
@@ -100,7 +100,7 @@ fn try_part(
   }
 }
 
-fn try_with_good(
+fn run_try_with_good(
   groups: List(group),
   search search: Search(group, passed, error),
   try_groups try_groups: fn(context, List(group), Int) -> Result(passed, error),

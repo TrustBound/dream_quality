@@ -61,10 +61,10 @@ fn save_numbers(
   measure measure: fn(Standards) -> RunResult,
 ) -> Result(String, String) {
   use request <- try(parse_request(words))
-  use Nil <- try(check_folder(request.folder))
-  use commit <- try(read_commit(standards.get_root(standards)))
+  use Nil <- try(validate_folder(request.folder))
+  use commit <- try(load_commit(standards.get_root(standards)))
   let file = request.folder <> "/history.jsonl"
-  use text <- try(read_history_text(file))
+  use text <- try(load_history_text(file))
   use lines <- try(parse_history(text) |> map_error(add_file(_, file)))
   case any(lines, is_commit(_, commit.name)) {
     True ->
@@ -77,7 +77,7 @@ fn save_numbers(
     False ->
       measure(standards)
       |> create_line(commit)
-      |> write_line(request:, text:, lines:)
+      |> save_history_line(request:, text:, lines:)
   }
 }
 
@@ -90,7 +90,7 @@ fn parse_request(words: List(String)) -> Result(NumbersRequest, String) {
   }
 }
 
-fn check_folder(folder: String) -> Result(Nil, String) {
+fn validate_folder(folder: String) -> Result(Nil, String) {
   case is_directory(folder) {
     Error(error) ->
       Error(
@@ -109,7 +109,7 @@ fn check_folder(folder: String) -> Result(Nil, String) {
   }
 }
 
-fn read_commit(root: String) -> Result(Commit, String) {
+fn load_commit(root: String) -> Result(Commit, String) {
   use repository <- try(find_repository(
     root,
     given: no_git_flags,
@@ -123,7 +123,7 @@ fn read_commit(root: String) -> Result(Commit, String) {
 }
 
 /// The history so far, or no text when the file is not there yet.
-fn read_history_text(file: String) -> Result(String, String) {
+fn load_history_text(file: String) -> Result(String, String) {
   case read(file) {
     Ok(text) -> Ok(text)
     Error(Enoent) -> Ok("")
@@ -156,16 +156,16 @@ fn create_line(run: RunResult, commit: Commit) -> #(HistoryLine, String) {
     )
     [first, ..] -> #(
       HistoryLine(commit: commit.name, date: commit.date, rules: []),
-      describe_stop(first),
+      format_stop(first),
     )
   }
 }
 
-fn describe_stop(diagnostic: Diagnostic) -> String {
+fn format_stop(diagnostic: Diagnostic) -> String {
   " as not measured, because the run stopped: " <> diagnostic.message
 }
 
-fn write_line(
+fn save_history_line(
   created: #(HistoryLine, String),
   request request: NumbersRequest,
   text text: String,
@@ -176,11 +176,11 @@ fn write_line(
   let page = request.folder <> "/README.md"
   // The page goes first: when the history cannot be written, the next
   // run measures the commit again and writes both.
-  use Nil <- try(write_file(
+  use Nil <- try(save_file(
     page,
     format_page(append(lines, [line]), branch: request.branch),
   ))
-  use Nil <- try(write_file(
+  use Nil <- try(save_file(
     history,
     add_line_break(text) <> format_line(line) <> "\n",
   ))
@@ -208,7 +208,7 @@ fn is_line_ended(text: String) -> Bool {
   text == "" || ends_with(text, "\n")
 }
 
-fn write_file(path: String, text: String) -> Result(Nil, String) {
+fn save_file(path: String, text: String) -> Result(Nil, String) {
   write(path, text) |> map_error(create_write_message(_, path))
 }
 

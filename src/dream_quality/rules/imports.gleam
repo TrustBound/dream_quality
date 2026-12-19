@@ -22,6 +22,7 @@ import gleam/list.{
   map_fold, sort, try_map,
 }
 import gleam/option.{type Option, None, Some}
+import gleam/pair.{new, second}
 import gleam/result.{is_ok, map_error, or, try, unwrap}
 import gleam/string.{
   compare, drop_end, drop_start, ends_with, join, split, split_once, starts_with,
@@ -452,11 +453,7 @@ fn get_dependency_level(
   levels: List(List(String)),
 ) -> Result(#(String, Int), Nil) {
   get_level(levels, name)
-  |> result.map(pair_with_name(name, _))
-}
-
-fn pair_with_name(name: String, level: Int) -> #(String, Int) {
-  #(name, level)
+  |> result.map(new(name, _))
 }
 
 fn is_at_or_above(dependency: #(String, Int), level: Int) -> Bool {
@@ -487,16 +484,12 @@ fn create_level_finding(
 /// The lowest level that holds the name, counted from 0.
 fn get_level(levels: List(List(String)), name: String) -> Result(Int, Nil) {
   levels
-  |> index_map(pair_level)
-  |> find(holds_name(_, name))
+  |> index_map(new)
+  |> find(has_level_name(_, name))
   |> result.map(get_pair_level)
 }
 
-fn pair_level(names: List(String), index: Int) -> #(List(String), Int) {
-  #(names, index)
-}
-
-fn holds_name(level: #(List(String), Int), name: String) -> Bool {
+fn has_level_name(level: #(List(String), Int), name: String) -> Bool {
   contains(level.0, name)
 }
 
@@ -667,7 +660,7 @@ fn find_key_line(
     |> index_map(create_numbered_line)
     |> filter(is_outside_strings(_, strings))
     |> map_fold("", get_line_table)
-    |> pair_second
+    |> second
   lines
   |> find(is_key_line(_, tables:, key:))
   |> or(find(lines, is_table_header(_, tables)))
@@ -682,10 +675,6 @@ fn create_numbered_line(text: String, index: Int) -> #(String, Int) {
 
 fn is_outside_strings(line: #(String, Int), strings: List(Int)) -> Bool {
   !contains(strings, line.1)
-}
-
-fn pair_second(pair: #(String, List(ConfigLine))) -> List(ConfigLine) {
-  pair.1
 }
 
 /// The table after the line, and the line with its table. A header line

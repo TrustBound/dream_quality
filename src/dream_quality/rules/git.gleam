@@ -16,7 +16,7 @@ import dream_quality.{
 }
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/messages/footers.{
-  type Footer, get_footers, get_last_paragraph, read_footer,
+  type Footer, get_footers, get_last_paragraph, parse_footer,
 }
 import dream_quality/internal/messages/text_pattern.{
   is_pattern_match, parse_pattern,
@@ -34,6 +34,7 @@ import gleam/list.{
   fold, map, reverse, take_while, unique, wrap,
 }
 import gleam/option.{type Option, None, Some, then}
+import gleam/pair.{new}
 import gleam/result.{partition, try, unwrap}
 import gleam/string.{
   drop_end, drop_start, ends_with, join, length, lowercase, replace, slice,
@@ -1719,7 +1720,10 @@ pub fn forbidden_files(paths: ForbiddenPaths) -> Rule {
   create_rule(
     name: "Git.ForbiddenFiles",
     description: "No secret file is in Git.",
-    check: OnRepository(ignore_paths: ask_nothing, find: find_forbidden_files),
+    check: OnRepository(
+      ignore_paths: get_no_ignore_paths,
+      find: find_forbidden_files,
+    ),
   )
   |> set_forbidden_paths(paths)
 }
@@ -1955,7 +1959,7 @@ fn find_title_end(
             <> ending
             <> ", which your standards do not allow: remove it",
         ),
-        suggest_title_end(title, endings),
+        find_title_end_suggestion(title, endings),
       ),
     ]
     _, _ -> []
@@ -1964,8 +1968,11 @@ fn find_title_end(
 
 /// The title without its endings, when it still has text and does not end
 /// with a colon, where the text of the title would start.
-fn suggest_title_end(title: String, endings: List(String)) -> Option(String) {
-  let better = drop_endings(title, endings)
+fn find_title_end_suggestion(
+  title: String,
+  endings: List(String),
+) -> Option(String) {
+  let better = trim_endings(title, endings)
   case is_without_text(better) {
     True -> None
     False -> Some(better)
@@ -1977,10 +1984,10 @@ fn is_without_text(title: String) -> Bool {
   trim(title) == "" || ends_with(title, ":")
 }
 
-fn drop_endings(title: String, endings: List(String)) -> String {
+fn trim_endings(title: String, endings: List(String)) -> String {
   case find(endings, is_real_ending(title, _)) {
     Ok(ending) ->
-      drop_endings(trim_end(drop_end(title, length(ending))), endings)
+      trim_endings(trim_end(drop_end(title, length(ending))), endings)
     Error(Nil) -> title
   }
 }
@@ -2215,7 +2222,7 @@ fn is_footer_of(
   token token: String,
   exact exact: Bool,
 ) -> Bool {
-  case read_footer(line.text, line.line) {
+  case parse_footer(line.text, line.line) {
     Ok(footer) -> is_same_token(footer.token, token, exact)
     Error(Nil) -> False
   }
@@ -2361,7 +2368,7 @@ fn find_title_problems(
     True -> []
     False ->
       get_title_form(settings)
-      |> result.map(check_title(message.title, _))
+      |> result.map(find_title_findings(message.title, _))
       |> get_choice_findings
   }
 }
@@ -2372,13 +2379,13 @@ fn is_revert(message: Message) -> Bool {
 
 /// The problems of the title, and on the first one the repaired title when
 /// each repair is certain and the repaired title has no problem.
-fn check_title(title: String, form: TitleForm) -> List(MessageFinding) {
+fn find_title_findings(title: String, form: TitleForm) -> List(MessageFinding) {
   case find_title_texts(title, form) {
     [] -> []
     [first, ..rest] -> [
       add_suggestion(
         create_message_finding(line: 1, message: first),
-        suggest_title(title, form),
+        find_title_suggestion(title, form),
       ),
       ..map(rest, create_message_finding(line: 1, message: _))
     ]
@@ -2395,10 +2402,10 @@ fn add_suggestion(
   }
 }
 
-fn suggest_title(title: String, form: TitleForm) -> Option(String) {
+fn find_title_suggestion(title: String, form: TitleForm) -> Option(String) {
   parse_header(title)
   |> option.map(create_repaired_title(_, form))
-  |> then(keep_passing_title(_, title:, form:))
+  |> then(find_passing_title(_, title:, form:))
 }
 
 fn create_repaired_title(header: Header, form: TitleForm) -> String {
@@ -2406,7 +2413,7 @@ fn create_repaired_title(header: Header, form: TitleForm) -> String {
 }
 
 /// The repaired title, when it is not the title and has no problem.
-fn keep_passing_title(
+fn find_passing_title(
   better: String,
   title title: String,
   form form: TitleForm,
@@ -2435,22 +2442,22 @@ fn is_passing_change(
 fn repair_header(header: Header, form: TitleForm) -> Header {
   let marks = min(header.marks_before + header.marks_after, 1)
   Header(
-    type_name: pick_listed_case(header.type_name, form.types),
+    type_name: find_listed_case(header.type_name, form.types),
     scope: option.map(header.scope, create_repaired_scope(_, form.scopes)),
     marks_before: 0,
     marks_after: marks,
     spaced: Joined,
-    text: repair_first_letter(header.text, form.first_letter),
+    text: apply_first_letter(header.text, form.first_letter),
   )
 }
 
 fn create_repaired_scope(scope: String, scopes: List(String)) -> String {
-  pick_listed_case(trim(scope), scopes)
+  find_listed_case(trim(scope), scopes)
 }
 
 /// The one name of the list that is the same in another case, or else
 /// the name as it is.
-fn pick_listed_case(name: String, names: List(String)) -> String {
+fn find_listed_case(name: String, names: List(String)) -> String {
   case filter(names, is_same_in_any_case(_, name)) {
     [only] -> only
     _ -> name
@@ -2460,7 +2467,7 @@ fn pick_listed_case(name: String, names: List(String)) -> String {
 /// The text with its first letter in the case of the standards, when the
 /// rest of the first word is in lower case, so that `API` and `iPhone`
 /// stay as they are.
-fn repair_first_letter(text: String, letter: FirstLetter) -> String {
+fn apply_first_letter(text: String, letter: FirstLetter) -> String {
   let start = string.length(text) - string.length(trim_start(text))
   let words = trim_start(text)
   let first = slice(words, 0, 1)
@@ -3101,7 +3108,7 @@ fn get_forbidden_paths(
   )
 }
 
-fn ask_nothing(_settings: Settings) -> List(String) {
+fn get_no_ignore_paths(_settings: Settings) -> List(String) {
   []
 }
 
@@ -3120,12 +3127,12 @@ fn find_forbidden_in(
 ) -> List(Finding) {
   let tracked =
     get_tracked_files(files)
-    |> filter_map(name_forbidden(_, paths))
+    |> filter_map(find_forbidden_pattern(_, paths))
     |> map(create_tracked_finding)
   let deleted =
     get_added_files(files)
     |> filter(is_deleted_later)
-    |> filter_map(name_forbidden_added(_, paths))
+    |> filter_map(find_forbidden_added(_, paths))
     |> map(create_deleted_finding)
   append(tracked, deleted)
 }
@@ -3136,7 +3143,7 @@ fn is_deleted_later(file: AddedFile) -> Bool {
 
 /// The path and the first pattern that names it, when no allowed pattern
 /// names it.
-fn name_forbidden(
+fn find_forbidden_pattern(
   path: String,
   paths: ForbiddenPaths,
 ) -> Result(#(String, String), Nil) {
@@ -3144,23 +3151,19 @@ fn name_forbidden(
     True -> Error(Nil)
     False ->
       find(paths.patterns, is_path_match(_, path:, path_case: paths.path_case))
-      |> result.map(pair_path(_, path))
+      |> result.map(new(path, _))
   }
 }
 
-fn name_forbidden_added(
+fn find_forbidden_added(
   file: AddedFile,
   paths: ForbiddenPaths,
 ) -> Result(#(AddedFile, String), Nil) {
-  name_forbidden(file.path, paths)
-  |> result.map(pair_added(_, file))
+  find_forbidden_pattern(file.path, paths)
+  |> result.map(create_added_pair(_, file))
 }
 
-fn pair_path(pattern: String, path: String) -> #(String, String) {
-  #(path, pattern)
-}
-
-fn pair_added(
+fn create_added_pair(
   named: #(String, String),
   file: AddedFile,
 ) -> #(AddedFile, String) {

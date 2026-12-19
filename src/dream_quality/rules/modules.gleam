@@ -546,7 +546,7 @@ fn find_order_problems_in_file(
   file: File,
   keys: List(String),
 ) -> List(Finding) {
-  let ranks = index_map(keys, pair_key_rank)
+  let ranks = index_map(keys, pair.new)
   let module = get_syntax(file)
   let findings =
     get_parts(module)
@@ -571,14 +571,17 @@ fn find_order_problems_in_file(
 /// with `@internal` has no rank, so it can be anywhere.
 fn get_placed(module: Module, ranks: List(#(String, Int))) -> List(Placed) {
   append(
-    map(get_parts(module), place_part(_, ranks)),
+    map(get_parts(module), create_placed_part(_, ranks)),
     module.functions
       |> filter(has_internal_attribute)
-      |> map(place_internal_function),
+      |> map(create_placed_internal),
   )
 }
 
-fn place_part(part: #(Span, FilePart), ranks: List(#(String, Int))) -> Placed {
+fn create_placed_part(
+  part: #(Span, FilePart),
+  ranks: List(#(String, Int)),
+) -> Placed {
   Placed(
     span: part.0,
     rank: key_find(ranks, format_part_key(part.1)),
@@ -586,16 +589,12 @@ fn place_part(part: #(Span, FilePart), ranks: List(#(String, Int))) -> Placed {
   )
 }
 
-fn place_internal_function(definition: Definition(Function)) -> Placed {
+fn create_placed_internal(definition: Definition(Function)) -> Placed {
   Placed(
     span: definition.definition.location,
     rank: Error(Nil),
     is_import: False,
   )
-}
-
-fn pair_key_rank(key: String, rank: Int) -> #(String, Int) {
-  #(key, rank)
 }
 
 fn get_parts(module: Module) -> List(#(Span, FilePart)) {
@@ -631,7 +630,7 @@ fn get_constant_part(definition: Definition(Constant)) -> #(Span, FilePart) {
 fn get_function_part(
   definition: Definition(Function),
 ) -> Result(#(Span, FilePart), Nil) {
-  place_function(
+  find_function_part(
     definition.definition.location,
     publicity: definition.definition.publicity,
     is_internal: has_internal_attribute(definition),
@@ -640,7 +639,7 @@ fn get_function_part(
 
 /// The part of a function: none with `@internal`, which the order does not
 /// place.
-fn place_function(
+fn find_function_part(
   span: Span,
   publicity publicity: Publicity,
   is_internal is_internal: Bool,
@@ -657,17 +656,7 @@ fn create_item(
   ranks: List(#(String, Int)),
 ) -> Result(Item, Nil) {
   key_find(ranks, format_part_key(part.1))
-  |> result_map_item(part)
-}
-
-fn result_map_item(
-  rank: Result(Int, Nil),
-  part: #(Span, FilePart),
-) -> Result(Item, Nil) {
-  case rank {
-    Ok(rank) -> Ok(Item(span: part.0, part: part.1, rank:))
-    Error(Nil) -> Error(Nil)
-  }
+  |> result.map(Item(span: part.0, part: part.1, rank: _))
 }
 
 fn compare_items(a: Item, b: Item) -> order.Order {
@@ -1085,12 +1074,12 @@ fn is_missing_path(wanted: String, paths: List(String)) -> Bool {
 
 fn create_missing_file_finding(wanted: String) -> Finding {
   create_file_finding(
-    drop_folder_end(wanted),
+    trim_folder_end(wanted),
     message: wanted <> " is not in the package: add it",
   )
 }
 
-fn drop_folder_end(path: String) -> String {
+fn trim_folder_end(path: String) -> String {
   case ends_with(path, "/") {
     True -> drop_end(path, 1)
     False -> path

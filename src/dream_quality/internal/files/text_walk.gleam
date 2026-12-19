@@ -5,8 +5,8 @@
 //// the same files with Git and without it.
 
 import dream_quality/internal/files/skipped_folders.{
-  type Place, Skipped, is_skipped_folder, is_source_folder,
-  load_gleam_toml_presence, load_place, needs_root_check,
+  type Place, Skipped, is_root_check_needed, is_skipped_folder, is_source_folder,
+  load_gleam_toml_presence, load_place,
 }
 import gleam/list.{append, fold, length, map, sort, take}
 import gleam/option.{type Option, None, Some}
@@ -113,9 +113,11 @@ fn walk_folder(folder: Folder) -> Walked {
 /// `dev`, the walk checks for a `gleam.toml` first; a check that fails is
 /// an unread file, and the folder counts as no package root.
 fn walk_entries(folder: Folder, entries: List(String)) -> Walked {
-  let #(is_root, unread) = case needs_root_check(entries, folder.in_source) {
+  let #(is_root, unread) = case
+    is_root_check_needed(entries, folder.in_source)
+  {
     False -> #(False, [])
-    True -> check_root(folder.full)
+    True -> load_root_presence(folder.full)
   }
   entries
   |> map(walk_entry(_, folder:, is_root:))
@@ -129,7 +131,7 @@ fn add_walked(total: Walked, walked: Walked) -> Walked {
   )
 }
 
-fn check_root(folder: String) -> #(Bool, List(#(String, FileError))) {
+fn load_root_presence(folder: String) -> #(Bool, List(#(String, FileError))) {
   case load_gleam_toml_presence(folder) {
     Ok(is_root) -> #(is_root, [])
     Error(cause) -> #(False, [#(folder <> "/gleam.toml", cause)])

@@ -9,6 +9,7 @@ import dream_quality/internal/syntax/byte.{
   get_line_number, get_utf8_byte_count, get_utf8_slice,
 }
 import glance.{type Span, Span}
+import gleam/bool.{guard}
 import gleam/dict.{type Dict, from_list, get}
 import gleam/int.{compare, max}
 import gleam/list.{all, drop, fold, index_map, map, reverse, sort, try_map, zip}
@@ -44,13 +45,13 @@ pub fn create_order_fix(
 ) -> Result(Fix, Nil) {
   let lines = create_lines(source)
   let sorted = sort(definitions, compare_places)
-  use ranks <- try(fill_ranks(sorted))
+  use ranks <- try(find_filled_ranks(sorted))
   use chunks <- try(
     zip(sorted, ranks)
-    |> index_map(pair_index)
+    |> index_map(create_indexed_pair)
     |> try_map(create_chunk(_, source, lines)),
   )
-  use Nil <- try(check_gaps(source, chunks))
+  use <- guard(when: !has_blank_gaps(source, chunks), return: Error(Nil))
   let ordered = list.sort(chunks, compare_ranks)
   use first <- try(list.first(chunks))
   use last <- try(list.last(chunks))
@@ -61,7 +62,11 @@ pub fn create_order_fix(
         path:,
         span: Span(first.start, last.end),
         text: get_text(source, head)
-          <> write_after(source, previous: head, rest: drop(ordered, 1)),
+          <> serialize_chunks_after(
+          source,
+          previous: head,
+          rest: drop(ordered, 1),
+        ),
       ),
     ]),
   )
@@ -76,16 +81,19 @@ fn compare_ranks(a: Chunk, b: Chunk) -> Order {
   compare(a.rank, b.rank)
 }
 
-fn pair_index(pair: #(Placed, Int), index: Int) -> #(Int, #(Placed, Int)) {
+fn create_indexed_pair(
+  pair: #(Placed, Int),
+  index: Int,
+) -> #(Int, #(Placed, Int)) {
   #(index, pair)
 }
 
 /// The rank of each definition: its own, the rank of the next ranked one,
 /// or at the end the rank of the ranked one before. With no rank at all,
 /// there is nothing to order.
-fn fill_ranks(sorted: List(Placed)) -> Result(List(Int), Nil) {
+fn find_filled_ranks(sorted: List(Placed)) -> Result(List(Int), Nil) {
   let next = fold(reverse(sorted), #(Error(Nil), []), add_next_rank).1
-  let previous = fold(sorted, Error(Nil), keep_rank)
+  let previous = fold(sorted, Error(Nil), get_known_rank)
   use last <- try(previous)
   Ok(map(next, unwrap(_, last)))
 }
@@ -98,7 +106,7 @@ fn add_next_rank(
   #(rank, [rank, ..state.1])
 }
 
-fn keep_rank(found: Result(Int, Nil), placed: Placed) -> Result(Int, Nil) {
+fn get_known_rank(found: Result(Int, Nil), placed: Placed) -> Result(Int, Nil) {
   or(placed.rank, found)
 }
 
@@ -107,7 +115,7 @@ fn create_lines(source: String) -> Dict(Int, Line) {
   |> fold(#(0, []), add_line)
   |> get_lines
   |> reverse
-  |> index_map(pair_line_index)
+  |> index_map(create_indexed_line)
   |> from_list
 }
 
@@ -119,7 +127,7 @@ fn get_lines(state: #(Int, List(Line))) -> List(Line) {
   state.1
 }
 
-fn pair_line_index(line: Line, index: Int) -> #(Int, Line) {
+fn create_indexed_line(line: Line, index: Int) -> #(Int, Line) {
   #(index, line)
 }
 
@@ -186,11 +194,8 @@ fn is_item_comment(text: String) -> Bool {
 }
 
 /// Between two definitions there is only space.
-fn check_gaps(source: String, chunks: List(Chunk)) -> Result(Nil, Nil) {
-  case all(get_gaps(source, chunks), is_blank) {
-    True -> Ok(Nil)
-    False -> Error(Nil)
-  }
+fn has_blank_gaps(source: String, chunks: List(Chunk)) -> Bool {
+  all(get_gaps(source, chunks), is_blank)
 }
 
 fn get_gaps(source: String, chunks: List(Chunk)) -> List(String) {
@@ -213,7 +218,7 @@ fn is_blank(text: String) -> Bool {
 /// The text of the chunks after `previous`, in their new order. Two chunks
 /// that were neighbours keep the space between them. Else two imports get a
 /// line break, and other chunks a blank line.
-fn write_after(
+fn serialize_chunks_after(
   source: String,
   previous previous: Chunk,
   rest rest: List(Chunk),
@@ -223,11 +228,11 @@ fn write_after(
     [chunk, ..rest] ->
       get_separator(source, previous, chunk)
       <> get_text(source, chunk)
-      <> write_after(source, chunk, rest)
+      <> serialize_chunks_after(source, chunk, rest)
   }
 }
 
-fn are_imports(previous: Chunk, chunk: Chunk) -> Bool {
+fn is_import_pair(previous: Chunk, chunk: Chunk) -> Bool {
   previous.is_import && chunk.is_import
 }
 
@@ -236,7 +241,7 @@ fn get_separator(
   previous previous: Chunk,
   chunk chunk: Chunk,
 ) -> String {
-  case chunk.index == previous.index + 1, are_imports(previous, chunk) {
+  case chunk.index == previous.index + 1, is_import_pair(previous, chunk) {
     True, _ -> get_gap(source, previous, chunk)
     False, True -> "\n"
     False, False -> "\n\n"

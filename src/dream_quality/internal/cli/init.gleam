@@ -89,29 +89,29 @@ type Written {
 /// after the word. Returns exit code 0 and the next steps when it wrote the
 /// file, and exit code 2 and the reason when it wrote nothing.
 pub fn run_init(arguments: List(String), folder: String) -> CliOutcome {
-  case write_start(arguments, folder) {
+  case run_init_steps(arguments, folder) {
     Ok(text) -> CliOutcome(exit_code: 0, output: text)
     Error(error) -> CliOutcome(exit_code: 2, output: format_error(error))
   }
 }
 
-fn write_start(
+fn run_init_steps(
   arguments: List(String),
   folder: String,
 ) -> Result(String, InitError) {
   use request <- try(parse_request(arguments, Request(None, None)))
-  use _ <- try(check_package(folder, NoPackageHere))
+  use _ <- try(validate_package(folder, NoPackageHere))
   use name <- try(load_package_name(folder) |> map_error(SystemFailed))
   use team <- try(get_team_function(name))
-  use _ <- try(check_root(folder, request.root))
-  use _ <- try(check_target(folder))
+  use _ <- try(validate_root(folder, request.root))
+  use _ <- try(validate_target(folder))
   use start <- try(find_start(folder, request.package))
   let exclude = get_project_exclude(folder, request.root)
-  use _ <- try(write_target(
+  use _ <- try(save_target(
     folder,
     format_source(start:, team:, root: request.root, exclude:),
   ))
-  use written <- try(write_documents(join(folder, unwrap(request.root, "."))))
+  use written <- try(save_documents(join(folder, unwrap(request.root, "."))))
   Ok(format_next_steps(start:, root: request.root, exclude:, written:))
 }
 
@@ -129,12 +129,15 @@ fn parse_request(
   }
 }
 
-fn check_package(folder: String, missing: InitError) -> Result(Nil, InitError) {
+fn validate_package(
+  folder: String,
+  missing: InitError,
+) -> Result(Nil, InitError) {
   let path = join(folder, "gleam.toml")
-  judge_package_file(is_file(path), path:, missing:)
+  validate_package_file(is_file(path), path:, missing:)
 }
 
-fn judge_package_file(
+fn validate_package_file(
   found: Result(Bool, FileError),
   path path: String,
   missing missing: InitError,
@@ -146,19 +149,22 @@ fn judge_package_file(
   }
 }
 
-fn check_root(folder: String, root: Option(String)) -> Result(Nil, InitError) {
+fn validate_root(
+  folder: String,
+  root: Option(String),
+) -> Result(Nil, InitError) {
   case root {
     None -> Ok(Nil)
-    Some(root) -> check_package(join(folder, root), NoPackageAtRoot(root))
+    Some(root) -> validate_package(join(folder, root), NoPackageAtRoot(root))
   }
 }
 
-fn check_target(folder: String) -> Result(Nil, InitError) {
+fn validate_target(folder: String) -> Result(Nil, InitError) {
   let path = join(folder, target)
-  judge_target(exists(filepath: path, follow_links: False), path:)
+  validate_target_presence(exists(filepath: path, follow_links: False), path:)
 }
 
-fn judge_target(
+fn validate_target_presence(
   found: Result(Bool, FileError),
   path path: String,
 ) -> Result(Nil, InitError) {
@@ -215,7 +221,7 @@ fn find_package_directory(
   folder: String,
   name: String,
 ) -> Result(String, InitError) {
-  use text <- try(read_manifest(folder))
+  use text <- try(load_manifest(folder))
   use manifest <- try(parse(text) |> map_error(ManifestUnparseable))
   use packages <- try(
     get_array(manifest, ["packages"])
@@ -228,12 +234,12 @@ fn find_package_directory(
   |> try(get_source_directory(_, name))
 }
 
-fn read_manifest(folder: String) -> Result(String, InitError) {
+fn load_manifest(folder: String) -> Result(String, InitError) {
   let path = join(folder, "manifest.toml")
-  judge_manifest(read(path), path:)
+  validate_manifest(read(path), path:)
 }
 
-fn judge_manifest(
+fn validate_manifest(
   read: Result(String, FileError),
   path path: String,
 ) -> Result(String, InitError) {
@@ -275,10 +281,10 @@ fn find_package_function(
     |> sort(compare_places)
   let package_type = get_type_names(module.imports, "RulePackage")
   let rule_type = get_type_names(module.imports, "Rule")
-  choose_package_function(
-    filter(functions, gives_type(_, package_type)),
+  validate_package_function(
+    filter(functions, is_start_function(_, package_type)),
     rules: functions
-      |> filter(gives_type(_, rule_type))
+      |> filter(is_start_function(_, rule_type))
       |> list.map(get_function_name),
     package:,
     path:,
@@ -287,7 +293,7 @@ fn find_package_function(
 
 /// The start from the one function that gives the rule package. An error
 /// when the module has none, or more than one.
-fn choose_package_function(
+fn validate_package_function(
   candidates: List(Function),
   rules rules: List(String),
   package package: String,
@@ -365,7 +371,7 @@ fn get_local_type_name(item: UnqualifiedImport) -> #(Option(String), String) {
   #(None, unwrap(item.alias, item.name))
 }
 
-fn gives_type(
+fn is_start_function(
   function: Function,
   names: List(#(Option(String), String)),
 ) -> Bool {
@@ -579,13 +585,13 @@ fn format_names_import(module: String, names: List(String)) -> String {
   let line = "import " <> module <> ".{" <> string.join(names, ", ") <> "}"
   case length(line) <= 80 {
     True -> line
-    False -> "import " <> module <> ".{\n" <> fill_names(names) <> "\n}"
+    False -> "import " <> module <> ".{\n" <> format_name_lines(names) <> "\n}"
   }
 }
 
 /// The names, two spaces in and each with a comma, on lines of at most 80
 /// characters, as `gleam format` fills them.
-fn fill_names(names: List(String)) -> String {
+fn format_name_lines(names: List(String)) -> String {
   names
   |> fold([], add_name)
   |> reverse
@@ -642,7 +648,7 @@ fn format_string(text: String) -> String {
   <> "\""
 }
 
-fn write_target(folder: String, source: String) -> Result(Nil, InitError) {
+fn save_target(folder: String, source: String) -> Result(Nil, InitError) {
   let directory = join(folder, "dev")
   let path = join(folder, target)
   use _ <- try(
@@ -658,21 +664,21 @@ fn write_target(folder: String, source: String) -> Result(Nil, InitError) {
 /// rules between them. A file that exists stays as it is.
 ///
 /// Returns which files `init` wrote.
-fn write_documents(folder: String) -> Result(Written, InitError) {
+fn save_documents(folder: String) -> Result(Written, InitError) {
   use name <- try(load_package_name(folder) |> map_error(SystemFailed))
   let markers = create_agent_markers(name)
-  use document <- try(write_new_file(
+  use document <- try(save_new_file(
     join(folder, document),
     contents: "# Standards\n\n" <> start_marker <> "\n\n" <> end_marker <> "\n",
   ))
-  use agents <- try(write_new_file(
+  use agents <- try(save_new_file(
     join(folder, agent_document),
     contents: "# Agents\n\n" <> markers.start <> "\n\n" <> markers.end <> "\n",
   ))
   Ok(Written(document:, agents:, markers:))
 }
 
-fn write_new_file(
+fn save_new_file(
   path: String,
   contents contents: String,
 ) -> Result(Bool, InitError) {

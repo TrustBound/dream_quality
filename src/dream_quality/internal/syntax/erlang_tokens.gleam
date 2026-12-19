@@ -43,8 +43,8 @@ const space_characters =
 /// Returns the tokens in order. At the first sigil, as `~"..."`, or
 /// triple-quoted string, the tokens stop, because their text can hold any
 /// character.
-pub fn tokenize_erlang(source: String) -> List(Token) {
-  read_tokens(to_graphemes(source), Reader(line: 1, offset: 0, tokens: []))
+pub fn parse_erlang_tokens(source: String) -> List(Token) {
+  parse_tokens(to_graphemes(source), Reader(line: 1, offset: 0, tokens: []))
 }
 
 /// Splits the tokens into forms, at each `End`.
@@ -68,20 +68,20 @@ fn split_forms(
   }
 }
 
-fn read_tokens(characters: List(String), reader: Reader) -> List(Token) {
+fn parse_tokens(characters: List(String), reader: Reader) -> List(Token) {
   case characters {
     [] -> reverse(reader.tokens)
     ["\"", "\"", "\"", ..] -> reverse(reader.tokens)
     ["~", ..] -> reverse(reader.tokens)
-    ["%", ..rest] -> skip_comment(rest, move(reader, "%"))
-    ["\"", ..rest] -> skip_quoted(rest, move(reader, "\""), quote: "\"")
-    ["'", ..rest] -> skip_quoted(rest, move(reader, "'"), quote: "'")
+    ["%", ..rest] -> parse_comment(rest, move(reader, "%"))
+    ["\"", ..rest] -> parse_quoted(rest, move(reader, "\""), quote: "\"")
+    ["'", ..rest] -> parse_quoted(rest, move(reader, "'"), quote: "'")
     ["$", "\\", character, ..rest] ->
-      read_tokens(rest, add_quoted(move(reader, "$\\"), character))
+      parse_tokens(rest, add_quoted(move(reader, "$\\"), character))
     ["$", character, ..rest] ->
-      read_tokens(rest, add_quoted(move(reader, "$"), character))
-    [".", ..rest] -> read_dot(rest, move(reader, "."))
-    [character, ..rest] -> read_character(rest, reader, character:)
+      parse_tokens(rest, add_quoted(move(reader, "$"), character))
+    [".", ..rest] -> parse_dot(rest, move(reader, "."))
+    [character, ..rest] -> parse_character(rest, reader, character:)
   }
 }
 
@@ -107,21 +107,21 @@ fn move(reader: Reader, characters: String) -> Reader {
 
 /// A `.` ends a form when white space, a comment or the end of the file
 /// follows. Otherwise it is a mark, as in `1.5` or `Order#order.id`.
-fn read_dot(characters: List(String), reader: Reader) -> List(Token) {
+fn parse_dot(characters: List(String), reader: Reader) -> List(Token) {
   case characters {
     [] -> reverse([End, ..reader.tokens])
-    [next, ..] -> read_dot_before(characters, reader, next:)
+    [next, ..] -> parse_dot_before(characters, reader, next:)
   }
 }
 
-fn read_dot_before(
+fn parse_dot_before(
   characters: List(String),
   reader: Reader,
   next next: String,
 ) -> List(Token) {
   case is_end_after_dot(next) {
-    True -> read_tokens(characters, add_token(reader, End))
-    False -> read_tokens(characters, add_token(reader, Mark(".", reader.line)))
+    True -> parse_tokens(characters, add_token(reader, End))
+    False -> parse_tokens(characters, add_token(reader, Mark(".", reader.line)))
   }
 }
 
@@ -131,39 +131,39 @@ fn is_end_after_dot(next: String) -> Bool {
   is_space(next) || next == "%"
 }
 
-fn read_character(
+fn parse_character(
   rest: List(String),
   reader: Reader,
   character character: String,
 ) -> List(Token) {
   case is_space(character), is_word_character(character) {
-    True, _ -> read_tokens(rest, move(reader, character))
+    True, _ -> parse_tokens(rest, move(reader, character))
     False, True ->
-      read_word(
+      parse_word(
         rest,
         move(reader, character),
         word: Word(character, reader.line, reader.offset),
       )
     False, False ->
-      read_tokens(
+      parse_tokens(
         rest,
         move(add_token(reader, Mark(character, reader.line)), character),
       )
   }
 }
 
-fn read_word(
+fn parse_word(
   characters: List(String),
   reader: Reader,
   word word: Token,
 ) -> List(Token) {
   case characters {
-    [character, ..rest] -> read_word_character(rest, reader, word:, character:)
+    [character, ..rest] -> parse_word_character(rest, reader, word:, character:)
     [] -> reverse([word, ..reader.tokens])
   }
 }
 
-fn read_word_character(
+fn parse_word_character(
   rest: List(String),
   reader: Reader,
   word word: Token,
@@ -171,26 +171,26 @@ fn read_word_character(
 ) -> List(Token) {
   case is_word_character(character), word {
     True, Word(text, line, start) ->
-      read_word(
+      parse_word(
         rest,
         move(reader, character),
         word: Word(text <> character, line, start),
       )
-    _, _ -> read_tokens([character, ..rest], add_token(reader, word))
+    _, _ -> parse_tokens([character, ..rest], add_token(reader, word))
   }
 }
 
-fn skip_comment(characters: List(String), reader: Reader) -> List(Token) {
+fn parse_comment(characters: List(String), reader: Reader) -> List(Token) {
   case characters {
     [] -> reverse(reader.tokens)
-    ["\n", ..] | ["\r\n", ..] -> read_tokens(characters, reader)
-    [character, ..rest] -> skip_comment(rest, move(reader, character))
+    ["\n", ..] | ["\r\n", ..] -> parse_tokens(characters, reader)
+    [character, ..rest] -> parse_comment(rest, move(reader, character))
   }
 }
 
 /// Skips a string or a quoted atom up to its closing quote. A backslash
 /// escapes the next character.
-fn skip_quoted(
+fn parse_quoted(
   characters: List(String),
   reader: Reader,
   quote quote: String,
@@ -198,13 +198,13 @@ fn skip_quoted(
   case characters {
     [] -> reverse(reader.tokens)
     ["\\", character, ..rest] ->
-      skip_quoted(rest, move(reader, "\\" <> character), quote:)
+      parse_quoted(rest, move(reader, "\\" <> character), quote:)
     [character, ..rest] if character == quote ->
-      read_tokens(
+      parse_tokens(
         rest,
         move(add_token(reader, Mark("quoted", reader.line)), character),
       )
-    [character, ..rest] -> skip_quoted(rest, move(reader, character), quote:)
+    [character, ..rest] -> parse_quoted(rest, move(reader, character), quote:)
   }
 }
 

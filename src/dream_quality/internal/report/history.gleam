@@ -46,9 +46,9 @@ pub const report_version = 1
 /// Returns why a line cannot be read, with its number.
 pub fn parse_history(text: String) -> Result(List(HistoryLine), String) {
   split(text, "\n")
-  |> index_map(number_line)
+  |> index_map(create_numbered_line)
   |> filter(has_text)
-  |> try_map_lines([])
+  |> parse_history_lines([])
 }
 
 /// The line of a commit that the run measured.
@@ -105,7 +105,7 @@ pub fn create_files(clean: Option(Int), whole: Option(Int)) -> FileCount {
   }
 }
 
-fn number_line(text: String, index: Int) -> #(Int, String) {
+fn create_numbered_line(text: String, index: Int) -> #(Int, String) {
   #(index + 1, trim(text))
 }
 
@@ -113,26 +113,26 @@ fn has_text(line: #(Int, String)) -> Bool {
   line.1 != ""
 }
 
-fn try_map_lines(
+fn parse_history_lines(
   lines: List(#(Int, String)),
   read: List(HistoryLine),
 ) -> Result(List(HistoryLine), String) {
   case lines {
     [] -> Ok(reverse(read))
     [line, ..rest] -> {
-      use history_line <- try(read_line(line))
-      try_map_lines(rest, [history_line, ..read])
+      use history_line <- try(parse_history_line(line))
+      parse_history_lines(rest, [history_line, ..read])
     }
   }
 }
 
-fn read_line(line: #(Int, String)) -> Result(HistoryLine, String) {
+fn parse_history_line(line: #(Int, String)) -> Result(HistoryLine, String) {
   use version <- try(
     parse(line.1, field("report", int, success))
     |> replace_error(create_shape_message(line.0)),
   )
   case version {
-    1 -> read_known_line(line)
+    1 -> parse_known_line(line)
     _ ->
       Error(
         "line "
@@ -144,7 +144,7 @@ fn read_line(line: #(Int, String)) -> Result(HistoryLine, String) {
   }
 }
 
-fn read_known_line(line: #(Int, String)) -> Result(HistoryLine, String) {
+fn parse_known_line(line: #(Int, String)) -> Result(HistoryLine, String) {
   parse(line.1, line_decoder())
   |> replace_error(create_shape_message(line.0))
 }
@@ -346,27 +346,27 @@ fn format_change_row(line: HistoryLine, before: List(HistoryLine)) -> String {
   <> " | `"
   <> get_short(line.commit)
   <> "` | "
-  <> describe_change(line, before)
+  <> format_change(line, before)
   <> " |"
 }
 
-fn describe_change(line: HistoryLine, before: List(HistoryLine)) -> String {
+fn format_change(line: HistoryLine, before: List(HistoryLine)) -> String {
   case is_measured(line), before {
     False, _ -> "Not measured"
     True, [] -> "The first line"
-    True, [old, ..] -> describe_rule_changes(old.rules, line.rules)
+    True, [old, ..] -> format_rule_changes(old.rules, line.rules)
   }
 }
 
 /// The change of each rule, by name: its count, `new` or `gone`.
-fn describe_rule_changes(
+fn format_rule_changes(
   old: List(HistoryRule),
   new: List(HistoryRule),
 ) -> String {
   let parts =
     [
-      flat_map(new, describe_new_rule(_, old:)),
-      flat_map(old, describe_gone_rule(_, new:)),
+      flat_map(new, format_new_rule(_, old:)),
+      flat_map(old, format_gone_rule(_, new:)),
     ]
     |> flatten
     |> sort(compare)
@@ -376,7 +376,7 @@ fn describe_rule_changes(
   }
 }
 
-fn describe_new_rule(
+fn format_new_rule(
   rule: HistoryRule,
   old old: List(HistoryRule),
 ) -> List(String) {
@@ -394,7 +394,7 @@ fn describe_new_rule(
   }
 }
 
-fn describe_gone_rule(
+fn format_gone_rule(
   rule: HistoryRule,
   new new: List(HistoryRule),
 ) -> List(String) {

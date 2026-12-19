@@ -5,8 +5,8 @@
 //// diagnostic, and the walk goes on.
 
 import dream_quality/internal/files/skipped_folders.{
-  type Place, Read, is_skipped_folder, is_source_folder,
-  load_gleam_toml_presence, load_place, needs_root_check,
+  type Place, Read, is_root_check_needed, is_skipped_folder, is_source_folder,
+  load_gleam_toml_presence, load_place,
 }
 import dream_quality/result.{type Diagnostic, Diagnostic}
 import gleam/list.{append, filter, sort}
@@ -183,7 +183,7 @@ fn walk_entries(
   entries: List(String),
   in_source in_source: Bool,
 ) -> Walk {
-  case needs_root_check(entries, in_source) {
+  case is_root_check_needed(entries, in_source) {
     False ->
       walk_sorted(
         directory,

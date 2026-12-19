@@ -115,11 +115,11 @@ fn parse_after_braces(
   parts parts: List(Part),
   inside inside: List(String),
 ) -> Result(TextPattern, PatternFault) {
-  use part <- try(read_braces(concat(reverse(inside)), column))
+  use part <- try(parse_brace_text(concat(reverse(inside)), column))
   parse_parts(rest, column: column + 2 + length(inside), parts: [part, ..parts])
 }
 
-fn read_braces(text: String, column: Int) -> Result(Part, PatternFault) {
+fn parse_brace_text(text: String, column: Int) -> Result(Part, PatternFault) {
   case text, contains(text, ",") {
     "", _ -> Error(EmptyBraces(column))
     "digits", _ -> Ok(Digits)
@@ -148,11 +148,11 @@ fn match_parts(
   let state = #(search.part_count, search.character_count)
   case set.contains(failed, state) {
     True -> #(False, failed)
-    False -> remember_failure(match_first_part(search, failed), state)
+    False -> add_failure(match_first_part(search, failed), state)
   }
 }
 
-fn remember_failure(
+fn add_failure(
   outcome: #(Bool, Set(#(Int, Int))),
   state: #(Int, Int),
 ) -> #(Bool, Set(#(Int, Int))) {
@@ -169,7 +169,7 @@ fn match_first_part(
   case search.parts {
     [] -> #(search.character_count == 0, failed)
     [part, ..rest] ->
-      try_takes(
+      match_takes(
         get_takes(part, search),
         search: Search(..search, parts: rest, part_count: search.part_count - 1),
         failed: failed,
@@ -179,7 +179,7 @@ fn match_first_part(
 
 /// Tries the rest of the parts after each count of characters that the
 /// first part can take.
-fn try_takes(
+fn match_takes(
   takes: List(Int),
   search search: Search,
   failed failed: Set(#(Int, Int)),
@@ -187,7 +187,7 @@ fn try_takes(
   case takes {
     [] -> #(False, failed)
     [take, ..rest] ->
-      try_next_take(
+      match_next_take(
         match_parts(advance(search, take), failed),
         takes: rest,
         search: search,
@@ -195,14 +195,14 @@ fn try_takes(
   }
 }
 
-fn try_next_take(
+fn match_next_take(
   outcome: #(Bool, Set(#(Int, Int))),
   takes takes: List(Int),
   search search: Search,
 ) -> #(Bool, Set(#(Int, Int))) {
   case outcome {
     #(True, _) -> outcome
-    #(False, failed) -> try_takes(takes, search:, failed:)
+    #(False, failed) -> match_takes(takes, search:, failed:)
   }
 }
 
@@ -229,17 +229,20 @@ fn get_literal_takes(
   literal: List(String),
   characters: List(String),
 ) -> List(Int) {
-  case starts_with_all(characters, literal) {
+  case has_prefix_characters(characters, literal) {
     True -> [length(literal)]
     False -> []
   }
 }
 
-fn starts_with_all(characters: List(String), start: List(String)) -> Bool {
+fn has_prefix_characters(
+  characters: List(String),
+  start: List(String),
+) -> Bool {
   case start, characters {
     [], _ -> True
     [first, ..rest], [character, ..others] if first == character ->
-      starts_with_all(others, rest)
+      has_prefix_characters(others, rest)
     _, _ -> False
   }
 }
@@ -252,12 +255,12 @@ fn get_run_takes(
 ) -> List(Int) {
   case characters {
     [character, ..rest] ->
-      continue_run(is_match(character), rest, is_match:, count: count + 1)
+      find_more_takes(is_match(character), rest, is_match:, count: count + 1)
     [] -> []
   }
 }
 
-fn continue_run(
+fn find_more_takes(
   matched: Bool,
   characters: List(String),
   is_match is_match: fn(String) -> Bool,

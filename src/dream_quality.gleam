@@ -3401,7 +3401,7 @@ pub fn get_setting_changes(
     ),
     get_other_change(
       "check",
-      first.check == replace_kinds(rule.check, get_message_kinds(first)),
+      first.check == set_kinds(rule.check, get_message_kinds(first)),
     ),
   ])
 }
@@ -5322,7 +5322,7 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 /// }
 /// ```
 pub fn set_message_kinds(rule: Rule, kinds: List(MessageKind)) -> Rule {
-  Rule(..rule, check: replace_kinds(rule.check, kinds))
+  Rule(..rule, check: set_kinds(rule.check, kinds))
 }
 
 /// Makes the files of Git for a check of the repository, such as for a
@@ -6153,7 +6153,7 @@ pub fn quality_error_to_dream_error(
       Failed(
         rule
           <> " reported "
-          <> describe_reported_place(place)
+          <> format_reported_place(place)
           <> " of "
           <> path
           <> ", which is not a place in the file",
@@ -6475,7 +6475,7 @@ fn split_body(
   }
 }
 
-fn replace_kinds(check: Check, kinds: List(MessageKind)) -> Check {
+fn set_kinds(check: Check, kinds: List(MessageKind)) -> Check {
   case check {
     OnMessages(find:, ..) -> OnMessages(kinds:, find:)
     OnModules(..)
@@ -6815,7 +6815,7 @@ fn get_example_problem(rule: Rule, example: Example) -> List(RuleProblem) {
     run_check_on_example(rule, example.path, example.bad),
     run_check_on_example(rule, example.path, example.good)
   {
-    Ok(bad), Ok(good) -> judge_example(rule, example.path, bad, good)
+    Ok(bad), Ok(good) -> find_example_problems(rule, example.path, bad, good)
     Error(unchecked), _ | _, Error(unchecked) ->
       get_unchecked_example_problems(
         unchecked,
@@ -6840,7 +6840,7 @@ fn get_unchecked_example_problems(
   }
 }
 
-fn judge_example(
+fn find_example_problems(
   rule rule: Rule,
   path path: String,
   bad bad: List(Finding),
@@ -7118,7 +7118,7 @@ fn get_input_problems(rule: Rule) -> List(RuleProblem) {
 /// A problem at a span of a source, with its line, column and line of code.
 /// The lines are the source split at each line break, made one time for
 /// each file.
-fn place_problem(
+fn create_located_problem(
   lines: List(String),
   path path: String,
   rule rule: String,
@@ -7127,7 +7127,7 @@ fn place_problem(
   message message: String,
 ) -> Problem {
   let #(line, column, code) =
-    locate_in_line(
+    find_byte_position(
       get_first_line(lines),
       rest: drop(lines, 1),
       byte: span.start,
@@ -7150,7 +7150,7 @@ fn place_problem(
 /// The line, the grapheme column and the text of the line of a byte, from
 /// the first line and the lines after it. A byte past the end is on the
 /// last line.
-fn locate_in_line(
+fn find_byte_position(
   first: String,
   rest rest: List(String),
   byte byte: Int,
@@ -7161,10 +7161,10 @@ fn locate_in_line(
     True -> #(
       line,
       get_prefix_grapheme_count(first, byte) + 1,
-      drop_carriage_return(first),
+      trim_carriage_return(first),
     )
     False ->
-      locate_in_line(
+      find_byte_position(
         get_first_line(rest),
         rest: drop(rest, 1),
         byte: byte - line_bytes - 1,
@@ -7177,7 +7177,7 @@ fn get_first_line(lines: List(String)) -> String {
   lines |> list.first |> unwrap("")
 }
 
-fn drop_carriage_return(text: String) -> String {
+fn trim_carriage_return(text: String) -> String {
   case ends_with(text, "\r") {
     True -> drop_end(text, 1)
     False -> text
@@ -7502,7 +7502,7 @@ fn get_rule_findings(
 ) -> List(#(Rule, Finding)) {
   rule_findings
   |> filter(is_finding_of(_, rule.name, path))
-  |> list.map(pair_with_rule(_, rule))
+  |> list.map(create_rule_pair(_, rule))
 }
 
 fn is_finding_of(
@@ -7513,7 +7513,7 @@ fn is_finding_of(
   rule_finding.rule == rule && rule_finding.finding.path == path
 }
 
-fn pair_with_rule(rule_finding: RuleFinding, rule: Rule) -> #(Rule, Finding) {
+fn create_rule_pair(rule_finding: RuleFinding, rule: Rule) -> #(Rule, Finding) {
   #(rule, rule_finding.finding)
 }
 
@@ -7525,7 +7525,7 @@ fn create_problem(
   let #(rule, finding) = found
   let #(path, source) = file
   case get_place_span(finding.place, source) {
-    Ok(span) -> Ok(locate_problem(found, path:, span:, lines:))
+    Ok(span) -> Ok(create_finding_problem(found, path:, span:, lines:))
     Error(place) ->
       Error(
         quality_error_to_dream_error(PlaceOutsideFile(
@@ -7539,7 +7539,7 @@ fn create_problem(
 
 /// The problem of a finding at its span. A finding about the whole file
 /// has the line 0 and the column 0, and no code.
-fn locate_problem(
+fn create_finding_problem(
   found: #(Rule, Finding),
   path path: String,
   span span: Span,
@@ -7561,7 +7561,7 @@ fn locate_problem(
         code: "",
       )
     _ ->
-      place_problem(
+      create_located_problem(
         lines,
         path: path,
         rule: rule.name,
@@ -7577,7 +7577,7 @@ fn locate_problem(
 fn get_place_span(place: Place, source: String) -> Result(Span, ReportedPlace) {
   case place {
     AtFile -> Ok(Span(start: 0, end: 0))
-    AtSpan(span) -> check_span(span, source)
+    AtSpan(span) -> validate_span(span, source)
     AtLine(line) ->
       get_line_span(lines: split(source, "\n"), line: line, start: 0)
       |> replace_error(ReportedLine(line))
@@ -7586,7 +7586,7 @@ fn get_place_span(place: Place, source: String) -> Result(Span, ReportedPlace) {
 
 /// A span is a place in the source when it is in order, ends inside the
 /// source, and starts and ends at the first byte of a UTF-8 character.
-fn check_span(span: Span, source: String) -> Result(Span, ReportedPlace) {
+fn validate_span(span: Span, source: String) -> Result(Span, ReportedPlace) {
   let bits = from_string(source)
   case is_in_source(span, bits) {
     True -> Ok(span)
@@ -7618,7 +7618,7 @@ fn is_character_start(bits: BitArray, at: Int) -> Bool {
   }
 }
 
-fn describe_reported_place(place: ReportedPlace) -> String {
+fn format_reported_place(place: ReportedPlace) -> String {
   case place {
     ReportedBytes(start:, end:) ->
       "the bytes " <> to_string(start) <> " to " <> to_string(end)
@@ -8082,7 +8082,7 @@ fn is_finding_of_problem(rule_finding: RuleFinding, problem: Problem) -> Bool {
 }
 
 /// A finding at a line or on a whole file has the place of its problem
-/// by the line, as `place_problem` gives it.
+/// by the line, as `create_located_problem` gives it.
 fn is_at_problem(finding: Finding, problem: Problem) -> Bool {
   is_at_place(finding.place, problem) && finding.message == problem.message
 }
@@ -8127,7 +8127,7 @@ fn run_exceptions(
     False -> Applied(problems: problems, exceptions: [])
     True ->
       apply_exceptions(
-        scan_module(
+        parse_module_scan(
           source,
           ast:,
           known_names:,
@@ -8141,7 +8141,7 @@ fn run_exceptions(
   }
 }
 
-fn scan_module(
+fn parse_module_scan(
   source: String,
   ast ast: Module,
   known_names known_names: List(String),
@@ -8355,7 +8355,7 @@ fn create_unused_exception_problem(
   use rule <- result.map(
     list.find(rules, has_rule_name(_, exception_rules.unused)),
   )
-  place_problem(
+  create_located_problem(
     lines,
     path: path,
     rule: rule.name,
@@ -8387,7 +8387,7 @@ fn create_forbidden_problem(
   rules rules: List(Rule),
 ) -> Result(Problem, Nil) {
   use rule <- result.map(list.find(rules, has_rule_name(_, exception.rule)))
-  place_problem(
+  create_located_problem(
     lines,
     path: path,
     rule: rule.name,
@@ -8408,7 +8408,7 @@ fn create_comment_problem(
 ) -> Result(Problem, Nil) {
   let name = get_problem_rule(problem.kind)
   use rule <- result.map(list.find(rules, has_rule_name(_, name)))
-  place_problem(
+  create_located_problem(
     lines,
     path: path,
     rule: rule.name,
@@ -8523,8 +8523,11 @@ fn run_rules_on_message(
 ) -> List(Problem) {
   let text = get_message_text(source.message)
   let lines = split(text, "\n")
-  let reading = filter_map(rules, get_message_check(_, source.message.kind))
-  let reading_rules = list.map(reading, get_checked_rule)
+  let reading_rules =
+    filter(rules, is_message_rule_of_kind(_, source.message.kind))
+  let reading =
+    filter_map(rules, get_message_check)
+    |> filter(is_check_of_kind(_, source.message.kind))
   apply_exceptions(
     parse_comment_list(
       get_trailers(lines, line: 1, byte: 0),
@@ -8546,13 +8549,9 @@ fn run_rules_on_message(
   ).problems
 }
 
-fn get_message_check(
-  rule: Rule,
-  kind: MessageKind,
-) -> Result(MessageCheck, Nil) {
+fn get_message_check(rule: Rule) -> Result(MessageCheck, Nil) {
   case rule.check {
-    OnMessages(kinds:, find:) ->
-      keep_kind(MessageCheck(rule:, find:), kinds:, kind:)
+    OnMessages(find:, ..) -> Ok(MessageCheck(rule:, find:))
     OnModules(..)
     | OnTypes(..)
     | OnTexts(..)
@@ -8562,19 +8561,12 @@ fn get_message_check(
   }
 }
 
-fn keep_kind(
-  check: MessageCheck,
-  kinds kinds: List(MessageKind),
-  kind kind: MessageKind,
-) -> Result(MessageCheck, Nil) {
-  case list.contains(kinds, kind) {
-    True -> Ok(check)
-    False -> Error(Nil)
-  }
+fn is_message_rule_of_kind(rule: Rule, kind: MessageKind) -> Bool {
+  list.contains(get_message_kinds(rule), kind)
 }
 
-fn get_checked_rule(check: MessageCheck) -> Rule {
-  check.rule
+fn is_check_of_kind(check: MessageCheck, kind: MessageKind) -> Bool {
+  is_message_rule_of_kind(check.rule, kind)
 }
 
 fn find_message_problems(
@@ -8583,7 +8575,7 @@ fn find_message_problems(
   lines lines: List(String),
 ) -> List(Problem) {
   check.find(source.message, check.rule.settings)
-  |> list.map(place_message_finding(
+  |> list.map(create_message_problem(
     _,
     rule: check.rule,
     place: source.place,
@@ -8592,7 +8584,7 @@ fn find_message_problems(
 }
 
 /// A line outside the message names the title.
-fn place_message_finding(
+fn create_message_problem(
   finding: MessageFinding,
   rule rule: Rule,
   place place: String,
@@ -8604,7 +8596,7 @@ fn place_message_finding(
   }
   let byte = fold(take(lines, line - 1), 0, add_line_bytes)
   Problem(
-    ..place_problem(
+    ..create_located_problem(
       lines,
       path: place,
       rule: rule.name,

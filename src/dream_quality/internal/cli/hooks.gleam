@@ -10,6 +10,7 @@
 //// writes them, and the private folders of the package.
 
 import dream_quality/internal/baseline/branch.{load_package_file_presence}
+import dream_quality/internal/syntax/shell.{serialize_shell_text}
 import dream_quality/internal/system/failure.{format_failure}
 import gleam/bit_array.{from_string, to_string as bits_to_string}
 import gleam/int.{to_base16}
@@ -70,8 +71,8 @@ type HookPlace {
 /// `our_standards`, or `remove`.
 pub fn run_hook_command(words: List(String), root: String) -> HookAnswer {
   case words {
-    ["install"] -> install_hooks(root, module: "our_standards")
-    ["install", "--module=" <> module] -> install_hooks(root, module:)
+    ["install"] -> run_hook_install(root, module: "our_standards")
+    ["install", "--module=" <> module] -> run_hook_install(root, module:)
     ["remove"] -> remove_hooks(root)
     _ -> HookAnswer(exit_code: 2, output: hook_usage)
   }
@@ -83,23 +84,23 @@ const hook_usage =
 /// The names of the hooks, in the order of the output.
 const hook_names = ["pre-commit", "post-commit", "commit-msg", "pre-push"]
 
-fn install_hooks(root: String, module module: String) -> HookAnswer {
-  case prepare_install(root, module) {
-    Ok(place) -> write_hooks(place, module:)
+fn run_hook_install(root: String, module module: String) -> HookAnswer {
+  case validate_install(root, module) {
+    Ok(place) -> save_hooks(place, module:)
     Error(message) -> HookAnswer(exit_code: 2, output: message)
   }
 }
 
-fn prepare_install(root: String, module: String) -> Result(HookPlace, String) {
-  use Nil <- try(check_module_name(module))
-  use Nil <- try(check_module_file(root, module))
+fn validate_install(root: String, module: String) -> Result(HookPlace, String) {
+  use Nil <- try(validate_module_name(module))
+  use Nil <- try(validate_module_file(root, module))
   find_hook_place(root, "hook install")
 }
 
 /// A module name goes into a shell script, so only the letters of a Gleam
 /// module are allowed: parts of `a` to `z`, `0` to `9` and `_`, which
 /// start with a letter, between `/`.
-fn check_module_name(module: String) -> Result(Nil, String) {
+fn validate_module_name(module: String) -> Result(Nil, String) {
   case all(split(module, "/"), is_module_part) {
     True -> Ok(Nil)
     False ->
@@ -126,7 +127,7 @@ fn is_lower(letter: String) -> Bool {
   contains("abcdefghijklmnopqrstuvwxyz", letter)
 }
 
-fn check_module_file(root: String, module: String) -> Result(Nil, String) {
+fn validate_module_file(root: String, module: String) -> Result(Nil, String) {
   let files = ["dev/" <> module <> ".gleam", "src/" <> module <> ".gleam"]
   use found <- try(
     try_map(files, load_package_file_presence(_, root))
@@ -176,7 +177,7 @@ fn find_hook_place(root: String, who: String) -> Result(HookPlace, String) {
     hooks:,
     scripts: common <> "/dream_quality-hooks",
     common:,
-    room: encode_room(package),
+    room: serialize_room(package),
     package:,
     shared:,
   ))
@@ -195,7 +196,7 @@ fn load_hooks_path(
       folder: root,
     )
   {
-    #(0, output) -> Ok(Some(drop_line_end(output)))
+    #(0, output) -> Ok(Some(trim_line_end(output)))
     #(1, _output) -> Ok(None)
     #(_status, output) ->
       Error(who <> " works in a Git repository. Git says: " <> output)
@@ -209,31 +210,31 @@ fn run_git(
   who who: String,
 ) -> Result(String, String) {
   case run_program("git", arguments:, folder: root) {
-    #(0, output) -> Ok(drop_line_end(output))
+    #(0, output) -> Ok(trim_line_end(output))
     #(_status, output) ->
       Error(who <> " works in a Git repository. Git says: " <> output)
   }
 }
 
 /// Git ends each answer of `rev-parse` and `config --get` with a line end.
-fn drop_line_end(output: String) -> String {
+fn trim_line_end(output: String) -> String {
   drop_end(output, 1)
 }
 
-fn write_hooks(place: HookPlace, module module: String) -> HookAnswer {
-  case write_scripts(place, module) {
+fn save_hooks(place: HookPlace, module module: String) -> HookAnswer {
+  case save_scripts(place, module) {
     Ok(Nil) ->
       HookAnswer(
         exit_code: 0,
         output: [format_install_intro(place, module), ..get_hook_lines(place)]
-          |> append_line(format_scripts_line(place))
+          |> add_line(format_scripts_line(place))
           |> join("\n"),
       )
     Error(message) -> HookAnswer(exit_code: 2, output: message)
   }
 }
 
-fn append_line(lines: List(String), line: String) -> List(String) {
+fn add_line(lines: List(String), line: String) -> List(String) {
   append(lines, [line])
 }
 
@@ -266,29 +267,29 @@ fn get_shown_path(path: String, place: HookPlace) -> String {
   }
 }
 
-fn write_scripts(place: HookPlace, module: String) -> Result(Nil, String) {
+fn save_scripts(place: HookPlace, module: String) -> Result(Nil, String) {
   let folder = place.scripts <> "/" <> place.room
   use Nil <- try(
     create_directory_all(folder) |> map_error(create_file_message(_, folder)),
   )
-  use Nil <- try(try_each(hook_names, write_runner(_, place)))
-  try_each(hook_names, write_script(_, place:, module:))
+  use Nil <- try(try_each(hook_names, save_runner(_, place)))
+  try_each(hook_names, save_script(_, place:, module:))
 }
 
-fn write_runner(name: String, place: HookPlace) -> Result(Nil, String) {
-  write_program(place.scripts <> "/" <> name, runner_script)
+fn save_runner(name: String, place: HookPlace) -> Result(Nil, String) {
+  save_program(place.scripts <> "/" <> name, runner_script)
 }
 
-fn write_script(
+fn save_script(
   name: String,
   place place: HookPlace,
   module module: String,
 ) -> Result(Nil, String) {
   let path = place.scripts <> "/" <> place.room <> "/" <> name
-  write_program(path, create_script(name, module:, package: place.package))
+  save_program(path, create_script(name, module:, package: place.package))
 }
 
-fn write_program(path: String, text: String) -> Result(Nil, String) {
+fn save_program(path: String, text: String) -> Result(Nil, String) {
   use Nil <- try(write(path, text) |> map_error(create_file_message(_, path)))
   set_permissions_octal(path, 0o755)
   |> map_error(create_file_message(_, path))
@@ -303,7 +304,7 @@ fn create_file_message(error: FileError, path: String) -> String {
 fn get_hook_lines(place: HookPlace) -> List(String) {
   case place.shared {
     Some(folder) -> [format_shared_lines(folder)]
-    None -> map(hook_names, write_hook(_, place))
+    None -> map(hook_names, save_hook(_, place))
   }
 }
 
@@ -318,29 +319,29 @@ fn format_named_line(name: String) -> String {
   name <> ": " <> create_hook_line(name)
 }
 
-fn write_hook(name: String, place: HookPlace) -> String {
+fn save_hook(name: String, place: HookPlace) -> String {
   let path = place.hooks <> "/" <> name
   let shown = get_shown_path(path, place)
   case read(path) {
-    Ok(text) -> describe_hook(text, name:, shown:)
-    Error(error) -> write_missing_hook(error, name:, path:, shown:)
+    Ok(text) -> format_hook_state(text, name:, shown:)
+    Error(error) -> save_missing_hook(error, name:, path:, shown:)
   }
 }
 
 /// Writes the hook when there is none. Another error of the read is told.
-fn write_missing_hook(
+fn save_missing_hook(
   error: FileError,
   name name: String,
   path path: String,
   shown shown: String,
 ) -> String {
   case error {
-    Enoent -> write_new_hook(name, path:, shown:)
+    Enoent -> save_new_hook(name, path:, shown:)
     _ -> create_file_message(error, shown)
   }
 }
 
-fn write_new_hook(
+fn save_new_hook(
   name: String,
   path path: String,
   shown shown: String,
@@ -356,11 +357,11 @@ fn create_hook_file(name: String, path: String) -> Result(Nil, String) {
   use Nil <- try(
     create_directory_all(folder) |> map_error(create_file_message(_, folder)),
   )
-  write_program(path, create_hook(name))
+  save_program(path, create_hook(name))
 }
 
 /// A hook that runs the script, or that has its line, needs nothing.
-fn describe_hook(
+fn format_hook_state(
   text: String,
   name name: String,
   shown shown: String,
@@ -398,39 +399,39 @@ fn create_script(
 ) -> String {
   get_template(name)
   |> replace("@MODULE@", module)
-  |> replace("@PACKAGE@", quote_shell(package))
-  |> replace("@ROOM@", encode_room(package))
+  |> replace("@PACKAGE@", serialize_shell_text(package))
+  |> replace("@ROOM@", serialize_room(package))
 }
 
 /// The name of the folder of a package: `shop/` gives `%2Fshop`, and the
 /// root gives `%2F`.
-fn encode_room(package: String) -> String {
-  let path = "/" <> drop_trailing_slash(package)
-  encode_bytes(from_string(path), "")
+fn serialize_room(package: String) -> String {
+  let path = "/" <> trim_trailing_slash(package)
+  serialize_bytes(from_string(path), "")
 }
 
-fn drop_trailing_slash(package: String) -> String {
+fn trim_trailing_slash(package: String) -> String {
   case ends_with(package, "/") {
     True -> drop_end(package, 1)
     False -> package
   }
 }
 
-fn encode_bytes(bytes: BitArray, done: String) -> String {
+fn serialize_bytes(bytes: BitArray, done: String) -> String {
   case bytes {
-    <<byte, rest:bytes>> -> encode_bytes(rest, done <> encode_byte(byte))
+    <<byte, rest:bytes>> -> serialize_bytes(rest, done <> serialize_byte(byte))
     _ -> done
   }
 }
 
-fn encode_byte(byte: Int) -> String {
+fn serialize_byte(byte: Int) -> String {
   case bits_to_string(<<byte>>) {
-    Ok(letter) -> encode_letter(letter, byte)
+    Ok(letter) -> serialize_letter(letter, byte)
     Error(Nil) -> format_byte(byte)
   }
 }
 
-fn encode_letter(letter: String, byte: Int) -> String {
+fn serialize_letter(letter: String, byte: Int) -> String {
   case contains(plain_letters, letter) {
     True -> letter
     False -> format_byte(byte)
@@ -454,10 +455,6 @@ fn get_template(name: String) -> String {
 }
 
 /// A text in single quotes for the shell, where each `'` is `'\''`.
-fn quote_shell(text: String) -> String {
-  "'" <> replace(text, "'", "'\\''") <> "'"
-}
-
 fn remove_hooks(root: String) -> HookAnswer {
   case find_hook_place(root, "hook remove") {
     Ok(place) -> create_removed_answer(delete_hooks(place))
@@ -565,7 +562,7 @@ fn delete_listed_rooms(
 ) -> List(Removal) {
   case listed {
     Ok(names) ->
-      [place.common, ..map(names, prepend_folder(worktrees <> "/", _))]
+      [place.common, ..map(names, join_folder_path(worktrees <> "/", _))]
       |> flat_map(delete_room(_, place))
     Error(Enoent) -> delete_room(place.common, place)
     Error(error) -> [
@@ -575,7 +572,7 @@ fn delete_listed_rooms(
   }
 }
 
-fn prepend_folder(folder: String, name: String) -> String {
+fn join_folder_path(folder: String, name: String) -> String {
   folder <> name
 }
 
