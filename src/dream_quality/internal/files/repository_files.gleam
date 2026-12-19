@@ -24,20 +24,20 @@ import gleam/string.{
 /// about.
 ///
 /// Returns the output of Git as the error when a command of Git fails.
-pub fn read_repository_files(
+pub fn load_repository_files(
   repository: Repository,
   start start: BranchStart,
   ignore_paths ignore_paths: List(String),
 ) -> Result(RepositoryFiles, String) {
-  use tracked <- try(read_tracked(repository))
-  use added <- try(read_added(repository, start:, tracked:))
-  use ignored <- try(read_ignored(repository, ignore_paths))
+  use tracked <- try(load_tracked_files(repository))
+  use added <- try(load_added_files(repository, start:, tracked:))
+  use ignored <- try(load_ignored_paths(repository, ignore_paths))
   Ok(create_repository_files(tracked:, added:, ignored:))
 }
 
 /// The staged files when the run judges `HEAD`, or the files of the commit
 /// that it judges. A submodule, with the mode 160000, is not a file.
-fn read_tracked(repository: Repository) -> Result(List(String), String) {
+fn load_tracked_files(repository: Repository) -> Result(List(String), String) {
   let arguments = case repository.head {
     "HEAD" -> ["ls-files", "-s", "-z", "--full-name"]
     head -> ["ls-tree", "-r", "-z", "--full-tree", head]
@@ -45,13 +45,13 @@ fn read_tracked(repository: Repository) -> Result(List(String), String) {
   use output <- try(run_git(repository, arguments))
   Ok(
     split(output, "\u{0}")
-    |> filter_map(read_tracked_entry)
-    |> filter_map(drop_prefix(_, repository.prefix)),
+    |> filter_map(parse_tracked_entry)
+    |> filter_map(trim_strict_prefix(_, repository.prefix)),
   )
 }
 
 /// `100644 <id> 0\tpath`, or `100644 blob <id>\tpath`.
-fn read_tracked_entry(entry: String) -> Result(String, Nil) {
+fn parse_tracked_entry(entry: String) -> Result(String, Nil) {
   use #(meta, path) <- try(split_once(entry, "\t"))
   case starts_with(meta, "160000 ") {
     True -> Error(Nil)
@@ -63,7 +63,7 @@ fn read_tracked_entry(entry: String) -> Result(String, Nil) {
 /// and `-m`, so that a merge counts the files that it brings in. With
 /// `--no-renames`, a moved file counts as added. When a file was added more
 /// than once, the last commit that added it counts.
-fn read_added(
+fn load_added_files(
   repository: Repository,
   start start: BranchStart,
   tracked tracked: List(String),
@@ -86,8 +86,8 @@ fn read_added(
       )
       Ok(
         split(output, "\u{1}")
-        |> flat_map(read_added_commit(_, repository.prefix))
-        |> fold([], keep_first_add)
+        |> flat_map(parse_added_commit(_, repository.prefix))
+        |> fold([], add_first_add)
         |> reverse
         |> map(set_kept(_, tracked)),
       )
@@ -97,18 +97,18 @@ fn read_added(
 
 /// `<id>\u{0}\n<path>\u{0}<path>\u{0}`. The text before the first record
 /// is empty, so it has no id and no file.
-fn read_added_commit(record: String, prefix: String) -> List(AddedFile) {
+fn parse_added_commit(record: String, prefix: String) -> List(AddedFile) {
   case split_once(record, "\u{0}") {
     Ok(#(commit, paths)) ->
       split(paths, "\u{0}")
-      |> map(drop_line_break)
-      |> filter_map(drop_prefix(_, prefix))
+      |> map(trim_line_break)
+      |> filter_map(trim_strict_prefix(_, prefix))
       |> map(create_added_file(_, commit))
     Error(Nil) -> []
   }
 }
 
-fn drop_line_break(path: String) -> String {
+fn trim_line_break(path: String) -> String {
   case starts_with(path, "\n") {
     True -> drop_start(path, 1)
     False -> path
@@ -119,7 +119,7 @@ fn create_added_file(path: String, commit: String) -> AddedFile {
   AddedFile(path:, commit:, kept: True)
 }
 
-fn keep_first_add(kept: List(AddedFile), file: AddedFile) -> List(AddedFile) {
+fn add_first_add(kept: List(AddedFile), file: AddedFile) -> List(AddedFile) {
   case any(kept, has_path(_, file.path)) {
     True -> kept
     False -> [file, ..kept]
@@ -138,19 +138,23 @@ fn set_kept(file: AddedFile, tracked: List(String)) -> AddedFile {
 /// the patterns too. A path with a character that Git would quote in its
 /// answer, such as `"` or a control character, is not asked, so it is
 /// never reported as not ignored.
-fn read_ignored(
+fn load_ignored_paths(
   repository: Repository,
   paths: List(String),
 ) -> Result(List(String), String) {
   case filter(paths, is_plain_path) {
     [] -> Ok([])
-    asked -> ask_ignored(repository, map(asked, give_path(_, repository)))
+    asked ->
+      run_check_ignore(
+        repository,
+        map(asked, join_repository_path(_, repository)),
+      )
   }
 }
 
 /// Exit code 0: Git ignores some of the paths, and names them. Exit code
 /// 1: Git ignores none. Any other exit code is a failure of Git.
-fn ask_ignored(
+fn run_check_ignore(
   repository: Repository,
   given: List(String),
 ) -> Result(List(String), String) {
@@ -172,7 +176,7 @@ fn ask_ignored(
       Ok(
         split(output, "\n")
         |> filter(contains(given, _))
-        |> map(take_path(_, repository)),
+        |> map(trim_repository_prefix(_, repository)),
       )
     #(1, _) -> Ok([])
     #(_, output) -> Error(output)
@@ -199,14 +203,14 @@ fn is_unquoted(number: Int) -> Bool {
 
 /// Git reads a path from the folder where it runs: the root of the
 /// repository, or the package itself when the run names the Git folder.
-fn give_path(path: String, repository: Repository) -> String {
+fn join_repository_path(path: String, repository: Repository) -> String {
   case repository.git_folder {
     Some(_) -> path
     None -> repository.prefix <> path
   }
 }
 
-fn take_path(path: String, repository: Repository) -> String {
+fn trim_repository_prefix(path: String, repository: Repository) -> String {
   case repository.git_folder {
     Some(_) -> path
     None -> drop_start(path, string.length(repository.prefix))
@@ -218,7 +222,7 @@ fn is_strict_prefix(prefix: String, of path: String) -> Bool {
   starts_with(path, prefix) && path != prefix
 }
 
-fn drop_prefix(path: String, prefix: String) -> Result(String, Nil) {
+fn trim_strict_prefix(path: String, prefix: String) -> Result(String, Nil) {
   case is_strict_prefix(prefix, of: path) {
     True -> Ok(drop_start(path, string.length(prefix)))
     False -> Error(Nil)

@@ -5,8 +5,8 @@
 
 import dream_quality.{type Exception, type Problem}
 import dream_quality/internal/baseline/baseline_files.{
-  type BaselineLine, find_conflicted_files, load_folder_presence,
-  load_text_if_there, read_baseline, rules_file, write_baseline,
+  type BaselineLine, find_conflicted_files, load_baseline_lines,
+  load_folder_presence, load_text_if_there, rules_file, save_baseline,
 }
 import dream_quality/internal/baseline/comparison.{
   type CheckBase, type CheckComparison, type Comparison, type Placed,
@@ -14,7 +14,7 @@ import dream_quality/internal/baseline/comparison.{
   StrictBase, compare_for_check, compare_with_lines, create_lines,
   create_rules_text, get_gone_places, record_rule,
 }
-import dream_quality/internal/baseline/moves.{type OldFiles, follow_moves}
+import dream_quality/internal/baseline/moves.{type OldFiles, apply_moves}
 import dream_quality/internal/baseline/places.{type Item, get_items, get_place}
 import dream_quality/internal/cli/diagnostics.{create_failure_diagnostic}
 import dream_quality/internal/cli/files.{get_repository_relative_path}
@@ -153,7 +153,7 @@ fn load_baseline(
   folder: String,
 ) -> Result(#(Bool, Dict(String, List(BaselineLine))), Diagnostic) {
   use found <- try(load_folder_presence(folder))
-  use old <- try(read_baseline(folder))
+  use old <- try(load_baseline_lines(folder))
   Ok(#(found, old))
 }
 
@@ -165,7 +165,7 @@ fn apply_lines(
 ) -> BaselineOutcome {
   let items = read_items(run, old)
   let stored = old
-  case follow_moves(old, items:, root: run.root, old_files: run.old_files) {
+  case apply_moves(old, items:, root: run.root, old_files: run.old_files) {
     Ok(old) -> apply_moved_lines(run, stored:, old:, items:, found:, mode:)
     Error(failure) ->
       create_unread_outcome(run, create_failure_diagnostic(failure))
@@ -180,7 +180,7 @@ fn apply_moved_lines(
   found found: Bool,
   mode mode: BaselineMode,
 ) -> BaselineOutcome {
-  let placed = map(run.problems, place_problem(_, items:, root: run.root))
+  let placed = map(run.problems, create_placed(_, items:, root: run.root))
   let excepted = map(run.exceptions, place_exception(_, items:, root: run.root))
   let current = create_lines(placed, excepted)
   apply_mode(
@@ -202,29 +202,29 @@ fn apply_mode(
         states: [],
         diagnostics: [],
       )
-    WriteWhenRecorded(note:) -> write_when_recorded(run, lines, note:)
+    WriteWhenRecorded(note:) -> save_recorded_lines(run, lines, note:)
     WriteStrict ->
-      write_when_recorded(run, lines, note: None) |> set_strict(True)
+      save_recorded_lines(run, lines, note: None) |> set_strict(True)
     WriteInBranch(root:, problems:, kept:) ->
-      write_in_branch(run, lines:, root:, problems:, kept:)
+      save_branch_lines(run, lines:, root:, problems:, kept:)
     RecordRule(rule:) ->
-      write_lines(
+      save_lines(
         run,
         lines:,
         new: record_rule(lines.old, current: lines.current, rule:),
       )
     CheckOnBaseBranch ->
-      check_lines(run, lines:, base: OnBaseBranch, before: [])
-    CheckStrict -> check_lines(run, lines:, base: StrictBase, before: [])
+      run_line_check(run, lines:, base: OnBaseBranch, before: [])
+    CheckStrict -> run_line_check(run, lines:, base: StrictBase, before: [])
     CheckBranch(root:, problems:, kept:) ->
-      check_branch(run, lines:, root:, problems:, kept:)
+      run_branch_check(run, lines:, root:, problems:, kept:)
   }
 }
 
 /// A branch that changed `rules.jsonl` changed the rules, so its check is
 /// strict. Else the check compares with the problems and the lines of the
 /// commit where the branch began.
-fn check_branch(
+fn run_branch_check(
   run: BaselineRun,
   lines lines: Lines,
   root root: String,
@@ -233,12 +233,12 @@ fn check_branch(
 ) -> BaselineOutcome {
   case load_rules_record_current(run) {
     Error(diagnostic) -> create_unread_outcome(run, diagnostic)
-    Ok(False) -> check_lines(run, lines:, base: StrictBase, before: [])
-    Ok(True) -> check_from_base(run, lines:, root:, problems:, kept:)
+    Ok(False) -> run_line_check(run, lines:, base: StrictBase, before: [])
+    Ok(True) -> run_base_check(run, lines:, root:, problems:, kept:)
   }
 }
 
-fn check_from_base(
+fn run_base_check(
   run: BaselineRun,
   lines lines: Lines,
   root root: String,
@@ -247,13 +247,13 @@ fn check_from_base(
 ) -> BaselineOutcome {
   let folder = join_root(root, run.folder)
   let base = {
-    use old <- try(read_baseline(folder))
+    use old <- try(load_baseline_lines(folder))
     use before <- try(find_conflicted_files(folder))
     Ok(#(old, before))
   }
   case base {
     Ok(#(old, before)) ->
-      check_lines(
+      run_line_check(
         run,
         lines:,
         base: create_branch_base(
@@ -275,7 +275,7 @@ fn create_branch_base(
   let items = read_items(run, old)
   BranchBase(
     placed: append(
-      map(run.problems, place_problem(_, items:, root: run.root)),
+      map(run.problems, create_placed(_, items:, root: run.root)),
       kept,
     ),
     lines: old,
@@ -290,7 +290,7 @@ fn is_kept(placed: Placed, kept: List(Problem)) -> Bool {
 
 /// `before` holds the small files with conflict signs where the branch
 /// began. A branch answers only for the signs that it put there.
-fn check_lines(
+fn run_line_check(
   run: BaselineRun,
   lines lines: Lines,
   base base: CheckBase,
@@ -367,14 +367,14 @@ fn get_rules_record_path(run: BaselineRun) -> String {
   join_root(run.root, run.folder <> "/" <> rules_file)
 }
 
-fn write_when_recorded(
+fn save_recorded_lines(
   run: BaselineRun,
   lines: Lines,
   note note: Option(String),
 ) -> BaselineOutcome {
   let compared = compare_with_lines(lines.placed, lines.old)
   case compared.failing {
-    [] -> write_lines(run, lines:, new: lines.current)
+    [] -> save_lines(run, lines:, new: lines.current)
     _ ->
       create_outcome(
         compared,
@@ -401,14 +401,14 @@ fn create_note_states(
 /// baseline stays as it is, so that `baseline rename` still finds the old
 /// lines. Else the run writes the lines of each problem except the old
 /// ones with no line, which it tells and never records.
-fn write_in_branch(
+fn save_branch_lines(
   run: BaselineRun,
   lines lines: Lines,
   root root: String,
   problems problems: List(Problem),
   kept kept: List(Problem),
 ) -> BaselineOutcome {
-  case read_baseline(join_root(root, run.folder)) {
+  case load_baseline_lines(join_root(root, run.folder)) {
     Ok(old) ->
       compare_for_check(
         lines.placed,
@@ -420,9 +420,9 @@ fn write_in_branch(
         ),
         ran: run.ran,
       )
-      |> write_compared(run, lines:, compared: _)
+      |> save_compared_lines(run, lines:, compared: _)
     Error(unread) ->
-      write_when_recorded(
+      save_recorded_lines(
         run,
         lines,
         note: Some(create_start_note(unread, root:)),
@@ -438,13 +438,13 @@ fn create_start_note(unread: Diagnostic, root root: String) -> String {
   <> get_repository_relative_path(root, unread.path)
 }
 
-fn write_compared(
+fn save_compared_lines(
   run: BaselineRun,
   lines lines: Lines,
   compared compared: CheckComparison,
 ) -> BaselineOutcome {
   case compared.failing {
-    [] -> write_without_old(run, lines:, old: compared.old)
+    [] -> save_lines_without_old(run, lines:, old: compared.old)
     _ ->
       BaselineOutcome(
         failing: compared.failing,
@@ -460,13 +460,13 @@ fn write_compared(
 }
 
 /// Writes the lines of the problems that are not `old`, and tells `old`.
-fn write_without_old(
+fn save_lines_without_old(
   run: BaselineRun,
   lines lines: Lines,
   old old: List(Problem),
 ) -> BaselineOutcome {
   let placed = fold(old, lines.placed, remove_placed)
-  write_lines(
+  save_lines(
     run,
     lines: Lines(..lines, placed:),
     new: create_lines(placed, lines.excepted),
@@ -490,14 +490,14 @@ fn set_old(outcome: BaselineOutcome, old: List(Problem)) -> BaselineOutcome {
 
 /// Writes the lines `new` in place of the old lines, and compares the
 /// problems with them.
-fn write_lines(
+fn save_lines(
   run: BaselineRun,
   lines lines: Lines,
   new new: Dict(String, List(BaselineLine)),
 ) -> BaselineOutcome {
   let path = join_root(run.root, run.folder)
   let state = create_written_state(run.folder, new: !lines.found)
-  write_baseline(
+  save_baseline(
     path,
     old: lines.stored,
     lines: new,
@@ -613,13 +613,13 @@ fn read_items(
     keys(old),
   ])
   |> unique
-  |> filter_map(read_file_items(_, run.root))
+  |> filter_map(load_file_items(_, run.root))
   |> from_list
 }
 
 /// A file that the run cannot read has no definitions. Its problems are
 /// in the place `module`, and a line of a file that is gone is gone.
-fn read_file_items(
+fn load_file_items(
   path: String,
   root: String,
 ) -> Result(#(String, List(Item)), FileError) {
@@ -631,7 +631,7 @@ fn create_file_items(path: String, source: String) -> #(String, List(Item)) {
   #(path, get_items(path, source))
 }
 
-fn place_problem(
+fn create_placed(
   problem: Problem,
   items items: Dict(String, List(Item)),
   root root: String,
