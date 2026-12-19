@@ -48,7 +48,7 @@ type Move {
 
 /// The lines, with the lines of each proven move at their new place.
 /// `items` has the definitions of each file now, by its path from `root`.
-pub fn follow_moves(
+pub fn apply_moves(
   lines: Dict(String, List(BaselineLine)),
   items items: Dict(String, List(Item)),
   root root: String,
@@ -96,7 +96,7 @@ fn find_move(
   read read: Reader,
 ) -> Result(Option(Move), Failure) {
   let #(path, place) = gone
-  use old_source <- try(read_old_source(read.old_files, path))
+  use old_source <- try(load_old_source(read.old_files, path))
   case old_source {
     None -> Ok(None)
     Some(source) ->
@@ -121,12 +121,12 @@ fn find_moved_item(
       use places <- try(
         try_map(to_list(items), get_same_code_places(_, code:, root: read.root)),
       )
-      Ok(choose_move(flatten(places), gone:, lines:))
+      Ok(find_single_move(flatten(places), gone:, lines:))
     }
   }
 }
 
-fn choose_move(
+fn find_single_move(
   places: List(#(String, String)),
   gone gone: #(String, String),
   lines lines: Dict(String, List(BaselineLine)),
@@ -186,18 +186,18 @@ fn get_item_pair(item: Item, path: String) -> #(String, String) {
 }
 
 /// The text of a file before, or `None` when it was not there.
-fn read_old_source(
+fn load_old_source(
   old_files: OldFiles,
   path: String,
 ) -> Result(Option(String), Failure) {
   case old_files {
     LastCommit(repository:) -> load_commit_file(repository, path)
-    CopiedCommit(root:) -> read_copied_file(join_root(root, path))
+    CopiedCommit(root:) -> load_copied_file(join_root(root, path))
     NoOldFiles -> Ok(None)
   }
 }
 
-fn read_copied_file(path: String) -> Result(Option(String), Failure) {
+fn load_copied_file(path: String) -> Result(Option(String), Failure) {
   case read(path) {
     Ok(text) -> Ok(Some(text))
     Error(Enoent) -> Ok(None)

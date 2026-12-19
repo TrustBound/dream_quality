@@ -260,7 +260,7 @@ pub fn run_git_query(
   |> create_query_answer(arguments:, folder: repository.folder)
 }
 
-pub fn normalize_line_ends(text: String) -> String {
+pub fn omit_carriage_returns(text: String) -> String {
   replace(text, "\r\n", "\n")
 }
 
@@ -291,12 +291,12 @@ fn create_comparison(changed: Bool) -> RulesComparison {
 }
 
 fn find_work_tree(root: String) -> Result(Repository, RepositoryError) {
-  use folder <- try(ask_repository(
+  use folder <- try(run_git(
     ["rev-parse", "--show-toplevel"],
     folder: root,
     shown: root,
   ))
-  use prefix <- try(ask_repository(
+  use prefix <- try(run_git(
     ["rev-parse", "--show-prefix"],
     folder: root,
     shown: root,
@@ -305,7 +305,7 @@ fn find_work_tree(root: String) -> Result(Repository, RepositoryError) {
 }
 
 /// Runs Git in `folder` for the repository that `shown` names.
-fn ask_repository(
+fn run_git(
   arguments: List(String),
   folder folder: String,
   shown shown: String,
@@ -323,7 +323,7 @@ fn load_git_folder(
   git_folder git_folder: String,
   package_path package_path: String,
 ) -> Result(Repository, RepositoryError) {
-  use absolute <- try(ask_repository(
+  use absolute <- try(run_git(
     ["--git-dir=" <> git_folder, "rev-parse", "--absolute-git-dir"],
     folder: ".",
     shown: git_folder,
@@ -383,12 +383,12 @@ fn get_merge_heads(
   who: String,
 ) -> Result(List(String), String) {
   case repository.head {
-    "HEAD" -> read_merge_heads(repository, who)
+    "HEAD" -> load_merge_heads(repository, who)
     _ -> Ok([])
   }
 }
 
-fn read_merge_heads(
+fn load_merge_heads(
   repository: Repository,
   who: String,
 ) -> Result(List(String), String) {
@@ -426,14 +426,14 @@ fn find_changed_file(
   case paths {
     [] -> Ok(False)
     [path, ..rest] -> {
-      use own <- try(read_compared(root, path))
-      use started <- try(read_compared(start, path))
-      choose_changed(own == started, rest:, root:, start:)
+      use own <- try(load_compared_file(root, path))
+      use started <- try(load_compared_file(start, path))
+      find_any_change(own == started, rest:, root:, start:)
     }
   }
 }
 
-fn choose_changed(
+fn find_any_change(
   same: Bool,
   rest rest: List(String),
   root root: String,
@@ -450,7 +450,7 @@ fn choose_changed(
 /// in `manifest.toml` from the folder where it builds, so a copy of the
 /// package has another path. The path comes from `gleam.toml`, which the
 /// comparison reads too, so it is left out.
-fn read_compared(
+fn load_compared_file(
   root: String,
   path: String,
 ) -> Result(Option(String), Failure) {
@@ -465,30 +465,30 @@ fn create_compared(
   full full: String,
 ) -> Result(Option(String), Failure) {
   case read {
-    Ok(text) -> Ok(Some(drop_local_paths(normalize_line_ends(text), path)))
+    Ok(text) -> Ok(Some(omit_local_paths(omit_carriage_returns(text), path)))
     Error(Enoent) -> Ok(None)
     Error(cause) -> Error(ReadFailed(full, cause))
   }
 }
 
-fn drop_local_paths(text: String, path: String) -> String {
+fn omit_local_paths(text: String, path: String) -> String {
   case path {
-    "manifest.toml" -> split(text, "\n") |> map(drop_local_path) |> join("\n")
+    "manifest.toml" -> split(text, "\n") |> map(omit_local_path) |> join("\n")
     _ -> text
   }
 }
 
 /// `path = "../tiny"` becomes `path = ""`, in the package and in the
 /// requirements.
-fn drop_local_path(line: String) -> String {
+fn omit_local_path(line: String) -> String {
   case split_once(line, "path = \"") {
-    Ok(#(before, after)) -> before <> "path = \"\"" <> drop_quoted(after)
+    Ok(#(before, after)) -> before <> "path = \"\"" <> trim_through_quote(after)
     Error(Nil) -> line
   }
 }
 
 /// The text after the closing quote of a quoted path.
-fn drop_quoted(text: String) -> String {
+fn trim_through_quote(text: String) -> String {
   split_once(text, "\"") |> map_result(second) |> unwrap("")
 }
 
@@ -508,10 +508,10 @@ fn find_base_reference(
     "origin/" <> base_branch,
     who:,
   ))
-  choose_base_reference(local:, remote:, base_branch:, who:)
+  validate_base_reference(local:, remote:, base_branch:, who:)
 }
 
-fn choose_base_reference(
+fn validate_base_reference(
   local local: Bool,
   remote remote: Bool,
   base_branch base_branch: String,
@@ -647,12 +647,12 @@ fn get_module_paths(
   root: String,
 ) -> Result(List(String), Failure) {
   ["src/", "dev/", "test/"]
-  |> map(append_module(_, module))
-  |> try_map(pair_package_file(_, root))
-  |> map_result(keep_found)
+  |> map(join_module_path(_, module))
+  |> try_map(load_path_presence(_, root))
+  |> map_result(find_present_paths)
 }
 
-fn pair_package_file(
+fn load_path_presence(
   path: String,
   root: String,
 ) -> Result(#(String, Bool), Failure) {
@@ -663,7 +663,7 @@ fn pair(path: String, found: Bool) -> #(String, Bool) {
   #(path, found)
 }
 
-fn keep_found(pairs: List(#(String, Bool))) -> List(String) {
+fn find_present_paths(pairs: List(#(String, Bool))) -> List(String) {
   filter_map(pairs, get_found_path)
 }
 
@@ -674,7 +674,7 @@ fn get_found_path(pair: #(String, Bool)) -> Result(String, Nil) {
   }
 }
 
-fn append_module(folder: String, module: String) -> String {
+fn join_module_path(folder: String, module: String) -> String {
   folder <> module <> ".gleam"
 }
 
@@ -706,7 +706,7 @@ fn run_text(
   folder folder: String,
 ) -> Result(String, String) {
   run_bytes(program, arguments:, folder:)
-  |> map_both(trim)
+  |> apply_to_both(trim)
 }
 
 /// The output of a program with each byte as it is: `Ok` when its exit
@@ -744,7 +744,7 @@ fn create_run_bytes(
   }
 }
 
-fn map_both(
+fn apply_to_both(
   found: Result(String, String),
   change: fn(String) -> String,
 ) -> Result(String, String) {
@@ -777,14 +777,14 @@ fn find_named_start(
   base_branch base_branch: String,
   who who: String,
 ) -> Result(BranchStart, String) {
-  use current <- try(read_current_branch(repository, who))
+  use current <- try(load_current_branch(repository, who))
   case current == base_branch {
     True -> Ok(OnBaseBranch)
     False -> find_start(repository, base_branch:, who:)
   }
 }
 
-fn read_current_branch(
+fn load_current_branch(
   repository: Repository,
   who: String,
 ) -> Result(String, String) {

@@ -112,13 +112,13 @@ pub fn create_agent_part(
 /// The file with the part between its markers in place of the old part.
 /// The text before the start marker and after the end marker stays as it
 /// is, byte for byte.
-pub fn replace_part(
+pub fn set_marked_part(
   text: String,
   part: String,
   markers markers: Markers,
 ) -> Result(String, MarkerError) {
   case split(text, markers.start) {
-    [before, after] -> replace_after_start(before, after:, part:, markers:)
+    [before, after] -> set_part_after_start(before, after:, part:, markers:)
     [_] -> Error(NoMarkers)
     _ -> Error(TwoMarkers)
   }
@@ -133,7 +133,7 @@ pub fn format_agent_step(step: String, index: Int) -> String {
   "  " <> to_string(index + 1) <> ". " <> step
 }
 
-fn replace_after_start(
+fn set_part_after_start(
   before: String,
   after after: String,
   part part: String,
@@ -216,13 +216,13 @@ fn format_why(why: Option(String)) -> List(String) {
 /// part that has guidance. A part with no guidance has no item.
 fn format_guidance(rule: Rule) -> List(String) {
   [
-    list_guidance(rule),
+    get_guidance_lines(rule),
     format_part_list(get_part_guidances(rule)),
   ]
   |> flatten
 }
 
-fn list_guidance(rule: Rule) -> List(String) {
+fn get_guidance_lines(rule: Rule) -> List(String) {
   case get_guidance(rule) {
     Some(text) -> [text]
     None -> []
@@ -239,10 +239,14 @@ fn format_part_list(parts: List(#(String, String))) -> List(String) {
 /// An item of the guidance of a part. The lines of the text after the
 /// first keep their breaks, indented within the item.
 fn format_part_item(part: #(String, String), indent indent: String) -> String {
-  indent <> "- `" <> part.0 <> "`: " <> indent_lines(part.1, indent <> "  ")
+  indent
+  <> "- `"
+  <> part.0
+  <> "`: "
+  <> format_indented_lines(part.1, indent <> "  ")
 }
 
-fn indent_lines(text: String, indent: String) -> String {
+fn format_indented_lines(text: String, indent: String) -> String {
   replace(text, "\n", "\n" <> indent)
 }
 
@@ -293,14 +297,14 @@ fn trim_end_lines(code: String) -> String {
   code
   |> split("\n")
   |> reverse
-  |> drop_blank_lines
+  |> trim_blank_lines
   |> reverse
   |> join("\n")
 }
 
-fn drop_blank_lines(lines: List(String)) -> List(String) {
+fn trim_blank_lines(lines: List(String)) -> List(String) {
   case lines {
-    ["", ..rest] -> drop_blank_lines(rest)
+    ["", ..rest] -> trim_blank_lines(rest)
     _ -> lines
   }
 }
@@ -316,10 +320,10 @@ fn format_run(rule: Rule) -> String {
   ]
   |> flatten
   |> join(" · ")
-  |> wrap_italics
+  |> format_italics
 }
 
-fn wrap_italics(text: String) -> String {
+fn format_italics(text: String) -> String {
   "*" <> text <> "*"
 }
 
@@ -367,11 +371,11 @@ fn format_value(value: SettingValue) -> String {
 fn format_text(text: String) -> String {
   case replace(text, "\r", "\\r") |> replace("\n", "\\n") {
     "" -> "empty"
-    flat -> fence_text(flat, fence: get_fence(flat, "`"))
+    flat -> format_fenced_text(flat, fence: get_fence(flat, "`"))
   }
 }
 
-fn fence_text(text: String, fence fence: String) -> String {
+fn format_fenced_text(text: String, fence fence: String) -> String {
   case fence {
     "`" -> fence <> text <> fence
     _ -> fence <> " " <> text <> " " <> fence
@@ -433,14 +437,14 @@ fn format_rule_line(rule: Rule, end: List(String)) -> String {
 /// one item for each part that has guidance.
 fn format_agent_guidance(rule: Rule) -> List(String) {
   [
-    map(list_guidance(rule), format_guidance_item),
+    map(get_guidance_lines(rule), format_guidance_item),
     map(get_part_guidances(rule), format_part_item(_, indent: "  ")),
   ]
   |> flatten
 }
 
 fn format_guidance_item(text: String) -> String {
-  "  - " <> indent_lines(text, "    ")
+  "  - " <> format_indented_lines(text, "    ")
 }
 
 /// The text of a rule with a full stop at its end, when it ends with no
@@ -471,12 +475,12 @@ fn is_long_setting(value: SettingValue) -> Bool {
 /// whole number is always short.
 fn get_long_texts(value: SettingValue) -> Result(List(String), Nil) {
   case value {
-    TextsValue(value: texts, ..) -> check_long(texts)
+    TextsValue(value: texts, ..) -> find_long_texts(texts)
     IntValue(..) -> Error(Nil)
   }
 }
 
-fn check_long(texts: List(String)) -> Result(List(String), Nil) {
+fn find_long_texts(texts: List(String)) -> Result(List(String), Nil) {
   case length(join(texts, "; ")) > longest_inline_setting {
     True -> Ok(texts)
     False -> Error(Nil)

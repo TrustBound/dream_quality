@@ -3,8 +3,8 @@
 //// must be there, so a typing error carries nothing.
 
 import dream_quality/internal/baseline/baseline_files.{
-  type BaselineLine, ExceptionLine, ProblemLine, read_baseline, set_line_place,
-  write_baseline,
+  type BaselineLine, ExceptionLine, ProblemLine, load_baseline_lines,
+  save_baseline, set_line_place,
 }
 import dream_quality/internal/baseline/branch.{load_package_file_presence}
 import dream_quality/internal/baseline/comparison.{add_line, get_entry_lines}
@@ -39,20 +39,20 @@ type Renamed {
 /// the root of the package. `rules` has the names of the rules of the
 /// standards. Gives the sentence that says what moved, or why nothing
 /// moved.
-pub fn rename_in_baseline(
+pub fn save_renamed_baseline(
   root root: String,
   folder folder: String,
   rules rules: List(String),
   names names: #(String, String),
 ) -> Result(String, String) {
   let full = join_root(root, folder)
-  use lines <- try(read_baseline(full) |> map_error(get_message))
+  use lines <- try(load_baseline_lines(full) |> map_error(get_message))
   let renamed = get_renamed(names, lines:, rules:)
-  use _ <- try(check_names(renamed, root:, rules:))
+  use _ <- try(validate_names(renamed, root:, rules:))
   let carried = count_carried(renamed, lines)
-  use _ <- try(check_carried(carried, names.0))
+  use _ <- try(validate_carried(carried, names.0))
   use _ <- try(
-    write_baseline(
+    save_baseline(
       full,
       old: lines,
       lines: carry(renamed, lines),
@@ -114,52 +114,53 @@ fn is_rule_line(line: BaselineLine, rule: String) -> Bool {
 }
 
 /// The old name must be gone, and the new name must be there.
-fn check_names(
+fn validate_names(
   renamed: Renamed,
   root root: String,
   rules rules: List(String),
 ) -> Result(Nil, String) {
   case renamed {
     RenamedItem(old_path:, old_place:, new_path:, new_place:) ->
-      check_item_names(
+      validate_item_names(
         old: #(old_path, old_place),
         new: #(new_path, new_place),
         root:,
       )
     RenamedRule(old:, new:) ->
-      check_both(old: contains(rules, old), new: contains(rules, new), names: #(
-        old,
-        new,
-      ))
-    RenamedFile(old:, new:) -> check_file_names(old:, new:, root:)
+      validate_presence(
+        old: contains(rules, old),
+        new: contains(rules, new),
+        names: #(old, new),
+      )
+    RenamedFile(old:, new:) -> validate_file_names(old:, new:, root:)
   }
 }
 
 /// Each definition is a path and a place.
-fn check_item_names(
+fn validate_item_names(
   old old: #(String, String),
   new new: #(String, String),
   root root: String,
 ) -> Result(Nil, String) {
   use old_found <- try(load_item_presence(root, path: old.0, place: old.1))
   use new_found <- try(load_item_presence(root, path: new.0, place: new.1))
-  check_both(old: old_found, new: new_found, names: #(
+  validate_presence(old: old_found, new: new_found, names: #(
     old.0 <> ":" <> old.1,
     new.0 <> ":" <> new.1,
   ))
 }
 
-fn check_file_names(
+fn validate_file_names(
   old old: String,
   new new: String,
   root root: String,
 ) -> Result(Nil, String) {
   use old_found <- try(load_file_presence_text(old, root))
   use new_found <- try(load_file_presence_text(new, root))
-  check_both(old: old_found, new: new_found, names: #(old, new))
+  validate_presence(old: old_found, new: new_found, names: #(old, new))
 }
 
-fn check_both(
+fn validate_presence(
   old old: Bool,
   new new: Bool,
   names names: #(String, String),
@@ -217,7 +218,7 @@ fn count_carried(
   |> count(is_carried(_, renamed))
 }
 
-fn check_carried(carried: Int, old: String) -> Result(Nil, String) {
+fn validate_carried(carried: Int, old: String) -> Result(Nil, String) {
   case carried {
     0 -> Error("the baseline has no line for " <> old <> ", so nothing moved")
     _ -> Ok(Nil)
@@ -240,21 +241,21 @@ fn carry(
 ) -> Dict(String, List(BaselineLine)) {
   to_list(lines)
   |> flat_map(get_entry_lines)
-  |> map(carry_line(_, renamed))
+  |> map(apply_line_rename(_, renamed))
   |> fold(dict.new(), add_line)
 }
 
-fn carry_line(
+fn apply_line_rename(
   entry: #(String, BaselineLine),
   renamed: Renamed,
 ) -> #(String, BaselineLine) {
   case is_carried(entry, renamed) {
-    True -> move_line(entry, renamed)
+    True -> set_new_name(entry, renamed)
     False -> entry
   }
 }
 
-fn move_line(
+fn set_new_name(
   entry: #(String, BaselineLine),
   renamed: Renamed,
 ) -> #(String, BaselineLine) {

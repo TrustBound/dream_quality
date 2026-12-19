@@ -44,7 +44,7 @@ pub fn get_cleanup(setting: String) -> Cleanup {
 /// Cleans the text as Git does. `edited` is true when Git opened an
 /// editor: Git then cuts the text at the scissors line. `comment` is the
 /// sign of a comment line, `#` unless `core.commentChar` sets another.
-pub fn clean_message(
+pub fn apply_message_cleanup(
   text: String,
   cleanup cleanup: Cleanup,
   edited edited: Bool,
@@ -52,9 +52,9 @@ pub fn clean_message(
 ) -> String {
   let steps = get_steps(cleanup, edited)
   split(text, "\n")
-  |> cut_at_scissors(cut: steps.cut, comment:)
-  |> strip_comments(strip: steps.strip, comment:)
-  |> clean_spaces(spaces: steps.spaces)
+  |> trim_at_scissors(cut: steps.cut, comment:)
+  |> omit_comments(strip: steps.strip, comment:)
+  |> trim_spaces(spaces: steps.spaces)
   |> join("\n")
 }
 
@@ -70,7 +70,7 @@ pub fn get_comment_lines(
   let steps = get_steps(cleanup, edited)
   let lines =
     split(text, "\n")
-    |> cut_at_scissors(cut: steps.cut, comment:)
+    |> trim_at_scissors(cut: steps.cut, comment:)
   case steps.strip {
     True -> filter(lines, starts_with(_, comment))
     False -> []
@@ -87,7 +87,7 @@ fn get_steps(cleanup: Cleanup, edited: Bool) -> Steps {
   }
 }
 
-fn cut_at_scissors(
+fn trim_at_scissors(
   lines: List(String),
   cut cut: Bool,
   comment comment: String,
@@ -104,7 +104,7 @@ fn is_not(line: String, text: String) -> Bool {
   line != text
 }
 
-fn strip_comments(
+fn omit_comments(
   lines: List(String),
   strip strip: Bool,
   comment comment: String,
@@ -121,7 +121,7 @@ fn is_not_comment(line: String, comment: String) -> Bool {
 
 /// No spaces at the end of a line, no empty line at the start or the end,
 /// and one empty line in place of more, as `git stripspace` does.
-fn clean_spaces(lines: List(String), spaces spaces: Bool) -> List(String) {
+fn trim_spaces(lines: List(String), spaces spaces: Bool) -> List(String) {
   case spaces {
     True ->
       lines

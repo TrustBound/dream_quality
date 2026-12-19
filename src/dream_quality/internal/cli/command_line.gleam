@@ -37,8 +37,8 @@ import dream_quality/internal/baseline/branch.{
 import dream_quality/internal/baseline/moves.{
   type OldFiles, CopiedCommit, LastCommit, NoOldFiles,
 }
-import dream_quality/internal/baseline/name_change.{rename_in_baseline}
-import dream_quality/internal/checklist/commit_checklist.{check_commit_checklist}
+import dream_quality/internal/baseline/name_change.{save_renamed_baseline}
+import dream_quality/internal/checklist/commit_checklist.{run_commit_checklist}
 import dream_quality/internal/cli/arguments.{
   type Parsed, RecordCommand, RenameCommand, empty_parsed,
 }
@@ -56,7 +56,7 @@ import dream_quality/internal/cli/type_run.{
   get_types_diagnostics, has_typed_rule, load_run_types,
 }
 import dream_quality/internal/document/document_files.{
-  compare_documents, write_documents,
+  compare_documents, save_documents,
 }
 import dream_quality/internal/exceptions/exception_rules.{unused}
 import dream_quality/internal/exceptions/file_exceptions.{
@@ -64,7 +64,7 @@ import dream_quality/internal/exceptions/file_exceptions.{
 }
 import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
-import dream_quality/internal/files/repository_files.{read_repository_files}
+import dream_quality/internal/files/repository_files.{load_repository_files}
 import dream_quality/internal/files/rule_files
 import dream_quality/internal/files/skipped_folders.{Read, Skipped, load_place}
 import dream_quality/internal/files/text_walk.{
@@ -77,8 +77,8 @@ import dream_quality/internal/messages/commit_exceptions.{
   apply_commit_exceptions,
 }
 import dream_quality/internal/messages/read_messages.{
-  type MessageFlags, MessageFlags, no_message_flags, read_message_file,
-  read_messages,
+  type MessageFlags, MessageFlags, load_message_file, load_messages,
+  no_message_flags,
 }
 import dream_quality/internal/report/explain.{format_rule, format_unknown_rule}
 import dream_quality/internal/report/rule_changes.{
@@ -335,7 +335,7 @@ pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
 /// command line with no argument, and returns the result. It prints nothing
 /// and writes no file.
 pub fn run_standards(standards: Standards) -> RunResult {
-  let #(_request, prepared) = prepare_run(empty_parsed, standards)
+  let #(_request, prepared) = create_run(empty_parsed, standards)
   run_prepared(prepared)
 }
 
@@ -494,16 +494,16 @@ fn run_checked(parsed: Parsed, standards: Standards) -> CliOutcome {
 }
 
 fn run_rules(parsed: Parsed, standards: Standards) -> CliOutcome {
-  let #(request, prepared) = prepare_run(parsed, standards)
+  let #(request, prepared) = create_run(parsed, standards)
   case prepared, request.fix {
     Ok(ready), Some(flags) -> run_fix(ready.run, ready.targets, flags)
     _, _ -> {
       let run = run_prepared(prepared) |> add_package_folder(request)
       let #(outcome, asked) =
-        finish_run(run, request)
-        |> finish_checklist(request:, prepared:)
-      finish_hook_lines(outcome, request:, standards:, asked:)
-      |> finish_saved_log(run:, file: request.save_result)
+        create_run_outcome(run, request)
+        |> add_checklist_outcome(request:, prepared:)
+      save_outcome_hook_lines(outcome, request:, standards:, asked:)
+      |> save_run_log(run:, file: request.save_result)
     }
   }
 }
@@ -513,14 +513,14 @@ fn run_rules(parsed: Parsed, standards: Standards) -> CliOutcome {
 /// message has the line `Checklist: done`.
 ///
 /// Returns the outcome, and whether the checklist alone failed it.
-fn finish_checklist(
+fn add_checklist_outcome(
   outcome: CliOutcome,
   request request: Request,
   prepared prepared: Result(Prepared, RunResult),
 ) -> #(CliOutcome, Bool) {
   case request.message, prepared {
     Some(file), Ok(ready) ->
-      check_commit_checklist(
+      run_commit_checklist(
         ready.run.standards,
         file:,
         root: ready.run.root,
@@ -589,7 +589,7 @@ fn get_prefix(repository: Repository) -> String {
 
 /// Saves the SARIF log of the run for `report`. A log that cannot be
 /// saved stops the run.
-fn finish_saved_log(
+fn save_run_log(
   outcome: CliOutcome,
   run run: RunResult,
   file file: Option(String),
@@ -603,7 +603,7 @@ fn finish_saved_log(
 
 /// Saves the result for a Git hook. A result that cannot be saved stops
 /// the run, so the hook sees no answer.
-fn finish_hook_lines(
+fn save_outcome_hook_lines(
   outcome: CliOutcome,
   request request: Request,
   standards standards: Standards,
@@ -643,7 +643,7 @@ fn run_ready(ready: Prepared) -> RunResult {
 /// The word `message`: the rules of messages check one commit message, as
 /// Git will commit it. No file of the package is read.
 fn run_message(run: PackageRun, file: String) -> RunResult {
-  let read = read_message_file(file, root: run.root, git: run.request.git)
+  let read = load_message_file(file, root: run.root, git: run.request.git)
   create_result(
     request: run.request,
     standards: run.standards,
@@ -654,7 +654,7 @@ fn run_message(run: PackageRun, file: String) -> RunResult {
     ),
     lint: LintRun(
       ..empty_lint,
-      problems: check_written_message(run, result.unwrap(read, [])),
+      problems: find_written_message_problems(run, result.unwrap(read, [])),
       diagnostics: get_read_diagnostics(read),
     ),
   )
@@ -663,13 +663,13 @@ fn run_message(run: PackageRun, file: String) -> RunResult {
 /// The problems of the message that Git will commit. A `Nolint:` line of
 /// the message can name an earlier commit of the branch, so the rules read
 /// those commits too, and only the problems of the message count.
-fn check_written_message(
+fn find_written_message_problems(
   run: PackageRun,
   written: List(SourceMessage),
 ) -> List(Problem) {
   let rules = filter(get_valid_rules(run.rules), is_on)
   let earlier =
-    read_messages(
+    load_messages(
       [Commit],
       root: run.root,
       git: run.request.git,
@@ -697,10 +697,10 @@ fn get_read_diagnostics(
 
 /// The problems of the rules of messages, and why the run could not read
 /// some messages.
-fn check_messages(run: PackageRun) -> MessagesChecked {
+fn run_message_rules(run: PackageRun) -> MessagesChecked {
   let rules = filter(get_valid_rules(run.rules), is_on)
   let read =
-    read_messages(
+    load_messages(
       rules |> flat_map(get_message_kinds) |> unique,
       root: run.root,
       git: run.request.git,
@@ -722,12 +722,12 @@ fn check_messages(run: PackageRun) -> MessagesChecked {
 
 /// The rules, the reporters and the rule of `--only` must be valid before
 /// any file is read, and a rule must be on. Then the run finds its package.
-fn prepare_run(
+fn create_run(
   parsed: Parsed,
   standards: Standards,
 ) -> #(Request, Result(Prepared, RunResult)) {
   let rules = standards.get_rules(standards)
-  let #(chosen, output_problems) = resolve_output(parsed, standards)
+  let #(chosen, output_problems) = find_output_reporter(parsed, standards)
   let request =
     Request(
       reporter: chosen,
@@ -764,7 +764,7 @@ fn prepare_run(
     ])
   #(
     request,
-    choose_run(
+    validate_run_setup(
       standards.validate_standards(standards),
       problems:,
       has_checking_rule: any(rules, is_checking_rule),
@@ -779,18 +779,18 @@ fn prepare_run(
 fn run_rename(standards: Standards, names: #(String, String)) -> CliOutcome {
   case standards.get_baseline(standards) {
     Some(folder) ->
-      rename_in_baseline(
+      save_renamed_baseline(
         root: standards.get_root(standards),
         folder:,
         rules: list.map(standards.get_rules(standards), dream_quality.get_name),
         names:,
       )
-      |> finish_rename(standards)
+      |> create_rename_outcome(standards)
     None -> stop_with_message(standards, no_baseline)
   }
 }
 
-fn finish_rename(
+fn create_rename_outcome(
   renamed: Result(String, String),
   standards: Standards,
 ) -> CliOutcome {
@@ -867,7 +867,7 @@ fn is_full_run(parsed: Parsed) -> Bool {
 /// code. Else stops with the problems.
 /// The run of the rules that validation gave, or the stop of the run. The
 /// problems of the rules come first, then the other problems of the flags.
-fn choose_run(
+fn validate_run_setup(
   validated: Result(ValidRules, List(RuleProblem)),
   problems problems: List(Diagnostic),
   has_checking_rule has_checking_rule: Bool,
@@ -932,17 +932,17 @@ fn get_fix_flags(parsed: Parsed) -> Option(FixFlags) {
 
 /// The output that the flags chose. An unknown reporter is a diagnostic,
 /// and the terminal then says so.
-fn resolve_output(
+fn find_output_reporter(
   parsed: Parsed,
   standards: Standards,
 ) -> #(Reporter, List(Diagnostic)) {
   case parsed.reporters {
-    [name] -> resolve_reporter(name, standards)
+    [name] -> find_named_reporter(name, standards)
     _ -> #(create_terminal_reporter(), [])
   }
 }
 
-fn resolve_reporter(
+fn find_named_reporter(
   name: String,
   standards: Standards,
 ) -> #(Reporter, List(Diagnostic)) {
@@ -1120,7 +1120,7 @@ fn stop_command(
   diagnostics diagnostics: List(Diagnostic),
 ) -> CliOutcome {
   stop_run(request:, standards:, diagnostics:)
-  |> finish_run(request)
+  |> create_run_outcome(request)
 }
 
 /// The result of a run, with the rules that are off in the standards, the
@@ -1210,7 +1210,7 @@ fn is_checking_rule(rule: Rule) -> Bool {
 }
 
 /// The output and the exit code of a result.
-fn finish_run(run: RunResult, request: Request) -> CliOutcome {
+fn create_run_outcome(run: RunResult, request: Request) -> CliOutcome {
   CliOutcome(
     exit_code: get_exit_code(run),
     output: format_result(request.reporter, run),
@@ -1235,7 +1235,7 @@ fn run_discovered(
     list.map(paths, join_to_folder(folder, _)) |> list.map(get_canonical_path)
   let rules = get_run_rules(rules, request.only)
   let found = {
-    use Nil <- try(check_root(folder))
+    use Nil <- try(validate_root(folder))
     get_package_root(get_discovery_paths(paths, folder))
     |> map_error(diagnostics.format_discovery_error)
   }
@@ -1258,7 +1258,7 @@ fn create_prepared_run(
         targets: paths,
       ))
     Ok(root), True ->
-      prepare_changed(PackageRun(root:, standards:, rules:, request:))
+      find_changed_targets(PackageRun(root:, standards:, rules:, request:))
   }
 }
 
@@ -1266,7 +1266,7 @@ fn create_prepared_run(
 /// checks, the Gleam modules and the texts that a rule reads. With no such
 /// file, the run reads nothing and finds nothing. When Git cannot say
 /// which files changed, the run stops with exit code 2.
-fn prepare_changed(run: PackageRun) -> Result(Prepared, RunResult) {
+fn find_changed_targets(run: PackageRun) -> Result(Prepared, RunResult) {
   case
     find_changed_files(
       run.root,
@@ -1279,11 +1279,11 @@ fn prepare_changed(run: PackageRun) -> Result(Prepared, RunResult) {
           create_message_diagnostic(message),
         ]),
       )
-    Ok(changed) -> choose_changed_targets(run, changed)
+    Ok(changed) -> find_checked_targets(run, changed)
   }
 }
 
-fn choose_changed_targets(
+fn find_checked_targets(
   run: PackageRun,
   changed: List(String),
 ) -> Result(Prepared, RunResult) {
@@ -1329,7 +1329,7 @@ fn is_inside_scope(file: String, scope: String) -> Bool {
 
 /// The root of `set_root` must be the folder of a package, with its own
 /// gleam.toml.
-fn check_root(folder: String) -> Result(Nil, Diagnostic) {
+fn validate_root(folder: String) -> Result(Nil, Diagnostic) {
   case folder, get_package_root([folder]) {
     ".", _ -> Ok(Nil)
     _, Ok(root) if root == folder -> Ok(Nil)
@@ -1411,10 +1411,10 @@ fn run_open_fix_check(
   old_files old_files: OldFiles,
 ) -> List(FileOutcome) {
   get_moved_outcomes(root, run, targets)
-  |> keep_open_fixes(root:, run:, flags:, old_files:)
+  |> omit_recorded_fixes(root:, run:, flags:, old_files:)
 }
 
-fn keep_open_fixes(
+fn omit_recorded_fixes(
   outcomes: List(FileOutcome),
   root root: String,
   run run: PackageRun,
@@ -1438,7 +1438,7 @@ fn keep_open_fixes(
             |> list.map(dream_quality.get_name),
           old_files:,
         ).recorded
-      list.map(outcomes, drop_recorded_fixes(_, recorded:, root:))
+      list.map(outcomes, omit_recorded_problems(_, recorded:, root:))
     }
   }
 }
@@ -1465,7 +1465,7 @@ fn get_report_exceptions(report: LintReport) -> List(Exception) {
   report.exceptions
 }
 
-fn drop_recorded_fixes(
+fn omit_recorded_problems(
   outcome: FileOutcome,
   recorded recorded: List(Problem),
   root root: String,
@@ -1510,7 +1510,7 @@ fn get_moved_outcomes(
 ) -> List(FileOutcome) {
   let moved = PackageRun(..run, root:)
   let files =
-    get_run_files(moved, list.map(targets, move_target(_, run.root, root)))
+    get_run_files(moved, list.map(targets, set_target_root(_, run.root, root)))
 
   run_package(
     files.files,
@@ -1548,7 +1548,7 @@ fn create_unread_target_diagnostic(target: String) -> Diagnostic {
 
 /// The target relative to the root `from`, under the root `to`. The run
 /// checks only targets in its package.
-fn move_target(target: String, from from: String, to to: String) -> String {
+fn set_target_root(target: String, from from: String, to to: String) -> String {
   to <> drop_start(target, length(from))
 }
 
@@ -1611,7 +1611,7 @@ fn get_run_files(run: PackageRun, targets: List(String)) -> RunFiles {
 /// package.
 fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
   let found = find_problems(run, targets)
-  let written = write_run_documents(run, found.diagnostics)
+  let written = save_run_documents(run, found.diagnostics)
   let setup = get_baseline_setup(run, found:, targets:)
   let baseline =
     apply_baseline(
@@ -1625,8 +1625,8 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
       old_files: get_old_files(run, setup.mode),
     )
   option.map(setup.copy, delete_copy)
-  let messages = check_messages(run)
-  let repository = check_repository(run)
+  let messages = run_message_rules(run)
+  let repository = run_repository_rules(run)
   create_result(
     request: run.request,
     standards: run.standards,
@@ -1672,17 +1672,17 @@ fn run_check(run: PackageRun, targets: List(String)) -> RunResult {
 /// The problems of the rules that read the files of Git. A run outside Git
 /// runs none of them, and says so in a note, as for the rules of messages.
 /// A command of Git that fails makes the run incomplete.
-fn check_repository(run: PackageRun) -> RepositoryChecked {
+fn run_repository_rules(run: PackageRun) -> RepositoryChecked {
   let rules =
     filter(get_valid_rules(run.rules), is_on) |> filter(is_repository_check)
   case rules {
     [] ->
       RepositoryChecked(problems: [], diagnostics: [], notes: [], tracked: None)
-    _ -> read_and_check_repository(run, rules)
+    _ -> run_repository_check(run, rules)
   }
 }
 
-fn read_and_check_repository(
+fn run_repository_check(
   run: PackageRun,
   rules: List(Rule),
 ) -> RepositoryChecked {
@@ -1697,14 +1697,14 @@ fn read_and_check_repository(
         tracked: None,
       )
     Ok(repository) ->
-      check_read_repository(
-        read_repository(run, repository:, rules:),
+      run_read_repository_rules(
+        load_rule_repository(run, repository:, rules:),
         rules: run.rules,
       )
   }
 }
 
-fn check_read_repository(
+fn run_read_repository_rules(
   read: Result(RepositoryFiles, String),
   rules rules: ValidRules,
 ) -> RepositoryChecked {
@@ -1730,7 +1730,7 @@ fn check_read_repository(
   }
 }
 
-fn read_repository(
+fn load_rule_repository(
   run: PackageRun,
   repository repository: Repository,
   rules rules: List(Rule),
@@ -1740,7 +1740,7 @@ fn read_repository(
     base_branch: standards.get_base_branch(run.standards),
     who: "the rules of the repository",
   ))
-  read_repository_files(
+  load_repository_files(
     repository,
     start:,
     ignore_paths: rules |> flat_map(get_ignore_paths) |> unique,
@@ -1832,7 +1832,7 @@ fn find_problems(run: PackageRun, targets: List(String)) -> Found {
   ) = get_run_files(run, targets)
   let run_types = load_run_types(run.root, get_valid_rules(run.rules))
   let outcome = run_package(files, run.rules, types: run_types)
-  let #(found, missing) = partition_outcomes(outcome.files, files)
+  let #(found, missing) = split_outcomes(outcome.files, files)
   let gone =
     get_gone_outcomes(
       standards.get_file_exceptions(run.standards),
@@ -1897,10 +1897,10 @@ fn get_baseline_setup(
   targets targets: List(String),
 ) -> BaselineSetup {
   get_baseline_mode(run.request, diagnostics: found.diagnostics, targets:)
-  |> choose_baseline_setup(run, found:, mode: _)
+  |> create_baseline_setup(run, found:, mode: _)
 }
 
-fn choose_baseline_setup(
+fn create_baseline_setup(
   run: PackageRun,
   found found: Found,
   mode mode: BaselineMode,
@@ -1971,7 +1971,7 @@ fn run_old_side(
   root root: String,
   judging judging: Judging,
 ) -> Result(OldSide, String) {
-  case judging.unjudged, needs_start_numbers(run.request) {
+  case judging.unjudged, is_numbered_run(run.request) {
     True, False ->
       Ok(OldSide(
         problems: [],
@@ -1994,7 +1994,7 @@ fn create_viewed_side(message: String) -> Result(OldSide, String) {
 }
 
 /// `--numbers` shows the numbers of the start, and a SARIF log keeps them.
-fn needs_start_numbers(request: Request) -> Bool {
+fn is_numbered_run(request: Request) -> Bool {
   request.numbered || is_repository_output(request)
 }
 
@@ -2188,11 +2188,11 @@ fn create_check_branch_setup(
         NoStartNumbers(message),
         [],
       )
-    Ok(root) -> choose_check_mode(run, root:, folder: copy.folder, judging:)
+    Ok(root) -> load_check_setup(run, root:, folder: copy.folder, judging:)
   }
 }
 
-fn choose_check_mode(
+fn load_check_setup(
   run: PackageRun,
   root root: String,
   folder folder: String,
@@ -2252,11 +2252,11 @@ fn create_write_branch_setup(
 ) -> BaselineSetup {
   case copy.root {
     Error(message) -> create_noted_setup(message, Some(copy.folder))
-    Ok(root) -> choose_write_mode(run, root:, folder: copy.folder, judging:)
+    Ok(root) -> load_write_setup(run, root:, folder: copy.folder, judging:)
   }
 }
 
-fn choose_write_mode(
+fn load_write_setup(
   run: PackageRun,
   root root: String,
   folder folder: String,
@@ -2432,12 +2432,12 @@ fn is_whole_writing_run(request: Request, targets: List(String)) -> Bool {
 
 /// A full run of the command line with no diagnostic writes the files of
 /// the standards. `check` compares them. Any other run writes nothing.
-fn write_run_documents(
+fn save_run_documents(
   run: PackageRun,
   diagnostics: List(Diagnostic),
 ) -> #(List(DocumentState), List(Diagnostic)) {
   case run.request.writes, run.request.check, diagnostics {
-    True, _, [] -> write_documents(run.standards, root: run.root)
+    True, _, [] -> save_documents(run.standards, root: run.root)
     _, True, [] -> compare_documents(run.standards, root: run.root)
     _, _, _ -> #([], [])
   }
@@ -2445,7 +2445,7 @@ fn write_run_documents(
 
 /// The outcomes of the files of the run, and the outcomes of files that
 /// do not exist, which a check of texts reported.
-fn partition_outcomes(
+fn split_outcomes(
   outcomes: List(FileOutcome),
   files: List(PackageFile),
 ) -> #(List(FileOutcome), List(FileOutcome)) {
@@ -2519,7 +2519,7 @@ fn count_message_rules(
   rules rules: List(Rule),
   messages messages: List(SourceMessage),
 ) -> List(RuleResult) {
-  let counted = list.map(ran, recount_messages(_, messages))
+  let counted = list.map(ran, set_message_counts(_, messages))
   let names = list.map(ran, get_ran_name)
   rules
   |> filter(is_on)
@@ -2542,7 +2542,7 @@ fn has_read_something(ran: RuleResult) -> Bool {
   }
 }
 
-fn recount_messages(
+fn set_message_counts(
   ran: RuleResult,
   messages: List(SourceMessage),
 ) -> RuleResult {
@@ -2629,7 +2629,7 @@ fn join_to_root(root: String, path: String) -> String {
 /// matched against the package or a rule with the input `AllFiles` is on.
 /// Otherwise the run reads only the files that it reports on.
 fn get_walked_files(run: PackageRun) -> Expansion {
-  case needs_walk(run) {
+  case is_walk_needed(run) {
     True -> files.load_files(run.root, root: run.root)
     False -> Expansion(files: [], diagnostics: [])
   }
@@ -2637,7 +2637,7 @@ fn get_walked_files(run: PackageRun) -> Expansion {
 
 /// Whether the run must walk the package: a rule has patterns, reads all
 /// files, or reads types and must say when it covers no public module.
-fn needs_walk(run: PackageRun) -> Bool {
+fn is_walk_needed(run: PackageRun) -> Bool {
   has_patterns(run) || is_file_walk_needed(get_valid_rules(run.rules))
 }
 
@@ -2898,7 +2898,7 @@ fn find_text_files(
     |> sort(string.compare)
   let #(found, unreadable) =
     named
-    |> list.map(check_readable_text(_, run))
+    |> list.map(load_readable_text(_, run))
     |> partition
   let found = reverse(found)
   TextFiles(
@@ -2978,18 +2978,18 @@ fn is_missing_path(path: String, paths: List(String)) -> Bool {
 /// A text that a rule can read: UTF-8, with no zero byte, and at most
 /// 1,000,000 bytes. Else the run is incomplete, and the diagnostic says
 /// which file it is.
-fn check_readable_text(
+fn load_readable_text(
   path: String,
   run: PackageRun,
 ) -> Result(String, Diagnostic) {
   let full = join_to_root(run.root, path)
   case read_bits(full) {
-    Ok(bits) -> check_text_bytes(bits, path:)
+    Ok(bits) -> validate_text_bytes(bits, path:)
     Error(cause) -> Error(files.create_read_diagnostic(full, cause))
   }
 }
 
-fn check_text_bytes(
+fn validate_text_bytes(
   bits: BitArray,
   path path: String,
 ) -> Result(String, Diagnostic) {
@@ -3003,19 +3003,22 @@ fn check_text_bytes(
           <> " bytes, more than "
           <> int.to_string(max_text_bytes),
       ))
-    False -> check_utf8(bits, path:)
+    False -> validate_utf8(bits, path:)
   }
 }
 
-fn check_utf8(bits: BitArray, path path: String) -> Result(String, Diagnostic) {
+fn validate_utf8(
+  bits: BitArray,
+  path path: String,
+) -> Result(String, Diagnostic) {
   case bit_array.to_string(bits) {
-    Ok(text) -> check_zero_byte(text, path:)
+    Ok(text) -> validate_no_zero_byte(text, path:)
     Error(Nil) ->
       Error(create_unreadable_text_diagnostic(path, reason: "is not UTF-8 text"))
   }
 }
 
-fn check_zero_byte(
+fn validate_no_zero_byte(
   text: String,
   path path: String,
 ) -> Result(String, Diagnostic) {
@@ -3091,7 +3094,7 @@ fn create_missing_text_diagnostic(path: String, run: PackageRun) -> Diagnostic {
   let names =
     get_valid_rules(run.rules)
     |> filter(is_on)
-    |> filter(names_text(_, path))
+    |> filter(has_text_path(_, path))
     |> list.map(dream_quality.get_name)
   Diagnostic(
     path: path,
@@ -3107,7 +3110,7 @@ fn load_missing_text_message(
   run run: PackageRun,
   names names: String,
 ) -> String {
-  case load_place(root: run.root, folders: drop_last(split(path, "/"))) {
+  case load_place(root: run.root, folders: trim_last(split(path, "/"))) {
     Error(#(unread, cause)) ->
       "the tool cannot check "
       <> unread
@@ -3126,11 +3129,11 @@ fn load_missing_text_message(
   }
 }
 
-fn drop_last(segments: List(String)) -> List(String) {
+fn trim_last(segments: List(String)) -> List(String) {
   take(segments, list.length(segments) - 1)
 }
 
-fn names_text(rule: Rule, path: String) -> Bool {
+fn has_text_path(rule: Rule, path: String) -> Bool {
   list.contains(get_text_paths(rule), path)
 }
 

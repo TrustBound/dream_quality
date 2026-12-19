@@ -12,7 +12,7 @@ import dream_quality/internal/checklist/checklist_text.{
   create_commit_text, get_items,
 }
 import dream_quality/internal/files/rule_files.{is_skipped}
-import dream_quality/internal/messages/read_messages.{read_message_file}
+import dream_quality/internal/messages/read_messages.{load_message_file}
 import dream_quality/standards.{type Standards, get_rules}
 import gleam/list.{any, filter, filter_map, flat_map}
 import gleam/option.{type Option, None, Some}
@@ -33,7 +33,7 @@ pub const done_line = "Checklist: done"
 ///
 /// Returns a message when the message cannot be read, or when Git cannot
 /// list the staged files.
-pub fn check_commit_checklist(
+pub fn run_commit_checklist(
   standards: Standards,
   file file: String,
   root root: String,
@@ -41,19 +41,19 @@ pub fn check_commit_checklist(
   tree tree: Option(String),
 ) -> Result(Option(String), String) {
   case is_asked_at_each_commit(standards) {
-    True -> check_message(standards, file:, root:, git:, tree:)
+    True -> find_open_items(standards, file:, root:, git:, tree:)
     False -> Ok(None)
   }
 }
 
-fn check_message(
+fn find_open_items(
   standards: Standards,
   file file: String,
   root root: String,
   git git: GitFlags,
   tree tree: Option(String),
 ) -> Result(Option(String), String) {
-  use messages <- try(read_message_file(file, root:, git:))
+  use messages <- try(load_message_file(file, root:, git:))
   case any(flat_map(messages, get_lines), is_done_line) {
     True -> Ok(None)
     False -> find_fitting_items(standards, root:, git:, tree:)
@@ -75,21 +75,21 @@ fn find_fitting_items(
   tree tree: Option(String),
 ) -> Result(Option(String), String) {
   use repository <- try(find_repository(root, given: git, who: "the checklist"))
-  use paths <- map(read_staged_paths(repository, tree))
+  use paths <- map(load_staged_paths(repository, tree))
   get_items(get_rules(standards))
-  |> filter(fits_any(_, paths))
+  |> filter(has_fitting_path(_, paths))
   |> create_needed_text
 }
 
 /// The staged paths of the package, from the root of the package.
-fn read_staged_paths(
+fn load_staged_paths(
   repository: Repository,
   tree: Option(String),
 ) -> Result(List(String), String) {
   use arguments <- try(get_diff_arguments(repository, tree))
   run_in_repository(repository, arguments)
   |> map(split(_, "\n"))
-  |> map(filter_map(_, drop_prefix(_, repository.prefix)))
+  |> map(filter_map(_, trim_repository_prefix(_, repository.prefix)))
   |> map_error(add_staged_reason)
 }
 
@@ -120,7 +120,7 @@ fn get_head_tree(repository: Repository) -> Result(String, String) {
   }
 }
 
-fn drop_prefix(path: String, prefix: String) -> Result(String, Nil) {
+fn trim_repository_prefix(path: String, prefix: String) -> Result(String, Nil) {
   case path, starts_with(path, prefix) {
     "", _ -> Error(Nil)
     _, True -> Ok(drop_start(path, length(prefix)))
@@ -132,7 +132,7 @@ fn add_staged_reason(reason: String) -> String {
   "the checklist cannot read the staged files from Git: " <> reason
 }
 
-fn fits_any(rule: Rule, paths: List(String)) -> Bool {
+fn has_fitting_path(rule: Rule, paths: List(String)) -> Bool {
   any(paths, fits(rule, _))
 }
 
