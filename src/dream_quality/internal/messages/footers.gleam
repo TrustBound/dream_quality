@@ -21,7 +21,7 @@ pub type Footer {
 pub fn get_footers(lines: List(BodyLine)) -> List(Footer) {
   case get_last_paragraph(lines) {
     [BodyLine(text:, line:), ..rest] ->
-      start_footers(read_footer(text, line), rest)
+      start_footers(parse_footer(text, line), rest)
     [] -> []
   }
 }
@@ -36,10 +36,10 @@ pub fn get_last_paragraph(lines: List(BodyLine)) -> List(BodyLine) {
 }
 
 /// A footer with `: `, or else with ` #`, of one line.
-pub fn read_footer(text: String, line: Int) -> Result(Footer, Nil) {
-  case read_footer_with(text, ": ", line) {
+pub fn parse_footer(text: String, line: Int) -> Result(Footer, Nil) {
+  case parse_footer_with(text, ": ", line) {
     Ok(footer) -> Ok(footer)
-    Error(Nil) -> read_footer_with(text, " #", line)
+    Error(Nil) -> parse_footer_with(text, " #", line)
   }
 }
 
@@ -48,7 +48,7 @@ fn start_footers(
   rest: List(BodyLine),
 ) -> List(Footer) {
   case first {
-    Ok(footer) -> read_footers(rest, [footer])
+    Ok(footer) -> parse_footers(rest, [footer])
     Error(Nil) -> []
   }
 }
@@ -61,12 +61,15 @@ fn is_text_line(line: BodyLine) -> Bool {
   !is_blank_line(line)
 }
 
-fn read_footers(lines: List(BodyLine), footers: List(Footer)) -> List(Footer) {
+fn parse_footers(lines: List(BodyLine), footers: List(Footer)) -> List(Footer) {
   case lines, footers {
     [], _ -> reverse(footers)
     [BodyLine(text:, line:), ..rest], [last, ..others] ->
-      read_footers(rest, add_line(read_footer(text, line), text, last, others))
-    [_, ..rest], [] -> read_footers(rest, [])
+      parse_footers(
+        rest,
+        add_line(parse_footer(text, line), text, last, others),
+      )
+    [_, ..rest], [] -> parse_footers(rest, [])
   }
 }
 
@@ -83,7 +86,7 @@ fn add_line(
   }
 }
 
-fn read_footer_with(
+fn parse_footer_with(
   text: String,
   separator separator: String,
   line line: Int,

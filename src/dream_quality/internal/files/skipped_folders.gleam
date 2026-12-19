@@ -45,7 +45,7 @@ pub fn is_source_folder(
 /// Tells whether a folder with these entries needs the check for a
 /// `gleam.toml`: only a folder outside the source folders, with an entry
 /// named `src`, `test` or `dev`.
-pub fn needs_root_check(entries: List(String), in_source: Bool) -> Bool {
+pub fn is_root_check_needed(entries: List(String), in_source: Bool) -> Bool {
   !in_source && any(entries, contains(source_names, _))
 }
 
@@ -108,7 +108,7 @@ fn load_root_presence(
   name name: String,
   in_source in_source: Bool,
 ) -> Result(Bool, #(String, FileError)) {
-  case needs_root_check([name], in_source) {
+  case is_root_check_needed([name], in_source) {
     False -> Ok(False)
     True ->
       load_gleam_toml_presence(folder)

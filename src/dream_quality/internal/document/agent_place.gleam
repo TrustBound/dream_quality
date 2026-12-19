@@ -3,13 +3,14 @@
 //// of the file. The file can be outside the package, such as `../AGENTS.md`
 //// at the root of a repository with more than one package.
 
+import dream_quality/internal/syntax/shell.{serialize_shell_text}
 import dream_quality/internal/system/failure.{
   type Failure, get_toml_text, load_text, parse_toml,
 }
 import gleam/list.{all, append, drop, first, fold, length, repeat, reverse}
 import gleam/option.{None, Some}
 import gleam/result.{try, unwrap}
-import gleam/string.{contains, join, replace, split, to_graphemes}
+import gleam/string.{contains, join, split, to_graphemes}
 
 /// The command of the standards. The run does not know the module that
 /// started it, so it gives the module that `init` and the hooks name by
@@ -36,7 +37,7 @@ pub fn get_check_command(root: String, path path: String) -> String {
   let file = get_segments(get_full_path(root) <> "/" <> path)
   case get_relative_path(from: reverse(drop(reverse(file), 1)), to: package) {
     "" -> check_command
-    folder -> "cd " <> quote_folder(folder) <> " && " <> check_command
+    folder -> "cd " <> serialize_shell_folder(folder) <> " && " <> check_command
   }
 }
 
@@ -48,10 +49,10 @@ const plain_characters =
 /// in single quotes, and each single quote in it ends the quotes, adds an
 /// escaped quote, and starts them again, so that an agent can copy the line
 /// and run it.
-fn quote_folder(folder: String) -> String {
+fn serialize_shell_folder(folder: String) -> String {
   case all(to_graphemes(folder), contains(plain_characters, _)) {
     True -> folder
-    False -> "'" <> replace(folder, "'", "'\\''") <> "'"
+    False -> serialize_shell_text(folder)
   }
 }
 
