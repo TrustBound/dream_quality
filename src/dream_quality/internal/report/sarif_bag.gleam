@@ -11,9 +11,8 @@
 ////   steps of a reader.
 
 import dream_quality.{
-  type Exception, type MessageKind, type Problem, type SettingValue, BranchName,
-  Commit, FixupCommit, IntValue, MergeCommit, PullRequest, TextsValue,
-  get_setting_description, get_setting_name,
+  type Exception, type MessageKind, type Problem, type SettingValue, IntValue,
+  TextsValue, format_message_kind, get_setting_description, get_setting_name,
 }
 
 import dream_quality/result.{
@@ -111,17 +110,6 @@ pub fn get_severity_name(severity: Severity) -> String {
   }
 }
 
-/// The name of a kind of message in the bags.
-pub fn get_kind_name(kind: MessageKind) -> String {
-  case kind {
-    Commit -> "commit"
-    MergeCommit -> "merge_commit"
-    FixupCommit -> "fixup_commit"
-    BranchName -> "branch_name"
-    PullRequest -> "pull_request"
-  }
-}
-
 /// The word of the choice of `set_shown_problems`: "new" or "all".
 fn get_shown_word(shown: ShownProblems) -> String {
   case shown {
@@ -191,7 +179,7 @@ fn create_setting_json(value: SettingValue) -> Json {
 }
 
 fn create_kind_json(kind: MessageKind) -> Json {
-  string(get_kind_name(kind))
+  string(format_message_kind(kind))
 }
 
 fn create_reader_json(

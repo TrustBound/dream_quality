@@ -4,19 +4,18 @@
 
 import dream_errors.{type Error as DreamError, get_cause}
 import dream_quality.{
-  type PatternFault, type QualityError, type ReportedPlace, type RuleProblem,
-  BadExampleNotReported, DuplicateRule, EmptyBraces, ExampleUnparseable,
-  ExceptionForUnknownRule, ExceptionNotAllowed, ExceptionWithoutReason,
-  FileUnreadable, GoodExampleReported, InputNotAllowed, InvalidExceptionPath,
-  InvalidLink, InvalidPattern, InvalidRuleName, InvalidTextPath, NestedBraces,
-  NoMessageKinds, NoRuleToSet, PartGuidanceTwice, PartGuidanceWithoutParts,
-  PlaceOutsideFile, RepeatedException, ReportedBytes, ReportedLine,
-  SettingBelowMinimum, SettingValueUnknown, SourceUnparseable, UnclosedBrace,
-  UnknownName, UnknownPart, UnopenedBrace,
+  type PatternFault, type QualityError, type RuleProblem, BadExampleNotReported,
+  DuplicateRule, EmptyBraces, ExampleUnparseable, ExceptionForUnknownRule,
+  ExceptionNotAllowed, ExceptionWithoutReason, FileUnreadable,
+  GoodExampleReported, InputNotAllowed, InvalidExceptionPath, InvalidLink,
+  InvalidPattern, InvalidRuleName, InvalidTextPath, NestedBraces, NoMessageKinds,
+  NoRuleToSet, PartGuidanceTwice, PartGuidanceWithoutParts, PlaceOutsideFile,
+  RepeatedException, SettingBelowMinimum, SettingValueUnknown, SourceUnparseable,
+  UnclosedBrace, UnknownName, UnknownPart, UnopenedBrace, format_input,
+  format_reported_place,
 }
 import dream_quality/internal/cli/files.{create_read_diagnostic}
 import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
-import dream_quality/internal/report/explain.{format_input}
 import dream_quality/internal/settings/choices.{
   UnknownChoice, format_unknown_choice,
 }
@@ -209,14 +208,6 @@ fn format_parse_error(error: glance.Error) -> String {
     UnexpectedToken(token:, ..) ->
       "unexpected token \"" <> token.to_source(token) <> "\""
     UnexpectedEndOfInput -> "unexpected end of file"
-  }
-}
-
-fn format_reported_place(place: ReportedPlace) -> String {
-  case place {
-    ReportedBytes(start:, end:) ->
-      "the bytes " <> to_string(start) <> " to " <> to_string(end)
-    ReportedLine(line:) -> "the line " <> to_string(line)
   }
 }
 

@@ -3336,6 +3336,90 @@ pub fn format_setting_value(value: SettingValue) -> String {
   }
 }
 
+/// Formats an input in the words of the tool: "each file" or "all files".
+///
+/// Returns the text that a `ValueChange` of the part "input" holds, so a
+/// team that reads the changes of its rules can compare them with an input.
+///
+/// ### Find a widened input <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/input_change.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type SettingChange, AllFiles, EachFile, ValueChange, format_input,
+/// }
+/// import gleam/list.{contains}
+///
+/// /// Whether a team made a rule read all files where its package read each
+/// /// file.
+/// pub fn is_input_widened(changes: List(SettingChange)) -> Bool {
+///   contains(
+///     changes,
+///     ValueChange(
+///       part: "input",
+///       before: format_input(EachFile),
+///       after: format_input(AllFiles),
+///     ),
+///   )
+/// }
+/// ```
+pub fn format_input(input: Input) -> String {
+  case input {
+    EachFile -> "each file"
+    AllFiles -> "all files"
+  }
+}
+
+/// Formats a kind of message in the words of the tool, such as
+/// "merge_commit".
+///
+/// Returns the word that a `ValueChange` of the part "kinds" holds, and
+/// that the reports of the tool write for the kind.
+///
+/// ### List the kinds of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_kinds.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule, format_message_kind, get_message_kinds}
+/// import gleam/list.{map}
+///
+/// /// The kinds of message that a rule reads, in the words of the tool.
+/// pub fn list_message_kinds(rule: Rule) -> List(String) {
+///   map(get_message_kinds(rule), format_message_kind)
+/// }
+/// ```
+pub fn format_message_kind(kind: MessageKind) -> String {
+  case kind {
+    Commit -> "commit"
+    MergeCommit -> "merge_commit"
+    FixupCommit -> "fixup_commit"
+    BranchName -> "branch_name"
+    PullRequest -> "pull_request"
+  }
+}
+
+/// Formats a place that a rule reported, such as "the line 9".
+///
+/// Returns the words that the tool writes for the place of a
+/// `PlaceOutsideFile` error, so a team that writes its own message for
+/// the error gives the same words.
+///
+/// ### Write a place outside a file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/outside_place.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type ReportedPlace, format_reported_place}
+///
+/// /// The words of the tool for a place that a rule reported outside a file.
+/// pub fn format_outside_place(place: ReportedPlace, path path: String) -> String {
+///   format_reported_place(place) <> " of " <> path
+/// }
+/// ```
+pub fn format_reported_place(place: ReportedPlace) -> String {
+  case place {
+    ReportedBytes(start:, end:) ->
+      "the bytes " <> to_string(start) <> " to " <> to_string(end)
+    ReportedLine(line:) -> "the line " <> to_string(line)
+  }
+}
+
 /// Compares a rule with the form that its rule package gave.
 ///
 /// Returns each part that is not the same, in this order: the severity, the
@@ -6490,17 +6574,7 @@ fn set_kinds(check: Check, kinds: List(MessageKind)) -> Check {
 fn format_kinds(kinds: List(MessageKind)) -> String {
   case kinds {
     [] -> "none"
-    _ -> join(list.map(kinds, format_kind), " ")
-  }
-}
-
-fn format_kind(kind: MessageKind) -> String {
-  case kind {
-    Commit -> "commit"
-    MergeCommit -> "merge_commit"
-    FixupCommit -> "fixup_commit"
-    BranchName -> "branch_name"
-    PullRequest -> "pull_request"
+    _ -> join(list.map(kinds, format_message_kind), " ")
   }
 }
 
@@ -6634,13 +6708,6 @@ fn format_severity(chosen: Severity) -> String {
     severity.Error -> "error"
     severity.Warn -> "warn"
     severity.Off -> "off"
-  }
-}
-
-fn format_input(input: Input) -> String {
-  case input {
-    EachFile -> "each file"
-    AllFiles -> "all files"
   }
 }
 
@@ -7615,14 +7682,6 @@ fn is_character_start(bits: BitArray, at: Int) -> Bool {
     <<_:bytes-size(at), first:int, _:bits>> ->
       bitwise_and(first, 0b1100_0000) != 0b1000_0000
     _ -> at == byte_size(bits)
-  }
-}
-
-fn format_reported_place(place: ReportedPlace) -> String {
-  case place {
-    ReportedBytes(start:, end:) ->
-      "the bytes " <> to_string(start) <> " to " <> to_string(end)
-    ReportedLine(line:) -> "the line " <> to_string(line)
   }
 }
 
