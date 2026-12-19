@@ -28,6 +28,7 @@ import glance.{
   type Pattern, type Statement, Assignment, Call, Case, Fn, PatternVariable,
   PatternVariant, Use, Variable,
 }
+import gleam/bool.{guard}
 import gleam/list.{
   append, contains, drop, filter, filter_map, first, flat_map, flatten, map,
 }
@@ -267,7 +268,7 @@ fn get_clause_error_name(
   use patterns <- try(get_only_alternative(clause))
   use pattern <- try(first(drop(patterns, subject.index)))
   use name <- try(get_error_name(pattern))
-  use Nil <- try(is_bound_again(clause.body, name))
+  use <- guard(when: is_bound_again(clause.body, name), return: Error(Nil))
   Ok(name)
 }
 
@@ -293,15 +294,11 @@ fn get_pattern_variable_name(pattern: Pattern) -> Result(String, Nil) {
   }
 }
 
-fn is_bound_again(body: Expression, name: String) -> Result(Nil, Nil) {
-  let bound =
-    walk_expression(body)
-    |> flat_map(get_bound_names)
-    |> map(get_name_text)
-  case contains(bound, name) {
-    True -> Error(Nil)
-    False -> Ok(Nil)
-  }
+fn is_bound_again(body: Expression, name: String) -> Bool {
+  walk_expression(body)
+  |> flat_map(get_bound_names)
+  |> map(get_name_text)
+  |> contains(name)
 }
 
 fn get_bound_names(expression: Expression) -> List(Name) {
@@ -456,17 +453,21 @@ fn get_local_target(name: String, resolver: Resolver) -> Result(Target, Nil) {
 
 fn get_known_error(return: Type) -> Result(Type, Nil) {
   case return {
+    Named(
+      module: "gleam",
+      name: "Result",
+      parameters: [_, TypeVariable(..)],
+      ..,
+    ) -> Error(Nil)
+    Named(
+      module: "gleam",
+      name: "Result",
+      parameters: [_, Named(module: "gleam", name: "Nil", ..)],
+      ..,
+    ) -> Error(Nil)
     Named(module: "gleam", name: "Result", parameters: [_, error], ..) ->
-      is_known_error(error)
+      Ok(error)
     _ -> Error(Nil)
-  }
-}
-
-fn is_known_error(error: Type) -> Result(Type, Nil) {
-  case error {
-    TypeVariable(..) -> Error(Nil)
-    Named(module: "gleam", name: "Nil", ..) -> Error(Nil)
-    _ -> Ok(error)
   }
 }
 

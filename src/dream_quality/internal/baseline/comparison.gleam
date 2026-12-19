@@ -185,17 +185,17 @@ pub fn add_line(
   upsert(lines, entry.0, add_first_line(_, entry.1))
 }
 
+pub fn get_entry_lines(
+  entry: #(String, List(BaselineLine)),
+) -> List(#(String, BaselineLine)) {
+  map(entry.1, pair.new(entry.0, _))
+}
+
 fn add_first_line(
   lines: Option(List(BaselineLine)),
   line: BaselineLine,
 ) -> List(BaselineLine) {
   [line, ..option.unwrap(lines, [])]
-}
-
-pub fn get_entry_lines(
-  entry: #(String, List(BaselineLine)),
-) -> List(#(String, BaselineLine)) {
-  map(entry.1, pair.new(entry.0, _))
 }
 
 fn create_counts(

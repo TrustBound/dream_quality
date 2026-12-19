@@ -37,7 +37,7 @@ fn omit_part_marks(part: String, index: Int) -> String {
 
 /// Removes each character that is not a letter, a combining mark, a
 /// decimal digit, an underscore, a space or a hyphen, in any script.
-@external(erlang, "dream_quality_fix", "omit_non_slug_characters")
+@external(erlang, "dream_quality_fix", "keep_slug_characters")
 fn omit_non_slug_characters(text: String) -> String
 
 fn remove_inline_marks(text: String) -> String {
