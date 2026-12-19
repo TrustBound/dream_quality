@@ -20,6 +20,7 @@ import gleam/list.{
   append, contains, drop, filter, find, first, length, reverse, sort,
 }
 import gleam/order.{type Order}
+import gleam/result.{try}
 import gleam/string.{split, split_once, trim}
 import glexer.{type Position, Position, lex, new}
 import glexer/token.{type Token, CommentDoc, CommentModule, CommentNormal, Space}
@@ -548,7 +549,7 @@ fn get_next_lines(
   |> filter(is_after(_, line))
   |> sort(compare_first_lines)
   |> first
-  |> result_try(get_coverable_lines)
+  |> try(get_coverable_lines)
 }
 
 fn is_after(definition: DefinitionLines, line: Int) -> Bool {
@@ -557,16 +558,6 @@ fn is_after(definition: DefinitionLines, line: Int) -> Bool {
 
 fn compare_first_lines(a: DefinitionLines, b: DefinitionLines) -> Order {
   compare(a.first_line, b.first_line)
-}
-
-fn result_try(
-  found: Result(DefinitionLines, Nil),
-  next: fn(DefinitionLines) -> Result(#(Int, Int), Nil),
-) -> Result(#(Int, Int), Nil) {
-  case found {
-    Ok(definition) -> next(definition)
-    Error(Nil) -> Error(Nil)
-  }
 }
 
 fn get_coverable_lines(

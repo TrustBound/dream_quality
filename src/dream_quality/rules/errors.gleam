@@ -267,7 +267,7 @@ fn get_clause_error_name(
   use patterns <- try(get_only_alternative(clause))
   use pattern <- try(first(drop(patterns, subject.index)))
   use name <- try(get_error_name(pattern))
-  use Nil <- try(check_not_bound_again(clause.body, name))
+  use Nil <- try(is_bound_again(clause.body, name))
   Ok(name)
 }
 
@@ -293,7 +293,7 @@ fn get_pattern_variable_name(pattern: Pattern) -> Result(String, Nil) {
   }
 }
 
-fn check_not_bound_again(body: Expression, name: String) -> Result(Nil, Nil) {
+fn is_bound_again(body: Expression, name: String) -> Result(Nil, Nil) {
   let bound =
     walk_expression(body)
     |> flat_map(get_bound_names)
@@ -457,12 +457,12 @@ fn get_local_target(name: String, resolver: Resolver) -> Result(Target, Nil) {
 fn get_known_error(return: Type) -> Result(Type, Nil) {
   case return {
     Named(module: "gleam", name: "Result", parameters: [_, error], ..) ->
-      check_known(error)
+      is_known_error(error)
     _ -> Error(Nil)
   }
 }
 
-fn check_known(error: Type) -> Result(Type, Nil) {
+fn is_known_error(error: Type) -> Result(Type, Nil) {
   case error {
     TypeVariable(..) -> Error(Nil)
     Named(module: "gleam", name: "Nil", ..) -> Error(Nil)

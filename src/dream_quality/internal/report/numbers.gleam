@@ -242,14 +242,14 @@ fn add_widths(widths: List(Int), line: NumberLine) -> List(Int) {
   |> drop(1)
   |> reverse
   |> map(string.length)
-  |> merge_widths(widths, _)
+  |> find_max_widths(widths, _)
 }
 
-fn merge_widths(widths: List(Int), lengths: List(Int)) -> List(Int) {
+fn find_max_widths(widths: List(Int), lengths: List(Int)) -> List(Int) {
   case widths, lengths {
     [width, ..rest], [length, ..more] -> [
       max(width, length),
-      ..merge_widths(rest, more)
+      ..find_max_widths(rest, more)
     ]
     [], more -> more
     rest, [] -> rest
@@ -258,15 +258,15 @@ fn merge_widths(widths: List(Int), lengths: List(Int)) -> List(Int) {
 
 fn format_columns(line: NumberLine, widths widths: List(Int)) -> String {
   "  "
-  <> join(pad_cells([line.rule, ..line.parts], widths), "   ")
+  <> join(format_padded_cells([line.rule, ..line.parts], widths), "   ")
   |> trim_end
 }
 
-fn pad_cells(cells: List(String), widths: List(Int)) -> List(String) {
+fn format_padded_cells(cells: List(String), widths: List(Int)) -> List(String) {
   case cells, widths {
     [cell, ..rest], [width, ..more] -> [
       pad_end(cell, to: width, with: " "),
-      ..pad_cells(rest, more)
+      ..format_padded_cells(rest, more)
     ]
     _, _ -> cells
   }

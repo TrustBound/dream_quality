@@ -222,11 +222,11 @@ fn is_local_dependency(
   document: Dict(String, Toml),
   key: List(String),
 ) -> Bool {
-  is_ok(get_string(document, append_key(key, "path")))
-  && !is_ok(get(document, append_key(key, "git")))
+  is_ok(get_string(document, add_key_part(key, "path")))
+  && !is_ok(get(document, add_key_part(key, "git")))
 }
 
-fn append_key(key: List(String), last: String) -> List(String) {
+fn add_key_part(key: List(String), last: String) -> List(String) {
   append(key, [last])
 }
 
