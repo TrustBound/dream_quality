@@ -7190,7 +7190,7 @@ fn get_int_problems(value: SettingValue, rule: String) -> List(RuleProblem) {
     IntValue(setting:, value:) ->
       append(
         get_default_problems(setting, rule),
-        get_value_problems(setting, value, rule),
+        get_value_problems(setting, value, rule:),
       )
     TextsValue(..) -> []
   }
@@ -7216,7 +7216,7 @@ fn get_default_problems(
 fn get_value_problems(
   setting: IntSetting,
   value: Int,
-  rule: String,
+  rule rule: String,
 ) -> List(RuleProblem) {
   case value < setting.minimum {
     True -> [
