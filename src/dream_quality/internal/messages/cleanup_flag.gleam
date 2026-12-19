@@ -65,7 +65,9 @@ fn load_flag_of_git() -> CleanupFlag {
       find_git(table, from: get_own_id(), steps: most_steps)
       |> replace_error(GitNotFound),
     )
-    use arguments <- try(read_arguments(git) |> replace_error(ArgumentsUnread))
+    use arguments <- try(
+      run_ps_arguments(git) |> replace_error(ArgumentsUnread),
+    )
     Ok(get_flag(arguments))
   }
   case flag {
@@ -149,16 +151,16 @@ fn get_program_name(program: String) -> Result(String, Nil) {
   last(split(program, "/"))
 }
 
-fn read_arguments(id: String) -> Result(String, Nil) {
+fn run_ps_arguments(id: String) -> Result(String, Nil) {
   case
     run_program("ps", arguments: ["-ww", "-o", "args=", "-p", id], folder: ".")
   {
-    #(0, output) -> non_empty(trim(output))
+    #(0, output) -> validate_output_text(trim(output))
     #(_status, _output) -> Error(Nil)
   }
 }
 
-fn non_empty(text: String) -> Result(String, Nil) {
+fn validate_output_text(text: String) -> Result(String, Nil) {
   case text {
     "" -> Error(Nil)
     _ -> Ok(text)

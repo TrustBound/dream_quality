@@ -548,14 +548,14 @@ fn is_sharing_package(types: PublicTypes, packages: List(String)) -> Bool {
 }
 
 /// A public function of the package has the shared type in its return type.
-fn gives_shared(types: PublicTypes, shared: List(String)) -> Bool {
+fn has_shared_return(types: PublicTypes, shared: List(String)) -> Bool {
   types
   |> get_modules
   |> flat_map(get_functions(types, _))
-  |> any(returns_shared(_, shared))
+  |> any(is_shared_return(_, shared))
 }
 
-fn returns_shared(function: PublicFunction, shared: List(String)) -> Bool {
+fn is_shared_return(function: PublicFunction, shared: List(String)) -> Bool {
   function.return
   |> get_named_parts
   |> map(format_named_part)
@@ -636,7 +636,7 @@ fn is_unshared(
   packages packages: List(String),
   shared shared: List(String),
 ) -> Bool {
-  is_sharing_package(types, packages) && !gives_shared(types, shared)
+  is_sharing_package(types, packages) && !has_shared_return(types, shared)
 }
 
 fn find_item_span(

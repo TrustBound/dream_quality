@@ -24,8 +24,9 @@ import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/standards.{
   type Standards, get_agent_document, get_baseline, get_document, get_root,
 }
-import gleam/list.{append, filter_map, map}
+import gleam/list.{append, filter, filter_map, map}
 import gleam/option.{type Option, None, Some, to_result}
+import gleam/pair.{first, second}
 import gleam/result.{map_error}
 import gleam/string.{concat}
 import simplifile.{type FileError, describe_error, write}
@@ -42,12 +43,12 @@ pub fn save_hook_lines(
   asked asked: Bool,
 ) -> Result(Nil, String) {
   case file, exit_code < 2 {
-    Some(path), True -> write_result(path, standards:, asked:)
+    Some(path), True -> save_result(path, standards:, asked:)
     _, _ -> Ok(Nil)
   }
 }
 
-fn write_result(
+fn save_result(
   path: String,
   standards standards: Standards,
   asked asked: Bool,
@@ -79,14 +80,8 @@ fn get_checklist_lines(
     #(get_template_path(standards) != None, "checklist pull-request\n"),
     #(asked, "checklist commit\n"),
   ]
-  |> filter_map(keep_line)
-}
-
-fn keep_line(line: #(Bool, String)) -> Result(String, Nil) {
-  case line.0 {
-    True -> Ok(line.1)
-    False -> Error(Nil)
-  }
+  |> filter(first)
+  |> map(second)
 }
 
 fn format_file_line(path: String, root root: String) -> String {

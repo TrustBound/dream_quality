@@ -28,10 +28,10 @@ fn is_for_other_target(definition: Definition(a)) -> Bool {
 }
 
 fn is_other_target(attribute: Attribute) -> Bool {
-  attribute.name == "target" && names_javascript(attribute.arguments)
+  attribute.name == "target" && is_javascript_target(attribute.arguments)
 }
 
-fn names_javascript(arguments: List(Expression)) -> Bool {
+fn is_javascript_target(arguments: List(Expression)) -> Bool {
   case arguments {
     [Variable(name: "javascript", ..)] | [Variable(name: "js", ..)] -> True
     _ -> False
@@ -46,10 +46,10 @@ fn has_unused_body(definition: Definition(Function)) -> Bool {
 }
 
 fn is_erlang_external(attribute: Attribute) -> Bool {
-  attribute.name == "external" && starts_with_erlang(attribute.arguments)
+  attribute.name == "external" && is_erlang_first(attribute.arguments)
 }
 
-fn starts_with_erlang(arguments: List(Expression)) -> Bool {
+fn is_erlang_first(arguments: List(Expression)) -> Bool {
   case arguments {
     [Variable(name: "erlang", ..), ..] -> True
     _ -> False

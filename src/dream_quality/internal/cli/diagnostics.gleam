@@ -118,7 +118,7 @@ pub fn get_rule_problem_message(problem: RuleProblem) -> String {
       <> ": the guidance of a part names \""
       <> part
       <> "\", which is no part of the rule: write one of "
-      <> join(map(parts, quote_part), ", ")
+      <> join(map(parts, format_quoted_part), ", ")
     PartGuidanceTwice(rule:, part:) ->
       rule
       <> ": the guidance of the part \""
@@ -200,7 +200,7 @@ fn format_standards_error(error: QualityError, path: String) -> Diagnostic {
         place: None,
         message: rule
           <> " reported "
-          <> describe_reported_place(reported)
+          <> format_reported_place(reported)
           <> ", which is not a place in the file: correct the check of the rule",
       )
   }
@@ -214,7 +214,7 @@ fn format_parse_error(error: glance.Error) -> String {
   }
 }
 
-fn describe_reported_place(place: ReportedPlace) -> String {
+fn format_reported_place(place: ReportedPlace) -> String {
   case place {
     ReportedBytes(start:, end:) ->
       "the bytes " <> to_string(start) <> " to " <> to_string(end)
@@ -245,7 +245,7 @@ fn format_pattern_fault(fault: PatternFault) -> String {
   }
 }
 
-fn quote_part(part: String) -> String {
+fn format_quoted_part(part: String) -> String {
   "\"" <> part <> "\""
 }
 
