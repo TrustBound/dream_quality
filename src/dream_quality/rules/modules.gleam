@@ -6,14 +6,12 @@
 import dream_quality.{
   type File, type Files, type Finding, type Fix, type Rule, type RuleProblem,
   type Settings, type Texts, type TextsSetting, AllFiles, OnModules,
-  OnModulesAndTexts, OnTexts, SettingValueUnknown, Source, add_fix,
-  create_choice_setting, create_file_finding, create_finding,
-  create_line_finding, create_rule, create_texts_setting, get_files, get_kind,
-  get_module_name, get_name, get_path, get_paths as get_package_paths,
-  get_setting_values, get_source, get_syntax, get_texts, set_allowed_inputs,
-  set_input, set_ordered, set_texts,
+  OnModulesAndTexts, OnTexts, Source, add_fix, create_file_finding,
+  create_finding, create_line_finding, create_rule, create_texts_setting,
+  get_files, get_kind, get_module_name, get_path, get_paths as get_package_paths,
+  get_source, get_syntax, get_texts, set_allowed_inputs, set_input, set_ordered,
+  set_texts,
 }
-import dream_quality/internal/cli/diagnostics.{get_rule_problem_message}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/fix/file_order.{
   type Placed, Placed, create_order_fix,
@@ -24,7 +22,10 @@ import dream_quality/internal/fix/imports.{
 import dream_quality/internal/hidden/attributes.{type ItemFacts, get_item_facts}
 import dream_quality/internal/hidden/items.{ConstantItem, FunctionItem}
 import dream_quality/internal/hidden/visibility.{Hidden, Unknown, Visible}
-import dream_quality/internal/settings/setting_texts.{get_setting_texts}
+import dream_quality/internal/settings/choices.{
+  type Choices, type UnknownChoice, Choices, create_choices_setting,
+  find_rule_choice, format_unknown_choice, read_choice,
+}
 import dream_quality/internal/syntax/byte.{get_line_number}
 import dream_quality/internal/syntax/calls.{
   get_module_alias, has_internal_attribute,
@@ -47,8 +48,8 @@ import gleam/list.{
 }
 import gleam/option.{type Option, None, Some}
 import gleam/order
-import gleam/pair.{first}
-import gleam/result.{is_ok, partition, replace_error, try}
+import gleam/pair
+import gleam/result.{is_ok, partition, try}
 import gleam/set.{type Set, from_list, insert}
 import gleam/string.{
   contains as contains_text, drop_end, ends_with, length, split, starts_with,
@@ -249,7 +250,7 @@ pub fn internal_folders() -> Rule {
 /// ```
 pub fn no_internal_attribute(allow allow: InternalAllowance) -> Rule {
   create_rule(
-    name: internal_rule_name,
+    name: "Api.NoInternalAttribute",
     description: "@internal is only for an item that must stay in the module of an opaque type.",
     check: OnModulesAndTexts(
       paths: ["gleam.toml", "src/**/*.erl", "src/**/*.mjs"],
@@ -318,8 +319,7 @@ pub fn set_internal_allowance(rule: Rule, allow: InternalAllowance) -> Rule {
 pub fn get_internal_allowance(
   rule: Rule,
 ) -> Result(InternalAllowance, RuleProblem) {
-  get_rule_texts(rule, get_allowance_setting())
-  |> find_allowance(rule: get_name(rule))
+  find_rule_choice(rule, get_allowance_choices())
 }
 
 /// Sets who calls the `@internal` items, for `Api.NoInternalAttribute`.
@@ -386,8 +386,7 @@ pub fn set_internal_callers(rule: Rule, callers: InternalCallers) -> Rule {
 pub fn get_internal_callers(
   rule: Rule,
 ) -> Result(InternalCallers, RuleProblem) {
-  get_rule_texts(rule, get_callers_setting())
-  |> find_callers(rule: get_name(rule))
+  find_rule_choice(rule, get_callers_choices())
 }
 
 /// Makes the rule `Imports.NoNeedlessQualification`: a name from another
@@ -883,8 +882,6 @@ fn add_to_aliases(found: Option(Set(String)), alias: String) -> Set(String) {
 }
 
 /// The names that each Gleam module has without an import.
-const internal_rule_name = "Api.NoInternalAttribute"
-
 const prelude_names = [
   "Ok", "Error", "True", "False", "Nil", "Int", "Float", "String", "Bool",
   "List", "Result", "BitArray", "UtfCodepoint",
@@ -1101,48 +1098,32 @@ fn drop_folder_end(path: String) -> String {
 }
 
 fn get_allowance_setting() -> TextsSetting {
-  create_choice_setting(
-    name: "allow",
-    description: "The @internal items that have a reason: none, or opaque for those that build or read an opaque type of their module.",
-    default: first(get_allowance_default()),
-    others: map(get_allowance_others(), first),
-  )
+  create_choices_setting(get_allowance_choices())
 }
 
 fn get_callers_setting() -> TextsSetting {
-  create_choice_setting(
-    name: "callers",
-    description: "Who calls the @internal items: any for any package, own for the package itself.",
-    default: first(get_callers_default()),
-    others: map(get_callers_others(), first),
-  )
+  create_choices_setting(get_callers_choices())
 }
 
 /// Each text of the setting allow and the allowance that it means. The
 /// setting, its check and `get_internal_allowance` read this one list.
-fn get_allowance_choices() -> List(#(String, InternalAllowance)) {
-  [get_allowance_default(), ..get_allowance_others()]
-}
-
-fn get_allowance_default() -> #(String, InternalAllowance) {
-  #("opaque", OpaqueTypeAccess)
-}
-
-fn get_allowance_others() -> List(#(String, InternalAllowance)) {
-  [#("none", NoInternal)]
+fn get_allowance_choices() -> Choices(InternalAllowance) {
+  Choices(
+    name: "allow",
+    description: "The @internal items that have a reason: none, or opaque for those that build or read an opaque type of their module.",
+    default: #("opaque", OpaqueTypeAccess),
+    others: [#("none", NoInternal)],
+  )
 }
 
 /// Each text of the setting callers and the callers that it means.
-fn get_callers_choices() -> List(#(String, InternalCallers)) {
-  [get_callers_default(), ..get_callers_others()]
-}
-
-fn get_callers_default() -> #(String, InternalCallers) {
-  #("any", AnyPackage)
-}
-
-fn get_callers_others() -> List(#(String, InternalCallers)) {
-  [#("own", OwnPackageOnly)]
+fn get_callers_choices() -> Choices(InternalCallers) {
+  Choices(
+    name: "callers",
+    description: "Who calls the @internal items: any for any package, own for the package itself.",
+    default: #("any", AnyPackage),
+    others: [#("own", OwnPackageOnly)],
+  )
 }
 
 fn format_allowance(allow: InternalAllowance) -> String {
@@ -1152,62 +1133,11 @@ fn format_allowance(allow: InternalAllowance) -> String {
   }
 }
 
-/// The allowance that the texts of the setting allow name, or the problem
-/// of a value that is not one of its choices.
-fn find_allowance(
-  texts: List(String),
-  rule rule: String,
-) -> Result(InternalAllowance, RuleProblem) {
-  find_choice(texts, choices: get_allowance_choices(), rule:, setting: "allow")
-}
-
 fn format_callers(callers: InternalCallers) -> String {
   case callers {
     AnyPackage -> "any"
     OwnPackageOnly -> "own"
   }
-}
-
-/// The callers that the texts of the setting callers name, or the problem
-/// of a value that is not one of its choices.
-fn find_callers(
-  texts: List(String),
-  rule rule: String,
-) -> Result(InternalCallers, RuleProblem) {
-  find_choice(texts, choices: get_callers_choices(), rule:, setting: "callers")
-}
-
-/// The meaning of the one text of a setting of choices, from its list of
-/// choices. Any other value is `SettingValueUnknown`, the problem that
-/// `validate_rules` gives for it.
-fn find_choice(
-  texts: List(String),
-  choices choices: List(#(String, a)),
-  rule rule: String,
-  setting setting: String,
-) -> Result(a, RuleProblem) {
-  get_one_text(texts)
-  |> try(key_find(choices, _))
-  |> replace_error(SettingValueUnknown(
-    rule:,
-    setting:,
-    value: texts,
-    allowed: map(choices, first),
-  ))
-}
-
-fn get_one_text(texts: List(String)) -> Result(String, Nil) {
-  case texts {
-    [text] -> Ok(text)
-    [] | [_, _, ..] -> Error(Nil)
-  }
-}
-
-/// The texts of a setting that the rule holds, none when it holds none.
-fn get_rule_texts(rule: Rule, setting: TextsSetting) -> List(String) {
-  get_setting_values(rule)
-  |> filter_map(get_setting_texts(_, setting))
-  |> flatten
 }
 
 /// The problems of the items with @internal. A run gets settings that
@@ -1219,25 +1149,28 @@ fn find_internal_attributes(
   texts: Texts,
   settings settings: Settings,
 ) -> List(Finding) {
-  let #(choices, problems) = partition([find_internal_choices(settings)])
-  append(
-    flat_map(choices, find_item_findings(files, texts, choices: _)),
-    problems
-      |> map(get_rule_problem_message)
-      |> map(create_file_finding("gleam.toml", message: _)),
-  )
+  read_internal_choices(settings)
+  |> result.map(find_item_findings(files, texts, choices: _))
+  |> get_choice_findings
 }
 
-fn find_internal_choices(
+fn read_internal_choices(
   settings: Settings,
-) -> Result(#(InternalAllowance, InternalCallers), RuleProblem) {
-  let rule = internal_rule_name
-  use allow <- try(find_allowance(
-    get_texts(settings, get_allowance_setting()),
-    rule:,
-  ))
-  find_callers(get_texts(settings, get_callers_setting()), rule:)
+) -> Result(#(InternalAllowance, InternalCallers), UnknownChoice) {
+  use allow <- try(read_choice(settings, get_allowance_choices()))
+  read_choice(settings, get_callers_choices())
   |> result.map(pair.new(allow, _))
+}
+
+/// The findings, or one finding with the words of an unknown choice.
+fn get_choice_findings(
+  found: Result(List(Finding), UnknownChoice),
+) -> List(Finding) {
+  let #(findings, unknown) = partition([found])
+  unknown
+  |> map(format_unknown_choice)
+  |> map(create_file_finding("gleam.toml", message: _))
+  |> append(flatten(findings), _)
 }
 
 fn find_item_findings(

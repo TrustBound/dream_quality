@@ -1,7 +1,7 @@
 //// The tests of the module dream_quality/rules/code: one group for each
 //// of its rules.
 
-import dream_quality.{Problem, Source, Test}
+import dream_quality.{Problem, SettingValueUnknown, Source, Test}
 import dream_quality/rules/code.{
   FirstOnly, FirstOrLast, LastOnly, banned_calls, bool_fields, bool_prefix,
   client_place, few_paths, file_lines, function_lines, no_anonymous_logic,
@@ -1329,7 +1329,7 @@ pub fn tests() -> TestSuite {
         // Assert
         place
         |> should
-        |> be_equal(LastOnly)
+        |> be_equal(Ok(LastOnly))
         |> or_fail_with("Expected LastOnly")
       }),
       it(
@@ -1357,7 +1357,7 @@ pub fn tests() -> TestSuite {
           |> or_fail_with("Expected FirstOrLast to allow the first place again")
         },
       ),
-      it("gives FirstOrLast for a rule with only a number setting", fn() {
+      it("gives the problem of a rule without the place, not a default", fn() {
         // Arrange
         let rule = no_nested_case(max_depth: 1)
 
@@ -1367,8 +1367,17 @@ pub fn tests() -> TestSuite {
         // Assert
         place
         |> should
-        |> be_equal(FirstOrLast)
-        |> or_fail_with("Expected FirstOrLast for a rule with no place")
+        |> be_equal(
+          Error(
+            SettingValueUnknown(
+              rule: "Lint.NoNestedCase",
+              setting: "place",
+              value: [],
+              allowed: ["both", "first", "last"],
+            ),
+          ),
+        )
+        |> or_fail_with("Expected the problem of the missing place")
       }),
       it("gives FirstOrLast for a rule that kept the default", fn() {
         // Arrange
@@ -1380,7 +1389,7 @@ pub fn tests() -> TestSuite {
         // Assert
         place
         |> should
-        |> be_equal(FirstOrLast)
+        |> be_equal(Ok(FirstOrLast))
         |> or_fail_with("Expected FirstOrLast")
       }),
     ]),
