@@ -8525,7 +8525,9 @@ fn run_rules_on_message(
   let lines = split(text, "\n")
   let reading_rules =
     filter(rules, is_message_rule_of_kind(_, source.message.kind))
-  let reading = filter_map(reading_rules, get_message_check)
+  let reading =
+    filter_map(rules, get_message_check)
+    |> filter(is_check_of_kind(_, source.message.kind))
   apply_exceptions(
     parse_comment_list(
       get_trailers(lines, line: 1, byte: 0),
@@ -8561,6 +8563,10 @@ fn get_message_check(rule: Rule) -> Result(MessageCheck, Nil) {
 
 fn is_message_rule_of_kind(rule: Rule, kind: MessageKind) -> Bool {
   list.contains(get_message_kinds(rule), kind)
+}
+
+fn is_check_of_kind(check: MessageCheck, kind: MessageKind) -> Bool {
+  is_message_rule_of_kind(check.rule, kind)
 }
 
 fn find_message_problems(

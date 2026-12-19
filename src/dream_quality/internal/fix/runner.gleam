@@ -571,9 +571,10 @@ fn compare_groups(a: Group, b: Group) -> Order {
 /// Puts the files of the package in the copy again, so the next try starts
 /// from the files that the person has.
 fn copy_fresh_package(run: FixRun) -> Result(Nil, FixError) {
-  use entries <- try(
-    result.map_error(read_directory(run.root), CopyFailed(run.root, _)),
-  )
+  use entries <- try(convert_file_error_to_fix_error(
+    read_directory(run.root),
+    run.root,
+  ))
   use _ <- try(
     entries
     |> filter(is_copied_entry)
@@ -818,12 +819,11 @@ fn add_path_step(steps: List(String), part: String) -> List(String) {
 /// downloaded packages, so the copy builds with no download. Each path
 /// dependency of the copy names its real folder.
 fn copy_package(root: String, copy: String) -> Result(Nil, FixError) {
-  use Nil <- try(
-    result.map_error(create_directory_all(copy), CopyFailed(copy, _)),
-  )
-  use entries <- try(
-    result.map_error(read_directory(root), CopyFailed(root, _)),
-  )
+  use Nil <- try(convert_file_error_to_fix_error(
+    create_directory_all(copy),
+    copy,
+  ))
+  use entries <- try(convert_file_error_to_fix_error(read_directory(root), root))
   use _ <- try(
     entries
     |> filter(is_copied_entry)
@@ -850,12 +850,12 @@ fn copy_downloaded(root: String, copy: String) -> Result(Nil, FixError) {
   )
   case found {
     True ->
-      result.map_error(
+      convert_file_error_to_fix_error(
         copy_directory(
           at: root <> "/build/packages",
           to: copy <> "/build/packages",
         ),
-        CopyFailed(root <> "/build/packages", _),
+        root <> "/build/packages",
       )
     False -> Ok(Nil)
   }
@@ -866,7 +866,7 @@ fn apply_file_change(
   path: String,
   change: fn(String) -> Result(String, Failure),
 ) -> Result(Nil, FixError) {
-  use found <- try(result.map_error(is_file(path), CopyFailed(path, _)))
+  use found <- try(convert_file_error_to_fix_error(is_file(path), path))
   case found {
     True -> save_changed_file(path, change)
     False -> Ok(Nil)
@@ -877,9 +877,9 @@ fn save_changed_file(
   path: String,
   change: fn(String) -> Result(String, Failure),
 ) -> Result(Nil, FixError) {
-  use text <- try(result.map_error(read(path), CopyFailed(path, _)))
+  use text <- try(convert_file_error_to_fix_error(read(path), path))
   use changed <- try(change(text) |> result.map_error(SystemFailed))
-  result.map_error(write(to: path, contents: changed), CopyFailed(path, _))
+  convert_file_error_to_fix_error(write(to: path, contents: changed), path)
 }
 
 fn is_copied_entry(entry: String) -> Bool {
@@ -893,12 +893,12 @@ fn copy_entry(
 ) -> Result(Nil, FixError) {
   let from = join_root(root, entry)
   let to = copy <> "/" <> entry
-  use folder <- try(result.map_error(is_directory(from), CopyFailed(from, _)))
+  use folder <- try(convert_file_error_to_fix_error(is_directory(from), from))
   let copied = case folder {
     True -> copy_directory(at: from, to:)
     False -> copy_file(at: from, to:)
   }
-  result.map_error(copied, CopyFailed(from, _))
+  convert_file_error_to_fix_error(copied, from)
 }
 
 /// The proofs build the package for Erlang, so the package must have the
@@ -2298,3 +2298,10 @@ fn remove_stale_copies() -> Nil
 
 @external(erlang, "dream_quality_fix", "get_compiled_code")
 fn get_compiled_code(folder: String) -> List(#(String, String))
+
+fn convert_file_error_to_fix_error(
+  result: Result(a, FileError),
+  path: String,
+) -> Result(a, FixError) {
+  result.map_error(result, CopyFailed(path, _))
+}
