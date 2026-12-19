@@ -17,6 +17,9 @@ import dream_quality.{
 import dream_quality/internal/cli/files.{create_read_diagnostic}
 import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
 import dream_quality/internal/report/explain.{format_input}
+import dream_quality/internal/settings/choices.{
+  UnknownChoice, format_unknown_choice,
+}
 import dream_quality/internal/system/failure.{type Failure, format_failure}
 import dream_quality/result.{type Diagnostic, Diagnostic, Place}
 import glance.{UnexpectedEndOfInput, UnexpectedToken}
@@ -66,8 +69,7 @@ pub fn create_failure_diagnostic(failure: Failure) -> Diagnostic {
   Diagnostic(path: "", place: None, message: format_failure(failure))
 }
 
-/// The words of a problem of the rules, for a diagnostic or a finding.
-pub fn get_rule_problem_message(problem: RuleProblem) -> String {
+fn get_rule_problem_message(problem: RuleProblem) -> String {
   case problem {
     DuplicateRule(name:) ->
       "two rules are named "
@@ -92,11 +94,7 @@ pub fn get_rule_problem_message(problem: RuleProblem) -> String {
     SettingValueUnknown(rule:, setting:, value:, allowed:) ->
       rule
       <> ": "
-      <> setting
-      <> " is ["
-      <> join(map(value, format_quoted_text), ", ")
-      <> "], it must be one of "
-      <> join(allowed, ", ")
+      <> format_unknown_choice(UnknownChoice(setting:, value:, allowed:))
     SettingBelowMinimum(rule:, setting:, value:, minimum:) ->
       rule
       <> ": "
@@ -247,8 +245,4 @@ fn format_pattern_fault(fault: PatternFault) -> String {
 
 fn quote_part(part: String) -> String {
   "\"" <> part <> "\""
-}
-
-fn format_quoted_text(text: String) -> String {
-  "\"" <> text <> "\""
 }

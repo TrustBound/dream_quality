@@ -60,6 +60,7 @@ import dream_quality/rule_fixes_test
 import dream_quality/rule_package_test
 import dream_quality/rules/api_test
 import dream_quality/rules/checklist_test as checklist_rules_test
+import dream_quality/rules/choice_settings_test
 import dream_quality/rules/code_test
 import dream_quality/rules/commit_body_test
 import dream_quality/rules/commit_template_test
@@ -149,6 +150,7 @@ pub fn main() {
     erlang_test.tests(),
     listed_verb_test.tests(),
     names_test.tests(),
+    choice_settings_test.tests(),
     code_test.tests(),
     discovery_test.tests(),
     doc_examples_test.tests(),

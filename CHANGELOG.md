@@ -70,6 +70,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the rule ran with the default for a misspelled value.
 - `set_texts` keeps the kind of the setting that the rule holds under the
   name, so a value set by the name is checked as the rule declared it.
+- The Git rules hold their settings of one choice as settings of choices,
+  and `validate_rules` refuses any other value, also one that a team set
+  by the name of the setting: `type_case`, `scope`, `breaking_mark` and
+  `first_letter` of `Git.CommitTitle`, `token_case` of `Git.RequiredFooter`,
+  `footer` of `Git.BreakingChangeFooter`, `free_type_case` of the rules of
+  the commit template, and `path_case` of `Git.ForbiddenFiles` and
+  `Git.ForbiddenFilesIgnored`. Before, a misspelled value ran as the
+  default. `required_footers` declares `token_case` with the default `any`.
+- The setting `places` of `Functions.ClientPlace` is now `place`, one
+  choice of `first`, `last` or `both` (the default). By the name, write
+  `place` as `["both"]` for `["first", "last"]`, `["first"]` for
+  `["first"]` and `["last"]` for `["last"]`. `set_client_place` writes the
+  new form, and `code.get_client_place` returns
+  `Result(ClientPlace, RuleProblem)`. Before, any other list ran as both.
+- `tests.get_optional_sections` and `tests.get_joined_sections` give the
+  sections that a team set by the name of the setting, the sections that
+  the check reads. Before, they gave none.
 
 ### Added
 - `Naming.ListedVerb`, from `listed_verb(verbs:, named_types:)`: each

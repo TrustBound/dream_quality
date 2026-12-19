@@ -24,13 +24,17 @@ import dream_quality/internal/messages/text_pattern.{
 import dream_quality/internal/messages/title_header.{
   type Header, type Spacing, Header, Joined, Spaced, format_header, parse_header,
 }
+import dream_quality/internal/settings/choices.{
+  type Choices, type UnknownChoice, Choices, create_choices_setting,
+  find_settings_choice, format_unknown_choice,
+}
 import gleam/int.{min, to_string}
 import gleam/list.{
   any, append, contains, drop_while, filter, filter_map, find, flat_map, flatten,
   fold, map, reverse, take_while, unique, wrap,
 }
 import gleam/option.{type Option, None, Some, then}
-import gleam/result.{unwrap}
+import gleam/result.{partition, try, unwrap}
 import gleam/string.{
   drop_end, drop_start, ends_with, join, length, lowercase, replace, slice,
   split, split_once, starts_with, trim, trim_end, trim_start, uppercase,
@@ -983,6 +987,7 @@ pub fn required_footers(tokens tokens: List(String)) -> Rule {
     check: OnMessages([Commit], find_missing_footers),
   )
   |> set_texts(setting: get_tokens_setting(), value: tokens)
+  |> set_token_case(AnyCase)
 }
 
 /// Sets whether the case of a token of `required_footers` matters.
@@ -1041,12 +1046,7 @@ pub fn breaking_change_footer(footer footer: BreakingFooter) -> Rule {
     description: "A breaking change has its footer in capitals.",
     check: OnMessages([Commit], find_breaking_footer_problems),
   )
-  |> set_texts(setting: get_footer_setting(), value: [
-    case footer {
-      FooterNeeded -> "needed"
-      FooterOptional -> "optional"
-    },
-  ])
+  |> set_texts(setting: get_footer_setting(), value: [format_footer(footer)])
 }
 
 /// Makes a template with the heading lines of the list, in their order,
@@ -1797,19 +1797,11 @@ fn get_types_setting() -> TextsSetting {
 }
 
 fn get_scope_setting() -> TextsSetting {
-  create_texts_setting(
-    name: "scope",
-    description: "Whether a title has a scope: needed, optional or none.",
-    default: ["optional"],
-  )
+  create_choices_setting(get_scope_choices())
 }
 
 fn get_type_case_setting() -> TextsSetting {
-  create_texts_setting(
-    name: "type_case",
-    description: "Whether the case of the type matters: exact or any.",
-    default: ["exact"],
-  )
+  create_choices_setting(get_type_case_choices())
 }
 
 fn get_scopes_setting() -> TextsSetting {
@@ -1829,19 +1821,11 @@ fn get_scope_patterns_setting() -> TextsSetting {
 }
 
 fn get_breaking_mark_setting() -> TextsSetting {
-  create_texts_setting(
-    name: "breaking_mark",
-    description: "Whether a title can have the mark !: allowed or forbidden.",
-    default: ["allowed"],
-  )
+  create_choices_setting(get_breaking_mark_choices())
 }
 
 fn get_first_letter_setting() -> TextsSetting {
-  create_texts_setting(
-    name: "first_letter",
-    description: "The case of the first letter of the text: any, lower or upper.",
-    default: ["any"],
-  )
+  create_choices_setting(get_first_letter_choices())
 }
 
 fn get_max_setting() -> IntSetting {
@@ -1887,19 +1871,11 @@ fn get_tokens_setting() -> TextsSetting {
 }
 
 fn get_token_case_setting() -> TextsSetting {
-  create_texts_setting(
-    name: "token_case",
-    description: "Whether the case of a footer token matters: exact or any.",
-    default: ["any"],
-  )
+  create_choices_setting(get_token_case_choices())
 }
 
 fn get_footer_setting() -> TextsSetting {
-  create_texts_setting(
-    name: "footer",
-    description: "Whether a title with ! needs the footer BREAKING CHANGE: needed or optional.",
-    default: ["optional"],
-  )
+  create_choices_setting(get_footer_choices())
 }
 
 fn get_headings_setting() -> TextsSetting {
@@ -1919,11 +1895,7 @@ fn get_free_types_setting() -> TextsSetting {
 }
 
 fn get_free_type_case_setting() -> TextsSetting {
-  create_texts_setting(
-    name: "free_type_case",
-    description: "Whether the case of a free type matters: exact or any.",
-    default: ["exact"],
-  )
+  create_choices_setting(get_free_type_case_choices())
 }
 
 fn get_prefixes_setting() -> TextsSetting {
@@ -2102,8 +2074,18 @@ fn find_missing_footers(
   message: Message,
   settings: Settings,
 ) -> List(MessageFinding) {
+  find_settings_choice(settings, get_token_case_choices())
+  |> result.map(find_missing_footers_in_case(message, settings:, token_case: _))
+  |> get_choice_findings
+}
+
+fn find_missing_footers_in_case(
+  message: Message,
+  settings settings: Settings,
+  token_case token_case: LetterCase,
+) -> List(MessageFinding) {
   let lines = get_body_lines(message)
-  let exact = get_texts(settings, get_token_case_setting()) == ["exact"]
+  let exact = token_case == ExactCase
   let found =
     FooterLines(
       lines:,
@@ -2245,7 +2227,10 @@ fn find_breaking_footer_problems(
 ) -> List(MessageFinding) {
   let footers = get_footers(get_body_lines(message))
   case filter_map(footers, create_breaking_case_finding) {
-    [] -> find_missing_breaking_footer(message, footers, settings)
+    [] ->
+      find_settings_choice(settings, get_footer_choices())
+      |> result.map(find_missing_breaking_footer(message, footers, footer: _))
+      |> get_choice_findings
     case_findings -> case_findings
   }
 }
@@ -2253,9 +2238,9 @@ fn find_breaking_footer_problems(
 fn find_missing_breaking_footer(
   message: Message,
   footers footers: List(Footer),
-  settings settings: Settings,
+  footer footer: BreakingFooter,
 ) -> List(MessageFinding) {
-  case is_breaking_footer_missing(message, footers:, settings:) {
+  case is_breaking_footer_missing(message, footers:, footer:) {
     True -> [
       create_message_finding(
         line: 1,
@@ -2271,10 +2256,9 @@ fn find_missing_breaking_footer(
 fn is_breaking_footer_missing(
   message: Message,
   footers footers: List(Footer),
-  settings settings: Settings,
+  footer footer: BreakingFooter,
 ) -> Bool {
-  get_texts(settings, get_footer_setting()) == ["needed"]
-  && is_mark_without_footer(message.title, footers)
+  footer == FooterNeeded && is_mark_without_footer(message.title, footers)
 }
 
 fn is_mark_without_footer(title: String, footers: List(Footer)) -> Bool {
@@ -2347,52 +2331,26 @@ fn format_first_letter(letter: FirstLetter) -> String {
 }
 
 /// The form that the settings of the rule hold.
-fn read_title_form(settings: Settings) -> TitleForm {
+fn get_title_form(settings: Settings) -> Result(TitleForm, UnknownChoice) {
+  use type_case <- try(find_settings_choice(settings, get_type_case_choices()))
+  use scope <- try(find_settings_choice(settings, get_scope_choices()))
+  use breaking_mark <- try(find_settings_choice(
+    settings,
+    get_breaking_mark_choices(),
+  ))
+  use first_letter <- result.map(find_settings_choice(
+    settings,
+    get_first_letter_choices(),
+  ))
   TitleForm(
     types: get_texts(settings, get_types_setting()),
-    type_case: parse_letter_case(get_texts(settings, get_type_case_setting())),
-    scope: parse_scope(get_texts(settings, get_scope_setting())),
+    type_case:,
+    scope:,
     scopes: get_texts(settings, get_scopes_setting()),
     scope_patterns: get_texts(settings, get_scope_patterns_setting()),
-    breaking_mark: parse_breaking_mark(get_texts(
-      settings,
-      get_breaking_mark_setting(),
-    )),
-    first_letter: parse_first_letter(get_texts(
-      settings,
-      get_first_letter_setting(),
-    )),
+    breaking_mark:,
+    first_letter:,
   )
-}
-
-fn parse_letter_case(texts: List(String)) -> LetterCase {
-  case texts {
-    ["any"] -> AnyCase
-    _ -> ExactCase
-  }
-}
-
-fn parse_scope(texts: List(String)) -> Scope {
-  case texts {
-    ["needed"] -> NeedsScope
-    ["none"] -> NoScope
-    _ -> OptionalScope
-  }
-}
-
-fn parse_breaking_mark(texts: List(String)) -> BreakingMark {
-  case texts {
-    ["forbidden"] -> MarkForbidden
-    _ -> MarkAllowed
-  }
-}
-
-fn parse_first_letter(texts: List(String)) -> FirstLetter {
-  case texts {
-    ["lower"] -> LowerLetter
-    ["upper"] -> UpperLetter
-    _ -> AnyLetter
-  }
 }
 
 fn find_title_problems(
@@ -2401,7 +2359,10 @@ fn find_title_problems(
 ) -> List(MessageFinding) {
   case is_revert(message) {
     True -> []
-    False -> check_title(message.title, read_title_form(settings))
+    False ->
+      get_title_form(settings)
+      |> result.map(check_title(message.title, _))
+      |> get_choice_findings
   }
 }
 
@@ -2723,8 +2684,19 @@ fn find_missing_sections(
   message: Message,
   settings: Settings,
 ) -> List(MessageFinding) {
+  find_settings_choice(settings, get_free_type_case_choices())
+  |> result.map(is_template_needed(message, settings:, type_case: _))
+  |> result.map(find_missing_sections_when(message, settings:, needed: _))
+  |> get_choice_findings
+}
+
+fn find_missing_sections_when(
+  message: Message,
+  settings settings: Settings,
+  needed needed: Bool,
+) -> List(MessageFinding) {
   let lines = map(split(message.body, "\n"), trim_end)
-  case needs_template(message, settings) {
+  case needed {
     False -> []
     True ->
       get_texts(settings, get_headings_setting())
@@ -2792,18 +2764,26 @@ fn create_section_finding(heading: String) -> MessageFinding {
 }
 
 /// A revert that Git wrote, and a commit of a free type, need no template.
-fn needs_template(message: Message, settings: Settings) -> Bool {
-  !is_revert(message) && !is_free_type(message.title, settings)
+fn is_template_needed(
+  message: Message,
+  settings settings: Settings,
+  type_case type_case: LetterCase,
+) -> Bool {
+  !is_revert(message) && !is_free_type(message.title, settings:, type_case:)
 }
 
-fn is_free_type(title: String, settings: Settings) -> Bool {
-  case parse_header(title), get_texts(settings, get_free_type_case_setting()) {
-    Some(header), ["any"] ->
+fn is_free_type(
+  title: String,
+  settings settings: Settings,
+  type_case type_case: LetterCase,
+) -> Bool {
+  case parse_header(title), type_case {
+    Some(header), AnyCase ->
       any(get_texts(settings, get_free_types_setting()), is_same_in_any_case(
         _,
         header.type_name,
       ))
-    Some(header), _ ->
+    Some(header), ExactCase ->
       contains(get_texts(settings, get_free_types_setting()), header.type_name)
     None, _ -> False
   }
@@ -2832,8 +2812,19 @@ fn find_section_order_problems(
   message: Message,
   settings: Settings,
 ) -> List(MessageFinding) {
+  find_settings_choice(settings, get_free_type_case_choices())
+  |> result.map(is_template_needed(message, settings:, type_case: _))
+  |> result.map(find_section_order_problems_when(message, settings:, needed: _))
+  |> get_choice_findings
+}
+
+fn find_section_order_problems_when(
+  message: Message,
+  settings settings: Settings,
+  needed needed: Bool,
+) -> List(MessageFinding) {
   let headings = map(get_texts(settings, get_headings_setting()), trim_end)
-  case needs_template(message, settings) {
+  case needed {
     False -> []
     True -> {
       let firsts = get_first_lines(get_heading_lines(message, headings))
@@ -2900,8 +2891,19 @@ fn find_empty_sections(
   message: Message,
   settings: Settings,
 ) -> List(MessageFinding) {
+  find_settings_choice(settings, get_free_type_case_choices())
+  |> result.map(is_template_needed(message, settings:, type_case: _))
+  |> result.map(find_empty_sections_when(message, settings:, needed: _))
+  |> get_choice_findings
+}
+
+fn find_empty_sections_when(
+  message: Message,
+  settings settings: Settings,
+  needed needed: Bool,
+) -> List(MessageFinding) {
   let headings = map(get_texts(settings, get_headings_setting()), trim_end)
-  case needs_template(message, settings) {
+  case needed {
     False -> []
     True -> {
       let lines = get_body_lines(message)
@@ -2964,8 +2966,19 @@ fn find_text_before_sections(
   message: Message,
   settings: Settings,
 ) -> List(MessageFinding) {
+  find_settings_choice(settings, get_free_type_case_choices())
+  |> result.map(is_template_needed(message, settings:, type_case: _))
+  |> result.map(find_text_before_sections_when(message, settings:, needed: _))
+  |> get_choice_findings
+}
+
+fn find_text_before_sections_when(
+  message: Message,
+  settings settings: Settings,
+  needed needed: Bool,
+) -> List(MessageFinding) {
   let headings = map(get_texts(settings, get_headings_setting()), trim_end)
-  case needs_template(message, settings), get_heading_lines(message, headings) {
+  case needed, get_heading_lines(message, headings) {
     True, [first, ..] ->
       get_body_lines(message)
       |> take_while(is_before(_, first.line))
@@ -3071,21 +3084,20 @@ fn get_allowed_setting() -> TextsSetting {
 }
 
 fn get_path_case_setting() -> TextsSetting {
-  create_texts_setting(
-    name: "path_case",
-    description: "Whether the case of a path matters: exact or any.",
-    default: ["any"],
-  )
+  create_choices_setting(get_path_case_choices())
 }
 
-fn read_forbidden_paths(settings: Settings) -> ForbiddenPaths {
+fn get_forbidden_paths(
+  settings: Settings,
+) -> Result(ForbiddenPaths, UnknownChoice) {
+  use path_case <- result.map(find_settings_choice(
+    settings,
+    get_path_case_choices(),
+  ))
   ForbiddenPaths(
     patterns: get_texts(settings, get_forbidden_setting()),
     allowed: get_texts(settings, get_allowed_setting()),
-    path_case: case get_texts(settings, get_path_case_setting()) {
-      ["exact"] -> ExactCase
-      _ -> AnyCase
-    },
+    path_case:,
   )
 }
 
@@ -3097,7 +3109,15 @@ fn find_forbidden_files(
   files: RepositoryFiles,
   settings: Settings,
 ) -> List(Finding) {
-  let paths = read_forbidden_paths(settings)
+  get_forbidden_paths(settings)
+  |> result.map(find_forbidden_in(files, paths: _))
+  |> get_repository_choice_findings
+}
+
+fn find_forbidden_in(
+  files: RepositoryFiles,
+  paths paths: ForbiddenPaths,
+) -> List(Finding) {
   let tracked =
     get_tracked_files(files)
     |> filter_map(name_forbidden(_, paths))
@@ -3184,9 +3204,17 @@ fn create_deleted_finding(named: #(AddedFile, String)) -> Finding {
   )
 }
 
-/// The sample paths of each pattern that no allowed pattern names.
+/// The sample paths that the rule asks Git about: those of each pattern
+/// that no allowed pattern names in the exact case. An allowed pattern
+/// names fewer paths in the exact case than in any case, so the list holds
+/// each sample that the check can need, whatever `path_case` holds.
 fn get_sample_paths(settings: Settings) -> List(String) {
-  let paths = read_forbidden_paths(settings)
+  let paths =
+    ForbiddenPaths(
+      patterns: get_texts(settings, get_forbidden_setting()),
+      allowed: get_texts(settings, get_allowed_setting()),
+      path_case: ExactCase,
+    )
   paths.patterns
   |> flat_map(get_allowed_samples(_, paths))
   |> unique
@@ -3244,7 +3272,15 @@ fn find_forbidden_not_ignored(
   files: RepositoryFiles,
   settings: Settings,
 ) -> List(Finding) {
-  let paths = read_forbidden_paths(settings)
+  get_forbidden_paths(settings)
+  |> result.map(find_unignored_in(files, paths: _))
+  |> get_repository_choice_findings
+}
+
+fn find_unignored_in(
+  files: RepositoryFiles,
+  paths paths: ForbiddenPaths,
+) -> List(Finding) {
   let ignored = get_ignored_paths(files)
   filter_map(paths.patterns, find_unignored_sample(_, paths:, ignored:))
 }
@@ -3275,4 +3311,113 @@ fn create_unignored_finding(sample: String, pattern: String) -> Finding {
       <> pattern
       <> " to .gitignore",
   )
+}
+
+/// Each text of the setting scope and what it means.
+fn get_scope_choices() -> Choices(Scope) {
+  Choices(
+    name: "scope",
+    description: "Whether a title has a scope: needed, optional or none.",
+    default: #("optional", OptionalScope),
+    others: [#("needed", NeedsScope), #("none", NoScope)],
+  )
+}
+
+/// Each text of the setting type_case and what it means.
+fn get_type_case_choices() -> Choices(LetterCase) {
+  Choices(
+    name: "type_case",
+    description: "Whether the case of the type matters: exact or any.",
+    default: #("exact", ExactCase),
+    others: [#("any", AnyCase)],
+  )
+}
+
+/// Each text of the setting breaking_mark and what it means.
+fn get_breaking_mark_choices() -> Choices(BreakingMark) {
+  Choices(
+    name: "breaking_mark",
+    description: "Whether a title can have the mark !: allowed or forbidden.",
+    default: #("allowed", MarkAllowed),
+    others: [#("forbidden", MarkForbidden)],
+  )
+}
+
+/// Each text of the setting first_letter and what it means.
+fn get_first_letter_choices() -> Choices(FirstLetter) {
+  Choices(
+    name: "first_letter",
+    description: "The case of the first letter of the text: any, lower or upper.",
+    default: #("any", AnyLetter),
+    others: [#("lower", LowerLetter), #("upper", UpperLetter)],
+  )
+}
+
+/// Each text of the setting token_case and what it means.
+fn get_token_case_choices() -> Choices(LetterCase) {
+  Choices(
+    name: "token_case",
+    description: "Whether the case of a footer token matters: exact or any.",
+    default: #("any", AnyCase),
+    others: [#("exact", ExactCase)],
+  )
+}
+
+/// Each text of the setting footer and what it means.
+fn get_footer_choices() -> Choices(BreakingFooter) {
+  Choices(
+    name: "footer",
+    description: "Whether a title with ! needs the footer BREAKING CHANGE: needed or optional.",
+    default: #("optional", FooterOptional),
+    others: [#("needed", FooterNeeded)],
+  )
+}
+
+/// Each text of the setting free_type_case and what it means.
+fn get_free_type_case_choices() -> Choices(LetterCase) {
+  Choices(
+    name: "free_type_case",
+    description: "Whether the case of a free type matters: exact or any.",
+    default: #("exact", ExactCase),
+    others: [#("any", AnyCase)],
+  )
+}
+
+/// Each text of the setting path_case and what it means.
+fn get_path_case_choices() -> Choices(LetterCase) {
+  Choices(
+    name: "path_case",
+    description: "Whether the case of a path matters: exact or any.",
+    default: #("any", AnyCase),
+    others: [#("exact", ExactCase)],
+  )
+}
+
+/// The findings, or one finding with the words of an unknown choice.
+fn get_choice_findings(
+  found: Result(List(MessageFinding), UnknownChoice),
+) -> List(MessageFinding) {
+  let #(findings, unknown) = partition([found])
+  unknown
+  |> map(format_unknown_choice)
+  |> map(create_message_finding(line: 1, message: _))
+  |> append(flatten(findings), _)
+}
+
+/// The findings, or one finding with the words of an unknown choice.
+fn get_repository_choice_findings(
+  found: Result(List(Finding), UnknownChoice),
+) -> List(Finding) {
+  let #(findings, unknown) = partition([found])
+  unknown
+  |> map(format_unknown_choice)
+  |> map(create_file_finding("gleam.toml", message: _))
+  |> append(flatten(findings), _)
+}
+
+fn format_footer(footer: BreakingFooter) -> String {
+  case footer {
+    FooterNeeded -> "needed"
+    FooterOptional -> "optional"
+  }
 }
