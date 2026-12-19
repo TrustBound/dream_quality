@@ -9,12 +9,11 @@ import dream_quality.{
   type File, type Files, type Finding, type Rule, type Settings, type Texts,
   type TextsSetting, AllFiles, OnModules, OnModulesAndTexts, Source, Test,
   create_finding, create_line_finding, create_rule, create_texts_setting,
-  get_files, get_kind, get_module_name, get_path, get_setting_values, get_source,
-  get_syntax, get_texts, set_allowed_inputs, set_include, set_input, set_ordered,
-  set_texts,
+  get_files, get_kind, get_module_name, get_path, get_source, get_syntax,
+  get_texts, set_allowed_inputs, set_include, set_input, set_ordered, set_texts,
 }
 import dream_quality/internal/hidden/test_uses.{find_hidden_uses}
-import dream_quality/internal/settings/setting_texts.{get_setting_texts}
+import dream_quality/internal/settings/setting_texts.{find_rule_texts}
 import dream_quality/internal/syntax/byte.{
   get_line_number, get_utf8_byte_count, get_utf8_slice,
 }
@@ -44,7 +43,7 @@ import gleam/list.{
   flat_map, length, map, reverse, sort, take_while,
 }
 import gleam/option.{type Option, None, Some}
-import gleam/result.{try, unwrap}
+import gleam/result.{try}
 import gleam/string.{join, split, starts_with, trim_start}
 
 /// The functions of the rule `Tests.NoComparedBool`.
@@ -53,6 +52,9 @@ type BoolCheck {
 }
 
 /// A byte after the end of any source.
+/// The value of a setting of sections that a rule does not set.
+const no_sections: List(String) = []
+
 const max_byte = 1_000_000_000_000
 
 /// The settings of `Tests.ArrangeActAssert` and what it reads of one file.
@@ -376,7 +378,7 @@ pub fn set_optional_sections(rule: Rule, words: List(String)) -> Rule {
 /// }
 /// ```
 pub fn get_optional_sections(rule: Rule) -> List(String) {
-  get_rule_texts(rule, optional_sections_setting())
+  get_rule_sections(rule, "optional_sections")
 }
 
 /// Lets neighbouring sections of `Tests.ArrangeActAssert` share one line,
@@ -441,7 +443,7 @@ pub fn set_joined_sections(rule: Rule, words: List(String)) -> Rule {
 /// }
 /// ```
 pub fn get_joined_sections(rule: Rule) -> List(String) {
-  get_rule_texts(rule, joined_sections_setting())
+  get_rule_sections(rule, "joined_sections")
 }
 
 fn assertions_setting() -> TextsSetting {
@@ -886,7 +888,7 @@ fn optional_sections_setting() -> TextsSetting {
   create_texts_setting(
     name: "optional_sections",
     description: "The sections that a test may leave out.",
-    default: [],
+    default: no_sections,
   )
 }
 
@@ -894,14 +896,18 @@ fn joined_sections_setting() -> TextsSetting {
   create_texts_setting(
     name: "joined_sections",
     description: "The sections whose neighbours may share one line.",
-    default: [],
+    default: no_sections,
   )
 }
 
-fn get_rule_texts(rule: Rule, setting: TextsSetting) -> List(String) {
-  get_setting_values(rule)
-  |> find_map(get_setting_texts(_, setting))
-  |> unwrap([])
+/// The sections of the setting of that name, found by its name as the
+/// check finds them, also when a team set them by the name. A rule that
+/// does not hold the setting has none, the default that its check reads.
+fn get_rule_sections(rule: Rule, name: String) -> List(String) {
+  case find_rule_texts(rule, name) {
+    Ok(sections) -> sections
+    Error(Nil) -> no_sections
+  }
 }
 
 fn find_unsectioned_tests(files: Files, settings: Settings) -> List(Finding) {

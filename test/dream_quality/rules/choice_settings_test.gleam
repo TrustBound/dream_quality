@@ -1,0 +1,332 @@
+//// The settings of choices of the rules: a value that is not one of the
+//// choices of its setting is refused before a run, also when a team sets
+//// it by the name of the setting, and never runs as the default.
+
+import dream_quality.{
+  type Rule, SettingValueUnknown, create_texts_setting, set_texts,
+  validate_rules,
+}
+import dream_quality/rules/git.{
+  FooterOptional, OptionalScope, breaking_change_footer, commit_sections,
+  commit_title, create_forbidden_paths, create_template, create_title_form,
+  forbidden_files, required_footers,
+}
+import dream_quality/rules/tests.{
+  arrange_act_assert, get_joined_sections, get_optional_sections,
+}
+import dream_test/matchers.{be_equal, be_error, or_fail_with, should}
+import dream_test/suite.{type TestSuite}
+import dream_test/unit.{describe, it}
+
+pub fn tests() -> TestSuite {
+  describe("the settings of choices of the rules", [
+    it(
+      "refuses a type_case of Git.CommitTitle that is written in capitals",
+      fn() {
+        // Arrange
+        let rule =
+          set_by_name(
+            commit_title(create_title_form(
+              types: ["feat"],
+              scope: OptionalScope,
+            )),
+            "type_case",
+            ["Exact"],
+          )
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_error
+        |> be_equal([
+          SettingValueUnknown(
+            rule: "Git.CommitTitle",
+            setting: "type_case",
+            value: ["Exact"],
+            allowed: ["exact", "any"],
+          ),
+        ])
+        |> or_fail_with("Expected the value to be refused")
+      },
+    ),
+    it(
+      "refuses a scope of Git.CommitTitle that is not one of its choices",
+      fn() {
+        // Arrange
+        let rule =
+          set_by_name(
+            commit_title(create_title_form(
+              types: ["feat"],
+              scope: OptionalScope,
+            )),
+            "scope",
+            ["required"],
+          )
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_error
+        |> be_equal([
+          SettingValueUnknown(
+            rule: "Git.CommitTitle",
+            setting: "scope",
+            value: ["required"],
+            allowed: ["optional", "needed", "none"],
+          ),
+        ])
+        |> or_fail_with("Expected the value to be refused")
+      },
+    ),
+    it(
+      "refuses a breaking_mark of Git.CommitTitle that is not one of its choices",
+      fn() {
+        // Arrange
+        let rule =
+          set_by_name(
+            commit_title(create_title_form(
+              types: ["feat"],
+              scope: OptionalScope,
+            )),
+            "breaking_mark",
+            ["forbid"],
+          )
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_error
+        |> be_equal([
+          SettingValueUnknown(
+            rule: "Git.CommitTitle",
+            setting: "breaking_mark",
+            value: ["forbid"],
+            allowed: ["allowed", "forbidden"],
+          ),
+        ])
+        |> or_fail_with("Expected the value to be refused")
+      },
+    ),
+    it(
+      "refuses a first_letter of Git.CommitTitle that is not one of its choices",
+      fn() {
+        // Arrange
+        let rule =
+          set_by_name(
+            commit_title(create_title_form(
+              types: ["feat"],
+              scope: OptionalScope,
+            )),
+            "first_letter",
+            ["lowercase"],
+          )
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_error
+        |> be_equal([
+          SettingValueUnknown(
+            rule: "Git.CommitTitle",
+            setting: "first_letter",
+            value: ["lowercase"],
+            allowed: ["any", "lower", "upper"],
+          ),
+        ])
+        |> or_fail_with("Expected the value to be refused")
+      },
+    ),
+    it(
+      "refuses a token_case of Git.RequiredFooter that is not one of its choices",
+      fn() {
+        // Arrange
+        let rule =
+          set_by_name(
+            required_footers(tokens: ["Refs"]),
+            name: "token_case",
+            value: [
+              "exactly",
+            ],
+          )
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_error
+        |> be_equal([
+          SettingValueUnknown(
+            rule: "Git.RequiredFooter",
+            setting: "token_case",
+            value: ["exactly"],
+            allowed: ["any", "exact"],
+          ),
+        ])
+        |> or_fail_with("Expected the value to be refused")
+      },
+    ),
+    it(
+      "refuses a footer of Git.BreakingChangeFooter that is not one of its choices",
+      fn() {
+        // Arrange
+        let rule =
+          set_by_name(
+            breaking_change_footer(footer: FooterOptional),
+            name: "footer",
+            value: [
+              "required",
+            ],
+          )
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_error
+        |> be_equal([
+          SettingValueUnknown(
+            rule: "Git.BreakingChangeFooter",
+            setting: "footer",
+            value: ["required"],
+            allowed: ["optional", "needed"],
+          ),
+        ])
+        |> or_fail_with("Expected the value to be refused")
+      },
+    ),
+    it(
+      "refuses a free_type_case of Git.CommitSections that is not one of its choices",
+      fn() {
+        // Arrange
+        let rule =
+          set_by_name(
+            commit_sections(create_template(headings: ["## Why"])),
+            "free_type_case",
+            ["ANY"],
+          )
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_error
+        |> be_equal([
+          SettingValueUnknown(
+            rule: "Git.CommitSections",
+            setting: "free_type_case",
+            value: ["ANY"],
+            allowed: ["exact", "any"],
+          ),
+        ])
+        |> or_fail_with("Expected the value to be refused")
+      },
+    ),
+    it(
+      "refuses a path_case of Git.ForbiddenFiles with two choices at once",
+      fn() {
+        // Arrange
+        let rule =
+          set_by_name(
+            forbidden_files(create_forbidden_paths(patterns: ["**/.env"])),
+            "path_case",
+            ["exact", "any"],
+          )
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_error
+        |> be_equal([
+          SettingValueUnknown(
+            rule: "Git.ForbiddenFiles",
+            setting: "path_case",
+            value: ["exact", "any"],
+            allowed: ["any", "exact"],
+          ),
+        ])
+        |> or_fail_with("Expected the value to be refused")
+      },
+    ),
+    it("gives the optional sections that a team set by the name", fn() {
+      // Arrange
+      let rule =
+        set_by_name(create_sections_rule(), name: "optional_sections", value: [
+          "Arrange",
+        ])
+
+      // Act
+      let sections = get_optional_sections(rule)
+
+      // Assert
+      sections
+      |> should
+      |> be_equal(["Arrange"])
+      |> or_fail_with("Expected the sections that the check reads")
+    }),
+    it("gives the joined sections that a team set by the name", fn() {
+      // Arrange
+      let rule =
+        set_by_name(create_sections_rule(), name: "joined_sections", value: [
+          "Act",
+          "Assert",
+        ])
+
+      // Act
+      let sections = get_joined_sections(rule)
+
+      // Assert
+      sections
+      |> should
+      |> be_equal(["Act", "Assert"])
+      |> or_fail_with("Expected the sections that the check reads")
+    }),
+    it("gives no optional sections for a rule that does not set them", fn() {
+      // Act
+      let sections = get_optional_sections(create_sections_rule())
+
+      // Assert
+      sections
+      |> should
+      |> be_equal([])
+      |> or_fail_with("Expected the default that the check reads")
+    }),
+  ])
+}
+
+/// The rule with a value set by the name of the setting, as a team that
+/// does not use the setter of the rule can set it.
+fn set_by_name(
+  rule: Rule,
+  name name: String,
+  value value: List(String),
+) -> Rule {
+  let setting = create_texts_setting(name:, description: "", default: [])
+  set_texts(rule, setting:, value:)
+}
+
+fn create_sections_rule() -> Rule {
+  arrange_act_assert(functions: ["dream_test/unit.it"], sections: [
+    "Arrange", "Act", "Assert",
+  ])
+}
