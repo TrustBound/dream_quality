@@ -17,6 +17,7 @@ import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/message_rules.{get_message, get_place}
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/int.{to_string}
 import gleam/list.{map}
 import gleam/option.{None}
@@ -761,7 +762,10 @@ fn check_text_below(
 }
 
 fn run_message(message: Message, rule: Rule) -> List(String) {
-  run_rules_on_messages([SourceMessage(place: "message", message:)], [rule])
+  run_rules_on_messages(
+    [SourceMessage(place: "message", message:)],
+    create_valid_rules([rule]),
+  )
   |> map(fn(problem) {
     to_string(get_place(problem).0) <> ": " <> get_message(problem)
   })
@@ -783,7 +787,7 @@ fn run_rules(text: String) -> List(String) {
   let message = create_message(kind: Commit, text:)
   run_rules_on_messages(
     [SourceMessage(place: "message", message:)],
-    get_rules(get_body_standards()),
+    create_valid_rules(get_rules(get_body_standards())),
   )
   |> map(fn(problem) {
     to_string(get_place(problem).0) <> ": " <> get_message(problem)

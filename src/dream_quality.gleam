@@ -33,8 +33,8 @@ import gleam/bit_array.{byte_size, from_string}
 import gleam/dict.{type Dict, get}
 import gleam/int.{add, bitwise_and, max, to_string}
 import gleam/list.{
-  any, append, drop, filter, filter_map, flat_map, flatten, fold, group,
-  index_map, partition, reverse, sort, take, try_map, unique,
+  any, append, drop, filter, filter_map, find_map, flat_map, flatten, fold,
+  group, index_map, partition, reverse, sort, take, try_map, unique,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map_error, replace_error, try, unwrap}
@@ -467,6 +467,7 @@ pub opaque type TextsSetting {
 type TextsKind {
   PlainTexts
   PatternTexts
+  ChoiceTexts(allowed: List(String))
 }
 
 /// The settings that a rule's check gets.
@@ -514,6 +515,13 @@ pub type SettingChange {
   )
 }
 
+/// The rules of a run that `validate_rules` checked. Only `validate_rules`
+/// and `validate_standards` make it, and every function that runs rules
+/// takes it, so no run starts with a rule that has a problem.
+pub opaque type ValidRules {
+  ValidRules(rules: List(Rule))
+}
+
 /// What a run cannot run because of how its rules were set.
 pub type RuleProblem {
   /// Two rules of the run have the same name.
@@ -527,6 +535,17 @@ pub type RuleProblem {
   InvalidRuleName(
     /// The name of the rule.
     name: String,
+  )
+  /// A setting of choices holds a value that is not one of its choices.
+  SettingValueUnknown(
+    /// The name of the rule.
+    rule: String,
+    /// The name of the setting.
+    setting: String,
+    /// The texts that the rule set.
+    value: List(String),
+    /// The choices of the setting.
+    allowed: List(String),
   )
   /// A whole-number setting is below its minimum.
   SettingBelowMinimum(
@@ -2798,14 +2817,15 @@ pub fn create_texts_setting(
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Message, type MessageFinding, type Problem, type Rule, type Settings,
-///   type TextsSetting, Commit, OnMessages, SourceMessage, create_message,
-///   create_message_finding, create_pattern_setting, create_rule, get_part,
-///   get_suggestion, get_texts, run_rules_on_messages, set_part, set_parts,
-///   set_suggestion,
+///   type Message, type MessageFinding, type Problem, type Rule, type RuleProblem,
+///   type Settings, type TextsSetting, Commit, OnMessages, SourceMessage,
+///   create_message, create_message_finding, create_pattern_setting, create_rule,
+///   get_part, get_suggestion, get_texts, run_rules_on_messages, set_part,
+///   set_parts, set_suggestion, validate_rules,
 /// }
 /// import gleam/list.{filter, map}
 /// import gleam/option.{type Option}
+/// import gleam/result
 /// import gleam/string.{drop_end, ends_with, length}
 ///
 /// /// A rule that reports a title that ends with one of its endings. Each
@@ -2820,22 +2840,25 @@ pub fn create_texts_setting(
 /// }
 ///
 /// /// The part of each problem of the title.
-/// pub fn get_ending_parts(title: String) -> List(Option(String)) {
+/// pub fn get_ending_parts(
+///   title: String,
+/// ) -> Result(List(Option(String)), List(RuleProblem)) {
 ///   run_ending_rule(title)
-///   |> map(get_part)
+///   |> result.map(map(_, get_part))
 /// }
 ///
 /// /// The better title of each problem of the title.
-/// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
+/// pub fn get_ending_suggestions(
+///   title: String,
+/// ) -> Result(List(Option(String)), List(RuleProblem)) {
 ///   run_ending_rule(title)
-///   |> map(get_suggestion)
+///   |> result.map(map(_, get_suggestion))
 /// }
 ///
-/// fn run_ending_rule(title: String) -> List(Problem) {
+/// fn run_ending_rule(title: String) -> Result(List(Problem), List(RuleProblem)) {
 ///   let message = create_message(kind: Commit, text: title)
-///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
-///     create_ending_rule(),
-///   ])
+///   use rules <- result.map(validate_rules([create_ending_rule()]))
+///   run_rules_on_messages([SourceMessage(place: "commit", message:)], rules)
 /// }
 ///
 /// fn get_endings_setting() -> TextsSetting {
@@ -2871,6 +2894,69 @@ pub fn create_pattern_setting(
     description:,
     default:,
     holds: PatternTexts,
+    ordered: False,
+  )
+}
+
+/// Makes a setting that holds one choice from a fixed list, such as who
+/// calls an item.
+///
+/// Returns the setting. Its value is `default` or one text of `others`,
+/// and `default` when the rule does not set it, so the default is always a
+/// choice. `validate_rules` refuses any other value
+/// with `SettingValueUnknown`, also one that a team sets by the name of the
+/// setting with `set_texts`.
+///
+/// ### A setting of choices <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/choice_setting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Files, type Finding, type Rule, type RuleProblem, type Settings,
+///   type TextsSetting, type ValidRules, OnModules, create_choice_setting,
+///   create_rule, set_texts, validate_rules,
+/// }
+///
+/// /// Who calls the code of a package: any package, or the package itself.
+/// pub fn get_callers_setting() -> TextsSetting {
+///   create_choice_setting(
+///     name: "callers",
+///     description: "Who calls the code: any for any package, own for the package itself.",
+///     default: "any",
+///     others: ["own"],
+///   )
+/// }
+///
+/// /// The rule of a team, with the callers that the team chose.
+/// pub fn team_callers(callers callers: String) -> Rule {
+///   create_rule(
+///     name: "Team.Callers",
+///     description: "The code has the callers that the team chose.",
+///     check: OnModules(find_nothing),
+///   )
+///   |> set_texts(setting: get_callers_setting(), value: [callers])
+/// }
+///
+/// /// Error([SettingValueUnknown(rule: "Team.Callers", setting: "callers",
+/// /// value: ["oen"], allowed: ["any", "own"])]): "oen" is not a choice.
+/// pub fn check_misspelled_callers() -> Result(ValidRules, List(RuleProblem)) {
+///   validate_rules([team_callers(callers: "oen")])
+/// }
+///
+/// fn find_nothing(_files: Files, _settings: Settings) -> List(Finding) {
+///   []
+/// }
+/// ```
+pub fn create_choice_setting(
+  name name: String,
+  description description: String,
+  default default: String,
+  others others: List(String),
+) -> TextsSetting {
+  TextsSetting(
+    name:,
+    description:,
+    default: [default],
+    holds: ChoiceTexts(allowed: [default, ..others]),
     ordered: False,
   )
 }
@@ -2983,7 +3069,7 @@ pub fn set_texts(
   Rule(
     ..rule,
     settings: Settings([
-      TextsValue(setting:, value:),
+      TextsValue(setting: get_declared_setting(stored, setting), value:),
       ..filter(stored, is_other_setting(_, setting.name))
     ]),
   )
@@ -3322,8 +3408,9 @@ pub fn get_setting_changes(
 
 /// Checks the rules of a run before the run reads a file.
 ///
-/// Returns `Ok(Nil)` when the rules can run. Otherwise returns `Error` with
-/// every problem: first each bad name, then each duplicate name, then each
+/// Returns the rules as `ValidRules` when they can run: every function that
+/// runs rules takes them, so a rule with a problem never runs. Otherwise
+/// returns `Error` with every problem: first each bad name, then each duplicate name, then each
 /// setting below its minimum, then each input that a rule does not allow, then
 /// each link that is not a URI, then each wrong example. In each group, the problems come in the order of the
 /// rules.
@@ -3331,19 +3418,116 @@ pub fn get_setting_changes(
 /// ### Find two rules with one name <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{type RuleProblem, validate_rules}
+/// import dream_quality.{type RuleProblem, type ValidRules, validate_rules}
 /// import dream_quality/rules/code.{no_nested_case}
 ///
 /// /// Checks two copies of one rule that have the same name.
-/// pub fn check_twin_rules() -> Result(Nil, List(RuleProblem)) {
+/// pub fn check_twin_rules() -> Result(ValidRules, List(RuleProblem)) {
 ///   validate_rules([no_nested_case(max_depth: 1), no_nested_case(max_depth: 2)])
 /// }
 /// ```
-pub fn validate_rules(rules: List(Rule)) -> Result(Nil, List(RuleProblem)) {
+pub fn validate_rules(
+  rules: List(Rule),
+) -> Result(ValidRules, List(RuleProblem)) {
   case get_rule_problems(rules) {
-    [] -> Ok(Nil)
+    [] -> Ok(ValidRules(rules:))
     problems -> Error(problems)
   }
+}
+
+/// Gets the rules that `validate_rules` checked, in their order.
+///
+/// Returns the list, for a run that counts or names its rules.
+///
+/// ### Read the rules of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/checked_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, type RuleProblem, get_name, get_valid_rules, set_rules_off,
+///   validate_rules,
+/// }
+/// import dream_quality/rules/code.{few_parameters, no_nested_case}
+/// import gleam/list.{map}
+/// import gleam/result
+///
+/// /// ["Functions.FewParameters", "Lint.NoNestedCase"]: the names of the rules
+/// /// that validation checked, in their order.
+/// pub fn get_checked_names() -> Result(List(String), List(RuleProblem)) {
+///   validate_rules([
+///     few_parameters(max_unlabelled: 2),
+///     no_nested_case(max_depth: 1),
+///   ])
+///   |> result.map(get_valid_rules)
+///   |> result.map(map(_, get_name))
+/// }
+///
+/// /// The rules with the rule of nested cases off, still checked: a run skips
+/// /// it, as `--only Functions.FewParameters` does.
+/// pub fn get_rules_without_nesting() -> Result(List(Rule), List(RuleProblem)) {
+///   validate_rules([
+///     few_parameters(max_unlabelled: 2),
+///     no_nested_case(max_depth: 1),
+///   ])
+///   |> result.map(set_rules_off(_, where: is_nesting_rule))
+///   |> result.map(get_valid_rules)
+/// }
+///
+/// fn is_nesting_rule(rule: Rule) -> Bool {
+///   get_name(rule) == "Lint.NoNestedCase"
+/// }
+/// ```
+pub fn get_valid_rules(rules: ValidRules) -> List(Rule) {
+  rules.rules
+}
+
+/// Turns off each rule that `is_off` picks, and keeps the others.
+///
+/// Returns the rules, still valid: validation reads no severity, so a rule
+/// that is off has the same problems as the rule that was on, which is
+/// none. A run skips a rule that is off, as with `set_severity(rule, Off)`.
+///
+/// ### Turn a rule off for one run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/checked_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Rule, type RuleProblem, get_name, get_valid_rules, set_rules_off,
+///   validate_rules,
+/// }
+/// import dream_quality/rules/code.{few_parameters, no_nested_case}
+/// import gleam/list.{map}
+/// import gleam/result
+///
+/// /// ["Functions.FewParameters", "Lint.NoNestedCase"]: the names of the rules
+/// /// that validation checked, in their order.
+/// pub fn get_checked_names() -> Result(List(String), List(RuleProblem)) {
+///   validate_rules([
+///     few_parameters(max_unlabelled: 2),
+///     no_nested_case(max_depth: 1),
+///   ])
+///   |> result.map(get_valid_rules)
+///   |> result.map(map(_, get_name))
+/// }
+///
+/// /// The rules with the rule of nested cases off, still checked: a run skips
+/// /// it, as `--only Functions.FewParameters` does.
+/// pub fn get_rules_without_nesting() -> Result(List(Rule), List(RuleProblem)) {
+///   validate_rules([
+///     few_parameters(max_unlabelled: 2),
+///     no_nested_case(max_depth: 1),
+///   ])
+///   |> result.map(set_rules_off(_, where: is_nesting_rule))
+///   |> result.map(get_valid_rules)
+/// }
+///
+/// fn is_nesting_rule(rule: Rule) -> Bool {
+///   get_name(rule) == "Lint.NoNestedCase"
+/// }
+/// ```
+pub fn set_rules_off(
+  rules: ValidRules,
+  where is_off: fn(Rule) -> Bool,
+) -> ValidRules {
+  ValidRules(rules: list.map(rules.rules, set_rule_off(_, is_off)))
 }
 
 /// Gets the path of a file.
@@ -4229,12 +4413,13 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 /// ```gleam
 /// import dream_quality.{
 ///   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
-///   type Settings, BranchName, Message, NothingBelowTitle, OnMessages,
-///   SourceMessage, create_message_finding, create_rule, get_message_kinds,
-///   no_comments, run_rules_on_messages,
+///   type RuleProblem, type Settings, BranchName, Message, NothingBelowTitle,
+///   OnMessages, SourceMessage, create_message_finding, create_rule,
+///   get_message_kinds, no_comments, run_rules_on_messages, validate_rules,
 /// }
 /// import gleam/list.{any}
 /// import gleam/option.{None}
+/// import gleam/result.{map}
 /// import gleam/string.{starts_with}
 ///
 /// /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -4252,7 +4437,7 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 /// }
 ///
 /// /// The problems of the rule for the name of a branch.
-/// pub fn check_branch(name: String) -> List(Problem) {
+/// pub fn check_branch(name: String) -> Result(List(Problem), List(RuleProblem)) {
 ///   let message =
 ///     Message(
 ///       kind: BranchName,
@@ -4263,9 +4448,11 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 ///       comments: no_comments,
 ///       below_title: NothingBelowTitle,
 ///     )
-///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
-///     branch_name(),
-///   ])
+///   use rules <- map(validate_rules([branch_name()]))
+///   run_rules_on_messages(
+///     [SourceMessage(place: "branch " <> name, message:)],
+///     rules,
+///   )
 /// }
 ///
 /// fn find_wrong_branch(
@@ -4302,14 +4489,15 @@ pub fn create_message_finding(
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Message, type MessageFinding, type Problem, type Rule, type Settings,
-///   type TextsSetting, Commit, OnMessages, SourceMessage, create_message,
-///   create_message_finding, create_pattern_setting, create_rule, get_part,
-///   get_suggestion, get_texts, run_rules_on_messages, set_part, set_parts,
-///   set_suggestion,
+///   type Message, type MessageFinding, type Problem, type Rule, type RuleProblem,
+///   type Settings, type TextsSetting, Commit, OnMessages, SourceMessage,
+///   create_message, create_message_finding, create_pattern_setting, create_rule,
+///   get_part, get_suggestion, get_texts, run_rules_on_messages, set_part,
+///   set_parts, set_suggestion, validate_rules,
 /// }
 /// import gleam/list.{filter, map}
 /// import gleam/option.{type Option}
+/// import gleam/result
 /// import gleam/string.{drop_end, ends_with, length}
 ///
 /// /// A rule that reports a title that ends with one of its endings. Each
@@ -4324,22 +4512,25 @@ pub fn create_message_finding(
 /// }
 ///
 /// /// The part of each problem of the title.
-/// pub fn get_ending_parts(title: String) -> List(Option(String)) {
+/// pub fn get_ending_parts(
+///   title: String,
+/// ) -> Result(List(Option(String)), List(RuleProblem)) {
 ///   run_ending_rule(title)
-///   |> map(get_part)
+///   |> result.map(map(_, get_part))
 /// }
 ///
 /// /// The better title of each problem of the title.
-/// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
+/// pub fn get_ending_suggestions(
+///   title: String,
+/// ) -> Result(List(Option(String)), List(RuleProblem)) {
 ///   run_ending_rule(title)
-///   |> map(get_suggestion)
+///   |> result.map(map(_, get_suggestion))
 /// }
 ///
-/// fn run_ending_rule(title: String) -> List(Problem) {
+/// fn run_ending_rule(title: String) -> Result(List(Problem), List(RuleProblem)) {
 ///   let message = create_message(kind: Commit, text: title)
-///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
-///     create_ending_rule(),
-///   ])
+///   use rules <- result.map(validate_rules([create_ending_rule()]))
+///   run_rules_on_messages([SourceMessage(place: "commit", message:)], rules)
 /// }
 ///
 /// fn get_endings_setting() -> TextsSetting {
@@ -4383,14 +4574,15 @@ pub fn set_suggestion(
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Message, type MessageFinding, type Problem, type Rule, type Settings,
-///   type TextsSetting, Commit, OnMessages, SourceMessage, create_message,
-///   create_message_finding, create_pattern_setting, create_rule, get_part,
-///   get_suggestion, get_texts, run_rules_on_messages, set_part, set_parts,
-///   set_suggestion,
+///   type Message, type MessageFinding, type Problem, type Rule, type RuleProblem,
+///   type Settings, type TextsSetting, Commit, OnMessages, SourceMessage,
+///   create_message, create_message_finding, create_pattern_setting, create_rule,
+///   get_part, get_suggestion, get_texts, run_rules_on_messages, set_part,
+///   set_parts, set_suggestion, validate_rules,
 /// }
 /// import gleam/list.{filter, map}
 /// import gleam/option.{type Option}
+/// import gleam/result
 /// import gleam/string.{drop_end, ends_with, length}
 ///
 /// /// A rule that reports a title that ends with one of its endings. Each
@@ -4405,22 +4597,25 @@ pub fn set_suggestion(
 /// }
 ///
 /// /// The part of each problem of the title.
-/// pub fn get_ending_parts(title: String) -> List(Option(String)) {
+/// pub fn get_ending_parts(
+///   title: String,
+/// ) -> Result(List(Option(String)), List(RuleProblem)) {
 ///   run_ending_rule(title)
-///   |> map(get_part)
+///   |> result.map(map(_, get_part))
 /// }
 ///
 /// /// The better title of each problem of the title.
-/// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
+/// pub fn get_ending_suggestions(
+///   title: String,
+/// ) -> Result(List(Option(String)), List(RuleProblem)) {
 ///   run_ending_rule(title)
-///   |> map(get_suggestion)
+///   |> result.map(map(_, get_suggestion))
 /// }
 ///
-/// fn run_ending_rule(title: String) -> List(Problem) {
+/// fn run_ending_rule(title: String) -> Result(List(Problem), List(RuleProblem)) {
 ///   let message = create_message(kind: Commit, text: title)
-///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
-///     create_ending_rule(),
-///   ])
+///   use rules <- result.map(validate_rules([create_ending_rule()]))
+///   run_rules_on_messages([SourceMessage(place: "commit", message:)], rules)
 /// }
 ///
 /// fn get_endings_setting() -> TextsSetting {
@@ -4459,14 +4654,15 @@ pub fn set_part(finding: MessageFinding, part: String) -> MessageFinding {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Message, type MessageFinding, type Problem, type Rule, type Settings,
-///   type TextsSetting, Commit, OnMessages, SourceMessage, create_message,
-///   create_message_finding, create_pattern_setting, create_rule, get_part,
-///   get_suggestion, get_texts, run_rules_on_messages, set_part, set_parts,
-///   set_suggestion,
+///   type Message, type MessageFinding, type Problem, type Rule, type RuleProblem,
+///   type Settings, type TextsSetting, Commit, OnMessages, SourceMessage,
+///   create_message, create_message_finding, create_pattern_setting, create_rule,
+///   get_part, get_suggestion, get_texts, run_rules_on_messages, set_part,
+///   set_parts, set_suggestion, validate_rules,
 /// }
 /// import gleam/list.{filter, map}
 /// import gleam/option.{type Option}
+/// import gleam/result
 /// import gleam/string.{drop_end, ends_with, length}
 ///
 /// /// A rule that reports a title that ends with one of its endings. Each
@@ -4481,22 +4677,25 @@ pub fn set_part(finding: MessageFinding, part: String) -> MessageFinding {
 /// }
 ///
 /// /// The part of each problem of the title.
-/// pub fn get_ending_parts(title: String) -> List(Option(String)) {
+/// pub fn get_ending_parts(
+///   title: String,
+/// ) -> Result(List(Option(String)), List(RuleProblem)) {
 ///   run_ending_rule(title)
-///   |> map(get_part)
+///   |> result.map(map(_, get_part))
 /// }
 ///
 /// /// The better title of each problem of the title.
-/// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
+/// pub fn get_ending_suggestions(
+///   title: String,
+/// ) -> Result(List(Option(String)), List(RuleProblem)) {
 ///   run_ending_rule(title)
-///   |> map(get_suggestion)
+///   |> result.map(map(_, get_suggestion))
 /// }
 ///
-/// fn run_ending_rule(title: String) -> List(Problem) {
+/// fn run_ending_rule(title: String) -> Result(List(Problem), List(RuleProblem)) {
 ///   let message = create_message(kind: Commit, text: title)
-///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
-///     create_ending_rule(),
-///   ])
+///   use rules <- result.map(validate_rules([create_ending_rule()]))
+///   run_rules_on_messages([SourceMessage(place: "commit", message:)], rules)
 /// }
 ///
 /// fn get_endings_setting() -> TextsSetting {
@@ -4534,14 +4733,15 @@ pub fn get_part(problem: Problem) -> Option(String) {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type Message, type MessageFinding, type Problem, type Rule, type Settings,
-///   type TextsSetting, Commit, OnMessages, SourceMessage, create_message,
-///   create_message_finding, create_pattern_setting, create_rule, get_part,
-///   get_suggestion, get_texts, run_rules_on_messages, set_part, set_parts,
-///   set_suggestion,
+///   type Message, type MessageFinding, type Problem, type Rule, type RuleProblem,
+///   type Settings, type TextsSetting, Commit, OnMessages, SourceMessage,
+///   create_message, create_message_finding, create_pattern_setting, create_rule,
+///   get_part, get_suggestion, get_texts, run_rules_on_messages, set_part,
+///   set_parts, set_suggestion, validate_rules,
 /// }
 /// import gleam/list.{filter, map}
 /// import gleam/option.{type Option}
+/// import gleam/result
 /// import gleam/string.{drop_end, ends_with, length}
 ///
 /// /// A rule that reports a title that ends with one of its endings. Each
@@ -4556,22 +4756,25 @@ pub fn get_part(problem: Problem) -> Option(String) {
 /// }
 ///
 /// /// The part of each problem of the title.
-/// pub fn get_ending_parts(title: String) -> List(Option(String)) {
+/// pub fn get_ending_parts(
+///   title: String,
+/// ) -> Result(List(Option(String)), List(RuleProblem)) {
 ///   run_ending_rule(title)
-///   |> map(get_part)
+///   |> result.map(map(_, get_part))
 /// }
 ///
 /// /// The better title of each problem of the title.
-/// pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
+/// pub fn get_ending_suggestions(
+///   title: String,
+/// ) -> Result(List(Option(String)), List(RuleProblem)) {
 ///   run_ending_rule(title)
-///   |> map(get_suggestion)
+///   |> result.map(map(_, get_suggestion))
 /// }
 ///
-/// fn run_ending_rule(title: String) -> List(Problem) {
+/// fn run_ending_rule(title: String) -> Result(List(Problem), List(RuleProblem)) {
 ///   let message = create_message(kind: Commit, text: title)
-///   run_rules_on_messages([SourceMessage(place: "commit", message:)], [
-///     create_ending_rule(),
-///   ])
+///   use rules <- result.map(validate_rules([create_ending_rule()]))
+///   run_rules_on_messages([SourceMessage(place: "commit", message:)], rules)
 /// }
 ///
 /// fn get_endings_setting() -> TextsSetting {
@@ -5016,12 +5219,13 @@ pub fn get_reader_fix(rule: Rule) -> String {
 /// ```gleam
 /// import dream_quality.{
 ///   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
-///   type Settings, BranchName, Message, NothingBelowTitle, OnMessages,
-///   SourceMessage, create_message_finding, create_rule, get_message_kinds,
-///   no_comments, run_rules_on_messages,
+///   type RuleProblem, type Settings, BranchName, Message, NothingBelowTitle,
+///   OnMessages, SourceMessage, create_message_finding, create_rule,
+///   get_message_kinds, no_comments, run_rules_on_messages, validate_rules,
 /// }
 /// import gleam/list.{any}
 /// import gleam/option.{None}
+/// import gleam/result.{map}
 /// import gleam/string.{starts_with}
 ///
 /// /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -5039,7 +5243,7 @@ pub fn get_reader_fix(rule: Rule) -> String {
 /// }
 ///
 /// /// The problems of the rule for the name of a branch.
-/// pub fn check_branch(name: String) -> List(Problem) {
+/// pub fn check_branch(name: String) -> Result(List(Problem), List(RuleProblem)) {
 ///   let message =
 ///     Message(
 ///       kind: BranchName,
@@ -5050,9 +5254,11 @@ pub fn get_reader_fix(rule: Rule) -> String {
 ///       comments: no_comments,
 ///       below_title: NothingBelowTitle,
 ///     )
-///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
-///     branch_name(),
-///   ])
+///   use rules <- map(validate_rules([branch_name()]))
+///   run_rules_on_messages(
+///     [SourceMessage(place: "branch " <> name, message:)],
+///     rules,
+///   )
 /// }
 ///
 /// fn find_wrong_branch(
@@ -5130,12 +5336,13 @@ pub fn set_message_kinds(rule: Rule, kinds: List(MessageKind)) -> Rule {
 /// ```gleam
 /// import dream_quality.{
 ///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
-///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   type RuleProblem, type Settings, AddedFile, OnRepository, create_file_finding,
 ///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
 ///   get_ignored_paths, get_tracked_files, is_repository_check,
-///   run_rules_on_repository,
+///   run_rules_on_repository, validate_rules,
 /// }
 /// import gleam/list.{contains, filter, map}
+/// import gleam/result
 /// import gleam/string.{ends_with}
 ///
 /// /// Reports each log file in Git, and a package where Git does not ignore
@@ -5159,8 +5366,9 @@ pub fn set_message_kinds(rule: Rule, kinds: List(MessageKind)) -> Rule {
 /// }
 ///
 /// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
-/// pub fn get_log_messages() -> List(String) {
-///   run_rules_on_repository(get_shop_files(), [no_logs()])
+/// pub fn get_log_messages() -> Result(List(String), List(RuleProblem)) {
+///   use rules <- result.map(validate_rules([no_logs()]))
+///   run_rules_on_repository(get_shop_files(), rules)
 ///   |> map(get_message)
 /// }
 ///
@@ -5230,12 +5438,13 @@ pub fn create_repository_files(
 /// ```gleam
 /// import dream_quality.{
 ///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
-///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   type RuleProblem, type Settings, AddedFile, OnRepository, create_file_finding,
 ///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
 ///   get_ignored_paths, get_tracked_files, is_repository_check,
-///   run_rules_on_repository,
+///   run_rules_on_repository, validate_rules,
 /// }
 /// import gleam/list.{contains, filter, map}
+/// import gleam/result
 /// import gleam/string.{ends_with}
 ///
 /// /// Reports each log file in Git, and a package where Git does not ignore
@@ -5259,8 +5468,9 @@ pub fn create_repository_files(
 /// }
 ///
 /// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
-/// pub fn get_log_messages() -> List(String) {
-///   run_rules_on_repository(get_shop_files(), [no_logs()])
+/// pub fn get_log_messages() -> Result(List(String), List(RuleProblem)) {
+///   use rules <- result.map(validate_rules([no_logs()]))
+///   run_rules_on_repository(get_shop_files(), rules)
 ///   |> map(get_message)
 /// }
 ///
@@ -5327,12 +5537,13 @@ pub fn get_tracked_files(files: RepositoryFiles) -> List(String) {
 /// ```gleam
 /// import dream_quality.{
 ///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
-///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   type RuleProblem, type Settings, AddedFile, OnRepository, create_file_finding,
 ///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
 ///   get_ignored_paths, get_tracked_files, is_repository_check,
-///   run_rules_on_repository,
+///   run_rules_on_repository, validate_rules,
 /// }
 /// import gleam/list.{contains, filter, map}
+/// import gleam/result
 /// import gleam/string.{ends_with}
 ///
 /// /// Reports each log file in Git, and a package where Git does not ignore
@@ -5356,8 +5567,9 @@ pub fn get_tracked_files(files: RepositoryFiles) -> List(String) {
 /// }
 ///
 /// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
-/// pub fn get_log_messages() -> List(String) {
-///   run_rules_on_repository(get_shop_files(), [no_logs()])
+/// pub fn get_log_messages() -> Result(List(String), List(RuleProblem)) {
+///   use rules <- result.map(validate_rules([no_logs()]))
+///   run_rules_on_repository(get_shop_files(), rules)
 ///   |> map(get_message)
 /// }
 ///
@@ -5424,12 +5636,13 @@ pub fn get_added_files(files: RepositoryFiles) -> List(AddedFile) {
 /// ```gleam
 /// import dream_quality.{
 ///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
-///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   type RuleProblem, type Settings, AddedFile, OnRepository, create_file_finding,
 ///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
 ///   get_ignored_paths, get_tracked_files, is_repository_check,
-///   run_rules_on_repository,
+///   run_rules_on_repository, validate_rules,
 /// }
 /// import gleam/list.{contains, filter, map}
+/// import gleam/result
 /// import gleam/string.{ends_with}
 ///
 /// /// Reports each log file in Git, and a package where Git does not ignore
@@ -5453,8 +5666,9 @@ pub fn get_added_files(files: RepositoryFiles) -> List(AddedFile) {
 /// }
 ///
 /// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
-/// pub fn get_log_messages() -> List(String) {
-///   run_rules_on_repository(get_shop_files(), [no_logs()])
+/// pub fn get_log_messages() -> Result(List(String), List(RuleProblem)) {
+///   use rules <- result.map(validate_rules([no_logs()]))
+///   run_rules_on_repository(get_shop_files(), rules)
 ///   |> map(get_message)
 /// }
 ///
@@ -5519,12 +5733,13 @@ pub fn get_ignored_paths(files: RepositoryFiles) -> List(String) {
 /// ```gleam
 /// import dream_quality.{
 ///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
-///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   type RuleProblem, type Settings, AddedFile, OnRepository, create_file_finding,
 ///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
 ///   get_ignored_paths, get_tracked_files, is_repository_check,
-///   run_rules_on_repository,
+///   run_rules_on_repository, validate_rules,
 /// }
 /// import gleam/list.{contains, filter, map}
+/// import gleam/result
 /// import gleam/string.{ends_with}
 ///
 /// /// Reports each log file in Git, and a package where Git does not ignore
@@ -5548,8 +5763,9 @@ pub fn get_ignored_paths(files: RepositoryFiles) -> List(String) {
 /// }
 ///
 /// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
-/// pub fn get_log_messages() -> List(String) {
-///   run_rules_on_repository(get_shop_files(), [no_logs()])
+/// pub fn get_log_messages() -> Result(List(String), List(RuleProblem)) {
+///   use rules <- result.map(validate_rules([no_logs()]))
+///   run_rules_on_repository(get_shop_files(), rules)
 ///   |> map(get_message)
 /// }
 ///
@@ -5622,12 +5838,13 @@ pub fn is_repository_check(rule: Rule) -> Bool {
 /// ```gleam
 /// import dream_quality.{
 ///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
-///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   type RuleProblem, type Settings, AddedFile, OnRepository, create_file_finding,
 ///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
 ///   get_ignored_paths, get_tracked_files, is_repository_check,
-///   run_rules_on_repository,
+///   run_rules_on_repository, validate_rules,
 /// }
 /// import gleam/list.{contains, filter, map}
+/// import gleam/result
 /// import gleam/string.{ends_with}
 ///
 /// /// Reports each log file in Git, and a package where Git does not ignore
@@ -5651,8 +5868,9 @@ pub fn is_repository_check(rule: Rule) -> Bool {
 /// }
 ///
 /// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
-/// pub fn get_log_messages() -> List(String) {
-///   run_rules_on_repository(get_shop_files(), [no_logs()])
+/// pub fn get_log_messages() -> Result(List(String), List(RuleProblem)) {
+///   use rules <- result.map(validate_rules([no_logs()]))
+///   run_rules_on_repository(get_shop_files(), rules)
 ///   |> map(get_message)
 /// }
 ///
@@ -5729,12 +5947,13 @@ pub fn get_ignore_paths(rule: Rule) -> List(String) {
 /// ```gleam
 /// import dream_quality.{
 ///   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
-///   type Settings, AddedFile, OnRepository, create_file_finding,
+///   type RuleProblem, type Settings, AddedFile, OnRepository, create_file_finding,
 ///   create_repository_files, create_rule, get_added_files, get_ignore_paths,
 ///   get_ignored_paths, get_tracked_files, is_repository_check,
-///   run_rules_on_repository,
+///   run_rules_on_repository, validate_rules,
 /// }
 /// import gleam/list.{contains, filter, map}
+/// import gleam/result
 /// import gleam/string.{ends_with}
 ///
 /// /// Reports each log file in Git, and a package where Git does not ignore
@@ -5758,8 +5977,9 @@ pub fn get_ignore_paths(rule: Rule) -> List(String) {
 /// }
 ///
 /// /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
-/// pub fn get_log_messages() -> List(String) {
-///   run_rules_on_repository(get_shop_files(), [no_logs()])
+/// pub fn get_log_messages() -> Result(List(String), List(RuleProblem)) {
+///   use rules <- result.map(validate_rules([no_logs()]))
+///   run_rules_on_repository(get_shop_files(), rules)
 ///   |> map(get_message)
 /// }
 ///
@@ -5814,9 +6034,9 @@ pub fn get_ignore_paths(rule: Rule) -> List(String) {
 /// ```
 pub fn run_rules_on_repository(
   files: RepositoryFiles,
-  rules: List(Rule),
+  rules: ValidRules,
 ) -> List(Problem) {
-  rules
+  rules.rules
   |> filter(is_on)
   |> flat_map(run_repository_rule(_, files))
 }
@@ -5837,12 +6057,13 @@ pub fn run_rules_on_repository(
 /// ```gleam
 /// import dream_quality.{
 ///   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
-///   type Settings, BranchName, Message, NothingBelowTitle, OnMessages,
-///   SourceMessage, create_message_finding, create_rule, get_message_kinds,
-///   no_comments, run_rules_on_messages,
+///   type RuleProblem, type Settings, BranchName, Message, NothingBelowTitle,
+///   OnMessages, SourceMessage, create_message_finding, create_rule,
+///   get_message_kinds, no_comments, run_rules_on_messages, validate_rules,
 /// }
 /// import gleam/list.{any}
 /// import gleam/option.{None}
+/// import gleam/result.{map}
 /// import gleam/string.{starts_with}
 ///
 /// /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -5860,7 +6081,7 @@ pub fn run_rules_on_repository(
 /// }
 ///
 /// /// The problems of the rule for the name of a branch.
-/// pub fn check_branch(name: String) -> List(Problem) {
+/// pub fn check_branch(name: String) -> Result(List(Problem), List(RuleProblem)) {
 ///   let message =
 ///     Message(
 ///       kind: BranchName,
@@ -5871,9 +6092,11 @@ pub fn run_rules_on_repository(
 ///       comments: no_comments,
 ///       below_title: NothingBelowTitle,
 ///     )
-///   run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
-///     branch_name(),
-///   ])
+///   use rules <- map(validate_rules([branch_name()]))
+///   run_rules_on_messages(
+///     [SourceMessage(place: "branch " <> name, message:)],
+///     rules,
+///   )
 /// }
 ///
 /// fn find_wrong_branch(
@@ -5893,10 +6116,10 @@ pub fn run_rules_on_repository(
 /// ```
 pub fn run_rules_on_messages(
   messages: List(SourceMessage),
-  rules: List(Rule),
+  rules: ValidRules,
 ) -> List(Problem) {
-  let known_names = get_rule_names(rules)
-  let running = filter(rules, is_on)
+  let known_names = get_rule_names(rules.rules)
+  let running = filter(rules.rules, is_on)
   flat_map(messages, run_rules_on_message(_, rules: running, known_names:))
 }
 
@@ -5977,17 +6200,25 @@ pub fn byte_to_position(source: String, byte: Int) -> #(Int, Int) {
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
-/// import dream_quality.{type Problem, type QualityError, run_rules_on_file}
+/// import dream_quality.{
+///   type Problem, type QualityError, type RuleProblem, type ValidRules,
+///   run_rules_on_file, validate_rules,
+/// }
 /// import dream_quality/rules/code.{no_error_discard, no_nested_case}
 /// import gleam/list
 /// import gleam/result
 ///
-/// /// Runs two rules over one file and returns the rule of each problem, in
+/// /// The two rules of the run, checked one time before any file is read.
+/// pub fn get_rules() -> Result(ValidRules, List(RuleProblem)) {
+///   validate_rules([no_nested_case(max_depth: 1), no_error_discard()])
+/// }
+///
+/// /// Runs the rules over one file and returns the rule of each problem, in
 /// /// the order of the file.
 /// pub fn get_rule_names_in_file(
 ///   path: String,
+///   rules: ValidRules,
 /// ) -> Result(List(String), Error(QualityError)) {
-///   let rules = [no_nested_case(max_depth: 1), no_error_discard()]
 ///   use report <- result.map(run_rules_on_file(path, rules))
 ///   list.map(report.problems, get_rule)
 /// }
@@ -5998,7 +6229,7 @@ pub fn byte_to_position(source: String, byte: Int) -> #(Int, Int) {
 /// ```
 pub fn run_rules_on_file(
   path: String,
-  rules: List(Rule),
+  rules: ValidRules,
 ) -> Result(LintReport, DreamError(QualityError)) {
   run_rules_on_file_at(path, path, rules)
 }
@@ -6016,22 +6247,24 @@ pub fn run_rules_on_file(
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
-/// import dream_quality.{type Problem, type QualityError, run_rules_on_file_at}
-/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality.{
+///   type Problem, type QualityError, type ValidRules, run_rules_on_file_at,
+/// }
 /// import gleam/list
 /// import gleam/result
 ///
-/// /// Lints a copy of a file, and reports each problem at the path of the
-/// /// original.
+/// /// Lints a copy of a file with rules that `validate_rules` checked, and
+/// /// reports each problem at the path of the original.
 /// pub fn get_problem_paths(
 ///   copy: String,
 ///   original: String,
+///   rules rules: ValidRules,
 /// ) -> Result(List(String), Error(QualityError)) {
-///   use report <- result.map(
-///     run_rules_on_file_at(read_path: copy, snapshot_path: original, rules: [
-///       no_nested_case(max_depth: 1),
-///     ]),
-///   )
+///   use report <- result.map(run_rules_on_file_at(
+///     read_path: copy,
+///     snapshot_path: original,
+///     rules:,
+///   ))
 ///   list.map(report.problems, get_path)
 /// }
 ///
@@ -6042,11 +6275,11 @@ pub fn run_rules_on_file(
 pub fn run_rules_on_file_at(
   read_path read_path: String,
   snapshot_path snapshot_path: String,
-  rules rules: List(Rule),
+  rules rules: ValidRules,
 ) -> Result(LintReport, DreamError(QualityError)) {
   use snapshot <- try(load_module(read_path, snapshot_path))
   let file = File(snapshot)
-  let running = filter(rules, is_on) |> filter(is_module_rule_for(_, []))
+  let running = filter(rules.rules, is_on) |> filter(is_module_rule_for(_, []))
   create_lint_report(
     snapshot,
     running,
@@ -6059,7 +6292,7 @@ pub fn run_rules_on_file_at(
         types: None,
       ))
       |> flat_map(get_check_findings),
-    get_known_names(rules),
+    get_known_names(rules.rules),
   )
 }
 
@@ -6084,32 +6317,35 @@ pub fn run_rules_on_file_at(
 ///
 /// ```gleam
 /// import dream_quality.{
-///   type FileOutcome, CheckedFile, UncheckedFile, run_rules_on_package,
+///   type FileOutcome, type RuleProblem, CheckedFile, UncheckedFile,
+///   run_rules_on_package, validate_rules,
 /// }
 /// import dream_quality/rules/code.{no_nested_case}
+/// import gleam/result.{map}
 ///
 /// /// Lints one file. A rule with the input `AllFiles` also sees a second
 /// /// file, which reports nothing.
 /// pub fn lint_with_unchecked(
 ///   checked: String,
 ///   unchecked: String,
-/// ) -> List(FileOutcome) {
+/// ) -> Result(List(FileOutcome), List(RuleProblem)) {
+///   use rules <- map(validate_rules([no_nested_case(max_depth: 1)]))
 ///   let outcome =
 ///     run_rules_on_package(
 ///       [
 ///         CheckedFile(read_path: checked, report_path: checked, skipped_rules: []),
 ///         UncheckedFile(read_path: unchecked, report_path: unchecked),
 ///       ],
-///       [no_nested_case(max_depth: 1)],
+///       rules,
 ///     )
 ///   outcome.files
 /// }
 /// ```
 pub fn run_rules_on_package(
   files: List(PackageFile),
-  rules: List(Rule),
+  rules: ValidRules,
 ) -> PackageOutcome {
-  run_package_files(files, rules, types: None)
+  run_package_files(files, rules.rules, types: None)
 }
 
 /// Parses each file of code in memory, then runs the rules over them, the
@@ -6125,22 +6361,29 @@ pub fn run_rules_on_package(
 /// ### Lint code in memory <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/lint_sources.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{type FileOutcome, SourceFile, run_rules_on_sources}
+/// import dream_quality.{
+///   type FileOutcome, type RuleProblem, SourceFile, run_rules_on_sources,
+///   validate_rules,
+/// }
 /// import dream_quality/rules/code.{no_nested_case}
+/// import gleam/result.{map}
 ///
 /// /// Lints a module that is not saved to a file.
-/// pub fn lint_unsaved(text: String) -> List(FileOutcome) {
+/// pub fn lint_unsaved(
+///   text: String,
+/// ) -> Result(List(FileOutcome), List(RuleProblem)) {
+///   use rules <- map(validate_rules([no_nested_case(max_depth: 1)]))
 ///   run_rules_on_sources(
 ///     [SourceFile(path: "src/shop/cart.gleam", source: text, skipped_rules: [])],
-///     [no_nested_case(max_depth: 1)],
+///     rules,
 ///   )
 /// }
 /// ```
 pub fn run_rules_on_sources(
   files: List(SourceFile),
-  rules: List(Rule),
+  rules: ValidRules,
 ) -> List(FileOutcome) {
-  run_source_files(files, rules, types: None)
+  run_source_files(files, rules.rules, types: None)
 }
 
 /// Runs the command with only the four rules of the exceptions:
@@ -6304,10 +6547,10 @@ fn create_repository_problem(rule: Rule, finding: Finding) -> Problem {
 @internal
 pub fn run_typed_rules_on_package(
   files: List(PackageFile),
-  rules: List(Rule),
+  rules: ValidRules,
   types types: PublicTypes,
 ) -> PackageOutcome {
-  run_package_files(files, rules, types: Some(types))
+  run_package_files(files, rules.rules, types: Some(types))
 }
 
 fn run_package_files(
@@ -6337,10 +6580,10 @@ fn run_package_files(
 @internal
 pub fn run_typed_rules_on_sources(
   files: List(SourceFile),
-  rules: List(Rule),
+  rules: ValidRules,
   types types: PublicTypes,
 ) -> List(FileOutcome) {
-  run_source_files(files, rules, types: Some(types))
+  run_source_files(files, rules.rules, types: Some(types))
 }
 
 fn run_source_files(
@@ -6804,10 +7047,11 @@ fn is_name_character(character: String) -> Bool {
 }
 
 fn get_setting_problems(rule: Rule) -> List(RuleProblem) {
-  list.append(
+  flatten([
     filter_map(get_setting_values(rule), get_setting_problem(_, rule.name)),
     flat_map(get_setting_values(rule), get_pattern_problems(_, rule.name)),
-  )
+    filter_map(get_setting_values(rule), get_choice_problem(_, rule.name)),
+  ])
 }
 
 fn get_pattern_problems(
@@ -8429,4 +8673,67 @@ fn create_example_finding(finding: MessageFinding, path: String) -> Finding {
     message: finding.message,
     fixes: [],
   )
+}
+
+fn set_rule_off(rule: Rule, is_off: fn(Rule) -> Bool) -> Rule {
+  case is_off(rule) {
+    True -> Rule(..rule, severity: severity.Off)
+    False -> rule
+  }
+}
+
+/// The setting that the rule holds under the name of `setting`, so that a
+/// value set by the name keeps the kind and the choices of the rule. A
+/// setting that the rule does not hold yet is its own declaration.
+fn get_declared_setting(
+  stored: List(SettingValue),
+  setting: TextsSetting,
+) -> TextsSetting {
+  case find_map(stored, get_texts_declaration(_, setting.name)) {
+    Ok(declared) -> declared
+    Error(Nil) -> setting
+  }
+}
+
+fn get_texts_declaration(
+  value: SettingValue,
+  name: String,
+) -> Result(TextsSetting, Nil) {
+  case value {
+    TextsValue(setting:, ..) if setting.name == name -> Ok(setting)
+    TextsValue(..) | IntValue(..) -> Error(Nil)
+  }
+}
+
+/// A value of a setting of choices that is not exactly one choice.
+fn get_choice_problem(
+  value: SettingValue,
+  rule: String,
+) -> Result(RuleProblem, Nil) {
+  case value {
+    TextsValue(
+      setting: TextsSetting(holds: ChoiceTexts(allowed:), name:, ..),
+      value:,
+    ) -> get_unknown_choice(value, rule:, setting: name, allowed:)
+    TextsValue(..) | IntValue(..) -> Error(Nil)
+  }
+}
+
+fn get_unknown_choice(
+  value: List(String),
+  rule rule: String,
+  setting setting: String,
+  allowed allowed: List(String),
+) -> Result(RuleProblem, Nil) {
+  case is_one_choice(value, allowed) {
+    True -> Error(Nil)
+    False -> Ok(SettingValueUnknown(rule:, setting:, value:, allowed:))
+  }
+}
+
+fn is_one_choice(value: List(String), allowed: List(String)) -> Bool {
+  case value {
+    [text] -> list.contains(allowed, text)
+    [] | [_, _, ..] -> False
+  }
 }

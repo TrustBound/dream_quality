@@ -27,6 +27,7 @@ import fixtures/stand_in_ps.{
   GitAbove, GitArgumentsFail, GitWithCleanup, GitWithNoArguments, JunkTable,
   TableFails, save_ps_stand_in,
 }
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/list.{each, last, map}
 import gleam/option.{None}
 import gleam/string.{contains, inspect, split, trim, trim_end}
@@ -280,9 +281,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections(create_template(headings: ["## Why"])),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_sections(create_template(headings: ["## Why"])),
+            ]),
+          )
 
         // Assert
         #(map(problems, get_message), get_asks())
@@ -847,9 +851,12 @@ fn check_sections(body: String, comments: Comments) -> List(String) {
       comments:,
       below_title: EmptyLineBelowTitle,
     )
-  run_rules_on_messages([SourceMessage(place: "message", message:)], [
-    commit_sections(create_template(headings: ["## Why", "## What"])),
-  ])
+  run_rules_on_messages(
+    [SourceMessage(place: "message", message:)],
+    create_valid_rules([
+      commit_sections(create_template(headings: ["## Why", "## What"])),
+    ]),
+  )
   |> map(get_message)
 }
 

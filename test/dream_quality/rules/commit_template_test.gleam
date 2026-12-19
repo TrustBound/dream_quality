@@ -19,6 +19,7 @@ import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/message_rules.{get_message, get_place}
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/int.{to_string}
 import gleam/list.{map}
 import gleam/option.{None}
@@ -44,7 +45,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rules_on_messages(
             [SourceMessage(place: "message", message:)],
-            snippet_rules(),
+            create_valid_rules(snippet_rules()),
           )
           |> map(fn(problem) {
             to_string(get_place(problem).0) <> ": " <> get_message(problem)
@@ -79,7 +80,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rules_on_messages(
             [SourceMessage(place: "message", message:)],
-            snippet_rules(),
+            create_valid_rules(snippet_rules()),
           )
 
         // Assert
@@ -589,7 +590,10 @@ fn check_body(
       comments: no_comments,
       below_title:,
     )
-  run_rules_on_messages([SourceMessage(place: "message", message:)], [rule])
+  run_rules_on_messages(
+    [SourceMessage(place: "message", message:)],
+    create_valid_rules([rule]),
+  )
   |> map(fn(problem) {
     to_string(get_place(problem).0) <> ": " <> get_message(problem)
   })

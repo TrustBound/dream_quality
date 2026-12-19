@@ -20,6 +20,7 @@ import fixtures/golden.{
 import fixtures/rule_sets.{get_checked_rules, get_core_rules}
 import fixtures/rules.{host_no_todo_rule}
 import fixtures/snapshots.{create_snapshot, create_snapshot_with}
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/list.{append, drop, flatten, take}
 import matchers/problem_messages.{problem_messages}
 import matchers/problem_rules.{problem_rules}
@@ -935,7 +936,7 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/nolint.gleam"
 
       // Act
-      let result = run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, create_valid_rules(get_core_rules()))
 
       // Assert
       result

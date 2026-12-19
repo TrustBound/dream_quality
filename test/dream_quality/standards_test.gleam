@@ -21,7 +21,7 @@ import dream_quality/standards.{
   get_rules, get_shown_problems, get_warn_fails, set_exclude, set_paths,
   set_root, set_rule, set_warn_fails, validate_standards,
 }
-import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/definition_sources.{get_nested_function}
@@ -236,7 +236,7 @@ pub fn tests() -> TestSuite {
         // Assert
         checked
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected the rules to pass the check")
       }),
       it("fail the check for a set_rule that found no rule", fn() {
@@ -289,7 +289,7 @@ pub fn tests() -> TestSuite {
         // Assert
         checked
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected the exception to pass")
       }),
       it("pass the check with exceptions for one rule in two files", fn() {
@@ -314,7 +314,7 @@ pub fn tests() -> TestSuite {
         // Assert
         checked
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected two files to pass")
       }),
       it("fail the check for an exception for a rule that is not there", fn() {

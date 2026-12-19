@@ -10,7 +10,7 @@ import dream_quality/reporter.{create_agent_reporter, create_sarif_reporter}
 import dream_quality/rules/code.{no_nested_case}
 import dream_quality/severity.{Off}
 import dream_quality/standards.{add_rule, create_standards, set_paths, set_root}
-import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{LineBreakRule, RulesStandards, run_in_vm}
@@ -324,7 +324,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected every link to be accepted")
       }),
       it("stops the run with exit code 2 on a link with a space", fn() {
@@ -357,7 +357,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected only the four names to be reserved")
       }),
       it("refuses the word nolint as a name with no department", fn() {
@@ -435,7 +435,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected a longer name to be valid")
       }),
       it("accepts nolint as the last part of a name", fn() {
@@ -448,7 +448,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected a name with a department to be free")
       }),
       it(

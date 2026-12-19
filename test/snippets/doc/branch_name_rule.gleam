@@ -1,11 +1,12 @@
 import dream_quality.{
   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
-  type Settings, BranchName, Message, NothingBelowTitle, OnMessages,
-  SourceMessage, create_message_finding, create_rule, get_message_kinds,
-  no_comments, run_rules_on_messages,
+  type RuleProblem, type Settings, BranchName, Message, NothingBelowTitle,
+  OnMessages, SourceMessage, create_message_finding, create_rule,
+  get_message_kinds, no_comments, run_rules_on_messages, validate_rules,
 }
 import gleam/list.{any}
 import gleam/option.{None}
+import gleam/result.{map}
 import gleam/string.{starts_with}
 
 /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -23,7 +24,7 @@ pub fn get_branch_kinds() -> List(MessageKind) {
 }
 
 /// The problems of the rule for the name of a branch.
-pub fn check_branch(name: String) -> List(Problem) {
+pub fn check_branch(name: String) -> Result(List(Problem), List(RuleProblem)) {
   let message =
     Message(
       kind: BranchName,
@@ -34,9 +35,11 @@ pub fn check_branch(name: String) -> List(Problem) {
       comments: no_comments,
       below_title: NothingBelowTitle,
     )
-  run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
-    branch_name(),
-  ])
+  use rules <- map(validate_rules([branch_name()]))
+  run_rules_on_messages(
+    [SourceMessage(place: "branch " <> name, message:)],
+    rules,
+  )
 }
 
 fn find_wrong_branch(

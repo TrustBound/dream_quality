@@ -21,7 +21,7 @@ import dream_quality/standards.{
   set_root, set_rule,
 }
 import dream_test/matchers.{
-  be_equal, contain_string, or_fail_with, should, start_with,
+  be_equal, be_ok, contain_string, or_fail_with, should, start_with,
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -41,6 +41,7 @@ import fixtures/text_rules_words.{
   create_word_example, create_word_rule, create_words_rule, get_error_cause,
   words_setting,
 }
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/list.{map}
 import gleam/option.{Some}
 import gleam/string.{repeat}
@@ -136,7 +137,8 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let outcomes = run_rules_on_sources(files, [outside_text_rule()])
+        let outcomes =
+          run_rules_on_sources(files, create_valid_rules([outside_text_rule()]))
 
         // Assert
         outcomes
@@ -177,7 +179,7 @@ pub fn tests() -> TestSuite {
         // Assert
         checked
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected a check that reads only the paths to pass")
       }),
       it("refuses the path \"\"", fn() {
@@ -293,7 +295,7 @@ pub fn tests() -> TestSuite {
         // Assert
         checked
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected the examples to pass")
       }),
       it("refuses a bad example that the check does not report", fn() {

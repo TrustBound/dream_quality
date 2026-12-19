@@ -4,7 +4,7 @@
 //// an error of the standards.
 
 import dream_quality.{
-  type Rule, type RuleProblem, Commit, PartGuidanceTwice,
+  type Rule, type RuleProblem, type ValidRules, Commit, PartGuidanceTwice,
   PartGuidanceWithoutParts, SourceMessage, UnknownPart, create_message,
   create_texts_setting, get_guidance, get_name, get_part, get_part_guidances,
   get_parts, run_rules_on_messages, set_guidance, set_part_guidance, set_texts,
@@ -23,10 +23,11 @@ import dream_quality/rules/git.{
 }
 import dream_quality/sample.{create_sample, run_rule}
 import dream_quality/standards.{get_rules}
-import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/sample_checks.{get_mismatch_text}
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/list.{filter, map}
 import gleam/option.{type Option, None, Some}
 import gleam/string.{starts_with}
@@ -108,7 +109,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected the part to be known")
       }),
       it("refuses a part that the rule does not have", fn() {
@@ -171,7 +172,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected valid standards")
       }),
       it("gives the guidance of the rule and of each part", fn() {
@@ -401,7 +402,7 @@ fn sections() -> Rule {
   commit_sections(create_template(headings: ["## Why", "## What"]))
 }
 
-fn validate(rule: Rule) -> Result(Nil, List(RuleProblem)) {
+fn validate(rule: Rule) -> Result(ValidRules, List(RuleProblem)) {
   validate_rules([rule])
 }
 
@@ -411,7 +412,10 @@ fn run_sections(
   rules rules: List(Rule),
 ) -> List(Option(String)) {
   let message = create_message(kind: Commit, text: title <> "\n\n" <> body)
-  run_rules_on_messages([SourceMessage(place: "message", message:)], rules)
+  run_rules_on_messages(
+    [SourceMessage(place: "message", message:)],
+    create_valid_rules(rules),
+  )
   |> map(get_part)
 }
 
@@ -426,7 +430,10 @@ fn report(reporter: Reporter, quiet quiet: Bool) -> String {
   let message =
     create_message(kind: Commit, text: "fix: keep the total\n\n## Why\n- a")
   let problems =
-    run_rules_on_messages([SourceMessage(place: "message", message:)], rules)
+    run_rules_on_messages(
+      [SourceMessage(place: "message", message:)],
+      create_valid_rules(rules),
+    )
   let rule_results = map(rules, create_one_file_result)
   create_run_result(rules: rule_results, problems:, diagnostics: [])
   |> set_quiet(quiet)

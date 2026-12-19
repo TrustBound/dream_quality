@@ -1,12 +1,13 @@
 import dream_quality.{
-  type Message, type MessageFinding, type Problem, type Rule, type Settings,
-  type TextsSetting, Commit, OnMessages, SourceMessage, create_message,
-  create_message_finding, create_pattern_setting, create_rule, get_part,
-  get_suggestion, get_texts, run_rules_on_messages, set_part, set_parts,
-  set_suggestion,
+  type Message, type MessageFinding, type Problem, type Rule, type RuleProblem,
+  type Settings, type TextsSetting, Commit, OnMessages, SourceMessage,
+  create_message, create_message_finding, create_pattern_setting, create_rule,
+  get_part, get_suggestion, get_texts, run_rules_on_messages, set_part,
+  set_parts, set_suggestion, validate_rules,
 }
 import gleam/list.{filter, map}
 import gleam/option.{type Option}
+import gleam/result
 import gleam/string.{drop_end, ends_with, length}
 
 /// A rule that reports a title that ends with one of its endings. Each
@@ -21,22 +22,25 @@ pub fn create_ending_rule() -> Rule {
 }
 
 /// The part of each problem of the title.
-pub fn get_ending_parts(title: String) -> List(Option(String)) {
+pub fn get_ending_parts(
+  title: String,
+) -> Result(List(Option(String)), List(RuleProblem)) {
   run_ending_rule(title)
-  |> map(get_part)
+  |> result.map(map(_, get_part))
 }
 
 /// The better title of each problem of the title.
-pub fn get_ending_suggestions(title: String) -> List(Option(String)) {
+pub fn get_ending_suggestions(
+  title: String,
+) -> Result(List(Option(String)), List(RuleProblem)) {
   run_ending_rule(title)
-  |> map(get_suggestion)
+  |> result.map(map(_, get_suggestion))
 }
 
-fn run_ending_rule(title: String) -> List(Problem) {
+fn run_ending_rule(title: String) -> Result(List(Problem), List(RuleProblem)) {
   let message = create_message(kind: Commit, text: title)
-  run_rules_on_messages([SourceMessage(place: "commit", message:)], [
-    create_ending_rule(),
-  ])
+  use rules <- result.map(validate_rules([create_ending_rule()]))
+  run_rules_on_messages([SourceMessage(place: "commit", message:)], rules)
 }
 
 fn get_endings_setting() -> TextsSetting {

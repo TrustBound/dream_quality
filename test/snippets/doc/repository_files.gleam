@@ -1,11 +1,12 @@
 import dream_quality.{
   type AddedFile, type Finding, type Problem, type RepositoryFiles, type Rule,
-  type Settings, AddedFile, OnRepository, create_file_finding,
+  type RuleProblem, type Settings, AddedFile, OnRepository, create_file_finding,
   create_repository_files, create_rule, get_added_files, get_ignore_paths,
   get_ignored_paths, get_tracked_files, is_repository_check,
-  run_rules_on_repository,
+  run_rules_on_repository, validate_rules,
 }
 import gleam/list.{contains, filter, map}
+import gleam/result
 import gleam/string.{ends_with}
 
 /// Reports each log file in Git, and a package where Git does not ignore
@@ -29,8 +30,9 @@ pub fn get_shop_files() -> RepositoryFiles {
 }
 
 /// Two messages: Git does not ignore `x.log`, and `debug.log` is in Git.
-pub fn get_log_messages() -> List(String) {
-  run_rules_on_repository(get_shop_files(), [no_logs()])
+pub fn get_log_messages() -> Result(List(String), List(RuleProblem)) {
+  use rules <- result.map(validate_rules([no_logs()]))
+  run_rules_on_repository(get_shop_files(), rules)
   |> map(get_message)
 }
 

@@ -1,4 +1,4 @@
-import dream_quality.{type Rule}
+import dream_quality.{type Rule, type RuleProblem}
 import dream_quality/rules/modules.{
   type InternalCallers, OpaqueTypeAccess, OwnPackageOnly, get_internal_callers,
   no_internal_attribute, set_internal_callers,
@@ -11,8 +11,8 @@ pub fn create_own_rule() -> Rule {
   |> set_internal_callers(OwnPackageOnly)
 }
 
-/// OwnPackageOnly for `create_own_rule()`, and AnyPackage for a rule
-/// that kept the default.
-pub fn get_callers() -> InternalCallers {
+/// Ok(OwnPackageOnly) for `create_own_rule()`, and Ok(AnyPackage) for a
+/// rule that kept the default.
+pub fn get_callers() -> Result(InternalCallers, RuleProblem) {
   get_internal_callers(create_own_rule())
 }

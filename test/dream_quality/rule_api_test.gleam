@@ -24,6 +24,7 @@ import fixtures/golden_files.{parse_sarif, read_golden_sarif}
 import fixtures/projects.{create_package_with}
 import fixtures/rules.{bad_word_rule, line_rule, module_names_rule, span_rule}
 import fixtures/standards_runs.{run_with_reporter, run_with_terminal}
+import fixtures/valid_rules.{create_valid_rules}
 import glance.{Span, UnexpectedEndOfInput, UnexpectedToken}
 import gleam/result
 import glexer.{Position}
@@ -100,7 +101,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected a correct example to pass")
       }),
       it("refuses an example whose bad source the rule does not report", fn() {
@@ -287,7 +288,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_rules_on_file(path, [span_rule(start: 24, end: 25)])
+          run_rules_on_file(
+            path,
+            create_valid_rules([span_rule(start: 24, end: 25)]),
+          )
           |> result.map(get_spans)
 
         // Assert
@@ -303,7 +307,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_rules_on_file(path, [span_rule(start: 25, end: 25)])
+          run_rules_on_file(
+            path,
+            create_valid_rules([span_rule(start: 25, end: 25)]),
+          )
           |> result.map(get_spans)
 
         // Assert
@@ -318,7 +325,11 @@ pub fn tests() -> TestSuite {
         let path = save_sample(three_lines)
 
         // Act
-        let result = run_rules_on_file(path, [span_rule(start: 20, end: 26)])
+        let result =
+          run_rules_on_file(
+            path,
+            create_valid_rules([span_rule(start: 20, end: 26)]),
+          )
 
         // Assert
         result
@@ -339,7 +350,11 @@ pub fn tests() -> TestSuite {
         let path = save_sample(three_lines)
 
         // Act
-        let result = run_rules_on_file(path, [span_rule(start: 26, end: 27)])
+        let result =
+          run_rules_on_file(
+            path,
+            create_valid_rules([span_rule(start: 26, end: 27)]),
+          )
 
         // Assert
         result
@@ -360,7 +375,11 @@ pub fn tests() -> TestSuite {
         let path = save_sample(three_lines)
 
         // Act
-        let result = run_rules_on_file(path, [span_rule(start: -1, end: 2)])
+        let result =
+          run_rules_on_file(
+            path,
+            create_valid_rules([span_rule(start: -1, end: 2)]),
+          )
 
         // Assert
         result
@@ -381,7 +400,11 @@ pub fn tests() -> TestSuite {
         let path = save_sample(three_lines)
 
         // Act
-        let result = run_rules_on_file(path, [span_rule(start: 5, end: 4)])
+        let result =
+          run_rules_on_file(
+            path,
+            create_valid_rules([span_rule(start: 5, end: 4)]),
+          )
 
         // Assert
         result
@@ -403,7 +426,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_rules_on_file(path, [line_rule(1)])
+          run_rules_on_file(path, create_valid_rules([line_rule(1)]))
           |> result.map(get_spans)
 
         // Assert
@@ -419,7 +442,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_rules_on_file(path, [line_rule(2)])
+          run_rules_on_file(path, create_valid_rules([line_rule(2)]))
           |> result.map(get_spans)
 
         // Assert
@@ -435,7 +458,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_rules_on_file(path, [line_rule(3)])
+          run_rules_on_file(path, create_valid_rules([line_rule(3)]))
           |> result.map(get_spans)
 
         // Assert
@@ -453,7 +476,7 @@ pub fn tests() -> TestSuite {
 
           // Act
           let result =
-            run_rules_on_file(path, [line_rule(2)])
+            run_rules_on_file(path, create_valid_rules([line_rule(2)]))
             |> result.map(get_spans)
 
           // Assert
@@ -469,7 +492,7 @@ pub fn tests() -> TestSuite {
         let path = save_sample(three_lines)
 
         // Act
-        let result = run_rules_on_file(path, [line_rule(0)])
+        let result = run_rules_on_file(path, create_valid_rules([line_rule(0)]))
 
         // Assert
         result
@@ -490,7 +513,7 @@ pub fn tests() -> TestSuite {
         let path = save_sample(three_lines)
 
         // Act
-        let result = run_rules_on_file(path, [line_rule(4)])
+        let result = run_rules_on_file(path, create_valid_rules([line_rule(4)]))
 
         // Assert
         result
@@ -511,7 +534,8 @@ pub fn tests() -> TestSuite {
         let path = save_sample(three_lines)
 
         // Act
-        let result = run_rules_on_file(path, [line_rule(-2)])
+        let result =
+          run_rules_on_file(path, create_valid_rules([line_rule(-2)]))
 
         // Assert
         result
