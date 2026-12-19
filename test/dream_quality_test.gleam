@@ -71,6 +71,7 @@ import dream_quality/rules/exceptions_test
 import dream_quality/rules/git_test
 import dream_quality/rules/hidden_modules_test
 import dream_quality/rules/imports_test
+import dream_quality/rules/listed_verb_test
 import dream_quality/rules/local_time_test
 import dream_quality/rules/markdown_rules_test
 import dream_quality/rules/modules_test
@@ -146,6 +147,7 @@ pub fn main() {
     modules_test.tests(),
     docs_test.tests(),
     erlang_test.tests(),
+    listed_verb_test.tests(),
     names_test.tests(),
     code_test.tests(),
     discovery_test.tests(),

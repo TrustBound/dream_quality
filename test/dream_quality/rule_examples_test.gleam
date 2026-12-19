@@ -26,7 +26,7 @@ import dream_quality/rules/modules.{
   set_internal_callers,
 }
 import dream_quality/rules/names.{
-  banned_first_words, banned_words, name_words, no_get_from_storage,
+  banned_first_words, banned_words, listed_verb, name_words, no_get_from_storage,
   no_property_without_get,
 }
 import dream_quality/rules/tests.{
@@ -533,6 +533,25 @@ pub fn tests() -> TestSuite {
       |> should
       |> be_equal(load_expected("banned_first_words", 1))
       |> or_fail_with("Expected banned_first_words.txt with exit code 1")
+    }),
+    it("shows the report of the example of Naming.ListedVerb", fn() {
+      // Arrange
+      let rule =
+        listed_verb(verbs: ["create_*", "get_*"], named_types: ["Rule"])
+
+      // Act
+      let report =
+        get_example_report(
+          "listed_verb",
+          files: [#("src/listed_verb.gleam", "listed_verb.gleam")],
+          rule:,
+        )
+
+      // Assert
+      report
+      |> should
+      |> be_equal(load_expected("listed_verb", 1))
+      |> or_fail_with("Expected listed_verb.txt with exit code 1")
     }),
     it("shows the report of the example of Naming.NoGetFromStorage", fn() {
       // Arrange

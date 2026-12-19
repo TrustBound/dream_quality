@@ -16,7 +16,7 @@ import dream_quality/internal/document/agent_place.{
 import dream_quality/internal/document/standards_document.{
   type MarkerError, type Markers, MarkersOutOfOrder, NoMarkers, TwoMarkers,
   create_agent_markers, create_agent_part, create_document_part,
-  create_marked_file, document_markers, replace_part,
+  create_marked_file, document_markers, set_marked_part,
 }
 import dream_quality/internal/files/line_ends.{is_same_text}
 import dream_quality/internal/files/root_paths.{get_folder, join_root}
@@ -44,11 +44,11 @@ type Document {
 /// diagnostic for each file that the run could not write. A file that does
 /// not exist is made with the markers. A file with no markers, or with
 /// markers in a wrong place, is not changed.
-pub fn write_documents(
+pub fn save_documents(
   standards: Standards,
   root root: String,
 ) -> #(List(DocumentState), List(Diagnostic)) {
-  update_documents(standards, root:, writes: True)
+  run_document_writes(standards, root:, writes: True)
 }
 
 /// Compares each file of the standards with the text of the rules, and
@@ -61,10 +61,10 @@ pub fn compare_documents(
   standards: Standards,
   root root: String,
 ) -> #(List(DocumentState), List(Diagnostic)) {
-  update_documents(standards, root:, writes: False)
+  run_document_writes(standards, root:, writes: False)
 }
 
-fn update_documents(
+fn run_document_writes(
   standards: Standards,
   root root: String,
   writes writes: Bool,
@@ -77,7 +77,7 @@ fn update_documents(
       option.map(create_template_document(standards, rules:, writes:), Ok),
     ]
     |> values
-    |> map(write_ready_document(_, root))
+    |> map(save_ready_document(_, root))
   #(filter_map(written, get_state), filter_map(written, get_diagnostic))
 }
 
@@ -170,26 +170,26 @@ fn create_template_document(
   }
 }
 
-fn write_ready_document(
+fn save_ready_document(
   document: Result(Document, Diagnostic),
   root: String,
 ) -> Result(DocumentState, Diagnostic) {
-  try(document, write_document(_, root))
+  try(document, save_document(_, root))
 }
 
-fn write_document(
+fn save_document(
   document: Document,
   root: String,
 ) -> Result(DocumentState, Diagnostic) {
-  write_at(document, full_path: join_root(root, document.path))
+  save_document_at(document, full_path: join_root(root, document.path))
 }
 
-fn write_at(
+fn save_document_at(
   document: Document,
   full_path full_path: String,
 ) -> Result(DocumentState, Diagnostic) {
   case read(full_path) {
-    Ok(text) -> update_text(document, text:, full_path:)
+    Ok(text) -> save_document_part(document, text:, full_path:)
     Error(Enoent) ->
       save_text(
         document,
@@ -201,12 +201,12 @@ fn write_at(
   }
 }
 
-fn update_text(
+fn save_document_part(
   document: Document,
   text text: String,
   full_path full_path: String,
 ) -> Result(DocumentState, Diagnostic) {
-  case replace_part(text, document.part, markers: document.markers) {
+  case set_marked_part(text, document.part, markers: document.markers) {
     Ok(new) -> save_changed_text(document, text:, new:, full_path:)
     Error(error) -> Error(create_marker_diagnostic(document, error))
   }
@@ -233,26 +233,26 @@ fn save_text(
   new new: Bool,
 ) -> Result(DocumentState, Diagnostic) {
   case document.writes {
-    True -> write_text(document, text:, full_path:, new:)
+    True -> save_text_in_folder(document, text:, full_path:, new:)
     False -> Ok(DocumentOutOfDate(path: document.path))
   }
 }
 
 /// A new file, such as the template of a pull request, can need its
 /// folder too.
-fn write_text(
+fn save_text_in_folder(
   document: Document,
   text text: String,
   full_path full_path: String,
   new new: Bool,
 ) -> Result(DocumentState, Diagnostic) {
   case create_directory_all(get_folder(full_path)) {
-    Ok(Nil) -> write_file(document, text:, full_path:, new:)
+    Ok(Nil) -> save_document_file(document, text:, full_path:, new:)
     Error(error) -> Error(create_file_diagnostic(document, error))
   }
 }
 
-fn write_file(
+fn save_document_file(
   document: Document,
   text text: String,
   full_path full_path: String,

@@ -43,11 +43,11 @@ const conflict_marks = ["<<<<<<<", "=======", ">>>>>>>", "|||||||"]
 
 /// The lines of each source file, by its path. A folder that is not there
 /// has no lines.
-pub fn read_baseline(
+pub fn load_baseline_lines(
   folder: String,
 ) -> Result(Dict(String, List(BaselineLine)), Diagnostic) {
-  use files <- try(list_baseline_files(folder))
-  read_line_files(folder, files)
+  use files <- try(load_baseline_files(folder))
+  load_line_files(folder, files)
 }
 
 /// The source path of each small file in `folder` with a conflict sign of
@@ -57,11 +57,11 @@ pub fn read_baseline(
 pub fn find_conflicted_files(
   folder: String,
 ) -> Result(List(String), Diagnostic) {
-  use files <- try(list_baseline_files(folder))
+  use files <- try(load_baseline_files(folder))
   use signed <- try(
     files
     |> filter(is_line_file(_, folder))
-    |> try_map(pair_conflict_signs),
+    |> try_map(load_conflict_signs),
   )
   signed
   |> filter_map(get_signed_file)
@@ -88,7 +88,7 @@ pub fn load_folder_presence(path: String) -> Result(Bool, Diagnostic) {
 /// of each path of `old` that has no line now, and writes `rules_text`
 /// into `rules.jsonl`. With no `rules_text`, `rules.jsonl` stays as it is.
 /// Gives whether a file changed.
-pub fn write_baseline(
+pub fn save_baseline(
   folder: String,
   old old: Dict(String, List(BaselineLine)),
   lines lines: Dict(String, List(BaselineLine)),
@@ -102,7 +102,7 @@ pub fn write_baseline(
       get_rules_files(rules_text, folder),
       map(to_list(lines), create_line_file(_, folder)),
     ),
-    write_if_changed,
+    save_changed_file,
   ))
   Ok(deleted != [] || any(written, is_true))
 }
@@ -125,7 +125,7 @@ pub fn format_lines(lines: List(BaselineLine)) -> String {
 
 /// The files of the folder of the baseline. A folder that is not there has
 /// none.
-fn list_baseline_files(folder: String) -> Result(List(String), Diagnostic) {
+fn load_baseline_files(folder: String) -> Result(List(String), Diagnostic) {
   case get_files(folder) {
     Ok(files) -> Ok(files)
     Error(Enoent) -> Ok([])
@@ -133,7 +133,7 @@ fn list_baseline_files(folder: String) -> Result(List(String), Diagnostic) {
   }
 }
 
-fn pair_conflict_signs(file: String) -> Result(#(String, Bool), Diagnostic) {
+fn load_conflict_signs(file: String) -> Result(#(String, Bool), Diagnostic) {
   read(file)
   |> map_error(create_file_diagnostic(file, _))
   |> map_result(has_conflict_signs)
@@ -155,17 +155,17 @@ fn is_conflict_line(line: String) -> Bool {
   any(conflict_marks, starts_with(line, _))
 }
 
-fn read_line_files(
+fn load_line_files(
   folder: String,
   files: List(String),
 ) -> Result(Dict(String, List(BaselineLine)), Diagnostic) {
   files
   |> filter(is_line_file(_, folder))
-  |> try_map(read_line_file(_, folder))
+  |> try_map(load_line_file(_, folder))
   |> map_result(from_list)
 }
 
-fn read_line_file(
+fn load_line_file(
   file: String,
   folder: String,
 ) -> Result(#(String, List(BaselineLine)), Diagnostic) {
@@ -265,7 +265,7 @@ fn delete_file(path: String, folder: String) -> Result(Nil, Diagnostic) {
 
 /// Writes the text when the file has another text, and gives whether it
 /// wrote.
-fn write_if_changed(file_text: #(String, String)) -> Result(Bool, Diagnostic) {
+fn save_changed_file(file_text: #(String, String)) -> Result(Bool, Diagnostic) {
   use found <- try(load_text_if_there(file_text.0))
   case found {
     Some(text) ->
