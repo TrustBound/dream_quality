@@ -61,7 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (and the type is not on `named_types`), or that another function of the
   package gives the same type with a verb. The general maker of the type,
   a verb with the name of the type as its noun such as `create_rule`, does
-  not count. Type aliases, types of other
+  not count, and neither does a function whose first parameter has the
+  type that it gives, such as `set_why`. Type aliases, types of other
   packages, renamed imports and type variables are left to a reader.
 - The code of Dream Quality follows the Dream rule set of
   `dream_standards`. The public functions of the API for rules of messages

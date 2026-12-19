@@ -223,7 +223,9 @@ pub fn name_words(max_words max_words: Int) -> Rule {
 /// 3. No function of the package gives the same type with a verb, except
 ///    the general maker of the type: a verb of the table that ends with `*`,
 ///    with the name of the type as its noun, such as `create_rule` for
-///    `Rule` when `create_*` is a verb.
+///    `Rule` when `create_*` is a verb, and a function whose first
+///    parameter has the type that it gives, such as `set_why`, which takes
+///    a rule and gives it back changed.
 ///
 /// The rule reads all modules under `src`, so its input is always
 /// `AllFiles`. It leaves to a reader what it cannot prove: `main`, a name

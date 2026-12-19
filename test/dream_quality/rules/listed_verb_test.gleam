@@ -262,11 +262,48 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected create_no_todo to break the group")
       },
     ),
-    it("takes a maker only from a verb that ends with a star", fn() {
+    it("accepts a setter that takes the value and gives it back changed", fn() {
       // Arrange
       let sample =
         create_cart(
-          "pub type Rule {\n  Rule(name: String)\n}\n\npub fn rule_to_rule(rule: Rule) -> Rule {\n  rule\n}\n\npub fn no_nested_case(depth: Int) -> Rule {\n  Rule(name: \"NoNestedCase\")\n}\n",
+          "pub type Rule {\n  Rule(name: String, why: String)\n}\n\npub fn create_rule(name: String) -> Rule {\n  Rule(name:, why: \"\")\n}\n\npub fn no_nested_case(depth: Int) -> Rule {\n  create_rule(\"NoNestedCase\")\n}\n\npub fn set_why(rule: Rule, why: String) -> Rule {\n  Rule(..rule, why:)\n}\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, create_rule())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected set_why to change a rule, not make one")
+    }),
+    it(
+      "accepts a reader with a verb that takes the value as its first argument",
+      fn() {
+        // Arrange
+        let sample =
+          create_cart(
+            "pub type Rule {\n  Rule(name: String, why: String)\n}\n\npub fn create_rule(name: String) -> Rule {\n  Rule(name:, why: \"\")\n}\n\npub fn no_nested_case(depth: Int) -> Rule {\n  create_rule(\"NoNestedCase\")\n}\n\npub fn get_checked_rule(rule: Rule, path: String) -> Rule {\n  Rule(..rule, why: path)\n}\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, create_rule())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with(
+          "Expected get_checked_rule to change a rule, not make one",
+        )
+      },
+    ),
+    it("reports a maker whose first argument is a list of the type", fn() {
+      // Arrange
+      let sample =
+        create_cart(
+          "pub type Rule {\n  Rule(name: String, why: String)\n}\n\npub fn create_rule(name: String) -> Rule {\n  Rule(name:, why: \"\")\n}\n\npub fn no_nested_case(depth: Int) -> Rule {\n  create_rule(\"NoNestedCase\")\n}\n\npub fn get_first_rule(rules: List(Rule), name: String) -> Rule {\n  create_rule(name)\n}\n",
         )
 
       // Act
@@ -278,7 +315,53 @@ pub fn tests() -> TestSuite {
       |> have_problems([
         create_expected_problem(
           at: "pub fn no_nested_case",
-          message: "no_nested_case is named as its value, but rule_to_rule in shop/cart gives the same type with a verb: give each function of the type the same form",
+          message: "no_nested_case is named as its value, but get_first_rule in shop/cart gives the same type with a verb: give each function of the type the same form",
+        )
+        |> set_path(cart_path),
+      ])
+      |> or_fail_with("Expected a list of rules to be no value to change")
+    }),
+    it("reports a maker whose first argument has no written type", fn() {
+      // Arrange
+      let sample =
+        create_cart(
+          "pub type Rule {\n  Rule(name: String, why: String)\n}\n\npub fn create_rule(name: String) -> Rule {\n  Rule(name:, why: \"\")\n}\n\npub fn no_nested_case(depth: Int) -> Rule {\n  create_rule(\"NoNestedCase\")\n}\n\npub fn get_named_rule(name, why: String) -> Rule {\n  Rule(name:, why:)\n}\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, create_rule())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "pub fn no_nested_case",
+          message: "no_nested_case is named as its value, but get_named_rule in shop/cart gives the same type with a verb: give each function of the type the same form",
+        )
+        |> set_path(cart_path),
+      ])
+      |> or_fail_with(
+        "Expected a parameter with no type to be no value to change",
+      )
+    }),
+    it("takes a maker only from a verb that ends with a star", fn() {
+      // Arrange
+      let sample =
+        create_cart(
+          "pub type Rule {\n  Rule(name: String)\n}\n\npub fn name_to_rule(name: String) -> Rule {\n  Rule(name:)\n}\n\npub fn no_nested_case(depth: Int) -> Rule {\n  Rule(name: \"NoNestedCase\")\n}\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, create_rule())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([
+        create_expected_problem(
+          at: "pub fn no_nested_case",
+          message: "no_nested_case is named as its value, but name_to_rule in shop/cart gives the same type with a verb: give each function of the type the same form",
         )
         |> set_path(cart_path),
       ])
@@ -618,9 +701,12 @@ pub fn tests() -> TestSuite {
 }
 
 fn create_rule() -> Rule {
-  listed_verb(verbs: ["create_*", "get_*", "load_*", "*_to_*"], named_types: [
-    "Rule",
-  ])
+  listed_verb(
+    verbs: ["create_*", "get_*", "load_*", "set_*", "*_to_*"],
+    named_types: [
+      "Rule",
+    ],
+  )
 }
 
 /// A package `shop` with the files.

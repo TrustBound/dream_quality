@@ -25,9 +25,11 @@ import dream_quality/internal/naming/return_types.{
   create_type_table, get_return_type,
 }
 import dream_quality/internal/syntax/names.{split_words}
-import glance.{type Definition, type Function}
-import gleam/list.{any, contains, filter, filter_map, find, flat_map, last, map}
-import gleam/option.{type Option, None, Some}
+import glance.{type Definition, type Function, type FunctionParameter, type Type}
+import gleam/list.{
+  any, contains, filter, filter_map, find, first, flat_map, last, map,
+}
+import gleam/option.{type Option, None, Some, from_result, then}
 import gleam/result
 import gleam/string.{drop_end, ends_with, join}
 
@@ -38,6 +40,7 @@ type Named {
     function: Function,
     has_verb: Bool,
     return_type: Option(ReturnType),
+    first_type: Option(ReturnType),
   )
 }
 
@@ -108,7 +111,25 @@ fn create_named(
       file,
       type_: _,
     )),
+    first_type: get_first_type(function, types:, file:),
   )
+}
+
+/// The type of the first parameter, read as a return type is read.
+fn get_first_type(
+  function: Function,
+  types types: TypeTable,
+  file file: File,
+) -> Option(ReturnType) {
+  function.parameters
+  |> first
+  |> from_result
+  |> then(get_parameter_type)
+  |> option.map(get_return_type(types, file, type_: _))
+}
+
+fn get_parameter_type(parameter: FunctionParameter) -> Option(Type) {
+  parameter.type_
 }
 
 fn find_name_problem(
@@ -193,10 +214,21 @@ fn find_form_problem(
   }
 }
 
-/// A function with a verb that gives the type of the group, and is not its
-/// general maker.
+/// A function with a verb that gives the type of the group, and is neither
+/// its general maker nor a change of a value of the type.
 fn is_other_form(named: Named, group: Group) -> Bool {
-  is_verb_function_of_type(named, group) && !is_general_maker(named, group)
+  is_verb_function_of_type(named, group) && !is_kept_verb(named, group)
+}
+
+/// The two functions with a verb that a group of named values keeps.
+fn is_kept_verb(named: Named, group: Group) -> Bool {
+  is_general_maker(named, group) || is_change(named, group)
+}
+
+/// The first parameter has the type that the function gives: `set_why`
+/// takes a `Rule` and gives it back changed, so it makes no value.
+fn is_change(named: Named, group: Group) -> Bool {
+  get_key(named.first_type) == group.key
 }
 
 fn is_verb_function_of_type(named: Named, group: Group) -> Bool {
@@ -227,7 +259,11 @@ fn is_plain_start(start: String) -> Bool {
 }
 
 fn get_named_key(named: Named) -> Option(String) {
-  case named.return_type {
+  get_key(named.return_type)
+}
+
+fn get_key(return_type: Option(ReturnType)) -> Option(String) {
+  case return_type {
     Some(KnownType(key:, ..)) -> key
     Some(Container(..)) | Some(UnnamedType(..)) | Some(TypeDoubt) | None -> None
   }
