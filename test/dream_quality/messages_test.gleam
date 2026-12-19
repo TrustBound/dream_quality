@@ -71,7 +71,7 @@ pub fn tests() -> TestSuite {
             suggestion: None,
             part: None,
             path: "branch cart",
-            rule: "Git.BranchName",
+            rule: "Git.BranchPrefix",
             severity: severity.Error,
             span: Span(start: 0, end: 0),
             line: 1,
@@ -819,10 +819,10 @@ pub fn tests() -> TestSuite {
         outcome.output
         |> should
         |> contain_string(
-          "branch cart:1:1: [Git.BranchName] the name does not start with feature/ or fix/",
+          "branch cart:1:1: [Git.BranchPrefix] the name does not start with feature/ or fix/",
         )
         |> or_fail_with(
-          "Expected: branch cart:1:1: [Git.BranchName] the name does not start with feature/ or fix/",
+          "Expected: branch cart:1:1: [Git.BranchPrefix] the name does not start with feature/ or fix/",
         )
       }),
       it("reads the name of --branch in place of the branch of Git", fn() {
@@ -855,8 +855,8 @@ pub fn tests() -> TestSuite {
         // Assert
         outcome.output
         |> should
-        |> contain_string("branch cart:1:1: [Git.BranchName]")
-        |> or_fail_with("Expected: branch cart:1:1: [Git.BranchName]")
+        |> contain_string("branch cart:1:1: [Git.BranchPrefix]")
+        |> or_fail_with("Expected: branch cart:1:1: [Git.BranchPrefix]")
       }),
       it(
         "stops a check when Git checked out no branch and no --branch names one",
@@ -1315,8 +1315,8 @@ pub fn tests() -> TestSuite {
         // Assert
         outcome.output
         |> should
-        |> contain_string("branch wip:1:1: [Git.BranchName]")
-        |> or_fail_with("Expected: branch wip: [Git.BranchName]")
+        |> contain_string("branch wip:1:1: [Git.BranchPrefix]")
+        |> or_fail_with("Expected: branch wip: [Git.BranchPrefix]")
       }),
       it(
         "says that no branch is checked out during a rebase of a detached commit",
@@ -1582,7 +1582,7 @@ pub fn tests() -> TestSuite {
           "--quiet",
           "--allow-empty",
           "--message",
-          "fix: the price\n\nNolint: Git.BranchName "
+          "fix: the price\n\nNolint: Git.BranchPrefix "
             <> slice(bad, 0, 7)
             <> " -- it was pushed",
         ])

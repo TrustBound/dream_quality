@@ -12,7 +12,7 @@ import dream_quality/result.{create_run_result, get_rule_facts} as _
 import dream_quality/rules/code.{no_error_discard, no_nested_case}
 import dream_quality/rules/docs.{readme_section_order}
 import dream_quality/rules/git.{create_forbidden_paths, forbidden_files_ignored}
-import dream_quality/rules/modules.{Imports, Types, order_in_file}
+import dream_quality/rules/modules.{Imports, Types, part_order}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{get_problems, run_rule, validate_problems}
 import dream_quality/severity.{Off, Warn}
@@ -849,7 +849,7 @@ pub fn tests() -> TestSuite {
       it("names the order of the parts of a file and of the sections", fn() {
         // Arrange
         let rules = [
-          order_in_file(order: [Imports, Types]),
+          part_order(order: [Imports, Types]),
           readme_section_order(["Install", "Use"]),
         ]
 

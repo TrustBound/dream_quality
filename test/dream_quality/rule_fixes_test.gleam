@@ -1,9 +1,9 @@
-//// The fixes of Imports.NoNeedlessQualification and Modules.Order, as the
+//// The fixes of Imports.NoNeedlessQualification and Modules.PartOrder, as the
 //// test kit makes them in one round, and the errors of the kit.
 
 import dream_quality/rules/modules.{
   Constants, Imports, PrivateFunctions, PublicFunctions, Types,
-  no_needless_qualification, order_in_file,
+  no_needless_qualification, part_order,
 }
 import dream_quality/sample.{
   EditOutsideText, EditsOverlap, NoSuchFile, NotRun, create_sample,
@@ -306,7 +306,7 @@ pub fn tests() -> TestSuite {
       let fixed =
         run_rule(
           sample,
-          order_in_file(order: [
+          part_order(order: [
             Imports,
             Types,
             Constants,
@@ -336,7 +336,7 @@ pub fn tests() -> TestSuite {
       let fixed =
         run_rule(
           sample,
-          order_in_file(order: [Imports, PublicFunctions, PrivateFunctions]),
+          part_order(order: [Imports, PublicFunctions, PrivateFunctions]),
         )
         |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
@@ -360,7 +360,7 @@ pub fn tests() -> TestSuite {
       let fixed =
         run_rule(
           sample,
-          order_in_file(order: [Imports, PublicFunctions, PrivateFunctions]),
+          part_order(order: [Imports, PublicFunctions, PrivateFunctions]),
         )
         |> try(get_fixed_source(_, path: "src/shop.gleam"))
 
@@ -384,7 +384,7 @@ pub fn tests() -> TestSuite {
       let fixes =
         run_rule(
           sample,
-          order_in_file(order: [Imports, PublicFunctions, PrivateFunctions]),
+          part_order(order: [Imports, PublicFunctions, PrivateFunctions]),
         )
         |> result.map(get_fixes)
 
@@ -406,7 +406,7 @@ pub fn tests() -> TestSuite {
       let fixes =
         run_rule(
           sample,
-          order_in_file(order: [Imports, PublicFunctions, PrivateFunctions]),
+          part_order(order: [Imports, PublicFunctions, PrivateFunctions]),
         )
         |> result.map(get_fixes)
 

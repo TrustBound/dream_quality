@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Changed
+- Breaking: 11 rule functions are named after their rule, and 7 rules
+  have a name that stands alone. The functions: `function_lines` is
+  `max_function_lines`, `file_lines` is `max_file_lines`, `bool_fields`
+  is `max_bool_fields`, `readme_sections` is `readme_missing_section`,
+  `readme_extra_sections` is `readme_extra_section`,
+  `release_note_sections` is `release_note_missing_section`,
+  `required_footers` is `required_footer`, `empty_commit_sections` is
+  `empty_commit_section`, `branch_prefixes` is `branch_prefix`,
+  `order_in_file` is `part_order` and `name_words` is `max_name_words`.
+  The rules: `Functions.MaxLines` is `Functions.MaxFunctionLines`,
+  `Files.MaxLines` is `Files.MaxFileLines`, `Git.BranchName` is
+  `Git.BranchPrefix`, `Modules.Order` is `Modules.PartOrder`,
+  `Imports.Forbidden` is `Imports.ForbiddenImports`, `Files.Necessary` is
+  `Files.NecessaryFiles` and `Naming.MaxWords` is `Naming.MaxNameWords`.
+  Move the lines of a baseline with `baseline rename OLD NEW`, and change
+  each nolint line that names an old rule by hand:
+  `Exceptions.UnknownRule` reports it.
 - A failure to read a file, to run a program or to parse a text no longer
   becomes a default answer. The run names the path or the command and the
   cause, as a diagnostic, an error of the command, or an exit code of 2.
@@ -77,7 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `footer` of `Git.BreakingChangeFooter`, `free_type_case` of the rules of
   the commit template, and `path_case` of `Git.ForbiddenFiles` and
   `Git.ForbiddenFilesIgnored`. Before, a misspelled value ran as the
-  default. `required_footers` declares `token_case` with the default `any`.
+  default. `required_footer` declares `token_case` with the default `any`.
 - The setting `places` of `Functions.ClientPlace` is now `place`, one
   choice of `first`, `last` or `both` (the default). By the name, write
   `place` as `["both"]` for `["first", "last"]`, `["first"]` for
@@ -384,7 +401,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no tool checks with its steps. A setting longer than 120 characters goes
   below its rule as a list; `set_ordered` marks a setting of texts whose
   order is its meaning, and its list is numbered: the levels of
-  `Imports.DependencyLevels`, the parts of `Modules.Order` and the sections
+  `Imports.DependencyLevels`, the parts of `Modules.PartOrder` and the sections
   of the rules of the README and of the notes of a release. Packages can share one file, such as
   `../AGENTS.md`, and a run changes only the section of its package. The
   text of the team around the markers stays. A file with no markers stops
@@ -431,7 +448,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   names its real folder. The proofs build for Erlang, so `fix` holds a file
   with code that the Erlang build leaves out, and needs the Erlang target.
   It writes nothing when a file changed after the copy.
-- The fixes of `Modules.Order` and `Imports.NoNeedlessQualification`.
+- The fixes of `Modules.PartOrder` and `Imports.NoNeedlessQualification`.
 - `fix` keeps each fix that passes when another fails: it tries the groups
   of files in halves, writes the groups that pass, and lists each group
   that fails with its reason, its rules, places and titles. When a fix
@@ -537,21 +554,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `Lint.NoTodo`, `Lint.NoEcho`, `Lint.NoLetAssert`, `Lint.NoAssert`,
     `Lint.NoAnonymousLogic`, `Lint.NoKeptCapture`,
     `Lint.NoHiddenUnusedParameter`, `Functions.FewPaths`,
-    `Functions.MaxLines`, `Files.MaxLines`, `Lint.BannedCalls`,
+    `Functions.MaxFunctionLines`, `Files.MaxFileLines`, `Lint.BannedCalls`,
     `Lint.NoCopiedFunction`, `Types.MaxBoolFields`, `Types.NoPairedOptions`,
     `Functions.NoFixedOption`, `Functions.NoFixedText` and
     `Functions.ClientPlace`. A limit or a list is a setting with no default.
   - The rules of names, in `dream_quality/rules/names`:
     `Naming.NoPropertyWithoutGet`, `Naming.BannedWords`,
     `Naming.BannedFirstWords`, `Naming.NoGetFromStorage` and
-    `Naming.MaxWords`.
+    `Naming.MaxNameWords`.
   - The rules of doc comments, in `dream_quality/rules/docs`:
     `Docs.ModuleDoc`, `Docs.FunctionDoc`, `Docs.TypeDoc`,
     `Docs.ConstructorDoc`, `Docs.ConstantDoc` and `Docs.FunctionExample`.
   - The rules of modules and imports, in `dream_quality/rules/modules`:
-    `Modules.Order` with the type `FilePart`, `Modules.NoModuleAndFolder`,
+    `Modules.PartOrder` with the type `FilePart`, `Modules.NoModuleAndFolder`,
     `Modules.InternalFolders`, `Imports.NoNeedlessQualification` and
-    `Imports.Forbidden`.
+    `Imports.ForbiddenImports`.
   - The rules of tests, in `dream_quality/rules/tests`:
     `Tests.NoLostAssertion`, `Tests.NoComparedBool`,
     `Tests.OneMatcherPerFile` and `Tests.TestFileForModule`. The functions
@@ -657,7 +674,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Docs.ReadmeExtraSection`, `Docs.ReadmeSectionOrder`,
   `Docs.ReleaseNoteMissingSection`, `Docs.LinkText`, `Docs.LinkTarget`,
   `Docs.GuideExample` and `Docs.GuideContents`,
-  in `dream_quality/rules/docs`. `Files.Necessary`
+  in `dream_quality/rules/docs`. `Files.NecessaryFiles`
   (`necessary_files(paths)`), in `dream_quality/rules/modules`, reports a
   file, a folder or a pattern that the package does not have.
 - `dream_quality/markdown` follows the block rules of CommonMark:
@@ -721,7 +738,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file, outside comments, strings, characters and attributes.
 - `Modules.HiddenOutsideInternal` reports a module in `src` that a
   pattern of `internal_modules` hides outside `<package>/internal/`.
-- `Git.CommitTitle`, `Git.CommitSections`, `Git.BranchName` and
+- `Git.CommitTitle`, `Git.CommitSections`, `Git.BranchPrefix` and
   `Git.PullRequestLabel` check the title and the headings of a commit,
   the prefix of a branch and the labels of a pull request. `Message` has
   the new field `labels`, which the file of `--pull-request` fills.

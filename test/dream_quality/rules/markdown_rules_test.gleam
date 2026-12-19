@@ -3,8 +3,8 @@
 
 import dream_quality/rules/docs.{
   fence_language, guide_contents, guide_example, link_target, link_text,
-  readme_extra_sections, readme_section_order, readme_sections,
-  release_note_sections,
+  readme_extra_section, readme_missing_section, readme_section_order,
+  release_note_missing_section,
 }
 import dream_quality/rules/modules.{necessary_files}
 import dream_quality/sample.{
@@ -105,7 +105,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_sections(["What is *?", "Features", "Installation"]),
+            readme_missing_section(["What is *?", "Features", "Installation"]),
           )
 
         // Assert
@@ -126,7 +126,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_sections(["What is *?", "Features", "Installation"]),
+            readme_missing_section(["What is *?", "Features", "Installation"]),
           )
 
         // Assert
@@ -152,7 +152,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_sections(["What is *?", "Features", "Installation"]),
+            readme_missing_section(["What is *?", "Features", "Installation"]),
           )
 
         // Assert
@@ -178,7 +178,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_sections(["What is *?", "Features", "Installation"]),
+            readme_missing_section(["What is *?", "Features", "Installation"]),
           )
 
         // Assert
@@ -204,7 +204,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_sections(["What is *?", "Features", "Installation"]),
+            readme_missing_section(["What is *?", "Features", "Installation"]),
           )
 
         // Assert
@@ -224,7 +224,8 @@ pub fn tests() -> TestSuite {
           create_sample(path: "README.md", source: "## What is Shop for you?\n")
 
         // Act
-        let problems = run_rule(sample, readme_sections(["What is * for *?"]))
+        let problems =
+          run_rule(sample, readme_missing_section(["What is * for *?"]))
 
         // Assert
         problems
@@ -240,7 +241,8 @@ pub fn tests() -> TestSuite {
             create_sample(path: "README.md", source: "## What is Shop?\n")
 
           // Act
-          let problems = run_rule(sample, readme_sections(["What is * for *?"]))
+          let problems =
+            run_rule(sample, readme_missing_section(["What is * for *?"]))
 
           // Assert
           problems
@@ -268,7 +270,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_extra_sections(["What is *?", "Features", "Installation"]),
+            readme_extra_section(["What is *?", "Features", "Installation"]),
           )
 
         // Assert
@@ -294,7 +296,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_extra_sections(["What is *?", "Features", "Installation"]),
+            readme_extra_section(["What is *?", "Features", "Installation"]),
           )
 
         // Assert
@@ -392,7 +394,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            release_note_sections(["Key Highlights", "Upgrading"]),
+            release_note_missing_section(["Key Highlights", "Upgrading"]),
           )
 
         // Assert
@@ -418,7 +420,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            release_note_sections(["Key Highlights", "Upgrading"]),
+            release_note_missing_section(["Key Highlights", "Upgrading"]),
           )
 
         // Assert
@@ -678,7 +680,7 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the problems of the rule")
       }),
     ]),
-    group("Files.Necessary", [
+    group("Files.NecessaryFiles", [
       it("reports a missing file as a problem of the whole file", fn() {
         // Arrange
         let sample = create_sample(path: "README.md", source: "# Shop\n")
@@ -952,7 +954,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_sections([
+            readme_missing_section([
               "What is *?",
               "Features",
               "Installation",
@@ -976,7 +978,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rule(sample, release_note_sections(["Key Highlights"]))
+          run_rule(sample, release_note_missing_section(["Key Highlights"]))
 
         // Assert
         problems
@@ -996,7 +998,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_extra_sections([
+            readme_extra_section([
               "What is *?",
               "Features",
               "Installation",
@@ -1024,7 +1026,7 @@ pub fn tests() -> TestSuite {
           let problems =
             run_rule(
               sample,
-              readme_extra_sections([
+              readme_extra_section([
                 "What is *?",
                 "Features",
                 "Installation",
@@ -1051,7 +1053,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_sections([
+            readme_missing_section([
               "What is *?",
               "Features",
               "Installation",
@@ -1077,7 +1079,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_extra_sections([
+            readme_extra_section([
               "What is *?",
               "Features",
               "Installation",
@@ -1103,7 +1105,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_sections([
+            readme_missing_section([
               "What is *?",
               "Features",
               "Installation",
@@ -1146,7 +1148,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_extra_sections([
+            readme_extra_section([
               "What is *?",
               "Features",
               "Installation",
@@ -1586,7 +1588,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_sections([
+            readme_missing_section([
               "What is *?",
               "Features",
               "Installation",
@@ -1617,7 +1619,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_sections([
+            readme_missing_section([
               "What is *?",
               "Features",
               "Installation",
@@ -1650,7 +1652,7 @@ pub fn tests() -> TestSuite {
           let problems =
             run_rule(
               sample,
-              readme_sections([
+              readme_missing_section([
                 "What is *?",
                 "Features",
                 "Installation",
@@ -1682,7 +1684,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_extra_sections([
+            readme_extra_section([
               "What is *?",
               "Features",
               "Installation",
@@ -1708,7 +1710,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            readme_extra_sections([
+            readme_extra_section([
               "What is *?",
               "Features",
               "Installation",
@@ -1760,7 +1762,7 @@ pub fn tests() -> TestSuite {
 
           // Act
           let problems =
-            run_rule(sample, release_note_sections(["Key Highlights"]))
+            run_rule(sample, release_note_missing_section(["Key Highlights"]))
 
           // Assert
           problems

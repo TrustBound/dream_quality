@@ -8,7 +8,7 @@ import dream_quality.{
   run_rules_on_messages,
 }
 import dream_quality/rules/git.{
-  NeedsScope, OptionalScope, branch_prefixes, commit_sections, commit_title,
+  NeedsScope, OptionalScope, branch_prefix, commit_sections, commit_title,
   create_template, create_title_form, pull_request_labels,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -1011,7 +1011,7 @@ pub fn tests() -> TestSuite {
           run_rules_on_messages(
             [SourceMessage(place: "message", message:)],
             create_valid_rules([
-              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+              branch_prefix(["feature/", "fix/"], base: ["main"]),
             ]),
           )
 
@@ -1039,7 +1039,7 @@ pub fn tests() -> TestSuite {
           run_rules_on_messages(
             [SourceMessage(place: "message", message:)],
             create_valid_rules([
-              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+              branch_prefix(["feature/", "fix/"], base: ["main"]),
             ]),
           )
 
@@ -1067,7 +1067,7 @@ pub fn tests() -> TestSuite {
           run_rules_on_messages(
             [SourceMessage(place: "message", message:)],
             create_valid_rules([
-              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+              branch_prefix(["feature/", "fix/"], base: ["main"]),
             ]),
           )
 
@@ -1095,7 +1095,7 @@ pub fn tests() -> TestSuite {
           run_rules_on_messages(
             [SourceMessage(place: "message", message:)],
             create_valid_rules([
-              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+              branch_prefix(["feature/", "fix/"], base: ["main"]),
             ]),
           )
 
@@ -1125,7 +1125,7 @@ pub fn tests() -> TestSuite {
           run_rules_on_messages(
             [SourceMessage(place: "message", message:)],
             create_valid_rules([
-              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+              branch_prefix(["feature/", "fix/"], base: ["main"]),
             ]),
           )
 
@@ -1155,7 +1155,7 @@ pub fn tests() -> TestSuite {
           run_rules_on_messages(
             [SourceMessage(place: "message", message:)],
             create_valid_rules([
-              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+              branch_prefix(["feature/", "fix/"], base: ["main"]),
             ]),
           )
 
@@ -1185,7 +1185,7 @@ pub fn tests() -> TestSuite {
           run_rules_on_messages(
             [SourceMessage(place: "message", message:)],
             create_valid_rules([
-              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+              branch_prefix(["feature/", "fix/"], base: ["main"]),
             ]),
           )
 
@@ -1215,7 +1215,7 @@ pub fn tests() -> TestSuite {
           run_rules_on_messages(
             [SourceMessage(place: "message", message:)],
             create_valid_rules([
-              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+              branch_prefix(["feature/", "fix/"], base: ["main"]),
             ]),
           )
 

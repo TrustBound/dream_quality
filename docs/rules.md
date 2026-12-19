@@ -26,8 +26,8 @@ The Fix column says whether the word `fix` repairs a problem of the rule by itse
 | [`Lint.NoKeptCapture`](#lintnokeptcapture) | A capture that a function returns or a `let` keeps | None | None |
 | [`Lint.NoHiddenUnusedParameter`](#lintnohiddenunusedparameter) | A `_` parameter of a private function that the module only calls | None | None |
 | [`Functions.FewPaths`](#functionsfewpaths) | A function with more than `max_paths` paths that does more than route | `max_paths`, 1 or more | None |
-| [`Functions.MaxLines`](#functionsmaxlines) | A function with more than `max_lines` lines | `max_lines`, 1 or more | None |
-| [`Files.MaxLines`](#filesmaxlines) | A file with more than `max_lines` lines | `max_lines`, 1 or more | None |
+| [`Functions.MaxFunctionLines`](#functionsmaxfunctionlines) | A function with more than `max_lines` lines | `max_lines`, 1 or more | None |
+| [`Files.MaxFileLines`](#filesmaxfilelines) | A file with more than `max_lines` lines | `max_lines`, 1 or more | None |
 | [`Lint.BannedCalls`](#lintbannedcalls) | A call of a function on the list `calls` | `calls`, the functions and the modules | None |
 | [`Lint.NoCopiedFunction`](#lintnocopiedfunction) | A function with the same types and body as an earlier function, with at least `min_body_nodes` nodes | `min_body_nodes`, 1 or more | None |
 | [`Types.MaxBoolFields`](#typesmaxboolfields) | A constructor with more than `max_fields` fields of the type `Bool` | `max_fields`, 0 or more | None |
@@ -41,7 +41,7 @@ The Fix column says whether the word `fix` repairs a problem of the rule by itse
 | [`Naming.BannedWords`](#namingbannedwords) | A name with a word on the list `words` | `words`, the words in lower case | None |
 | [`Naming.BannedFirstWords`](#namingbannedfirstwords) | A function name that starts with a word on the list `words` | `words`, the words in lower case | None |
 | [`Naming.NoGetFromStorage`](#namingnogetfromstorage) | A `get_` function that calls a function on the list `storage` | `storage`, the functions and the modules | None |
-| [`Naming.MaxWords`](#namingmaxwords) | A name with more than `max_words` words | `max_words`, 1 or more | None |
+| [`Naming.MaxNameWords`](#namingmaxnamewords) | A name with more than `max_words` words | `max_words`, 1 or more | None |
 | [`Naming.ListedVerb`](#naminglistedverb) | A function with no verb of the list `verbs` that is not named as the value that it gives | `verbs`, patterns of the whole name; `named_types`, the types whose values hold their own names | None |
 | [`Docs.ModuleDoc`](#docsmoduledoc) | A module in `src` with no `////` comment | None | None |
 | [`Docs.FunctionDoc`](#docsfunctiondoc) | A public function in `src` with no doc comment | None | None |
@@ -58,12 +58,12 @@ The Fix column says whether the word `fix` repairs a problem of the rule by itse
 | [`Docs.LinkTarget`](#docslinktarget) | A relative link or image in a Markdown file to a file that the package does not have | None | None |
 | [`Docs.GuideExample`](#docsguideexample) | A guide with no `gleam` code fence | The paths of the guides | None |
 | [`Docs.GuideContents`](#docsguidecontents) | A guide with no link to one of its own headings | The paths of the guides | Safe |
-| [`Files.Necessary`](#filesnecessary) | A path of the list `paths` that the package does not have | `paths`, files, folders and patterns | None |
-| [`Modules.Order`](#modulesorder) | A part of a file that comes after a part that the list `order` puts later | `order`, the parts of a file | Safe |
+| [`Files.NecessaryFiles`](#filesnecessaryfiles) | A path of the list `paths` that the package does not have | `paths`, files, folders and patterns | None |
+| [`Modules.PartOrder`](#modulespartorder) | A part of a file that comes after a part that the list `order` puts later | `order`, the parts of a file | Safe |
 | [`Modules.NoModuleAndFolder`](#modulesnomoduleandfolder) | A name that is a public module and also a folder of public modules | None | None |
 | [`Modules.InternalFolders`](#modulesinternalfolders) | A module directly in `<package>/internal/` | None | None |
 | [`Imports.NoNeedlessQualification`](#importsnoneedlessqualification) | A name written with its module, as `list.map`, when no other name clashes | None | Safe |
-| [`Imports.Forbidden`](#importsforbidden) | An import of a module that matches a pattern of `modules` | `modules`, patterns of module names | None |
+| [`Imports.ForbiddenImports`](#importsforbiddenimports) | An import of a module that matches a pattern of `modules` | `modules`, patterns of module names | None |
 | [`Tests.ArrangeActAssert`](#testsarrangeactassert) | A test with a section line missing, two times, out of order, or with no statement under it | `functions` and `sections`; `optional_sections` and `joined_sections` by setters | None |
 | [`Tests.NoLostAssertion`](#testsnolostassertion) | An assertion whose result a test throws away | `assertions`, the functions that end an assertion | None |
 | [`Tests.NoComparedBool`](#testsnocomparedbool) | A matcher of `Bool` that gets a comparison, as `a == b` | `matchers` and `steps`, functions | None |
@@ -84,7 +84,7 @@ The Fix column says whether the word `fix` repairs a problem of the rule by itse
 | [`Git.CommitSectionOrder`](#gitcommitsectionorder) | A heading of the template before one that the template puts first | the template | None |
 | [`Git.EmptyCommitSection`](#gitemptycommitsection) | A section of the template with no text | the template | None |
 | [`Git.TextBeforeSections`](#gittextbeforesections) | Text in a commit body before the first heading of the template | the template | None |
-| [`Git.BranchName`](#gitbranchname) | A branch that is no base branch and does not start with a prefix and a name | `prefixes` and `base` | None |
+| [`Git.BranchPrefix`](#gitbranchprefix) | A branch that is no base branch and does not start with a prefix and a name | `prefixes` and `base` | None |
 | [`Git.PullRequestLabel`](#gitpullrequestlabel) | A pull request with no label | None | None |
 | [`Git.ForbiddenFiles`](#gitforbiddenfiles) | A file in Git that a pattern names, such as `.env`, or one that the branch added and deleted | `patterns`, `allowed` and `path_case` | None |
 | [`Git.ForbiddenFilesIgnored`](#gitforbiddenfilesignored) | A pattern of secret files that Git does not ignore | `patterns`, `allowed` and `path_case` | None |
@@ -882,16 +882,16 @@ A function has one path, and each `case` adds one path less than its branches. E
 
 Your team picks the number.
 
-## Functions.MaxLines
+## Functions.MaxFunctionLines
 
 - **Turn it on when** your team wants to see each function on one screen.
 - **Leave it off when** your team reads a long, flat list of steps more easily in one place.
-- **Add it:** `function_lines(max_lines: 5)`, from `dream_quality/rules/code`
+- **Add it:** `max_function_lines(max_lines: 5)`, from `dream_quality/rules/code`
 
-### A long function and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/function_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A long function and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/max_function_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-/// Flagged with `function_lines(max_lines: 5)`: it has 6 lines.
+/// Flagged with `max_function_lines(max_lines: 5)`: it has 6 lines.
 pub fn get_total(price: Int, count: Int) -> Int {
   let subtotal = price * count
   let tax = subtotal / 5
@@ -910,11 +910,11 @@ fn get_extras(subtotal: Int) -> Int {
 }
 ```
 
-### The report for the long function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/function_lines.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the long function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/max_function_lines.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-Functions.MaxLines, 1 error
-src/function_lines.gleam:2:1: [Functions.MaxLines] get_total has 6 lines, the most is 5: move a step into a function of its own
+Functions.MaxFunctionLines, 1 error
+src/max_function_lines.gleam:2:1: [Functions.MaxFunctionLines] get_total has 6 lines, the most is 5: move a step into a function of its own
 
 1 problem.
 ```
@@ -923,16 +923,16 @@ The count goes from the line of `fn` to the line of the last `}`, with the empty
 
 Your team picks the number.
 
-## Files.MaxLines
+## Files.MaxFileLines
 
 - **Turn it on when** your team wants each module to have one job that a reader can see at once.
 - **Leave it off when** your team keeps all the parts of a subject in one module.
-- **Add it:** `file_lines(max_lines: 12)`, from `dream_quality/rules/code`
+- **Add it:** `max_file_lines(max_lines: 12)`, from `dream_quality/rules/code`
 
-### A long file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/file_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A long file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/max_file_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-/// Flagged with `file_lines(max_lines: 12)`: the file has 20 lines.
+/// Flagged with `max_file_lines(max_lines: 12)`: the file has 20 lines.
 pub fn get_price(cents: Int) -> Int {
   cents / 100
 }
@@ -954,11 +954,11 @@ fn format_cents(cents: Int) -> String {
 }
 ```
 
-### The report for the long file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/file_lines.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the long file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/max_file_lines.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-Files.MaxLines, 1 error
-src/file_lines.gleam:13:1: [Files.MaxLines] this file has 20 lines, the most is 12: move a part with its own job into a module of its own
+Files.MaxFileLines, 1 error
+src/max_file_lines.gleam:13:1: [Files.MaxFileLines] this file has 20 lines, the most is 12: move a part with its own job into a module of its own
 
 1 problem.
 ```
@@ -1178,12 +1178,12 @@ The pairs of 17, 22 and 14 nodes are each one piece of logic in two places. The 
 
 - **Turn it on when** your team wants a type that names each state, so that no wrong mix of flags can exist.
 - **Leave it off when** your flags are free of each other, and each mix is right.
-- **Add it:** `bool_fields(max_fields: 2)`, from `dream_quality/rules/code`
+- **Add it:** `max_bool_fields(max_fields: 2)`, from `dream_quality/rules/code`
 
-### Many Bool fields and their fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/bool_fields.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Many Bool fields and their fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/max_bool_fields.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-/// Flagged with `bool_fields(max_fields: 2)`: an order can be sent and not
+/// Flagged with `max_bool_fields(max_fields: 2)`: an order can be sent and not
 /// paid.
 pub type Order {
   Order(id: Int, is_paid: Bool, is_sent: Bool, is_returned: Bool)
@@ -1202,11 +1202,11 @@ pub type State {
 }
 ```
 
-### The report for the Bool fields <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/bool_fields.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the Bool fields <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/max_bool_fields.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Types.MaxBoolFields, 1 error
-src/bool_fields.gleam:3:1: [Types.MaxBoolFields] Order has 3 Bool fields, the most is 2: make the states a type of their own
+src/max_bool_fields.gleam:3:1: [Types.MaxBoolFields] Order has 3 Bool fields, the most is 2: make the states a type of their own
 
 1 problem.
 ```
@@ -1627,16 +1627,16 @@ src/no_get_from_storage.gleam:4:1: [Naming.NoGetFromStorage] get_config calls si
 
 An entry is one function, as `simplifile.read`, or a whole module, as `simplifile`. The rule looks at the calls in the body of the function itself, not in the functions that it calls.
 
-## Naming.MaxWords
+## Naming.MaxNameWords
 
 - **Turn it on when** your team wants short names, and lets the module and the type say the rest.
 - **Leave it off when** your field needs long names to be exact.
-- **Add it:** `name_words(max_words: 3)`, from `dream_quality/rules/names`
+- **Add it:** `max_name_words(max_words: 3)`, from `dream_quality/rules/names`
 
-### A long name and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/name_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A long name and its fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/max_name_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-/// Flagged with `name_words(max_words: 3)`: the name has 4 words.
+/// Flagged with `max_name_words(max_words: 3)`: the name has 4 words.
 pub fn get_order_total_price(price: Int) -> Int {
   price
 }
@@ -1647,11 +1647,11 @@ pub fn get_total(price: Int) -> Int {
 }
 ```
 
-### The report for the long name <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/name_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the long name <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/max_name_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-Naming.MaxWords, 1 error
-src/name_words.gleam:2:1: [Naming.MaxWords] get_order_total_price has 4 words, the most is 3: leave out what the context already says
+Naming.MaxNameWords, 1 error
+src/max_name_words.gleam:2:1: [Naming.MaxNameWords] get_order_total_price has 4 words, the most is 3: leave out what the context already says
 
 1 problem.
 ```
@@ -1908,8 +1908,8 @@ The doc comment passes when it holds a line that starts a Gleam block, with thre
 ```gleam
 import dream_quality/rules/docs.{
   fence_language, guide_contents, guide_example, link_target, link_text,
-  readme_extra_sections, readme_section_order, readme_sections,
-  release_note_sections,
+  readme_extra_section, readme_missing_section, readme_section_order,
+  release_note_missing_section,
 }
 import dream_quality/rules/modules.{necessary_files}
 import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -1923,11 +1923,11 @@ pub fn get_docs_standards() -> Standards {
   |> add_rule(
     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
   )
-  |> add_rule(readme_sections(readme))
-  |> add_rule(readme_extra_sections(readme))
+  |> add_rule(readme_missing_section(readme))
+  |> add_rule(readme_extra_section(readme))
   |> add_rule(readme_section_order(readme))
   |> add_rule(
-    release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+    release_note_missing_section(["Key Highlights", "What's New", "Upgrading"]),
   )
   |> add_rule(fence_language())
   |> add_rule(link_text(["click here", "here", "read more"]))
@@ -1982,9 +1982,9 @@ README.md:7:1: [Docs.ReadmeSectionOrder] ## Installation comes before ## Feature
 Docs.ReleaseNoteMissingSection, 1 error
 releases/release-1.0.0.md: [Docs.ReleaseNoteMissingSection] no ## heading is "Upgrading": add the section
 
-Files.Necessary, 2 errors
-CHANGELOG.md: [Files.Necessary] CHANGELOG.md is not in the package: add it
-LICENSE: [Files.Necessary] LICENSE is not in the package: add it
+Files.NecessaryFiles, 2 errors
+CHANGELOG.md: [Files.NecessaryFiles] CHANGELOG.md is not in the package: add it
+LICENSE: [Files.NecessaryFiles] LICENSE is not in the package: add it
 
 Fixes: 1 problem with a safe fix: run fix.
 10 problems.
@@ -1998,7 +1998,7 @@ The README of the example has no code fence, so this rule gives it no report. In
 
 - **Turn it on when** each README of your team has the same sections, so that a reader finds the same thing in the same place.
 - **Leave it off when** your READMEs have the sections that each package needs.
-- **Add it:** `readme_sections(sections)`, from `dream_quality/rules/docs`
+- **Add it:** `readme_missing_section(sections)`, from `dream_quality/rules/docs`
 
 The rule reads `README.md` at the root. It looks only at headings of level 2, with `##` or underlined with `---`, so a `###` group with the same name is not the section. A section is a heading at the top level of the document: a heading inside a list item or a quote belongs to that item, so it does not make a missing section present. The four section rules all read sections in this way. It compares the text that a reader sees: a badge, an HTML tag, emphasis, backticks and the target of a link do not count. A `*` in a name stands for any text: `What is *?` matches `## What is Shop?`. A missing section has no line, so the report names the file only. The example of `Docs.FenceLanguage` shows the report.
 
@@ -2006,7 +2006,7 @@ The rule reads `README.md` at the root. It looks only at headings of level 2, wi
 
 - **Turn it on when** each README has only the sections of your list.
 - **Leave it off when** a package can add a section of its own.
-- **Add it:** `readme_extra_sections(sections)`, from `dream_quality/rules/docs`
+- **Add it:** `readme_extra_section(sections)`, from `dream_quality/rules/docs`
 
 The rule reports each `##` heading of `README.md` that matches no name of the list. A `###` heading is not a section, so a group under Features gets no report. A heading inside a list item or a quote is not a section, so it gets no report. The example of `Docs.FenceLanguage` shows the report.
 
@@ -2024,7 +2024,7 @@ The rule has a safe fix. `fix` puts the listed sections in the order of the list
 
 - **Turn it on when** each release note of your team has the same sections.
 - **Leave it off when** your release notes have no fixed shape.
-- **Add it:** `release_note_sections(sections)`, from `dream_quality/rules/docs`
+- **Add it:** `release_note_missing_section(sections)`, from `dream_quality/rules/docs`
 
 The rule reads each Markdown file in `releases/`. Give only the sections that each note must have: a section that a note can leave out, such as Bug Fixes, is not on the list. When `releases/` holds no Markdown file, the run stops with exit code 2 and says so. The example of `Docs.FenceLanguage` shows the report.
 
@@ -2062,7 +2062,7 @@ Give the paths of the guides. The rule reports a guide with no link that starts 
 
 The rule has a safe fix. `fix` writes `## Contents` before the first `##` section, with a link to each `##` section. The links use the anchors that GitHub makes, so on a host that makes other anchors, such as HexDocs for `What's New`, a link can miss its heading. When the guide has a `## Contents` heading with no link under it, the list takes the place of the text under it. There is no fix when the guide has no `##` section, or when the text under its `## Contents` heading holds code, HTML, a comment or a link definition.
 
-## Files.Necessary
+## Files.NecessaryFiles
 
 - **Turn it on when** each package of your team must have some files, such as a `LICENSE` and a `CHANGELOG.md`.
 - **Leave it off when** your packages have no fixed files.
@@ -2070,13 +2070,13 @@ The rule has a safe fix. `fix` writes `## Contents` before the first `##` sectio
 
 A path that ends with `/` is a folder, which must hold a file. A path with `*` is a pattern, which must match a file. The rule reads no file: it gets the paths of the package. A missing file has no line, so the report names its path only. The run reports it only when the run covers that path, so a run on `src` alone does not report a missing `LICENSE`. To allow a missing file, give an exception in the standards with `add_exception`. The example of `Docs.FenceLanguage` shows the report.
 
-## Modules.Order
+## Modules.PartOrder
 
 - **Turn it on when** your team wants each file in the same order, so that a reader finds the public functions in one place.
 - **Leave it off when** your team keeps each private function next to the public function that uses it.
-- **Add it:** `order_in_file(order: [Imports, Types, PublicFunctions, PrivateFunctions])`, from `dream_quality/rules/modules`
+- **Add it:** `part_order(order: [Imports, Types, PublicFunctions, PrivateFunctions])`, from `dream_quality/rules/modules`
 
-### A part out of order, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/order_in_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A part out of order, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/part_order.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/int
@@ -2091,11 +2091,11 @@ pub type Cart {
 }
 ```
 
-### The report for the order <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/order_in_file.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the order <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/part_order.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-Modules.Order, 1 error
-src/order_in_file.gleam:8:1: [Modules.Order] this is a type, and it comes after a public function at line 4: move it up, to the other parts of its kind
+Modules.PartOrder, 1 error
+src/part_order.gleam:8:1: [Modules.PartOrder] this is a type, and it comes after a public function at line 4: move it up, to the other parts of its kind
 
 Fixes: 1 problem with a safe fix: run fix.
 1 problem.
@@ -2218,7 +2218,7 @@ These names clash: each name that the file gives anywhere (a function, a constan
 
 **The fix.** The command `fix` writes the name without its module, and adds the name to the import: `type Option` for a type, and `Some` or `map` for a value. When the fixes remove each use of a name that the import gives with `as`, the fix also removes the `as` part, because Gleam warns about a name that is not used. When another import ends with the same name, as `gleam/list` and `shop/list` do, it writes `as _` in its place. It gives no fix when the import already holds the name under another name, as in `{length as count}`, or when the text of the import holds a comment, because a fix could move the comment. See [Fix problems](guides/configuration.md#fix-problems).
 
-## Imports.Forbidden
+## Imports.ForbiddenImports
 
 - **Turn it on when** your team keeps some modules away from some code, as hidden modules away from the tests.
 - **Leave it off when** each module can use each other module.
@@ -2239,8 +2239,8 @@ pub fn adds_tax_test() -> Bool {
 ### The report for the import <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/forbidden_imports.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
-Imports.Forbidden, 1 error
-test/shop/cart_test.gleam:2:1: [Imports.Forbidden] this file imports shop/internal/codec/price, which your standards forbid here: use a module that it may import
+Imports.ForbiddenImports, 1 error
+test/shop/cart_test.gleam:2:1: [Imports.ForbiddenImports] this file imports shop/internal/codec/price, which your standards forbid here: use a module that it may import
 
 1 problem.
 ```
@@ -2581,7 +2581,7 @@ The rule reads `gleam.toml` and the paths of the modules in `src`. It replaces `
 
 ```gleam
 import dream_quality/rules/git.{
-  NeedsScope, branch_prefixes, commit_sections, commit_title, create_template,
+  NeedsScope, branch_prefix, commit_sections, commit_title, create_template,
   create_title_form, pull_request_labels,
 }
 import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -2593,7 +2593,7 @@ pub fn get_message_standards() -> Standards {
   create_standards()
   |> add_rule(commit_title(title))
   |> add_rule(commit_sections(create_template(headings: ["## Why", "## What"])))
-  |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
+  |> add_rule(branch_prefix(["feature/", "fix/"], base: ["main"]))
   |> add_rule(pull_request_labels())
 }
 ```
@@ -2708,7 +2708,7 @@ A title passes when it matches one pattern of the list. A pattern is plain text,
 ```gleam
 import dream_quality/rules/git.{
   FooterNeeded, blank_line_after_title, body_line_length, breaking_change_footer,
-  required_footers,
+  required_footer,
 }
 import dream_quality/standards.{type Standards, add_rule, create_standards}
 
@@ -2718,7 +2718,7 @@ pub fn get_body_standards() -> Standards {
   create_standards()
   |> add_rule(blank_line_after_title())
   |> add_rule(body_line_length(max: 72))
-  |> add_rule(required_footers(tokens: ["Refs"]))
+  |> add_rule(required_footer(tokens: ["Refs"]))
   |> add_rule(breaking_change_footer(footer: FooterNeeded))
 }
 ```
@@ -2762,7 +2762,7 @@ The rule counts characters as a reader sees them. A line that has no space after
 
 - **Turn it on when** each commit names a footer that your team needs, such as `Refs` or `Signed-off-by`.
 - **Leave it off when** your commits need no footer.
-- **Add it:** `required_footers(tokens: ["Refs"])`, from `dream_quality/rules/git`
+- **Add it:** `required_footer(tokens: ["Refs"])`, from `dream_quality/rules/git`
 
 A footer is a line of the last paragraph of the body, as Conventional Commits 1.0.0 defines it: a token, then `: ` or ` #`, then a value. The case of the token does not matter, as item 16 of the spec says, so `refs: 12` is the footer `Refs`; `set_token_case(ExactCase)` makes it matter. When the line is there but is no footer, the problem says why, on its line: `Refs:12` has no space after the colon, a `Refs: 12` above the last paragraph is not in it, and a `Refs: 12` in a last paragraph that starts with prose needs an empty line above it. The example of `Git.BlankLineAfterTitle` shows the rule.
 
@@ -2822,7 +2822,7 @@ The hook knows that Git removes the line when the settings of the repository say
 ```gleam
 import dream_quality/rules/git.{
   OptionalScope, commit_section_order, commit_sections, commit_title,
-  create_template, create_title_form, empty_commit_sections, set_free_types,
+  create_template, create_title_form, empty_commit_section, set_free_types,
   text_before_sections,
 }
 import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -2839,7 +2839,7 @@ pub fn get_template_standards() -> Standards {
   |> add_rule(commit_title(title))
   |> add_rule(commit_sections(template))
   |> add_rule(commit_section_order(template))
-  |> add_rule(empty_commit_sections(template))
+  |> add_rule(empty_commit_section(template))
   |> add_rule(text_before_sections(template))
 }
 ```
@@ -2868,7 +2868,7 @@ A heading that is there two times stands at its first line. A missing heading is
 
 - **Turn it on when** each section of your template must say something.
 - **Leave it off when** a section can stay empty.
-- **Add it:** `empty_commit_sections(template)`, from `dream_quality/rules/git`
+- **Add it:** `empty_commit_section(template)`, from `dream_quality/rules/git`
 
 A section runs from its heading to the next heading of the template, so a `###` line inside it is its text. Blank lines are no text, and the footers of the last paragraph are no text, so a last section that only `Refs: 12` follows is empty. The example of `Git.CommitSectionOrder` shows the rule.
 
@@ -2880,11 +2880,11 @@ A section runs from its heading to the next heading of the template, so a `###` 
 
 The rule names the first heading of the template that the body has, and reports the first line with text above it. Blank lines are no text. A body with no heading of the template is the claim of `Git.CommitSections`, so this rule says nothing of it. The example of `Git.CommitSectionOrder` shows the rule.
 
-## Git.BranchName
+## Git.BranchPrefix
 
 - **Turn it on when** your team names each branch after its kind, as `feature/cart`.
 - **Leave it off when** your branches have no fixed names.
-- **Add it:** `branch_prefixes(["feature/", "fix/"], base: ["main"])`, from `dream_quality/rules/git`
+- **Add it:** `branch_prefix(["feature/", "fix/"], base: ["main"])`, from `dream_quality/rules/git`
 
 The rule reports a branch that is not on the list `base`, and whose name does not start with a prefix of the list with more text after it. So `feature/` alone gets a report. A commit on no branch has no name, so it gets no report.
 

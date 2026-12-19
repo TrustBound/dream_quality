@@ -73,6 +73,51 @@ Follow these rules in each change to the package `dream_quality`. `gleam run -m 
 - `Lint.NoEcho`: The code has no echo. Only in `src/**`.
 - `Naming.NoGetFromStorage`: A get_ function reads no storage. `storage` is `simplifile`.
 - `Functions.BoolPrefix`: A function whose name starts with a listed prefix returns a written Bool. `prefixes` is `is_; has_`.
+- `Naming.ListedVerb`: Each function starts with a listed verb, or is named as its value. `named_types` is `Rule`.
+  - `verbs`:
+    - `create_*`
+    - `build_*`
+    - `get_*`
+    - `walk_*`
+    - `find_*`
+    - `count_*`
+    - `compare_*`
+    - `set_*`
+    - `add_*`
+    - `remove_*`
+    - `omit_*`
+    - `trim_*`
+    - `sort_*`
+    - `apply_*`
+    - `split_*`
+    - `join_*`
+    - `parse_*`
+    - `format_*`
+    - `serialize_*`
+    - `deserialize_*`
+    - `is_*`
+    - `has_*`
+    - `validate_*`
+    - `require_*`
+    - `match_*`
+    - `route_*`
+    - `handle_*`
+    - `recover_from_*`
+    - `authenticate_*`
+    - `authorize_*`
+    - `start_*`
+    - `run_*`
+    - `stop_*`
+    - `shutdown_*`
+    - `init_*`
+    - `load_*`
+    - `save_*`
+    - `print_*`
+    - `store_*`
+    - `restore_*`
+    - `delete_*`
+    - `copy_*`
+    - `*_to_*`
 - `Naming.NoModulePrefix`: A public function name does not start with the module name.
 - `Naming.NoPropertyWithoutGet`: A function that reads a field starts with get_.
 - `Naming.BannedWords`: No name has a banned word. `words` is `ctx; req; res; cfg; msg; val; db; conn; args; err; idx; acc`.
@@ -82,7 +127,7 @@ Follow these rules in each change to the package `dream_quality`. `gleam run -m 
 - `Modules.InternalFolders`: A hidden module is in the folder of its job.
 - `Modules.HiddenOutsideInternal`: Only the modules under <package>/internal/ are hidden.
 - `Api.NoInternalAttribute`: @internal is only for an item that must stay in the module of an opaque type. `allow` is `opaque`. `callers` is `own`.
-- `Modules.Order`: The parts of a file are in the order of `order`. `order` is `imports; types; public_functions; private_functions`.
+- `Modules.PartOrder`: The parts of a file are in the order of `order`. `order` is `imports; types; public_functions; private_functions`.
 - `Lint.NoErrorDiscard`: A case directly on a call names the reason of each Error.
 - `Lint.NoDroppedError`: No function of gleam/result or gleam/option drops an error of a known type that a call to a public function of the package gives.
 - `Api.NoTextError`: A public Result has an error type, not String.
@@ -113,7 +158,7 @@ Follow these rules in each change to the package `dream_quality`. `gleam run -m 
 - `Functions.ClientPlace`: A client is the first parameter, or the last one without a label. `types` is `Connection; Client; Server`. `place` is `last`.
 - `Functions.NoFixedOption`: No Option parameter gets the same kind of value from each call.
 - `Functions.NoFixedText`: No parameter that only picks a branch of a case gets a fixed text from each call.
-- `Imports.Forbidden`: The files import no forbidden module. `modules` is `*/internal; */internal/**`. Only in `test/**`.
+- `Imports.ForbiddenImports`: The files import no forbidden module. `modules` is `*/internal; */internal/**`. Only in `test/**`.
 - `Tests.NoHiddenCode`: A test uses only the public API. Only in `test/**`.
 - `Tests.NoLostAssertion`: No test throws the result of an assertion away. `assertions` is `dream_test/matchers.or_fail_with`.
 - `Tests.NoComparedBool`: No matcher of Bool gets a comparison. `matchers` is `dream_test/matchers.be_true; dream_test/matchers.be_false`. `steps` is `dream_test/matchers.should`.
@@ -143,9 +188,9 @@ Follow these rules in each change to the package `dream_quality`. `gleam run -m 
 - `Git.EmptyCommitSection`: Each section of a commit holds text. `headings` is `## Why This Change Was Made; ## What Was Changed; ## Note to Future Engineer`. `free_types` is empty. `free_type_case` is `exact`.
 - `Git.TextBeforeSections`: The body of a commit starts with a heading of the template. `headings` is `## Why This Change Was Made; ## What Was Changed; ## Note to Future Engineer`. `free_types` is empty. `free_type_case` is `exact`.
 - `Git.BlankLineAfterTitle`: An empty line stands between the title and the body.
-- `Git.BranchName`: A branch name starts with a prefix of the list. `prefixes` is `feature/; fix/; release/`. `base` is `main`.
+- `Git.BranchPrefix`: A branch name starts with a prefix of the list. `prefixes` is `feature/; fix/; release/`. `base` is `main`.
 - `Git.PullRequestLabel`: A pull request has a label.
-- `Files.Necessary`: The package has each file of the list.
+- `Files.NecessaryFiles`: The package has each file of the list.
   - `paths`:
     - `README.md`
     - `LICENSE`
@@ -227,6 +272,8 @@ No tool checks these rules. Do each check before you commit.
   1. For each function that the change adds, say in one sentence what it does.
   2. Find its first word in the table of 4.1, and compare the job of that verb with your sentence.
   3. For each function whose name starts with no verb of the table, check the four conditions of "A function named as the value that it gives" in 4.1.
+  4. For each function that gives a type on the list `named_types` of `Naming.ListedVerb`, read the name that the value holds, write it in snake case, and compare it with the name of the function: `no_nested_case` makes the rule `NoNestedCase`. If they differ, rename the function to the snake case of the value's name, or give it a verb.
+  5. For each function with no verb that has one word, no parameter, or a return type that is an alias or comes from another package, check the four conditions and the two exceptions of 4.1: a builder step, and a factory where only one thing can be meant. If none holds, give the function the verb of its job.
   - Good: The job of each first word is what the function does, and each function with no verb meets the four conditions.
   - If not: Rename the function to the verb whose job it does, everywhere in one change.
 - `Naming.PluralNoun`: The noun of a function is plural when it gives more than one item.

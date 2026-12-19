@@ -18,7 +18,7 @@ import dream_quality/result.{
 }
 import dream_quality/rules/code.{no_panic}
 import dream_quality/rules/git.{
-  commit_section_order, commit_sections, create_template, empty_commit_sections,
+  commit_section_order, commit_sections, create_template, empty_commit_section,
   text_before_sections,
 }
 import dream_quality/sample.{create_sample, run_rule}
@@ -370,7 +370,7 @@ pub fn tests() -> TestSuite {
           let parts =
             run_sections("fix(cart): keep", "## What\n\n## Why\n- a", [
               commit_section_order(template),
-              empty_commit_sections(template),
+              empty_commit_section(template),
             ])
 
           // Assert

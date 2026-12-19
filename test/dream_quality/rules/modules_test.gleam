@@ -5,7 +5,7 @@ import dream_quality.{Source, Test}
 import dream_quality/rules/modules.{
   Constants, Imports, PrivateFunctions, PublicFunctions, Types,
   forbidden_imports, internal_folders, no_module_and_folder,
-  no_needless_qualification, order_in_file,
+  no_needless_qualification, part_order,
 }
 import dream_quality/sample.{
   add_file, create_expected_problem, create_sample, run_rule, set_path,
@@ -18,8 +18,8 @@ import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
   describe("dream_quality/rules/modules", [
-    // The rule Imports.Forbidden: the files import no forbidden module.
-    group("Imports.Forbidden", [
+    // The rule Imports.ForbiddenImports: the files import no forbidden module.
+    group("Imports.ForbiddenImports", [
       it("reports an import of a hidden module", fn() {
         // Arrange
         let sample =
@@ -647,8 +647,8 @@ pub fn tests() -> TestSuite {
         )
       }),
     ]),
-    // The rule Modules.Order: the parts of a file are in the order of `order`.
-    group("Modules.Order", [
+    // The rule Modules.PartOrder: the parts of a file are in the order of `order`.
+    group("Modules.PartOrder", [
       it("reports a type after a function", fn() {
         // Arrange
         let sample =
@@ -666,7 +666,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            order_in_file(order: [
+            part_order(order: [
               Imports,
               Types,
               PublicFunctions,
@@ -702,7 +702,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            order_in_file(order: [
+            part_order(order: [
               Imports,
               Types,
               PublicFunctions,
@@ -740,7 +740,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            order_in_file(order: [
+            part_order(order: [
               Imports,
               Types,
               PublicFunctions,
@@ -784,7 +784,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            order_in_file(order: [
+            part_order(order: [
               Imports,
               Types,
               PublicFunctions,
@@ -813,7 +813,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            order_in_file(order: [
+            part_order(order: [
               Imports,
               Types,
               PublicFunctions,
@@ -843,7 +843,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            order_in_file(order: [
+            part_order(order: [
               Imports,
               Types,
               PublicFunctions,
@@ -877,10 +877,7 @@ pub fn tests() -> TestSuite {
 
           // Act
           let problems =
-            run_rule(
-              sample,
-              order_in_file(order: [Constants, PrivateFunctions]),
-            )
+            run_rule(sample, part_order(order: [Constants, PrivateFunctions]))
 
           // Assert
           problems
@@ -912,7 +909,7 @@ pub fn tests() -> TestSuite {
         let problems =
           run_rule(
             sample,
-            order_in_file(order: [
+            part_order(order: [
               Imports,
               Types,
               PublicFunctions,

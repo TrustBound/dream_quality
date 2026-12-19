@@ -3,7 +3,7 @@
 
 import dream_quality.{Source, Test}
 import dream_quality/rules/names.{
-  banned_first_words, banned_words, name_words, no_get_from_storage,
+  banned_first_words, banned_words, max_name_words, no_get_from_storage,
   no_module_prefix, no_property_without_get,
 }
 import dream_quality/sample.{create_expected_problem, run_rule}
@@ -420,8 +420,8 @@ pub fn tests() -> TestSuite {
         },
       ),
     ]),
-    // The rule Naming.MaxWords: a name has at most `max_words` words.
-    group("Naming.MaxWords", [
+    // The rule Naming.MaxNameWords: a name has at most `max_words` words.
+    group("Naming.MaxNameWords", [
       it("reports a function name with more words than the most", fn() {
         // Arrange
         let sample =
@@ -432,7 +432,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, name_words(max_words: 3))
+        let problems = run_rule(sample, max_name_words(max_words: 3))
 
         // Assert
         problems
@@ -455,7 +455,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, name_words(max_words: 3))
+        let problems = run_rule(sample, max_name_words(max_words: 3))
 
         // Assert
         problems
@@ -478,7 +478,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, name_words(max_words: 3))
+        let problems = run_rule(sample, max_name_words(max_words: 3))
 
         // Assert
         problems
@@ -496,7 +496,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, name_words(max_words: 3))
+        let problems = run_rule(sample, max_name_words(max_words: 3))
 
         // Assert
         problems

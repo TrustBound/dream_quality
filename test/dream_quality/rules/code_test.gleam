@@ -3,12 +3,12 @@
 
 import dream_quality.{Problem, SettingValueUnknown, Source, Test}
 import dream_quality/rules/code.{
-  FirstOnly, FirstOrLast, LastOnly, banned_calls, bool_fields, bool_prefix,
-  client_place, few_paths, file_lines, function_lines, no_anonymous_logic,
-  no_assert, no_copied_function, no_echo, no_error_discard, no_fixed_option,
-  no_fixed_text, no_hidden_unused_parameter, no_kept_capture, no_let_assert,
-  no_nested_case, no_paired_options, no_panic, no_todo, set_client_place,
-  written_return_type,
+  FirstOnly, FirstOrLast, LastOnly, banned_calls, bool_prefix, client_place,
+  few_paths, max_bool_fields, max_file_lines, max_function_lines,
+  no_anonymous_logic, no_assert, no_copied_function, no_echo, no_error_discard,
+  no_fixed_option, no_fixed_text, no_hidden_unused_parameter, no_kept_capture,
+  no_let_assert, no_nested_case, no_paired_options, no_panic, no_todo,
+  set_client_place, written_return_type,
 }
 import dream_quality/sample.{create_expected_problem, get_problems, run_rule}
 import dream_quality/severity
@@ -475,7 +475,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, bool_fields(max_fields: 2))
+        let problems = run_rule(sample, max_bool_fields(max_fields: 2))
 
         // Assert
         problems
@@ -498,7 +498,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, bool_fields(max_fields: 2))
+        let problems = run_rule(sample, max_bool_fields(max_fields: 2))
 
         // Assert
         problems
@@ -517,7 +517,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, bool_fields(max_fields: 2))
+        let problems = run_rule(sample, max_bool_fields(max_fields: 2))
 
         // Assert
         problems
@@ -535,7 +535,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, bool_fields(max_fields: 2))
+        let problems = run_rule(sample, max_bool_fields(max_fields: 2))
 
         // Assert
         problems
@@ -1615,8 +1615,8 @@ pub fn tests() -> TestSuite {
         )
       }),
     ]),
-    // The rule Files.MaxLines: a file has at most `max_lines` lines.
-    group("Files.MaxLines", [
+    // The rule Files.MaxFileLines: a file has at most `max_lines` lines.
+    group("Files.MaxFileLines", [
       it("reports a file with more lines than the most", fn() {
         // Arrange
         let sample =
@@ -1630,7 +1630,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, file_lines(max_lines: 3))
+        let problems = run_rule(sample, max_file_lines(max_lines: 3))
 
         // Assert
         problems
@@ -1655,7 +1655,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, file_lines(max_lines: 3))
+        let problems = run_rule(sample, max_file_lines(max_lines: 3))
 
         // Assert
         problems
@@ -1675,7 +1675,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, file_lines(max_lines: 3))
+        let problems = run_rule(sample, max_file_lines(max_lines: 3))
 
         // Assert
         problems
@@ -1684,8 +1684,8 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the end of the file not to count")
       }),
     ]),
-    // The rule Functions.MaxLines: a function has at most `max_lines` lines.
-    group("Functions.MaxLines", [
+    // The rule Functions.MaxFunctionLines: a function has at most `max_lines` lines.
+    group("Functions.MaxFunctionLines", [
       it("reports a function with more lines than the most", fn() {
         // Arrange
         let sample =
@@ -1698,7 +1698,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, function_lines(max_lines: 4))
+        let problems = run_rule(sample, max_function_lines(max_lines: 4))
 
         // Assert
         problems
@@ -1722,7 +1722,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, function_lines(max_lines: 4))
+        let problems = run_rule(sample, max_function_lines(max_lines: 4))
 
         // Assert
         problems
@@ -1744,7 +1744,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, function_lines(max_lines: 4))
+        let problems = run_rule(sample, max_function_lines(max_lines: 4))
 
         // Assert
         problems
@@ -1764,7 +1764,7 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let problems = run_rule(sample, function_lines(max_lines: 4))
+        let problems = run_rule(sample, max_function_lines(max_lines: 4))
 
         // Assert
         problems

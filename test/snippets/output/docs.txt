@@ -22,9 +22,9 @@ README.md:7:1: [Docs.ReadmeSectionOrder] ## Installation comes before ## Feature
 Docs.ReleaseNoteMissingSection, 1 error
 releases/release-1.0.0.md: [Docs.ReleaseNoteMissingSection] no ## heading is "Upgrading": add the section
 
-Files.Necessary, 2 errors
-CHANGELOG.md: [Files.Necessary] CHANGELOG.md is not in the package: add it
-LICENSE: [Files.Necessary] LICENSE is not in the package: add it
+Files.NecessaryFiles, 2 errors
+CHANGELOG.md: [Files.NecessaryFiles] CHANGELOG.md is not in the package: add it
+LICENSE: [Files.NecessaryFiles] LICENSE is not in the package: add it
 
 Fixes: 1 problem with a safe fix: run fix.
 10 problems.

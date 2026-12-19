@@ -910,7 +910,7 @@ pub fn tests() -> TestSuite {
             create_excepted_standards(root)
             |> add_rule(necessary_files(["LICENSE"]))
             |> add_exception(
-              "Files.Necessary",
+              "Files.NecessaryFiles",
               file: "LICENSE",
               reason: "a tool writes it",
             )

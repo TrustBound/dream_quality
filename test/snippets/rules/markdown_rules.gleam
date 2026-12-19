@@ -1,7 +1,7 @@
 import dream_quality/rules/docs.{
   fence_language, guide_contents, guide_example, link_target, link_text,
-  readme_extra_sections, readme_section_order, readme_sections,
-  release_note_sections,
+  readme_extra_section, readme_missing_section, readme_section_order,
+  release_note_missing_section,
 }
 import dream_quality/rules/modules.{necessary_files}
 import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -15,11 +15,11 @@ pub fn get_docs_standards() -> Standards {
   |> add_rule(
     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
   )
-  |> add_rule(readme_sections(readme))
-  |> add_rule(readme_extra_sections(readme))
+  |> add_rule(readme_missing_section(readme))
+  |> add_rule(readme_extra_section(readme))
   |> add_rule(readme_section_order(readme))
   |> add_rule(
-    release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+    release_note_missing_section(["Key Highlights", "What's New", "Upgrading"]),
   )
   |> add_rule(fence_language())
   |> add_rule(link_text(["click here", "here", "read more"]))

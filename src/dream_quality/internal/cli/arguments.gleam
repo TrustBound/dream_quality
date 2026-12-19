@@ -353,7 +353,7 @@ const choose_needs_place =
   "--choose needs the place of a suggestion after =, as fix lists it, such as --choose=src/shop.gleam:12:1"
 
 const rule_needs_name =
-  "--rule needs a rule name after =, such as --rule=Modules.Order"
+  "--rule needs a rule name after =, such as --rule=Modules.PartOrder"
 
 const reporter_needs_name =
   "--reporter needs a name after =, such as --reporter=agent"
