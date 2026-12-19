@@ -41,6 +41,7 @@ import gleam/list.{
   index_map, map, reverse, sort, wrap,
 }
 import gleam/order.{type Order}
+import gleam/pair.{new}
 import gleam/result.{is_error, try, unwrap}
 import gleam/string.{
   contains as contains_text, drop_start, ends_with, join, length, lowercase,
@@ -737,7 +738,7 @@ fn find_functions_without_doc_in_file(file: File) -> List(Finding) {
     |> filter(has_doc(doc_file, _))
     |> map(get_function_name)
   functions
-  |> keep_first_of_each_name
+  |> omit_repeated_names
   |> filter(is_not_named(_, documented))
   |> filter_map(find_function_without_doc(doc_file, _))
 }
@@ -752,7 +753,7 @@ fn has_doc(doc_file: DocFile, definition: Definition(Function)) -> Bool {
 }
 
 /// The functions with the first definition of each name, in source order.
-fn keep_first_of_each_name(
+fn omit_repeated_names(
   functions: List(Definition(Function)),
 ) -> List(Definition(Function)) {
   functions
@@ -1010,7 +1011,7 @@ fn find_functions_without_example_in_file(file: File) -> List(Finding) {
     |> filter(has_example(doc_file, _))
     |> map(get_function_name)
   functions
-  |> keep_first_of_each_name
+  |> omit_repeated_names
   |> filter(is_not_named(_, with_example))
   |> map(create_example_finding(file, _))
 }
@@ -1161,7 +1162,7 @@ fn find_order_in_file(file: TextFile, names: List(String)) -> List(Finding) {
   let sections = get_sections(file)
   let fix = get_order_fix(file, map(sections, rank_line(_, names)))
   sections
-  |> filter_map(rank_section(_, names))
+  |> filter_map(find_ranked_section(_, names))
   |> find_late_sections(file)
   |> map(add_fix(_, fix))
 }
@@ -1170,7 +1171,7 @@ fn rank_line(section: #(String, Int), names: List(String)) -> RankedLine {
   RankedLine(line: section.1, rank: get_section_rank(section.0, names))
 }
 
-fn rank_section(
+fn find_ranked_section(
   section: #(String, Int),
   names: List(String),
 ) -> Result(RankedSection, Nil) {
@@ -1218,13 +1219,9 @@ fn create_order_finding(
 /// The place of the first name of the list that the heading matches.
 fn get_section_rank(text: String, names: List(String)) -> Result(Int, Nil) {
   names
-  |> index_map(pair_rank)
+  |> index_map(new)
   |> find(is_rank_of(_, text))
   |> result.map(get_rank)
-}
-
-fn pair_rank(name: String, rank: Int) -> #(String, Int) {
-  #(name, rank)
 }
 
 fn is_rank_of(ranked: #(String, Int), text: String) -> Bool {
@@ -1295,12 +1292,12 @@ fn create_link_text_finding(
 ) -> Result(Finding, Nil) {
   case link.0 {
     TextLink(text:, ..) ->
-      check_link_text(trim(text), line: link.1, file:, banned:)
+      find_link_text_problem(trim(text), line: link.1, file:, banned:)
     ImageLink(..) | HtmlLink(..) -> Error(Nil)
   }
 }
 
-fn check_link_text(
+fn find_link_text_problem(
   text: String,
   line line: Int,
   file file: TextFile,
@@ -1337,10 +1334,10 @@ fn find_missing_targets_in_file(
 ) -> List(Finding) {
   let folder = get_folder(get_text_path(file))
   get_file_links(file)
-  |> filter_map(check_link_target(_, file:, folder:, paths:))
+  |> filter_map(find_link_target_problem(_, file:, folder:, paths:))
 }
 
-fn check_link_target(
+fn find_link_target_problem(
   link: #(Link, Int),
   file file: TextFile,
   folder folder: List(String),
@@ -1391,14 +1388,14 @@ fn get_local_target(
   target: String,
   folder folder: List(String),
 ) -> Result(String, Nil) {
-  let path = drop_suffix(drop_suffix(target, "#"), "?")
+  let path = trim_suffix(trim_suffix(target, "#"), "?")
   case is_relative_target(path) {
-    True -> resolve_path(split(path, "/"), folder: reverse(folder))
+    True -> join_relative_path(split(path, "/"), folder: reverse(folder))
     False -> Error(Nil)
   }
 }
 
-fn drop_suffix(target: String, sign: String) -> String {
+fn trim_suffix(target: String, sign: String) -> String {
   case split_once(target, sign) {
     Ok(#(before, _after)) -> before
     Error(Nil) -> target
@@ -1426,16 +1423,16 @@ fn has_scheme(path: String) -> Bool {
 }
 
 /// The parts of the target on top of the folder, from the last folder.
-fn resolve_path(
+fn join_relative_path(
   parts: List(String),
   folder folder: List(String),
 ) -> Result(String, Nil) {
   case parts, folder {
     [], _ -> Ok(join(reverse(folder), "/"))
-    [".", ..rest], _ | ["", ..rest], _ -> resolve_path(rest, folder:)
+    [".", ..rest], _ | ["", ..rest], _ -> join_relative_path(rest, folder:)
     ["..", ..], [] -> Error(Nil)
-    ["..", ..rest], [_, ..up] -> resolve_path(rest, folder: up)
-    [part, ..rest], _ -> resolve_path(rest, folder: [part, ..folder])
+    ["..", ..rest], [_, ..up] -> join_relative_path(rest, folder: up)
+    [part, ..rest], _ -> join_relative_path(rest, folder: [part, ..folder])
   }
 }
 

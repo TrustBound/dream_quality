@@ -4,7 +4,7 @@
 //// cannot run the code, and on a log of an older commit.
 
 import dream_quality/internal/files/root_paths.{get_folder}
-import dream_quality/internal/report/sarif_read.{read_sarif}
+import dream_quality/internal/report/sarif_read.{parse_sarif}
 import dream_quality/reporter.{
   type Reporter, create_sarif_reporter, format_result,
 }
@@ -42,7 +42,7 @@ pub fn run_report(
   words: List(String),
   find find: fn(String) -> Result(Reporter, Nil),
 ) -> ReportAnswer {
-  case show_report(words, find) {
+  case run_report_steps(words, find) {
     Ok(answer) -> answer
     Error(reason) -> ReportAnswer(exit_code: 2, output: reason)
   }
@@ -58,13 +58,13 @@ pub fn save_log(
 ) -> Result(Nil, String) {
   case file {
     Some(path) ->
-      write_log(path, format_result(create_sarif_reporter(), run))
+      save_log_file(path, format_result(create_sarif_reporter(), run))
       |> map_error(create_write_message(_, path))
     None -> Ok(Nil)
   }
 }
 
-fn write_log(path: String, text: String) -> Result(Nil, FileError) {
+fn save_log_file(path: String, text: String) -> Result(Nil, FileError) {
   use Nil <- try(create_directory_all(get_folder(path)))
   write(path, text)
 }
@@ -73,7 +73,7 @@ fn create_write_message(error: FileError, path: String) -> String {
   "--save-result cannot write " <> path <> ": " <> describe_error(error)
 }
 
-fn show_report(
+fn run_report_steps(
   words: List(String),
   find: fn(String) -> Result(Reporter, Nil),
 ) -> Result(ReportAnswer, String) {
@@ -87,7 +87,7 @@ fn show_report(
     |> map_error(create_read_message(_, request.file)),
   )
   use run <- try(
-    read_sarif(text)
+    parse_sarif(text)
     |> map_error(create_log_message(_, request.file)),
   )
   let shown = set_settings_listed(run, request.settings)
@@ -98,7 +98,7 @@ fn show_report(
 }
 
 fn parse_report(words: List(String)) -> Result(ReportRequest, String) {
-  use read <- try(read_words(
+  use read <- try(parse_words(
     words,
     ReportWords(file: None, reporter: None, settings: False),
   ))
@@ -115,20 +115,20 @@ fn parse_report(words: List(String)) -> Result(ReportRequest, String) {
 
 /// Reads each word. A flag or a file that comes two times, a reporter with
 /// no name, and an unknown flag are a wrong use of `report`.
-fn read_words(
+fn parse_words(
   words: List(String),
   read: ReportWords,
 ) -> Result(ReportWords, String) {
   case words, read {
     [], _ -> Ok(read)
     ["--config", ..rest], ReportWords(settings: False, ..) ->
-      read_words(rest, ReportWords(..read, settings: True))
+      parse_words(rest, ReportWords(..read, settings: True))
     ["--reporter=" <> name, ..rest], ReportWords(reporter: None, ..)
       if name != ""
-    -> read_words(rest, ReportWords(..read, reporter: Some(name)))
+    -> parse_words(rest, ReportWords(..read, reporter: Some(name)))
     ["--" <> _, ..], _ -> Error(usage)
     [file, ..rest], ReportWords(file: None, ..) ->
-      read_words(rest, ReportWords(..read, file: Some(file)))
+      parse_words(rest, ReportWords(..read, file: Some(file)))
     [_, ..], _ -> Error(usage)
   }
 }

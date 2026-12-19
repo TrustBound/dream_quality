@@ -111,7 +111,7 @@ type CommandWord {
 /// separator are rule names.
 pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
   let #(before, after) = parse_separator(arguments)
-  use <- refuse_init(before)
+  use <- require_no_init(before)
   use #(baseline, before) <- try(parse_baseline_word(before))
   use #(message, before) <- try(parse_message_word(before))
   let #(word, flags) = parse_command_word(before)
@@ -128,7 +128,7 @@ pub fn parse_arguments(arguments: List(String)) -> Result(Parsed, String) {
       message:,
     ),
   ))
-  check_parsed(add_after_separator(parsed, after))
+  validate_parsed(add_after_separator(parsed, after))
 }
 
 /// The command line with no word, no flag and no path: a check of the
@@ -240,7 +240,7 @@ fn add_before_separator(
 
 /// `init` belongs to `gleam run -m dream_quality`, which has no standards
 /// yet. The module of a package already has its standards.
-fn refuse_init(
+fn require_no_init(
   before: List(String),
   next: fn() -> Result(Parsed, String),
 ) -> Result(Parsed, String) {
@@ -373,29 +373,29 @@ fn parse_plain_argument(
 
 /// The flags must make sense together. `--help` answers with the usage
 /// text whatever else is there.
-fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
+fn validate_parsed(parsed: Parsed) -> Result(Parsed, String) {
   case parsed.help {
     True -> Ok(parsed)
     False -> {
-      use _ <- try(check_explain(parsed))
-      use _ <- try(check_fix(parsed))
-      use _ <- try(check_baseline(parsed))
-      use _ <- try(check_check_paths(parsed))
-      use _ <- try(check_changed(parsed))
-      use _ <- try(check_git_flags(parsed))
-      use _ <- try(check_hook_lines(parsed))
-      use _ <- try(check_save_result(parsed))
-      use _ <- try(check_all(parsed))
-      use _ <- try(check_message_flags(parsed))
-      use _ <- try(check_base(parsed))
-      use _ <- try(check_message_paths(parsed))
-      use _ <- try(check_tree(parsed))
-      use _ <- try(check_values(
+      use _ <- try(validate_explain(parsed))
+      use _ <- try(validate_fix(parsed))
+      use _ <- try(validate_baseline(parsed))
+      use _ <- try(validate_check_paths(parsed))
+      use _ <- try(validate_changed(parsed))
+      use _ <- try(validate_git_flags(parsed))
+      use _ <- try(validate_hook_lines(parsed))
+      use _ <- try(validate_save_result(parsed))
+      use _ <- try(validate_all_flag(parsed))
+      use _ <- try(validate_message_flags(parsed))
+      use _ <- try(validate_base(parsed))
+      use _ <- try(validate_message_paths(parsed))
+      use _ <- try(validate_tree(parsed))
+      use _ <- try(validate_values(
         parsed.only,
         flag: "--only can name one rule",
         empty: only_needs_name,
       ))
-      use _ <- try(check_values(
+      use _ <- try(validate_values(
         parsed.reporters,
         flag: "--reporter can name one reporter",
         empty: reporter_needs_name,
@@ -406,7 +406,7 @@ fn check_parsed(parsed: Parsed) -> Result(Parsed, String) {
 }
 
 /// The commands of the baseline work on the whole package.
-fn check_baseline(parsed: Parsed) -> Result(Nil, String) {
+fn validate_baseline(parsed: Parsed) -> Result(Nil, String) {
   case parsed.baseline, is_whole_package(parsed) {
     NoBaselineCommand, _ | _, True -> Ok(Nil)
     _, False ->
@@ -417,7 +417,7 @@ fn check_baseline(parsed: Parsed) -> Result(Nil, String) {
 }
 
 /// `check` compares the whole package with the start of the branch.
-fn check_check_paths(parsed: Parsed) -> Result(Nil, String) {
+fn validate_check_paths(parsed: Parsed) -> Result(Nil, String) {
   case parsed.check, parsed.paths {
     True, [_, ..] ->
       Error(
@@ -429,7 +429,7 @@ fn check_check_paths(parsed: Parsed) -> Result(Nil, String) {
 
 /// `changed` asks Git for its files, so it takes no path. It is a quick
 /// run for a person, so it takes no flag of the Git hooks or of CI.
-fn check_changed(parsed: Parsed) -> Result(Nil, String) {
+fn validate_changed(parsed: Parsed) -> Result(Nil, String) {
   case parsed.changed, parsed.paths, has_run_flag(parsed) {
     True, [_, ..], _ ->
       Error(
@@ -445,19 +445,19 @@ fn check_changed(parsed: Parsed) -> Result(Nil, String) {
 
 /// `--git-dir` and `--package-path` go together, once each, and only with
 /// a full run or `check` of the whole package, as the Git hooks run it.
-fn check_git_flags(parsed: Parsed) -> Result(Nil, String) {
+fn validate_git_flags(parsed: Parsed) -> Result(Nil, String) {
   case parsed.git_folders, parsed.package_paths {
     [], [] -> Ok(Nil)
     [""], [_] -> Error(git_flags_need_values)
-    [_], [_] -> check_git_run(parsed)
+    [_], [_] -> validate_git_run(parsed)
     _, _ -> Error(git_flags_need_values)
   }
 }
 
 /// `--hook-lines` names one file, and goes only with a full run or
 /// `check` of the whole package, as the Git hooks run it.
-fn check_hook_lines(parsed: Parsed) -> Result(Nil, String) {
-  use _ <- try(check_values(
+fn validate_hook_lines(parsed: Parsed) -> Result(Nil, String) {
+  use _ <- try(validate_values(
     parsed.hook_lines_files,
     flag: "--hook-lines can name one file",
     empty: hook_lines_needs_path,
@@ -473,8 +473,8 @@ fn check_hook_lines(parsed: Parsed) -> Result(Nil, String) {
 
 /// `--save-result` names one file, and goes with a run that has a
 /// result: a full run, `check` or `message`.
-fn check_save_result(parsed: Parsed) -> Result(Nil, String) {
-  use _ <- try(check_values(
+fn validate_save_result(parsed: Parsed) -> Result(Nil, String) {
+  use _ <- try(validate_values(
     parsed.save_results,
     flag: "--save-result can name one file",
     empty: save_result_needs_path,
@@ -505,7 +505,7 @@ fn has_run_flag(parsed: Parsed) -> Bool {
   != []
 }
 
-fn check_all(parsed: Parsed) -> Result(Nil, String) {
+fn validate_all_flag(parsed: Parsed) -> Result(Nil, String) {
   case parsed.all, is_problem_list(parsed) {
     False, _ | _, True -> Ok(Nil)
     True, False ->
@@ -517,31 +517,31 @@ fn check_all(parsed: Parsed) -> Result(Nil, String) {
 
 /// `--commits`, `--branch`, `--head` and `--pull-request` name one value
 /// each, and go only with a full run or `check`.
-fn check_message_flags(parsed: Parsed) -> Result(Nil, String) {
-  use _ <- try(check_values(
+fn validate_message_flags(parsed: Parsed) -> Result(Nil, String) {
+  use _ <- try(validate_values(
     parsed.commits,
     flag: "--commits can name one range",
     empty: "--commits needs a range after =, such as --commits=a1b2c3d..HEAD",
   ))
-  use _ <- try(check_values(
+  use _ <- try(validate_values(
     parsed.branches,
     flag: "--branch can name one branch",
     empty: "--branch needs a name after =, such as --branch=feature/cart",
   ))
-  use _ <- try(check_values(
+  use _ <- try(validate_values(
     parsed.heads,
     flag: "--head can name one commit",
     empty: "--head needs a commit after =, such as --head=a1b2c3d",
   ))
-  use _ <- try(check_values(
+  use _ <- try(validate_values(
     parsed.pull_requests,
     flag: "--pull-request can name one file",
     empty: "--pull-request needs a file after =, such as --pull-request=pull_request.json",
   ))
-  check_message_run(parsed)
+  validate_message_run(parsed)
 }
 
-fn check_message_run(parsed: Parsed) -> Result(Nil, String) {
+fn validate_message_run(parsed: Parsed) -> Result(Nil, String) {
   let given =
     flatten([
       parsed.commits,
@@ -574,8 +574,8 @@ fn is_without_fix_or_message(parsed: Parsed) -> Bool {
   !parsed.fix && parsed.message == None
 }
 
-fn check_base(parsed: Parsed) -> Result(Nil, String) {
-  use _ <- try(check_values(
+fn validate_base(parsed: Parsed) -> Result(Nil, String) {
+  use _ <- try(validate_values(
     parsed.bases,
     flag: "--base can name one branch",
     empty: "--base needs a branch after =, such as --base=release/1.0.0",
@@ -591,7 +591,7 @@ fn check_base(parsed: Parsed) -> Result(Nil, String) {
 
 /// The word `message` checks one message, and reads no file of the
 /// package.
-fn check_message_paths(parsed: Parsed) -> Result(Nil, String) {
+fn validate_message_paths(parsed: Parsed) -> Result(Nil, String) {
   case parsed.message, parsed.paths {
     Some(_file), [_, ..] ->
       Error("message checks one commit message, so it takes no path")
@@ -600,8 +600,8 @@ fn check_message_paths(parsed: Parsed) -> Result(Nil, String) {
 }
 
 /// `--tree` names one tree, and goes only with the word `message`.
-fn check_tree(parsed: Parsed) -> Result(Nil, String) {
-  use _ <- try(check_values(
+fn validate_tree(parsed: Parsed) -> Result(Nil, String) {
+  use _ <- try(validate_values(
     parsed.trees,
     flag: "--tree can name one tree",
     empty: "--tree needs a tree after =, such as --tree=a1b2c3d",
@@ -615,7 +615,7 @@ fn check_tree(parsed: Parsed) -> Result(Nil, String) {
 const git_flags_need_values =
   "--git-dir=<Git folder> and --package-path=<folder of the package in the repository> go together, once each. The Git hooks give them. --package-path= is empty for a package at the root of the repository"
 
-fn check_git_run(parsed: Parsed) -> Result(Nil, String) {
+fn validate_git_run(parsed: Parsed) -> Result(Nil, String) {
   case is_hook_run(parsed) {
     True -> Ok(Nil)
     False ->
@@ -663,7 +663,7 @@ fn is_whole_package(parsed: Parsed) -> Bool {
 }
 
 /// `explain` prints one rule, so it takes one name, and no flag or path.
-fn check_explain(parsed: Parsed) -> Result(Nil, String) {
+fn validate_explain(parsed: Parsed) -> Result(Nil, String) {
   let has_flag =
     contains(
       [
@@ -679,10 +679,10 @@ fn check_explain(parsed: Parsed) -> Result(Nil, String) {
       ],
       True,
     )
-  judge_explain(parsed.explain, names: parsed.names, has_flag:)
+  validate_explain_parts(parsed.explain, names: parsed.names, has_flag:)
 }
 
-fn judge_explain(
+fn validate_explain_parts(
   explain: Bool,
   names names: List(String),
   has_flag has_flag: Bool,
@@ -700,7 +700,7 @@ fn judge_explain(
 /// The flags of `fix` go only with `fix`. A rule name is not empty, and
 /// `fix` takes `--rule` in place of `--only`. `--choose` names one place,
 /// and makes that one fix, so it takes no `--unsafe` and no `--rule`.
-fn check_fix(parsed: Parsed) -> Result(Nil, String) {
+fn validate_fix(parsed: Parsed) -> Result(Nil, String) {
   let has_fix_flag =
     contains(
       [
@@ -713,13 +713,13 @@ fn check_fix(parsed: Parsed) -> Result(Nil, String) {
       ],
       True,
     )
-  use Nil <- try(judge_fix(
+  use Nil <- try(validate_fix_parts(
     parsed.fix,
     has_fix_flag:,
     only: parsed.only,
     empty_rule: contains(parsed.rules, ""),
   ))
-  check_choose(parsed)
+  validate_choose(parsed)
 }
 
 /// Whether the run gives --unsafe or --rule, which --choose does not
@@ -728,14 +728,14 @@ fn is_choice_limited(parsed: Parsed) -> Bool {
   parsed.unsafe || parsed.rules != []
 }
 
-fn check_choose(parsed: Parsed) -> Result(Nil, String) {
+fn validate_choose(parsed: Parsed) -> Result(Nil, String) {
   case parsed.chooses, is_choice_limited(parsed) {
     [], _ -> Ok(Nil)
     [_], True ->
       Error(
         "--choose makes the one suggestion at its place, so it takes no --unsafe and no --rule",
       )
-    [place], False -> check_place(place)
+    [place], False -> validate_place(place)
     _, _ ->
       Error(
         "--choose names one suggestion, and it is given "
@@ -745,14 +745,14 @@ fn check_choose(parsed: Parsed) -> Result(Nil, String) {
   }
 }
 
-fn check_place(place: String) -> Result(Nil, String) {
+fn validate_place(place: String) -> Result(Nil, String) {
   case parse_choice(place) {
     Ok(_choice) -> Ok(Nil)
     Error(Nil) -> Error(choose_needs_place)
   }
 }
 
-fn judge_fix(
+fn validate_fix_parts(
   fix: Bool,
   has_fix_flag has_fix_flag: Bool,
   only only: List(String),
@@ -770,7 +770,7 @@ fn judge_fix(
 }
 
 /// A value flag names one thing, and the value is not empty.
-fn check_values(
+fn validate_values(
   values values: List(String),
   flag flag: String,
   empty empty: String,

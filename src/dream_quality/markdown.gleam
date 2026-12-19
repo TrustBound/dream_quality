@@ -241,11 +241,11 @@ pub fn parse_markdown(text: String) -> List(Block) {
   let lines =
     text
     |> split("\n")
-    |> map(drop_line_end)
-    |> map(expand_tabs)
+    |> map(trim_carriage_return)
+    |> map(set_tab_spaces)
   let reader =
-    read_lines(lines, number: 1, reader: Reader([], leaf: NoLeaf, blocks: []))
-  reverse(close_leaf(
+    parse_lines(lines, number: 1, reader: Reader([], leaf: NoLeaf, blocks: []))
+  reverse(add_leaf_block(
     reader.leaf,
     last_line: length(lines),
     blocks: reader.blocks,
@@ -284,7 +284,7 @@ pub fn parse_markdown(text: String) -> List(Block) {
 /// }
 /// ```
 pub fn parse_links(text: String) -> List(Link) {
-  read_text_links(text, references: dict.new())
+  find_text_links(text, references: dict.new())
   |> map(get_pair_link)
 }
 
@@ -356,13 +356,13 @@ pub fn get_plain_text(text: String) -> String {
   text
   |> to_graphemes
   |> tokenize(line: 0, tokens: [])
-  |> read_plain(previous: " ", kept: [])
-  |> decode_entities
+  |> parse_plain_text(previous: " ", kept: [])
+  |> deserialize_entities
   |> get_words
   |> join(" ")
 }
 
-fn drop_line_end(line: String) -> String {
+fn trim_carriage_return(line: String) -> String {
   case ends_with(line, "\r") {
     True -> drop_end(line, 1)
     False -> line
@@ -371,23 +371,23 @@ fn drop_line_end(line: String) -> String {
 
 /// Each tab before the first text of the line, after the markers of quotes,
 /// as spaces to the next column that is a multiple of four.
-fn expand_tabs(line: String) -> String {
-  expand_lead(to_graphemes(line), column: 0, done: [])
+fn set_tab_spaces(line: String) -> String {
+  set_lead_spaces(to_graphemes(line), column: 0, done: [])
 }
 
-fn expand_lead(
+fn set_lead_spaces(
   characters: List(String),
   column column: Int,
   done done: List(String),
 ) -> String {
   case characters {
     ["\t", ..rest] ->
-      expand_lead(rest, column: get_tab_stop(column), done: [
+      set_lead_spaces(rest, column: get_tab_stop(column), done: [
         repeat(" ", get_tab_stop(column) - column),
         ..done
       ])
     [" " as sign, ..rest] | [">" as sign, ..rest] ->
-      expand_lead(rest, column: column + 1, done: [sign, ..done])
+      set_lead_spaces(rest, column: column + 1, done: [sign, ..done])
     _ -> join(reverse(done), "") <> join(characters, "")
   }
 }
@@ -396,7 +396,7 @@ fn get_tab_stop(column: Int) -> Int {
   column + 4 - column % 4
 }
 
-fn read_lines(
+fn parse_lines(
   lines: List(String),
   number number: Int,
   reader reader: Reader,
@@ -404,15 +404,15 @@ fn read_lines(
   case lines {
     [] -> reader
     [line, ..rest] ->
-      read_lines(
+      parse_lines(
         rest,
         number: number + 1,
-        reader: read_line(reader, line, number:),
+        reader: parse_line(reader, line, number:),
       )
   }
 }
 
-fn read_line(reader: Reader, line: String, number number: Int) -> Reader {
+fn parse_line(reader: Reader, line: String, number number: Int) -> Reader {
   route_line(
     reader,
     match_containers(reader.containers, text: line, count: 0),
@@ -425,10 +425,10 @@ fn read_line(reader: Reader, line: String, number number: Int) -> Reader {
 fn route_line(reader: Reader, matched: Matched, number number: Int) -> Reader {
   case matched.count == length(reader.containers), reader.leaf {
     True, InFence(fence) ->
-      read_fence_line(reader, fence, text: matched.rest, number:)
+      parse_fence_line(reader, fence, text: matched.rest, number:)
     True, InHtml(html) ->
-      read_html_line(reader, html, text: matched.rest, number:)
-    all, _ -> open_containers(reader, matched:, all:, number:)
+      parse_html_line(reader, html, text: matched.rest, number:)
+    all, _ -> add_new_containers(reader, matched:, all:, number:)
   }
 }
 
@@ -466,7 +466,7 @@ fn match_container(container: Container, text: String) -> Result(String, Nil) {
 fn match_quote(text: String) -> Result(String, Nil) {
   let indent = get_indent(text)
   case indent <= 3, drop_start(text, indent) {
-    True, ">" <> rest -> Ok(drop_one_space(rest))
+    True, ">" <> rest -> Ok(trim_one_space(rest))
     _, _ -> Error(Nil)
   }
 }
@@ -481,7 +481,7 @@ fn match_item(text: String, indent indent: Int) -> Result(String, Nil) {
 
 /// Opens the containers that the line starts. A line that continues a
 /// paragraph of a container that it does not continue is a lazy line.
-fn open_containers(
+fn add_new_containers(
   reader: Reader,
   matched matched: Matched,
   all all: Bool,
@@ -497,7 +497,7 @@ fn open_containers(
     InParagraph(lines), True ->
       add_paragraph_line(reader, lines, text: opened.1, number:)
     _, _ ->
-      close_containers(reader, keep: matched.count, opened: opened.0, number:)
+      set_containers(reader, keep: matched.count, opened: opened.0, number:)
       |> add_line(classify(opened.1), text: opened.1, number:)
   }
 }
@@ -558,7 +558,7 @@ fn find_indented_start(
 ) -> Result(#(Container, String), Nil) {
   case indent > 3, drop_start(text, indent) {
     True, _ -> Error(Nil)
-    False, ">" <> rest -> Ok(#(Quote, drop_one_space(rest)))
+    False, ">" <> rest -> Ok(#(Quote, trim_one_space(rest)))
     False, body -> find_item_start(body, indent:, paragraph:)
   }
 }
@@ -602,12 +602,12 @@ fn get_ordered_marker(
   digits digits: List(String),
 ) -> Result(#(String, Bool), Nil) {
   case pop_grapheme(body) {
-    Ok(#(sign, rest)) -> read_marker_sign(sign, rest:, digits:)
+    Ok(#(sign, rest)) -> parse_marker_sign(sign, rest:, digits:)
     Error(Nil) -> Error(Nil)
   }
 }
 
-fn read_marker_sign(
+fn parse_marker_sign(
   sign: String,
   rest rest: String,
   digits digits: List(String),
@@ -615,11 +615,11 @@ fn read_marker_sign(
   case sign, digits {
     "." as end, [_, ..] | ")" as end, [_, ..] ->
       create_ordered_marker(digits, end:)
-    _, _ -> read_digit(sign, rest:, digits:)
+    _, _ -> parse_marker_digit(sign, rest:, digits:)
   }
 }
 
-fn read_digit(
+fn parse_marker_digit(
   sign: String,
   rest rest: String,
   digits digits: List(String),
@@ -695,7 +695,7 @@ fn create_item_text(
 
 /// Keeps the containers that the line continues, and adds the new ones.
 /// When a container ends or starts, the open block ends.
-fn close_containers(
+fn set_containers(
   reader: Reader,
   keep keep: Int,
   opened opened: List(Container),
@@ -707,7 +707,7 @@ fn close_containers(
       Reader(
         containers: append(take(reader.containers, keep), opened),
         leaf: NoLeaf,
-        blocks: close_leaf(
+        blocks: add_leaf_block(
           reader.leaf,
           last_line: number - 1,
           blocks: reader.blocks,
@@ -725,29 +725,29 @@ fn is_kept(
 }
 
 fn classify(text: String) -> LineKind {
-  classify_indented(text, indent: get_indent(text))
+  parse_indented_kind(text, indent: get_indent(text))
 }
 
-fn classify_indented(text: String, indent indent: Int) -> LineKind {
+fn parse_indented_kind(text: String, indent indent: Int) -> LineKind {
   case is_blank(text), indent >= 4 {
     True, _ -> BlankLine
     False, True -> CodeLine
-    False, False -> classify_body(drop_start(text, indent), indent:)
+    False, False -> parse_body_kind(drop_start(text, indent), indent:)
   }
 }
 
-fn classify_body(body: String, indent indent: Int) -> LineKind {
+fn parse_body_kind(body: String, indent indent: Int) -> LineKind {
   case body {
-    "#" <> _ -> classify_heading(body)
-    "```" <> _ -> classify_fence(body, sign: "`", indent:)
-    "~~~" <> _ -> classify_fence(body, sign: "~", indent:)
-    "<" <> _ -> classify_html(drop_start(body, 1))
-    "=" <> _ | "-" <> _ | "*" <> _ | "_" <> _ -> classify_rule_line(body)
+    "#" <> _ -> parse_heading_kind(body)
+    "```" <> _ -> parse_fence_kind(body, sign: "`", indent:)
+    "~~~" <> _ -> parse_fence_kind(body, sign: "~", indent:)
+    "<" <> _ -> parse_html_kind(drop_start(body, 1))
+    "=" <> _ | "-" <> _ | "*" <> _ | "_" <> _ -> parse_rule_line_kind(body)
     _ -> TextOnly
   }
 }
 
-fn classify_heading(body: String) -> LineKind {
+fn parse_heading_kind(body: String) -> LineKind {
   let level = count_signs(body, sign: "#", from: 0)
   let after = drop_start(body, level)
   case is_heading(level, after) {
@@ -756,7 +756,7 @@ fn classify_heading(body: String) -> LineKind {
   }
 }
 
-fn classify_fence(
+fn parse_fence_kind(
   body: String,
   sign sign: String,
   indent indent: Int,
@@ -769,15 +769,15 @@ fn classify_fence(
   }
 }
 
-fn classify_rule_line(body: String) -> LineKind {
+fn parse_rule_line_kind(body: String) -> LineKind {
   case is_line_of(body, sign: "="), is_line_of(body, sign: "-") {
     True, _ -> UnderLine(1)
     _, True -> UnderLine(2)
-    False, False -> classify_break(body)
+    False, False -> parse_break_kind(body)
   }
 }
 
-fn classify_break(body: String) -> LineKind {
+fn parse_break_kind(body: String) -> LineKind {
   case is_thematic_break(body) {
     True -> BreakLine
     False -> TextOnly
@@ -806,7 +806,7 @@ fn is_one_sign(signs: String) -> Bool {
 }
 
 /// The start of an HTML block, as CommonMark has the seven kinds.
-fn classify_html(body: String) -> LineKind {
+fn parse_html_kind(body: String) -> LineKind {
   case get_html_start(lowercase(body), body: "<" <> body) {
     Ok(kind) -> kind
     Error(Nil) -> TextOnly
@@ -826,7 +826,7 @@ fn get_html_start(lower: String, body body: String) -> Result(LineKind, Nil) {
 }
 
 fn get_declaration_start(rest: String) -> Result(LineKind, Nil) {
-  case is_letter(first_grapheme(rest)) {
+  case is_letter(get_first_grapheme(rest)) {
     True -> Ok(HtmlLine(end: ">", comment: False, interrupts: True))
     False -> Error(Nil)
   }
@@ -880,7 +880,7 @@ fn get_raw_start(
 /// A line with one whole open or closing tag and nothing after it. Such a
 /// block cannot interrupt a paragraph.
 fn get_complete_tag_start(body: String) -> Result(LineKind, Nil) {
-  case read_tag(drop(to_graphemes(trim_end(body)), 1), seen: [], quote: "") {
+  case parse_tag(drop(to_graphemes(trim_end(body)), 1), seen: [], quote: "") {
     Ok(#(_tag, [])) -> Ok(HtmlLine(end: "", comment: False, interrupts: False))
     Ok(#(_tag, [_, ..])) | Error(Nil) -> Error(Nil)
   }
@@ -894,13 +894,16 @@ fn is_tag_end(after: String) -> Bool {
 }
 
 fn get_tag_name(rest: String) -> String {
-  case is_letter(first_grapheme(rest)) {
-    True -> take_name(to_graphemes(rest), taken: [])
+  case is_letter(get_first_grapheme(rest)) {
+    True -> find_leading_name(to_graphemes(rest), taken: [])
     False -> ""
   }
 }
 
-fn take_name(characters: List(String), taken taken: List(String)) -> String {
+fn find_leading_name(
+  characters: List(String),
+  taken taken: List(String),
+) -> String {
   case characters {
     [character, ..rest] -> add_name_character(character, rest:, taken:)
     [] -> join(reverse(taken), "")
@@ -913,7 +916,7 @@ fn add_name_character(
   taken taken: List(String),
 ) -> String {
   case is_name_character(character) {
-    True -> take_name(rest, taken: [character, ..taken])
+    True -> find_leading_name(rest, taken: [character, ..taken])
     False -> join(reverse(taken), "")
   }
 }
@@ -927,7 +930,7 @@ fn is_letter(character: String) -> Bool {
   && contains("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", character)
 }
 
-fn first_grapheme(text: String) -> String {
+fn get_first_grapheme(text: String) -> String {
   case pop_grapheme(text) {
     Ok(#(first, _rest)) -> first
     Error(Nil) -> ""
@@ -941,7 +944,7 @@ fn add_line(
   number number: Int,
 ) -> Reader {
   case kind, reader.leaf {
-    BlankLine, InParagraph(_) -> close_open_leaf(reader, number:)
+    BlankLine, InParagraph(_) -> parse_leaf_end(reader, number:)
     BlankLine, _ -> reader
     CodeLine, InCode(code) ->
       set_leaf(reader, InCode(CodeStart(..code, last_line: number)))
@@ -951,11 +954,12 @@ fn add_line(
       add_paragraph_line(reader, lines, text:, number:)
     UnderLine(level), InParagraph(lines) ->
       create_underlined(reader, lines, level:)
-    _, _ -> open_leaf(close_open_leaf(reader, number:), kind, text:, number:)
+    _, _ ->
+      parse_leaf_start(parse_leaf_end(reader, number:), kind, text:, number:)
   }
 }
 
-fn open_leaf(
+fn parse_leaf_start(
   reader: Reader,
   kind: LineKind,
   text text: String,
@@ -983,7 +987,7 @@ fn open_leaf(
         ),
       )
     HtmlLine(end:, comment:, ..) ->
-      read_html_line(
+      parse_html_line(
         reader,
         HtmlStart(line: number, end:, comment:, text: []),
         text:,
@@ -1004,11 +1008,11 @@ fn add_block(reader: Reader, block: Block) -> Reader {
   Reader(..reader, leaf: NoLeaf, blocks: [block, ..reader.blocks])
 }
 
-fn close_open_leaf(reader: Reader, number number: Int) -> Reader {
+fn parse_leaf_end(reader: Reader, number number: Int) -> Reader {
   Reader(
     ..reader,
     leaf: NoLeaf,
-    blocks: close_leaf(
+    blocks: add_leaf_block(
       reader.leaf,
       last_line: number - 1,
       blocks: reader.blocks,
@@ -1054,7 +1058,7 @@ fn get_line_text(line: #(Int, String)) -> String {
   line.1
 }
 
-fn read_fence_line(
+fn parse_fence_line(
   reader: Reader,
   fence: FenceStart,
   text text: String,
@@ -1067,7 +1071,7 @@ fn read_fence_line(
         reader,
         InFence(
           FenceStart(..fence, code: [
-            drop_indent(text, up_to: fence.indent),
+            trim_indent(text, up_to: fence.indent),
             ..fence.code
           ]),
         ),
@@ -1090,18 +1094,18 @@ fn is_fence_close(
   size >= fence.size && trim(drop_start(body, size)) == ""
 }
 
-fn read_html_line(
+fn parse_html_line(
   reader: Reader,
   html: HtmlStart,
   text text: String,
   number number: Int,
 ) -> Reader {
   case html.end, is_blank(text) {
-    "", True -> close_open_leaf(set_leaf(reader, InHtml(html)), number:)
+    "", True -> parse_leaf_end(set_leaf(reader, InHtml(html)), number:)
     "", False ->
       set_leaf(reader, InHtml(HtmlStart(..html, text: [text, ..html.text])))
     end, _ ->
-      end_html(
+      parse_html_end(
         reader,
         HtmlStart(..html, text: [text, ..html.text]),
         ended: contains(lowercase(text), end),
@@ -1110,7 +1114,7 @@ fn read_html_line(
   }
 }
 
-fn end_html(
+fn parse_html_end(
   reader: Reader,
   html: HtmlStart,
   ended ended: Bool,
@@ -1122,14 +1126,14 @@ fn end_html(
   }
 }
 
-fn close_leaf(
+fn add_leaf_block(
   leaf: Leaf,
   last_line last_line: Int,
   blocks blocks: List(Block),
 ) -> List(Block) {
   case leaf {
     NoLeaf -> blocks
-    InParagraph(lines) -> close_paragraph(reverse(lines), blocks)
+    InParagraph(lines) -> add_paragraph_blocks(reverse(lines), blocks)
     InFence(fence) -> [create_fence(fence, last_line:), ..blocks]
     InHtml(html) -> [create_html(html, last_line:), ..blocks]
     InCode(code) -> [
@@ -1170,7 +1174,7 @@ fn get_comment_text(block: String) -> String {
 }
 
 /// The definitions at the start of a paragraph, then the paragraph.
-fn close_paragraph(
+fn add_paragraph_blocks(
   lines: List(#(Int, String)),
   blocks: List(Block),
 ) -> List(Block) {
@@ -1184,12 +1188,18 @@ fn split_definitions(
 ) -> #(List(Block), List(#(Int, String))) {
   case lines {
     [#(number, text), ..rest] ->
-      take_definition(parse_definition(text), number:, rest:, lines:, found:)
+      split_next_definition(
+        parse_definition(text),
+        number:,
+        rest:,
+        lines:,
+        found:,
+      )
     [] -> #(found, [])
   }
 }
 
-fn take_definition(
+fn split_next_definition(
   parsed: Result(#(String, String), Nil),
   number number: Int,
   rest rest: List(#(Int, String)),
@@ -1253,7 +1263,7 @@ fn create_target(
 ) -> Result(#(String, String), Nil) {
   case target, is_title(title) {
     "", _ -> Error(Nil)
-    _, True -> Ok(#(normalize_label(label), target))
+    _, True -> Ok(#(format_label_key(label), target))
     _, False -> Error(Nil)
   }
 }
@@ -1298,7 +1308,7 @@ fn is_title(title: String) -> Bool {
 }
 
 /// A label in lower case, with single spaces.
-fn normalize_label(label: String) -> String {
+fn format_label_key(label: String) -> String {
   lowercase(join(get_words(label), " "))
 }
 
@@ -1322,7 +1332,7 @@ fn is_blank(text: String) -> Bool {
   trim(text) == ""
 }
 
-fn drop_one_space(text: String) -> String {
+fn trim_one_space(text: String) -> String {
   case text {
     " " <> rest -> rest
     _ -> text
@@ -1347,9 +1357,9 @@ fn get_first_word(info: String) -> String {
   }
 }
 
-fn drop_indent(line: String, up_to up_to: Int) -> String {
+fn trim_indent(line: String, up_to up_to: Int) -> String {
   case up_to > 0, line {
-    True, " " <> rest -> drop_indent(rest, up_to: up_to - 1)
+    True, " " <> rest -> trim_indent(rest, up_to: up_to - 1)
     _, _ -> line
   }
 }
@@ -1366,7 +1376,7 @@ fn is_heading_gap(after: String) -> Bool {
 }
 
 fn get_heading_text(text: String) -> String {
-  let before = drop_end_signs(text)
+  let before = trim_end_signs(text)
   case is_gap_end(before) {
     True -> trim(before)
     False -> text
@@ -1380,9 +1390,9 @@ fn is_gap_end(text: String) -> Bool {
   }
 }
 
-fn drop_end_signs(text: String) -> String {
+fn trim_end_signs(text: String) -> String {
   case ends_with(text, "#") {
-    True -> drop_end_signs(drop_end(text, 1))
+    True -> trim_end_signs(drop_end(text, 1))
     False -> text
   }
 }
@@ -1400,7 +1410,7 @@ fn get_links_of_block(
 ) -> List(#(Link, Int)) {
   case block {
     Heading(text:, line:, ..) | Paragraph(text:, line:, ..) ->
-      map(read_text_links(text, references:), add_line_number(_, line))
+      map(find_text_links(text, references:), add_line_number(_, line))
     _ -> []
   }
 }
@@ -1414,14 +1424,14 @@ fn get_pair_link(link: #(Link, Int)) -> Link {
 }
 
 /// Each link of a text, with its line in the text, counted from 0.
-fn read_text_links(
+fn find_text_links(
   text: String,
   references references: Dict(String, String),
 ) -> List(#(Link, Int)) {
   text
   |> to_graphemes
   |> tokenize(line: 0, tokens: [])
-  |> read_links(open: [], found: Found(links: [], references:))
+  |> parse_link_tokens(open: [], found: Found(links: [], references:))
 }
 
 fn tokenize(
@@ -1431,9 +1441,9 @@ fn tokenize(
 ) -> List(Token) {
   case characters {
     [] -> reverse(tokens)
-    ["\\", next, ..rest] -> tokenize_escape(next, rest:, line:, tokens:)
-    ["`", ..] -> tokenize_code(characters, line:, tokens:)
-    ["<", ..rest] -> tokenize_html(rest, line:, tokens:)
+    ["\\", next, ..rest] -> parse_escape(next, rest:, line:, tokens:)
+    ["`", ..] -> parse_code_span(characters, line:, tokens:)
+    ["<", ..rest] -> parse_html_token(rest, line:, tokens:)
     ["\n", ..rest] ->
       tokenize(rest, line: line + 1, tokens: [Plain("\n", line), ..tokens])
     [character, ..rest] ->
@@ -1449,7 +1459,7 @@ fn create_token(character: String, line: Int) -> Token {
 }
 
 /// A backslash before a sign makes the sign plain text.
-fn tokenize_escape(
+fn parse_escape(
   next: String,
   rest rest: List(String),
   line line: Int,
@@ -1464,7 +1474,7 @@ fn tokenize_escape(
 
 /// A code span: backticks, its code, and the same number of backticks.
 /// With no end, the backticks are plain text.
-fn tokenize_code(
+fn parse_code_span(
   characters: List(String),
   line line: Int,
   tokens tokens: List(Token),
@@ -1533,7 +1543,7 @@ fn match_code_end(
 }
 
 /// An HTML comment or tag is no text. `<` right after `](` starts a target.
-fn tokenize_html(
+fn parse_html_token(
   rest: List(String),
   line line: Int,
   tokens tokens: List(Token),
@@ -1542,8 +1552,8 @@ fn tokenize_html(
     [Mark("(", _), ..], _ ->
       tokenize(rest, line:, tokens: [Plain("<", line), ..tokens])
     _, ["!", "-", "-", ..after] ->
-      skip_comment(find_comment_end(after), rest:, line:, tokens:)
-    _, _ -> add_tag(read_tag(rest, seen: [], quote: ""), rest:, line:, tokens:)
+      parse_comment_end(find_comment_end(after), rest:, line:, tokens:)
+    _, _ -> add_tag(parse_tag(rest, seen: [], quote: ""), rest:, line:, tokens:)
   }
 }
 
@@ -1569,7 +1579,7 @@ fn find_comment_close(
   }
 }
 
-fn skip_comment(
+fn parse_comment_end(
   found: Result(#(Int, List(String)), Nil),
   rest rest: List(String),
   line line: Int,
@@ -1583,7 +1593,7 @@ fn skip_comment(
 
 /// The text of a tag up to its `>`, with no `>` inside quotes, and the
 /// text after it.
-fn read_tag(
+fn parse_tag(
   characters: List(String),
   seen seen: List(String),
   quote quote: String,
@@ -1592,9 +1602,9 @@ fn read_tag(
     [], _ -> Error(Nil)
     [">", ..rest], "" -> Ok(#(join(reverse(seen), ""), rest))
     ["\"" as sign, ..rest], "" | ["'" as sign, ..rest], "" ->
-      read_tag(rest, seen: [sign, ..seen], quote: sign)
+      parse_tag(rest, seen: [sign, ..seen], quote: sign)
     [character, ..rest], _ ->
-      read_tag(
+      parse_tag(
         rest,
         seen: [character, ..seen],
         quote: get_quote(character, quote),
@@ -1703,21 +1713,21 @@ fn get_anchor(href: Result(String, Nil)) -> TagKind {
 fn get_href(tag: String) -> Result(String, Nil) {
   case split_once(lowercase(replace(tag, "\n", " ")), " href") {
     Ok(#(before, _after)) ->
-      read_attribute_value(
+      parse_attribute_value(
         trim_start(drop_start(tag, string.length(before) + 5)),
       )
     Error(Nil) -> Error(Nil)
   }
 }
 
-fn read_attribute_value(after: String) -> Result(String, Nil) {
+fn parse_attribute_value(after: String) -> Result(String, Nil) {
   case after {
-    "=" <> value -> Ok(read_quoted_value(trim_start(value)))
+    "=" <> value -> Ok(parse_quoted_value(trim_start(value)))
     _ -> Error(Nil)
   }
 }
 
-fn read_quoted_value(value: String) -> String {
+fn parse_quoted_value(value: String) -> String {
   case value {
     "\"" <> rest -> get_before(rest, "\"")
     "'" <> rest -> get_before(rest, "'")
@@ -1732,7 +1742,7 @@ fn get_before(text: String, end: String) -> String {
   }
 }
 
-fn read_links(
+fn parse_link_tokens(
   tokens: List(Token),
   open open: List(OpenLink),
   found found: Found,
@@ -1740,23 +1750,28 @@ fn read_links(
   case tokens {
     [] -> reverse(found.links)
     [Anchor(text:, line:), ..rest] ->
-      read_links(rest, open:, found: add_found(found, HtmlLink(text), line:))
+      parse_link_tokens(
+        rest,
+        open:,
+        found: add_found(found, HtmlLink(text), line:),
+      )
     [Mark("!", line), Mark("[", _), ..rest] ->
-      read_links(
+      parse_link_tokens(
         rest,
         open: [OpenLink(ImageKind, [], line), ..add_link_text(open, ["!", "["])],
         found:,
       )
     [Mark("[", line), ..rest] ->
-      read_links(
+      parse_link_tokens(
         rest,
         open: [OpenLink(TextKind, [], line), ..add_link_text(open, ["["])],
         found:,
       )
-    [Mark("]", _), Mark("(", _), ..rest] -> close_inline(rest, open:, found:)
-    [Mark("]", _), ..rest] -> close_reference(rest, open:, found:)
+    [Mark("]", _), Mark("(", _), ..rest] ->
+      parse_inline_end(rest, open:, found:)
+    [Mark("]", _), ..rest] -> parse_reference_end(rest, open:, found:)
     [token, ..rest] ->
-      read_links(rest, open: add_link_text(open, [token.text]), found:)
+      parse_link_tokens(rest, open: add_link_text(open, [token.text]), found:)
   }
 }
 
@@ -1772,25 +1787,25 @@ fn add_parts(link: OpenLink, parts: List(String)) -> OpenLink {
   OpenLink(..link, text: append(reverse(parts), link.text))
 }
 
-fn close_inline(
+fn parse_inline_end(
   rest: List(Token),
   open open: List(OpenLink),
   found found: Found,
 ) -> List(#(Link, Int)) {
   case open {
-    [] -> read_links(rest, open: [], found:)
+    [] -> parse_link_tokens(rest, open: [], found:)
     [link, ..outer] ->
-      close_inline_link(
+      parse_inline_link_end(
         link,
         outer:,
         rest:,
-        target: read_target(rest, depth: 0, target: []),
+        target: parse_target(rest, depth: 0, target: []),
         found:,
       )
   }
 }
 
-fn close_inline_link(
+fn parse_inline_link_end(
   link: OpenLink,
   outer outer: List(OpenLink),
   rest rest: List(Token),
@@ -1799,9 +1814,9 @@ fn close_inline_link(
 ) -> List(#(Link, Int)) {
   case target {
     Ok(#(parts, after)) ->
-      read_links(
+      parse_link_tokens(
         after,
-        open: add_link_text(outer, flatten_target(parts)),
+        open: add_link_text(outer, create_target_tokens(parts)),
         found: add_found(
           found,
           create_link(link, target: get_target(trim(join(parts, "")))),
@@ -1809,15 +1824,15 @@ fn close_inline_link(
         ),
       )
     Error(Nil) ->
-      read_links(rest, open: add_link_text(outer, ["]", "("]), found:)
+      parse_link_tokens(rest, open: add_link_text(outer, ["]", "("]), found:)
   }
 }
 
-fn flatten_target(parts: List(String)) -> List(String) {
+fn create_target_tokens(parts: List(String)) -> List(String) {
   append(["]", "("], append(parts, [")"]))
 }
 
-fn read_target(
+fn parse_target(
   tokens: List(Token),
   depth depth: Int,
   target target: List(String),
@@ -1826,46 +1841,52 @@ fn read_target(
     [], _ -> Error(Nil)
     [Mark(")", _), ..rest], 0 -> Ok(#(reverse(target), rest))
     [Mark(")", _), ..rest], _ ->
-      read_target(rest, depth: depth - 1, target: [")", ..target])
+      parse_target(rest, depth: depth - 1, target: [")", ..target])
     [Mark("(", _), ..rest], _ ->
-      read_target(rest, depth: depth + 1, target: ["(", ..target])
+      parse_target(rest, depth: depth + 1, target: ["(", ..target])
     [token, ..rest], _ ->
-      read_target(rest, depth:, target: [token.text, ..target])
+      parse_target(rest, depth:, target: [token.text, ..target])
   }
 }
 
-fn close_reference(
+fn parse_reference_end(
   rest: List(Token),
   open open: List(OpenLink),
   found found: Found,
 ) -> List(#(Link, Int)) {
   case open {
-    [] -> read_links(rest, open: [], found:)
+    [] -> parse_link_tokens(rest, open: [], found:)
     [link, ..outer] ->
-      close_reference_link(link, outer:, label: read_label(rest), rest:, found:)
+      parse_reference_link_end(
+        link,
+        outer:,
+        label: parse_label(rest),
+        rest:,
+        found:,
+      )
   }
 }
 
 /// `[label]` right after the text of a link, and the tokens after it.
-fn read_label(tokens: List(Token)) -> Result(#(String, List(Token)), Nil) {
+fn parse_label(tokens: List(Token)) -> Result(#(String, List(Token)), Nil) {
   case tokens {
-    [Mark("[", _), ..rest] -> read_label_text(rest, parts: [])
+    [Mark("[", _), ..rest] -> parse_label_text(rest, parts: [])
     _ -> Error(Nil)
   }
 }
 
-fn read_label_text(
+fn parse_label_text(
   tokens: List(Token),
   parts parts: List(String),
 ) -> Result(#(String, List(Token)), Nil) {
   case tokens {
     [Mark("]", _), ..rest] -> Ok(#(join(reverse(parts), ""), rest))
     [Mark("[", _), ..] | [] -> Error(Nil)
-    [token, ..rest] -> read_label_text(rest, parts: [token.text, ..parts])
+    [token, ..rest] -> parse_label_text(rest, parts: [token.text, ..parts])
   }
 }
 
-fn close_reference_link(
+fn parse_reference_link_end(
   link: OpenLink,
   outer outer: List(OpenLink),
   label label: Result(#(String, List(Token)), Nil),
@@ -1874,7 +1895,7 @@ fn close_reference_link(
 ) -> List(#(Link, Int)) {
   case label {
     Ok(#(name, after)) ->
-      resolve_link(
+      parse_resolved_link(
         link,
         outer:,
         key: get_key(name, link),
@@ -1883,7 +1904,7 @@ fn close_reference_link(
         found:,
       )
     Error(Nil) ->
-      resolve_link(
+      parse_resolved_link(
         link,
         outer:,
         key: get_open_text(link),
@@ -1906,7 +1927,7 @@ fn get_open_text(link: OpenLink) -> String {
   join(reverse(link.text), "")
 }
 
-fn resolve_link(
+fn parse_resolved_link(
   link: OpenLink,
   outer outer: List(OpenLink),
   key key: String,
@@ -1914,14 +1935,15 @@ fn resolve_link(
   rest rest: List(Token),
   found found: Found,
 ) -> List(#(Link, Int)) {
-  case get(found.references, normalize_label(key)) {
+  case get(found.references, format_label_key(key)) {
     Ok(target) ->
-      read_links(
+      parse_link_tokens(
         after,
         open: add_link_text(outer, ["]"]),
         found: add_found(found, create_link(link, target:), line: link.line),
       )
-    Error(Nil) -> read_links(rest, open: add_link_text(outer, ["]"]), found:)
+    Error(Nil) ->
+      parse_link_tokens(rest, open: add_link_text(outer, ["]"]), found:)
   }
 }
 
@@ -1940,7 +1962,7 @@ fn get_target(target: String) -> String {
 }
 
 /// The text that a reader sees: no image, no target, no sign of syntax.
-fn read_plain(
+fn parse_plain_text(
   tokens: List(Token),
   previous previous: String,
   kept kept: List(String),
@@ -1948,36 +1970,36 @@ fn read_plain(
   case tokens {
     [] -> join(reverse(kept), "")
     [Mark("!", _), Mark("[", _), ..rest] ->
-      read_plain(
-        skip_after_text(skip_bracket(rest, depth: 0)),
+      parse_plain_text(
+        trim_after_text(trim_bracket(rest, depth: 0)),
         previous:,
         kept:,
       )
     [Mark("]", _), Mark("(", _), ..rest] ->
-      read_plain(skip_paren(rest, depth: 0), previous:, kept:)
+      parse_plain_text(trim_paren(rest, depth: 0), previous:, kept:)
     [Mark("]", _), Mark("[", _), ..rest] ->
-      read_plain(skip_bracket(rest, depth: 0), previous:, kept:)
+      parse_plain_text(trim_bracket(rest, depth: 0), previous:, kept:)
     [Mark("_", _), ..rest] ->
-      read_plain(
+      parse_plain_text(
         rest,
         previous: "_",
-        kept: keep_underscore(previous, rest:, kept:),
+        kept: add_kept_underscore(previous, rest:, kept:),
       )
     [Mark(..), ..rest] | [Anchor(..), ..rest] ->
-      read_plain(rest, previous:, kept:)
+      parse_plain_text(rest, previous:, kept:)
     [token, ..rest] ->
-      read_plain(rest, previous: token.text, kept: [token.text, ..kept])
+      parse_plain_text(rest, previous: token.text, kept: [token.text, ..kept])
   }
 }
 
 /// `_` inside a word, such as in `snake_case`, is text.
-fn keep_underscore(
+fn add_kept_underscore(
   previous: String,
   rest rest: List(Token),
   kept kept: List(String),
 ) -> List(String) {
   case
-    is_word_character(last_grapheme(previous)),
+    is_word_character(get_last_grapheme(previous)),
     is_word_character(get_next_text(rest))
   {
     True, True -> ["_", ..kept]
@@ -1985,13 +2007,13 @@ fn keep_underscore(
   }
 }
 
-fn last_grapheme(text: String) -> String {
+fn get_last_grapheme(text: String) -> String {
   slice(text, at_index: -1, length: 1)
 }
 
 fn get_next_text(tokens: List(Token)) -> String {
   case tokens {
-    [token, ..] -> first_grapheme(token.text)
+    [token, ..] -> get_first_grapheme(token.text)
     [] -> ""
   }
 }
@@ -2005,48 +2027,48 @@ fn is_digit(character: String) -> Bool {
   character != "" && contains("0123456789", character)
 }
 
-fn skip_bracket(tokens: List(Token), depth depth: Int) -> List(Token) {
+fn trim_bracket(tokens: List(Token), depth depth: Int) -> List(Token) {
   case tokens {
     [] -> []
-    [Mark("[", _), ..rest] -> skip_bracket(rest, depth: depth + 1)
-    [Mark("]", _), ..rest] -> end_bracket(rest, depth:)
-    [_, ..rest] -> skip_bracket(rest, depth:)
+    [Mark("[", _), ..rest] -> trim_bracket(rest, depth: depth + 1)
+    [Mark("]", _), ..rest] -> trim_bracket_end(rest, depth:)
+    [_, ..rest] -> trim_bracket(rest, depth:)
   }
 }
 
-fn end_bracket(rest: List(Token), depth depth: Int) -> List(Token) {
+fn trim_bracket_end(rest: List(Token), depth depth: Int) -> List(Token) {
   case depth {
     0 -> rest
-    _ -> skip_bracket(rest, depth: depth - 1)
+    _ -> trim_bracket(rest, depth: depth - 1)
   }
 }
 
-fn skip_paren(tokens: List(Token), depth depth: Int) -> List(Token) {
+fn trim_paren(tokens: List(Token), depth depth: Int) -> List(Token) {
   case tokens {
     [] -> []
-    [Mark("(", _), ..rest] -> skip_paren(rest, depth: depth + 1)
-    [Mark(")", _), ..rest] -> end_paren(rest, depth:)
-    [_, ..rest] -> skip_paren(rest, depth:)
+    [Mark("(", _), ..rest] -> trim_paren(rest, depth: depth + 1)
+    [Mark(")", _), ..rest] -> trim_paren_end(rest, depth:)
+    [_, ..rest] -> trim_paren(rest, depth:)
   }
 }
 
-fn end_paren(rest: List(Token), depth depth: Int) -> List(Token) {
+fn trim_paren_end(rest: List(Token), depth depth: Int) -> List(Token) {
   case depth {
     0 -> rest
-    _ -> skip_paren(rest, depth: depth - 1)
+    _ -> trim_paren(rest, depth: depth - 1)
   }
 }
 
 /// The target or the label after the text of an image.
-fn skip_after_text(tokens: List(Token)) -> List(Token) {
+fn trim_after_text(tokens: List(Token)) -> List(Token) {
   case tokens {
-    [Mark("(", _), ..rest] -> skip_paren(rest, depth: 0)
-    [Mark("[", _), ..rest] -> skip_bracket(rest, depth: 0)
+    [Mark("(", _), ..rest] -> trim_paren(rest, depth: 0)
+    [Mark("[", _), ..rest] -> trim_bracket(rest, depth: 0)
     _ -> tokens
   }
 }
 
-fn decode_entities(text: String) -> String {
+fn deserialize_entities(text: String) -> String {
   text
   |> replace("&nbsp;", " ")
   |> replace("&lt;", "<")

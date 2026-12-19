@@ -41,8 +41,8 @@ import gleam/dynamic/decode.{
 }
 import gleam/int.{to_string}
 import gleam/json.{type DecodeError, UnableToDecode, parse}
-import gleam/list.{contains, filter_map, flat_map, flatten, map}
-import gleam/option.{type Option, None, Some, to_result}
+import gleam/list.{contains, flat_map, flatten, map}
+import gleam/option.{type Option, None, Some, values}
 import gleam/result.{map_error, try} as _
 import gleam/string.{drop_start, length, replace, split, starts_with}
 import gleam/uri.{percent_decode}
@@ -88,18 +88,18 @@ type RunBag {
 ///
 /// Returns the reason when the text is not JSON, not a SARIF log of this
 /// tool, or has bags of another version.
-pub fn read_sarif(text: String) -> Result(RunResult, String) {
-  use header <- try(decode_text(text, header_decoder()))
-  use Nil <- try(check_header(header))
-  decode_text(text, run_decoder())
+pub fn parse_sarif(text: String) -> Result(RunResult, String) {
+  use header <- try(parse_json_text(text, header_decoder()))
+  use Nil <- try(validate_header(header))
+  parse_json_text(text, run_decoder())
 }
 
-fn decode_text(text: String, decoder: Decoder(a)) -> Result(a, String) {
+fn parse_json_text(text: String, decoder: Decoder(a)) -> Result(a, String) {
   parse(text, decoder)
-  |> map_error(describe_decode_error)
+  |> map_error(format_decode_error)
 }
 
-fn describe_decode_error(error: DecodeError) -> String {
+fn format_decode_error(error: DecodeError) -> String {
   case error {
     UnableToDecode(_) ->
       "the file is not a SARIF log that dream_quality wrote: a part of it has another shape"
@@ -107,7 +107,7 @@ fn describe_decode_error(error: DecodeError) -> String {
   }
 }
 
-fn check_header(header: LogHeader) -> Result(Nil, String) {
+fn validate_header(header: LogHeader) -> Result(Nil, String) {
   case header.tool == "dream_quality", header.version == properties_version {
     True, True -> Ok(Nil)
     False, _ ->
@@ -178,7 +178,7 @@ fn raw_run_decoder() -> Decoder(RunResult) {
   )
   use bag <- field("properties", bag_decoder())
   success(create_result(
-    rules: filter_map(rules, keep_ran),
+    rules: values(rules),
     problems: map(results, get_result_problem),
     fixes: flat_map(results, get_result_fixes),
     diagnostics:,
@@ -193,10 +193,6 @@ fn get_result_problem(result: #(Problem, List(ProblemFix))) -> Problem {
 
 fn get_result_fixes(result: #(Problem, List(ProblemFix))) -> List(ProblemFix) {
   result.1
-}
-
-fn keep_ran(descriptor: Option(RuleResult)) -> Result(RuleResult, Nil) {
-  to_result(descriptor, Nil)
 }
 
 fn create_result(
@@ -450,7 +446,7 @@ fn result_decoder(folder: String) -> Decoder(#(Problem, List(ProblemFix))) {
       span:,
       line: get_line(location.1),
       column:,
-      message: unescape_braces(message),
+      message: deserialize_braces(message),
       code:,
     )
   success(#(problem, map(fixes, ProblemFix(problem:, fix: _))))
@@ -462,7 +458,11 @@ fn fix_decoder(folder: String) -> Decoder(Fix) {
   use title <- subfield(["description", "text"], string)
   use changes <- field("artifactChanges", list(file_change_decoder(folder)))
   use safety <- field("properties", safety_decoder())
-  success(Fix(title: unescape_braces(title), safety:, edits: flatten(changes)))
+  success(Fix(
+    title: deserialize_braces(title),
+    safety:,
+    edits: flatten(changes),
+  ))
 }
 
 /// The edits of one file. A path outside the repository is refused, as
@@ -562,7 +562,7 @@ fn notifications_decoder(folder: String) -> Decoder(List(Diagnostic)) {
 fn notification_decoder(folder: String) -> Decoder(Diagnostic) {
   use message <- subfield(["message", "text"], string)
   use locations <- field("locations", list(location_decoder(folder)))
-  success(create_diagnostic(unescape_braces(message), locations))
+  success(create_diagnostic(deserialize_braces(message), locations))
 }
 
 fn create_diagnostic(
@@ -749,7 +749,7 @@ fn setting_change_decoder() -> Decoder(SettingChange) {
 }
 
 /// A message holds each `{` and `}` twice, as SARIF asks.
-fn unescape_braces(text: String) -> String {
+fn deserialize_braces(text: String) -> String {
   text
   |> replace("{{", "{")
   |> replace("}}", "}")
@@ -767,14 +767,14 @@ fn uri_to_path(uri: String, folder folder: String) -> Result(String, Nil) {
     "file:" <> _ -> Error(Nil)
     _ ->
       percent_decode(uri)
-      |> try(keep_inside)
+      |> try(validate_inside_path)
       |> try(remove_prefix(_, folder))
   }
 }
 
 /// The path when it stays in the repository: it is not absolute, and no
 /// part of it is `..`.
-fn keep_inside(path: String) -> Result(String, Nil) {
+fn validate_inside_path(path: String) -> Result(String, Nil) {
   case is_inside(path) {
     True -> Ok(path)
     False -> Error(Nil)

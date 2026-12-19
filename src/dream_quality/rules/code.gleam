@@ -60,6 +60,7 @@ import gleam/list.{
   index_map, key_find, last, length, map, sort, take,
 }
 import gleam/option.{None, Some, to_result, unwrap}
+import gleam/pair
 import gleam/result.{partition, try}
 import gleam/string.{lowercase, slice, starts_with, trim_end, uppercase}
 
@@ -1377,14 +1378,14 @@ fn find_many_paths_in_function(
       <> " paths and does more than route, the most is "
       <> to_string(most)
       <> ": move the "
-      <> describe_part(part)
+      <> format_part(part)
       <> " at line "
       <> get_line_text(file, part.at)
       <> " into a function of its own",
   ))
 }
 
-fn describe_part(part: Part) -> String {
+fn format_part(part: Part) -> String {
   case part {
     CasePart(..) -> "case"
     ConditionPart(..) -> "condition"
@@ -1596,11 +1597,7 @@ fn get_keyed_function(
   definition: Definition(Function),
 ) -> Result(#(String, Function), Nil) {
   get_copy_key(source, definition)
-  |> result.map(pair_key(_, definition.definition))
-}
-
-fn pair_key(key: String, function: Function) -> #(String, Function) {
-  #(key, function)
+  |> result.map(pair.new(_, definition.definition))
 }
 
 fn find_copies(
@@ -1735,14 +1732,10 @@ fn is_closed_type(definition: Definition(CustomType)) -> Bool {
 fn get_located_variants(
   definition: Definition(CustomType),
 ) -> List(#(Span, Variant)) {
-  map(definition.definition.variants, pair_span(
+  map(definition.definition.variants, pair.new(
     definition.definition.location,
     _,
   ))
-}
-
-fn pair_span(at: Span, variant: Variant) -> #(Span, Variant) {
-  #(at, variant)
 }
 
 fn find_paired_options_in_variant(
@@ -1753,7 +1746,7 @@ fn find_paired_options_in_variant(
   let #(at, variant) = located
   let labels = map(variant.fields, get_variant_label)
   let options =
-    filter_map(index_map(variant.fields, pair_index), get_option_label)
+    filter_map(index_map(variant.fields, pair.new), get_option_label)
   case get_builds(variant.name, labels, expressions) {
     Ok([_, ..] as builds) ->
       options
@@ -1771,10 +1764,6 @@ fn get_variant_label(field: VariantField) -> String {
   }
 }
 
-fn pair_index(field: VariantField, index: Int) -> #(VariantField, Int) {
-  #(field, index)
-}
-
 fn get_option_label(
   indexed: #(VariantField, Int),
 ) -> Result(#(String, Int), Nil) {
@@ -1788,12 +1777,8 @@ fn get_option_label(
 fn get_pairs(items: List(item)) -> List(#(item, item)) {
   case items {
     [] -> []
-    [first, ..rest] -> append(map(rest, pair_with(first, _)), get_pairs(rest))
+    [first, ..rest] -> append(map(rest, pair.new(first, _)), get_pairs(rest))
   }
-}
-
-fn pair_with(first: item, second: item) -> #(item, item) {
-  #(first, second)
 }
 
 /// Each place that builds the constructor, or an error when a use of the
@@ -1823,13 +1808,9 @@ fn is_call_of(call: FullCall, name: String) -> Bool {
 fn get_call_build(call: FullCall, labels: List(String)) -> Build {
   Build(
     given: labels
-    |> index_map(pair_label_index)
+    |> index_map(pair.new)
     |> map(get_given_field(_, labels, call.arguments)),
   )
-}
-
-fn pair_label_index(label: String, index: Int) -> #(String, Int) {
-  #(label, index)
 }
 
 fn get_given_field(
@@ -1872,10 +1853,10 @@ fn is_paired(
   builds: List(Build),
 ) -> Bool {
   let #(#(first, _), #(second, _)) = pair
-  all(builds, gives_same(_, first, second))
+  all(builds, is_same_given(_, first, second))
 }
 
-fn gives_same(build: Build, first: String, second second: String) -> Bool {
+fn is_same_given(build: Build, first: String, second second: String) -> Bool {
   case key_find(build.given, first), key_find(build.given, second) {
     Ok(GivenSome), Ok(GivenSome) | Ok(GivenNone), Ok(GivenNone) -> True
     _, _ -> False
@@ -1938,7 +1919,7 @@ fn find_fixed_arguments(
     [] -> []
     _ ->
       labels
-      |> index_map(pair_label_index)
+      |> index_map(pair.new)
       |> map(get_parameter_arguments(_, own_calls, labels))
       |> filter_map(find_fixed_argument(function, _, find))
       |> map(create_finding(file, at: function.location, message: _))
@@ -1981,7 +1962,7 @@ fn find_fixed_option(
   arguments arguments: List(Result(Expression, Nil)),
 ) -> Result(String, Nil) {
   use parameter <- try(get_parameter_at(function, index))
-  use <- guard_option_type(parameter)
+  use <- require_option_type(parameter)
   format_fixed_option(
     map(arguments, get_given),
     function_name: function.name,
@@ -2025,7 +2006,7 @@ fn get_parameter_at(
   |> list.first
 }
 
-fn guard_option_type(
+fn require_option_type(
   parameter: FunctionParameter,
   next: fn() -> Result(String, Nil),
 ) -> Result(String, Nil) {
@@ -2114,14 +2095,14 @@ fn get_case_patterns(
   case expression {
     Case(subjects:, clauses:, ..) ->
       subjects
-      |> index_map(pair_subject_index)
+      |> index_map(create_subject_index)
       |> key_find(Ok(name))
       |> result.map(get_clauses_patterns(clauses, _))
     _ -> Error(Nil)
   }
 }
 
-fn pair_subject_index(
+fn create_subject_index(
   subject: Expression,
   index: Int,
 ) -> #(Result(String, Nil), Int) {
@@ -2227,14 +2208,14 @@ fn find_client_place(
   place place: ClientPlace,
 ) -> Result(Finding, Nil) {
   let function = definition.definition
-  let indexed = index_map(function.parameters, pair_parameter_index)
+  let indexed = index_map(function.parameters, pair.new)
   let last_index =
     filter(indexed, is_unlabelled_pair)
     |> last
     |> result.map(get_pair_index)
   case filter(indexed, has_listed_type(_, types)) {
     [#(parameter, index)] ->
-      check_place(file, function, parameter:, place:, at: #(
+      find_place_problem(file, function, parameter:, place:, at: #(
         index == 0,
         last_index == Ok(index),
       ))
@@ -2245,7 +2226,7 @@ fn find_client_place(
 /// A problem when the client is in no place that `place` allows. `at`
 /// says whether it is first, then whether it is the last parameter
 /// without a label.
-fn check_place(
+fn find_place_problem(
   file: File,
   function: Function,
   parameter parameter: FunctionParameter,
@@ -2302,13 +2283,6 @@ fn format_place(place: ClientPlace) -> String {
   }
 }
 
-fn pair_parameter_index(
-  parameter: FunctionParameter,
-  index: Int,
-) -> #(FunctionParameter, Int) {
-  #(parameter, index)
-}
-
 fn is_unlabelled_pair(pair: #(FunctionParameter, Int)) -> Bool {
   { pair.0 }.label == None
 }
@@ -2344,10 +2318,10 @@ fn find_bool_prefixes_in_file(
   let names = get_bool_names(module)
   module.functions
   |> sort(compare_function_places)
-  |> filter_map(check_bool_return(file, _, prefixes:, names:))
+  |> filter_map(find_bool_return_problem(file, _, prefixes:, names:))
 }
 
-fn check_bool_return(
+fn find_bool_return_problem(
   file: File,
   definition: Definition(Function),
   prefixes prefixes: List(String),
@@ -2373,11 +2347,12 @@ fn create_return_finding(
         message: function.name
           <> " writes no return type: write -> Bool after its parameters",
       ))
-    True, Some(written) -> check_bool_type(file, function, written:, names:)
+    True, Some(written) ->
+      find_bool_type_problem(file, function, written:, names:)
   }
 }
 
-fn check_bool_type(
+fn find_bool_type_problem(
   file: File,
   function: Function,
   written written: Type,
@@ -2437,7 +2412,7 @@ fn is_bool_shadowed(module: Module, imports: List(Import)) -> Bool {
 
 fn is_bool_aliased_or_imported(module: Module, imports: List(Import)) -> Bool {
   any(module.type_aliases, has_alias_name(_, "Bool"))
-  || any(imports, imports_other_bool)
+  || any(imports, is_other_bool_import)
 }
 
 fn has_custom_type_name(
@@ -2452,7 +2427,7 @@ fn has_alias_name(definition: Definition(TypeAlias), name: String) -> Bool {
 }
 
 /// An import from a module other than `gleam` that names a type `Bool`.
-fn imports_other_bool(import_: Import) -> Bool {
+fn is_other_bool_import(import_: Import) -> Bool {
   import_.module != "gleam"
   && any(import_.unqualified_types, has_local_name(_, "Bool"))
 }
@@ -2493,10 +2468,10 @@ fn find_unwritten_returns(files: Files, _settings: Settings) -> List(Finding) {
 fn find_unwritten_returns_in_file(file: File) -> List(Finding) {
   get_syntax(file).functions
   |> sort(compare_function_places)
-  |> filter_map(check_written_return(file, _))
+  |> filter_map(find_written_return_problem(file, _))
 }
 
-fn check_written_return(
+fn find_written_return_problem(
   file: File,
   definition: Definition(Function),
 ) -> Result(Finding, Nil) {
