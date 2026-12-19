@@ -559,6 +559,18 @@ pub type RuleProblem {
     /// The least value of the setting.
     minimum: Int,
   )
+  /// The default of a whole-number setting is below its minimum. The run
+  /// would read the default for a rule that does not set the value.
+  SettingDefaultBelowMinimum(
+    /// The name of the rule.
+    rule: String,
+    /// The name of the setting.
+    setting: String,
+    /// The default of the setting.
+    default: Int,
+    /// The least value of the setting.
+    minimum: Int,
+  )
   /// A pattern of a setting does not parse.
   InvalidPattern(
     /// The name of the rule.
@@ -2752,6 +2764,13 @@ pub fn get_setting_values(rule: Rule) -> List(SettingValue) {
 ///
 /// Returns the setting. Make it once in the module of the rule, and give the
 /// same value to `set_int` and `get_int`.
+///
+/// Give a default of at least the minimum. `validate_rules` and
+/// `validate_standards` refuse a default below the minimum with
+/// `SettingDefaultBelowMinimum`, and the command line stops with exit code
+/// 2. They see the setting only when the rule sets a value with `set_int`:
+/// a setting that the rule never sets is not checked, and `get_int` gives
+/// its default as it is.
 ///
 /// ### Give a rule a setting <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/max_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -7122,7 +7141,7 @@ fn is_name_character(character: String) -> Bool {
 
 fn get_setting_problems(rule: Rule) -> List(RuleProblem) {
   flatten([
-    filter_map(get_setting_values(rule), get_setting_problem(_, rule.name)),
+    flat_map(get_setting_values(rule), get_int_problems(_, rule.name)),
     flat_map(get_setting_values(rule), get_pattern_problems(_, rule.name)),
     filter_map(get_setting_values(rule), get_choice_problem(_, rule.name)),
   ])
@@ -7166,19 +7185,49 @@ fn get_public_fault(fault: text_pattern.PatternFault) -> PatternFault {
   }
 }
 
-fn get_setting_problem(
-  value: SettingValue,
-  rule: String,
-) -> Result(RuleProblem, Nil) {
+fn get_int_problems(value: SettingValue, rule: String) -> List(RuleProblem) {
   case value {
-    IntValue(setting:, value:) if value < setting.minimum ->
-      Ok(SettingBelowMinimum(
-        rule: rule,
+    IntValue(setting:, value:) ->
+      append(
+        get_default_problems(setting, rule),
+        get_value_problems(setting, value, rule),
+      )
+    TextsValue(..) -> []
+  }
+}
+
+fn get_default_problems(
+  setting: IntSetting,
+  rule: String,
+) -> List(RuleProblem) {
+  case setting.default < setting.minimum {
+    True -> [
+      SettingDefaultBelowMinimum(
+        rule:,
         setting: setting.name,
-        value: value,
+        default: setting.default,
         minimum: setting.minimum,
-      ))
-    IntValue(..) | TextsValue(..) -> Error(Nil)
+      ),
+    ]
+    False -> []
+  }
+}
+
+fn get_value_problems(
+  setting: IntSetting,
+  value: Int,
+  rule: String,
+) -> List(RuleProblem) {
+  case value < setting.minimum {
+    True -> [
+      SettingBelowMinimum(
+        rule:,
+        setting: setting.name,
+        value:,
+        minimum: setting.minimum,
+      ),
+    ]
+    False -> []
   }
 }
 

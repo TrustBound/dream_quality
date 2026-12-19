@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Changed
+- `validate_rules` and `validate_standards` refuse a whole-number setting
+  whose default is below its minimum, with the new `RuleProblem`
+  `SettingDefaultBelowMinimum(rule:, setting:, default:, minimum:)`, and
+  the command line stops with exit code 2. They check each setting that
+  a rule sets with `set_int`; a setting that the rule never sets is not
+  checked.
 - Breaking: `create_comments(lines, removed:)` is two makers with no Bool:
   `create_removed_comments(lines)` for comments that Git removes, and
   `create_kept_comments(lines)` for comments that Git can keep.

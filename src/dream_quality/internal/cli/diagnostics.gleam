@@ -11,8 +11,8 @@ import dream_quality.{
   InvalidLink, InvalidPattern, InvalidRuleName, InvalidTextPath, NestedBraces,
   NoMessageKinds, NoRuleToSet, PartGuidanceTwice, PartGuidanceWithoutParts,
   PlaceOutsideFile, RepeatedException, ReportedBytes, ReportedLine,
-  SettingBelowMinimum, SettingValueUnknown, SourceUnparseable, UnclosedBrace,
-  UnknownName, UnknownPart, UnopenedBrace,
+  SettingBelowMinimum, SettingDefaultBelowMinimum, SettingValueUnknown,
+  SourceUnparseable, UnclosedBrace, UnknownName, UnknownPart, UnopenedBrace,
 }
 import dream_quality/internal/cli/files.{create_read_diagnostic}
 import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
@@ -95,6 +95,15 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       rule
       <> ": "
       <> format_unknown_choice(UnknownChoice(setting:, value:, allowed:))
+    SettingDefaultBelowMinimum(rule:, setting:, default:, minimum:) ->
+      rule
+      <> ": the default of "
+      <> setting
+      <> " is "
+      <> to_string(default)
+      <> ", the least it can be is "
+      <> to_string(minimum)
+      <> ": give create_int_setting a default of at least the minimum"
     SettingBelowMinimum(rule:, setting:, value:, minimum:) ->
       rule
       <> ": "

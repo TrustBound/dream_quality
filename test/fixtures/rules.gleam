@@ -69,6 +69,17 @@ pub fn size_setting() -> IntSetting {
   )
 }
 
+/// A setting of `limit_rule` whose default, 0, is below its minimum, 1:
+/// the run would read 0 for a rule that does not set it.
+pub fn low_default_setting() -> IntSetting {
+  create_int_setting(
+    name: "floor",
+    description: "A floor whose default is below its minimum.",
+    default: 0,
+    minimum: 1,
+  )
+}
+
 /// A rule with one finding in each file, whose message names the values
 /// that the check reads, so a test sees what the check got. It sets no
 /// setting itself: a test sets them with `set_int`.
