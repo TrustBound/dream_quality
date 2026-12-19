@@ -22,6 +22,7 @@ import fixtures/git_branches.{run_git}
 import fixtures/init_folders.{save_nested}
 import fixtures/message_rules.{get_message}
 import fixtures/projects.{create_package_with, start_repository}
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/list.{map}
 import gleam/option.{None, Some}
 import gleam/string.{contains}
@@ -44,22 +45,25 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: [
-                "feat",
-                "fix",
-                "docs",
-                "refactor",
-                "test",
-                "perf",
-                "build",
-                "ci",
-                "chore",
-              ],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: [
+                  "feat",
+                  "fix",
+                  "docs",
+                  "refactor",
+                  "test",
+                  "perf",
+                  "build",
+                  "ci",
+                  "chore",
+                ],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -82,12 +86,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -110,12 +117,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -138,12 +148,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -166,12 +179,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -194,12 +210,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -222,12 +241,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -250,12 +272,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -278,12 +303,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -306,12 +334,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -334,12 +365,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "feature"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "feature"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -362,12 +396,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: OptionalScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: OptionalScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -392,12 +429,15 @@ pub fn tests() -> TestSuite {
 
           // Act
           let problems =
-            run_rules_on_messages([SourceMessage(place: "message", message:)], [
-              commit_title(create_title_form(
-                types: ["feat", "fix", "docs"],
-                scope: OptionalScope,
-              )),
-            ])
+            run_rules_on_messages(
+              [SourceMessage(place: "message", message:)],
+              create_valid_rules([
+                commit_title(create_title_form(
+                  types: ["feat", "fix", "docs"],
+                  scope: OptionalScope,
+                )),
+              ]),
+            )
 
           // Assert
           map(problems, get_message)
@@ -421,12 +461,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: OptionalScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: OptionalScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -451,12 +494,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -481,12 +527,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -511,12 +560,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -541,12 +593,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -569,12 +624,15 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_title(create_title_form(
-              types: ["feat", "fix", "docs"],
-              scope: NeedsScope,
-            )),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_title(create_title_form(
+                types: ["feat", "fix", "docs"],
+                scope: NeedsScope,
+              )),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -606,15 +664,18 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections(
-              create_template(headings: [
-                "## Why This Change Was Made",
-                "## What Was Changed",
-                "## Note to Future Engineer",
-              ]),
-            ),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_sections(
+                create_template(headings: [
+                  "## Why This Change Was Made",
+                  "## What Was Changed",
+                  "## Note to Future Engineer",
+                ]),
+              ),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -637,14 +698,17 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections(
-              create_template(headings: [
-                "## Why This Change Was Made",
-                "## What Was Changed",
-              ]),
-            ),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_sections(
+                create_template(headings: [
+                  "## Why This Change Was Made",
+                  "## What Was Changed",
+                ]),
+              ),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -667,14 +731,17 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections(
-              create_template(headings: [
-                "## Why This Change Was Made",
-                "## What Was Changed",
-              ]),
-            ),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_sections(
+                create_template(headings: [
+                  "## Why This Change Was Made",
+                  "## What Was Changed",
+                ]),
+              ),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -697,14 +764,17 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections(
-              create_template(headings: [
-                "## Why This Change Was Made",
-                "## What Was Changed",
-              ]),
-            ),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_sections(
+                create_template(headings: [
+                  "## Why This Change Was Made",
+                  "## What Was Changed",
+                ]),
+              ),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -727,14 +797,17 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections(
-              create_template(headings: [
-                "## Why This Change Was Made",
-                "## What Was Changed",
-              ]),
-            ),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_sections(
+                create_template(headings: [
+                  "## Why This Change Was Made",
+                  "## What Was Changed",
+                ]),
+              ),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -757,14 +830,17 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections(
-              create_template(headings: [
-                "## Why This Change Was Made",
-                "## What Was Changed",
-              ]),
-            ),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_sections(
+                create_template(headings: [
+                  "## Why This Change Was Made",
+                  "## What Was Changed",
+                ]),
+              ),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -790,14 +866,17 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections(
-              create_template(headings: [
-                "## Why This Change Was Made",
-                "## What Was Changed",
-              ]),
-            ),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_sections(
+                create_template(headings: [
+                  "## Why This Change Was Made",
+                  "## What Was Changed",
+                ]),
+              ),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -822,14 +901,17 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections(
-              create_template(headings: [
-                "## Why This Change Was Made",
-                "## What Was Changed",
-              ]),
-            ),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_sections(
+                create_template(headings: [
+                  "## Why This Change Was Made",
+                  "## What Was Changed",
+                ]),
+              ),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -854,14 +936,17 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections(
-              create_template(headings: [
-                "## Why This Change Was Made",
-                "## What Was Changed",
-              ]),
-            ),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_sections(
+                create_template(headings: [
+                  "## Why This Change Was Made",
+                  "## What Was Changed",
+                ]),
+              ),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -886,14 +971,17 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            commit_sections(
-              create_template(headings: [
-                "## Why This Change Was Made",
-                "## What Was Changed",
-              ]),
-            ),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              commit_sections(
+                create_template(headings: [
+                  "## Why This Change Was Made",
+                  "## What Was Changed",
+                ]),
+              ),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -920,9 +1008,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            branch_prefixes(["feature/", "fix/"], base: ["main"]),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -945,9 +1036,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            branch_prefixes(["feature/", "fix/"], base: ["main"]),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -970,9 +1064,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            branch_prefixes(["feature/", "fix/"], base: ["main"]),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -995,9 +1092,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            branch_prefixes(["feature/", "fix/"], base: ["main"]),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -1022,9 +1122,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            branch_prefixes(["feature/", "fix/"], base: ["main"]),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -1049,9 +1152,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            branch_prefixes(["feature/", "fix/"], base: ["main"]),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -1076,9 +1182,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            branch_prefixes(["feature/", "fix/"], base: ["main"]),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -1103,9 +1212,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            branch_prefixes(["feature/", "fix/"], base: ["main"]),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              branch_prefixes(["feature/", "fix/"], base: ["main"]),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -1132,9 +1244,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            pull_request_labels(),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              pull_request_labels(),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -1157,9 +1272,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            pull_request_labels(),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              pull_request_labels(),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)
@@ -1182,9 +1300,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([SourceMessage(place: "message", message:)], [
-            pull_request_labels(),
-          ])
+          run_rules_on_messages(
+            [SourceMessage(place: "message", message:)],
+            create_valid_rules([
+              pull_request_labels(),
+            ]),
+          )
 
         // Assert
         map(problems, get_message)

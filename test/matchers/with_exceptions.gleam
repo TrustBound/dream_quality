@@ -6,6 +6,7 @@ import dream_quality.{type Problem, type Rule, SourceFile, run_rules_on_sources}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 import fixtures/snapshots.{type Sample}
 import fixtures/source_runs.{get_outcome_problems}
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/list.{flat_map}
 
 pub fn with_exceptions(
@@ -20,6 +21,6 @@ pub fn with_exceptions(
 
 fn run_rules_on_sample(sample: Sample, rules: List(Rule)) -> List(Problem) {
   [SourceFile(path: sample.path, source: sample.source, skipped_rules: [])]
-  |> run_rules_on_sources(rules)
+  |> run_rules_on_sources(create_valid_rules(rules))
   |> flat_map(get_outcome_problems)
 }

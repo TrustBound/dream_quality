@@ -5,10 +5,10 @@
 //// `dev/` makes one and gives it to `command.run_command_line`.
 
 import dream_quality.{
-  type Rule, type RulePackage, type RuleProblem, ExceptionForUnknownRule,
-  ExceptionNotAllowed, ExceptionWithoutReason, InvalidExceptionPath, NoRuleToSet,
-  RepeatedException, get_description, get_name, get_package_rules,
-  is_exceptions_allowed, validate_rules,
+  type Rule, type RulePackage, type RuleProblem, type ValidRules,
+  ExceptionForUnknownRule, ExceptionNotAllowed, ExceptionWithoutReason,
+  InvalidExceptionPath, NoRuleToSet, RepeatedException, get_description,
+  get_name, get_package_rules, is_exceptions_allowed, validate_rules,
 }
 import dream_quality/internal/checklist/checklist_text.{get_items}
 import dream_quality/reporter.{type Reporter}
@@ -17,7 +17,6 @@ import dream_quality/rules/checklist.{missing_box, open_box}
 import dream_quality/rules/exceptions.{get_exception_rules}
 import gleam/list.{any, append, find, flatten, map}
 import gleam/option.{type Option, None, Some}
-import gleam/result.{unwrap_error}
 import gleam/string.{split, trim}
 
 /// The rules and the settings of a run.
@@ -220,21 +219,22 @@ pub fn set_rule(standards: Standards, rule: Rule) -> Standards {
 
 /// Checks the rules of the run before the run reads a file.
 ///
-/// Returns `Ok(Nil)` when the rules can run. Otherwise returns `Error` with
-/// every problem: first each `set_rule` that found no rule to replace, then
-/// the problems of `validate_rules`.
+/// Returns the rules of the run, as `get_rules` gives them, as `ValidRules`
+/// when they can run, for the functions that run rules. Otherwise returns `Error` with every problem: first each
+/// `set_rule` that found no rule to replace, then the problems of
+/// `validate_rules`.
 ///
 /// ### Find a rule that is not there to replace <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{type RuleProblem}
+/// import dream_quality.{type RuleProblem, type ValidRules}
 /// import dream_quality/rules/code.{few_parameters, no_nested_case}
 /// import dream_quality/standards.{
 ///   add_rule, create_standards, set_rule, validate_standards,
 /// }
 ///
 /// /// Checks standards that replace a rule that they do not have.
-/// pub fn check_missing_rule() -> Result(Nil, List(RuleProblem)) {
+/// pub fn check_missing_rule() -> Result(ValidRules, List(RuleProblem)) {
 ///   create_standards()
 ///   |> add_rule(no_nested_case(max_depth: 1))
 ///   |> set_rule(few_parameters(max_unlabelled: 2))
@@ -243,16 +243,13 @@ pub fn set_rule(standards: Standards, rule: Rule) -> Standards {
 /// ```
 pub fn validate_standards(
   standards: Standards,
-) -> Result(Nil, List(RuleProblem)) {
+) -> Result(ValidRules, List(RuleProblem)) {
   let unset =
     append(
       map(standards.unset_names, NoRuleToSet),
       validate_file_exceptions(standards.file_exceptions, standards.rules),
     )
-  case unset, validate_rules(standards.rules) {
-    [], checked -> checked
-    _, checked -> Error(append(unset, unwrap_error(checked, [])))
-  }
+  join_problems(unset, validate_rules(get_rules(standards)))
 }
 
 /// Sets the folders and files to lint when the command line names no paths.
@@ -1521,5 +1518,18 @@ fn get_box_rules(standards: Standards) -> List(Rule) {
   case standards.checklist_moment, items {
     InPullRequest, [_, ..] -> [missing_box(items:), open_box(items:)]
     InPullRequest, [] | AtEachCommit, _ -> []
+  }
+}
+
+/// The rules when nothing is wrong, or the problems of the standards
+/// first, then the problems of the rules.
+fn join_problems(
+  unset: List(RuleProblem),
+  checked: Result(ValidRules, List(RuleProblem)),
+) -> Result(ValidRules, List(RuleProblem)) {
+  case unset, checked {
+    [], _ -> checked
+    _, Ok(_) -> Error(unset)
+    _, Error(problems) -> Error(append(unset, problems))
   }
 }

@@ -255,7 +255,7 @@ pub fn tests() -> TestSuite {
         // Assert
         checked
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected no problem of the examples")
       }),
       it(

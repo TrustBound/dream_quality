@@ -5,6 +5,7 @@ import dream_quality.{
   run_rules_on_file_at,
 }
 import fixtures/rule_sets.{get_core_rules}
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/list.{map}
 
 /// The rule and the line of each problem of the core rules in the snippet
@@ -24,7 +25,7 @@ pub fn get_rules_and_lines_with(
     run_rules_on_file_at(
       "test/snippets/rules/" <> name <> ".gleam",
       "src/" <> name <> ".gleam",
-      rules,
+      create_valid_rules(rules),
     )
   map(report.problems, get_rule_and_line(_, report.source))
 }

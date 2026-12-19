@@ -6,6 +6,7 @@ import dream_quality.{
   run_rules_on_file,
 }
 import fixtures/source_runs.{create_one_source, get_source_problems}
+import fixtures/valid_rules.{create_valid_rules}
 
 import dream_quality/rules/code.{no_nested_case}
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -60,7 +61,7 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/good.gleam"
 
       // Act
-      let result = run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, create_valid_rules(get_core_rules()))
 
       // Assert
       result
@@ -73,7 +74,7 @@ pub fn tests() -> TestSuite {
       let path = "test/fixtures/valid.gleam"
 
       // Act
-      let result = run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, create_valid_rules(get_core_rules()))
 
       // Assert
       result
@@ -90,7 +91,7 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/kind/test/inner.gleam"
 
       // Act
-      let result = run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, create_valid_rules(get_core_rules()))
 
       // Assert
       result
@@ -103,7 +104,7 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/noext"
 
       // Act
-      let result = run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, create_valid_rules(get_core_rules()))
 
       // Assert
       result
@@ -116,7 +117,7 @@ pub fn tests() -> TestSuite {
       let path = "no_such_file.gleam"
 
       // Act
-      let result = run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, create_valid_rules(get_core_rules()))
 
       // Assert
       result
@@ -129,7 +130,7 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/bad.gleam"
 
       // Act
-      let result = run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, create_valid_rules(get_core_rules()))
 
       // Assert
       result
@@ -142,7 +143,7 @@ pub fn tests() -> TestSuite {
       let path = "fixtures/bad"
 
       // Act
-      let result = run_rules_on_file(path, get_core_rules())
+      let result = run_rules_on_file(path, create_valid_rules(get_core_rules()))
 
       // Assert
       result

@@ -20,6 +20,7 @@ import fixtures/git_branches.{read_commit, run_git}
 import fixtures/projects.{
   create_package_toml, create_package_with, start_repository,
 }
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/int.{to_string}
 import gleam/list.{drop, filter, map, reverse}
 import gleam/string.{contains, join, replace, slice, split}
@@ -574,7 +575,8 @@ pub fn tests() {
         let rule = no_logs() |> set_severity(Off)
 
         // Act
-        let problems = run_rules_on_repository(get_shop_files(), [rule])
+        let problems =
+          run_rules_on_repository(get_shop_files(), create_valid_rules([rule]))
 
         // Assert
         problems
@@ -588,7 +590,7 @@ pub fn tests() {
 
         // Act
         let read = #(
-          run_rules_on_repository(get_shop_files(), [rule]),
+          run_rules_on_repository(get_shop_files(), create_valid_rules([rule])),
           is_repository_check(rule),
           get_ignore_paths(rule),
         )
@@ -606,7 +608,11 @@ pub fn tests() {
           let rule = no_logs() |> set_severity(Warn)
 
           // Act
-          let problems = run_rules_on_repository(get_shop_files(), [rule])
+          let problems =
+            run_rules_on_repository(
+              get_shop_files(),
+              create_valid_rules([rule]),
+            )
 
           // Assert
           map(problems, describe_problem)

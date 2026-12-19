@@ -4,6 +4,7 @@ import dream_quality.{
   type FileOutcome, type Problem, type Rule, type SourceFile, SourceFile,
   run_rules_on_sources,
 }
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/list.{flat_map}
 
 /// A source file at test.gleam with this source.
@@ -16,7 +17,7 @@ pub fn get_source_problems(
   files: List(SourceFile),
   rules: List(Rule),
 ) -> List(Problem) {
-  run_rules_on_sources(files, rules)
+  run_rules_on_sources(files, create_valid_rules(rules))
   |> flat_map(get_outcome_problems)
 }
 

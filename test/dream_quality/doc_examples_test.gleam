@@ -5,7 +5,7 @@
 import dream_quality.{
   AllFiles, CheckedFile, DuplicateRule, EachFile, InputNotAllowed, NoRuleToSet,
   UncheckedFile, ValueChange, format_setting_value, get_name, get_setting_values,
-  run_rules_on_file, set_input, set_texts, validate_rules,
+  get_severity, run_rules_on_file, set_input, set_texts, validate_rules,
 }
 import dream_quality/reporter
 import dream_quality/result.{create_run_result, get_rule_facts} as _
@@ -15,7 +15,7 @@ import dream_quality/rules/git.{create_forbidden_paths, forbidden_files_ignored}
 import dream_quality/rules/modules.{Imports, Types, order_in_file}
 import dream_quality/rules/names.{no_module_prefix}
 import dream_quality/sample.{get_problems, run_rule, validate_problems}
-import dream_quality/severity.{Warn}
+import dream_quality/severity.{Off, Warn}
 import dream_quality/standards
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -26,6 +26,7 @@ import fixtures/rule_names.{
   get_outcome_rule_names, get_package_rule_names, get_rule_names,
   get_rules_default,
 }
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/list.{flat_map, length, map, repeat, take}
 import gleam/result
 import matchers/have_problems.{have_problems}
@@ -93,6 +94,7 @@ import snippets/doc/try_reporter.{try_count_reporter}
 import snippets/doc/typed_rule.{
   is_float_total_types_check, no_float_total_result,
 }
+import snippets/doc/checked_rules.{get_checked_names, get_rules_without_nesting}
 
 const nested_source =
   "pub fn grade(score: Int) -> String {
@@ -498,6 +500,29 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("running the rules", [
+      it("reads the names of the rules that validation checked", fn() {
+        // Act
+        let names = get_checked_names()
+
+        // Assert
+        names
+        |> should
+        |> be_ok
+        |> be_equal(["Functions.FewParameters", "Lint.NoNestedCase"])
+        |> or_fail_with("Expected the two rules, in their order")
+      }),
+      it("turns off the rule of nested cases and keeps the other on", fn() {
+        // Act
+        let severities =
+          get_rules_without_nesting() |> result.map(map(_, get_severity))
+
+        // Assert
+        severities
+        |> should
+        |> be_ok
+        |> be_equal([severity.Error, Off])
+        |> or_fail_with("Expected the rule of nested cases to be off")
+      }),
       it("reports the problems of a copy at the path of the original", fn() {
         // Arrange
         let root =
@@ -505,7 +530,11 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          get_problem_paths(root <> "/tmp/copy.gleam", "src/grade.gleam")
+          get_problem_paths(
+            root <> "/tmp/copy.gleam",
+            "src/grade.gleam",
+            rules: create_valid_rules([no_nested_case(max_depth: 1)]),
+          )
 
         // Assert
         result
@@ -523,7 +552,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_rules_on_file(root <> "/src/grade.gleam", get_rules_default())
+          run_rules_on_file(
+            root <> "/src/grade.gleam",
+            create_valid_rules(get_rules_default()),
+          )
           |> result.map(get_positions)
 
         // Assert
@@ -544,11 +576,12 @@ pub fn tests() -> TestSuite {
         // Act
         let result =
           lint_with_unchecked(root <> "/src/a.gleam", root <> "/src/b.gleam")
-          |> map(get_outcome_rule_names)
+          |> result.map(map(_, get_outcome_rule_names))
 
         // Assert
         result
         |> should
+        |> be_ok
         |> be_equal([["Lint.NoNestedCase"], []])
         |> or_fail_with("Expected a problem only in the checked file")
       }),
@@ -723,11 +756,13 @@ pub fn tests() -> TestSuite {
           "pub fn get_total(a, b) {\n  case a {\n    _ -> case b { _ -> 1 }\n  }\n}\n"
 
         // Act
-        let names = flat_map(lint_unsaved(text), get_outcome_rule_names)
+        let names =
+          lint_unsaved(text) |> result.map(flat_map(_, get_outcome_rule_names))
 
         // Assert
         names
         |> should
+        |> be_ok
         |> be_equal(["Lint.NoNestedCase"])
         |> or_fail_with("Expected the nested case of the text")
       }),
@@ -971,6 +1006,7 @@ pub fn tests() -> TestSuite {
           // Assert
           messages
           |> should
+          |> be_ok
           |> be_equal(expected)
           |> or_fail_with("Expected the two problems of the log rule")
         },
@@ -1100,7 +1136,7 @@ pub fn tests() -> TestSuite {
         // Assert
         checked
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected the changes to be valid")
       }),
       it("gives the root of the standards", fn() {

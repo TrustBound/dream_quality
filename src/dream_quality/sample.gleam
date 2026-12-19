@@ -8,10 +8,10 @@
 import dream_errors.{type Error as DreamError, get_cause}
 import dream_quality.{
   type Edit, type FileOutcome, type LintReport, type Problem, type ProblemFix,
-  type QualityError, type Rule, type RuleProblem, Problem, SourceFile,
-  byte_to_position, get_name, get_severity, get_text_paths, is_text_check,
-  is_types_check, run_rules_on_sources, run_typed_rules_on_sources,
-  validate_rules,
+  type QualityError, type Rule, type RuleProblem, type ValidRules, Problem,
+  SourceFile, byte_to_position, get_name, get_severity, get_text_paths,
+  is_text_check, is_types_check, run_rules_on_sources,
+  run_typed_rules_on_sources, validate_rules,
 }
 import dream_quality/internal/cli/diagnostics.{
   format_lint_error, format_rule_problem,
@@ -249,17 +249,13 @@ pub fn run_rule(sample: Sample, rule: Rule) -> Result(SampleRun, SampleError) {
   let files = sort([sample.first, ..sample.rest], compare_files)
   use _ <- try(try_each(files, validate_path))
   use _ <- try(validate_unique_paths(files))
-  use _ <- try(map_error(validate_rules([rule]), InvalidRule))
+  use rules <- try(map_error(validate_rules(get_run_rules(rule)), InvalidRule))
   use _ <- try(validate_rule_on(rule))
   use _ <- try(validate_covered(rule, files))
   use types <- try(load_types(rule, files))
   use _ <- try(validate_public(rule, files:, types:))
   let outcomes =
-    run_sources(
-      list.map(files, create_source_file(_, rule)),
-      get_run_rules(rule),
-      types:,
-    )
+    run_sources(list.map(files, create_source_file(_, rule)), rules, types:)
   case partition(list.map(outcomes, get_outcome_report)) {
     #(reports, []) ->
       Ok(SampleRun(
@@ -910,7 +906,7 @@ fn is_covered_public_file(
 
 fn run_sources(
   files: List(dream_quality.SourceFile),
-  rules: List(Rule),
+  rules: ValidRules,
   types types: Option(PublicTypes),
 ) -> List(FileOutcome) {
   case types {

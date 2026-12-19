@@ -21,7 +21,7 @@ import dream_quality/standards.{
   add_rule, get_rules, set_paths as set_run_paths, set_root, set_rule,
   validate_standards,
 }
-import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
@@ -408,7 +408,7 @@ pub fn tests() -> TestSuite {
         // Assert
         problems
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected -3 to be the least the limit can be")
       }),
       it("shows each rule's settings in SARIF", fn() {
@@ -685,7 +685,7 @@ pub fn tests() -> TestSuite {
         // Assert
         checked
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected no problem")
       }),
       it(

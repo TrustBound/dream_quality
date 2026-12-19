@@ -49,8 +49,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `internal_modules`, `dependencies`, `dev-dependencies` or
   `dev_dependencies`: "the rule cannot read gleam.toml, so it cannot
   check it", with the key. Before, each rule passed the file.
+- `validate_rules` and `standards.validate_standards` return `ValidRules`
+  when the rules can run, in place of `Nil`. Each function that runs rules
+  takes `ValidRules` in place of `List(Rule)`: `run_rules_on_file`,
+  `run_rules_on_file_at`, `run_rules_on_package`, `run_rules_on_sources`,
+  `run_typed_rules_on_package`, `run_typed_rules_on_sources`,
+  `run_rules_on_messages` and `run_rules_on_repository`. Only
+  `validate_rules` makes the value, so no run starts with a rule that has a
+  problem. Before, these functions ran rules that were never checked.
+- `standards.validate_standards` checks every rule that the run gets, the
+  two rules of the checklist boxes too. Before, it checked only the rules
+  that `add_rule` gave, and the run used the rules of the boxes unchecked.
 
 ### Added
+- `ValidRules`, with `get_valid_rules` to read the rules of a run and
+  `set_rules_off` to turn rules off and keep the value valid.
 - The code of Dream Quality follows the Dream rule set of
   `dream_standards`. The public functions of the API for rules of messages
   and of the Git rules have a doc example each, from a tested snippet.

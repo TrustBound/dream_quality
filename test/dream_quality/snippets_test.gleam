@@ -3,7 +3,8 @@
 //// working fails here.
 
 import dream_quality.{
-  type LintReport, type Problem, run_rules_on_file, validate_rules,
+  type LintReport, type Problem, type ValidRules, run_rules_on_file,
+  validate_rules,
 }
 import dream_quality/rules/code.{few_parameters}
 import dream_quality/severity.{type Severity, Warn}
@@ -17,9 +18,10 @@ import fixtures/snippet_lines.{
   get_messages, get_rules_and_lines, get_rules_and_lines_with,
 }
 import fixtures/standards_runs.{run_with_terminal}
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/list.{map}
 import gleam/result
-import snippets/lint_one_file.{get_rule_names_in_file}
+import snippets/lint_one_file.{get_rule_names_in_file, get_rules}
 import snippets/no_float_total.{no_float_total}
 import snippets/rule_copies.{get_standards_with_copies}
 import snippets/team_command.{get_team_standards}
@@ -129,7 +131,11 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let result = get_rule_names_in_file(root <> "/src/grade.gleam")
+        let result =
+          get_rule_names_in_file(
+            root <> "/src/grade.gleam",
+            get_snippet_rules(),
+          )
 
         // Assert
         result
@@ -146,7 +152,11 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let result = get_rule_names_in_file(root <> "/src/grade.gleam")
+        let result =
+          get_rule_names_in_file(
+            root <> "/src/grade.gleam",
+            get_snippet_rules(),
+          )
 
         // Assert
         result
@@ -160,7 +170,7 @@ pub fn tests() -> TestSuite {
         let path = "build/no-such-snippet-file.gleam"
 
         // Act
-        let result = get_rule_names_in_file(path)
+        let result = get_rule_names_in_file(path, get_snippet_rules())
 
         // Assert
         result
@@ -182,7 +192,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_rules_on_file(root <> "/src/cart.gleam", [no_float_total()])
+          run_rules_on_file(
+            root <> "/src/cart.gleam",
+            create_valid_rules([no_float_total()]),
+          )
           |> result.map(get_messages)
 
         // Assert
@@ -204,7 +217,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_rules_on_file(root <> "/src/cart.gleam", [no_float_total()])
+          run_rules_on_file(
+            root <> "/src/cart.gleam",
+            create_valid_rules([no_float_total()]),
+          )
           |> result.map(get_messages)
 
         // Assert
@@ -226,7 +242,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_rules_on_file(root <> "/src/cart.gleam", [no_float_total()])
+          run_rules_on_file(
+            root <> "/src/cart.gleam",
+            create_valid_rules([no_float_total()]),
+          )
           |> result.map(get_messages)
 
         // Assert
@@ -246,7 +265,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected the example to agree with the check")
       }),
     ]),
@@ -260,9 +279,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_rules_on_file(root <> "/src/tools.gleam", [
-            long_function_name(max_length: 10),
-          ])
+          run_rules_on_file(
+            root <> "/src/tools.gleam",
+            create_valid_rules([
+              long_function_name(max_length: 10),
+            ]),
+          )
 
         // Assert
         result
@@ -281,9 +303,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_rules_on_file(root <> "/src/tools.gleam", [
-            long_function_name(max_length: 14),
-          ])
+          run_rules_on_file(
+            root <> "/src/tools.gleam",
+            create_valid_rules([
+              long_function_name(max_length: 14),
+            ]),
+          )
 
         // Assert
         result
@@ -305,9 +330,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let result =
-          run_rules_on_file(root <> "/src/tools.gleam", [
-            long_function_name(max_length: 3),
-          ])
+          run_rules_on_file(
+            root <> "/src/tools.gleam",
+            create_valid_rules([
+              long_function_name(max_length: 3),
+            ]),
+          )
 
         // Assert
         result
@@ -402,4 +430,11 @@ fn get_rule_severity(problem: Problem) -> #(String, Severity) {
 /// The problems of the report.
 fn get_report_problems(report: LintReport) -> List(Problem) {
   report.problems
+}
+
+/// The rules of the snippet that lints one file. The test stops when they
+/// have a problem.
+fn get_snippet_rules() -> ValidRules {
+  let assert Ok(rules) = get_rules()
+  rules
 }
